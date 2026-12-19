@@ -4,7 +4,6 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.AI;
 
-// Every AI key is derived from the one configuration grammar; no private roots.
 public static class AIKeys
 {
     public static readonly string Options = ModuleConfiguration.ModuleOptionsSection(new ModuleId("ai"));

@@ -1,12 +1,7 @@
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>One id and its display label for a choice control.</summary>
 public sealed record SettingChoice(string Id, string Label);
 
-/// <summary>
-/// The one vocabulary for choice settings that C#, the Flutter shell and Settings all share.
-/// Ids are wire values; labels are for people. Add a choice here before using it anywhere else.
-/// </summary>
 public static class SettingChoices
 {
     public static readonly SettingChoice[] ThemeModes =
@@ -83,7 +78,6 @@ public static class SettingChoices
     public static string LabelOf(IReadOnlyList<SettingChoice> choices, string? id)
         => choices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase))?.Label ?? id ?? string.Empty;
 
-    /// <summary>Maps stored ids from earlier releases to the one renderable id.</summary>
     public static string NormalizeStylePreset(string? id) => id?.Trim().ToLowerInvariant() switch
     {
         "intochat" or "paper" or "midnight" or "nordic" or "dark" or "light" => "warm-paper",

@@ -1,9 +1,10 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -87,7 +88,7 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton<GitHubAppRegistration>();
         services.AddSingleton<GitHubInstallationTokens>();
-        services.AddSingleton<IGitHubInstallationVerifier>(services => services.GetRequiredService<GitHubInstallationTokens>());
+        services.AddSingleton<IGitHubInstallationVerifier>(static sp => sp.GetRequiredService<GitHubInstallationTokens>());
         services.TryAddSingleton<IGitHubRepositorySource, GitHubRepositorySource>();
         services.AddSingleton<IGitHubUserAccess, GitHubUserAccess>();
         services.AddSingleton<GitHubTokenRefresher>();
@@ -95,18 +96,23 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         services.AddSingleton<IWebhookReceiver, GitHubHookReceiver>();
         services.TryAddSingleton<IGitHubHookApi, GitHubHookApi>();
         services.AddOsEgressHost(configuration);
-        services.AddEgressClient(GitHubRepositorySource.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
-            .ConfigureHttpClient(static client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(20);
-                client.MaxResponseContentBufferSize = 2_097_152;
-            })
-            .AddHttpMessageHandler(() => new IntoChat.OS.Modules.Infrastructure.Contracts.Http.BoundedResponseDelegatingHandler(maxBytes: 2_097_152));
-        services.AddEgressClient(GitHubHookApi.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
-            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30));
+        ConfigureHttpClients(services);
         services.AddHostedService<GitHubHooks>();
         services.TryAddSingleton<IWorkTree, WorkTreeService>();
-        services.AddHttpClient(GitHubUserAccess.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+    }
+
+    private static void ConfigureHttpClients(IServiceCollection services)
+    {
+        services.AddEgressClient(GitHubRepositorySource.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client => { client.Timeout = TimeSpan.FromSeconds(20); client.MaxResponseContentBufferSize = 2_097_152; })
+            .AddHttpMessageHandler(static () => new BoundedResponseDelegatingHandler(maxBytes: 2_097_152));
+        services.AddEgressClient(GitHubHookApi.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddEgressClient(GitHubInstallationTokens.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client => { client.Timeout = TimeSpan.FromSeconds(20); client.MaxResponseContentBufferSize = 65536; })
+            .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(15) });
+        services.AddEgressClient(GitHubUserAccess.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false });
     }
 }

@@ -1,56 +1,33 @@
+using System.Buffers;
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using DigitalBrain;
 
 namespace IntoChat.OS.Host.Primitives;
 
-/// <summary>
-/// Canonical identifier for a deployed standalone micro-app unit inside a brain.
-/// Valid aliases match lowercase unit names (<c>ino</c>, <c>my-unit.v1</c>) and
-/// exclude reserved namespace segments.
-/// </summary>
 public readonly record struct UnitAlias
 {
     private const int MaxLength = 64;
 
-    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
-    {
-        "apps",
-        "images",
-        "applications",
-        "units",
-    };
+    private static readonly FrozenSet<string> Reserved = FrozenSet.ToFrozenSet(
+        ["apps", "images", "applications", "units"],
+        StringComparer.Ordinal);
+
+    private static readonly SearchValues<char> AllowedChars =
+        SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789.-_");
 
     private UnitAlias(string value) => Value = value;
 
     public string Value { get; }
 
     public static bool IsValid([NotNullWhen(true)] string? value)
-    {
-        if (string.IsNullOrEmpty(value) || value.Length > MaxLength)
-        {
-            return false;
-        }
-
-        if (value[0] == '.' || value[^1] == '.' || value.Contains("..", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (Reserved.Contains(value))
-        {
-            return false;
-        }
-
-        foreach (var ch in value)
-        {
-            if (ch is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '-' or '_'))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => !string.IsNullOrEmpty(value)
+            && value.Length <= MaxLength
+            && value[0] != '.'
+            && value[^1] != '.'
+            && !value.Contains("..", StringComparison.Ordinal)
+            && !Reserved.Contains(value)
+            && !value.AsSpan().ContainsAnyExcept(AllowedChars);
 
     public static bool TryParse(string? value, out UnitAlias alias)
     {
@@ -75,10 +52,6 @@ public readonly record struct UnitAlias
         return alias;
     }
 
-    /// <summary>
-    /// Extracts a unit alias from <c>{alias}</c>, <c>{brain}/{alias}</c>,
-    /// <c>{brain}/units/{alias}</c>, or their <c>/view</c> suffix for <paramref name="brain"/>.
-    /// </summary>
     public static bool TryFromAddress(BrainId brain, string? address, out UnitAlias alias)
     {
         alias = default;

@@ -72,7 +72,7 @@ void main() {
         'key': 'empty-table',
         'loaded': true,
         'columnIds': ['name'],
-        'rows': const [],
+        'rows': const <Object?>[],
         'total': 0,
         'page': 1,
         'pageSize': 20,

@@ -1,3 +1,5 @@
+using IntoChat.OS.Sandbox.Roslyn;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,10 +13,9 @@ public sealed partial class RoslynFixture
         services.AddLogging();
         services.AddOptions<RoslynModuleOptions>();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<SolutionWorkspace>();
-        services.TryAddSingleton<CodeGraphService>();
-        services.TryAddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
-        services.TryAddSingleton<CodeFixCatalog>();
-        services.TryAddSingleton<ChangeSetEditor>();
+        services.TryAddSingleton<IRoslynSandboxBridge>(static sp => new SandboxRoslynHost(
+            options: sp.GetService<global::Microsoft.Extensions.Options.IOptions<RoslynModuleOptions>>(),
+            clock: sp.GetService<TimeProvider>(),
+            loggerFactory: sp.GetService<global::Microsoft.Extensions.Logging.ILoggerFactory>()));
     }
 }

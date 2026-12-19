@@ -1,0 +1,249 @@
+[
+  {
+    "primaryKnotId": "zettel:arch-qft-two-scale-ontology",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-01",
+    "environmentAnchor": "architecture/ontology",
+    "tiedKnotIds": [
+      "knot:neuron",
+      "knot:knot",
+      "knot:signal",
+      "knot:photon",
+      "knot:synapse",
+      "knot:ontology",
+      "knot:orleans",
+      "knot:field",
+      "ref:framework/src/DigitalBrain/Graph/NodeOntology.cs",
+      "ref:framework/src/DigitalBrain/Graph/ResonanceEngine.cs",
+      "ref:docs/concepts.md"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "Two-scale QFT architecture: Neurons are coarse Orleans grains (matter/state); Signals are massless quanta (photons, E=hv); IKnot and SynapticEdge are 32B/16B CSR structs in ResonanceFieldNeuron (Universal Expertise Field); ISkill and RuleExpression are 0-token standing-wave motor circuits."
+  },
+  {
+    "primaryKnotId": "zettel:arch-ui-is-neurons",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-02",
+    "environmentAnchor": "architecture/ui",
+    "tiedKnotIds": [
+      "knot:ui",
+      "knot:screen",
+      "knot:flutter",
+      "knot:replace",
+      "knot:app",
+      "knot:view",
+      "knot:composer",
+      "tool:screen_compose",
+      "tool:screen_read",
+      "tool:screen_act",
+      "ref:src/Modules/Workspace/Contracts/Shell/Screens/IScreenDirectory.cs",
+      "ref:src/Modules/Workspace/Contracts/Catalog/Apps/IApp.cs",
+      "ref:src/Modules/Workspace/Contracts/Catalog/System/IUserSettings.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "Every application UI screen is a C# Neuron ([Neuron(\"app.<id>\")] : AggregateScreen<TState>) emitting declarative IntoChat.OS.UI.Kit View trees rendered by Flutter. Compose dynamic user screens with screen_compose and inspect or act on them via screen_read and screen_act."
+  },
+  {
+    "primaryKnotId": "zettel:arch-skills-and-sandbox",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-03",
+    "environmentAnchor": "architecture/skills",
+    "tiedKnotIds": [
+      "knot:skill",
+      "knot:iskill",
+      "knot:sandbox",
+      "knot:bdd",
+      "knot:gherkin",
+      "knot:testos",
+      "knot:behavior",
+      "tool:workspace_skill_read",
+      "tool:workspace_skill_evolve",
+      "tool:ai_resonance_synthesize_and_mount_reactive_skill",
+      "tool:ai_resonance_sync_mounted_skills",
+      "ref:src/Modules/Workspace/Contracts/Behaviors/ISkill.cs",
+      "ref:docs/sandbox-and-live-behaviors.md"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "Reactive C# skills (ISkill) absorb Signals via Brain.On<TSignal>() and actuate Neurons via Brain.Get<TNeuron>(). IntoChat.OS.Sandbox compiles skills out-of-process, PeMetadataSafetyVerifier checks the 1 MiB PE allow-list, and TestOS verifies Gherkin .feature BDD specs before hot-mount."
+  },
+  {
+    "primaryKnotId": "zettel:arch-native-aot-boundary",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-04",
+    "environmentAnchor": "architecture/aot",
+    "tiedKnotIds": [
+      "knot:aot",
+      "knot:desktop",
+      "knot:bootstrap",
+      "knot:kernel",
+      "knot:machinekeyfile",
+      "knot:custody",
+      "ref:src/IntoChat.OS.Bootstrap/IntoChat.OS.Bootstrap.csproj",
+      "ref:src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj",
+      "ref:framework/src/DigitalBrain.Identity.Local/Custody/MachineKeyFile.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "IntoChat.OS.Kernel and IntoChat.OS.Bootstrap enforce zero-Roslyn, zero-JIT Native AOT boundaries, paired with the Flutter desktop shell (intochat_os_flutter) and DigitalBrain.Identity.Local.Custody with zero cross-project Compile links."
+  },
+  {
+    "primaryKnotId": "zettel:arch-expertise-vs-archive",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-05",
+    "environmentAnchor": "architecture/memory",
+    "tiedKnotIds": [
+      "knot:expertise",
+      "knot:memory",
+      "knot:resonance",
+      "knot:archive",
+      "knot:zettel",
+      "knot:inhibit",
+      "knot:observe",
+      "tool:ai_resonance_observe",
+      "tool:ai_resonance_inhibit",
+      "tool:ai_resonance_consolidate",
+      "tool:ai_brain_memory_search_memory",
+      "ref:src/Modules/AI/Contracts/Resonance/IResonanceField.cs",
+      "ref:src/Modules/AI/Contracts/Memory/IBrainMemory.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "IResonanceField (ai.resonance) is the single-writer Orleans grain hosting executable Expertise (Graph B wave propagation, STE-100 Zettel-Knots, +1.0f Observe, -1.0f Inhibit, 32-foil RuleExpression promotion). IBrainMemory (ai.brain-memory) stores autobiographical episodes, meetings, and archives."
+  },
+  {
+    "primaryKnotId": "zettel:arch-durable-work-and-reactive-waits",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-06",
+    "environmentAnchor": "architecture/work",
+    "tiedKnotIds": [
+      "knot:iwork",
+      "knot:work",
+      "knot:reactive",
+      "knot:signalwatch",
+      "knot:mcp",
+      "knot:yarp",
+      "knot:await",
+      "tool:ai_work_begin",
+      "tool:ai_work_list",
+      "tool:ino_workbench_start_command_work",
+      "tool:ino_workbench_read_command_work_result",
+      "ref:src/Modules/AI/Contracts/Memory/IWork.cs",
+      "ref:src/IntoChat.OS.Kernel/Mcp/Tools/ReactiveWaitTools.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "Track all multi-step jobs, builds, ingestions, and agent turns through IWork (ai.work, key 'default'). Await completion reactively via ISignalWatch (work_await, chat_wait_turn, chat_ask_and_wait) with zero polling; YARP FrontActivityTimeout is 30 minutes."
+  },
+  {
+    "primaryKnotId": "zettel:arch-workbench-worktree-discipline",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-07",
+    "environmentAnchor": "architecture/workbench",
+    "tiedKnotIds": [
+      "knot:workbench",
+      "knot:worktree",
+      "knot:roslyn",
+      "knot:devbox",
+      "knot:refactor",
+      "knot:git",
+      "tool:ino_workbench_roslyn_diagnostics",
+      "tool:ino_workbench_roslyn_search_symbols",
+      "tool:ino_workbench_start_command_work",
+      "ref:src/Modules/Workspace/Contracts/DevBox/IInoWorkbench.cs",
+      "ref:src/Modules/Workspace/DevBox/InoWorkbenchNeuron.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "For repository engineering turns (when DevBox workbench tools are active), isolate code edits inside an ino/<goal> git worktree, orient with Graph B and Roslyn symbol/diagnostics tools first, run builds via RunCommand or StartCommandWork, and emit DevBoxWorkspaceMutated and DevBoxGitChanged signals for closed-loop Graph B learning."
+  },
+  {
+    "primaryKnotId": "zettel:arch-slnx-and-contracts-ratchets",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-08",
+    "environmentAnchor": "architecture/ratchets",
+    "tiedKnotIds": [
+      "knot:slnx",
+      "knot:contractabi",
+      "knot:contracts",
+      "knot:architecture",
+      "knot:ddd",
+      "knot:layout",
+      "ref:Intochat.OS.slnx",
+      "ref:tests/IntoChat.OS.Architecture.Tests.Unit/BoundaryFacts.cs",
+      "ref:framework/src/DigitalBrain.Simulation/RuntimeSynapses/Compile/ContractAbi.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "RepositoryLayoutFacts requires every project in Intochat.OS.slnx to mirror its physical directory folder. A synapse build carries the contract ABI fingerprint it compiled against (ContractAbi); source is the durable artifact, compiled PE is a rebuildable cache, and a stale build is marked contract-abi-changed and rebuilt from source instead of loaded."
+  },
+  {
+    "primaryKnotId": "zettel:arch-neuron-turn-safety-db0050",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-09",
+    "environmentAnchor": "architecture/analyzers",
+    "tiedKnotIds": [
+      "knot:db0050",
+      "knot:configureawait",
+      "knot:turn",
+      "knot:analyzer",
+      "knot:interleaves",
+      "knot:readonlycall",
+      "ref:framework/docs/neurons-and-synapses.md"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "Inside [Neuron] and [TurnBound] classes, every await must stay on the grain turn scheduler (bare await or ConfigureAwait(true)); analyzer DB0050 forbids ConfigureAwait(false). Mark pure concurrent queries [ReadOnlyCall, Interleaves] and extract background Task.Run helpers outside Neuron classes."
+  },
+  {
+    "primaryKnotId": "zettel:arch-markdraw-co-drawing",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-10",
+    "environmentAnchor": "architecture/markdraw",
+    "tiedKnotIds": [
+      "knot:markdraw",
+      "knot:diagram",
+      "knot:canvas",
+      "knot:excalidraw",
+      "knot:dsl",
+      "tool:markdraw_open",
+      "tool:markdraw_sync_scene",
+      "tool:markdraw_patch_elements",
+      "tool:markdraw_save",
+      "ref:src/IntoChat.OS.Apps/Markdraw/Screens/MarkdrawApp.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "Markdraw (app.markdraw) co-draws architecture canvases under /work/*. Unlock markdraw_* tools via tools_search or Graph B PreferredTools, then sync and save scenes through native tool calls."
+  },
+  {
+    "primaryKnotId": "zettel:arch-figcraft-ui-kit",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-11",
+    "environmentAnchor": "architecture/design",
+    "tiedKnotIds": [
+      "knot:figcraft",
+      "knot:uikit",
+      "knot:design",
+      "knot:statuschip",
+      "knot:button",
+      "tool:artcraft_activate_studio",
+      "ref:src/IntoChat.OS.UI/Kit.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "UI Kit rules: use figcraft studio (intochat-ui-kit.figcraft) for design inspection, PrimaryButton for one primary CTA, SoftButton for secondary actions, InlineSaveField for single-field edit+save, StatusChip with icon+words (never color-only dots), and .Tabular() Inter typography."
+  },
+  {
+    "primaryKnotId": "zettel:arch-experience-bundles-and-xray",
+    "modality": "StablePattern",
+    "contentCasSha256": "intochat-constitution-v1-12",
+    "environmentAnchor": "architecture/experiences",
+    "tiedKnotIds": [
+      "knot:skill",
+      "knot:experience",
+      "knot:bundle",
+      "knot:marketplace",
+      "knot:xray",
+      "knot:onboarding",
+      "knot:project",
+      "tool:ai_resonance_start_project_x_ray",
+      "tool:ai_resonance_export_experience_expertise",
+      "ref:src/Modules/Workspace/Contracts/Catalog/Marketplace/SkillBundleContracts.cs",
+      "ref:src/IntoChat.OS.Core/Contexts/Workspace/Marketplace/AppInstaller.cs"
+    ],
+    "outcomeScore": 1.15,
+    "summary": "SkillBundle unifies calibrated Venn micro-models, UI ScreenAppKeys, BDD-verified C# ISkill scripts, OwnerRules, and generalized Graph B Zettel-Knots into one SHA-256-verified Marketplace unit. On unfamiliar repos, call ai_resonance_start_project_x_ray for a <5s architectural skeleton plus async IWork distillation."
+  }
+]

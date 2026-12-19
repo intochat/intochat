@@ -14,7 +14,10 @@
     <!-- NU5104: .NET 11 is still RC, so stable IntoChat.OS packages depend on prerelease Microsoft packages; remove at .NET 11 GA -->
     <NoWarn>$(NoWarn);NU5104</NoWarn>
     <NoWarn>$(NoWarn);NU1903</NoWarn>
-    <NoWarn>$(NoWarn);SYSLIB1104;SYSLIB1100;SYSLIB1101;ORLEANSEXP001;ORLEANSEXP002;ORLEANSEXP003;ORLEANSEXP004;ORLEANSEXP005</NoWarn>
+    <NoWarn>$(NoWarn);ORLEANSEXP001;ORLEANSEXP002;ORLEANSEXP003;ORLEANSEXP004;ORLEANSEXP005</NoWarn>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);DB0060;DB0061;DB0062;DB0063;DB0064</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);EnableGenerateDocumentationFile;IDE0051;IDE0052;IDE0058;IDE0059;IDE0090;IDE0290;IDE0301;IDE0305;CA1031</WarningsNotAsErrors>
+    <WarningsNotAsErrors Condition="$(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))">$(WarningsNotAsErrors);RS0030;DB0001;DB0025;DB0027;DB0044;DB0045</WarningsNotAsErrors>
     <!-- Web SDK defaults this true; on Linux that forces RID=linux-x64 for every project.
          Container publishes opt back in via PublishProfiles/Container.pubxml + release.yml. -->
     <EnableSdkContainerSupport>false</EnableSdkContainerSupport>
@@ -22,6 +25,7 @@
          runs prebuilt test modules from that tree. -->
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+    <DigitalBrainAot Condition="'$(DigitalBrainAot)' == '' And ('$(IntoChatOSAot)' == 'true' Or '$(PublishAot)' == 'true')">true</DigitalBrainAot>
   </PropertyGroup>
   <!-- GitHub Actions sets CI=true. Keep solution builds portable (no -r on .slnx). -->
   <PropertyGroup Condition="'$(CI)' == 'true'">
@@ -71,8 +75,12 @@
     </AssemblyAttribute>
   </ItemGroup>
 
-  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And !$(MSBuildProjectName.Contains('.Tests')) And '$(MSBuildProjectName)' != 'IntoChat.OS.Desktop' And '$(MSBuildProjectName)' != 'DigitalBrain'">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('DigitalBrain.Analyzers')) And '$(MSBuildProjectName)' != 'DigitalBrain' And '$(MSBuildProjectName)' != 'IntoChat.OS.Modules.AI.Generators'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" IsAspireProjectResource="false" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
+  </ItemGroup>
+  <ItemGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/')) And ($(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/')) Or $(MSBuildProjectDirectory.Replace('\', '/').Contains('/tests/')))">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/BannedTimeSymbols.txt" />
   </ItemGroup>
 
   <!-- Every test project in the repo, replacing the boilerplate that used to be copied into each
@@ -104,7 +112,7 @@
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
     <DisableMSBuildAssemblyCopyCheck>true</DisableMSBuildAssemblyCopyCheck>
-    <NoWarn>$(NoWarn);ORLEANSEXP005;CS1591</NoWarn>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup Condition="($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))) And !$(MSBuildProjectName.EndsWith('.Tests.Support'))">
     <PackageReference Include="xunit.v3.mtp-v2" />
@@ -121,20 +129,19 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <CodeGraphRefresh Condition="'$(CodeGraphRefresh)' == ''">false</CodeGraphRefresh>
     <_CodeGraphRepositoryRoot>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory).'))</_CodeGraphRepositoryRoot>
     <_CodeGraphIndex>$([System.IO.Path]::Combine('$(_CodeGraphRepositoryRoot)', '.codegraph'))</_CodeGraphIndex>
     <_CodeGraphStamp>$([System.IO.Path]::Combine('$(_CodeGraphIndex)', 'msbuild-refresh.stamp'))</_CodeGraphStamp>
+    <_CodeGraphCommand Condition="'$(_CodeGraphCommand)' == '' And Exists('$(APPDATA)\npm\codegraph.cmd')">&quot;$(APPDATA)\npm\codegraph.cmd&quot;</_CodeGraphCommand>
     <_CodeGraphCommand Condition="'$(_CodeGraphCommand)' == ''">npx -y @colbymchenry/codegraph@latest</_CodeGraphCommand>
   </PropertyGroup>
 
   <!-- Framework projects keep their own analyzer level and suppressions without changing either side's settings. -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/'))">
     <AnalysisLevel>latest-recommended</AnalysisLevel>
-    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
     <PackageTags>neurons;signals;synapses;brain;actors</PackageTags>
     <PackageReadmeFile Condition="Exists('README.md')">README.md</PackageReadmeFile>
-    <NoWarn>$(NoWarn);CA1716;CA1711;CS0618;IDE0011;IDE0019;IDE0023;IDE0039;IDE0040;IDE0045;IDE0047;IDE0052;IDE0060;IDE0062;IDE0063;IDE0065;IDE0200;IDE0410;DB0020;DB0021;DB0022;DB0023;DB0024;DB0025;DB0026;DB0027;DB0028;DB0029</NoWarn>
+    <NoWarn>$(NoWarn);CA1716;CA1711;DB0022;DB0025;DB0027;DB0028</NoWarn>
   </PropertyGroup>
   <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/')) And Exists('README.md')">
     <None Include="README.md" Pack="true" PackagePath="/" />

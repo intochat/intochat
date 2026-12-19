@@ -423,7 +423,10 @@ Uri _talkUri(Uri baseUri, String conversation, {String? ticket}) {
     'conversation': trimmed,
     if (ticket != null && ticket.trim().isNotEmpty) 'ticket': ticket.trim(),
   };
-  final httpUri = baseUri.resolve(
+  final effectiveBase = baseUri.scheme == 'unix'
+      ? Uri.parse('http://localhost')
+      : baseUri;
+  final httpUri = effectiveBase.resolve(
     Uri(path: '/ai/talk', queryParameters: query).toString(),
   );
   return httpUri.replace(scheme: httpUri.scheme == 'https' ? 'wss' : 'ws');

@@ -1,4 +1,3 @@
-// os-only: Instance-scoped AppContainer/LPAC NTFS directory ACL grant cache and deterministic revocation.
 using System.Collections.Concurrent;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -8,14 +7,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Execution;
 
-/// <summary>
-/// Manages temporary read-write NTFS ACL grants and instance-cached read-execute grants for AppContainer / LPAC
-/// child processes, revoking temporary grants deterministically after Job Object drain (Paper 19 invariant).
-/// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsAppContainerAclManager
 {
-    // Instance-scoped cache (never static) to skip redundant ReadAndExecute grants.
     private readonly ConcurrentDictionary<string, byte> _aclCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger _logger;
 
@@ -37,41 +31,14 @@ internal sealed class WindowsAppContainerAclManager
         ArgumentNullException.ThrowIfNull(securityId);
         ArgumentNullException.ThrowIfNull(grantedWorkDirs);
 
-        GrantDirectoryAccess(tempDir, securityId, FileSystemRights.Modify, cacheable: false);
-        grantedWorkDirs.Add((tempDir, securityId));
-
+        GrantTrackedFolder(tempDir, securityId, grantedWorkDirs);
         if (!string.Equals(workDir, tempDir, StringComparison.OrdinalIgnoreCase))
         {
-            GrantDirectoryAccess(workDir, securityId, FileSystemRights.Modify, cacheable: false);
-            grantedWorkDirs.Add((workDir, securityId));
+            GrantTrackedFolder(workDir, securityId, grantedWorkDirs);
         }
 
-        foreach (var rw in spec.ReadWritePaths)
-        {
-            var fullRw = Path.GetFullPath(rw);
-            if (Directory.Exists(fullRw)
-                && !string.Equals(fullRw, workDir, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(fullRw, tempDir, StringComparison.OrdinalIgnoreCase))
-            {
-                GrantDirectoryAccess(fullRw, securityId, FileSystemRights.Modify, cacheable: false);
-                grantedWorkDirs.Add((fullRw, securityId));
-            }
-        }
-
-        foreach (var ro in spec.ReadOnlyPaths)
-        {
-            var fullRo = Path.GetFullPath(ro);
-            if (Directory.Exists(fullRo))
-            {
-                GrantDirectoryAccess(fullRo, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
-            }
-        }
-
-        var exeDir = Path.GetDirectoryName(Path.GetFullPath(spec.ExecutablePath));
-        if (!string.IsNullOrEmpty(exeDir) && Directory.Exists(exeDir) && !IsStandardWindowsPackageReadableFolder(exeDir))
-        {
-            GrantDirectoryAccess(exeDir, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
-        }
+        GrantReadWriteFolders(spec.ReadWritePaths, workDir, tempDir, securityId, grantedWorkDirs);
+        GrantReadOnlyFolders(spec, securityId);
     }
 
     internal void GrantDirectoryAccess(string folder, SecurityIdentifier sid, FileSystemRights rights, bool cacheable)
@@ -134,5 +101,51 @@ internal sealed class WindowsAppContainerAclManager
         return (!string.IsNullOrEmpty(windows) && path.StartsWith(windows, StringComparison.OrdinalIgnoreCase))
             || (!string.IsNullOrEmpty(programFiles) && path.StartsWith(programFiles, StringComparison.OrdinalIgnoreCase))
             || (!string.IsNullOrEmpty(programFilesX86) && path.StartsWith(programFilesX86, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void GrantTrackedFolder(
+        string folder,
+        SecurityIdentifier securityId,
+        List<(string Folder, SecurityIdentifier Sid)> grantedWorkDirs)
+    {
+        GrantDirectoryAccess(folder, securityId, FileSystemRights.Modify, cacheable: false);
+        grantedWorkDirs.Add((folder, securityId));
+    }
+
+    private void GrantReadWriteFolders(
+        IReadOnlyList<string> readWritePaths,
+        string workDir,
+        string tempDir,
+        SecurityIdentifier securityId,
+        List<(string Folder, SecurityIdentifier Sid)> grantedWorkDirs)
+    {
+        foreach (var rw in readWritePaths)
+        {
+            var fullRw = Path.GetFullPath(rw);
+            if (Directory.Exists(fullRw)
+                && !string.Equals(fullRw, workDir, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(fullRw, tempDir, StringComparison.OrdinalIgnoreCase))
+            {
+                GrantTrackedFolder(fullRw, securityId, grantedWorkDirs);
+            }
+        }
+    }
+
+    private void GrantReadOnlyFolders(ConfinementSpec spec, SecurityIdentifier securityId)
+    {
+        foreach (var ro in spec.ReadOnlyPaths)
+        {
+            var fullRo = Path.GetFullPath(ro);
+            if (Directory.Exists(fullRo))
+            {
+                GrantDirectoryAccess(fullRo, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
+            }
+        }
+
+        var exeDir = Path.GetDirectoryName(Path.GetFullPath(spec.ExecutablePath));
+        if (!string.IsNullOrEmpty(exeDir) && Directory.Exists(exeDir) && !IsStandardWindowsPackageReadableFolder(exeDir))
+        {
+            GrantDirectoryAccess(exeDir, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
+        }
     }
 }

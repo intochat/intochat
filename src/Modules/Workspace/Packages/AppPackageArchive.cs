@@ -1,16 +1,10 @@
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using DigitalBrain.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// Outcome of verifying and optionally mounting an imported behavior folder or ZIP archive (<c>F-APP-05</c>).
-/// </summary>
 internal sealed record AppPackageImportResult(
     bool Succeeded,
     string Alias,
@@ -19,26 +13,11 @@ internal sealed record AppPackageImportResult(
     string? SkillTitle = null,
     BehaviorMountResult? MountResult = null);
 
-/// <summary>
-/// Exports and imports portable behavior folders and <c>.zip</c> archives (<c>F-APP-05</c>) preserving
-/// <c>{*.cs, scenarios.json, SKILL.md, spec.md}</c>, enforcing path-confinement and Roslyn closed-world boundary
-/// verification before mounting.
-/// </summary>
-internal static partial class AppPackageArchive
+internal static class AppPackageArchive
 {
     public const int MaxArchiveBytes = 4 * 1024 * 1024;
     public const int MaxEntryCount = 32;
     public const int MaxSidecarChars = 65_536;
-    private const string SpecFileName = "spec.md";
-    private const string ScenariosFileName = "scenarios.json";
-    private const string SkillFileName = "SKILL.md";
-
-    private static readonly HashSet<string> AllowedSidecarNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ScenariosFileName,
-        SpecFileName,
-        SkillFileName,
-    };
 
     private static IReadOnlyDictionary<string, string> CodeFiles(IReadOnlyDictionary<string, string> files)
         => files.Where(file => file.Key.EndsWith(".cs", StringComparison.Ordinal)).ToDictionary(file => file.Key, file => file.Value, StringComparer.Ordinal);
@@ -47,322 +26,101 @@ internal static partial class AppPackageArchive
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
         ArgumentNullException.ThrowIfNull(files);
-
-        var portable = FilterPortableFiles(files);
-        if (CodeFiles(portable).Count == 0)
-        {
-            throw new ArgumentException($"Cannot export '{alias}': package contains no .cs source files.", nameof(files));
-        }
-
+        var portable = AppPackageArchiveHelpers.FilterPortableFiles(files);
+        if (CodeFiles(portable).Count == 0) { throw new ArgumentException($"Cannot export '{alias}': package contains no .cs source files.", nameof(files)); }
         using var ms = new MemoryStream();
         using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var (name, content) in portable.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            foreach (var (name, content) in portable.OrderBy(static kv => kv.Key, StringComparer.Ordinal))
             {
-                var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
-                using var stream = entry.Open();
+                using var stream = archive.CreateEntry(name, CompressionLevel.Optimal).Open();
                 using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 writer.Write(content);
             }
         }
-
         return ms.ToArray();
     }
 
-    public static async Task ExportToDirectoryAsync(
-        string alias,
-        string directoryPath,
-        IReadOnlyDictionary<string, string> files,
-        CancellationToken ct = default)
+    public static async Task ExportToDirectoryAsync(string alias, string directoryPath, IReadOnlyDictionary<string, string> files, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
         ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
         ArgumentNullException.ThrowIfNull(files);
-
-        var portable = FilterPortableFiles(files);
-        if (CodeFiles(portable).Count == 0)
-        {
-            throw new ArgumentException($"Cannot export '{alias}': package contains no .cs source files.", nameof(files));
-        }
-
+        var portable = AppPackageArchiveHelpers.FilterPortableFiles(files);
+        if (CodeFiles(portable).Count == 0) { throw new ArgumentException($"Cannot export '{alias}': package contains no .cs source files.", nameof(files)); }
         var fullDir = Path.GetFullPath(directoryPath);
         Directory.CreateDirectory(fullDir);
         foreach (var (name, content) in portable)
         {
             ct.ThrowIfCancellationRequested();
             string destPath;
-            try
-            {
-                destPath = PathConfinement.ResolveUnder(fullDir, name, refuseLinks: true);
-            }
-            catch (ConfinementDenied denied)
-            {
-                throw new InvalidDataException($"Unsafe export entry path '{name}'.", denied);
-            }
+            try { destPath = PathConfinement.ResolveUnder(fullDir, name, refuseLinks: true); }
+            catch (ConfinementDenied denied) { throw new InvalidDataException($"Unsafe export entry path '{name}'.", denied); }
             await File.WriteAllTextAsync(destPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct).ConfigureAwait(false);
         }
     }
 
-    public static async Task<AppPackageImportResult> ImportZipAsync(
-        byte[] archiveBytes,
-        IBehaviorHost? behaviorHost = null,
-        string? aliasOverride = null,
-        CancellationToken ct = default)
+    public static async Task<AppPackageImportResult> ImportZipAsync(byte[] archiveBytes, IBehaviorHost? behaviorHost = null, string? aliasOverride = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(archiveBytes);
-
         if (archiveBytes.Length == 0 || archiveBytes.Length > MaxArchiveBytes)
         {
-            return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"Archive size must be between 1 and {MaxArchiveBytes} bytes."]);
+            return new(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"Archive size must be between 1 and {MaxArchiveBytes} bytes."]);
         }
-
         Dictionary<string, string> extracted;
-        try
-        {
-            extracted = ExtractZipEntries(archiveBytes, MaxSidecarChars);
-        }
+        try { extracted = AppPackageArchiveHelpers.ExtractZipEntries(archiveBytes, MaxEntryCount, MaxSidecarChars); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException)
         {
-            return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [ex.Message]);
+            return new(false, aliasOverride ?? "", new Dictionary<string, string>(), [ex.Message]);
         }
-
         return await VerifyAndDeployFilesAsync(extracted, behaviorHost, aliasOverride, ct).ConfigureAwait(false);
     }
 
-    public static async Task<AppPackageImportResult> ImportFromDirectoryAsync(
-        string directoryPath,
-        IBehaviorHost? behaviorHost = null,
-        string? aliasOverride = null,
-        CancellationToken ct = default)
+    public static async Task<AppPackageImportResult> ImportFromDirectoryAsync(string directoryPath, IBehaviorHost? behaviorHost = null, string? aliasOverride = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
-
         var fullDir = Path.GetFullPath(directoryPath);
         if (!Directory.Exists(fullDir))
         {
-            return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"Directory '{directoryPath}' does not exist."]);
+            return new(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"Directory '{directoryPath}' does not exist."]);
         }
-
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var filePath in Directory.EnumerateFiles(fullDir, "*", SearchOption.TopDirectoryOnly))
         {
             ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(filePath);
-            if (!IsAllowedPackageFileName(name))
-            {
-                continue;
-            }
-
+            if (!AppPackageArchiveHelpers.IsAllowedPackageFileName(name)) { continue; }
             var content = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
             if (content.Length > MaxSidecarChars)
             {
-                return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"File '{name}' exceeds the {MaxSidecarChars}-character cap."]);
+                return new(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"File '{name}' exceeds the {MaxSidecarChars}-character cap."]);
             }
-
-            files[CanonicalSidecarOrCodeName(name)] = content;
+            files[AppPackageArchiveHelpers.CanonicalSidecarOrCodeName(name)] = content;
         }
-
         var defaultAlias = aliasOverride ?? Path.GetFileName(fullDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         return await VerifyAndDeployFilesAsync(files, behaviorHost, defaultAlias, ct).ConfigureAwait(false);
     }
 
     public static async Task<AppPackageImportResult> VerifyAndDeployFilesAsync(
-        IReadOnlyDictionary<string, string> rawFiles,
-        IBehaviorHost? behaviorHost = null,
-        string? aliasOverride = null,
-        CancellationToken ct = default)
+        IReadOnlyDictionary<string, string> rawFiles, IBehaviorHost? behaviorHost = null, string? aliasOverride = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rawFiles);
         ct.ThrowIfCancellationRequested();
-
-        var files = FilterPortableFiles(rawFiles);
+        var files = AppPackageArchiveHelpers.FilterPortableFiles(rawFiles);
         var code = CodeFiles(files);
-        if (code.Count == 0)
-        {
-            return new AppPackageImportResult(false, aliasOverride ?? "", files, ["Imported package contains no .cs source files."]);
-        }
-
-        var inferredAlias = InferStateAlias(code.Values);
-        var alias = !string.IsNullOrWhiteSpace(inferredAlias)
-            ? inferredAlias!
-            : (aliasOverride?.Trim() ?? "");
-
-        if (string.IsNullOrWhiteSpace(alias))
-        {
-            return new AppPackageImportResult(false, "", files, ["Could not determine unit [State(\"<alias>\")] from .cs source files."]);
-        }
-
-        if (!string.IsNullOrWhiteSpace(aliasOverride) && !string.IsNullOrWhiteSpace(inferredAlias)
-            && !string.Equals(aliasOverride.Trim(), inferredAlias, StringComparison.Ordinal))
-        {
-            alias = inferredAlias;
-        }
-
-        var skillTitle = files.TryGetValue(SkillFileName, out var skillMd) && !string.IsNullOrWhiteSpace(skillMd)
-            ? ExtractSkillTitle(alias, skillMd)
-            : null;
-
+        if (code.Count == 0) { return new(false, aliasOverride ?? "", files, ["Imported package contains no .cs source files."]); }
+        var inferredAlias = AppPackageArchiveHelpers.InferStateAlias(code.Values);
+        var alias = !string.IsNullOrWhiteSpace(inferredAlias) ? inferredAlias! : (aliasOverride?.Trim() ?? "");
+        if (string.IsNullOrWhiteSpace(alias)) { return new(false, "", files, ["Could not determine unit [State(\"<alias>\")] from .cs source files."]); }
+        var skillTitle = files.TryGetValue(AppPackageArchiveHelpers.SkillFileName, out var skillMd) && !string.IsNullOrWhiteSpace(skillMd)
+            ? AppPackageArchiveHelpers.ExtractSkillTitle(alias, skillMd) : null;
         BehaviorMountResult? mountResult = null;
         if (behaviorHost is not null)
         {
             var csharpSource = string.Join("\n\n", code.OrderBy(static kv => kv.Key, StringComparer.Ordinal).Select(static kv => kv.Value));
-            var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(csharpSource)));
-            mountResult = await behaviorHost.Mount(alias, csharpSource, sha256, ct: ct).ConfigureAwait(false);
-            if (!mountResult.Succeeded)
-            {
-                return new AppPackageImportResult(false, alias, files, mountResult.Errors, skillTitle, mountResult);
-            }
+            mountResult = await behaviorHost.Mount(alias, csharpSource, CanonicalSha256.Hex(csharpSource), ct: ct).ConfigureAwait(false);
+            if (!mountResult.Succeeded) { return new(false, alias, files, mountResult.Errors, skillTitle, mountResult); }
         }
-
-        return new AppPackageImportResult(true, alias, files, [], skillTitle, mountResult);
+        return new(true, alias, files, [], skillTitle, mountResult);
     }
-
-    private static string ExtractSkillTitle(string fallbackAlias, string markdown)
-    {
-        var heading = markdown.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n')
-            .Select(static l => l.Trim())
-            .FirstOrDefault(static l => l.StartsWith('#'));
-        return heading is not null ? heading.TrimStart('#').Trim() : fallbackAlias;
-    }
-
-    private static Dictionary<string, string> ExtractZipEntries(byte[] archiveBytes, int maxSidecarChars)
-    {
-        using var ms = new MemoryStream(archiveBytes, writable: false);
-        using var archive = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false);
-        if (archive.Entries.Count == 0)
-        {
-            throw new InvalidDataException("Archive contains no files.");
-        }
-        if (archive.Entries.Count > MaxEntryCount)
-        {
-            throw new InvalidDataException($"Archive contains {archive.Entries.Count} entries, exceeding the {MaxEntryCount}-entry cap.");
-        }
-
-        // Allow either flat zip entries (`HelloWorld.cs`, `scenarios.json`, `SKILL.md`) or a single top-level folder (`helloworld/HelloWorld.cs`)
-        var rawPaths = archive.Entries
-            .Where(e => !string.IsNullOrEmpty(e.Name))
-            .Select(e => ValidateSafeZipPath(e.FullName))
-            .ToArray();
-
-        string? commonFolder = null;
-        if (rawPaths.Length > 0 && rawPaths.All(p => p.Count(c => c == '/') == 1))
-        {
-            var prefixes = rawPaths.Select(p => p[..p.IndexOf('/', StringComparison.Ordinal)]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (prefixes.Length == 1)
-            {
-                commonFolder = prefixes[0] + "/";
-            }
-        }
-
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in archive.Entries)
-        {
-            if (string.IsNullOrEmpty(entry.Name) && entry.FullName.EndsWith('/'))
-            {
-                continue;
-            }
-
-            var safePath = ValidateSafeZipPath(entry.FullName);
-            if (commonFolder is not null && safePath.StartsWith(commonFolder, StringComparison.OrdinalIgnoreCase))
-            {
-                safePath = safePath[commonFolder.Length..];
-            }
-
-            if (safePath.Contains('/', StringComparison.Ordinal))
-            {
-                throw new InvalidDataException($"Nested subdirectories are not permitted in unit package entry '{entry.FullName}'.");
-            }
-
-            if (!IsAllowedPackageFileName(safePath))
-            {
-                throw new InvalidDataException($"Disallowed file '{safePath}' in unit package archive. Only .cs, scenarios.json, SKILL.md, and spec.md are permitted.");
-            }
-
-            if (entry.Length > maxSidecarChars * 4L)
-            {
-                throw new InvalidDataException($"Archive entry '{entry.FullName}' exceeds maximum allowed size.");
-            }
-
-            using var stream = entry.Open();
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            var text = reader.ReadToEnd();
-            if (text.Length > maxSidecarChars)
-            {
-                throw new InvalidDataException($"Archive entry '{entry.FullName}' exceeds {maxSidecarChars} characters.");
-            }
-
-            files[CanonicalSidecarOrCodeName(safePath)] = text;
-        }
-
-        return files;
-    }
-
-    private static string ValidateSafeZipPath(string fullName)
-    {
-        if (string.IsNullOrWhiteSpace(fullName))
-        {
-            throw new InvalidDataException("Archive entry path must not be empty.");
-        }
-
-        var trimmed = fullName.Trim();
-        if (Path.IsPathRooted(fullName) || !SafeRelativePath.TryParse(trimmed, out var safe))
-        {
-            throw new InvalidDataException($"Rooted, drive-qualified, or escaping path '{fullName}' is forbidden in unit archive.");
-        }
-
-        foreach (var seg in safe.Value.Split('/', StringSplitOptions.None))
-        {
-            if (seg.StartsWith('.'))
-            {
-                throw new InvalidDataException($"Unsafe path segment in archive entry '{fullName}'.");
-            }
-        }
-
-        return safe.Value;
-    }
-
-    private static Dictionary<string, string> FilterPortableFiles(IReadOnlyDictionary<string, string> source)
-    {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (rawKey, content) in source)
-        {
-            var leaf = ValidateSafeZipPath(rawKey);
-            if (leaf.Contains('/', StringComparison.Ordinal))
-            {
-                throw new InvalidDataException($"Package file name '{rawKey}' must not contain directory separators.");
-            }
-            if (IsAllowedPackageFileName(leaf))
-            {
-                result[CanonicalSidecarOrCodeName(leaf)] = content;
-            }
-        }
-        return result;
-    }
-
-    private static bool IsAllowedPackageFileName(string name)
-        => name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || AllowedSidecarNames.Contains(name);
-
-    private static string CanonicalSidecarOrCodeName(string name)
-    {
-        if (string.Equals(name, ScenariosFileName, StringComparison.OrdinalIgnoreCase)) { return ScenariosFileName; }
-        if (string.Equals(name, SpecFileName, StringComparison.OrdinalIgnoreCase)) { return SpecFileName; }
-        if (string.Equals(name, SkillFileName, StringComparison.OrdinalIgnoreCase)) { return SkillFileName; }
-        return name;
-    }
-
-    private static string? InferStateAlias(IEnumerable<string> codeFiles)
-    {
-        foreach (var source in codeFiles)
-        {
-            if (StateAttributePattern().Match(source) is { Success: true } match)
-            {
-                return match.Groups[1].Value;
-            }
-        }
-        return null;
-    }
-
-    [GeneratedRegex(@"\[\s*(?:DigitalBrain\.)?State\s*\(\s*""([^""]+)""\s*\)\s*\]")]
-    private static partial Regex StateAttributePattern();
 }

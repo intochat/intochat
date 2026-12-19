@@ -147,7 +147,7 @@ public sealed class WindowsWriteGateFacts : IDisposable
     [Fact]
     public async Task DirectWindowsNeuronFailsClosedWhenConfirmationsAreNull()
     {
-        var storage = new ConfinedDiskStorage([LocalRoot.FromPath(_root)], new InMemoryOperations(), DriveVolumeSource.Instance, new ConfinedDiskCoordinator(), ConfinedDiskShape.Windows);
+        var storage = new ConfinedDiskStorage([LocalRoot.FromPath(_root)], new InMemoryOperations(), DriveVolumeSource.Instance.ForPath, new ConfinedDiskCoordinator(), ConfinedDiskShape.Windows);
         var root = Assert.Single(await storage.Roots(Ct));
         var plan = WritePlan.WriteFile(root.Id, "fail-closed.txt", Encoding.UTF8.GetBytes("blocked"), ConflictPolicy.Fail);
 

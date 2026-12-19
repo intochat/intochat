@@ -40,8 +40,7 @@ internal static class RoleMaps
     internal static IEnumerable<ModelId> Deployment(RoleMap map, string? topology, ModelRole role)
     {
         ArgumentNullException.ThrowIfNull(map);
-        var canonical = IntoChatOSNames.CanonicalTopology(topology);
-        switch (canonical)
+        switch (IntoChatOSNames.CanonicalTopology(topology))
         {
             case IntoChatOSNames.TopologyCloud:
                 if (map.Cloud.TryGetValue(role, out var cloudOnly)) { yield return cloudOnly; }
@@ -53,20 +52,12 @@ internal static class RoleMaps
                 break;
 
             default:
-                if (map.Device.TryGetValue(role, out var deviceOnly))
-                {
-                    yield return deviceOnly;
-                }
-                else if (map.Device.IsEmpty && map.Cloud.TryGetValue(role, out var cloudFallback))
-                {
-                    yield return cloudFallback;
-                }
+                if (map.Device.TryGetValue(role, out var deviceOnly)) { yield return deviceOnly; }
+                else if (map.Cloud.TryGetValue(role, out var cloudFallback)) { yield return cloudFallback; }
                 break;
         }
     }
 
-    // When no topology is set in configuration, try Device first and then Cloud so tests or hosts
-    // configuring only Roles.Cloud (or legacy Default:*) still resolve without setting Topology.
     internal static IEnumerable<ModelId> Candidates(RoleMap map, string? topology, ModelRole role)
     {
         if (string.IsNullOrWhiteSpace(topology))
@@ -90,13 +81,10 @@ internal static class RoleMaps
         }
     }
 
-    // Returns only explicitly configured role ids (not KnownModels.Defaults), useful for opt-in features
-    // where an unconfigured role must remain off.
     internal static ModelId? Explicit(AIOptions options, string? topology, ModelRole role)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var configured = options.Roles.ToRoleMap();
-        foreach (var id in Candidates(configured, topology, role))
+        foreach (var id in Candidates(options.Roles.ToRoleMap(), topology, role))
         {
             return id;
         }

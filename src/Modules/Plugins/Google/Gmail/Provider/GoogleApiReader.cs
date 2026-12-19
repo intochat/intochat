@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -25,6 +26,7 @@ internal static class GoogleApiReader
             if (output.Length + count > MaxResponseBytes) { throw new GoogleInvalidResponseException(); }
             output.Write(buffer, 0, count);
         }
+
         var document = JsonDocument.Parse(output.ToArray(), new JsonDocumentOptions { MaxDepth = 64 });
         if (document.RootElement.ValueKind == JsonValueKind.Object) { return document; }
         document.Dispose();
@@ -37,8 +39,7 @@ internal static class GoogleApiReader
         if (!root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) { return null; }
         if (value.ValueKind != JsonValueKind.String) { throw new GoogleInvalidResponseException(); }
         var text = value.GetString()!;
-        if (text.Length > maximum) { throw new GoogleInvalidResponseException(); }
-        return text;
+        return text.Length > maximum ? throw new GoogleInvalidResponseException() : text;
     }
 
     public static string Required(JsonElement root, string name, int maximum = 1024)
@@ -79,17 +80,16 @@ internal static class GoogleApiReader
     }
 
     public static GoogleMessagePage MessagePage(JsonElement root, int take)
-        => new([.. Array(root, "messages", take).Select(value => new GoogleMessageReference(Required(value, "id"), Required(value, "threadId")))],
+        => new([.. Array(root, "messages", take).Select(static value => new GoogleMessageReference(Required(value, "id"), Required(value, "threadId")))],
             Optional(root, "nextPageToken", 8192));
 
     public static GoogleMessageMetadata Metadata(JsonElement root)
     {
         var headers = root.TryGetProperty("payload", out var payload) ? Headers(payload) : [];
-        var labels = Array(root, "labelIds", 256).Select(value => value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= 1024 } label
+        var labels = Array(root, "labelIds", 256).Select(static value => value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= 1024 } label
             ? label : throw new GoogleInvalidResponseException()).ToArray();
         DateTimeOffset? received = null;
-        var date = Optional(root, "internalDate", 20);
-        if (date is not null)
+        if (Optional(root, "internalDate", 20) is { } date)
         {
             if (!long.TryParse(date, NumberStyles.None, CultureInfo.InvariantCulture, out var millis)) { throw new GoogleInvalidResponseException(); }
             try { received = DateTimeOffset.FromUnixTimeMilliseconds(millis); }
@@ -102,102 +102,92 @@ internal static class GoogleApiReader
     public static GoogleMessageContent Message(JsonElement root)
     {
         var metadata = Metadata(root);
-        var bodies = new List<GoogleBodyPart>();
-        var omissions = new List<GoogleBodyOmission>();
-        var bytes = 0;
-        var visited = 0;
-        var truncated = false;
-        var attachments = false;
-        if (root.TryGetProperty("payload", out var payload)) { Visit(payload, 0); }
-        return new(metadata, [.. bodies], bytes, truncated, attachments, [.. omissions]);
+        var state = new MessageParseState();
+        if (root.TryGetProperty("payload", out var payload)) { VisitPart(payload, 0, state); }
+        return new(metadata, [.. state.Bodies], state.Bytes, state.Truncated, state.Attachments, [.. state.Omissions]);
+    }
 
-        void Visit(JsonElement part, int depth)
+    private static void VisitPart(JsonElement part, int depth, MessageParseState state)
+    {
+        var id = Optional(part, "partId") ?? "";
+        var type = Optional(part, "mimeType", 256);
+        if (depth > 16 || ++state.Visited > 256)
         {
-            var id = Optional(part, "partId") ?? "";
-            var type = Optional(part, "mimeType", 256);
-            if (depth > 16 || ++visited > 256)
-            {
-                omissions.Add(new(id, type, "traversal_limit"));
-                truncated = true;
-                return;
-            }
-            var filename = Optional(part, "filename", 4096);
-            if (!string.IsNullOrEmpty(filename) || type?.StartsWith("message/", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                attachments = true;
-                var reason = part.TryGetProperty("body", out var attachmentBody) && Optional(attachmentBody, "attachmentId") is not null
-                    ? "attachment_data_not_fetched" : "unsupported_body_type";
-                omissions.Add(new(id, type, reason));
-                return;
-            }
-            if (part.TryGetProperty("body", out var body))
-            {
-                var external = Optional(body, "attachmentId");
-                var data = Optional(body, "data", MaxResponseBytes);
-                if (external is not null)
-                {
-                    attachments = true;
-                    omissions.Add(new(id, type, "attachment_data_not_fetched"));
-                    return;
-                }
-                else if (data is not null && (data.Length > 0 || type is "text/plain" or "text/html"))
-                {
-                    if (type is not ("text/plain" or "text/html") || !string.IsNullOrEmpty(filename))
-                    {
-                        attachments = true;
-                        omissions.Add(new(id, type, "unsupported_body_type"));
-                    }
-                    else
-                    {
-                        byte[] decoded;
-                        try
-                        {
-                            var unpadded = data.TrimEnd('=');
-                            if (data.Length - unpadded.Length > 2 || unpadded.Any(value => !(char.IsAsciiLetterOrDigit(value) || value is '-' or '_')))
-                            { throw new FormatException(); }
-                            var base64 = unpadded.Replace('-', '+').Replace('_', '/');
-                            decoded = Convert.FromBase64String(base64.PadRight((base64.Length + 3) / 4 * 4, '='));
-                        }
-                        catch (FormatException) { throw new GoogleInvalidResponseException(); }
-                        var contentType = Header(Headers(part), "Content-Type");
-                        var charset = contentType is not null && ContentType.TryParse(contentType, out var parsed) ? parsed.Charset : null;
-                        string text;
-                        try
-                        {
-                            var encoding = string.IsNullOrWhiteSpace(charset) ? new UTF8Encoding(false, true)
-                                : Encoding.GetEncoding(charset, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-                            text = encoding.GetString(decoded);
-                        }
-                        catch (ArgumentException) { omissions.Add(new(id, type, "unsupported_body_type")); return; }
-                        var builder = new StringBuilder();
-                        foreach (var rune in text.EnumerateRunes())
-                        {
-                            if (bytes + rune.Utf8SequenceLength > MaxBodyBytes)
-                            {
-                                omissions.Add(new(id, type, "size_limit"));
-                                truncated = true;
-                                break;
-                            }
-                            builder.Append(rune);
-                            bytes += rune.Utf8SequenceLength;
-                        }
-                        bodies.Add(new(type, builder.ToString()));
-                    }
-                }
-            }
-            if (!part.TryGetProperty("parts", out var children)) { return; }
-            if (children.ValueKind != JsonValueKind.Array) { throw new GoogleInvalidResponseException(); }
-            foreach (var child in children.EnumerateArray())
-            {
-                if (visited >= 256)
-                {
-                    omissions.Add(new(id, type, "traversal_limit"));
-                    truncated = true;
-                    break;
-                }
-                Visit(child, depth + 1);
-            }
+            state.Omissions.Add(new(id, type, "traversal_limit"));
+            state.Truncated = true;
+            return;
         }
+
+        var filename = Optional(part, "filename", 4096);
+        if (!string.IsNullOrEmpty(filename) || type?.StartsWith("message/", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            state.Attachments = true;
+            var reason = part.TryGetProperty("body", out var attachmentBody) && Optional(attachmentBody, "attachmentId") is not null
+                ? "attachment_data_not_fetched" : "unsupported_body_type";
+            state.Omissions.Add(new(id, type, reason));
+            return;
+        }
+
+        if (part.TryGetProperty("body", out var body)) { ReadPartBody(part, body, id, type, filename, state); }
+        if (!part.TryGetProperty("parts", out var children)) { return; }
+        if (children.ValueKind != JsonValueKind.Array) { throw new GoogleInvalidResponseException(); }
+        foreach (var child in children.EnumerateArray())
+        {
+            if (state.Visited >= 256) { state.Omissions.Add(new(id, type, "traversal_limit")); state.Truncated = true; break; }
+            VisitPart(child, depth + 1, state);
+        }
+    }
+
+    private static void ReadPartBody(JsonElement part, JsonElement body, string id, string? type, string? filename, MessageParseState state)
+    {
+        if (Optional(body, "attachmentId") is not null) { state.Attachments = true; state.Omissions.Add(new(id, type, "attachment_data_not_fetched")); return; }
+        var data = Optional(body, "data", MaxResponseBytes);
+        if (data is null || (data.Length == 0 && type is not ("text/plain" or "text/html"))) { return; }
+        if (type is not ("text/plain" or "text/html") || !string.IsNullOrEmpty(filename)) { state.Attachments = true; state.Omissions.Add(new(id, type, "unsupported_body_type")); return; }
+        var decoded = DecodeBodyBase64Url(data);
+        if (!TryDecodeText(part, decoded, out var text)) { state.Omissions.Add(new(id, type, "unsupported_body_type")); return; }
+        AppendBoundedBody(id, type, text, state);
+    }
+
+    private static byte[] DecodeBodyBase64Url(string data)
+    {
+        var unpadded = data.TrimEnd('=');
+        if (data.Length - unpadded.Length > 2 || unpadded.Any(static c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
+        { throw new GoogleInvalidResponseException(); }
+        try { return Base64Url.DecodeFromChars(unpadded); }
+        catch (FormatException) { throw new GoogleInvalidResponseException(); }
+    }
+
+    private static bool TryDecodeText(JsonElement part, byte[] decoded, out string text)
+    {
+        var contentType = Header(Headers(part), "Content-Type");
+        var charset = contentType is not null && ContentType.TryParse(contentType, out var parsed) ? parsed.Charset : null;
+        try
+        {
+            var encoding = string.IsNullOrWhiteSpace(charset)
+                ? new UTF8Encoding(false, true)
+                : Encoding.GetEncoding(charset, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            text = encoding.GetString(decoded);
+            return true;
+        }
+        catch (ArgumentException) { text = ""; return false; }
+    }
+
+    private static void AppendBoundedBody(string id, string type, string text, MessageParseState state)
+    {
+        var builder = new StringBuilder();
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (state.Bytes + rune.Utf8SequenceLength > MaxBodyBytes)
+            {
+                state.Omissions.Add(new(id, type, "size_limit"));
+                state.Truncated = true;
+                break;
+            }
+            builder.Append(rune);
+            state.Bytes += rune.Utf8SequenceLength;
+        }
+        state.Bodies.Add(new(type, builder.ToString()));
     }
 
     private static JsonElement[] Array(JsonElement root, string property, int maximum)
@@ -209,8 +199,18 @@ internal static class GoogleApiReader
     }
 
     private static KeyValuePair<string, string>[] Headers(JsonElement part)
-        => [.. Array(part, "headers", 256).Select(header => new KeyValuePair<string, string>(Required(header, "name", 256), Optional(header, "value", 16384) ?? ""))];
+        => [.. Array(part, "headers", 256).Select(static header => new KeyValuePair<string, string>(Required(header, "name", 256), Optional(header, "value", 16384) ?? ""))];
 
     private static string? Header(KeyValuePair<string, string>[] headers, string name)
         => headers.FirstOrDefault(header => string.Equals(header.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+
+    private sealed class MessageParseState
+    {
+        public List<GoogleBodyPart> Bodies { get; } = [];
+        public List<GoogleBodyOmission> Omissions { get; } = [];
+        public int Bytes { get; set; }
+        public int Visited { get; set; }
+        public bool Truncated { get; set; }
+        public bool Attachments { get; set; }
+    }
 }

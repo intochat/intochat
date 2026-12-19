@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-// The coordinates a connection neuron holds; Key is the connection key that owns them.
 [GenerateSerializer, Alias("github.repository-coordinates")]
 internal sealed record GitHubRepository(
     [property: Id(0)] string Key,

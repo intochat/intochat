@@ -4,13 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 
-/// <summary>
-/// Shared HTTP delegating handler that enforces a hard response-body byte budget across all external connectors,
-/// replacing per-plugin bounded response wrappers (e.g. GitHub/Linear).
-/// </summary>
 public sealed class BoundedResponseDelegatingHandler : DelegatingHandler
 {
-    public const int DefaultMaxBytes = 131_072; // 128 KiB
+    public const int DefaultMaxBytes = 131_072;
     private readonly int _maxBytes;
     private readonly bool _ownsInner;
 
@@ -52,9 +48,6 @@ public sealed class BoundedResponseDelegatingHandler : DelegatingHandler
     protected override void Dispose(bool disposing) => base.Dispose(disposing && _ownsInner);
 }
 
-/// <summary>
-/// Unified <see cref="IEgress"/>-compliant HTTP client registration for external service plugins.
-/// </summary>
 public static class ConnectorHttpHosting
 {
     public static IHttpClientBuilder AddConnectorHttpClient(
@@ -74,9 +67,6 @@ public static class ConnectorHttpHosting
     }
 }
 
-/// <summary>
-/// Shared <see cref="JsonElement"/> extraction helpers used across external connector APIs (GitHub, Linear, etc.).
-/// </summary>
 public static class ConnectorJson
 {
     public static string? OptionalString(JsonElement json, string name) =>

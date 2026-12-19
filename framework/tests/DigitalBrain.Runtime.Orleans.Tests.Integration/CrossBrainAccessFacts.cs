@@ -10,7 +10,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 
-// Opted in to calls from other brains: its Shared and Public operations cross, its others do not.
 [Shareable, DefaultNeuronType("test.crossing")]
 public interface ICrossing
 {
@@ -20,7 +19,6 @@ public interface ICrossing
     [Internal] Task<string> InternalOp();
 }
 
-// Not opted in: Shared and Public mean what they meant before, and nothing here crosses.
 [DefaultNeuronType("test.crossing")]
 public interface ICrossingUnmarked
 {
@@ -28,8 +26,6 @@ public interface ICrossingUnmarked
     [Public] Task<string> PublicUnmarked();
 }
 
-// A base contract that did not opt in, and a contract that did and inherits from it. Shared on the derived contract must
-// not open the base's methods to another brain.
 public interface ICrossingBase
 {
     Task<string> Inherited();
@@ -41,7 +37,6 @@ public interface ICrossingDerived : ICrossingBase
     Task<string> Own();
 }
 
-// A contract that is not visible: Internal by default, and admitted without denial while internal contracts are only audited.
 [DefaultNeuronType("test.crossing")]
 internal interface ICrossingHidden
 {
@@ -64,8 +59,6 @@ public sealed class CrossingNeuron : Neuron, ICrossing, ICrossingUnmarked, ICros
     public Task<string> PublicUnmarked() => Task.FromResult(Seen);
 }
 
-// A call between brains reaches a neuron only when the operation is Shared or Public on a [Shareable] contract. The fixture audits internal
-// contracts rather than denying them (the default), so the runtime's own refusal is the wall these facts prove.
 public sealed class CrossBrainAccessFacts(PlainNeuronCallFilterFacts.FilterSiloFixture fixture)
     : IClassFixture<PlainNeuronCallFilterFacts.FilterSiloFixture>
 {
@@ -145,8 +138,6 @@ public sealed class CrossBrainAccessFacts(PlainNeuronCallFilterFacts.FilterSiloF
         Assert.Contains("Cross-brain security violation", error.Message, StringComparison.Ordinal);
     }
 
-    // The wall reads the legacy stamp; the access gate reads the caller ambient. A call that carries only the legacy
-    // stamp of another brain must not pass the wall and then be admitted by the gate as this brain's own kernel.
     [Fact]
     public async Task A_legacy_only_stamp_of_another_brain_does_not_cross()
     {
@@ -188,8 +179,6 @@ public sealed class CrossBrainAccessFacts(PlainNeuronCallFilterFacts.FilterSiloF
         Assert.Contains("Cross-brain security violation", error.Message, StringComparison.Ordinal);
     }
 
-    // Three host grains implement INeuronHost: the observer names the neuron's own host grain, so the read reaches it, and
-    // the wall above then decides who gets the state.
     [Fact]
     public async Task The_observer_reads_a_neurons_state_for_its_own_brain_and_refuses_another_brain()
     {

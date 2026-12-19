@@ -108,26 +108,7 @@ public sealed class EdgeAuthorityFacts
 
         using (edge.Enter(edge.Person("alice", "acct-1", AliceBrain)))
         {
-            Assert.IsType<Actor.Person>(edge.Current?.Actor);
-            Assert.False(edge.IsKernelActive);
-
-            using (edge.EnterKernel(AliceBrain))
-            {
-                Assert.IsType<Actor.Kernel>(edge.Current?.Actor);
-                Assert.True(edge.IsKernelActive);
-            }
-
-            Assert.IsType<Actor.Person>(edge.Current?.Actor);
-            Assert.False(edge.IsKernelActive);
-
-            using (edge.ClearCaller())
-            {
-                Assert.Null(edge.Current);
-                Assert.True(edge.IsKernelActive);
-            }
-
-            Assert.IsType<Actor.Person>(edge.Current?.Actor);
-            Assert.False(edge.IsKernelActive);
+            AssertNestedScopesWhilePersonActive(edge);
         }
 
         using (edge.EnterInProcess())
@@ -137,6 +118,30 @@ public sealed class EdgeAuthorityFacts
         }
 
         Assert.Null(edge.Current);
+        Assert.False(edge.IsKernelActive);
+    }
+
+    private static void AssertNestedScopesWhilePersonActive(EdgeAuthority edge)
+    {
+        Assert.IsType<Actor.Person>(edge.Current?.Actor);
+        Assert.False(edge.IsKernelActive);
+
+        using (edge.EnterKernel(AliceBrain))
+        {
+            Assert.IsType<Actor.Kernel>(edge.Current?.Actor);
+            Assert.True(edge.IsKernelActive);
+        }
+
+        Assert.IsType<Actor.Person>(edge.Current?.Actor);
+        Assert.False(edge.IsKernelActive);
+
+        using (edge.ClearCaller())
+        {
+            Assert.Null(edge.Current);
+            Assert.True(edge.IsKernelActive);
+        }
+
+        Assert.IsType<Actor.Person>(edge.Current?.Actor);
         Assert.False(edge.IsKernelActive);
     }
 

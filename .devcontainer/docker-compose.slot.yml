@@ -26,27 +26,32 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    mem_limit: ${SLOT_MEMORY_LIMIT:-2g}
+    mem_limit: ${SLOT_MEMORY_LIMIT:-3g}
     cpus: ${SLOT_CPU_LIMIT:-2}
-    working_dir: /workspace
+    working_dir: /workspaces/intochat
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${SLOT_HTTP_PORT:-5300}:5080"
     volumes:
-      - "${SLOT_WORKSPACE_DIR:-..}:/workspace:cached"
+      - intochat-workspace:/workspaces/intochat
       - slot-home:/home/agent
+      - intochat-nuget-cache:/home/agent/.nuget/packages
+      - intochat-pub-cache:/home/agent/.pub-cache
     environment:
       ASPNETCORE_URLS: "http://+:5080"
       HOME: "/home/agent"
       XDG_CONFIG_HOME: "/home/agent/.config"
       XDG_DATA_HOME: "/home/agent/.local/share"
       XDG_CACHE_HOME: "/home/agent/.cache"
+      NUGET_PACKAGES: "/home/agent/.nuget/packages"
+      PUB_CACHE: "/home/agent/.pub-cache"
       TMPDIR: "/home/agent/tmp"
       DOTNET_CLI_HOME: "/home/agent"
       GIT_CONFIG_NOSYSTEM: "1"
       GIT_CONFIG_GLOBAL: "/dev/null"
       PLAYWRIGHT_BROWSERS_PATH: "/opt/playwright"
+      INTOCHAT_HOST_GATEWAY_PROXY_URL: "http://host.docker.internal:5390"
       IntoChatOS__Home: "/home/agent/intochat-home"
       IntoChatOS__Auth__Posture: "Open"
       IntoChatOS__Auth__AllowOpenOnNetwork: "true"
@@ -134,7 +139,14 @@ networks:
   slot-net:
     name: devslot-${SLOT_ID:-slot-00}
     driver: bridge
+    internal: true
 
 volumes:
+  intochat-workspace:
+    name: devslot-${SLOT_ID:-slot-00}-workspace
   slot-home:
     name: devslot-${SLOT_ID:-slot-00}-home
+  intochat-nuget-cache:
+    external: true
+  intochat-pub-cache:
+    external: true

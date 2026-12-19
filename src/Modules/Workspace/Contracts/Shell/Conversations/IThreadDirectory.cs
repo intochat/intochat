@@ -9,7 +9,6 @@ using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 
-// A friend's conversation this person sits in as a guest: where it is, what it is called and who invited them.
 public sealed record ConversationInvite(BrainId Brain, ConversationId Conversation, string Title, AccountId By);
 
 public sealed record ThreadEntry(
@@ -28,10 +27,8 @@ public sealed record ThreadEntry(
     bool IsPinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null,
     bool IsHost = true,
-    // The thread's latest visible line, as the sidebar shows it under the title ("You: thanks!"); null before the first.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preview = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IncludeIno = null,
-    // The call this thread is in right now, told by the call itself (a call is a session, not a thread).
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallRoomId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallHostBrainId = null,
     bool ActiveCallVideo = false);
@@ -55,8 +52,6 @@ public sealed record ThreadDirectoryChanged(
 [Signal("social.rooms.room-changed")]
 public sealed record ThreadRevisionChanged(NeuronId Thread, long Revision) : Signal;
 
-// Unified directory of all threads a person owns or sits in (DirectAssistant, Squad, DirectPerson, SharedRoom),
-// replacing SessionListNeuron + RoomsNeuron + InoConversationsNeuron.
 [Shareable, NeuronAlias(Threads.Type), DefaultNeuronType(Threads.Type), DefaultNeuronKey(DefaultKey)]
 public interface IThreadDirectory
 {
@@ -120,7 +115,6 @@ public interface IThreadDirectory
     [Shared]
     Task InvitedToConversation(ConversationInvite invite);
 
-    /// <summary>Told by the thread's own neuron that this person is no longer a member.</summary>
     [Shared]
     Task Removed(NeuronId thread);
 }
@@ -159,7 +153,6 @@ public static partial class Threads
 
     public const int PreviewClip = 80;
 
-    // One line of a message for the sidebar: whitespace folded, controls dropped, clipped; null for nothing to show.
     public static string? PreviewFrom(string? message)
     {
         if (string.IsNullOrWhiteSpace(message)) { return null; }

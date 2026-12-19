@@ -4,42 +4,37 @@ using Microsoft.Extensions.Configuration;
 
 namespace DigitalBrain.Runtime.Orleans;
 
-/// <summary>Where local state lives: the <see cref="RuntimeOptions.HomeKey"/> value, or <c>~/&lt;DefaultHomeDirectoryName&gt;</c> when unset (P2-D-13).</summary>
 public sealed record StateHome
 {
-    /// <summary>The default folder name under the user folder of <see cref="RuntimeOptions.Default"/>.</summary>
     public const string DefaultDirectoryName = ".digitalbrain";
+    public const string AmnesicToken = ":amnesic:";
+    public const string MemoryToken = ":memory:";
 
-    private StateHome(string path) => Path = path;
+    private StateHome(string path, bool isInMemory = false)
+    {
+        Path = path;
+        IsInMemory = isInMemory;
+    }
 
-    /// <summary>The Home folder.</summary>
     public string Path { get; }
+    public bool IsInMemory { get; }
+    public string State => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "state");
+    public string Secrets => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "secrets");
+    public string Apps => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "apps");
+    public string Logs => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "logs");
+    public string SettingsFile => IsInMemory ? string.Empty : System.IO.Path.Combine(Path, "settings.json");
 
-    /// <summary><c>&lt;Home&gt;/state</c>.</summary>
-    public string State => System.IO.Path.Combine(Path, "state");
+    public static bool IsVolatileToken(string? configured)
+        => string.Equals(configured?.Trim(), AmnesicToken, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(configured?.Trim(), MemoryToken, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary><c>&lt;Home&gt;/secrets</c>, owner-only.</summary>
-    public string Secrets => System.IO.Path.Combine(Path, "secrets");
-
-    /// <summary><c>&lt;Home&gt;/apps</c>.</summary>
-    public string Apps => System.IO.Path.Combine(Path, "apps");
-
-    /// <summary><c>&lt;Home&gt;/logs</c>.</summary>
-    public string Logs => System.IO.Path.Combine(Path, "logs");
-
-    /// <summary><c>&lt;Home&gt;/settings.json</c>.</summary>
-    public string SettingsFile => System.IO.Path.Combine(Path, "settings.json");
-
-    /// <summary>Resolves Home; a leading <c>~</c> expands to the user folder.</summary>
-    /// <param name="configuration">The configuration holding the home key.</param>
-    /// <param name="options">Names the home key and the default folder; null means <see cref="RuntimeOptions.Default"/>.</param>
-    /// <exception cref="InvalidOperationException">The value is relative or names an existing file. Names the key only.</exception>
     public static StateHome Resolve(IConfiguration? configuration, RuntimeOptions? options = null)
     {
         options ??= RuntimeOptions.Default;
         var configured = configuration?[options.HomeKey];
         if (string.IsNullOrWhiteSpace(configured)) { return Default(options); }
         configured = configured.Trim();
+        if (IsVolatileToken(configured)) { return new StateHome(string.Empty, isInMemory: true); }
         if (configured == "~" || configured.StartsWith("~/", StringComparison.Ordinal) || configured.StartsWith("~\\", StringComparison.Ordinal))
         {
             configured = System.IO.Path.Combine(UserFolder(), configured.Length > 2 ? configured[2..] : string.Empty);
@@ -49,45 +44,50 @@ public sealed record StateHome
             throw new InvalidOperationException($"{options.HomeKey} must be an absolute path.");
         }
         var full = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(configured));
-        if (File.Exists(full))
-        {
-            throw new InvalidOperationException($"{options.HomeKey} names a file; it must be a folder.");
-        }
+        if (File.Exists(full)) { throw new InvalidOperationException($"{options.HomeKey} names a file; it must be a folder."); }
         return new StateHome(full);
     }
 
-    /// <summary><c>~/.digitalbrain</c>, the default of <see cref="RuntimeOptions.Default"/>.</summary>
     public static StateHome Default() => Default(RuntimeOptions.Default);
 
-    /// <summary>The user folder plus <see cref="RuntimeOptions.DefaultHomeDirectoryName"/>.</summary>
     public static StateHome Default(RuntimeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return new(System.IO.Path.Combine(UserFolder(), options.DefaultHomeDirectoryName));
     }
 
-    /// <summary>Creates state, secrets, apps and logs; secrets is readable only by the current user.</summary>
     public StateHome EnsureCreated()
     {
-        Directory.CreateDirectory(State);
-        Directory.CreateDirectory(Apps);
-        Directory.CreateDirectory(Logs);
-        if (OperatingSystem.IsWindows())
+        if (IsInMemory) { return this; }
+        _ = Directory.CreateDirectory(State);
+        _ = Directory.CreateDirectory(Apps);
+        _ = Directory.CreateDirectory(Logs);
+        EnsureSecretsDirectory();
+        return this;
+    }
+
+    private void EnsureSecretsDirectory()
+    {
+        if (!OperatingSystem.IsWindows())
         {
-            var info = Directory.CreateDirectory(Secrets);
+            const UnixFileMode owner = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            _ = Directory.CreateDirectory(Secrets, owner);
+            File.SetUnixFileMode(Secrets, owner);
+            return;
+        }
+        var info = Directory.CreateDirectory(Secrets);
+        try
+        {
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
             security.AddAccessRule(new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.FullControl,
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
             info.SetAccessControl(security);
         }
-        else
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or UnauthorizedAccessException)
         {
-            const UnixFileMode owner = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-            Directory.CreateDirectory(Secrets, owner);
-            File.SetUnixFileMode(Secrets, owner);
+            _ = ex;
         }
-        return this;
     }
 
     private static string UserFolder() => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

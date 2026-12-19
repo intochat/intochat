@@ -1,45 +1,53 @@
 using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// The one resolver over <see cref="IUserSettings"/>. Brain appearance lives in <c>os.settings</c>;
-/// the device layer only holds genuinely device-specific values and is not part of this aggregate.
-/// </summary>
 [Neuron("os.appearance"), StatelessNeuron]
-internal sealed class AppearanceSettingsNeuron : DigitalBrain.Neurons.Neuron, IAppearanceSettings
+internal sealed class AppearanceSettingsNeuron(IDevicePreferenceStore? devicePreferences = null)
+    : Neuron, IAppearanceSettings
 {
+    private const string DesktopToneDeviceKey = "ui.desktop-tone";
+
     public async Task<AppearanceSettings> Read(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return AppearanceSettingsMapping.From(await UserSettings().Read());
+        var resolved = AppearanceSettingsMapping.From(await UserSettings().Read());
+        if (devicePreferences is null) { return resolved; }
+
+        var deviceValues = await devicePreferences.ReadAllAsync(cancellationToken);
+        if (deviceValues.Count == 0) { return resolved; }
+
+        return resolved with
+        {
+            Density = ReadNonEmpty(deviceValues, AppearanceSettingsKeys.Density) ?? resolved.Density,
+            Radius = ReadNonEmpty(deviceValues, AppearanceSettingsKeys.Radius) ?? resolved.Radius,
+            Motion = ReadNonEmpty(deviceValues, AppearanceSettingsKeys.Motion) ?? resolved.Motion,
+            Tone = ReadNonEmpty(deviceValues, DesktopToneDeviceKey) is { } tone ? AppearanceSettingsMapping.Tone(tone) : resolved.Tone,
+        };
     }
 
     public async Task Apply(AppearanceSettings next, AppearanceLayer layer = AppearanceLayer.Brain, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(next);
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (layer == AppearanceLayer.Device)
         {
-            throw new InvalidOperationException(
-                "The typed appearance aggregate has no device-layer values; write device density or motion through the device preference store.");
+            if (devicePreferences is null) { return; }
+            await devicePreferences.SetAsync(AppearanceSettingsKeys.Density, next.Density, cancellationToken);
+            await devicePreferences.SetAsync(AppearanceSettingsKeys.Radius, next.Radius, cancellationToken);
+            await devicePreferences.SetAsync(AppearanceSettingsKeys.Motion, next.Motion, cancellationToken);
+            await devicePreferences.SetAsync(DesktopToneDeviceKey, AppearanceSettingsMapping.Id(next.Tone), cancellationToken);
+            return;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var userSettings = UserSettings();
-        var current = await userSettings.Read();
-        await userSettings.SetPreferences(
-            AppearanceSettingsMapping.Id(next.Mode),
-            AppearanceSettingsMapping.Id(next.Tone),
-            next.Language,
-            next.TimeZone,
-            next.DateFormat);
-        await userSettings.SetUiIdentity(AppearanceSettingsMapping.Id(next.Preset), current.BarLayout);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Accent, next.Accent);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Density, next.Density);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Radius, next.Radius);
-        await userSettings.SetVariable(AppearanceSettingsKeys.Motion, next.Motion);
+        await UserSettings().Patch(new PreferencesPatch(
+            Appearance: new AppearancePatch(next.Mode, next.Preset, next.Tone, next.Accent, next.Density, next.Radius, next.Motion),
+            Locale: new LocalizationPatch(next.Language, next.TimeZone, next.DateFormat)));
     }
+
+    private static string? ReadNonEmpty(IReadOnlyDictionary<string, string> values, string key)
+        => values.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : null;
 
     private IUserSettings UserSettings() => Brain.Get<IUserSettings>(new DigitalBrain.NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey));
 }

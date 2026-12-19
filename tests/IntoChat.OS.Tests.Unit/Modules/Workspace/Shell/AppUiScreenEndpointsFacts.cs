@@ -126,6 +126,7 @@ public sealed class AppUiScreenEndpointsFacts
         public Task<UserSettingsState> SetPreferences(string? themeMode = null, string? desktopTone = null, string? language = null, string? timeZone = null, string? dateFormat = null, string? artCraftDefaultMode = null) => throw new NotSupportedException();
         public Task<UserSettingsState> SetVariable(string key, string value) => throw new NotSupportedException();
         public Task<UserSettingsState> SetRole(IntoChat.OS.Modules.AI.Models.ModelRole role, IntoChat.OS.Modules.AI.Models.ModelId model) => throw new NotSupportedException();
+        public Task<UserSettingsState> Patch(PreferencesPatch patch) => throw new NotSupportedException();
     }
 
     private sealed class FakeViewport : IViewport

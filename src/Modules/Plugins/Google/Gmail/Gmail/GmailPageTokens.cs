@@ -1,16 +1,16 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
+using IntoChat.OS.Modules.Plugins;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
 internal static class GmailPageTokens
 {
-    private sealed record Continuation(string ProviderToken, string Connection, string Mailbox, long Generation);
-
     internal static string Write(string providerToken, string connection, string mailbox, long generation, ReadOnlySpan<byte> key)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Continuation(providerToken, connection, mailbox, generation));
-        var token = Encode(bytes) + "." + Encode(HMACSHA256.HashData(key, bytes));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new GmailPageContinuationWire(providerToken, connection, mailbox, generation), PluginsPascalJsonContext.Default.GmailPageContinuationWire);
+        var token = Base64Url.EncodeToString(bytes) + "." + Base64Url.EncodeToString(HMACSHA256.HashData(key, bytes));
         if (token.Length > GmailValidation.MaximumPageTokenLength) { throw new InvalidDataException("The provider continuation exceeded the supported size."); }
         return token;
     }
@@ -23,10 +23,10 @@ internal static class GmailPageTokens
         if (separator <= 0 || separator != token.LastIndexOf('.')) { return false; }
         try
         {
-            var bytes = Decode(token[..separator]);
-            var signature = Decode(token[(separator + 1)..]);
+            var bytes = Base64Url.DecodeFromChars(token.AsSpan(0, separator));
+            var signature = Base64Url.DecodeFromChars(token.AsSpan(separator + 1));
             if (signature.Length != 32 || !CryptographicOperations.FixedTimeEquals(signature, HMACSHA256.HashData(key, bytes))) { return false; }
-            var value = JsonSerializer.Deserialize<Continuation>(bytes);
+            var value = JsonSerializer.Deserialize(bytes, PluginsPascalJsonContext.Default.GmailPageContinuationWire);
             if (value is null || value.Connection != connection || value.Generation != generation
                 || !string.Equals(value.Mailbox, mailbox, StringComparison.OrdinalIgnoreCase)
                 || string.IsNullOrWhiteSpace(value.ProviderToken)) { return false; }
@@ -35,12 +35,5 @@ internal static class GmailPageTokens
         }
         catch (FormatException) { return false; }
         catch (JsonException) { return false; }
-    }
-
-    private static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    private static byte[] Decode(string value)
-    {
-        var base64 = value.Replace('-', '+').Replace('_', '/');
-        return Convert.FromBase64String(base64.PadRight((base64.Length + 3) / 4 * 4, '='));
     }
 }

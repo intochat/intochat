@@ -2,9 +2,6 @@ using System.Collections.Concurrent;
 
 namespace DigitalBrain.Confirmation;
 
-/// <summary>
-/// In-memory asynchronous waiter coordination for confirmation requests awaiting external resolution.
-/// </summary>
 public sealed class ApprovalWaiters
 {
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ConfirmationResult>> _waiters = new(StringComparer.Ordinal);

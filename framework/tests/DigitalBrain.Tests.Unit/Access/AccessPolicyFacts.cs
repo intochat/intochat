@@ -31,7 +31,7 @@ public sealed class AccessPolicyFacts
     public void CrossBrainCallIsRefusedWithOutsideBrainForOwnerAndInternalOperations(OperationAccess access)
     {
         var edge = EdgeAuthority.CreateInternal();
-        var caller = edge.Person("alice-user", "acct_1", Bob); // Caller is in Bob's brain
+        var caller = edge.Person("alice-user", "acct_1", Bob);
 
         var decision = AccessPolicy.Decide(caller, AliceTarget, access);
         Assert.False(decision.Allowed);
@@ -98,16 +98,13 @@ public sealed class AccessPolicyFacts
         var schedCaller = edge.Scheduler(Alice);
         var moduleCaller = edge.Module("mod1", Alice);
 
-        // Outside non-module callers are denied
         Assert.False(AccessPolicy.Decide(personCaller, AliceTarget, OperationAccess.Internal).Allowed);
         Assert.Equal(AccessDenial.InternalOnly, AccessPolicy.Decide(personCaller, AliceTarget, OperationAccess.Internal).Denial);
         Assert.False(AccessPolicy.Decide(agentCaller, AliceTarget, OperationAccess.Internal).Allowed);
         Assert.False(AccessPolicy.Decide(appCaller, AliceTarget, OperationAccess.Internal).Allowed);
 
-        // Module in same brain is allowed even without explicit Inside
         Assert.True(AccessPolicy.Decide(moduleCaller, AliceTarget, OperationAccess.Internal).Allowed);
 
-        // Any actor with Inside=true in same brain is allowed
         Assert.True(AccessPolicy.Decide(personCaller.Hop(null, inside: true), AliceTarget, OperationAccess.Internal).Allowed);
         Assert.True(AccessPolicy.Decide(agentCaller.Hop(null, inside: true), AliceTarget, OperationAccess.Internal).Allowed);
         Assert.True(AccessPolicy.Decide(schedCaller.Hop(null, inside: true), AliceTarget, OperationAccess.Internal).Allowed);

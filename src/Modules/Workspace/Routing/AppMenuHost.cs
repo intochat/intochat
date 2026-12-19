@@ -1,60 +1,60 @@
-using DigitalBrain.Runtime.Orleans.Capabilities;
+using System.Threading.Channels;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Signals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Orleans;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Kernel;
+using Polly;
 
 namespace IntoChat.OS.Modules.Apps.Routing;
 
-// Writes the apps.capabilities context from the apps already installed, then keeps one app current when it changes.
-// The scan runs outside a person's request.
-// Apps are plain neurons (06-08): their AppChanged is heard on this silo through IClusterListeners and queued, so the refresh
-// runs here, in order, outside the turn that published it.
-internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listeners, IServiceProvider plain,
+internal sealed partial class AppMenuHost(
+    DigitalBrain.Kernel.IClusterListeners listeners,
+    IServiceProvider plain,
     ILogger<AppMenuHost> logger) : BackgroundService
 {
-    // The brains whose apps were read in full. Changes are applied one at a time on this host's own loop.
     private readonly HashSet<string> _scanned = new(StringComparer.Ordinal);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var changes = System.Threading.Channels.Channel.CreateUnbounded<(string Key, string Version)>();
-        IAsyncDisposable listening;
-        try
+        var changes = Channel.CreateBounded<(string Key, string Version)>(new BoundedChannelOptions(256)
         {
-            listening = await listeners.Listen<AppChanged>(nameof(AppMenuHost), (publisher, change, _) =>
-            {
-                changes.Writer.TryWrite(($"{publisher.Brain.Value}/{publisher.Key}", change.Version));
-                return Task.CompletedTask;
-            });
-        }
-        // A host without the Apps module registers no app signals and has no apps to list.
-        catch (ArgumentException) { return; }
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.DropOldest,
+        });
+        var listening = await TryListen(changes.Writer);
+        if (listening is null) { return; }
         await using var _ = listening;
         await foreach (var (key, version) in changes.Reader.ReadAllAsync(stoppingToken))
         {
             try { await Refresh(key, version, stoppingToken); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            { logger.LogWarning(error, "The app menu could not apply {App}.", key); }
+            catch (Exception error) when (error is not OperationCanceledException) { LogApplyFailed(logger, error, key); }
         }
     }
 
-    // The first change in a brain reads the whole menu. Later changes read the one app.
+    private async Task<IAsyncDisposable?> TryListen(ChannelWriter<(string Key, string Version)> writer)
+    {
+        try
+        {
+            return await listeners.Listen<AppChanged>(nameof(AppMenuHost), (publisher, change, _) =>
+            {
+                writer.TryWrite(($"{publisher.Brain.Value}/{publisher.Key}", change.Version));
+                return Task.CompletedTask;
+            });
+        }
+        catch (ArgumentException) { return null; }
+    }
+
     private async Task Refresh(string key, string version, CancellationToken cancellationToken)
     {
-        if (!IntoChat.OS.Host.Primitives.AppRef.TryParse(key, out var appRef)) { return; }
+        if (!Host.Primitives.AppRef.TryParse(key, out var appRef)) { return; }
         var brain = appRef.Brain.Value;
-        // The menu is the module's own read of the brain's apps, made under an internal module caller for that brain.
         var edge = plain.GetService<DigitalBrain.Access.EdgeAuthority>();
         using var module = edge?.Enter(edge.Module("ai.app-menu", appRef.Brain));
-        // The first scan includes the changed app itself: a plain app announces its change before the kernel's directory may list
-        // it (06-08: the directory registers a plain neuron once its call completes).
         if (!_scanned.Contains(brain)) { await Scan(brain, key, version, cancellationToken); return; }
         var name = appRef.Name;
         if (await Operations(key, name, version, cancellationToken) is { } operations)
@@ -63,12 +63,10 @@ internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listener
         }
     }
 
-    // The menu as context for agents, written under the caller stamp of the refresh. A failure is logged and leaves the menu as it is.
     private async Task Publish(string brain, Func<IAgentContext, Task> write)
     {
         try { await write(SiloNeurons.Get<IAgentContext>(plain, ContextKeys.Of(brain, "apps.capabilities"))); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        { logger.LogWarning(error, "The app menu could not write the capabilities of {Brain}.", brain); }
+        catch (Exception error) when (error is not OperationCanceledException) { LogPublishFailed(logger, error, brain); }
     }
 
     private async Task Scan(string brain, string changed, string version, CancellationToken cancellationToken)
@@ -82,7 +80,7 @@ internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listener
         keys.Add(changed);
         foreach (var key in keys)
         {
-            if (!IntoChat.OS.Host.Primitives.AppRef.TryParse(new DigitalBrain.BrainId(brain), key, out var appRef)) { continue; }
+            if (!Host.Primitives.AppRef.TryParse(new DigitalBrain.BrainId(brain), key, out var appRef)) { continue; }
             var name = appRef.Name;
             if (await Operations(key, name, key == changed ? version : null, cancellationToken) is not { } operations) { return; }
             apps.Add((name, operations));
@@ -91,26 +89,47 @@ internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listener
         await Publish(brain, context => CapabilitiesContextWriter.Replace(context, apps));
     }
 
-    // The app as of the change heard (version): a plain app's Read interleaves, so a read right after its change was announced may
-    // still answer the state before it (06-08); it is read again, briefly, until it shows the announced version.
     private async Task<MenuOperation[]?> Operations(string key, string name, string? version, CancellationToken cancellationToken)
     {
-        AppSnapshot snapshot;
         try
         {
-            snapshot = await SiloNeurons.Get<IApp>(plain, key).Read().WaitAsync(cancellationToken);
-            for (var attempt = 0; version is not null && snapshot.Version != version && attempt < 20; attempt++)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
-                snapshot = await SiloNeurons.Get<IApp>(plain, key).Read().WaitAsync(cancellationToken);
-            }
+            var pipeline = BuildVersionPipeline(version);
+            var snapshot = await pipeline.ExecuteAsync(
+                async ct => await SiloNeurons.Get<IApp>(plain, key).Read().WaitAsync(ct),
+                cancellationToken);
+            if (snapshot.Manifest is null) { return []; }
+            return [.. CatalogEntry.FromSnapshot(name, snapshot, "").ToMenuOperations()];
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogWarning(error, "The app menu could not read {App}.", name);
+            LogReadFailed(logger, error, name);
             return null;
         }
-        if (snapshot.Manifest is null) { return []; }
-        return [.. CatalogEntry.FromSnapshot(name, snapshot, "").ToMenuOperations()];
     }
+
+    private ResiliencePipeline<AppSnapshot> BuildVersionPipeline(string? version)
+    {
+        var timeProvider = plain.GetService<TimeProvider>() ?? TimeProvider.System;
+        var builder = new ResiliencePipelineBuilder<AppSnapshot> { TimeProvider = timeProvider };
+        if (version is not null)
+        {
+            builder.AddRetry(new Polly.Retry.RetryStrategyOptions<AppSnapshot>
+            {
+                MaxRetryAttempts = 20,
+                Delay = TimeSpan.FromMilliseconds(50),
+                BackoffType = DelayBackoffType.Constant,
+                ShouldHandle = new PredicateBuilder<AppSnapshot>().HandleResult(s => s.Version != version),
+            });
+        }
+        return builder.Build();
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The app menu could not apply {App}.")]
+    private static partial void LogApplyFailed(ILogger logger, Exception error, string app);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The app menu could not write the capabilities of {Brain}.")]
+    private static partial void LogPublishFailed(ILogger logger, Exception error, string brain);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The app menu could not read {App}.")]
+    private static partial void LogReadFailed(ILogger logger, Exception error, string app);
 }

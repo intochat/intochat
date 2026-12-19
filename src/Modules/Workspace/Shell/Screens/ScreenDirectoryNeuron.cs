@@ -1,12 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Brains;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
 using DigitalBrain.Errors;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Capabilities;
+using DigitalBrain.Operations;
+using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
@@ -15,13 +14,9 @@ using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
-/// <summary>
-/// Unified screen gateway neuron for listing, reading and acting on UI across built-in apps and runtime units.
-/// </summary>
 [Neuron(IScreenDirectory.TypeName, State = "screens")]
 [DigitalBrain.Access.OwnerSurface]
 internal sealed partial class ScreenDirectoryNeuron(
@@ -31,14 +26,6 @@ internal sealed partial class ScreenDirectoryNeuron(
     : UiNeuron<ScreenDirectoryState>, IScreenDirectory
 {
     private readonly string? _brainOverride;
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenDirectoryNeuron>.Instance;
-
-    private ScreenTreeNavigator Navigator => new(
-        ResolveNeuron<IScreen>,
-        brain => ResolveNeuron<IApprovals>(IApprovals.Key(brain)),
-        brain => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)),
-        targetResolver,
-        _logger);
 
     internal ScreenDirectoryNeuron(
         INeuronProxies? proxies,
@@ -48,412 +35,139 @@ internal sealed partial class ScreenDirectoryNeuron(
         : this(proxies, logger, targetResolver)
         => _brainOverride = brainOverride;
 
+    private ScreenTreeNavigator Navigator => new(
+        ResolveNeuron<IScreen>,
+        brain => ResolveNeuron<IApprovals>(IApprovals.Key(brain)),
+        brain => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)),
+        targetResolver,
+        logger);
+
+    private ScreenDirectoryReadHelpers Helpers => new(
+        ResolveNeuron<IScreen>,
+        ResolveNeuron<IView>,
+        ResolveNeuron<IViewReader>,
+        ResolveNeuron<IInstalls>,
+        ResolveNeuron<IApp>,
+        CanResolveContract,
+        Navigator,
+        Faulted,
+        logger);
+
     private string BrainId => _brainOverride ?? Id.Brain.Value;
 
-    private bool UseDirectContextGet => _brainOverride is null && (proxies is null || proxies.GetType().Name.Contains("Orleans", StringComparison.Ordinal));
+    private bool UseDirectContextGet => _brainOverride is null
+        && (proxies is null || proxies.GetType().Assembly == typeof(NeuronProxyHosting).Assembly);
+
+    private bool CanResolveContract(NeuronId id, Type contract)
+    {
+        if (!UseDirectContextGet) { return true; }
+        if (contract == typeof(IScreen)) { return Implements<IScreen>(id); }
+        if (contract == typeof(IViewReader)) { return Implements<IViewReader>(id); }
+        return true;
+    }
+
     private T ResolveNeuron<T>(NeuronId id) where T : class => UseDirectContextGet ? Get<T>(id) : (proxies?.Get<T>(id) ?? Get<T>(id));
     private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [ReadOnlyCall]
     public async Task<ScreenSummary[]> List()
     {
         var brainId = BrainId;
         var summaries = new Dictionary<string, ScreenSummary>(StringComparer.OrdinalIgnoreCase);
-
-        // 1. Read Workspace
-        WorkspaceState? ws = null;
-        try
-        {
-            ws = await ResolveNeuron<IWorkspace>(IWorkspace.Key(brainId)).Read();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "Workspace could not be read for screen directory.");
-        }
-
-        // 2. Read Pending Approvals count by app / subject
-        var pendingApprovalsByApp = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var approvalsNeuron = ResolveNeuron<IApprovals>(IApprovals.Key(brainId));
-            var pendingList = await approvalsNeuron.Pending();
-            foreach (var app in pendingList)
-            {
-                var targetApp = string.IsNullOrEmpty(app.Subject) ? "confirmations" : app.Subject;
-                pendingApprovalsByApp[targetApp] = pendingApprovalsByApp.GetValueOrDefault(targetApp) + 1;
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "IApprovals could not be read for screen directory.");
-            try
-            {
-                var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)).Read();
-                if (inbox.Pending.Length > 0)
-                {
-                    pendingApprovalsByApp["confirmations"] = inbox.Pending.Length;
-                }
-            }
-            catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for screen directory.");
-            }
-        }
-
-        // 3. Process open views from workspace
-        if (ws is not null)
-        {
-            foreach (var view in ws.OpenViews ?? [])
-            {
-                if (string.IsNullOrWhiteSpace(view.Id)) { continue; }
-                var appId = ScreenViewResolver.NormalizeAppId(brainId, view.App);
-                var isFocused = string.Equals(view.Id, ws.FocusedViewId, StringComparison.Ordinal)
-                    || string.Equals(appId, ws.FocusedViewId, StringComparison.OrdinalIgnoreCase);
-                var pendingCount = pendingApprovalsByApp.GetValueOrDefault(appId, 0);
-
-                var title = ScreenTreeNavigator.FormatTitle(appId);
-                summaries[appId] = new ScreenSummary(
-                    AppId: appId,
-                    Title: title,
-                    Kind: view.Variant.Length > 0 ? view.Variant : "app",
-                    OpenInWorkspace: true,
-                    Focused: isFocused,
-                    PendingApprovals: pendingCount,
-                    InstanceId: view.Id);
-            }
-        }
-
-        // 4. Derive shipped and installed apps from the brain's app catalog (IAppStore). A store that is
-        // absent or fails contributes no apps: an unreadable catalog is not a catalog, so nothing is guessed.
-        IReadOnlyList<GalleryEntry>? catalogEntries = null;
-        try
-        {
-            catalogEntries = await ResolveNeuron<IAppStore>(IAppStore.Key(brainId)).List();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "IAppStore could not be read for screen directory.");
-        }
-
-        if (catalogEntries is { Count: > 0 })
-        {
-            foreach (var entry in catalogEntries)
-            {
-                if (!string.Equals(entry.Kind, "app", StringComparison.OrdinalIgnoreCase)
-                    || string.IsNullOrWhiteSpace(entry.Name))
-                {
-                    continue;
-                }
-                var appId = ScreenViewResolver.NormalizeAppId(brainId, entry.InstalledName ?? entry.Name);
-                if (!summaries.ContainsKey(appId))
-                {
-                    var pendingCount = pendingApprovalsByApp.GetValueOrDefault(appId, 0);
-                    summaries[appId] = new ScreenSummary(
-                        AppId: appId,
-                        Title: string.IsNullOrWhiteSpace(entry.Title) ? ScreenTreeNavigator.FormatTitle(appId) : entry.Title,
-                        Kind: "app",
-                        OpenInWorkspace: false,
-                        Focused: false,
-                        PendingApprovals: pendingCount,
-                        InstanceId: "main");
-                }
-            }
-        }
+        var ws = await TryReadWorkspaceAsync(brainId);
+        var pending = await ReadPendingApprovalsAsync(brainId);
+        ScreenDirectoryReadHelpers.MergeWorkspaceViews(brainId, ws, pending, summaries);
+        ScreenDirectoryReadHelpers.MergeCatalogEntries(brainId, await TryListAppStoreAsync(brainId), pending, summaries);
 
         if (!summaries.ContainsKey("confirmations"))
         {
-            var confPending = pendingApprovalsByApp.Values.Sum();
-            summaries["confirmations"] = new ScreenSummary(
-                AppId: "confirmations",
-                Title: "Confirmations",
-                Kind: "surface",
-                OpenInWorkspace: false,
-                Focused: false,
-                PendingApprovals: confPending,
-                InstanceId: "main");
+            summaries["confirmations"] = new ScreenSummary("confirmations", "Confirmations", "surface", false, false, pending.Values.Sum(), "main");
         }
-
         return [.. summaries.Values];
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [ReadOnlyCall]
     public async Task<ScreenSnapshot?> Read(string appId, string instanceId = "main")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         var brainId = BrainId;
         var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
-
-        long generation = 1L;
-        string resolvedKind = "app";
-        View? viewObject = null;
-        JsonElement? viewJson = null;
-
-        ResolvedScreen? resolved = DigitalBrain.BrainId.IsValid(brainId)
+        var resolved = DigitalBrain.BrainId.IsValid(brainId)
             ? await ScreenViewResolver.ResolveAsync(new BrainId(brainId), normalizedApp, targetResolver, hosted: null)
             : null;
 
-        if (resolved?.Kind == ScreenResolutionKind.Confirmation || normalizedApp == "confirmations")
-        {
-            try
-            {
-                var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)).Read();
-                viewObject = ConfirmationView.Render(inbox, Context.Caller, brainId);
-                generation = 1L;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "ConfirmationView render failed.");
-            }
-        }
+        var helpers = Helpers;
+        var (viewObject, viewJson, generation, kind) = await helpers.TryReadConfirmationOrScreenAsync(
+            brainId, normalizedApp, resolved, () => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)), Context.Caller);
 
-        if (viewObject is null
-            && resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } resolvedScreenId }
-            && (!UseDirectContextGet || Implements<IScreen>(resolvedScreenId)))
-        {
-            try
-            {
-                var screen = ResolveNeuron<IScreen>(resolvedScreenId);
-                var pub = await screen.Read();
-                if (pub is null && !resolved.IsAgentApp)
-                {
-                    var appPrefix = resolvedScreenId.Type.StartsWith("app.", StringComparison.Ordinal) ? resolvedScreenId.Type[4..] : resolvedScreenId.Type;
-                    await screen.Request($"{appPrefix}.open", ScreenTreeNavigator.EmptyObject);
-                    pub = await screen.Read();
-                }
-                if (pub is not null)
-                {
-                    generation = pub.Generation;
-                    viewJson = ChildKeys.Hide(await Navigator.InlineChildrenAsync(pub.View));
-                    if (resolved.IsAgentApp)
-                    {
-                        resolvedKind = IScreenTargetResolver.AgentAppKind;
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "IScreen read failed.");
-            }
-        }
+        if (viewObject is null && viewJson is null) { (viewJson, generation) = await helpers.TryReadViewAsync(brainId, appId, normalizedApp, generation); }
+        if (viewObject is null && viewJson is null) { (viewJson, generation, kind) = await helpers.TryReadUnitViewReaderAsync(brainId, normalizedApp, generation, kind); }
+        if (viewObject is null && viewJson is null && await helpers.TryReadPendingInstallSnapshotAsync(brainId, normalizedApp, instanceId) is { } unitSnap) { return unitSnap; }
+        if (viewObject is not null && viewJson is null) { viewJson = await TrySerializeViewAsync(viewObject); }
 
         if (viewObject is null && viewJson is null)
         {
-            // Try IView: {brainId}/apps/{normalizedApp}/view or appId
-            try
-            {
-                var viewName = appId.Contains('/') ? appId : IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brainId), normalizedApp).ViewKey;
-                var pub = await ResolveNeuron<IView>(viewName).Read();
-                if (pub is not null)
-                {
-                    generation = pub.Generation;
-                    viewJson = ChildKeys.Hide(pub.View);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "IView read failed.");
-            }
+            var (fallbackJson, fallbackGen, earlyReturn) = await helpers.TryAutoOpenAppFallbackAsync(brainId, appId, normalizedApp, instanceId, generation);
+            if (earlyReturn is not null) { return earlyReturn; }
+            if (fallbackJson is null) { return null; }
+            (viewJson, generation) = (fallbackJson, fallbackGen);
         }
 
-        if (viewObject is null && viewJson is null)
-        {
-            // Try runtime unit IViewReader at {brainId}/{normalizedApp}/default when hosted
-            try
-            {
-                var unitNeuronId = new NeuronId(new BrainId(brainId), normalizedApp, "default");
-                if (!UseDirectContextGet || Implements<IViewReader>(unitNeuronId))
-                {
-                    var unitView = await ResolveNeuron<IViewReader>(unitNeuronId).Read(normalizedApp);
-                    if (unitView is not null)
-                    {
-                        generation = unitView.Generation;
-                        viewJson = ChildKeys.Hide(unitView.View);
-                        resolvedKind = "unit";
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "IViewReader read failed.");
-            }
-        }
-
-        if (viewObject is null && viewJson is null)
-        {
-            try
-            {
-                var installs = ResolveNeuron<IInstalls>(new NeuronId(new BrainId(brainId), "synapse.installs", "default"));
-                var isPending = (await installs.Pending(CancellationToken.None)).Any(p => string.Equals(p.Alias, normalizedApp, StringComparison.Ordinal));
-                var isInstalled = isPending || await installs.Describe(normalizedApp, CancellationToken.None) is not null;
-                if (isInstalled)
-                {
-                    var unitApprovals = await Navigator.ExtractApprovalsAsync(brainId, normalizedApp, null);
-                    return new ScreenSnapshot(
-                        AppId: normalizedApp,
-                        InstanceId: instanceId,
-                        Title: ScreenTreeNavigator.FormatTitle(normalizedApp),
-                        Kind: "unit",
-                        Generation: 0L,
-                        View: null,
-                        Controls: [],
-                        PendingApprovals: unitApprovals);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "IInstalls check for runtime unit failed.");
-            }
-        }
-
-        if (viewObject is not null && viewJson is null)
-        {
-            try
-            {
-                var serialized = ViewValidation.Serialize(viewObject);
-                viewJson = ViewValidation.Parse(serialized);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "View serialization failed.");
-            }
-        }
-
-        if (viewObject is null && viewJson is null)
-        {
-            // Fallback: check if IApp exists and auto-open it on first screen read
-            try
-            {
-                var appKey = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brainId), normalizedApp).Key;
-                var appNeuron = ResolveNeuron<IApp>(appKey);
-                var app = await appNeuron.Read();
-                if (app is not null && !string.IsNullOrWhiteSpace(app.Manifest.Title))
-                {
-                    try
-                    {
-                        await appNeuron.Request("open", "{}");
-                        var viewName = appId.Contains('/') ? appId : IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brainId), normalizedApp).ViewKey;
-                        var pub = await ResolveNeuron<IView>(viewName).Read();
-                        if (pub is not null)
-                        {
-                            generation = pub.Generation;
-                            viewJson = ChildKeys.Hide(pub.View);
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        _logger.LogSwallowed(ex, "IApp auto-open failed.");
-                    }
-
-                    if (viewJson is null)
-                    {
-                        return new ScreenSnapshot(
-                            AppId: normalizedApp,
-                            InstanceId: instanceId,
-                            Title: app.Manifest.Title,
-                            Kind: "app",
-                            Generation: 0L,
-                            View: null,
-                            Controls: [],
-                            PendingApprovals: []);
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "IApp read failed.");
-            }
-            if (viewJson is null)
-            {
-                return null;
-            }
-        }
-
-        if (viewObject is null && viewJson is { } rawView)
-        {
-            try
-            {
-                viewObject = rawView.Deserialize(ShellUiJsonContext.Default.View);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "View deserialization failed.");
-            }
-        }
-
+        if (viewObject is null && viewJson is { } rawView) { viewObject = await TryDeserializeViewAsync(rawView); }
         var controls = ScreenTreeNavigator.ExtractNodes(viewJson);
         var pendingApprovals = await Navigator.ExtractApprovalsAsync(brainId, normalizedApp, viewJson);
-
-        return new ScreenSnapshot(
-            AppId: normalizedApp,
-            InstanceId: instanceId,
-            Title: ScreenTreeNavigator.FormatTitle(normalizedApp),
-            Kind: resolvedKind,
-            Generation: generation,
-            View: viewObject,
-            Controls: controls,
-            PendingApprovals: pendingApprovals);
+        return new ScreenSnapshot(normalizedApp, instanceId, ScreenTreeNavigator.FormatTitle(normalizedApp), kind, generation, viewObject, controls, pendingApprovals);
     }
 
-    // An agent acts by key: the node at the key path of the view it read ("key" on the screen, "slot/key" on a child) names a
-    // command, which goes to the top-level screen's Dispatch with the child path as its target, so a child is reached only through
-    // its parent and the parent's gates. A generation, when given, must be the one the agent read.
     public async Task<ScreenActionResult> Act(string appId, string key, string? value = null, long? generation = null, string instanceId = "main")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-
         var brainId = BrainId;
         var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
-
         var current = await Read(appId, instanceId);
-        if (current is null)
-        {
-            return new ScreenActionResult(false, $"Screen for app '{appId}' not found.");
-        }
+        if (current is null) { return new ScreenActionResult(false, $"Screen for app '{appId}' not found."); }
 
         try
         {
-            if (generation is { } seen && seen != current.Generation) { throw new ActivationRefusedException(ActivationRefusedException.Stale); }
-            var nav = Navigator;
-            var screen = await nav.TopScreenAsync(brainId, appId, normalizedApp, current.Kind)
-                ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
-            var (path, view, nodeKey) = await nav.NodeViewAsync(screen.Id, screen.View, key);
-            var node = ViewValidation.Find(view.View, nodeKey) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
-            if (node.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False)
-            {
-                throw new ActivationRefusedException(ControlProps.Disabled);
-            }
-            if (node.TryGetProperty("resolve", out var resolve) && resolve.ValueKind == JsonValueKind.Object)
-            {
-                throw new UnauthorizedAccessException("Only the OS confirmation inbox can answer a confirmation.");
-            }
-            // An intent is the client's to perform: no screen hears it.
-            if (!ScreenTreeNavigator.IsIntent(node))
-            {
-                var command = view.CommandAt(nodeKey);
-                var args = value is null ? command.Args : ViewArgs.WithValue(command.Args, value);
-                await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = ScreenTreeNavigator.Through(path, command), Args = args });
-            }
+            await DispatchNodeCommandAsync(brainId, appId, normalizedApp, current, key, value, generation);
             return new ScreenActionResult(true, "Action accepted.", await Read(appId, instanceId));
         }
-        catch (ActivationRefusedException refused)
-        {
-            return new ScreenActionResult(false, $"Action refused: {refused.Reason}");
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or StaleActionException or ArgumentException)
-        {
-            return new ScreenActionResult(false, ex.Message);
-        }
+        catch (ActivationRefusedException refused) { return new ScreenActionResult(false, $"Action refused: {refused.Reason}"); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or StaleActionException or ArgumentException) { return new ScreenActionResult(false, ex.Message); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, $"Acting on '{key}' of '{appId}' failed.");
+            if (logger is not null) { WarnActingFailed(logger, ex, key, appId); }
+            await Faulted("screen.directory.act", ex).ConfigureAwait(true);
             return new ScreenActionResult(false, ex.Message);
         }
     }
+
+    private async Task DispatchNodeCommandAsync(
+        string brainId, string appId, string normalizedApp, ScreenSnapshot current, string key, string? value, long? generation)
+    {
+        if (generation is { } seen && seen != current.Generation) { throw new ActivationRefusedException(ActivationRefusedException.Stale); }
+        var nav = Navigator;
+        var screen = await nav.TopScreenAsync(brainId, appId, normalizedApp, current.Kind) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
+        var (path, view, nodeKey) = await nav.NodeViewAsync(screen.Id, screen.View, key);
+        var node = ViewValidation.Find(view.View, nodeKey) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
+        if (node.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False) { throw new ActivationRefusedException(ControlProps.Disabled); }
+        if (node.TryGetProperty("resolve", out var resolve) && resolve.ValueKind == JsonValueKind.Object)
+        {
+            throw new UnauthorizedAccessException("Only the OS confirmation inbox can answer a confirmation.");
+        }
+        if (!ScreenTreeNavigator.IsIntent(node))
+        {
+            var command = view.CommandAt(nodeKey);
+            var args = value is null ? command.Args : ViewArgs.WithValue(command.Args, value);
+            await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = ScreenTreeNavigator.Through(path, command), Args = args });
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Acting on '{Key}' of '{AppId}' failed.")]
+    private static partial void WarnActingFailed(ILogger logger, Exception exception, string key, string appId);
 }
 
 [GenerateSerializer, Alias("ui.screen-directory-state")]
 [ExportableState]
-// Holds nothing now. Id(0) was ResolvedApprovals, the ids the deleted screen approve route had answered; stored state that still
-// carries it reads with the field skipped (the inbox is the one record of an answer). Do not reuse Id(0).
-internal sealed record ScreenDirectoryState;
+internal sealed partial record ScreenDirectoryState;

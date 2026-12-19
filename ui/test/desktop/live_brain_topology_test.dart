@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/app_brain_popover.dart';
-import 'package:intochat_os_flutter_shell/desktop/desktop_brain_topology.dart';
+import 'package:intochat_os_flutter_shell/desktop/bar/app_brain_popover.dart';
+import 'package:intochat_os_flutter_shell/desktop/launcher/desktop_brain_topology.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 SmartAppTileSpec _app(String id, String category) => SmartAppTileSpec(

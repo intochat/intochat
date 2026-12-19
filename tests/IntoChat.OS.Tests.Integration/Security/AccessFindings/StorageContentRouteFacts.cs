@@ -6,6 +6,7 @@ using DigitalBrain.Runtime.Http.Storage;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Integration.Security.AccessFindings;
 

@@ -7,21 +7,13 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace DigitalBrain.Analyzers.Neurons;
 
-/// <summary>
-/// DB0050: <c>ConfigureAwait(false)</c> (or <c>ConfigureAwaitOptions</c> without <c>ContinueOnCapturedContext</c>) lexically inside
-/// a class that derives from <c>Neuron</c>, or a type marked <c>[TurnBound]</c> in the kernel. On Orleans the rest of the method then
-/// runs on the thread pool, off the activation's scheduler, beside whatever interleaves with the turn. A non-constant argument is
-/// not reported. Code in plain services outside a turn is not reported.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class TurnContinuationAnalyzer : DiagnosticAnalyzer
 {
     private const int ContinueOnCapturedContext = 1;
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.TurnContinuation);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

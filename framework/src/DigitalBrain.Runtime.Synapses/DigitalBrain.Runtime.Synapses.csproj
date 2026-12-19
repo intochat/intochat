@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>DigitalBrain.Runtime.Synapses</PackageId>
+    <IsAotCompatible Condition="'$(DigitalBrainAot)' == 'true'">true</IsAotCompatible>
+    <RootNamespace>DigitalBrain.Runtime.Synapses</RootNamespace>
+    <Description>Runtime synapse compiler, PE verifier, and collectible loader for DigitalBrain.</Description>
+    <DefineConstants Condition="'$(DigitalBrainAot)' == 'true'">$(DefineConstants);DIGITALBRAIN_AOT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" Condition="'$(DigitalBrainAot)' != 'true'" ReferenceOutputAssembly="true" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DigitalBrainAot)' != 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DigitalBrain.Simulation" />
+    <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans" />
+    <InternalsVisibleTo Include="DigitalBrain.Testing" />
+    <InternalsVisibleTo Include="DigitalBrain.Testing.Silo" />
+    <InternalsVisibleTo Include="DigitalBrain.Tests.Unit" />
+    <InternalsVisibleTo Include="DigitalBrain.Framework.Tests.E2E" />
+    <InternalsVisibleTo Include="DigitalBrain.Architecture.Tests.Unit" />
+  </ItemGroup>
+</Project>

@@ -3,10 +3,10 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Invocation;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Probe;
 
-/// <summary>Attribute-free state of the probe (06 D-14: JSON payloads).</summary>
 public sealed record ProbeState
 {
     public int Value { get; init; }
@@ -15,7 +15,6 @@ public sealed record ProbeState
 [Signal("probe.shapes.saved")]
 public sealed record ProbeSaved(int Value, string Note) : Signal;
 
-/// <summary>What the probes saw, keyed by tag or gate; facts use unique keys.</summary>
 internal static class ShapeLog
 {
     public static readonly ConcurrentDictionary<string, int> Seen = new();
@@ -25,15 +24,10 @@ internal static class ShapeLog
 
     public static void Mark(string tag) => Seen.AddOrUpdate(tag, 1, static (_, count) => count + 1);
 
-    public static async Task Until(Func<bool> condition, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        while (!condition()) { await Task.Delay(20, limit.Token); }
-    }
+    public static Task Until(Func<bool> condition, CancellationToken ct)
+        => AsyncWait.EventuallyAsync(condition, TimeSpan.FromSeconds(10), ct: ct);
 }
 
-/// <summary>The probe body, shared by the exclusive, reentrant and stateless variants.</summary>
 [InterleavesWhen(nameof(Rule))]
 public abstract class ProbeNeuronBase : Neuron<ProbeState>, IProbe
 {
@@ -59,7 +53,8 @@ public abstract class ProbeNeuronBase : Neuron<ProbeState>, IProbe
     {
         try
         {
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            ShapeLog.Mark("waiting:" + tag);
+            await AsyncWait.UntilCancelledAsync(cancellationToken);
             return false;
         }
         catch (OperationCanceledException)
@@ -85,7 +80,11 @@ public abstract class ProbeNeuronBase : Neuron<ProbeState>, IProbe
         ShapeLog.Mark(gate);
     }
 
-    public Task Slow() => Task.Delay(TimeSpan.FromSeconds(5));
+    public async Task Slow()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        await timer.WaitForNextTickAsync();
+    }
 
     public async Task Hold(string gate)
     {

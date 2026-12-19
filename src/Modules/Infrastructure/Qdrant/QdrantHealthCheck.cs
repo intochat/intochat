@@ -10,10 +10,7 @@ internal sealed class QdrantHealthCheck(QdrantStore store) : IHealthCheck
         {
             return HealthCheckResult.Healthy("Qdrant remote endpoint is not configured.");
         }
-
         var (reachable, detail) = await store.ProbeHealthAsync(cancellationToken).ConfigureAwait(false);
-        return reachable
-            ? HealthCheckResult.Healthy(detail)
-            : HealthCheckResult.Degraded(detail);
+        return reachable ? HealthCheckResult.Healthy(detail) : HealthCheckResult.Degraded(detail);
     }
 }

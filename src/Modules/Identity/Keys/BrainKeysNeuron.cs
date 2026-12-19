@@ -12,9 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Identity.Keys;
 
-// What is stored for a brain's key pair: each private half as PKCS#8, base64, sealed under the brain's own key
-// (IBrainSecretSealer), and the public halves in the clear. It is not exportable state: a sealed value opens only under the
-// key of the installation that sealed it.
 internal sealed class BrainKeysState
 {
     public SealedSecret? SigningKey { get; set; }
@@ -46,10 +43,7 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
     public async Task<BrainPublicKeys> Ensure(CancellationToken ct = default)
     {
         RequireRoster();
-        if (Held() is { } held) { return held; }
-
-        using var generated = BrainKeyPair.Generate();
-        return await Keep(generated.SigningKey.ExportPkcs8PrivateKey(), generated.ExchangeKey.ExportPkcs8PrivateKey());
+        return await EnsureInternal();
     }
 
     public async Task<BrainPublicKeys> Adopt(byte[] signingKeyPkcs8, byte[] exchangeKeyPkcs8, CancellationToken ct = default)
@@ -57,10 +51,7 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
         RequireRoster();
         ArgumentNullException.ThrowIfNull(signingKeyPkcs8);
         ArgumentNullException.ThrowIfNull(exchangeKeyPkcs8);
-        // A brain that holds a pair keeps it: adopting again, with the same pair or another, changes nothing.
-        if (Held() is { } held) { return held; }
-
-        return await Keep(signingKeyPkcs8, exchangeKeyPkcs8);
+        return Held() is { } held ? held : await Keep(signingKeyPkcs8, exchangeKeyPkcs8);
     }
 
     async Task<BrainPublicKeys> IBrainKeysCrypto.EnsurePublicKeys(CancellationToken ct)
@@ -75,8 +66,7 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
         ArgumentNullException.ThrowIfNull(data);
         await EnsureInternal();
 
-        var sealedSigning = State.SigningKey
-            ?? throw new CryptographicException($"Brain '{Id.Brain.Value}' holds no sealed signing key.");
+        var sealedSigning = State.SigningKey ?? throw new CryptographicException($"Brain '{Id.Brain.Value}' holds no sealed signing key.");
         byte[]? signingPkcs8 = null;
         try
         {
@@ -85,10 +75,7 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
             signing.ImportPkcs8PrivateKey(signingPkcs8, out _);
             return signing.SignData(data, HashAlgorithmName.SHA256);
         }
-        finally
-        {
-            if (signingPkcs8 is not null) { CryptographicOperations.ZeroMemory(signingPkcs8); }
-        }
+        finally { if (signingPkcs8 is not null) { CryptographicOperations.ZeroMemory(signingPkcs8); } }
     }
 
     async Task<byte[]> IBrainKeysCrypto.DeriveSharedSecret(byte[] peerEphemeralPublicKeySpki, CancellationToken ct)
@@ -98,8 +85,7 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
         BrainPublicKeyValidation.ValidateNistP256ExchangeKey(peerEphemeralPublicKeySpki);
         await EnsureInternal();
 
-        var sealedExchange = State.ExchangeKey
-            ?? throw new CryptographicException($"Brain '{Id.Brain.Value}' holds no sealed exchange key.");
+        var sealedExchange = State.ExchangeKey ?? throw new CryptographicException($"Brain '{Id.Brain.Value}' holds no sealed exchange key.");
         byte[]? exchangePkcs8 = null;
         try
         {
@@ -110,16 +96,12 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
             peer.ImportSubjectPublicKeyInfo(peerEphemeralPublicKeySpki, out _);
             return exchange.DeriveRawSecretAgreement(peer.PublicKey);
         }
-        finally
-        {
-            if (exchangePkcs8 is not null) { CryptographicOperations.ZeroMemory(exchangePkcs8); }
-        }
+        finally { if (exchangePkcs8 is not null) { CryptographicOperations.ZeroMemory(exchangePkcs8); } }
     }
 
     private async Task<BrainPublicKeys> EnsureInternal()
     {
         if (Held() is { } held) { return held; }
-
         using var generated = BrainKeyPair.Generate();
         return await Keep(generated.SigningKey.ExportPkcs8PrivateKey(), generated.ExchangeKey.ExportPkcs8PrivateKey());
     }
@@ -129,8 +111,6 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
             ? new BrainPublicKeys(signing, exchange)
             : null;
 
-    // Seals both private halves, opens what was sealed and compares before anything is stored: a pair that would not come
-    // back is never the brain's pair.
     private async Task<BrainPublicKeys> Keep(byte[] signingKeyPkcs8, byte[] exchangeKeyPkcs8)
     {
         var publicKeys = PublicKeysOf(signingKeyPkcs8, exchangeKeyPkcs8);
@@ -165,9 +145,6 @@ internal sealed class BrainKeysNeuron(IServiceProvider services) : Neuron<BrainK
         return new BrainPublicKeys(signing.ExportSubjectPublicKeyInfo(), exchange.ExportSubjectPublicKeyInfo());
     }
 
-    // The one caller is the friend roster of this brain: the call the kernel stamped came through that neuron's own proxy,
-    // from inside the cluster. Who started the roster's call (the owner, or a friend's brain during a handshake) is the
-    // roster's business; an app, an agent or a person that calls this neuron itself has no roster behind it and is refused.
     private void RequireRoster()
     {
         if (Context.Caller is { Inside: true, Via: { } via }

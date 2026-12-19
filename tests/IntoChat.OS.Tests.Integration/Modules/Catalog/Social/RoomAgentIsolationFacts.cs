@@ -32,23 +32,23 @@ public sealed class RoomAgentIsolationFacts
 
         Assert.Empty(definition.Contexts);
         Assert.False(definition.IncludeComponentOperations);
-        Assert.Null(definition.OperationApps);
         Assert.Null(definition.ToolSources);
-        Assert.Equal([typeof(IConversation).FullName!], definition.Contracts);
+        Assert.Null(definition.MemoryScopeKey);
 
-        string[] forbiddenPrivateContracts =
-        [
-            "IFiles",
-            "IData",
-            "IMemory",
-            "IUserSettings",
-            "IRepository",
-            "IMcpToolConnection",
-        ];
+        // The room filter keeps only [RoomSafe] contracts on the caller-derived surface.
+        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+
+        var forbiddenPrivateContracts = new[]
+        {
+            typeof(IData),
+            typeof(ISecrets),
+            typeof(DigitalBrain.Confirmation.IConfirmationInbox),
+            typeof(DigitalBrain.IScreen),
+        };
 
         foreach (var forbidden in forbiddenPrivateContracts)
         {
-            Assert.DoesNotContain(definition.Contracts, c => c.Contains(forbidden, StringComparison.Ordinal));
+            Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(forbidden), forbidden.FullName);
         }
 
         Assert.True(SharedRoomAgentPolicy.RoomAgentSender.RoomScoped);

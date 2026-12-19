@@ -64,24 +64,14 @@ internal static class GitHubTwinEvents
         => seen.Where(id => !clearIds.Contains(id, StringComparer.Ordinal)).ToArray();
 
     public static GitHubComment[] MergeComment(GitHubComment[] existing, GitHubComment comment)
-    {
-        if (existing.Any(c => c.Id == comment.Id))
-        {
-            return existing.Select(c => c.Id == comment.Id ? comment : c).ToArray();
-        }
-
-        return [.. existing, comment];
-    }
+        => existing.Any(c => c.Id == comment.Id)
+            ? existing.Select(c => c.Id == comment.Id ? comment : c).ToArray()
+            : [.. existing, comment];
 
     public static GitHubReview[] MergeReview(GitHubReview[] existing, GitHubReview review)
-    {
-        if (existing.Any(r => r.Id == review.Id))
-        {
-            return existing.Select(r => r.Id == review.Id ? review : r).ToArray();
-        }
-
-        return [.. existing, review];
-    }
+        => existing.Any(r => r.Id == review.Id)
+            ? existing.Select(r => r.Id == review.Id ? review : r).ToArray()
+            : [.. existing, review];
 
     private static string HashPair(string title, string body)
     {

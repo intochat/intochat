@@ -1,5 +1,5 @@
-﻿import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_tokens.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
 import 'package:intochat_os_flutter_shell/src/components/workspace/ui_workspace_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

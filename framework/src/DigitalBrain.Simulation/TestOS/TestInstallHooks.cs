@@ -1,32 +1,27 @@
-using System.Reflection;
 using DigitalBrain.Kernel;
-using DigitalBrain.Units;
 using DigitalBrain.Time;
+using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
 
-// The install hooks of a TestOS: a state neuron's reaction edges are its one brain-wide synapse in the registry (what
-// Context.Wires.EnsureBrainWide of its host holds), and its schedules are registrations with {brain}/time/default owned by its alias.
 internal sealed class TestInstallHooks(TestOS os) : IInstallHooks
 {
     private const string TimeType = "time";
 
     public Task EnsureReactionEdges(NeuronId state, IReadOnlyList<Type> signals, CancellationToken ct) => EnsureReactionEdges(state, signals, [], ct);
 
-    // Alias reactions share the brain-wide entry, matched by each journaled signal's [Signal] alias.
-    public Task EnsureReactionEdges(NeuronId state, IReadOnlyList<Type> signals, IReadOnlyList<string> signalAliases, CancellationToken ct)
+    public async Task EnsureReactionEdges(NeuronId state, IReadOnlyList<Type> signals, IReadOnlyList<string> signalAliases, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(signals);
         ArgumentNullException.ThrowIfNull(signalAliases);
-        return signals.Count == 0 && signalAliases.Count == 0
-            ? Task.CompletedTask
-            : os.Delivery.EnsureBrainWide(os.Host(state), [.. signals], exact: true, aliases: signalAliases);
+        if (signals.Count == 0 && signalAliases.Count == 0) { return; }
+        var host = await os.HostAsync(state).ConfigureAwait(false);
+        await os.Delivery.EnsureBrainWide(host, [.. signals], exact: true, aliases: signalAliases).ConfigureAwait(false);
     }
 
     public Task RemoveReactionEdges(NeuronId state, CancellationToken ct)
         => os.Delivery.Remove(state, SynapseRegistry.BrainWideOf(state.Brain));
 
-    // Replaces the alias's registrations only when they differ, so an unchanged install leaves its reminders running.
     public Task RegisterSchedules(NeuronId state, IReadOnlyList<Schedule> schedules, CancellationToken ct)
         => ScheduleDiff.Apply(Time(state.Brain), state.Type, schedules, ct);
 

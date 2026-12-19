@@ -5,9 +5,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.Secrets;
 
-// secrets@1 for a try-* guest: the guest's own session (or an agent for it) stores into the RAM vault of its live ephemeral brain
-// instead of being refused for durable secrets, and any caller acting for that guest inside that brain resolves those references.
-// Everything else (persistent brains, named secrets, sealing) is the durable vault's.
 internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecretStore guests, ICallerAmbient callers, CachingSecretValueSource? redaction = null)
     : ISecretVaultPort
 {
@@ -20,6 +17,7 @@ internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecret
         {
             return durable.Set(name, label, value, cancellationToken);
         }
+
         try
         {
             var stored = guests.Set(owner, name, label, value);
@@ -39,6 +37,7 @@ internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecret
         {
             return durable.Remove(name, cancellationToken);
         }
+
         guests.Remove(owner, name);
         redaction?.NotifyRemove(owner);
         return Task.FromResult(SecretVaultStatus.Ok);
@@ -52,6 +51,7 @@ internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecret
         {
             return Task.FromResult(SecretVaultResult.Resolved(value));
         }
+
         return durable.Resolve(secret, cancellationToken);
     }
 
@@ -64,8 +64,6 @@ internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecret
     public Task<SecretVaultResult> Named(string name, CancellationToken cancellationToken)
         => durable.Named(name, cancellationToken);
 
-    // The guest whose RAM vault this caller acts on: the vault owner is a try-* principal, the call runs in that same brain, and the
-    // registry still holds it as ephemeral. A claimed or expired guest falls through to the durable vault.
     private string? GuestOwner(Caller? caller)
     {
         if (caller is null) { return null; }
@@ -73,7 +71,6 @@ internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecret
         return owner is not null && string.Equals(caller.Brain.Value, owner, StringComparison.Ordinal) && guests.Holds(owner) ? owner : null;
     }
 
-    // Only the guest's own session or an agent for it writes; another app acting for the guest only resolves.
     internal static bool CanStore(Caller caller)
         => caller.Actor is Actor.App { Key: GuestSurface.AppId } or Actor.Agent or Actor.Person;
 

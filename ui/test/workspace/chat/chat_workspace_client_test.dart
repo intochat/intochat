@@ -458,7 +458,7 @@ void main() {
                   'isAgent': false,
                 },
               ],
-              'messages': const [],
+              'messages': const <Object?>[],
             };
           }
           return const {};

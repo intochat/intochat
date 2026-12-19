@@ -35,7 +35,7 @@ permissions:
 jobs:
   build-image:
     name: image-${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -166,7 +166,7 @@ jobs:
   manifest:
     name: release-manifest
     needs: [build-image]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       os_image: ${{ steps.manifest.outputs.os_image }}

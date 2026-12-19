@@ -25,17 +25,17 @@ class _FakeWebSocketSink implements WebSocketSink {
       _inner.addError(error, stackTrace);
 
   @override
-  Future addStream(Stream stream) => _inner.addStream(stream);
+  Future<dynamic> addStream(Stream<dynamic> stream) => _inner.addStream(stream);
 
   @override
-  Future close([int? closeCode, String? closeReason]) {
+  Future<dynamic> close([int? closeCode, String? closeReason]) {
     this.closeCode = closeCode;
     this.closeReason = closeReason;
     return _inner.close();
   }
 
   @override
-  Future get done => _inner.done;
+  Future<dynamic> get done => _inner.done;
 }
 
 class _FakeWebSocketChannel extends StreamChannelMixin<dynamic>

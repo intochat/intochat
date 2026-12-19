@@ -7,7 +7,6 @@ using OrleansSdk = Orleans;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Probe;
 
-// 04-14 (RT-01, 06 D-11..D-13): every call shape of one plain neuron through Get<T>(NeuronId) on a LocalProfile silo.
 public sealed class ProbeCallShapeFacts(StatefulSilo silo) : IClassFixture<StatefulSilo>
 {
     private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(700);
@@ -25,7 +24,6 @@ public sealed class ProbeCallShapeFacts(StatefulSilo silo) : IClassFixture<State
         return host.Host.GetGrainId().Type.ToString();
     }
 
-    /// <summary>Holds a turn on <paramref name="id"/>, runs <paramref name="other"/> and reports whether it finished while the turn was held.</summary>
     private async Task<bool> RunsDuringHold(string id, Func<IProbe, Task> other)
     {
         var probe = Probe(id);
@@ -33,7 +31,7 @@ public sealed class ProbeCallShapeFacts(StatefulSilo silo) : IClassFixture<State
         var hold = probe.Hold(gate);
         await ShapeLog.Until(() => ShapeLog.Seen.ContainsKey("held:" + gate), Ct);
         var call = other(probe);
-        var during = await Task.WhenAny(call, Task.Delay(Window, Ct)) == call;
+        var during = await Task.WhenAny(call, ProbeLog.WaitWindowAsync(Window, Ct)) == call;
         ShapeLog.Gate(gate).SetResult();
         await hold;
         await call;
@@ -79,7 +77,7 @@ public sealed class ProbeCallShapeFacts(StatefulSilo silo) : IClassFixture<State
         using var platform = TestStamp.Kernel();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var waiting = Probe("b1/probe.shapes/cancel").WaitCancelled("cancel", cancel.Token);
-        await Task.Delay(300, Ct);
+        await ShapeLog.Until(() => ShapeLog.Seen.ContainsKey("waiting:cancel"), Ct);
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         await ShapeLog.Until(() => ShapeLog.Seen.ContainsKey("cancel"), Ct);

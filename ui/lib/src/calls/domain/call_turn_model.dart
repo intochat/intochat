@@ -68,6 +68,10 @@ final class NoInoControl extends InoControlAction {
   const NoInoControl();
 }
 
+final class InterruptInoControl extends InoControlAction {
+  const InterruptInoControl();
+}
+
 final class PushToAskInoControl extends InoControlAction {
   const PushToAskInoControl({required this.active});
 
@@ -104,6 +108,9 @@ InoControlAction resolveInoControl({
   // is to ask the host's assistant in. Nobody can ask a question of a room that cannot answer.
   if (audience == CallAudience.humansOnly || !canAnswer) {
     return canSummonIno ? const SummonInoControl() : const NoInoControl();
+  }
+  if (isInoSpeaking && canInterrupt) {
+    return const InterruptInoControl();
   }
   if (audience == CallAudience.groupWithIno && !isInoSpeaking && canPushToAsk) {
     return PushToAskInoControl(active: pushToAskActive);

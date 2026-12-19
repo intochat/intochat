@@ -1,9 +1,7 @@
 namespace DigitalBrain.Capabilities.Storage;
 
-/// <summary>Keeps write streams on their storage host, bound to a stamped caller, with bounded chunks and idle expiry.</summary>
 public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
 {
-    /// <summary>The largest accepted chunk.</summary>
     public const int ChunkSize = 256 * 1024;
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     private readonly Func<WritePlan, CancellationToken, Task<StorageWriteStream>> _openWrite;
@@ -14,17 +12,14 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _sweeper;
 
-    /// <summary>The caller function must return runtime-authenticated identity, never an argument supplied by an app.</summary>
     public StorageUploadSessions(Func<IStorage> storage, Func<string> caller) : this(storage, caller, null) { }
 
-    /// <summary>Creates sessions with a supplied clock.</summary>
     public StorageUploadSessions(Func<IStorage> storage, Func<string> caller, TimeProvider? time)
         : this((plan, ct) => storage().OpenWrite(plan, ct), caller, time)
     {
         ArgumentNullException.ThrowIfNull(storage);
     }
 
-    /// <summary>Creates sessions over a storage's already-authorized primitive stream opener.</summary>
     public StorageUploadSessions(Func<WritePlan, CancellationToken, Task<StorageWriteStream>> openWrite, Func<string> caller, TimeProvider? time)
     {
         _openWrite = openWrite ?? throw new ArgumentNullException(nameof(openWrite));
@@ -33,7 +28,6 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
         _sweeper = Sweep();
     }
 
-    /// <inheritdoc />
     public async Task<string> BeginUpload(WritePlan plan, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -53,7 +47,6 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
         finally { _gate.Release(); }
     }
 
-    /// <inheritdoc />
     public async Task AppendUpload(string upload, long offset, byte[] bytes, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -81,7 +74,6 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
         finally { _gate.Release(); }
     }
 
-    /// <inheritdoc />
     public async Task<ItemId> CommitUpload(string upload, long length, CancellationToken ct = default)
     {
         var caller = Caller();
@@ -100,7 +92,6 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
         finally { _gate.Release(); }
     }
 
-    /// <inheritdoc />
     public async Task AbortUpload(string upload, CancellationToken ct = default)
     {
         var caller = Caller();
@@ -150,10 +141,9 @@ public sealed class StorageUploadSessions : IStorageUpload, IAsyncDisposable
                 finally { _gate.Release(); }
             }
         }
-        catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { }
+        catch (OperationCanceledException error) when (_stopping.IsCancellationRequested) { _ = error; }
     }
 
-    /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         await _stopping.CancelAsync().ConfigureAwait(false);

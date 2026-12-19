@@ -25,7 +25,6 @@ internal sealed record DeviceCode(
     string MachineName,
     DateTimeOffset? AcceptedAt);
 
-// Plain neuron at "{brain}/device-enrollment": single-use device enrollment codes and the brain's enrolled machines.
 [Neuron("devices.enrollment")]
 internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron<DeviceEnrollmentRecord>, IDeviceEnrollment
 {
@@ -37,6 +36,7 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         {
             await RequireOwnerAsPersonAsync();
         }
+
         var now = Context.Time.GetUtcNow();
         var code = Code.New();
         var expiresAt = now + Code.Validity;
@@ -56,6 +56,7 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         {
             await RequireOwnerAsPersonAsync();
         }
+
         return State.Devices;
     }
 
@@ -67,16 +68,11 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         {
             return;
         }
+
         var updated = State.Devices
-            .Select(device => string.Equals(device.MachineId, machineId, StringComparison.Ordinal)
-                ? device with { Revoked = true }
-                : device)
+            .Select(device => string.Equals(device.MachineId, machineId, StringComparison.Ordinal) ? device with { Revoked = true } : device)
             .ToArray();
-        await Store(new DeviceEnrollmentRecord
-        {
-            Codes = State.Codes,
-            Devices = updated,
-        });
+        await Store(new DeviceEnrollmentRecord { Codes = State.Codes, Devices = updated });
     }
 
     public async Task<EnrollmentOutcome> Redeem(string codeHash, string machineId, string keyThumbprint, string machineName)
@@ -90,15 +86,38 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
 
         if (entry.AcceptedAt is { } acceptedAt)
         {
-            var revoked = State.Devices.Any(d => string.Equals(d.MachineId, entry.MachineId, StringComparison.Ordinal) && d.Revoked);
-            if (revoked) { return EnrollmentOutcome.Rejected; }
-            return string.Equals(entry.MachineId, machineId, StringComparison.Ordinal)
-                   && string.Equals(entry.KeyThumbprint, keyThumbprint, StringComparison.Ordinal)
-                   && now - acceptedAt <= IDeviceEnrollment.RepeatWindow
-                ? new EnrollmentOutcome(EnrollmentResult.Repeat, Id.Brain.Value, owner, entry.MachineName)
-                : EnrollmentOutcome.Rejected;
+            return EvaluateRepeatRedemption(entry, machineId, keyThumbprint, owner, now, acceptedAt);
         }
 
+        return await AcceptFirstRedemptionAsync(entry, machineId, keyThumbprint, machineName, owner, now);
+    }
+
+    private EnrollmentOutcome EvaluateRepeatRedemption(
+        DeviceCode entry,
+        string machineId,
+        string keyThumbprint,
+        string owner,
+        DateTimeOffset now,
+        DateTimeOffset acceptedAt)
+    {
+        var revoked = State.Devices.Any(d => string.Equals(d.MachineId, entry.MachineId, StringComparison.Ordinal) && d.Revoked);
+        if (revoked) { return EnrollmentOutcome.Rejected; }
+
+        return string.Equals(entry.MachineId, machineId, StringComparison.Ordinal)
+               && string.Equals(entry.KeyThumbprint, keyThumbprint, StringComparison.Ordinal)
+               && now - acceptedAt <= IDeviceEnrollment.RepeatWindow
+            ? new EnrollmentOutcome(EnrollmentResult.Repeat, Id.Brain.Value, owner, entry.MachineName)
+            : EnrollmentOutcome.Rejected;
+    }
+
+    private async Task<EnrollmentOutcome> AcceptFirstRedemptionAsync(
+        DeviceCode entry,
+        string machineId,
+        string keyThumbprint,
+        string machineName,
+        string owner,
+        DateTimeOffset now)
+    {
         if (now >= entry.ExpiresAt) { return EnrollmentOutcome.Expired; }
 
         if (string.IsNullOrWhiteSpace(machineId)
@@ -109,24 +128,11 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         }
 
         var normalizedName = machineName ?? "";
-        var accepted = entry with
-        {
-            MachineId = machineId,
-            KeyThumbprint = keyThumbprint,
-            MachineName = normalizedName,
-            AcceptedAt = now,
-        };
+        var accepted = entry with { MachineId = machineId, KeyThumbprint = keyThumbprint, MachineName = normalizedName, AcceptedAt = now };
         var enrolled = new EnrolledDevice(machineId, normalizedName, keyThumbprint, now, Revoked: false);
         var nextCodes = State.Codes.Select(known => ReferenceEquals(known, entry) ? accepted : known).ToArray();
-        var nextDevices = State.Devices
-            .Where(d => !string.Equals(d.MachineId, machineId, StringComparison.Ordinal))
-            .Append(enrolled)
-            .ToArray();
-        await Store(new DeviceEnrollmentRecord
-        {
-            Codes = nextCodes,
-            Devices = nextDevices,
-        });
+        var nextDevices = State.Devices.Where(d => !string.Equals(d.MachineId, machineId, StringComparison.Ordinal)).Append(enrolled).ToArray();
+        await Store(new DeviceEnrollmentRecord { Codes = nextCodes, Devices = nextDevices });
         return new EnrollmentOutcome(EnrollmentResult.Accepted, Id.Brain.Value, owner, normalizedName);
     }
 
@@ -144,13 +150,10 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         return Task.FromResult(live);
     }
 
-    // The Devices module of this brain: the enrollment edge acting on a verified service assertion (EnrollmentEdgeEndpoints).
     private bool IsDevicesModuleCaller()
         => Context.Caller is { Actor: Actor.Module { Id: DevicesModule.ManifestName }, Brain: var callerBrain }
             && callerBrain == Id.Brain;
 
-    // The brain's owner, present in this brain: in person, or through a declared owner surface (Settings). A member it was shared
-    // with, a relayed, delegated or remote person, and another brain's person are refused. Standing is what the edge proved.
     private Task<string> RequireOwnerAsPersonAsync()
     {
         var caller = Context.Caller;
@@ -158,6 +161,7 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         {
             throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage its devices.");
         }
+
         return Task.FromResult(account);
     }
 
@@ -167,11 +171,13 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         {
             return (await identity.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
         }
+
         if (services.GetService<ICapabilityBroker>() is { } broker)
         {
             var id = await broker.Identity().ConfigureAwait(true);
             return (await id.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
         }
+
         return null;
     }
 }

@@ -5,9 +5,6 @@ using System.Runtime.Versioning;
 
 namespace IntoChat.OS.Host.Execution;
 
-// One Win32 job object per host process, with KILL_ON_JOB_CLOSE: a child assigned to it dies with this process however this
-// process ends (a crash, Task Manager, a debugger stopping it), because Windows closes the job's last handle then. Used for
-// long-lived children that must never outlive the host, such as a tunnel.
 [SupportedOSPlatform("windows")]
 internal static class KillWithParentJob
 {
@@ -22,7 +19,6 @@ internal static class KillWithParentJob
         }
     }
 
-    // Whether the process runs in this host's kill-with-parent job (facts).
     public static bool Holds(Process process)
     {
         ArgumentNullException.ThrowIfNull(process);
@@ -45,15 +41,8 @@ internal static class KillWithParentJob
                 "SetInformationJobObject(KillOnJobClose)");
             return job;
         }
-        catch
-        {
-            _ = WindowsConfinementNative.CloseHandle(job);
-            throw;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
+        catch { _ = WindowsConfinementNative.CloseHandle(job); throw; }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -64,5 +53,8 @@ internal static class KillWithParentJob
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsProcessInJob(IntPtr process, IntPtr job, [MarshalAs(UnmanagedType.Bool)] out bool result);
+    private static extern bool IsProcessInJob(
+        IntPtr process,
+        IntPtr job,
+        [MarshalAs(UnmanagedType.Bool)] out bool result);
 }

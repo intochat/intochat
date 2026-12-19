@@ -1,5 +1,6 @@
 using DigitalBrain.Modules.Options;
 using DigitalBrain.Modules.Validation;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
@@ -17,16 +18,13 @@ internal sealed class GmailOptionsValidator : IModuleValidator<GmailModuleOption
     public ValidationIssue[] Validate(GmailModuleOptions value)
     {
         var issues = new List<ValidationIssue>();
-        Endpoint(nameof(value.GmailEndpoint), value.GmailEndpoint, true);
-        Endpoint(nameof(value.ProfileEndpoint), value.ProfileEndpoint, false);
+        Endpoint(nameof(value.GmailEndpoint), value.GmailEndpoint, directory: true);
+        Endpoint(nameof(value.ProfileEndpoint), value.ProfileEndpoint, directory: false);
         return [.. issues];
 
         void Endpoint(string name, Uri? endpoint, bool directory)
         {
-            if (endpoint is null || !endpoint.IsAbsoluteUri ||
-                (endpoint.Scheme != "https" && (endpoint.Scheme != "http" || !endpoint.IsLoopback)) ||
-                endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
-                directory && !endpoint.AbsolutePath.EndsWith('/'))
+            if (!HttpsEndpoint.IsCleanBase(endpoint, requireHttps: true, allowLoopbackHttp: true, directory))
             {
                 issues.Add(new(name, "uri", directory
                     ? "Use an HTTPS base endpoint ending in '/'; HTTP is allowed only for loopback tests."

@@ -3,7 +3,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Google.Gmail;
@@ -14,10 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Tools;
 
-// A brain's tools as capabilities: every existing instance of a kernel neuron type that is a tool
-// source, asked for its live tools, each one bound to its source's key and called as Run(tool, arguments).
-// Lists are clipped so one misbehaving source cannot flood search.
-public sealed class ToolCapabilitySource(
+public sealed partial class ToolCapabilitySource(
     IBrainObserver kernel,
     IServiceProvider? plain = null,
     ILogger<ToolCapabilitySource>? logger = null) : IRuntimeCapabilitySource
@@ -27,8 +23,6 @@ public sealed class ToolCapabilitySource(
 
     private readonly ILogger _log = (ILogger?)logger ?? NullLogger<ToolCapabilitySource>.Instance;
 
-    // A source is a plain contract deriving IToolSource (06-06d), listed by the kernel's instance directory and reached through
-    // the plain-neuron seam. Static registry keeps lookup AOT-safe without Assembly.GetType reflection.
     private static readonly FrozenDictionary<string, Type> KnownPlainSources = new Dictionary<string, Type>(StringComparer.Ordinal)
     {
         [typeof(IToolSource).FullName!] = typeof(IToolSource),
@@ -40,33 +34,20 @@ public sealed class ToolCapabilitySource(
     public async Task<IReadOnlyList<NeuronType>> Read(string brainId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        if (BrainScope.CurrentId() != brainId) { throw new UnauthorizedAccessException($"Tools are read for the caller's own brain, not '{brainId}'."); }
+        if (BrainScope.CurrentId() != brainId)
+        {
+            throw new UnauthorizedAccessException($"Tools are read for the caller's own brain, not '{brainId}'.");
+        }
         List<NeuronType> capabilities = [];
-        foreach (var source in (await kernel.Types(ct)).Where(type => type.Kind == DigitalBrain.Kernel.TypeKind.Neuron))
+        foreach (var source in (await kernel.Types(ct)).Where(type => type.Kind == TypeKind.Neuron))
         {
             var contract = plain is null ? null : ResolvePlainSource(source.Name);
             if (contract is null) { continue; }
-            await foreach (var instance in kernel.Instances(source.Alias, ct))
-            {
-                ToolSet set;
-                // One source that cannot answer drops out of search; the others stay.
-                try
-                {
-                    var tools = (IToolSource)SiloNeurons.Get(plain!, contract, instance.Key);
-                    set = await tools.Tools(ct).WaitAsync(ct);
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    _log.LogSwallowed(error, "Skipping failing tool capability source.");
-                    continue;
-                }
-                capabilities.AddRange(set.Tools.Take(MaxTools).Select(tool => Capability(instance.Key, source.Name, set.Title, tool)));
-            }
+            await CollectInstanceCapabilitiesAsync(source, contract, capabilities, ct).ConfigureAwait(false);
         }
         return capabilities;
     }
 
-    // The plain contract of that name when it is a registered tool source, else null.
     internal static Type? ResolvePlainSource(string name)
         => KnownPlainSources.TryGetValue(name, out var type) && PlainNeuronContracts.Is(type) ? type : null;
 
@@ -75,7 +56,27 @@ public sealed class ToolCapabilitySource(
         var description = tool.Description.Length <= MaxDescription ? tool.Description : tool.Description[..MaxDescription];
         return new NeuronType(
             $"tool:{key}/{tool.Name}", "tools", $"{title}: {tool.Title}", description,
-            [$"Task<ToolResult> Run(\"{tool.Name}\", arguments) — call this source's Tools() for the full input schema before supplying arguments."],
+            [$"Task<ToolResult> Run(\"{tool.Name}\", arguments) \u2014 call this source's Tools() for the full input schema before supplying arguments."],
             contract, key, tool.Name);
     }
+
+    private async Task CollectInstanceCapabilitiesAsync(BrainType source, Type contract, List<NeuronType> capabilities, CancellationToken ct)
+    {
+        await foreach (var instance in kernel.Instances(source.Alias, ct))
+        {
+            try
+            {
+                var tools = (IToolSource)SiloNeurons.Get(plain!, contract, instance.Key);
+                var set = await tools.Tools(ct).WaitAsync(ct);
+                capabilities.AddRange(set.Tools.Take(MaxTools).Select(tool => Capability(instance.Key, source.Name, set.Title, tool)));
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                WarnSkippingFailingSource(_log, error);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skipping failing tool capability source.")]
+    private static partial void WarnSkippingFailingSource(ILogger logger, Exception exception);
 }

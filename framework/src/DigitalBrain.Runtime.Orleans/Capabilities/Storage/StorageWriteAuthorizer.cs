@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities.Storage;
 
-// Cluster infrastructure, deliberately not a neuron contract: HTTP, MCP and sandbox dispatch cannot name this interface.
 internal interface IStorageWriteGrants : IGrainWithStringKey
 {
     Task<string> Issue(string connection, string requester, string fingerprint);
@@ -36,13 +35,11 @@ internal sealed class StorageWriteGrantGrain(TimeProvider time) : Grain, IStorag
     public Task Revoke(string token) { _grants.Remove(token); return Task.CompletedTask; }
 }
 
-/// <summary>Host-only, ephemeral authorizations for storage primitives executed by an approved runtime runner.</summary>
 public sealed partial class StorageWriteAuthorizer(IGrainFactory grains, IStorageWriteIdentity identity, ILogger<StorageWriteAuthorizer> logger) : IStorageWriteAuthorizer
 {
     private const string PermitKey = "db.storage-write-grant";
     private readonly AsyncLocal<Execution?> _current = new();
 
-    /// <inheritdoc />
     public IDisposable BeginApproved(BrainId brain, string requester)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(requester);
@@ -52,7 +49,6 @@ public sealed partial class StorageWriteAuthorizer(IGrainFactory grains, IStorag
         return new Scope(() => { execution.Close(); _current.Value = previous; });
     }
 
-    /// <inheritdoc />
     public async Task<T> Invoke<T>(string connection, WritePlan primitive, Func<Task<T>> send, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(primitive);
@@ -96,7 +92,6 @@ public sealed partial class StorageWriteAuthorizer(IGrainFactory grains, IStorag
     [LoggerMessage(EventId = 7131, Level = LogLevel.Warning, Message = "Storage write grant cleanup failed ({Failure}); unused grants expire after one minute.")]
     private static partial void CleanupFailed(ILogger logger, string failure);
 
-    /// <inheritdoc />
     public async Task<bool> Consume(NeuronId storageNeuron, WritePlan primitive, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(primitive);
@@ -110,19 +105,32 @@ public sealed partial class StorageWriteAuthorizer(IGrainFactory grains, IStorag
 
     internal static string Fingerprint(WritePlan plan)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(new
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            plan.Kind,
-            Source = plan.Source?.Value,
-            TargetFolder = plan.TargetFolder?.Value,
-            plan.Name,
-            plan.Conflict,
-            plan.Permanent,
-            plan.DryRun,
-            InlineLength = plan.Inline?.Length,
-            InlineHash = plan.Inline is { } bytes ? Convert.ToHexStringLower(SHA256.HashData(bytes.Span)) : null,
-        });
-        return Convert.ToHexStringLower(SHA256.HashData(json));
+            writer.WriteStartObject();
+            writer.WriteNumber("Kind", (int)plan.Kind);
+            writer.WriteString("Source", plan.Source?.Value);
+            writer.WriteString("TargetFolder", plan.TargetFolder?.Value);
+            writer.WriteString("Name", plan.Name);
+            writer.WriteNumber("Conflict", (int)plan.Conflict);
+            writer.WriteBoolean("Permanent", plan.Permanent);
+            writer.WriteBoolean("DryRun", plan.DryRun);
+            if (plan.Inline is { } bytes)
+            {
+                writer.WriteNumber("InlineLength", bytes.Length);
+                writer.WriteString("InlineHash", Convert.ToHexStringLower(SHA256.HashData(bytes.Span)));
+            }
+            else
+            {
+                writer.WriteNull("InlineLength");
+                writer.WriteNull("InlineHash");
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan));
     }
 
     private sealed class Execution(BrainId brain, string? identity)

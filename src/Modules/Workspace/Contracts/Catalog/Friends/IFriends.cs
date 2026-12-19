@@ -17,8 +17,6 @@ public sealed record Friend(
     [property: Id(4)] BrainPublicKeys? PublicKeys = null,
     [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelayHint = null,
     [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null,
-    // The thread this friendship talks in, as a ThreadRef wire ("host|conversations/id"). Written when the
-    // DM is created or adopted, so a friend is never matched to a thread by its title.
     [property: Id(7), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DirectThread = null);
 
 [GenerateSerializer, Alias("friends.entry")]
@@ -88,8 +86,6 @@ public sealed record FriendHandleLookup(
 [GenerateSerializer, Alias("friends.handle-search")]
 public sealed record FriendHandleSearch(string Prefix, FriendHandleLookup[] Results);
 
-// Facts of the roster. A neuron of the same brain that keeps something for a friend (a share, an offer, a seat in a room)
-// reacts to them; the roster calls none of those neurons.
 [DigitalBrain.Signal("friends.added")]
 public sealed record FriendAdded(AccountId Account) : DigitalBrain.Signal;
 
@@ -110,8 +106,6 @@ public static class FriendsDefaults
     public static NeuronId Id(string brain) => new(new BrainId(brain), TypeName, KeyPart);
 }
 
-// A brain's friend roster, at "{brain}/friends" (stored neuron type "friends.links"). A friend is a link both people
-// confirmed with a single-use code or an @handle mutual friend request.
 [Shareable, NeuronAlias("friends"), DefaultNeuronType(FriendsDefaults.TypeName)]
 public interface IFriends
 {
@@ -133,14 +127,12 @@ public interface IFriends
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<FriendHandleLookup> LookupHandle(string targetHandle);
 
-    // People whose public handle starts with the typed prefix: finding someone should not need the exact spelling.
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10);
 
     Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null);
     Task<Friend> AcceptFriendRequest(string requestId);
 
-    /// <summary>Records the thread this friendship talks in, so the roster never guesses it from a title.</summary>
     Task LinkDirectThread(AccountId friend, string thread);
     Task DeclineFriendRequest(string requestId);
     Task CancelFriendRequest(string requestId, CancellationToken ct = default);
@@ -156,9 +148,6 @@ public interface IFriends
     [Shared] Task FriendRequestDeclined(string requestId);
 }
 
-/// <summary>
-/// Non-reentrant-safe lookup of persisted remote peer metadata from a brain's <see cref="IFriends"/> roster.
-/// </summary>
 public interface IFriendPeerDirectory
 {
     Task<AccountId?> AccountOf(BrainId owner, BrainId peerBrain, CancellationToken ct = default);

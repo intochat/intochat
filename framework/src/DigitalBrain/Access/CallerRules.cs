@@ -2,12 +2,10 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace DigitalBrain.Access;
 
-// The authority checks the platform contracts make, read from the caller the kernel stamped, never from an argument.
 public static class CallerRules
 {
     public static bool IsKernel(Caller? caller) => caller?.Actor is Actor.Kernel;
 
-    // Whom the caller acts for: the person themselves, or the person an app or agent acts for; null for the kernel, a module or the scheduler.
     public static string? ActsFor(Caller? caller) => caller?.Actor switch
     {
         Actor.Person person => person.Principal,
@@ -16,8 +14,6 @@ public static class CallerRules
         _ => null,
     };
 
-    // A Day-0 guest visitor acting directly on their own ephemeral try-* brain, as opposed to an
-    // installed or sandboxed third-party app running inside a brain.
     public static bool IsGuest(Caller? caller)
         => caller?.Actor is Actor.App { Key: "guest", For: { Principal: var principal } }
             && principal.StartsWith("try-", StringComparison.Ordinal)

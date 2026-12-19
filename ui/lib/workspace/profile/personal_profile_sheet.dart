@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
+import '../../src/chat/picked_file_bytes.dart';
+
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -220,7 +221,8 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
 
   Future<void> _pickAvatarPhoto() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(
+      final picked = await OsFilePicker.pickFiles(
+        context,
         type: FileType.image,
         withData: true,
       );
@@ -558,54 +560,65 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
               ),
               child: Row(
                 children: [
-                  _TabPill(
-                    tabKey: const ValueKey('personal-profile-tab-overview'),
-                    icon: LucideIcons.userCheck,
-                    label: 'Profile & Identity',
-                    selected: _tab == PersonalProfileTab.overview,
-                    onTap: () =>
-                        setState(() => _tab = PersonalProfileTab.overview),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _TabPill(
+                            tabKey: const ValueKey(
+                              'personal-profile-tab-overview',
+                            ),
+                            icon: LucideIcons.userCheck,
+                            label: 'Profile & Identity',
+                            selected: _tab == PersonalProfileTab.overview,
+                            onTap: () => setState(
+                              () => _tab = PersonalProfileTab.overview,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _TabPill(
+                            tabKey: const ValueKey(
+                              'personal-profile-tab-friends',
+                            ),
+                            icon: LucideIcons.users,
+                            label: 'Friends (${_friendsDir.friends.length})',
+                            selected: _tab == PersonalProfileTab.friends,
+                            onTap: () => setState(
+                              () => _tab = PersonalProfileTab.friends,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _TabPill(
+                            tabKey: const ValueKey(
+                              'personal-profile-tab-posts',
+                            ),
+                            icon: LucideIcons.newspaper,
+                            label:
+                                'Posts (${_ownPosts.length + _friendPosts.length})',
+                            selected: _tab == PersonalProfileTab.posts,
+                            onTap: () =>
+                                setState(() => _tab = PersonalProfileTab.posts),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 6),
-                  _TabPill(
-                    tabKey: const ValueKey('personal-profile-tab-friends'),
-                    icon: LucideIcons.users,
-                    label: 'Friends (${_friendsDir.friends.length})',
-                    selected: _tab == PersonalProfileTab.friends,
-                    onTap: () =>
-                        setState(() => _tab = PersonalProfileTab.friends),
-                  ),
-                  const SizedBox(width: 6),
-                  _TabPill(
-                    tabKey: const ValueKey('personal-profile-tab-posts'),
-                    icon: LucideIcons.newspaper,
-                    label: 'Posts (${_ownPosts.length + _friendPosts.length})',
-                    selected: _tab == PersonalProfileTab.posts,
-                    onTap: () =>
-                        setState(() => _tab = PersonalProfileTab.posts),
-                  ),
-                  const Spacer(),
-                  if (widget.onOpenFullSettings != null)
-                    TextButton.icon(
+                  if (widget.onOpenFullSettings != null) ...[
+                    const SizedBox(width: 8),
+                    UiMixButton.preset(
                       key: const ValueKey('personal-profile-open-settings-btn'),
+                      label: 'Settings',
+                      iconData: LucideIcons.settings,
+                      style: UiMixButtonStyle.link,
+                      compact: true,
+                      allowEllipsis: false,
                       onPressed: () {
                         Navigator.of(context).pop();
                         widget.onOpenFullSettings!();
                       },
-                      icon: Icon(
-                        LucideIcons.settings,
-                        size: 13,
-                        color: c.accent,
-                      ),
-                      label: Text(
-                        'Settings →',
-                        style: UiType.textStyle(
-                          12,
-                          weight: FontWeight.w600,
-                          color: c.accent,
-                        ),
-                      ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -646,10 +659,13 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
 
             Expanded(
               child: _loading
-                  ? Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.accent,
+                  ? const Center(
+                      child: UiLottie(
+                        asset: 'assets/lottie/loading_orbit.json',
+                        width: 48,
+                        height: 48,
+                        fallbackIcon: 'user',
+                        semanticsLabel: 'Loading profile',
                       ),
                     )
                   : switch (_tab) {
@@ -706,36 +722,43 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
         children: [
           if (isGuest && widget.onSaveGuestBrain != null) ...[
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: c.surfaceSunk,
+                color: c.accentTint,
                 borderRadius: BorderRadius.circular(t.card),
                 border: Border.all(color: c.accent.withValues(alpha: 0.45)),
               ),
-              child: Row(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
                 children: [
-                  Icon(LucideIcons.sparkles, size: 16, color: c.accent),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'You are using a temporary guest brain. Sign in to claim this brain permanently and keep your keys, chats, and profile.',
-                      style: UiType.textStyle(12.5, color: c.textBody),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 380),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.sparkles, size: 16, color: c.accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'You are using a temporary guest brain. Sign in to claim this brain permanently and keep your keys, chats, and profile.',
+                            style: UiType.textStyle(12.5, color: c.textStrong),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  FilledButton(
+                  UiMixButton.preset(
+                    label: 'Save My Brain →',
+                    style: UiMixButtonStyle.primary,
+                    compact: true,
+                    allowEllipsis: false,
                     onPressed: () {
                       Navigator.of(context).pop();
                       widget.onSaveGuestBrain!();
                     },
-                    child: Text(
-                      'Save My Brain →',
-                      style: UiType.textStyle(
-                        12,
-                        weight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -747,34 +770,62 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
             'EDIT PERSONAL PROFILE',
             style: UiType.textStyle(
               11.5,
-              weight: FontWeight.w600,
-              color: c.textSubtle,
+              weight: FontWeight.w700,
+              color: c.textMuted,
+              letterSpacing: 0.6,
             ),
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _LabeledInput(
-                  fieldKey: const ValueKey('personal-profile-name-input'),
-                  label: 'Display name',
-                  controller: _displayNameCtrl,
-                  hint: 'Your name',
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _LabeledInput(
-                  fieldKey: const ValueKey('personal-profile-handle-input'),
-                  label: 'Public @handle',
-                  controller: _handleCtrl,
-                  hint: 'handle',
-                  prefixText: '@',
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 460) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _LabeledInput(
+                      fieldKey: const ValueKey('personal-profile-name-input'),
+                      label: 'Display name',
+                      controller: _displayNameCtrl,
+                      hint: 'Your name',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 12),
+                    _LabeledInput(
+                      fieldKey: const ValueKey('personal-profile-handle-input'),
+                      label: 'Public @handle',
+                      controller: _handleCtrl,
+                      hint: 'handle',
+                      prefixText: '@',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: _LabeledInput(
+                      fieldKey: const ValueKey('personal-profile-name-input'),
+                      label: 'Display name',
+                      controller: _displayNameCtrl,
+                      hint: 'Your name',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _LabeledInput(
+                      fieldKey: const ValueKey('personal-profile-handle-input'),
+                      label: 'Public @handle',
+                      controller: _handleCtrl,
+                      hint: 'handle',
+                      prefixText: '@',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           Row(
@@ -790,18 +841,14 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
                 ),
               ),
               const SizedBox(width: 8),
-              OutlinedButton.icon(
+              UiMixButton.preset(
                 key: const ValueKey('personal-profile-choose-photo-btn'),
+                label: 'Upload photo',
+                iconData: LucideIcons.upload,
+                style: UiMixButtonStyle.secondary,
+                compact: true,
+                allowEllipsis: false,
                 onPressed: _pickAvatarPhoto,
-                icon: Icon(LucideIcons.upload, size: 14, color: c.textStrong),
-                label: Text(
-                  'Upload photo',
-                  style: UiType.textStyle(
-                    12.5,
-                    weight: FontWeight.w600,
-                    color: c.textStrong,
-                  ),
-                ),
               ),
             ],
           ),
@@ -816,30 +863,72 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
-            child: FilledButton.icon(
+            child: UiMixButton.preset(
               key: const ValueKey('personal-profile-save-btn'),
+              label: _savingProfile ? 'Saving…' : 'Save profile',
+              iconData: LucideIcons.check,
+              style: UiMixButtonStyle.primary,
+              loading: _savingProfile,
+              allowEllipsis: false,
               onPressed: _savingProfile || widget.profileClient == null
                   ? null
                   : _saveProfile,
-              icon: const Icon(
-                LucideIcons.check,
-                size: 14,
-                color: Colors.white,
-              ),
-              label: Text(
-                _savingProfile ? 'Saving…' : 'Save profile',
-                style: UiType.textStyle(
-                  12.5,
-                  weight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
             ),
           ),
 
           const SizedBox(height: 20),
           Divider(height: 1, color: c.borderHairline),
           const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 460 ? 3 : 1;
+              const gap = 10.0;
+              final tileW = (constraints.maxWidth - gap * (cols - 1)) / cols;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  SizedBox(
+                    width: tileW,
+                    child: UiMetricTile(
+                      tileId: 'profile-friends',
+                      appId: 'friends',
+                      title: 'Connected Friends',
+                      value: '${_friendsDir.friends.length}',
+                      statusLabel: _friendsDir.incomingRequests.isNotEmpty
+                          ? '${_friendsDir.incomingRequests.length} pending'
+                          : 'Active',
+                      statusTone: _friendsDir.incomingRequests.isNotEmpty
+                          ? TagTone.working
+                          : TagTone.done,
+                    ),
+                  ),
+                  SizedBox(
+                    width: tileW,
+                    child: UiMetricTile(
+                      tileId: 'profile-posts',
+                      appId: 'post',
+                      title: 'Brain Posts',
+                      value: '${_ownPosts.length}',
+                      delta: '${_friendPosts.length} from friends',
+                    ),
+                  ),
+                  SizedBox(
+                    width: tileW,
+                    child: UiMetricTile(
+                      tileId: 'profile-custody',
+                      appId: 'vault',
+                      title: 'Identity Custody',
+                      value: isGuest ? 'Temp' : '100%',
+                      statusLabel: isGuest ? 'Guest RAM' : 'Verified',
+                      statusTone: isGuest ? TagTone.working : TagTone.done,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 18),
           Text(
             'VERIFIED ACCOUNT & BRAIN INFORMATION',
             style: UiType.textStyle(
@@ -906,25 +995,17 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
                 ),
               ),
               if (widget.onOpenFriendsWorkspace != null)
-                FilledButton.icon(
+                UiMixButton.preset(
                   key: const ValueKey('personal-profile-open-friends-btn'),
+                  label: 'Add or Manage Friends →',
+                  iconData: LucideIcons.userPlus,
+                  style: UiMixButtonStyle.primary,
+                  compact: true,
+                  allowEllipsis: false,
                   onPressed: () {
                     Navigator.of(context).pop();
                     widget.onOpenFriendsWorkspace!();
                   },
-                  icon: const Icon(
-                    LucideIcons.userPlus,
-                    size: 14,
-                    color: Colors.white,
-                  ),
-                  label: Text(
-                    'Add or Manage Friends →',
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
                 ),
             ],
           ),
@@ -1108,17 +1189,13 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
                               widget.profileClient == null
                           ? null
                           : _publishPost,
-                      icon: const Icon(
-                        LucideIcons.send,
-                        size: 13,
-                        color: Colors.white,
-                      ),
+                      icon: Icon(LucideIcons.send, size: 13, color: c.onAccent),
                       label: Text(
                         _publishingPost ? 'Publishing…' : 'Publish',
                         style: UiType.textStyle(
                           12,
                           weight: FontWeight.w600,
-                          color: Colors.white,
+                          color: c.onAccent,
                         ),
                       ),
                     ),

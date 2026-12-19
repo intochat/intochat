@@ -189,7 +189,7 @@ class FilesWorkspaceController extends ChangeNotifier {
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   Future<void> initialize() async {
-    _changeSub?.cancel();
+    unawaited(_changeSub?.cancel());
     _changeSub = client.watchChanges().listen((_) {
       unawaited(refresh());
     }, onError: (Object _) {});
@@ -199,7 +199,7 @@ class FilesWorkspaceController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _changeSub?.cancel();
+    unawaited(_changeSub?.cancel());
     super.dispose();
   }
 

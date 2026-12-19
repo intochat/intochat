@@ -3,10 +3,11 @@ using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using Microsoft.Extensions.Logging;
+using IBrain = DigitalBrain.IBrain;
 
 namespace IntoChat.OS.Modules.Linear;
 
-internal static class LinearTwinSupport
+internal static partial class LinearTwinSupport
 {
     public const int MaxSeenEvents = 512;
 
@@ -20,42 +21,26 @@ internal static class LinearTwinSupport
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogDebug(error, "No Linear connection catalog entry is available; running in local twin mode.");
+            DebugLocalTwinFallback(logger, error);
             return null;
         }
     }
 
     public static async Task<T?> QueryFirstConnectedAsync<T>(
-        IBrain brain,
-        BrainId ownerBrain,
-        ILogger logger,
-        LinearTwinOp op,
-        Func<LinearTwinResult, T?> select,
-        CancellationToken ct) where T : class
+        IBrain brain, BrainId ownerBrain, ILogger logger, LinearTwinOp op, Func<LinearTwinResult, T?> select, CancellationToken ct) where T : class
     {
-        if (await FindActiveConnectionAsync(brain, ownerBrain, logger).ConfigureAwait(true) is not { } connId)
-        {
-            return null;
-        }
-
-        try
-        {
-            return select(await brain.Get<ILinearInbound>(connId).Query(op, ct).ConfigureAwait(true));
-        }
+        if (await FindActiveConnectionAsync(brain, ownerBrain, logger).ConfigureAwait(true) is not { } connId) { return null; }
+        try { return select(await brain.Get<ILinearInbound>(connId).Query(op, ct).ConfigureAwait(true)); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogDebug(error, "Reading remote Linear {Kind} {Key} fell back to local state.", op.Kind, op.Key);
+            DebugRemoteQueryFallback(logger, error, op.Kind, op.Key);
             return null;
         }
     }
 
     public static async Task<LinearTwinResult?> MutateFirstConnectedAsync(
-        IBrain brain,
-        BrainId ownerBrain,
-        ILogger logger,
-        LinearTwinOp op,
-        CancellationToken ct) =>
-        await FindActiveConnectionAsync(brain, ownerBrain, logger).ConfigureAwait(true) is { } connId
+        IBrain brain, BrainId ownerBrain, ILogger logger, LinearTwinOp op, CancellationToken ct)
+        => await FindActiveConnectionAsync(brain, ownerBrain, logger).ConfigureAwait(true) is { } connId
             ? await brain.Get<ILinearInbound>(connId).Mutate(op, ct).ConfigureAwait(true)
             : null;
 
@@ -67,7 +52,6 @@ internal static class LinearTwinSupport
         {
             states[i] = await brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct).ConfigureAwait(true);
         }
-
         return states;
     }
 
@@ -83,21 +67,15 @@ internal static class LinearTwinSupport
         => $"linear:{(string.IsNullOrWhiteSpace(organizationId) ? "local" : organizationId)}:issue:{issueId}";
 
     public static string[] RecordEventKey(string[] existing, string key)
-    {
-        if (string.IsNullOrWhiteSpace(key)) { return existing; }
-        return existing.Contains(key, StringComparer.Ordinal)
+        => string.IsNullOrWhiteSpace(key) || existing.Contains(key, StringComparer.Ordinal)
             ? existing
             : [.. existing.Append(key).TakeLast(MaxSeenEvents)];
-    }
 
     public static bool HasSeen(string[] existing, string key)
         => !string.IsNullOrWhiteSpace(key) && existing.Contains(key, StringComparer.Ordinal);
 
     public static LinearIssueSummary[] UpsertSummary(LinearIssueSummary[] existing, LinearIssueSummary summary)
-        => [.. existing
-            .Where(item => !MatchesIssue(item, summary.Id, summary.Identifier))
-            .Append(summary)
-            .OrderByDescending(static item => item.UpdatedAt)];
+        => [.. existing.Where(item => !MatchesIssue(item, summary.Id, summary.Identifier)).Append(summary).OrderByDescending(static item => item.UpdatedAt)];
 
     public static LinearIssueSummary[] RemoveSummary(LinearIssueSummary[] existing, string issueId, string? identifier)
         => [.. existing.Where(item => !MatchesIssue(item, issueId, identifier))];
@@ -109,11 +87,8 @@ internal static class LinearTwinSupport
         var merged = new List<string>(existing);
         foreach (var item in additions)
         {
-            if (string.IsNullOrWhiteSpace(item)) { continue; }
-            var clean = item.Trim();
-            if (seen.Add(clean)) { merged.Add(clean); }
+            if (!string.IsNullOrWhiteSpace(item) && seen.Add(item.Trim())) { merged.Add(item.Trim()); }
         }
-
         return [.. merged];
     }
 
@@ -126,4 +101,10 @@ internal static class LinearTwinSupport
     private static bool MatchesIssue(LinearIssueSummary item, string issueId, string? identifier)
         => (!string.IsNullOrWhiteSpace(issueId) && string.Equals(item.Id, issueId, StringComparison.Ordinal))
             || (!string.IsNullOrWhiteSpace(identifier) && string.Equals(item.Identifier, identifier, StringComparison.OrdinalIgnoreCase));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "No Linear connection catalog entry is available; running in local twin mode.")]
+    private static partial void DebugLocalTwinFallback(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading remote Linear {Kind} {Key} fell back to local state.")]
+    private static partial void DebugRemoteQueryFallback(ILogger logger, Exception error, LinearTwinOpKind kind, string key);
 }

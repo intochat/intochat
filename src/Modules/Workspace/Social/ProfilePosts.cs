@@ -2,20 +2,12 @@ using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.Social;
 
-// The posts a profile kept (ProfileState.Posts) and the post store's record of the same thing. The profile's list is
-// copied into the post store once (PostsNeuron) and is not written again; the profile's post methods hand their post to
-// the post store. A profile post was never visible outside its brain, so whatever comes from the profile is stored for
-// its owner only.
 internal static class ProfilePosts
 {
     public const string PlainTemplate = "friends.post-template";
 
     public static Audience OwnerOnly() => new Audience.Only([]);
 
-    // The profile posts the store does not hold yet, as the store keeps them: same id, same date, the next sequence
-    // numbers in order of date (oldest first; the profile's array is newest first, so of two posts with one date the later
-    // entry is the older). A post without an id is left behind. Of two profile posts with one id the first (newest) is
-    // taken. An id the store already holds is the store's: that profile post is not copied.
     public static SocialPost[] NotYetHeld(ProfilePostItem[]? profile, SocialPost[] held, string author, long lastSequence)
     {
         var taken = new HashSet<string>(held.Select(static post => post.Id), StringComparer.Ordinal);
@@ -60,8 +52,6 @@ internal static class ProfilePosts
         post.CreatedAt == default ? null : post.CreatedAt,
         SourceOf(post));
 
-    // A stored post in the profile's shape, for the callers and files that still speak it (the profile's post methods, the
-    // portable archive).
     public static ProfilePostItem ToProfile(SocialPost post, string brain)
     {
         Dictionary<string, string>? files = null;
@@ -105,7 +95,6 @@ internal static class ProfilePosts
                 .OrderBy(static file => file.Key, StringComparer.Ordinal)
                 .Select(static file => new SharedSourceFile(file.Key, file.Value ?? ""))]);
 
-    // The profile kept the source text beside the files it was joined from. It is kept only where no file gives it.
     private static string? SourceOf(ProfilePostItem post)
         => string.IsNullOrWhiteSpace(post.TemplateSource) || post.UnitFiles?.Keys.Any(static path => path.EndsWith(".cs", StringComparison.Ordinal)) == true
             ? null

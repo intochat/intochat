@@ -6,11 +6,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Tools;
 
-// The per-brain registry of tool sources, and the capability source that lets search and Jev see them.
-[DigitalBrain.Modules.Module("tools")]
-public sealed class ToolsModule : DigitalBrain.Modules.Module
+[Module("tools")]
+public sealed class ToolsModule : Module
 {
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],

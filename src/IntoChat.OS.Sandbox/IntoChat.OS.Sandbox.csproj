@@ -2,9 +2,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <!-- Solution-wide pack visits this web worker; it runs as an isolated container worker, never as a package. -->
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
-    <Description>Isolated container worker executing compiled user apps via IntoChatClient.</Description>
+    <Description>Isolated container worker executing compiled user apps, unified Roslyn WorkspaceEngine, and behavior script compilation via IntoChatClient.</Description>
     <EnableSdkContainerSupport>true</EnableSdkContainerSupport>
     <ContainerRepository>intochat-os-sandbox</ContainerRepository>
     <ContainerImageTag>local</ContainerImageTag>
@@ -20,13 +19,25 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
-    <ProjectReference Include="../../framework/src/DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
-    <ProjectReference Include="..\IntoChat.OS\IntoChat.OS.csproj" />
-    <ProjectReference Include="..\IntoChat.OS.UI\IntoChat.OS.UI.csproj" />
-    <!-- The contracts sandboxed code may reach through the brain client: interfaces and records only, no module implementation. -->
+    <PackageReference Include="Microsoft.NET.StringTools" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Build.Locator" PrivateAssets="build;buildTransitive" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Synapses/DigitalBrain.Runtime.Synapses.csproj" />
+    <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
+    <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
+    <ProjectReference Include="../Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
+    <ProjectReference Include="../Contexts/IntoChat.Roslyn/IntoChat.Roslyn.csproj" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
   </ItemGroup>

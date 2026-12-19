@@ -4,11 +4,6 @@ using DigitalBrain.Brains;
 
 namespace DigitalBrain.Contracts;
 
-/// <summary>
-/// A migrated contract is a plain interface that names the <see cref="NeuronAttribute"/> type it resolves to with
-/// <see cref="DefaultNeuronTypeAttribute"/>. It does not derive <c>INeuron</c>, so the surfaces that list and call
-/// contracts recognise it by that attribute.
-/// </summary>
 public static class PlainNeuronContracts
 {
     public static bool Is(Type type)
@@ -21,8 +16,6 @@ public static class PlainNeuronContracts
                 || type == typeof(Units.IViewReader));
     }
 
-    // A contract every connection neuron may implement (IConnection, IStorage): it names no neuron type, the
-    // connection key "{brain}/connection/{connector}/{id}" does.
     public static bool IsConnection(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -30,7 +23,6 @@ public static class PlainNeuronContracts
             || string.Equals(type.GetCustomAttribute<NeuronAliasAttribute>()?.Alias, "storage", StringComparison.Ordinal));
     }
 
-    // The connector a canonical connection key names, or null.
     public static string? ConnectorOf(string fullKey)
     {
         ArgumentNullException.ThrowIfNull(fullKey);
@@ -38,7 +30,6 @@ public static class PlainNeuronContracts
             ? Uri.UnescapeDataString(connector) : null;
     }
 
-    // The neuron type the contract resolves to, or null when it is not a plain contract.
     public static string? TypeOf(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -47,7 +38,6 @@ public static class PlainNeuronContracts
         return Is(contract) ? contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type : null;
     }
 
-    // The runtime neuron id the full key names for contract.
     public static NeuronId IdOf(Type contract, string fullKey)
     {
         ArgumentNullException.ThrowIfNull(contract);

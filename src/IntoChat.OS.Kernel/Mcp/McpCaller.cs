@@ -1,24 +1,20 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans;
-using Microsoft.Extensions.Options;
-using ModelContextProtocol.Server;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Server;
 
 namespace IntoChat.OS.Kernel.Mcp;
 
 [McpServerToolType]
 internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions> auth, IBrainObserver kernel, EdgeAuthority edge)
 {
-    // The caller as stamped, plus the brains it may select with /brains/{brainId}/mcp.
     [McpServerTool(Name = NeuronSurfaceTools.ContextName), Description(NeuronSurfaceTools.ContextDescription)]
     public async Task<JsonObject> Context(CancellationToken cancellationToken)
     {
@@ -27,9 +23,6 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
         return context;
     }
 
-    // MCP dispatch can run in a separate execution context. Stamp from the current HTTP
-    // request at the tool boundary, rather than inheriting a previous MCP session's caller.
-    // Every tool names itself: a guest is refused any tool outside GuestSurface.Tools.
     internal Caller Stamp(string tool)
     {
         var context = http.HttpContext ?? throw new UnauthorizedAccessException("MCP requires an HTTP caller.");
@@ -43,15 +36,19 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
             throw new UnauthorizedAccessException($"A guest session cannot use {tool}.");
         }
 
-        // The dev loopback proof is a person at this machine: [PersonOnly] gates (confirmations) need the person.
-        // Every other proof is the assistant acting for the session's person.
-        var acting = session?.Proof == CallerProofKinds.Loopback ? caller : AsAgent(edge, caller);
-        // Entered for the rest of this tool call's execution context; the tool boundary re-stamps on the next call.
+        var acting = session is not null ? Acting(edge, context, session) : AsAgent(edge, caller);
         _ = edge.Enter(acting);
         return acting;
     }
 
-    // MCP is the assistant acting for the session's person, in the brain the edge decided, in the "mcp" conversation.
+    internal static Caller Acting(EdgeAuthority edge, HttpContext http, EdgeSession session)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(session);
+        return AsAgent(edge, session.Caller);
+    }
+
     internal static Caller AsAgent(EdgeAuthority edge, Caller caller)
     {
         ArgumentNullException.ThrowIfNull(edge);

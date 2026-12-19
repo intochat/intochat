@@ -65,13 +65,12 @@ public sealed class OperationRecoveryFacts
         NeuronAttachment.Attach(neuron, context);
         await neuron.Begin(new("pending", "owner", "files", "primitive", "{}", null, null, OperationPhase.Running,
             false, 0, null, context.Time.GetUtcNow(), context.Time.GetUtcNow(), DriverLifetime: Driver.ToParsableString()));
-        // Ordinary entity eviction on another live silo must not affect the driver.
         var replacement = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(replacement, context);
         await NeuronAttachment.Activate(replacement, TestContext.Current.CancellationToken);
         Assert.Equal(OperationPhase.Running, (await replacement.Get())!.Phase);
         membership.CurrentSnapshot = Snapshot((Driver, SiloStatus.Dead));
-        Assert.Equal(OperationPhase.Running, (await replacement.Get())!.Phase); // Get remains read-only.
+        Assert.Equal(OperationPhase.Running, (await replacement.Get())!.Phase);
         await replacement.Reconcile();
         await replacement.Reconcile();
         await replacement.Complete(new OperationResult.Succeeded());
@@ -91,11 +90,11 @@ public sealed class OperationRecoveryFacts
     [InlineData(null, false, false)]
     public async Task ExactProcessEvidenceSurvivesEndpointChangesAndOverridesStaleMembership(bool? ended, bool membershipSaysDead, bool interrupted)
     {
-        var lifetime = new Lifetime(ended);
         var membership = new Membership
         {
             CurrentSnapshot = membershipSaysDead ? Snapshot((Driver, SiloStatus.Dead)) : Snapshot((Other, SiloStatus.Active)),
         };
+        var lifetime = new Lifetime(ended, membership);
         using var services = new ServiceCollection().AddSingleton<IClusterMembershipService>(membership)
             .AddSingleton<IOperationDriverLifetime>(lifetime).BuildServiceProvider();
         var context = new FakeNeuronContext(new(new("owner"), "runtime.operation", "process"), services);
@@ -108,6 +107,11 @@ public sealed class OperationRecoveryFacts
         await neuron.Reconcile();
         await neuron.Reconcile();
 
+        await AssertRecoveryOutcome(neuron, context, lifetime, interrupted);
+    }
+
+    private static async Task AssertRecoveryOutcome(OperationNeuron neuron, FakeNeuronContext context, Lifetime lifetime, bool interrupted)
+    {
         Assert.Equal(interrupted ? OperationPhase.Done : OperationPhase.Running, (await neuron.Get())!.Phase);
         Assert.Equal("exact-process", lifetime.Observed);
         if (interrupted)
@@ -147,11 +151,12 @@ public sealed class OperationRecoveryFacts
         Assert.Null(lifetime.Observed);
     }
 
-    private sealed class Lifetime(bool? ended) : IOperationDriverLifetime
+    private sealed class Lifetime(bool? ended, Membership? membership = null) : IOperationDriverLifetime
     {
         public string? Observed { get; private set; }
         public string? Capture() => "exact-process";
         public bool? HasEnded(string token) { Observed = token; return ended; }
+        public bool? HasDriverEnded(string driver) => membership is null ? null : SiloDriverLifetime.DriverHasEnded(driver, membership.CurrentSnapshot);
     }
 
     [Fact]

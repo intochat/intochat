@@ -1,6 +1,5 @@
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Response from deploying a compiled <see cref="AppPackage"/> into the sandbox runtime.</summary>
 public sealed record SandboxDeploymentResult(
     bool Succeeded,
     string? Error,
@@ -9,7 +8,6 @@ public sealed record SandboxDeploymentResult(
     string[] DiscoveredCommands,
     DigitalBrain.UI.View? InitialView);
 
-/// <summary>Response from dispatching a signal, schedule tick, or UI/command invocation in the sandbox.</summary>
 public sealed record SandboxDispatchResult(
     bool Handled,
     string? ResultJson,
@@ -19,11 +17,6 @@ public sealed record SandboxDispatchResult(
     string? ExecutionTarget = null,
     string? ExecutedByMachineId = null);
 
-/// <summary>Bridge between OS Catalog/Apps and the hardened container worker (<c>IntoChat.OS.Sandbox</c>).</summary>
-/// <remarks>
-/// It is the local-slot <see cref="IWorkspaceSandbox"/> for scripts: a script deploys with a scoped AppToken, runs its
-/// command once and unloads.
-/// </remarks>
 public interface ISandboxRuntimeBridge : IWorkspaceSandbox
 {
     WorkspaceSandboxKind IWorkspaceSandbox.Kind => WorkspaceSandboxKind.LocalSlot;
@@ -62,10 +55,6 @@ public interface ISandboxRuntimeBridge : IWorkspaceSandbox
         string? settingsJson,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Deploys a compiled <see cref="AppPackage"/> into the sandbox with a least-privilege scoped <c>AppToken</c>
-    /// restricted strictly to <paramref name="allowedContracts"/>.
-    /// </summary>
     Task<SandboxDeploymentResult> DeployScopedPackageAsync(
         DigitalBrain.BrainId brainId,
         AppPackage package,

@@ -10,21 +10,21 @@ public sealed class LocalQuotaFacts
     [Fact]
     public void OneRootOnAKnownVolumeIsKnownUsedAndTotal()
     {
-        var quota = LocalVolumes.QuotaFor([@"C:\data"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }));
+        var quota = LocalVolumes.QuotaFor([@"C:\data"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }).ForPath);
         Assert.Equal((QuotaState.Known, 60L, 100L), (quota.State, quota.Used, quota.Total));
     }
 
     [Fact]
     public void TwoRootsOnOneVolumeCountItOnce()
     {
-        var quota = LocalVolumes.QuotaFor([@"C:\a", @"c:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }));
+        var quota = LocalVolumes.QuotaFor([@"C:\a", @"c:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }).ForPath);
         Assert.Equal((60L, 100L), (quota.Used!.Value, quota.Total!.Value));
     }
 
     [Fact]
     public void TwoVolumesSum()
     {
-        var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", true, 50, 10) }));
+        var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", true, 50, 10) }).ForPath);
         Assert.Equal((QuotaState.Known, 100L, 150L), (quota.State, quota.Used, quota.Total));
     }
 
@@ -40,7 +40,7 @@ public sealed class LocalQuotaFacts
             "denied" => new UnauthorizedAccessException("no"),
             _ => new DriveNotFoundException("gone"),
         };
-        Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([@"C:\a"], new FakeVolumeSource([], error)).State);
+        Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([@"C:\a"], new FakeVolumeSource([], error).ForPath).State);
     }
 
     [Theory]
@@ -49,21 +49,19 @@ public sealed class LocalQuotaFacts
     [InlineData(true, -1, 0)]
     public void ANotReadyOrSizelessVolumeIsUnknown(bool ready, long total, long free)
     {
-        var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", ready, total, free) }));
+        var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", ready, total, free) }).ForPath);
         Assert.Equal(QuotaState.Unknown, quota.State);
         Assert.Null(quota.Total);
     }
 
     [Fact]
-    public void NoRootsIsUnknown() => Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([], new FakeVolumeSource([])).State);
+    public void NoRootsIsUnknown() => Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([], new FakeVolumeSource([]).ForPath).State);
 
     private static VolumeRow Row(string name, bool ready, long total, long free)
         => new(name, "NTFS", ready, DriveType.Fixed, free, total);
 
-    private sealed class FakeVolumeSource(Dictionary<string, VolumeRow> volumes, Exception? failure = null) : IVolumeSource
+    private sealed class FakeVolumeSource(Dictionary<string, VolumeRow> volumes, Exception? failure = null)
     {
-        public IReadOnlyList<VolumeRow> Drives() => [.. volumes.Values];
-
         public VolumeRow? ForPath(string path)
         {
             if (failure is not null) { throw failure; }

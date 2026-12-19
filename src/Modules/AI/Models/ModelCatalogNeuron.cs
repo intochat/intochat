@@ -1,5 +1,7 @@
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
@@ -8,7 +10,6 @@ using Orleans;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-// A brain's catalog is {brain}/ai.models/main; the deployment's view is the system brain's (R4-19).
 [Neuron("ai.models"), StatelessNeuron]
 internal sealed class ModelCatalogNeuron(
     ModelCatalog catalog,
@@ -26,90 +27,48 @@ internal sealed class ModelCatalogNeuron(
 
     public async Task SetRole(ModelRole role, ModelId model)
     {
-        var isDevicesModule = Context.Caller is { Actor: DigitalBrain.Access.Actor.Module { Id: "devices" }, Brain: var callerBrain }
-            && callerBrain == Id.Brain;
+        var isDevicesModule = Context.Caller is { Actor: Actor.Module { Id: "devices" }, Brain: var callerBrain } && callerBrain == Id.Brain;
         if (!isDevicesModule)
         {
             EnforceOwnerOrTrustedShell("SetRole", "Only the brain owner may change model roles.", "Only the person or a built-in shell screen may change model roles.");
         }
-
-        if (TargetBrain is null)
-        {
-            throw new InvalidOperationException("Setting a model role requires a brain scope.");
-        }
+        if (TargetBrain is null) { throw new InvalidOperationException("Setting a model role requires a brain scope."); }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(model.Value);
         await Brain.Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")).SetRole(role, model).ConfigureAwait(true);
     }
 
-    public Task<RoleMap> Roles()
-        => catalog.Roles(TargetBrain, ReadPersonSettingsAsync, CancellationToken.None);
+    public Task<RoleMap> Roles() => catalog.Roles(TargetBrain, ReadPersonSettingsAsync, CancellationToken.None);
 
-    public Task<ModelAvailability[]> Availability()
-        => catalog.Availability(TargetBrain, CancellationToken.None);
+    public Task<ModelAvailability[]> Availability() => catalog.Availability(TargetBrain, CancellationToken.None);
 
     public async Task SaveProviderCredential(string provider, string credentialValue)
     {
         EnforceOwnerOrTrustedShell("SaveProviderCredential", "Only the brain owner may store provider credentials.", "Only the person or a built-in shell screen may save provider credentials.");
-
-        if (TargetBrain is not { Value: var brainId })
-        {
-            throw new InvalidOperationException("Provider credentials require a brain scope.");
-        }
-
-        if (string.IsNullOrWhiteSpace(provider))
-        {
-            throw new ArgumentException("A provider identifier is required.", nameof(provider));
-        }
+        if (TargetBrain is not { Value: var brainId }) { throw new InvalidOperationException("Provider credentials require a brain scope."); }
+        if (string.IsNullOrWhiteSpace(provider)) { throw new ArgumentException("A provider identifier is required.", nameof(provider)); }
 
         var normalized = provider.Trim().ToLowerInvariant();
-        if (!BrainEntries.KeyedProviderIds.Contains(normalized, StringComparer.Ordinal)
-            && !BrainEntries.WebSearchKeyIds.Contains(normalized, StringComparer.Ordinal))
+        if (!BrainEntries.KeyedProviderIds.Contains(normalized, StringComparer.Ordinal) && !BrainEntries.WebSearchKeyIds.Contains(normalized, StringComparer.Ordinal))
         {
             throw new ArgumentException($"Unsupported key-based provider '{provider}'.", nameof(provider));
         }
+        if (string.IsNullOrWhiteSpace(credentialValue)) { throw new ArgumentException("A non-empty credential value is required.", nameof(credentialValue)); }
+        if (grains is null) { throw new InvalidOperationException("Platform entry storage is unavailable in this host."); }
 
-        if (string.IsNullOrWhiteSpace(credentialValue))
-        {
-            throw new ArgumentException("A non-empty credential value is required.", nameof(credentialValue));
-        }
-
-        if (grains is null)
-        {
-            throw new InvalidOperationException("Platform entry storage is unavailable in this host.");
-        }
-
-        await grains.GetGrain<IBrainEntries>(brainId)
-            .Put(BrainEntries.ProviderEntry(normalized), EntryKind.Secret, credentialValue.Trim())
-            .ConfigureAwait(true);
+        await grains.GetGrain<IBrainEntries>(brainId).Put(BrainEntries.ProviderEntry(normalized), EntryKind.Secret, credentialValue.Trim()).ConfigureAwait(true);
     }
 
     private void EnforceOwnerOrTrustedShell(string operation, string agentMessage, string appMessage)
     {
-        if (Context.Caller is not { } caller)
-        {
-            return;
-        }
-
-        if (caller.Actor is DigitalBrain.Access.Actor.Agent)
-        {
-            throw new DigitalBrain.Rules.RuleViolationException(
-                new DigitalBrain.Rules.Rejected(operation, ["owner-only"], [agentMessage]));
-        }
-
-        if (DigitalBrain.Access.CallerRules.IsApp(caller, out _) && !IsTrustedShellCaller(caller, TargetBrain?.Value))
-        {
-            throw new UnauthorizedAccessException(appMessage);
-        }
+        if (Context.Caller is not { } caller) { return; }
+        if (caller.Actor is Actor.Agent) { throw new RuleViolationException(new Rejected(operation, ["owner-only"], [agentMessage])); }
+        if (CallerRules.IsApp(caller, out _) && !IsTrustedShellCaller(caller, TargetBrain?.Value)) { throw new UnauthorizedAccessException(appMessage); }
     }
 
     private async Task<UserSettingsState?> ReadPersonSettingsAsync(CancellationToken _)
     {
-        if (TargetBrain is null)
-        {
-            return null;
-        }
-
+        if (TargetBrain is null) { return null; }
         try
         {
             return await Brain.Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")).Read().ConfigureAwait(true);
@@ -121,10 +80,9 @@ internal sealed class ModelCatalogNeuron(
         }
     }
 
-    // A built-in shell screen ("app.*") acting in this brain; a stored or proxied app carries its own key.
-    private static bool IsTrustedShellCaller(DigitalBrain.Access.Caller caller, string? brain)
+    private static bool IsTrustedShellCaller(Caller caller, string? brain)
         => brain is not null
             && string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
-            && caller.Actor is DigitalBrain.Access.Actor.App { Key: var appId }
+            && caller.Actor is Actor.App { Key: var appId }
             && appId.StartsWith("app.", StringComparison.Ordinal);
 }

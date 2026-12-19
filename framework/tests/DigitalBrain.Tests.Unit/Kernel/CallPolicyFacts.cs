@@ -1,4 +1,3 @@
-#pragma warning disable CA2201
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Access;
@@ -90,7 +89,7 @@ public sealed class CallPolicyFacts
 
     public class OomPredicateNeuron
     {
-        public static bool OomPredicate(RuntimeInvocation call) => throw new OutOfMemoryException("Fatal");
+        public static bool OomPredicate(RuntimeInvocation call) => throw (Exception)Activator.CreateInstance(typeof(OutOfMemoryException), "Fatal")!;
     }
 
     [InterleavesWhen(nameof(OomPredicateNeuron.OomPredicate))]
@@ -154,7 +153,6 @@ public sealed class CallPolicyFacts
         var method = typeof(ITestContract).GetMethod(nameof(ITestContract.MutatingCall))!;
         var call = Invocation("AnyCall");
 
-        // Should return false rather than rethrowing
         Assert.False(CallPolicy.MayInterleave(typeof(ConfiguredThrowingNeuron), method, call));
     }
 

@@ -1,24 +1,23 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Log;
+using DigitalBrain.Neurons;
 using DigitalBrain.State;
+using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
-// Plain JSON state under the grain's state name (06-06d, clean break under SAFE-01: page tools are configured again).
 [ExportableState]
 internal sealed class PageToolsStore
 {
     public PageToolsState? State { get; set; }
 }
 
-// A plain neuron and a plain tool source since 06-06d; it drives the page through the plain IPlaywright neuron of its brain.
-[DigitalBrain.Neurons.Neuron("playwright.page-tools", State = "playwright.page-tools")]
-internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<PageToolsStore>, IPageTools
+[Neuron("playwright.page-tools", State = "playwright.page-tools")]
+internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger = null) : Neuron<PageToolsStore>, IPageTools
 {
     private const int RenderingBudgetMs = 15_000;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PageToolsNeuron>.Instance;
@@ -41,7 +40,9 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.Title);
         if (!ApiName().IsMatch(spec.Api)) { throw new ArgumentException($"'{spec.Api}' is not a JavaScript identifier.", nameof(spec)); }
         if (!spec.Driver.StartsWith(BrainId + "/", StringComparison.Ordinal))
-        { throw new UnauthorizedAccessException($"The driver '{spec.Driver}' is not in brain '{BrainId}'."); }
+        {
+            throw new UnauthorizedAccessException($"The driver '{spec.Driver}' is not in brain '{BrainId}'.");
+        }
         var state = new PageToolsState(spec.Title, spec.Driver, spec.Api, true);
         await Save(new PageToolsStore { State = state }, new PageToolsChanged(state));
         return state;
@@ -49,7 +50,6 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
 
     public Task<PageToolsState> Read() => Task.FromResult(State.State ?? new PageToolsState("", "", "", false));
 
-    // Unconfigured page tools offer none.
     public Task<ToolSet> Tools(CancellationToken ct = default)
         => Task.FromResult(State.State is { Configured: true } state ? new ToolSet(state.Title, [.. Descriptors]) : new ToolSet("", []));
 
@@ -59,26 +59,28 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
             : throw new InvalidOperationException("The page tools are not configured.");
         using var document = Arguments(arguments);
         var input = document.RootElement;
-        var call = tool switch
-        {
-            "commands" => $"window.{state.Api}.request('engine.commands', {{}})",
-            "execute" => $"window.{state.Api}.execute({Json(Required(input, "command"))}, {Params(input)})",
-            "request" => $"window.{state.Api}.request({Json(Required(input, "method"))}, {Params(input)})",
-            _ => throw new ArgumentException($"Unknown page tool '{tool}'.", nameof(tool)),
-        };
-        // The page answers from its frame loop: a hidden page never settles, so bound it inside the page.
-        var expression = $"Promise.race([{call}, new Promise((_, reject) => setTimeout(() => reject(new Error('page not rendering')), {RenderingBudgetMs}))])";
+        var expression = $"Promise.race([{BuildCall(state.Api, tool, input)}, new Promise((_, reject) => setTimeout(() => reject(new Error('page not rendering')), {RenderingBudgetMs}))])";
         string json;
         try { json = await Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct); }
         catch (Exception error) when (error.Message.Contains("page not rendering", StringComparison.Ordinal))
         {
-            _logger.LogSwallowed(error, "running Playwright page tool while page is hidden");
+            WarnPageToolHidden(_logger, error);
             return new ToolResult(true, "page not rendering: open the app's window", []);
         }
         if (tool == "commands" && input.TryGetProperty("filter", out var filter) && filter.GetString() is { Length: > 0 } text)
-        { json = Filter(json, text); }
+        {
+            json = Filter(json, text);
+        }
         return new ToolResult(false, json, []);
     }
+
+    private static string BuildCall(string api, string tool, JsonElement input) => tool switch
+    {
+        "commands" => $"window.{api}.request('engine.commands', {{}})",
+        "execute" => $"window.{api}.execute({Json(Required(input, "command"))}, {Params(input)})",
+        "request" => $"window.{api}.request({Json(Required(input, "method"))}, {Params(input)})",
+        _ => throw new ArgumentException($"Unknown page tool '{tool}'.", nameof(tool)),
+    };
 
     private static JsonDocument Arguments(string arguments)
     {
@@ -99,7 +101,7 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
     private static string Params(JsonElement input)
         => input.TryGetProperty("params", out var value) && value.ValueKind == JsonValueKind.Object ? value.GetRawText() : "{}";
 
-    private static string Json(string value) => JsonSerializer.Serialize(value);
+    private static string Json(string value) => JsonSerializer.Serialize(value, PluginsPascalJsonContext.Default.String);
 
     private static string Filter(string json, string text)
     {
@@ -107,11 +109,14 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
         var list = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement
             : document.RootElement.TryGetProperty("commands", out var commands) ? commands : default;
         if (list.ValueKind != JsonValueKind.Array) { return json; }
-        return JsonSerializer.Serialize(list.EnumerateArray()
-            .Where(item => item.TryGetProperty("id", out var id) && id.GetString()?.Contains(text, StringComparison.OrdinalIgnoreCase) == true)
-            .ToArray());
+        return JsonSerializer.Serialize(
+            list.EnumerateArray().Where(item => item.TryGetProperty("id", out var id) && id.GetString()?.Contains(text, StringComparison.OrdinalIgnoreCase) == true).ToArray(),
+            PluginsPascalJsonContext.Default.JsonElementArray);
     }
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex ApiName();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Running Playwright page tool while page is hidden.")]
+    private static partial void WarnPageToolHidden(ILogger logger, Exception exception);
 }

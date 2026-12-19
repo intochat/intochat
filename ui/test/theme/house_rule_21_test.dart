@@ -47,7 +47,8 @@ void main() {
   });
 
   test('P2-11: brand_visuals.dart keeps asset path maps only without duplicated brand/model tables', () {
-    final source = File('lib/src/theme/brand_visuals.dart').readAsStringSync();
+    final source = File('lib/src/theme/icons/brand_visuals.dart')
+        .readAsStringSync();
     expect(source.contains('resolveModelVisual'), isFalse);
     expect(source.contains('_resolveHumanModelLabel'), isFalse);
     expect(

@@ -4,12 +4,8 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Flutter;
 
-/// <summary>
-/// Publishes the live Flutter widget tree and runtime errors from the running app's VM service.
-/// There is no fallback tree: an unconfigured or stopped app throws an error naming the setting.
-/// </summary>
 [Neuron("flutter.ui"), StatelessNeuron]
-internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : DigitalBrain.Neurons.Neuron, IFlutter
+internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : Neuron, IFlutter
 {
     [ReadOnlyCall]
     public async Task<FlutterWidgetTree> WidgetTree(bool summaryOnly = true, CancellationToken cancellationToken = default)

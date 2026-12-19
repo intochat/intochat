@@ -6,9 +6,6 @@ namespace DigitalBrain.Capabilities.Http;
 
 public sealed record FetchedText(Uri FinalUrl, string? MediaType, string Text);
 
-// Vetted HTTP GET: checks every request and redirect hop (at most five; the client never follows one
-// itself), 30 seconds, a body of at most 1 MiB. For allow-listed calls a literal IP passes only when the
-// allow-list names that IP itself; the handler connects only to a public address the host resolves to (VettedConnect).
 public sealed class HostBoundHttp(HttpClient client)
 {
     public const int MaxRedirects = 5;
@@ -22,7 +19,6 @@ public sealed class HostBoundHttp(HttpClient client)
 
     public long TotalBytesRead => Interlocked.Read(ref _totalBytesRead);
 
-    // A public client of a hosted process, for a read made without the service container.
     public static HttpClient Fallback()
     {
         var client = Egress.PublicOnly.Client(nameof(HostBoundHttp));
@@ -38,7 +34,6 @@ public sealed class HostBoundHttp(HttpClient client)
             using var document = JsonDocument.Parse(text);
             return document.RootElement.Clone();
         }
-        // Named by the host the caller asked for, never a host a redirect led to.
         catch (JsonException error) { throw new HttpRequestException($"{url.Host} did not return JSON", error); }
     }
 
@@ -64,7 +59,6 @@ public sealed class HostBoundHttp(HttpClient client)
         => Egress.Follow(client, url, hop =>
         {
             validateHop(hop);
-            // A hop that passes is asked.
             Interlocked.Increment(ref _totalRequests);
             return true;
         }, MaxRedirects, async (final, response) =>
@@ -74,7 +68,6 @@ public sealed class HostBoundHttp(HttpClient client)
             return new FetchedText(final, response.Content.Headers.ContentType?.MediaType, text);
         }, ct);
 
-    // An IP in the url passes only when the allow-list names exactly that IP; a host pattern never covers one.
     private static void RequireNamedIfLiteral(Uri url, IReadOnlyList<string> allowed)
     {
         if (!url.IsAbsoluteUri || url.HostNameType is not (UriHostNameType.IPv4 or UriHostNameType.IPv6))

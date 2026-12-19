@@ -30,7 +30,6 @@ public sealed class SlotSenderParent : Screen<SampleCounterState>
     public string? SlotOutsideDelivery => SignalChild;
 }
 
-// The slot a followed signal came from is scoped to its delivery, not stored on the neuron: interleaved deliveries each see their own.
 public sealed class SignalSlotFacts
 {
     private static readonly NeuronId ParentId = new(new BrainId("b1"), "test.slot-sender-parent", "main");

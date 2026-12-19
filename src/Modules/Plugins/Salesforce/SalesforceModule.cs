@@ -8,17 +8,15 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Salesforce;
 
-// An org connection is the Salesforce neuron's own sealed state; the Platform runs its browser login,
-// the code exchange and the refresh through the OAuth method below.
-[DigitalBrain.Modules.Module("salesforce")]
-public sealed class SalesforceModule : DigitalBrain.Modules.Module
+[Module("salesforce")]
+public sealed class SalesforceModule : Module
 {
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],
-        Settings: [DigitalBrain.Modules.Setting.Of<SalesforceModuleOptions>(ModuleConfiguration.ModuleOptionsSection("salesforce"))],
-        Secrets: [DigitalBrain.Modules.Secret.Named("consumer-key"), DigitalBrain.Modules.Secret.Named("consumer-secret")])
+        Settings: [Setting.Of<SalesforceModuleOptions>(ModuleConfiguration.ModuleOptionsSection("salesforce"))],
+        Secrets: [Secret.Named("consumer-key"), Secret.Named("consumer-secret")])
     {
         Actions = [new("salesforce.record.write", "write a Salesforce record", null)],
     };
@@ -46,7 +44,6 @@ public sealed class SalesforceModule : DigitalBrain.Modules.Module
         services.TryAddSingleton(TimeProvider.System);
         var options = configuration.GetModuleOptions<SalesforceModuleOptions>("salesforce");
         services.TryAddSingleton(options);
-        // Resolved at composition, so a host with a misconfigured MCP endpoint fails to start.
         var endpoint = options.ResolveMcpEndpoint();
         services.TryAddSingleton<ISalesforceProvider>(_ => new SalesforceMcpProvider(endpoint));
     }

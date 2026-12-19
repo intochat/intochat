@@ -12,6 +12,7 @@ public static class OsRuntimeOptions
     public static RuntimeOptions Value { get; } = new()
     {
         TopologyKey = "IntoChatOS:Topology",
+        BareMetalTopologyValue = "sovereign",
         HomeKey = "IntoChatOS:Home",
         BindKey = "IntoChatOS:Bind",
         CloudStorageKey = "IntoChatOS:Cloud:Storage",

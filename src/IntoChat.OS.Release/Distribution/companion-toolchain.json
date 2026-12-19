@@ -1,0 +1,132 @@
+{
+  "devContainers": [
+    {
+      "toolId": "agent-devcontainers-orchestrator",
+      "version": "v1.2.0",
+      "assetFileName": "devcontainer-orchestrator.sh",
+      "downloadUrl": "https://github.com/hanzhad/agent-devcontainers-orchestrator/releases/download/v1.2.0/devcontainer-orchestrator.sh",
+      "expectedSha256": "b29c6adb105f561baab124bc122081a8515be9347b028984a294b01c77a87840",
+      "archiveKind": "RawFile",
+      "extractedBinaryNames": [ "devcontainer-orchestrator.sh" ],
+      "targetRelativePath": "devcontainers/devcontainer-orchestrator.sh"
+    },
+    {
+      "toolId": "agent-devcontainers-orchestrator",
+      "version": "v1.2.0",
+      "assetFileName": "docker-compose.yml",
+      "downloadUrl": "https://github.com/hanzhad/agent-devcontainers-orchestrator/releases/download/v1.2.0/docker-compose.yml",
+      "expectedSha256": "4dc30c5b9290350b8456eef8f0c6d94d8c5a5a52268dd71bb25378b025209a9d",
+      "archiveKind": "RawFile",
+      "extractedBinaryNames": [ "docker-compose.yml" ],
+      "targetRelativePath": "devcontainers/docker-compose.yml"
+    }
+  ],
+  "byRid": {
+    "win-x64": [
+      {
+        "toolId": "pin-vault",
+        "version": "v2.1.0",
+        "assetFileName": "pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip",
+        "downloadUrl": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip",
+        "expectedSha256": "3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7",
+        "archiveKind": "Zip",
+        "extractedBinaryNames": [ "pin-vault.exe", "pin-vault-gui.exe" ]
+      }
+    ],
+    "win-arm64": [
+      {
+        "toolId": "pin-vault",
+        "version": "v2.1.0",
+        "assetFileName": "pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip",
+        "downloadUrl": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip",
+        "expectedSha256": "3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7",
+        "archiveKind": "Zip",
+        "extractedBinaryNames": [ "pin-vault.exe", "pin-vault-gui.exe" ]
+      },
+      {
+        "toolId": "self-hosted-ci-runners",
+        "version": "v1.1.0",
+        "assetFileName": "ci-runners-windows-arm64.exe",
+        "downloadUrl": "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-windows-arm64.exe",
+        "expectedSha256": "bc9459328b887b7673e379a4a49b2e9812d5198b3fa3f3eadc23644402e20e86",
+        "archiveKind": "RawFile",
+        "extractedBinaryNames": [ "ci-runners.exe" ],
+        "targetRelativePath": "ci-runners.exe"
+      }
+    ],
+    "osx-arm64": [
+      {
+        "toolId": "pin-vault",
+        "version": "v2.1.0",
+        "assetFileName": "pin-vault-v2.1.0-aarch64-apple-darwin.tar.gz",
+        "downloadUrl": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-aarch64-apple-darwin.tar.gz",
+        "expectedSha256": "56e9d69f615675006577546ef76c3862e18bcf444f4373fa87201d37a53f5f2f",
+        "archiveKind": "TarGz",
+        "extractedBinaryNames": [ "pin-vault", "pin-vault-gui" ]
+      },
+      {
+        "toolId": "self-hosted-ci-runners",
+        "version": "v1.1.0",
+        "assetFileName": "ci-runners-darwin-arm64",
+        "downloadUrl": "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-darwin-arm64",
+        "expectedSha256": "07bfd8f8d618797fe88050898e3db4c58265f52df7975c1a12c561e1508be5ad",
+        "archiveKind": "RawFile",
+        "extractedBinaryNames": [ "ci-runners" ],
+        "targetRelativePath": "ci-runners"
+      }
+    ],
+    "osx-x64": [
+      {
+        "toolId": "pin-vault",
+        "version": "v2.1.0",
+        "assetFileName": "pin-vault-v2.1.0-x86_64-apple-darwin.tar.gz",
+        "downloadUrl": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-apple-darwin.tar.gz",
+        "expectedSha256": "91e2c5c867338f1b144da598f429a9c24a80fd8d332d862f5973877eeab01b32",
+        "archiveKind": "TarGz",
+        "extractedBinaryNames": [ "pin-vault", "pin-vault-gui" ]
+      }
+    ],
+    "linux-x64": [
+      {
+        "toolId": "pin-vault",
+        "version": "v2.1.0",
+        "assetFileName": "pin-vault-v2.1.0-x86_64-unknown-linux-musl.tar.gz",
+        "downloadUrl": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-unknown-linux-musl.tar.gz",
+        "expectedSha256": "bec47265ca7d84c6ef7cb6f3fb6c8f95062ae27dcc00cdcfd79acd1c8a44f628",
+        "archiveKind": "TarGz",
+        "extractedBinaryNames": [ "pin-vault", "pin-vault-gui" ]
+      },
+      {
+        "toolId": "self-hosted-ci-runners",
+        "version": "v1.1.0",
+        "assetFileName": "ci-runners-linux-amd64",
+        "downloadUrl": "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-linux-amd64",
+        "expectedSha256": "191aab7cda441238f476141728d350e5c840b118858268b1faa265e5fb92c368",
+        "archiveKind": "RawFile",
+        "extractedBinaryNames": [ "ci-runners" ],
+        "targetRelativePath": "ci-runners"
+      }
+    ],
+    "linux-arm64": [
+      {
+        "toolId": "pin-vault",
+        "version": "v2.1.0",
+        "assetFileName": "pin-vault-v2.1.0-aarch64-unknown-linux-musl.tar.gz",
+        "downloadUrl": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-aarch64-unknown-linux-musl.tar.gz",
+        "expectedSha256": "299fa399d1548017b8262243ad4a074ebf5ba7d758020180a227c3c7e59f5efd",
+        "archiveKind": "TarGz",
+        "extractedBinaryNames": [ "pin-vault", "pin-vault-gui" ]
+      },
+      {
+        "toolId": "self-hosted-ci-runners",
+        "version": "v1.1.0",
+        "assetFileName": "ci-runners-linux-arm64",
+        "downloadUrl": "https://github.com/hanzhad/self-hosted-ci-runners/releases/download/v1.1.0/ci-runners-linux-arm64",
+        "expectedSha256": "bdd079a86e8166e809ecc1636744ccdbc4eda27823e04af9c0a8b2aed9e614d5",
+        "archiveKind": "RawFile",
+        "extractedBinaryNames": [ "ci-runners" ],
+        "targetRelativePath": "ci-runners"
+      }
+    ]
+  }
+}

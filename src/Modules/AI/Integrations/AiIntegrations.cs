@@ -11,8 +11,6 @@ internal static class AiIntegrations
 
     internal static IntegrationSchema OpenAI { get; } = Provider("openai", "OpenAI");
     internal static IntegrationSchema OpenRouter { get; } = Provider("openrouter", "OpenRouter");
-    // Azure AI Foundry authenticates primarily via Managed Identity / Entra ID (`DefaultAzureCredential`) against
-    // `AIOptions.AzureFoundry.Endpoint`, so `ApiKey` is an optional secret override rather than a required field.
     internal static IntegrationSchema AzureFoundry { get; } = IntegrationSchema.For("azure-foundry", "Azure AI Foundry")
         .OffersSecret(ApiKeyField)
         .OffersSetting(EndpointField);
@@ -27,10 +25,7 @@ internal static class AiIntegrations
         AzureFoundry,
     ];
 
-    // The System One (Jev) integration is not a chat provider and ships no model connectors;
-    // it is exposed alongside the chat integrations but kept out of the connector derivation.
     internal static IntegrationSchema TypeSafe { get; } = Provider("typesafe", "TypeSafe Jev");
-
     internal static IntegrationSchema[] All { get; } = [.. Definitions, TypeSafe];
 
     internal static string IdOf(AiProvider provider) => provider switch
@@ -54,8 +49,6 @@ internal static class AiIntegrations
         _ => throw new NotSupportedException($"{provider} has no hosted endpoint."),
     };
 
-    // Derived from the one list Authority's key release honours, so the two cannot drift: an id with no
-    // provider here fails the type's initialisation (and every test), never a Release at runtime.
     internal static AiProvider[] KeyedProviders { get; } = [.. BrainEntries.KeyedProviderIds.Select(id => id switch
     {
         "openai" => AiProvider.OpenAI,

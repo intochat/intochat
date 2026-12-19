@@ -1,6 +1,5 @@
 namespace DigitalBrain.Graph;
 
-/// <summary>Where a host puts nodes and edges before <see cref="GraphCompute"/> snapshots them. Node ids are deduplicated.</summary>
 public sealed class GraphSink
 {
     private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
@@ -9,7 +8,6 @@ public sealed class GraphSink
 
     internal List<(int From, int To, GraphEdgeKind Kind, float Weight)> Edges { get; } = [];
 
-    /// <summary>Adds or finds the node <paramref name="id"/> and returns its index. The first kind and label win.</summary>
     public int Node(string id, GraphNodeKind kind, string label)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -20,10 +18,8 @@ public sealed class GraphSink
         return index;
     }
 
-    /// <summary>The index of <paramref name="id"/>, or -1.</summary>
     public int IndexOf(string id) => _index.TryGetValue(id, out var index) ? index : -1;
 
-    /// <summary>Adds an edge between two node indexes.</summary>
     public void Edge(int from, int to, GraphEdgeKind kind, float weight = 1f)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(from);

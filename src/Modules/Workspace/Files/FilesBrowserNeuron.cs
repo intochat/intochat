@@ -34,8 +34,6 @@ internal sealed record FilesBrowserState
     public FilesTrackedOperation[] Operations { get; init; } = [];
 }
 
-// Headless DDD Files browser neuron (files.browser/default): stateless CQRS reads over storage@1,
-// durable IOperations-gated writes, lean operation-tracking grain state, and FilesChanged domain signals.
 [Neuron(FilesBrowserDefaults.TypeName, State = "files-browser")]
 [OwnerSurface]
 internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrowser
@@ -47,32 +45,23 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
     private readonly IOperations? _operations;
     private readonly ISignalHistory? _history;
 
-    public FilesBrowserNeuron()
-        : this(null, null, null)
-    {
-    }
+    public FilesBrowserNeuron() : this(null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public FilesBrowserNeuron(
-        ICapabilityBroker? broker = null,
-        IOperations? operations = null,
-        ISignalHistory? history = null)
+    public FilesBrowserNeuron(ICapabilityBroker? broker = null, IOperations? operations = null, ISignalHistory? history = null)
     {
         _broker = broker;
         _operations = operations;
         _history = history;
     }
 
-    // Standalone desktop catalog bundle so InstalledAppsNeuron and LiveDesktopShell continue to discover and launch Files.
     public static AppBundle Bundle { get; } = new(
         Name: FilesBrowserDefaults.AppName,
         Version: "5.0.0",
         Manifest: new AppManifest(
-            Title: "Files",
-            Description: "Browse, search, create and manage files across connected storages, with safe confirmations.",
-            Operations: [],
-            Settings: [],
-            Slots: [],
+            "Files",
+            "Browse, search, create and manage files across connected storages, with safe confirmations.",
+            [], [], [],
             Requires: new AppRequirements(Capabilities: ["storage@1"]),
             Icon: "folder",
             Category: "Workspace",
@@ -90,29 +79,21 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
     }
 
     private FilesQueryService Queries() => new(ScopedBroker());
-
-    private FilesCommandService Commands()
-        => new(ScopedBroker(), _operations ?? throw new InvalidOperationException("Operations service unavailable."));
+    private FilesCommandService Commands() => new(ScopedBroker(), _operations ?? throw new InvalidOperationException("Operations service unavailable."));
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
         await Context.Wires.EnsureBrainWide(
-            typeof(OperationProgress),
-            typeof(OperationDone),
-            typeof(FilesCreateFolderCommand),
-            typeof(FilesWriteTextCommand),
-            typeof(FilesRenameCommand),
-            typeof(FilesTransferCommand),
-            typeof(FilesTrashCommand),
-            typeof(FilesCancelOperationCommand));
+            typeof(OperationProgress), typeof(OperationDone),
+            typeof(FilesCreateFolderCommand), typeof(FilesWriteTextCommand),
+            typeof(FilesRenameCommand), typeof(FilesTransferCommand),
+            typeof(FilesTrashCommand), typeof(FilesCancelOperationCommand));
         foreach (var operation in State.Operations.Where(static op => !op.Done))
         {
             await FollowOperationAsync(operation.Id, cancellationToken);
         }
     }
-
-    // ── Read-Only Queries (Zero State Mutation) ─────────────────────────────
 
     [ReadOnlyCall]
     public Task<StorageSummaryDto[]> ListStorages(CancellationToken ct = default)
@@ -150,8 +131,6 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
         return Task.FromResult(State.Operations.Select(static op => op.ToDto()).ToArray());
     }
 
-    // ── Write Commands (Interface Methods) ──────────────────────────────────
-
     public Task<OperationStatusDto> CreateFolder(string connection, string parentFolderId, string name, CancellationToken ct = default)
         => ExecuteCommandAsync(c => c.CreateFolderAsync(Id.Brain, connection, parentFolderId, name, ct), ct);
 
@@ -173,96 +152,38 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
         await Commands().CancelOperationAsync(operationId, ct);
     }
 
-    // ── Write Commands (Typed [On] Signal Handlers) ─────────────────────────
+    [On]
+    public Task OnCreateFolder(FilesCreateFolderCommand cmd) { ArgumentNullException.ThrowIfNull(cmd); return CreateFolder(cmd.Connection, cmd.ParentFolderId, cmd.Name); }
 
     [On]
-    public Task OnCreateFolder(FilesCreateFolderCommand cmd)
-    {
-        ArgumentNullException.ThrowIfNull(cmd);
-        return CreateFolder(cmd.Connection, cmd.ParentFolderId, cmd.Name);
-    }
+    public Task OnWriteText(FilesWriteTextCommand cmd) { ArgumentNullException.ThrowIfNull(cmd); return WriteTextFile(cmd.Connection, cmd.ParentFolderId, cmd.Name, cmd.Content, cmd.Conflict); }
 
     [On]
-    public Task OnWriteText(FilesWriteTextCommand cmd)
-    {
-        ArgumentNullException.ThrowIfNull(cmd);
-        return WriteTextFile(cmd.Connection, cmd.ParentFolderId, cmd.Name, cmd.Content, cmd.Conflict);
-    }
+    public Task OnRename(FilesRenameCommand cmd) { ArgumentNullException.ThrowIfNull(cmd); return Rename(cmd.Connection, cmd.ItemId, cmd.NewName); }
 
     [On]
-    public Task OnRename(FilesRenameCommand cmd)
-    {
-        ArgumentNullException.ThrowIfNull(cmd);
-        return Rename(cmd.Connection, cmd.ItemId, cmd.NewName);
-    }
+    public Task OnTransfer(FilesTransferCommand cmd) { ArgumentNullException.ThrowIfNull(cmd); return Transfer(cmd.SourceConnection, cmd.SourceItemId, cmd.DestConnection, cmd.DestFolderId, cmd.IsMove, cmd.Conflict); }
 
     [On]
-    public Task OnTransfer(FilesTransferCommand cmd)
-    {
-        ArgumentNullException.ThrowIfNull(cmd);
-        return Transfer(cmd.SourceConnection, cmd.SourceItemId, cmd.DestConnection, cmd.DestFolderId, cmd.IsMove, cmd.Conflict);
-    }
+    public Task OnTrash(FilesTrashCommand cmd) { ArgumentNullException.ThrowIfNull(cmd); return Trash(cmd.Connection, cmd.ItemId); }
 
     [On]
-    public Task OnTrash(FilesTrashCommand cmd)
-    {
-        ArgumentNullException.ThrowIfNull(cmd);
-        return Trash(cmd.Connection, cmd.ItemId);
-    }
-
-    [On]
-    public Task OnCancelOperation(FilesCancelOperationCommand cmd)
-    {
-        ArgumentNullException.ThrowIfNull(cmd);
-        return CancelOperation(cmd.OperationId);
-    }
-
-    // ── Operation Progress & Completion Watchers ────────────────────────────
+    public Task OnCancelOperation(FilesCancelOperationCommand cmd) { ArgumentNullException.ThrowIfNull(cmd); return CancelOperation(cmd.OperationId); }
 
     [On]
     public async Task On(OperationProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
-        if (!State.Operations.Any(item => item.Id == progress.Operation.Value && !item.Done))
-        {
-            return;
-        }
-
-        var fraction = Math.Clamp(progress.Fraction, 0, 1);
-        var updated = State.Operations
-            .Select(item => item.Id == progress.Operation.Value ? item with { Fraction = fraction } : item)
-            .ToArray();
-        await Store(State with { Operations = updated });
+        if (FilesOperationTracker.ApplyProgress(State, progress) is { } next) { await Store(next); }
     }
 
     [On]
     public async Task On(OperationDone done)
     {
         ArgumentNullException.ThrowIfNull(done);
-        var current = State.Operations.FirstOrDefault(item => item.Id == done.Operation.Value && !item.Done);
-        if (current is null)
-        {
-            return;
-        }
-
-        var failed = done.Result is OperationResult.Failed;
-        var status = StatusOf(current, done.Result);
-        var updated = State.Operations
-            .Select(item => item.Id == done.Operation.Value
-                ? item with { Done = true, Fraction = 1, Failed = failed, Status = status }
-                : item)
-            .ToArray();
-
-        if (done.Result is OperationResult.Succeeded)
-        {
-            await Save(
-                State with { Operations = updated },
-                new FilesChanged(current.Connection, current.FolderId, current.ItemId, current.Action));
-        }
-        else
-        {
-            await Store(State with { Operations = updated });
-        }
+        if (FilesOperationTracker.ApplyDone(State, done) is not { } result) { return; }
+        if (result.Changed is { } signal) { await Save(result.Next, signal); }
+        else { await Store(result.Next); }
     }
 
     private async Task<OperationStatusDto> ExecuteCommandAsync(Func<FilesCommandService, Task<FilesStartedCommand>> start, CancellationToken ct)
@@ -274,94 +195,16 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
         }
 
         var started = await start(Commands());
-        var tracked = new FilesTrackedOperation(
-            Id: started.OperationId.Value,
-            Label: started.Label,
-            Fraction: 0,
-            Done: false,
-            Failed: false,
-            Status: null,
-            Connection: started.Connection,
-            FolderId: started.FolderId,
-            ItemId: started.ItemId,
-            Action: started.Action);
-
-        var retained = State.Operations
-            .Where(static item => !item.Done)
+        var tracked = new FilesTrackedOperation(started.OperationId.Value, started.Label, 0, false, false, null, started.Connection, started.FolderId, started.ItemId, started.Action);
+        var retained = State.Operations.Where(static item => !item.Done)
             .Concat(State.Operations.Where(static item => item.Done).TakeLast(KeptCompletedOperations - 1))
-            .Append(tracked)
-            .ToArray();
+            .Append(tracked).ToArray();
 
         await Store(State with { Operations = retained });
         await FollowOperationAsync(tracked.Id, ct);
-
-        var latest = State.Operations.FirstOrDefault(op => op.Id == tracked.Id) ?? tracked;
-        return latest.ToDto();
+        return (State.Operations.FirstOrDefault(op => op.Id == tracked.Id) ?? tracked).ToDto();
     }
 
-    private async Task FollowOperationAsync(string operationId, CancellationToken ct)
-    {
-        if (_operations is null)
-        {
-            return;
-        }
-
-        var opId = new OperationId(operationId);
-        await _operations.Reconcile(opId, ct);
-
-        if (_operations is IOperationsQuery query
-            && await query.Read(opId, ct) is { Result: { } completedResult })
-        {
-            await On(new OperationDone(opId, completedResult));
-            return;
-        }
-
-        var source = new NeuronId(Id.Brain, "runtime.operation", operationId);
-        var history = _history ?? Context.SignalHistory;
-        if (history is null)
-        {
-            return;
-        }
-
-        long since = 0;
-        OperationProgress? latest = null;
-        while (true)
-        {
-            var page = await history.Read(source, since, 128, ct);
-            foreach (var entry in page.Signals)
-            {
-                if (entry.Signal is OperationDone done && done.Operation.Value == operationId)
-                {
-                    await On(done);
-                    return;
-                }
-
-                if (entry.Signal is OperationProgress progress && progress.Operation.Value == operationId)
-                {
-                    latest = progress;
-                }
-
-                since = entry.Sequence;
-            }
-
-            if (page.Signals.Count == 0 || since >= page.Last)
-            {
-                break;
-            }
-        }
-
-        if (latest is not null)
-        {
-            await On(latest);
-        }
-    }
-
-    internal static string StatusOf(FilesTrackedOperation operation, OperationResult result) => result switch
-    {
-        OperationResult.Succeeded => operation.Action == "trash" ? "Moved to trash" : "Completed",
-        OperationResult.Cancelled => "Cancelled",
-        OperationResult.Planned => "Dry run complete. No files changed.",
-        OperationResult.Failed failed => "Failed: " + failed.Code,
-        _ => "Finished",
-    };
+    private Task FollowOperationAsync(string operationId, CancellationToken ct)
+        => FilesOperationTracker.FollowAsync(_operations, _history ?? Context.SignalHistory, Id.Brain, operationId, On, On, ct);
 }

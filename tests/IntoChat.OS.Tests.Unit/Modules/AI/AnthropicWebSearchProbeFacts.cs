@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Anthropic;
+using IntoChat.OS.Modules.AI.Models.Anthropic;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
@@ -13,11 +13,11 @@ public sealed class AnthropicWebSearchProbeFacts
         string? capturedBody = null;
         var handler = new CapturingHandler(body => capturedBody = body);
         using var http = new HttpClient(handler);
-        using var client = new AnthropicClient
-        {
-            ApiKey = "sk-ant-test",
-            HttpClient = http,
-        }.AsIChatClient("claude-sonnet-4-5");
+        using IChatClient client = new AnthropicMessagesChatClient(
+            http,
+            apiKey: "sk-ant-test",
+            baseUrl: "https://api.anthropic.com",
+            defaultModel: "claude-sonnet-4-5");
 
         var options = new ChatOptions
         {

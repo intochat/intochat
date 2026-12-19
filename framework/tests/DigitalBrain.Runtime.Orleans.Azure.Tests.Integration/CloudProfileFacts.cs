@@ -19,7 +19,6 @@ public sealed class CloudProfileFacts(AzuriteFixture azurite)
     [Fact]
     public void Missing_storage_is_an_issue_and_the_key_vault_is_optional()
     {
-        // 04-CONTEXT R4-08: without a vault the cloud topology uses the machine-key secrets source.
         var issue = Assert.Single(new CloudProfile().Validate(Configuration(null, null), []));
         Assert.Equal(RuntimeOptions.Default.CloudStorageKey, issue.Key);
     }
@@ -114,7 +113,6 @@ public sealed class CloudProfileFacts(AzuriteFixture azurite)
     {
         using var home = new TempHome();
         var fake = new FakeClusterStore();
-        // Port 1 on loopback: any network call during registration or resolution would fail.
         const string unreachable = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:1/devstoreaccount1;QueueEndpoint=http://127.0.0.1:1/devstoreaccount1;TableEndpoint=http://127.0.0.1:1/devstoreaccount1;";
         using var host = CloudHosts.Build(unreachable, home.Path, fake, "facts", typeof(DriveModule));
         var services = host.Services;

@@ -1,4 +1,3 @@
-// os-only: Live Windows confined process session with deterministic Paper 19 teardown ordering.
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Extensions.Logging;
@@ -7,6 +6,30 @@ using Microsoft.Win32.SafeHandles;
 using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
 namespace IntoChat.OS.Host.Execution;
+
+[SupportedOSPlatform("windows")]
+internal sealed class ProcessWaitHandle : WaitHandle
+{
+    private readonly SafeProcessHandle _processHandle;
+    private bool _addedRef;
+
+    public ProcessWaitHandle(SafeProcessHandle processHandle)
+    {
+        _processHandle = processHandle;
+        _processHandle.DangerousAddRef(ref _addedRef);
+        SafeWaitHandle = new SafeWaitHandle(processHandle.DangerousGetHandle(), ownsHandle: false);
+    }
+
+    protected override void Dispose(bool explicitDisposing)
+    {
+        base.Dispose(explicitDisposing);
+        if (_addedRef)
+        {
+            _addedRef = false;
+            _processHandle.DangerousRelease();
+        }
+    }
+}
 
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
@@ -56,88 +79,73 @@ internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
 
     public override StreamReader StandardError { get; }
 
-    public override bool HasExited
-    {
-        get
-        {
-            if (Volatile.Read(ref _disposed) != 0 || _processHandle.IsClosed || _processHandle.IsInvalid)
-            {
-                return true;
-            }
+    public override bool HasExited => IsHandleSignaled();
 
-            try
-            {
-                return Native.WaitForSingleObject(_processHandle, 0) == Native.WAIT_OBJECT_0;
-            }
-            catch (ObjectDisposedException)
-            {
-                return true;
-            }
-        }
-    }
-
-    public override int ExitCode
-    {
-        get
-        {
-            if (_processHandle.IsClosed || _processHandle.IsInvalid)
-            {
-                return -1;
-            }
-
-            try
-            {
-                return Native.GetExitCodeProcess(_processHandle, out var raw)
-                    ? unchecked((int)raw)
-                    : -1;
-            }
-            catch (ObjectDisposedException)
-            {
-                return -1;
-            }
-        }
-    }
+    public override int ExitCode => ReadExitCode();
 
     internal WindowsJobLimitSummary QueryJobLimits() => _jobHost.QueryLimits();
 
     public override Task WaitForExitAsync(CancellationToken cancellationToken = default)
-    {
-        if (HasExited)
-        {
-            return Task.CompletedTask;
-        }
-
-        return WaitForProcessHandleAsync(_processHandle, cancellationToken);
-    }
+        => HasExited ? Task.CompletedTask : WaitForProcessHandleAsync(_processHandle, cancellationToken);
 
     public override void Kill()
     {
-        if (Volatile.Read(ref _disposed) != 0)
+        if (Volatile.Read(ref _disposed) == 0)
         {
-            return;
+            _jobHost.TerminateAndDrain();
         }
-
-        _jobHost.TerminateAndDrain();
     }
 
-    public override ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
-            return ValueTask.CompletedTask;
+            return;
         }
 
         TryDisposeStream(StandardInput, "StandardInput");
         TryDisposeStream(StandardOutput, "StandardOutput");
         TryDisposeStream(StandardError, "StandardError");
 
-        // Paper 19 invariant: always terminate & drain the entire Job Object BEFORE revoking ACLs or purging tempDir.
         _jobHost.Dispose();
         _processHandle.Dispose();
 
         _aclManager.RevokeGrantedAccess(_grantedWorkDirs);
-        WindowsAppContainerRunner.TryPurgeDirectory(TempDirectory, _logger);
-        return ValueTask.CompletedTask;
+        await ConfinedProcessRunnerBase.TryPurgeDirectoryAsync(TempDirectory, _logger).ConfigureAwait(false);
+    }
+
+    private bool IsHandleSignaled()
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _processHandle.IsClosed || _processHandle.IsInvalid)
+        {
+            return true;
+        }
+
+        try
+        {
+            return Native.WaitForSingleObject(_processHandle, 0) == Native.WAIT_OBJECT_0;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
+    private int ReadExitCode()
+    {
+        if (_processHandle.IsClosed || _processHandle.IsInvalid)
+        {
+            return -1;
+        }
+
+        try
+        {
+            return Native.GetExitCodeProcess(_processHandle, out var raw) ? unchecked((int)raw) : -1;
+        }
+        catch (ObjectDisposedException)
+        {
+            return -1;
+        }
     }
 
     private void TryDisposeStream(IDisposable stream, string streamName)
@@ -157,26 +165,16 @@ internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var waitObject = new ProcessWaitHandle(handle);
 
-        RegisteredWaitHandle? registeredWait = null;
-        CancellationTokenRegistration ctr = default;
-
-        registeredWait = ThreadPool.RegisterWaitForSingleObject(
+        var registeredWait = ThreadPool.RegisterWaitForSingleObject(
             waitObject,
-            (state, _) =>
-            {
-                var source = (TaskCompletionSource<bool>)state!;
-                source.TrySetResult(true);
-            },
+            static (state, _) => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
             tcs,
             Timeout.Infinite,
             executeOnlyOnce: true);
 
-        if (cancellationToken.CanBeCanceled)
-        {
-            ctr = cancellationToken.Register(
-                static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-                tcs);
-        }
+        var ctr = cancellationToken.CanBeCanceled
+            ? cancellationToken.Register(static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(), tcs)
+            : default;
 
         return CleanupAfterAsync(tcs.Task, registeredWait, waitObject, ctr);
     }

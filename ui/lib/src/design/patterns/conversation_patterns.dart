@@ -1,16 +1,15 @@
 // Ported from the design prototype (E:\intochat\design, apps/os chat/conversation.dart). Copied, not depended on.
 import 'package:flutter/material.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/wire_node_values.dart' show UiNodeTone;
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
-import '../../primitives/breakpoints.dart';
-import '../../primitives/display_primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../wire/wire.dart' show UiNodeTone;
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../primitives/primitives.dart';
 import 'controls.dart';
 import 'ui_avatar.dart';
+import 'ui_markdown.dart';
 
 /// The conversation column is 760 wide; Ino's text 680 (DESIGN.md §13.3).
 const double kUiConversationColumn = 760;
@@ -38,8 +37,9 @@ class UiMessageFrame extends StatelessWidget {
   );
 }
 
-/// The person's own message: an ink bubble (paper in dark), radius 18 with 6
-/// on the speaker's corner, at most 78% of the column.
+/// The person's own message: dark graphite `#2A2A2C` + 1 px hairline in dark
+/// mode, ink in light mode; radius 18 with 6 on the speaker's corner, at most
+/// 78% of the column.
 class UiUserBubble extends StatelessWidget {
   const UiUserBubble({super.key, required this.child});
 
@@ -48,11 +48,7 @@ class UiUserBubble extends StatelessWidget {
   /// The text style a bubble's text uses.
   static TextStyle textStyleOf(BuildContext context) {
     final c = UiColors.of(context);
-    return UiType.textStyle(
-      14,
-      color: c.isDark ? c.surfacePage : c.onInk,
-      height: 1.5,
-    );
+    return UiType.textStyle(14, color: c.userText, height: 1.5);
   }
 
   @override
@@ -66,7 +62,8 @@ class UiUserBubble extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: c.isDark ? c.textStrong : c.surfaceInk,
+            color: c.userBubble,
+            border: c.isDark ? Border.all(color: c.borderHairline) : null,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(UiRadius.bubble),
               topRight: Radius.circular(UiRadius.bubble),
@@ -82,6 +79,49 @@ class UiUserBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Immutable view model for rendering an expandable per-turn GI observability
+/// receipt on [UiAssistantMessage].
+@immutable
+class UiGiTurnReceipt {
+  const UiGiTurnReceipt({
+    this.turnId = '',
+    this.timestampUtc,
+    this.usedSystemOneFastPath = false,
+    this.executionPath = 'system-2-assisted',
+    this.decisionGateMode = 'Abstain',
+    this.activeVennHeadId,
+    this.selectedRoute = 'none',
+    this.confidence = 0.0,
+    this.gateLatencyMs = 0.0,
+    this.wokenZettelCount = 0,
+    this.wokenZettelIds = const [],
+    this.storedEntityIds = const [],
+    this.estimatedTokensOffloaded = 0,
+    this.activeSkillIds = const [],
+    this.outcomeStatus = 'Pending',
+    this.triggeredRecompile = false,
+    this.autoCompileVersion = 0,
+  });
+
+  final String turnId;
+  final DateTime? timestampUtc;
+  final bool usedSystemOneFastPath;
+  final String executionPath;
+  final String decisionGateMode;
+  final String? activeVennHeadId;
+  final String selectedRoute;
+  final double confidence;
+  final double gateLatencyMs;
+  final int wokenZettelCount;
+  final List<String> wokenZettelIds;
+  final List<String> storedEntityIds;
+  final int estimatedTokensOffloaded;
+  final List<String> activeSkillIds;
+  final String outcomeStatus;
+  final bool triggeredRecompile;
+  final int autoCompileVersion;
 }
 
 /// One hover action under a reply (Copy, Retry).
@@ -111,6 +151,7 @@ class UiAssistantMessage extends StatefulWidget {
     this.model,
     this.modelIcon,
     this.modelKey,
+    this.giReceipt,
     this.actions = const [],
     this.keepActionsVisible = false,
   });
@@ -127,6 +168,9 @@ class UiAssistantMessage extends StatefulWidget {
   /// The provider's mark before the model's name.
   final Widget? modelIcon;
   final Key? modelKey;
+
+  /// Optional per-turn GI observability receipt rendered as an expandable chip.
+  final UiGiTurnReceipt? giReceipt;
   final List<UiMessageAction> actions;
   final bool keepActionsVisible;
 
@@ -147,7 +191,9 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
     final touch = MediaQuery.sizeOf(context).width < UiBreakpoints.compact;
     final model = widget.model?.trim();
     final showFooter =
-        (model != null && model.isNotEmpty) || widget.actions.isNotEmpty;
+        (model != null && model.isNotEmpty) ||
+        widget.actions.isNotEmpty ||
+        widget.giReceipt != null;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -199,7 +245,13 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                       // Faded until hover, but still reachable by keyboard and screen readers.
                       alwaysIncludeSemantics: true,
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (widget.giReceipt != null) ...[
+                            _GiReceiptMicroPill(receipt: widget.giReceipt!),
+                            if (widget.actions.isNotEmpty)
+                              const SizedBox(width: 4),
+                          ],
                           for (final a in widget.actions)
                             UiIconBtn(
                               key: a.key,
@@ -218,6 +270,437 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Whisper-quiet hover/footer micro-pill that opens the full GI turn receipt
+/// in an anchored popover on demand.
+class _GiReceiptMicroPill extends StatefulWidget {
+  const _GiReceiptMicroPill({required this.receipt});
+
+  final UiGiTurnReceipt receipt;
+
+  @override
+  State<_GiReceiptMicroPill> createState() => _GiReceiptMicroPillState();
+}
+
+class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
+  final OverlayPortalController _portal = OverlayPortalController();
+  final LayerLink _link = LayerLink();
+
+  static String _formatLatencyMs(double ms) {
+    if (ms <= 0) return '0';
+    if (ms == ms.roundToDouble()) return '${ms.round()}';
+    return ms.toStringAsFixed(1);
+  }
+
+  static String? _routeLabel(UiGiTurnReceipt r) {
+    final head = r.activeVennHeadId?.trim();
+    final route = r.selectedRoute.trim();
+    final hasHead = head != null && head.isNotEmpty;
+    final hasRoute = route.isNotEmpty && route != 'none';
+    if (hasHead && hasRoute) return '$head -> $route';
+    if (hasHead) return head;
+    if (hasRoute) return route;
+    return null;
+  }
+
+  (IconData, Color, Color) _outcomeStyle(UiColors c, String status) {
+    return switch (status.trim().toLowerCase()) {
+      'positive' => (LucideIcons.circleCheck, c.done, c.doneBg),
+      'negative' => (LucideIcons.circleAlert, c.error, c.errorBg),
+      _ => (LucideIcons.circleDashed, c.textMuted, c.surfaceCard),
+    };
+  }
+
+  Widget _buildPopover(BuildContext context) {
+    final c = UiColors.of(context);
+    final r = widget.receipt;
+    final pathLabel = r.usedSystemOneFastPath ? 'System-1' : 'System-2';
+    final pathIcon = r.usedSystemOneFastPath
+        ? LucideIcons.zap
+        : LucideIcons.cpu;
+    final pathColor = r.usedSystemOneFastPath ? c.done : c.accent;
+    final pathBg = r.usedSystemOneFastPath ? c.doneBg : c.accentTint;
+    final routeSummary = _routeLabel(r);
+    final latencyText = '${_formatLatencyMs(r.gateLatencyMs)} ms';
+    final zettelLabel =
+        '${r.wokenZettelCount} ${r.wokenZettelCount == 1 ? 'Zettel' : 'Zettels'}';
+    final offloadLabel = '${r.estimatedTokensOffloaded} tokens offloaded';
+    final outcomeStatus = r.outcomeStatus.trim().isEmpty
+        ? 'Pending'
+        : r.outcomeStatus.trim();
+    final (outcomeIcon, outcomeFg, outcomeBg) = _outcomeStyle(c, outcomeStatus);
+    final hasTurnKey = r.turnId.isNotEmpty;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: _portal.hide,
+          ),
+        ),
+        CompositedTransformFollower(
+          link: _link,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.topRight,
+          followerAnchor: Alignment.bottomRight,
+          offset: const Offset(0, -6),
+          child: Material(
+            color: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                key: hasTurnKey
+                    ? ValueKey('gi-receipt-details:${r.turnId}')
+                    : null,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surfaceElevated,
+                  borderRadius: BorderRadius.circular(UiRadius.sm),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: pathBg,
+                            borderRadius: BorderRadius.circular(UiRadius.xs),
+                            border: Border.all(
+                              color: pathColor.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(pathIcon, size: 11, color: pathColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                pathLabel,
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  weight: FontWeight.w600,
+                                  color: pathColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (routeSummary != null)
+                          Text(
+                            routeSummary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.tabularStyle(
+                              11.5,
+                              weight: FontWeight.w500,
+                              color: c.textBody,
+                            ),
+                          ),
+                        Text(
+                          zettelLabel,
+                          style: UiType.tabularStyle(11.5, color: c.textMuted),
+                        ),
+                        Text(
+                          latencyText,
+                          style: UiType.tabularStyle(11.5, color: c.textMuted),
+                        ),
+                        Text(
+                          offloadLabel,
+                          style: UiType.tabularStyle(11.5, color: c.textMuted),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: outcomeBg,
+                            borderRadius: BorderRadius.circular(UiRadius.xs),
+                            border: Border.all(color: c.borderHairline),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(outcomeIcon, size: 11, color: outcomeFg),
+                              const SizedBox(width: 4),
+                              Text(
+                                outcomeStatus,
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  weight: FontWeight.w500,
+                                  color: outcomeFg,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (r.triggeredRecompile)
+                          Container(
+                            key: hasTurnKey
+                                ? ValueKey('gi-receipt-recompile:${r.turnId}')
+                                : null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.accentTint,
+                              borderRadius: BorderRadius.circular(UiRadius.xs),
+                              border: Border.all(
+                                color: c.accent.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.refreshCw,
+                                  size: 10.5,
+                                  color: c.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'v${r.autoCompileVersion}',
+                                  style: UiType.tabularStyle(
+                                    11.5,
+                                    weight: FontWeight.w600,
+                                    color: c.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(height: 1, color: c.borderHairline),
+                    const SizedBox(height: 8),
+                    _GiDetailRow(
+                      label: 'Execution',
+                      value:
+                          '${r.executionPath} · Gate: ${r.decisionGateMode} · '
+                          'Confidence: ${(r.confidence * 100).clamp(0, 100).toStringAsFixed(0)}%',
+                    ),
+                    const SizedBox(height: 4),
+                    _GiDetailRow(
+                      label: 'Policy',
+                      value:
+                          'Head: ${r.activeVennHeadId?.trim().isNotEmpty == true ? r.activeVennHeadId!.trim() : 'none'} · '
+                          'Route: ${r.selectedRoute}',
+                    ),
+                    if (r.triggeredRecompile) ...[
+                      const SizedBox(height: 4),
+                      _GiDetailRow(
+                        label: 'Compiler',
+                        value: 'Recompiled (v${r.autoCompileVersion})',
+                      ),
+                    ],
+                    if (r.turnId.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      _GiDetailRow(label: 'Turn', value: r.turnId),
+                    ],
+                    if (r.wokenZettelIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _GiIdGroup(
+                        label: 'Woken Zettels',
+                        ids: r.wokenZettelIds,
+                        icon: LucideIcons.layers,
+                      ),
+                    ],
+                    if (r.storedEntityIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _GiIdGroup(
+                        label: 'Stored Entities',
+                        ids: r.storedEntityIds,
+                        icon: LucideIcons.database,
+                      ),
+                    ],
+                    if (r.activeSkillIds.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _GiIdGroup(
+                        label: 'Active Skills',
+                        ids: r.activeSkillIds,
+                        icon: LucideIcons.sparkles,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final r = widget.receipt;
+    final pathLabel = r.usedSystemOneFastPath ? 'S1' : 'S2';
+    final pathIcon = r.usedSystemOneFastPath
+        ? LucideIcons.zap
+        : LucideIcons.cpu;
+    final hasTurnKey = r.turnId.isNotEmpty;
+
+    return CompositedTransformTarget(
+      link: _link,
+      child: OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: _buildPopover,
+        child: Semantics(
+          button: true,
+          expanded: _portal.isShowing,
+          label:
+              'GI Receipt ${r.usedSystemOneFastPath ? 'System-1' : 'System-2'}',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: hasTurnKey
+                  ? ValueKey('gi-receipt-toggle:${r.turnId}')
+                  : null,
+              behavior: HitTestBehavior.opaque,
+              onTap: _portal.toggle,
+              child: Container(
+                key: hasTurnKey ? ValueKey('gi-receipt:${r.turnId}') : null,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  borderRadius: BorderRadius.circular(UiRadius.pill),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(pathIcon, size: 10.5, color: c.textMuted),
+                    const SizedBox(width: 3),
+                    Text(
+                      pathLabel,
+                      style: UiType.tabularStyle(
+                        10.5,
+                        weight: FontWeight.w500,
+                        color: c.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GiDetailRow extends StatelessWidget {
+  const _GiDetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(
+            label,
+            style: UiType.textStyle(
+              11.5,
+              weight: FontWeight.w600,
+              color: c.textMuted,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            value,
+            style: UiType.tabularStyle(11.5, color: c.textBody, height: 1.35),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GiIdGroup extends StatelessWidget {
+  const _GiIdGroup({
+    required this.label,
+    required this.ids,
+    required this.icon,
+  });
+
+  final String label;
+  final List<String> ids;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: UiType.textStyle(
+            11.5,
+            weight: FontWeight.w600,
+            color: c.textMuted,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final id in ids)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.surfaceCard,
+                  borderRadius: BorderRadius.circular(UiRadius.xs),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 10.5, color: c.textMuted),
+                    const SizedBox(width: 4),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      child: Text(
+                        id,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.tabularStyle(11.5, color: c.textStrong),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -359,36 +842,7 @@ class UiAssistantMarkdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    return GptMarkdownTheme(
-      gptThemeData: GptMarkdownThemeData(
-        brightness: Theme.of(context).brightness,
-        h1: textTheme.headlineSmall?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h2: textTheme.titleLarge?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h3: textTheme.titleMedium?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        h4: textTheme.titleSmall?.copyWith(
-          color: c.textStrong,
-          fontFamily: 'Inter',
-          fontWeight: FontWeight.w600,
-        ),
-        hrLineColor: c.borderHairline,
-        highlightColor: c.surfaceSunk,
-      ),
-      child: GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
-    );
+    return UiMarkdown(text, style: UiAssistantMessage.textStyleOf(context));
   }
 }
 

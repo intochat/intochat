@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 
-import '../theme/scene_palette.dart';
+import '../theme/icons/scene_palette.dart';
 
 enum BrainNodeStatus {
   active,
@@ -194,8 +194,15 @@ enum BrainVizNodeKind {
         'twin' || 'aggregate' || 'aggregate_twin' => BrainVizNodeKind.twin,
         'screen' || 'app' => BrainVizNodeKind.screen,
         'script' || 'behavior' || 'behavior_script' => BrainVizNodeKind.script,
-        'memory_rule' || 'owner_rule' || 'rule' => BrainVizNodeKind.memoryRule,
-        'memory_fact' || 'fact' || 'memory' => BrainVizNodeKind.memoryFact,
+        'memory_rule' ||
+        'owner_rule' ||
+        'rule' ||
+        'resonance_rule' ||
+        'resonance_abstraction' => BrainVizNodeKind.memoryRule,
+        'memory_fact' ||
+        'fact' ||
+        'memory' ||
+        'resonance_concept' => BrainVizNodeKind.memoryFact,
         'memory_episode' || 'episode' => BrainVizNodeKind.memoryEpisode,
         'relate_node' || 'relatedb' || 'relate' => BrainVizNodeKind.relateNode,
         _ => BrainVizNodeKind.unknown,
@@ -209,19 +216,22 @@ enum BrainVizEdgeKind {
   memoryRead,
   memoryWrite,
   relation,
-  confirmation;
+  confirmation,
+  inhibits;
 
-  static BrainVizEdgeKind parse(String raw) =>
-      switch (raw.trim().toLowerCase()) {
-        'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
-        'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
-        'memory_write' || 'write' => BrainVizEdgeKind.memoryWrite,
-        'relation' || 'relate' || 'edge' => BrainVizEdgeKind.relation,
-        'confirmation' ||
-        'gate' ||
-        'confirmation_gate' => BrainVizEdgeKind.confirmation,
-        _ => BrainVizEdgeKind.signal,
-      };
+  static BrainVizEdgeKind parse(String raw) => switch (raw
+      .trim()
+      .toLowerCase()) {
+    'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
+    'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
+    'memory_write' || 'write' => BrainVizEdgeKind.memoryWrite,
+    'inhibits' || 'inhibit' => BrainVizEdgeKind.inhibits,
+    'relation' || 'relate' || 'edge' || 'hebbian' => BrainVizEdgeKind.relation,
+    'confirmation' ||
+    'gate' ||
+    'confirmation_gate' => BrainVizEdgeKind.confirmation,
+    _ => BrainVizEdgeKind.signal,
+  };
 }
 
 /// Activity kind for live and replayed 3D Bezier comet pulses.
@@ -285,6 +295,8 @@ class BrainVizNode {
     this.appId,
     this.initialPosition,
     this.metadata = const {},
+    this.knotModality = '',
+    this.isStablePattern = false,
   }) : contract = contract ?? contractOrType ?? '',
        status = status ?? (active ? 'active' : 'idle');
 
@@ -305,6 +317,8 @@ class BrainVizNode {
   final String? appId;
   final (double x, double y, double z)? initialPosition;
   final Map<String, String> metadata;
+  final String knotModality;
+  final bool isStablePattern;
 
   String get contractOrType => contract;
   BrainVizTier get tierKind => BrainVizTier.fromInt(tier);
@@ -327,6 +341,8 @@ class BrainVizNode {
     String? appId,
     (double x, double y, double z)? initialPosition,
     Map<String, String>? metadata,
+    String? knotModality,
+    bool? isStablePattern,
   }) => BrainVizNode(
     id: id ?? this.id,
     label: label ?? this.label,
@@ -345,6 +361,8 @@ class BrainVizNode {
     appId: appId ?? this.appId,
     initialPosition: initialPosition ?? this.initialPosition,
     metadata: metadata ?? this.metadata,
+    knotModality: knotModality ?? this.knotModality,
+    isStablePattern: isStablePattern ?? this.isStablePattern,
   );
 }
 
@@ -372,6 +390,38 @@ class BrainVizEdge {
   final bool active;
 }
 
+/// Sovereign OS cognitive & runtime telemetry summary streamed on snapshot/delta frames.
+@immutable
+class BrainVizObservatorySummary {
+  const BrainVizObservatorySummary({
+    this.system1OffloadPercent = 0.0,
+    this.fractalDimension = 0.0,
+    this.promotedRuleCount = 0,
+    this.knotCount = 0,
+    this.meanGateLatencyMs = 0.0,
+    this.pinVaultStatus = 'Unavailable',
+    this.activeCompartments = 0,
+    this.parkedCompartments = 0,
+    this.poolRamUsedMb = 0.0,
+    this.poolRamLimitMb = 0.0,
+    this.replicaStatus = '',
+    this.activeReplica = 'os-a',
+  });
+
+  final double system1OffloadPercent;
+  final double fractalDimension;
+  final int promotedRuleCount;
+  final int knotCount;
+  final double meanGateLatencyMs;
+  final String pinVaultStatus;
+  final int activeCompartments;
+  final int parkedCompartments;
+  final double poolRamUsedMb;
+  final double poolRamLimitMb;
+  final String replicaStatus;
+  final String activeReplica;
+}
+
 /// Initial or full topological snapshot of the Whole-Brain graph.
 @immutable
 class BrainVizSnapshot {
@@ -382,6 +432,7 @@ class BrainVizSnapshot {
     this.nodes = const [],
     this.edges = const [],
     this.recentFlights = const [],
+    this.observatory,
   });
 
   final String brainId;
@@ -390,6 +441,7 @@ class BrainVizSnapshot {
   final List<BrainVizNode> nodes;
   final List<BrainVizEdge> edges;
   final List<BrainSignalFlight> recentFlights;
+  final BrainVizObservatorySummary? observatory;
 
   /// Adapts legacy [BrainNode3D] / [BrainSynapse3D] topology into a
   /// [BrainVizSnapshot] so compact popovers and desktop views share one engine.
@@ -459,6 +511,7 @@ class BrainVizTopologyDelta {
     List<BrainVizEdge>? addedEdges,
     List<BrainVizEdge>? upsertedEdges,
     this.removedEdgeIds = const [],
+    this.observatory,
   }) : updatedNodes = updatedNodes ?? upsertedNodes ?? const [],
        addedEdges = addedEdges ?? upsertedEdges ?? const [];
 
@@ -469,6 +522,7 @@ class BrainVizTopologyDelta {
   final List<String> removedNodeIds;
   final List<BrainVizEdge> addedEdges;
   final List<String> removedEdgeIds;
+  final BrainVizObservatorySummary? observatory;
 
   List<BrainVizNode> get upsertedNodes => updatedNodes;
   List<BrainVizEdge> get upsertedEdges => addedEdges;
@@ -720,6 +774,7 @@ class InMemoryBrainTelemetryDataSource implements BrainTelemetryDataSource {
           nodes: filteredNodes,
           edges: filteredEdges,
           recentFlights: replay,
+          observatory: snap.observatory,
         ),
         serverTimeMs: DateTime.now().millisecondsSinceEpoch,
       );

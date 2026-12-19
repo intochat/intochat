@@ -4,8 +4,6 @@ using Microsoft.CodeAnalysis.CSharp.Testing;
 
 namespace DigitalBrain.Analyzers.Tests.Unit;
 
-// Default verifier only (never Verifiers.XUnit). The DigitalBrain and Orleans attributes are stubs declared in
-// test source, so the tests reference neither package; the analyzers match by full metadata name.
 internal static class Verify<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer, new()
 {
     internal const string Stubs = """
@@ -20,7 +18,7 @@ internal static class Verify<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer, ne
             public sealed class ReadOnlyCallAttribute : System.Attribute;
             public sealed class OneWayCallAttribute : System.Attribute;
             public sealed class CallTimeoutAttribute(int milliseconds) : System.Attribute { public int Milliseconds { get; } = milliseconds; }
-            public sealed class ReentrantAttribute : System.Attribute;
+            public sealed class ReentrantAttribute : System.Attribute { public string? Justification { get; init; } }
             public abstract class Module { }
             public interface IScreen { }
             public abstract class Screen<TState> : Neuron, IScreen where TState : class, new()

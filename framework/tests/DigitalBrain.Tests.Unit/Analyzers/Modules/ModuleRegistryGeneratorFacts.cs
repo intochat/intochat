@@ -65,49 +65,46 @@ public sealed class ModuleRegistryGeneratorFacts
     [Fact]
     public void DiscoversModulesAcrossCurrentAndReferencedAssembliesAndSkipsNonModules()
     {
-        var framework = CompileAssembly("DigitalBrain", FrameworkPrelude);
-        var frameworkRef = framework.ToMetadataReference();
-
-        var component = CompileAssembly(
-            "Sample.Component",
-            """
-            using DigitalBrain.Modules;
-            namespace Sample.Component
-            {
-                [Module("alpha")] public sealed class AlphaModule : Module { }
-                [Module("abstract-skip")] public abstract class AbstractModule : Module { }
-                public sealed class UnmarkedModule : Module { }
-                [Module("no-base")] public sealed class NotAModule { }
-                [Module("private-ctor")] public sealed class PrivateCtorModule : Module { private PrivateCtorModule() { } }
-                [Module("internal-skip")] internal sealed class InternalModule : Module { }
-            }
-            """,
-            assertClean: true,
-            frameworkRef);
-
-        var host = CompileAssembly(
-            "Sample.Host",
-            """
-            using System;
-            using System.Collections.Generic;
-            using DigitalBrain.Modules;
-            namespace Sample.Host
-            {
-                [Module("local")] public sealed class LocalModule : Module { }
-
-                public static partial class HostCatalog
-                {
-                    [GeneratedModuleRegistry]
-                    public static partial IReadOnlyList<Type> Discovered();
-                }
-            }
-            """,
-            assertClean: false,
-            frameworkRef,
-            component.ToMetadataReference());
+        var frameworkRef = CompileAssembly("DigitalBrain", FrameworkPrelude).ToMetadataReference();
+        var component = CompileAssembly("Sample.Component", ComponentSampleSource, assertClean: true, frameworkRef);
+        var host = CompileAssembly("Sample.Host", HostSampleSource, assertClean: false, frameworkRef, component.ToMetadataReference());
 
         var (result, _) = RunGenerator(host);
+        AssertGeneratedHostRegistry(result);
+        AssertGeneratedAssemblyAttribute(result);
+    }
 
+    private const string ComponentSampleSource = """
+        using DigitalBrain.Modules;
+        namespace Sample.Component
+        {
+            [Module("alpha")] public sealed class AlphaModule : Module { }
+            [Module("abstract-skip")] public abstract class AbstractModule : Module { }
+            public sealed class UnmarkedModule : Module { }
+            [Module("no-base")] public sealed class NotAModule { }
+            [Module("private-ctor")] public sealed class PrivateCtorModule : Module { private PrivateCtorModule() { } }
+            [Module("internal-skip")] internal sealed class InternalModule : Module { }
+        }
+        """;
+
+    private const string HostSampleSource = """
+        using System;
+        using System.Collections.Generic;
+        using DigitalBrain.Modules;
+        namespace Sample.Host
+        {
+            [Module("local")] public sealed class LocalModule : Module { }
+
+            public static partial class HostCatalog
+            {
+                [GeneratedModuleRegistry]
+                public static partial IReadOnlyList<Type> Discovered();
+            }
+        }
+        """;
+
+    private static void AssertGeneratedHostRegistry(GeneratorDriverRunResult result)
+    {
         var registryTree = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("HostCatalog.Discovered.g.cs", StringComparison.Ordinal));
         var registryText = registryTree.GetText(TestContext.Current.CancellationToken).ToString();
         Assert.Contains("typeof(global::Sample.Component.AlphaModule)", registryText, StringComparison.Ordinal);
@@ -117,7 +114,10 @@ public sealed class ModuleRegistryGeneratorFacts
         Assert.DoesNotContain("NotAModule", registryText, StringComparison.Ordinal);
         Assert.DoesNotContain("PrivateCtorModule", registryText, StringComparison.Ordinal);
         Assert.DoesNotContain("InternalModule", registryText, StringComparison.Ordinal);
+    }
 
+    private static void AssertGeneratedAssemblyAttribute(GeneratorDriverRunResult result)
+    {
         var registeredTree = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("RegisteredModules.g.cs", StringComparison.Ordinal));
         var registeredText = registeredTree.GetText(TestContext.Current.CancellationToken).ToString();
         Assert.Contains("[assembly: global::DigitalBrain.Modules.RegisteredModuleAttribute(typeof(global::Sample.Host.LocalModule))]", registeredText, StringComparison.Ordinal);

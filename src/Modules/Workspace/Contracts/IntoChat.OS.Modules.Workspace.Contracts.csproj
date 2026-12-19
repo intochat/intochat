@@ -3,17 +3,10 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <PackageId>IntoChat.OS.Modules.Workspace.Contracts</PackageId>
     <Description>The Workspace context's published contracts: apps, flows, Ino, packages, social, files, the Flutter shell wire and the paired-PC engineering wire.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- Stored synapse builds from before #464 name these; their types live here now. -->
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="IntoChat.OS.Modules.Catalog.Contracts" />
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="IntoChat.OS.Modules.Shell.Contracts" />
-  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />

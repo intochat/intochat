@@ -32,7 +32,6 @@ public sealed record ReactionEarState(string[] Heard)
     public ReactionEarState() : this([]) { }
 }
 
-// Records who each reaction ran as.
 [Neuron("test.reaction-caller.ear")]
 public sealed class ReactionEarNeuron : Neuron<ReactionEarState>, IReactionEar
 {
@@ -45,8 +44,6 @@ public sealed class ReactionEarNeuron : Neuron<ReactionEarState>, IReactionEar
         => Store(new ReactionEarState([.. State.Heard, Context.Caller is { } caller ? $"{caller.Actor.GetType().Name}:{caller.Brain.Value}" : "null"]));
 }
 
-// A reaction is the brain's own work and always runs with a caller: the scheduler of the brain when nothing carried one,
-// as on the silo (ReactionCallerFacts in the Orleans integration tier).
 public sealed class ReactionCallerFacts
 {
     private static readonly BrainId Brain = new("testos-reaction-caller");

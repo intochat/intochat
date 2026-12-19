@@ -13,10 +13,6 @@
     <None Include="$(MSBuildThisFileDirectory)src/Assets/nuget/icon.png" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(UsingMicrosoftNetSdk)' == 'true' and '$(IsTestProject)' != 'true' and '$(MSBuildProjectExtension)' == '.csproj' and !$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/'))">
-    <ProjectReference Include="$(MSBuildThisFileDirectory)framework/src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" IsAspireProjectResource="false" />
-  </ItemGroup>
-
   <PropertyGroup Condition="'$(IntoChatOSOnlyTier)' != '' And '$(IntoChatOSTestTier)' != '' And '$(IntoChatOSTestTier)' != '$(IntoChatOSOnlyTier)'">
     <RunAnalyzers>false</RunAnalyzers>
     <OrleansGenerateCode>false</OrleansGenerateCode>
@@ -26,26 +22,27 @@
     <ProjectReference Remove="@(ProjectReference)" />
   </ItemGroup>
 
-  <!-- Opt-in CodeGraph refresh (set -p:CodeGraphRefresh=true). Uses the floating latest channel,
-       which includes the Windows hidden-subprocess fix from colbymchenry/codegraph#2094. -->
+  <!-- Automatic CodeGraph refresh on AppHost builds (or opt-in via -p:CodeGraphRefresh=true). -->
+  <PropertyGroup>
+    <CodeGraphRefresh Condition="'$(CodeGraphRefresh)' == '' And '$(IsAspireHost)' == 'true'">true</CodeGraphRefresh>
+    <CodeGraphRefresh Condition="'$(CodeGraphRefresh)' == ''">false</CodeGraphRefresh>
+  </PropertyGroup>
   <Target Name="RefreshCodeGraph"
-          BeforeTargets="BeforeBuild"
-          Inputs="@(Compile);$(MSBuildProjectFullPath)"
-          Outputs="$(_CodeGraphStamp)"
-          Condition="'$(DesignTimeBuild)' != 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CI)' != 'true' And '$(CodeGraphRefresh)' != 'false'">
+          BeforeTargets="Build"
+          Condition="'$(DesignTimeBuild)' != 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CI)' != 'true' And '$(CodeGraphRefresh)' == 'true' And '$(PublishAot)' != 'true'">
     <PropertyGroup>
-      <_CodeGraphIndexExists>$([System.IO.Directory]::Exists('$(_CodeGraphIndex)'))</_CodeGraphIndexExists>
+      <_CodeGraphDbExists>$([System.IO.File]::Exists('$([System.IO.Path]::Combine('$(_CodeGraphIndex)', 'codegraph.db'))'))</_CodeGraphDbExists>
     </PropertyGroup>
     <Exec Command="$(_CodeGraphCommand) init &quot;$(_CodeGraphRepositoryRoot)&quot;"
           WorkingDirectory="$(_CodeGraphRepositoryRoot)"
-          Condition="'$(_CodeGraphIndexExists)' != 'True'"
+          Condition="'$(_CodeGraphDbExists)' != 'True'"
           IgnoreStandardErrorWarningFormat="true"
           ContinueOnError="WarnAndContinue">
       <Output TaskParameter="ExitCode" PropertyName="_CodeGraphExitCode" />
     </Exec>
     <Exec Command="$(_CodeGraphCommand) sync --quiet &quot;$(_CodeGraphRepositoryRoot)&quot;"
           WorkingDirectory="$(_CodeGraphRepositoryRoot)"
-          Condition="'$(_CodeGraphIndexExists)' == 'True'"
+          Condition="'$(_CodeGraphDbExists)' == 'True'"
           IgnoreStandardErrorWarningFormat="true"
           ContinueOnError="WarnAndContinue">
       <Output TaskParameter="ExitCode" PropertyName="_CodeGraphExitCode" />

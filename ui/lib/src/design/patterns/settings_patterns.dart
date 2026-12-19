@@ -4,8 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 
 /// A settings page's header: an optional back link, the page title
 /// (30/800 Inter Display), one line under it, and an optional trailing action.
@@ -55,7 +56,7 @@ class UiSectionHeader extends StatelessWidget {
                 ),
                 if (line != null && line!.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(line!, style: UiType.textStyle(15, color: c.textMuted)),
+                  _InlineCodeSubtitle(text: line!, colors: c),
                 ],
                 if (meta != null) ...[const SizedBox(height: 10), meta!],
               ],
@@ -172,6 +173,8 @@ class UiSettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final vPad = (tokens.cardPad - 4).clamp(10.0, 20.0);
     final labelColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -200,7 +203,7 @@ class UiSettingRow extends StatelessWidget {
       ],
     );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+      padding: EdgeInsets.symmetric(vertical: vPad, horizontal: tokens.cardPad),
       decoration: BoxDecoration(
         border: first ? null : Border(top: BorderSide(color: c.borderHairline)),
       ),
@@ -246,5 +249,55 @@ class UiSettingRow extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+class _InlineCodeSubtitle extends StatelessWidget {
+  const _InlineCodeSubtitle({required this.text, required this.colors});
+
+  final String text;
+  final UiColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseStyle = UiType.textStyle(15, color: colors.textMuted);
+    if (!text.contains('`')) {
+      return Text(text, style: baseStyle);
+    }
+
+    final parts = text.split('`');
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < parts.length; i++) {
+      final segment = parts[i];
+      if (segment.isEmpty) continue;
+      if (i.isOdd && i < parts.length - 1) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: colors.surfaceSunk,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: colors.borderHairline),
+              ),
+              child: Text(
+                segment,
+                style: UiType.tabularStyle(
+                  13,
+                  weight: FontWeight.w600,
+                  color: colors.textBody,
+                ),
+              ),
+            ),
+          ),
+        );
+      } else {
+        spans.add(TextSpan(text: segment, style: baseStyle));
+      }
+    }
+
+    return Text.rich(TextSpan(children: spans));
   }
 }

@@ -14,26 +14,14 @@ internal static class TestProjectExclusion
             return true;
         }
 
-        var assemblyName = compilation.AssemblyName;
-        if (assemblyName != null)
+        if (IsTestAssemblyName(compilation.AssemblyName))
         {
-            if (assemblyName.IndexOf(".Tests", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                assemblyName.IndexOf(".Test.", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                assemblyName.EndsWith(".Test", StringComparison.OrdinalIgnoreCase) ||
-                assemblyName.EndsWith("Tests", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
+            return true;
         }
 
         foreach (var reference in compilation.ReferencedAssemblyNames)
         {
-            var name = reference.Name;
-            if (name.StartsWith("xunit", StringComparison.OrdinalIgnoreCase) ||
-                name.StartsWith("nunit", StringComparison.OrdinalIgnoreCase) ||
-                name.StartsWith("Microsoft.VisualStudio.TestPlatform", StringComparison.OrdinalIgnoreCase) ||
-                name.StartsWith("Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase) ||
-                name.IndexOf("TestingPlatform", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (IsTestReferenceName(reference.Name))
             {
                 return true;
             }
@@ -41,6 +29,20 @@ internal static class TestProjectExclusion
 
         return false;
     }
+
+    private static bool IsTestAssemblyName(string? assemblyName)
+        => assemblyName != null
+            && (assemblyName.IndexOf(".Tests", StringComparison.OrdinalIgnoreCase) >= 0
+                || assemblyName.IndexOf(".Test.", StringComparison.OrdinalIgnoreCase) >= 0
+                || assemblyName.EndsWith(".Test", StringComparison.OrdinalIgnoreCase)
+                || assemblyName.EndsWith("Tests", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsTestReferenceName(string name)
+        => name.StartsWith("xunit", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("nunit", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Microsoft.VisualStudio.TestPlatform", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase)
+            || name.IndexOf("TestingPlatform", StringComparison.OrdinalIgnoreCase) >= 0;
 
     public static bool IsInTestScope(INamedTypeSymbol type, Compilation compilation, AnalyzerOptions? options = null)
     {

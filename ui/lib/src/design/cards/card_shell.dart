@@ -1,13 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../primitives/button.dart';
-import '../../primitives/display_primitives.dart';
+import '../../primitives/primitives.dart';
 import '../keys.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_tokens.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/tokens/ui_tokens.dart';
 
 /// The app a card comes from, shown small at the top of the card.
 class CardSource {
@@ -55,13 +54,16 @@ class CardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final focused = PromptKeys.maybeOf(context)?.focused ?? false;
     final docked = PromptScope.maybeOf(context)?.docked ?? false;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: docked ? double.infinity : width),
       child: AnimatedContainer(
-        duration: UiTokens.of(context).fast,
-        padding: EdgeInsets.all(focused ? 17.5 : 18),
+        duration: tokens.fast,
+        padding: EdgeInsets.all(
+          focused ? tokens.cardPad - 0.5 : tokens.cardPad,
+        ),
         decoration: BoxDecoration(
           color: c.surfaceCard,
           borderRadius: BorderRadius.circular(

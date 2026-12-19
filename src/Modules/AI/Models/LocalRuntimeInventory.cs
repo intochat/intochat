@@ -1,8 +1,11 @@
 using System.Collections.Immutable;
 using DigitalBrain;
 using DigitalBrain.Brains;
-using DigitalBrain.Log;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Devices.Runtimes;
+using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,43 +14,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-internal sealed record InstalledLocalModel(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard Card);
-
-internal sealed record ProviderProbeState(bool AnyReachable, Uri? FirstEndpoint);
-
-internal sealed record LocalRuntimeSnapshot(
-    ImmutableArray<ModelCard> Cards,
-    ImmutableDictionary<string, InstalledLocalModel> InstalledById,
-    ImmutableDictionary<AiProvider, ProviderProbeState> ProviderProbes)
-{
-    internal static LocalRuntimeSnapshot Empty { get; } = new(
-        [.. KnownModels.All],
-        ImmutableDictionary<string, InstalledLocalModel>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase),
-        ImmutableDictionary<AiProvider, ProviderProbeState>.Empty);
-
-    internal bool TryGetInstalled(string modelId, out InstalledLocalModel installed)
-        => InstalledById.TryGetValue(modelId, out installed!);
-
-    internal bool IsProviderReachable(AiProvider provider, out Uri? firstEndpoint)
-    {
-        if (ProviderProbes.TryGetValue(provider, out var state) && state.AnyReachable)
-        {
-            firstEndpoint = state.FirstEndpoint;
-            return true;
-        }
-
-        firstEndpoint = null;
-        return false;
-    }
-
-    internal bool AnyDeviceChatReachable()
-        => ProviderProbes.Any(static entry => LocalRuntimeInventory.IsDeviceChatProvider(entry.Key) && entry.Value.AnyReachable);
-}
-
-/// <summary>
-/// Probes registered <see cref="ILocalRuntime"/> instances and <see cref="IDeviceChatRoute"/> into
-/// an immutable <see cref="LocalRuntimeSnapshot"/> and resolves local runtime ownership for models.
-/// </summary>
 internal sealed partial class LocalRuntimeInventory
 {
     private readonly IServiceProvider? _services;
@@ -104,84 +70,39 @@ internal sealed partial class LocalRuntimeInventory
             : AiProvider.OpenAICompatible;
 
     private IDeviceChatRoute? DeviceRoute => _deviceRoute ?? _services?.GetService<IDeviceChatRoute>();
+    private InferenceConnectionClients? InferenceNodes => _services?.GetService<InferenceConnectionClients>();
 
     internal ILocalRuntime[] ActiveRuntimes()
         => LocalRuntimeSurvey.Order(_localRuntimes ?? _services?.GetServices<ILocalRuntime>());
 
     private bool IsCloudOnlyTopology => string.Equals(
-        IntoChat.OS.Host.Configuration.IntoChatOSNames.CanonicalTopology(
-            _services?.GetService<IConfiguration>()?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]),
-        IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud,
+        IntoChatOSNames.CanonicalTopology(_services?.GetService<IConfiguration>()?[IntoChatOSNames.TopologyKey]),
+        IntoChatOSNames.TopologyCloud,
         StringComparison.Ordinal);
 
-    internal async Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct)
+    internal Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct) => ProbeAsync(brain: null, ct);
+
+    internal async Task<LocalRuntimeSnapshot> ProbeAsync(BrainId? brain, CancellationToken ct)
     {
         var runtimes = ActiveRuntimes();
-        var omitUnbackedDeviceCatalog = IsCloudOnlyTopology && runtimes.Length == 0;
-        var cards = new List<ModelCard>(KnownModels.All.Count + 8);
-        var indexById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var card in KnownModels.All)
-        {
-            if (omitUnbackedDeviceCatalog && card.Where == Where.Device)
-            {
-                continue;
-            }
-            indexById[card.Id.Value] = cards.Count;
-            cards.Add(card);
-        }
-
+        var (cards, indexById) = SeedCatalogCards(IsCloudOnlyTopology && runtimes.Length == 0);
         var installedById = ImmutableDictionary.CreateBuilder<string, InstalledLocalModel>(StringComparer.OrdinalIgnoreCase);
         var providerProbes = ImmutableDictionary.CreateBuilder<AiProvider, ProviderProbeState>();
 
-        foreach (var (runtime, probe, installed) in await LocalRuntimeSurvey.ReadAsync(ActiveRuntimes(), ct, _logger).ConfigureAwait(false))
+        foreach (var (runtime, probe, installed) in await LocalRuntimeSurvey.ReadAsync(runtimes, ct, _logger).ConfigureAwait(false))
         {
-            var runtimeProvider = ProviderOf(runtime.Id);
+            RecordRuntimeSurveyEntry(runtime, probe, installed, cards, indexById, installedById, providerProbes);
+        }
 
-            providerProbes[runtimeProvider] = providerProbes.TryGetValue(runtimeProvider, out var existingProbe)
-                ? new ProviderProbeState(
-                    existingProbe.AnyReachable || probe.Reachable,
-                    existingProbe.FirstEndpoint ?? probe.Endpoint)
-                : new ProviderProbeState(probe.Reachable, probe.Endpoint);
-
-            if (!probe.Reachable)
-            {
-                continue;
-            }
-
-            foreach (var localCard in installed)
-            {
-                var canonical = KnownModels.Find(localCard.Id.Value);
-                var lookupId = canonical?.Id.Value ?? localCard.Id.Value;
-
-                ModelCard effectiveCard;
-                if (indexById.TryGetValue(lookupId, out var existingIndex))
-                {
-                    effectiveCard = localCard.Bytes is { } bytes && cards[existingIndex].Bytes != bytes
-                        ? cards[existingIndex] with { Bytes = bytes }
-                        : cards[existingIndex];
-                    cards[existingIndex] = effectiveCard;
-                }
-                else
-                {
-                    effectiveCard = localCard;
-                    indexById[localCard.Id.Value] = cards.Count;
-                    cards.Add(effectiveCard);
-                }
-
-                var installedEntry = new InstalledLocalModel(runtime, probe, effectiveCard);
-                installedById.TryAdd(lookupId, installedEntry);
-                installedById.TryAdd(localCard.Id.Value, installedEntry);
-            }
+        if (brain is { } owner && InferenceNodes is { } nodes)
+        {
+            await AppendInferenceNodeCardsAsync(nodes, owner, cards, indexById, ct).ConfigureAwait(false);
         }
 
         return new LocalRuntimeSnapshot([.. cards], installedById.ToImmutable(), providerProbes.ToImmutable());
     }
 
-    internal async Task<ModelCard[]> ListWithDeviceRoutesAsync(
-        LocalRuntimeSnapshot snapshot,
-        BrainId? brain,
-        Abilities need,
-        CancellationToken ct)
+    internal async Task<ModelCard[]> ListWithDeviceRoutesAsync(LocalRuntimeSnapshot snapshot, BrainId? brain, Abilities need, CancellationToken ct)
     {
         var cards = new List<ModelCard>(snapshot.Cards.Length + 4);
         cards.AddRange(snapshot.Cards);
@@ -191,29 +112,17 @@ internal sealed partial class LocalRuntimeInventory
         {
             foreach (var deviceCard in await SafeRouteModelsAsync(owner, ct).ConfigureAwait(false))
             {
-                if (seen.Add(deviceCard.Id.Value))
-                {
-                    cards.Add(deviceCard);
-                }
+                if (seen.Add(deviceCard.Id.Value)) { cards.Add(deviceCard); }
             }
         }
 
-        return need == Abilities.None
-            ? [.. cards]
-            : [.. cards.Where(card => (card.Can & need) == need)];
+        return need == Abilities.None ? [.. cards] : [.. cards.Where(card => (card.Can & need) == need)];
     }
 
     internal async Task<ModelCard[]> SafeRouteModelsAsync(BrainId owner, CancellationToken ct)
     {
-        if (DeviceRoute is not { } route)
-        {
-            return [];
-        }
-
-        try
-        {
-            return await route.Models(owner, ct).ConfigureAwait(false);
-        }
+        if (DeviceRoute is not { } route) { return []; }
+        try { return await route.Models(owner, ct).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             LogRouteModelsFailed(_logger, error, owner.Value);
@@ -224,23 +133,12 @@ internal sealed partial class LocalRuntimeInventory
     internal async Task<ILocalRuntime?> FindRuntimeForModelAsync(AiProvider provider, string modelId, CancellationToken ct)
     {
         var matching = ActiveRuntimes().Where(r => ProviderOf(r.Id) == provider).ToArray();
-        if (matching.Length == 0)
-        {
-            return null;
-        }
-
-        if (matching.Length == 1)
-        {
-            return matching[0];
-        }
+        if (matching.Length <= 1) { return matching.FirstOrDefault(); }
 
         foreach (var candidate in matching)
         {
             var installed = await LocalRuntimeSurvey.InstalledAsync(candidate, ct, _logger).ConfigureAwait(false);
-            if (installed.Any(c => string.Equals(c.Id.Value, modelId, StringComparison.OrdinalIgnoreCase)))
-            {
-                return candidate;
-            }
+            if (installed.Any(c => string.Equals(c.Id.Value, modelId, StringComparison.OrdinalIgnoreCase))) { return candidate; }
         }
 
         return matching[0];
@@ -252,8 +150,7 @@ internal sealed partial class LocalRuntimeInventory
         {
             foreach (var installed in await LocalRuntimeSurvey.InstalledAsync(runtime, ct, _logger).ConfigureAwait(false))
             {
-                if (string.Equals(installed.Id.Value, id.Value, StringComparison.OrdinalIgnoreCase)
-                    || KnownModels.Find(installed.Id.Value)?.Id == id)
+                if (string.Equals(installed.Id.Value, id.Value, StringComparison.OrdinalIgnoreCase) || KnownModels.Find(installed.Id.Value)?.Id == id)
                 {
                     return runtime;
                 }
@@ -263,29 +160,84 @@ internal sealed partial class LocalRuntimeInventory
         return null;
     }
 
-    internal async Task<(IChatClient? Client, string? UnavailableReason)> TryCreateDeviceRouteClientAsync(
-        string? brainId,
-        ResolvedModel resolved,
-        CancellationToken ct)
+    internal async Task<(IChatClient? Client, string? UnavailableReason)> TryCreateDeviceRouteClientAsync(string? brainId, ResolvedModel resolved, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(resolved);
-        if (!DeviceModelRef.TryParse(resolved.Model, out var deviceRef))
-        {
-            return (null, "invalid-device-id");
-        }
-
-        if (string.IsNullOrWhiteSpace(brainId) || !BrainScope.IsValidId(brainId))
-        {
-            return (null, "no-brain");
-        }
-
-        if (DeviceRoute is not { } route)
-        {
-            return (null, "no-route");
-        }
+        if (!DeviceModelRef.TryParse(resolved.Model, out var deviceRef)) { return (null, "invalid-device-id"); }
+        if (string.IsNullOrWhiteSpace(brainId) || !BrainScope.IsValidId(brainId)) { return (null, "no-brain"); }
+        if (DeviceRoute is not { } route) { return (null, "no-route"); }
 
         var client = await route.Chat(new BrainId(brainId), deviceRef, ct).ConfigureAwait(false);
         return client is not null ? (client, null) : (null, "offline");
+    }
+
+    internal Task<LocalModelReadinessSnapshot> EvaluateReadinessAsync(
+        Hardware? hardware = null,
+        IVoiceActivityDetector? vad = null,
+        string? sherpaModelDirectory = null,
+        int contextWindowTokens = 16_384,
+        BrainId? brain = null,
+        CancellationToken ct = default)
+        => LocalRuntimeReadinessEvaluator.EvaluateAsync(this, _services, hardware, vad, sherpaModelDirectory, contextWindowTokens, brain, ct);
+
+    private static (List<ModelCard> Cards, Dictionary<string, int> IndexById) SeedCatalogCards(bool omitUnbackedDeviceCatalog)
+    {
+        var cards = new List<ModelCard>(KnownModels.All.Count + 8);
+        var indexById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in KnownModels.All)
+        {
+            if (omitUnbackedDeviceCatalog && card.Where == Where.Device) { continue; }
+            indexById[card.Id.Value] = cards.Count;
+            cards.Add(card);
+        }
+
+        return (cards, indexById);
+    }
+
+    private static void RecordRuntimeSurveyEntry(
+        ILocalRuntime runtime,
+        RuntimeStatus probe,
+        IReadOnlyList<ModelCard> installed,
+        List<ModelCard> cards,
+        Dictionary<string, int> indexById,
+        ImmutableDictionary<string, InstalledLocalModel>.Builder installedById,
+        ImmutableDictionary<AiProvider, ProviderProbeState>.Builder providerProbes)
+    {
+        var runtimeProvider = ProviderOf(runtime.Id);
+        providerProbes[runtimeProvider] = providerProbes.TryGetValue(runtimeProvider, out var existing)
+            ? new ProviderProbeState(existing.AnyReachable || probe.Reachable, existing.FirstEndpoint ?? probe.Endpoint)
+            : new ProviderProbeState(probe.Reachable, probe.Endpoint);
+        if (!probe.Reachable) { return; }
+
+        foreach (var localCard in installed)
+        {
+            var lookupId = KnownModels.Find(localCard.Id.Value)?.Id.Value ?? localCard.Id.Value;
+            ModelCard effectiveCard;
+            if (indexById.TryGetValue(lookupId, out var existingIndex))
+            {
+                effectiveCard = localCard.Bytes is { } bytes && cards[existingIndex].Bytes != bytes ? cards[existingIndex] with { Bytes = bytes } : cards[existingIndex];
+                cards[existingIndex] = effectiveCard;
+            }
+            else
+            {
+                effectiveCard = localCard;
+                indexById[localCard.Id.Value] = cards.Count;
+                cards.Add(effectiveCard);
+            }
+
+            var entry = new InstalledLocalModel(runtime, probe, effectiveCard);
+            installedById.TryAdd(lookupId, entry);
+            installedById.TryAdd(localCard.Id.Value, entry);
+        }
+    }
+
+    private static async Task AppendInferenceNodeCardsAsync(
+        InferenceConnectionClients nodes, BrainId owner, List<ModelCard> cards, Dictionary<string, int> indexById, CancellationToken ct)
+    {
+        foreach (var nodeCard in await nodes.ListModelCardsAsync(owner, ct).ConfigureAwait(false))
+        {
+            if (!indexById.ContainsKey(nodeCard.Id.Value)) { indexById[nodeCard.Id.Value] = cards.Count; cards.Add(nodeCard); }
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: listing routed device models for brain '{BrainId}'")]

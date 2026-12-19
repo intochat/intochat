@@ -25,6 +25,7 @@ using ModelContextProtocol.Protocol;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Integration.Security;
 
@@ -426,7 +427,8 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
         public int GatewayPort { get; }
 
         // configure runs last on the host builder: a fact replaces a host service there (the model, for one).
-        public static async Task<EdgeKernelHarness> StartAsync(CancellationToken ct, Action<WebApplicationBuilder>? configure = null, bool openGateway = false, bool dashboard = false)
+        // settings are added before the MCP server composes, so a fact can opt into the loopback edge proofs and confirmation tools.
+        public static async Task<EdgeKernelHarness> StartAsync(CancellationToken ct, Action<WebApplicationBuilder>? configure = null, bool openGateway = false, bool dashboard = false, IReadOnlyDictionary<string, string?>? settings = null)
         {
             var homeDir = Path.Combine(Path.GetTempPath(), "intochat-gate20-it-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(homeDir, "run"));
@@ -463,13 +465,14 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
                 }
 
                 LocalRunDefaults.Apply(builder.Configuration);
+                if (settings is not null) { builder.Configuration.AddInMemoryCollection(settings); }
                 builder.AddIntoChatOSServer(server =>
                 {
                     // The Orleans dashboard and, beside it, the RelateDB studio (RelateStudioEdgeFacts).
                     if (dashboard) { server.UseOrleansDashboard(); }
                     server.AddOperatingSystem(OperatingSystemModules.InProcessModules);
                 });
-                builder.Services.AddIntoChatOSMcp();
+                builder.Services.AddIntoChatOSMcp(builder.Configuration);
                 configure?.Invoke(builder);
 
                 app = builder.Build();

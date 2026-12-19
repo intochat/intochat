@@ -12,8 +12,6 @@ internal sealed class ClusterNeuron(IClusterMembershipFeed membership) : Neuron,
     private IAsyncDisposable? subscription;
     private long membershipVersion = long.MinValue;
 
-    // Membership changes come in from the feed off any turn; each is handed back to this neuron as a call, so it is a turn.
-    // The runtime retains the last ClusterChanged for a watch opened later (the hand-written retention went with the grain).
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         var receiver = Get<IClusterMembershipReceiver>(Id);
@@ -42,7 +40,6 @@ internal sealed class ClusterNeuron(IClusterMembershipFeed membership) : Neuron,
     }
 }
 
-// The feed's way back into the neuron: one call per membership change, refused for a stale activation.
 [DigitalBrain.Contracts.NeuronAlias("orleans.cluster-membership-receiver"), DigitalBrain.Contracts.DefaultNeuronType("orleans.cluster")]
 public interface IClusterMembershipReceiver
 {

@@ -4,7 +4,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Hosting;
 
-// 04-19: host-level listeners hear a signal of every brain, idempotently per listener, across a TestOS restart.
 public sealed class ClusterListenerFacts
 {
     private static Task<IAsyncDisposable> Record(OS os, string listener, ConcurrentQueue<string> into)
@@ -43,7 +42,7 @@ public sealed class ClusterListenerFacts
 
         await source.Emit(1);
         await os.Idle();
-        await stale.DisposeAsync(); // replaced already: a no-op
+        await stale.DisposeAsync();
         await source.Emit(2);
         await os.Idle();
         await current.DisposeAsync();
@@ -63,7 +62,7 @@ public sealed class ClusterListenerFacts
         await Record(os, "boot", heard);
         await os.Get<INumberSource>(NeuronId.Parse("cl-r/rx.source/s")).Emit(1);
         await os.Restart();
-        await Record(os, "boot", heard); // the host's start-up registration runs again
+        await Record(os, "boot", heard);
         await os.Get<INumberSource>(NeuronId.Parse("cl-r/rx.source/s")).Emit(2);
         await os.Idle();
 
@@ -101,7 +100,6 @@ public sealed class ClusterListenerFacts
         await os.Idle();
 
         Assert.Equal([42], heard);
-        // Verify journal has zero entries for this neuron
         Assert.Empty(os.Journal(id.Brain).Signals(id));
         Assert.Equal(0, os.Journal(id.Brain).Last(id));
     }

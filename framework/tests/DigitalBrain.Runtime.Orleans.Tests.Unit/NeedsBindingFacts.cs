@@ -35,7 +35,6 @@ public sealed class NeedsBindingFacts
 
     public static readonly TheoryData<NeedKind> Kinds = new(Enum.GetValues<NeedKind>());
 
-    // Every need kind maps to exactly one binding field: a new kind without a mapping fails here.
     [Theory]
     [MemberData(nameof(Kinds))]
     public void Each_need_kind_maps_to_exactly_one_binding(NeedKind kind)

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace DigitalBrain.Capabilities.Connections.Integrations;
@@ -18,23 +19,19 @@ public sealed record IntegrationSnapshot
     public long Revision { get; init; }
 }
 
-// Field name to value. The values go to the vault immediately, and the record never prints them.
 public sealed record ConfigureIntegration
 {
     public Dictionary<string, string> Values { get; init; } = [];
 
-#pragma warning disable CA1822
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Record PrintMembers override signature.")]
     private bool PrintMembers(StringBuilder builder) => builder.Append("Values = <redacted>") is not null;
-#pragma warning restore CA1822
 }
 
-// Handed only to trusted platform code; never persisted.
 public sealed record ReleasedIntegration
 {
     public Dictionary<string, string> Values { get; init; } = [];
     public IntegrationSnapshot Snapshot { get; init; } = new();
 
-#pragma warning disable CA1822
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Record PrintMembers override signature.")]
     private bool PrintMembers(StringBuilder builder) => builder.Append("Values = <redacted>") is not null;
-#pragma warning restore CA1822
 }

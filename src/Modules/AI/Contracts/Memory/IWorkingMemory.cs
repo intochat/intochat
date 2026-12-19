@@ -6,20 +6,10 @@ using DigitalBrain.Contracts;
 namespace IntoChat.OS.Modules.AI.Memory;
 
 [GenerateSerializer, Alias("ai.working-memory.section")]
-public enum WorkingMemorySection
-{
-    ActiveThreads = 0,
-    EnvironmentNotes = 1,
-    PendingDecisions = 2,
-}
+public enum WorkingMemorySection { ActiveThreads = 0, EnvironmentNotes = 1, PendingDecisions = 2 }
 
 [GenerateSerializer, Alias("ai.working-memory.slice-kind")]
-public enum WorkingMemorySliceKind
-{
-    Soul = 0,
-    User = 1,
-    Project = 2,
-}
+public enum WorkingMemorySliceKind { Soul = 0, User = 1, Project = 2 }
 
 [GenerateSerializer, Alias("ai.working-memory.scratchpad")]
 public sealed record WorkingMemoryScratchpad
@@ -40,31 +30,25 @@ public sealed record WorkingMemoryScratchpad
     }
 
     public bool IsEmpty => ActiveThreads.Length == 0 && EnvironmentNotes.Length == 0 && PendingDecisions.Length == 0;
-
     public int CharacterCount => FormatMarkdown().Length;
 
     public string FormatMarkdown()
     {
-        var sb = new StringBuilder();
-        sb.AppendLine("# Working Memory");
-        sb.AppendLine();
+        var sb = new StringBuilder().AppendLine("# Working Memory").AppendLine();
         AppendSection(sb, "Active Threads", ActiveThreads);
-        sb.AppendLine();
+        _ = sb.AppendLine();
         AppendSection(sb, "Environment Notes", EnvironmentNotes);
-        sb.AppendLine();
+        _ = sb.AppendLine();
         AppendSection(sb, "Pending Decisions", PendingDecisions);
         return sb.ToString().TrimEnd();
     }
 
     private static void AppendSection(StringBuilder sb, string heading, string[] items)
     {
-        sb.Append("## ").AppendLine(heading);
+        _ = sb.Append("## ").AppendLine(heading);
         foreach (var item in items)
         {
-            if (!string.IsNullOrWhiteSpace(item))
-            {
-                sb.Append("- ").AppendLine(item.Trim());
-            }
+            if (!string.IsNullOrWhiteSpace(item)) { _ = sb.Append("- ").AppendLine(item.Trim()); }
         }
     }
 }
@@ -75,15 +59,9 @@ public sealed record WorkingMemorySlice
     [Id(0)] public WorkingMemorySliceKind Kind { get; init; }
     [Id(1)] public string Content { get; init; } = "";
     [Id(2)] public DateTimeOffset UpdatedAt { get; init; }
-
     public WorkingMemorySlice() { }
-
     public WorkingMemorySlice(WorkingMemorySliceKind kind, string content, DateTimeOffset updatedAt)
-    {
-        Kind = kind;
-        Content = content ?? "";
-        UpdatedAt = updatedAt;
-    }
+        => (Kind, Content, UpdatedAt) = (kind, content ?? "", updatedAt);
 }
 
 [GenerateSerializer, Alias("ai.working-memory.brief")]
@@ -94,17 +72,9 @@ public sealed record ContextBrief
     [Id(2)] public string Category { get; init; } = "project";
     [Id(3)] public string Content { get; init; } = "";
     [Id(4)] public DateTimeOffset UpdatedAt { get; init; }
-
     public ContextBrief() { }
-
     public ContextBrief(string key, string title, string category, string content, DateTimeOffset updatedAt)
-    {
-        Key = key;
-        Title = title;
-        Category = category;
-        Content = content;
-        UpdatedAt = updatedAt;
-    }
+        => (Key, Title, Category, Content, UpdatedAt) = (key, title, category, content, updatedAt);
 }
 
 [GenerateSerializer, Alias("ai.working-memory.brief-summary")]
@@ -115,17 +85,9 @@ public sealed record ContextBriefSummary
     [Id(2)] public string Category { get; init; } = "project";
     [Id(3)] public int CharacterCount { get; init; }
     [Id(4)] public DateTimeOffset UpdatedAt { get; init; }
-
     public ContextBriefSummary() { }
-
     public ContextBriefSummary(string key, string title, string category, int characterCount, DateTimeOffset updatedAt)
-    {
-        Key = key;
-        Title = title;
-        Category = category;
-        CharacterCount = characterCount;
-        UpdatedAt = updatedAt;
-    }
+        => (Key, Title, Category, CharacterCount, UpdatedAt) = (key, title, category, characterCount, updatedAt);
 }
 
 [GenerateSerializer, Alias("ai.working-memory.startup-pack")]
@@ -152,14 +114,11 @@ public sealed record WorkingMemorySnapshot
     [Id(5)] public ContextBriefSummary[] Briefs { get; init; } = [];
 }
 
-[DigitalBrain.Signal("ai.working-memory.changed")]
-public sealed record WorkingMemoryChanged(
-    string MemoryId,
-    long Revision,
-    int ScratchpadCharacters,
-    int BriefCount) : DigitalBrain.Signal;
+[Signal("ai.working-memory.changed")]
+public sealed record WorkingMemoryChanged(string MemoryId, long Revision, int ScratchpadCharacters, int BriefCount) : Signal;
 
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
+[MemoryScoped]
 [Description("Compact pinned working scratchpad (~2.5 KB cap with ActiveThreads, EnvironmentNotes, PendingDecisions), SOUL/USER/PROJECT slices, and on-demand context briefs.")]
 public interface IWorkingMemory
 {
@@ -167,15 +126,12 @@ public interface IWorkingMemory
     const string DefaultKey = "default";
 
     static NeuronId NeuronIdOf(BrainId brain, string key = DefaultKey) => new(brain, NeuronType, key);
-
     static string Key(BrainId brain, string key = DefaultKey) => NeuronIdOf(brain, key).FullKey();
 
-    [ReadOnlyCall, Interleaves]
-    Task<WorkingMemorySnapshot> Read();
+    [ReadOnlyCall, Interleaves] Task<WorkingMemorySnapshot> Read();
 
     [Description("Read the minimal startup context pack (SOUL, USER, PROJECT, frozen 2.5 KB scratchpad, and brief catalog index without dumping brief bodies).")]
-    [ReadOnlyCall, Interleaves]
-    Task<WorkingMemoryStartupPack> ReadStartupPack();
+    [ReadOnlyCall, Interleaves] Task<WorkingMemoryStartupPack> ReadStartupPack();
 
     [Description("Freeze the live working scratchpad for a session so mid-session writes apply on the next session without invalidating the prompt prefix.")]
     Task<WorkingMemoryStartupPack> FreezeSession(string sessionId);
@@ -192,20 +148,16 @@ public interface IWorkingMemory
     [Description("Set the SOUL, USER, or PROJECT context slice.")]
     Task<WorkingMemorySlice> SetSlice(WorkingMemorySliceKind kind, string content);
 
-    [ReadOnlyCall, Interleaves]
-    Task<WorkingMemorySlice?> GetSlice(WorkingMemorySliceKind kind);
+    [ReadOnlyCall, Interleaves] Task<WorkingMemorySlice?> GetSlice(WorkingMemorySliceKind kind);
 
     [Description("Store or update a named context brief that agents lazy-load on demand.")]
     Task<ContextBriefSummary> PutBrief(string key, string title, string category, string content);
 
-    [Description("Delete a named context brief.")]
-    Task<bool> RemoveBrief(string key);
+    [Description("Delete a named context brief.")] Task<bool> RemoveBrief(string key);
 
     [Description("Lazy-load the full body of a single context brief by key.")]
-    [ReadOnlyCall, Interleaves]
-    Task<ContextBrief?> GetBrief(string key);
+    [ReadOnlyCall, Interleaves] Task<ContextBrief?> GetBrief(string key);
 
     [Description("List available context brief summaries without loading their full bodies.")]
-    [ReadOnlyCall, Interleaves]
-    Task<ContextBriefSummary[]> ListBriefs(string? category = null);
+    [ReadOnlyCall, Interleaves] Task<ContextBriefSummary[]> ListBriefs(string? category = null);
 }

@@ -1,5 +1,6 @@
 using DigitalBrain.Modules.Options;
 using DigitalBrain.Modules.Validation;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 
@@ -13,13 +14,7 @@ public sealed record DriveModuleOptions : IModuleOptions
 internal sealed class DriveOptionsValidator : IModuleValidator<DriveModuleOptions>
 {
     public ValidationIssue[] Validate(DriveModuleOptions value)
-    {
-        var endpoint = value.Endpoint;
-        return endpoint is null || !endpoint.IsAbsoluteUri ||
-            (endpoint.Scheme != "https" && (endpoint.Scheme != "http" || !endpoint.IsLoopback)) ||
-            endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
-            !endpoint.AbsolutePath.EndsWith('/')
-            ? [new(nameof(value.Endpoint), "uri", "Use an HTTPS base endpoint ending in '/'; HTTP is allowed only for loopback tests.")]
-            : [];
-    }
+        => HttpsEndpoint.IsCleanBase(value.Endpoint, requireHttps: true, allowLoopbackHttp: true, directory: true)
+            ? []
+            : [new(nameof(value.Endpoint), "uri", "Use an HTTPS base endpoint ending in '/'; HTTP is allowed only for loopback tests.")];
 }

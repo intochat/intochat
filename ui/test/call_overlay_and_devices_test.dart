@@ -9,7 +9,7 @@ import 'package:intochat_os_flutter_shell/src/calls/call_api.dart';
 import 'package:intochat_os_flutter_shell/src/calls/call_overlay_shell.dart';
 import 'package:intochat_os_flutter_shell/src/calls/media_device_controller.dart';
 import 'package:intochat_os_flutter_shell/src/calls/video_call_view.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_call_coordinator.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_client.dart';
 import 'package:livekit_client/livekit_client.dart';

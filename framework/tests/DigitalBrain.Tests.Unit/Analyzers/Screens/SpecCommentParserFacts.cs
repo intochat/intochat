@@ -107,14 +107,4 @@ public sealed class SpecCommentParserFacts
         Assert.Equal(AppRole.Shell, spec.Role);
         Assert.Contains(spec.Errors, e => e.Line == 0);
     }
-
-    [Fact]
-    public void Extract_reads_leading_block_and_line_comments_and_stops_at_the_first_token()
-    {
-        Assert.Equal("# A\nRole: Shell", SpecComment.Extract("/*\n# A\nRole: Shell\n*/\nusing X;\n/* later */"));
-        Assert.Equal("# A\nRole: Shell", SpecComment.Extract("﻿// # A\n// Role: Shell\nusing X;"));
-        Assert.Null(SpecComment.Extract("using X;\n/* not leading */"));
-        Assert.Null(SpecComment.Extract("/* unterminated"));
-        Assert.Null(SpecComment.Extract("/*   */ class A {}"));
-    }
 }

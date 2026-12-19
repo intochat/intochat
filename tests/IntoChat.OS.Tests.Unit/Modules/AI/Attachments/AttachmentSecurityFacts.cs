@@ -219,7 +219,7 @@ public sealed class AttachmentSecurityFacts
 
             // 1. Happy path: UploadAsync transcribes voice note and redacts secret BEFORE storing.
             var http1 = CreateUploadContext(caller, ValidWav, "note.wav", "audio/wav", kind: "voice-note");
-            var result1 = await AttachmentEndpoints.UploadAsync(http1, store, sttWithSecret, audioConverter: null, redactor, Ct);
+            var result1 = await AttachmentEndpoints.UploadAsync(http1, store, sttWithSecret, redactor, Ct);
             await result1.ExecuteAsync(http1);
             Assert.Equal(200, http1.Response.StatusCode);
             http1.Response.Body.Position = 0;
@@ -235,14 +235,14 @@ public sealed class AttachmentSecurityFacts
 
             // 2. Fail closed when ISecretRedactor is null and STT returns a transcript -> 503.
             var http2 = CreateUploadContext(caller, ValidWav, "note2.wav", "audio/wav", kind: "voice-note");
-            var result2 = await AttachmentEndpoints.UploadAsync(http2, store, sttWithSecret, audioConverter: null, redactor: null, Ct);
+            var result2 = await AttachmentEndpoints.UploadAsync(http2, store, sttWithSecret, redactor: null, Ct);
             await result2.ExecuteAsync(http2);
             Assert.Equal(503, http2.Response.StatusCode);
 
             // 3. Transient STT exception does NOT HTTP 500; persists clip cleanly with Transcript = null.
             var failingStt = new StubVoiceClients(hearError: new InvalidOperationException("STT provider timeout"));
             var http3 = CreateUploadContext(caller, ValidWav, "note3.wav", "audio/wav", kind: "voice-note");
-            var result3 = await AttachmentEndpoints.UploadAsync(http3, store, failingStt, audioConverter: null, redactor, Ct);
+            var result3 = await AttachmentEndpoints.UploadAsync(http3, store, failingStt, redactor, Ct);
             await result3.ExecuteAsync(http3);
             Assert.Equal(200, http3.Response.StatusCode);
             http3.Response.Body.Position = 0;
@@ -359,30 +359,9 @@ public sealed class AttachmentSecurityFacts
             => ValueTask.FromResult(secret.Length - 1);
     }
 
-    private sealed class StubVoiceClients(string? hearText = null, Exception? hearError = null) : IVoiceClients
+    private sealed class StubVoiceClients(string? hearText = null, Exception? hearError = null) : IAttachmentVoiceTranscriber
     {
-        public Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
-            => Task.FromResult(new Voice<ISpeechToTextClient>(new StubStt(hearText, hearError), KnownModels.WhisperLargeV3Turbo.Id, null));
-
-        public Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)
-            => Task.FromResult(new Voice<ITextToSpeechClient>(null, null, "unavailable"));
-
-        public Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)
-            => Task.FromResult(new TalkVoice(null, null, true, 16_000, "unavailable"));
-
-        private sealed class StubStt(string? text, Exception? error) : ISpeechToTextClient
-        {
-            public Task<SpeechToTextResponse> GetTextAsync(Stream audioSpeechStream, SpeechToTextOptions? options = null, CancellationToken cancellationToken = default)
-                => error is not null ? Task.FromException<SpeechToTextResponse>(error) : Task.FromResult(new SpeechToTextResponse(text ?? string.Empty));
-
-            public async IAsyncEnumerable<SpeechToTextResponseUpdate> GetStreamingTextAsync(Stream audioSpeechStream, SpeechToTextOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-            {
-                await Task.CompletedTask;
-                yield break;
-            }
-
-            public object? GetService(Type serviceType, object? serviceKey = null) => null;
-            public void Dispose() { }
-        }
+        public Task<string?> TranscribeAsync(string brain, ValidatedAttachment validated, byte[] bytes, CancellationToken ct)
+            => hearError is not null ? Task.FromException<string?>(hearError) : Task.FromResult(hearText);
     }
 }

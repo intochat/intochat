@@ -1,6 +1,5 @@
 namespace IntoChat.OS.Host.Http;
 
-// A path a sign-in step may redirect to on the same host: rooted, not protocol-relative ("//", "/\"), no control characters.
 public static class LocalTarget
 {
     public static bool IsSafe(string? target)

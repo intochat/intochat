@@ -5,35 +5,18 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Capabilities.Identity;
 
-/// <summary>What an issuer vouches for when it sends an anonymous visitor to try an install as a guest.</summary>
-/// <param name="Issuer">The issuer name (header <c>kid</c>, payload <c>iss</c>).</param>
-/// <param name="Audience">The install origin the ticket is for.</param>
-/// <param name="Session">The issuer's try session, 1-64 characters of letters, digits, '-' or '_'; with the issuer it names the guest.</param>
-/// <param name="Jti">The ticket id; the verifier owns replay.</param>
-/// <param name="ExpiresAt">At most 60 seconds after signing.</param>
-/// <param name="Until">When the guest's stay ends, at most <see cref="GuestTicket.LongestStay"/> after signing.</param>
 public sealed record GuestTicketClaims(string Issuer, string Audience, string Session, string Jti, DateTimeOffset ExpiresAt, DateTimeOffset Until);
 
-/// <summary>
-/// A guest ticket: a compact JWS (ES256) like the sign-in ticket, with header {"alg":"ES256","typ":"guest","kid":&lt;issuer&gt;}
-/// and payload {"iss","aud","exp","jti","sid","until"}. It carries no person: the install makes a guest from the issuer and the
-/// session, for the stay the ticket names. It lives at most 60 seconds and is redeemed once; the verifier owns replay.
-/// </summary>
 public static partial class GuestTicket
 {
-    /// <summary>The header <c>typ</c> of a guest ticket.</summary>
     public const string Type = "guest";
 
-    /// <summary>The longest ticket lifetime in seconds.</summary>
     public const int LifetimeSeconds = 60;
 
-    /// <summary>The longest ticket accepted, in characters.</summary>
     public const int MaxTokenLength = 4096;
 
-    /// <summary>The longest stay a ticket may grant.</summary>
     public static readonly TimeSpan LongestStay = TimeSpan.FromHours(24);
 
-    /// <summary>Signs <paramref name="claims"/>; throws <see cref="ArgumentException"/> for claims a verifier would refuse.</summary>
     public static string Sign(GuestTicketClaims claims, ECDsa privateKey, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(claims);
@@ -48,10 +31,6 @@ public static partial class GuestTicket
             privateKey);
     }
 
-    /// <summary>
-    /// The claims of a guest ticket a trusted issuer signed for this audience, still within its lifetime; null for anything else.
-    /// <paramref name="keyOf"/> answers the issuer's key and expected audience by issuer name, or null for an unknown issuer.
-    /// </summary>
     public static GuestTicketClaims? Verify(string? token, Func<string, (ECDsa Key, string Audience)?> keyOf, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(keyOf);

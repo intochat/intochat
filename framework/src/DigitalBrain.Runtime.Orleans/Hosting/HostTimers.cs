@@ -3,7 +3,6 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>What the host grain gives its context for ticks: activation timers and durable reminders. Every tick is a turn on the grain.</summary>
 internal interface IHostTicks
 {
     void StartTimer(string name, TimeSpan due, TimeSpan? period, bool keepAlive);
@@ -16,14 +15,9 @@ internal interface IHostTicks
 
     Task<IReadOnlyList<string>> ReminderNames();
 
-    /// <summary>Asks the host grain to deactivate once the current turn ends (runtime services, 04-13).</summary>
     void Deactivate();
 }
 
-/// <summary>
-/// <see cref="ITimers"/> and <see cref="IReminders"/> of a hosted neuron. Timer and reminder ticks both reach
-/// <see cref="DigitalBrain.Neuron.OnReminder"/> as host grain turns, as on TestOS (04-08).
-/// </summary>
 internal sealed class HostTimers(IHostTicks ticks, NeuronRegistration registration) : ITimers, IReminders
 {
     public void Start(string name, TimeSpan due, TimeSpan? period) => Start(name, due, period, keepAlive: false);

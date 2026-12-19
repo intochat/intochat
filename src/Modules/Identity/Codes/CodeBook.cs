@@ -9,7 +9,6 @@ namespace IntoChat.OS.Modules.Identity.Codes;
 
 internal sealed class CodeBook : ICodeBook
 {
-    // Must match the brain segment of ICodeKey.Key ("system/main") and ICodeIndex.Key ("system/{hash}").
     private static readonly BrainId SystemBrain = new(ICodeKey.Key[..ICodeKey.Key.IndexOf('/')]);
 
     private readonly IServiceProvider _services;

@@ -1,8 +1,8 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Devices.Runtimes;
 using IntoChat.OS.Modules.Devices.Runtimes.OpenAiCompat;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -11,12 +11,12 @@ using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices;
 
-internal sealed class OpenAiCompatRuntime : ILocalRuntime
+internal sealed partial class OpenAiCompatRuntime : ILocalRuntime, IDisposable
 {
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMilliseconds(1200);
     internal static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(5);
 
-    private sealed record CachedSnapshot(RuntimeStatus Status, ModelCard[] Models, long CapturedAt);
+    private sealed record CachedSnapshot(RuntimeStatus Status, ModelCard[] Models);
 
     private readonly string _name;
     private readonly Uri _baseUrl;
@@ -24,8 +24,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
     private readonly HttpClient _http;
     private readonly TimeProvider _clock;
     private readonly ILogger<OpenAiCompatRuntime> _logger;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private CachedSnapshot? _cache;
+    private readonly TtlProbeCache<CachedSnapshot> _cache;
 
     internal OpenAiCompatRuntime(
         string name,
@@ -44,6 +43,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         _modelsUri = new Uri(root, "models");
         _http = http;
         _clock = clock ?? TimeProvider.System;
+        _cache = new TtlProbeCache<CachedSnapshot>(_clock, CacheTtl);
         Id = RuntimeId.OpenAiCompat(_name);
     }
 
@@ -99,34 +99,12 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         return new OpenAIClient(new ApiKeyCredential("local"), options).GetAudioClient(id.Value).AsITextToSpeechClient();
     }
 
-    private void InvalidateCache() => Volatile.Write(ref _cache, null);
+    public void Dispose() => _cache.Dispose();
 
-    private async Task<CachedSnapshot> ReadSnapshotAsync(CancellationToken ct)
-    {
-        var cached = Volatile.Read(ref _cache);
-        if (cached is not null && _clock.GetElapsedTime(cached.CapturedAt) < CacheTtl)
-        {
-            return cached;
-        }
+    private void InvalidateCache() => _cache.Invalidate();
 
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            cached = Volatile.Read(ref _cache);
-            if (cached is not null && _clock.GetElapsedTime(cached.CapturedAt) < CacheTtl)
-            {
-                return cached;
-            }
-
-            var snapshot = await FetchSnapshotAsync(ct).ConfigureAwait(false);
-            Volatile.Write(ref _cache, snapshot);
-            return snapshot;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+    private Task<CachedSnapshot> ReadSnapshotAsync(CancellationToken ct)
+        => _cache.GetOrCreateAsync(_modelsUri.AbsoluteUri, FetchSnapshotAsync, ct);
 
     private async Task<CachedSnapshot> FetchSnapshotAsync(CancellationToken ct)
     {
@@ -137,18 +115,11 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
             using var response = await _http.GetAsync(_modelsUri, linked.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return new CachedSnapshot(
-                    new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl),
-                    [],
-                    _clock.GetTimestamp());
+                return new CachedSnapshot(new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl), []);
             }
 
             var body = await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
-            var cards = ParseCards(body);
-            return new CachedSnapshot(
-                new RuntimeStatus(Id, Reachable: true, Version: null, Endpoint: _baseUrl),
-                cards,
-                _clock.GetTimestamp());
+            return new CachedSnapshot(new RuntimeStatus(Id, Reachable: true, Version: null, Endpoint: _baseUrl), ParseCards(body));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -156,52 +127,30 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            _logger.LogSwallowed(error, $"probing OpenAI-compatible runtime '{_name}' at {_modelsUri}");
-            return new CachedSnapshot(
-                new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl),
-                [],
-                _clock.GetTimestamp());
+            Warn_probing_OpenAI_compatible_runtime_at(_logger, error, _name, _modelsUri);
+            return new CachedSnapshot(new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl), []);
         }
     }
 
     private ModelCard[] ParseCards(string body)
     {
-        if (string.IsNullOrWhiteSpace(body))
-        {
-            return [];
-        }
+        if (string.IsNullOrWhiteSpace(body)) { return []; }
 
         ModelsResponse? parsed;
-        try
-        {
-            parsed = JsonSerializer.Deserialize(body, OpenAiCompatJson.Default.ModelsResponse);
-        }
+        try { parsed = JsonSerializer.Deserialize(body, OpenAiCompatJson.Default.ModelsResponse); }
         catch (JsonException error)
         {
-            _logger.LogSwallowed(error, $"listing models from OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            Warn_listing_models_from_OpenAI_compatibl(_logger, error, _name, _modelsUri);
             return [];
         }
 
-        if (parsed?.Data is null || parsed.Data.Length == 0)
-        {
-            return [];
-        }
+        if (parsed?.Data is null || parsed.Data.Length == 0) { return []; }
 
         var cards = new List<ModelCard>(parsed.Data.Length);
         foreach (var entry in parsed.Data)
         {
-            if (string.IsNullOrWhiteSpace(entry.Id))
-            {
-                continue;
-            }
-
-            if (KnownModels.Find(entry.Id) is { } known)
-            {
-                cards.Add(known);
-                continue;
-            }
-
-            cards.Add(new ModelCard(
+            if (string.IsNullOrWhiteSpace(entry.Id)) { continue; }
+            cards.Add(KnownModels.Find(entry.Id) ?? new ModelCard(
                 Id: new ModelId(entry.Id),
                 Provider: AiProvider.OpenAICompatible,
                 Family: _name,
@@ -239,4 +188,9 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
     }
 
     private string NoDownloadsMessage => $"{_name} has no downloads; load the model in {_name}.";
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "probing OpenAI-compatible runtime '{name}' at {modelsUri}")]
+    private static partial void Warn_probing_OpenAI_compatible_runtime_at(ILogger logger, Exception exception, string name, Uri modelsUri);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "listing models from OpenAI-compatible runtime '{name}' at {modelsUri}")]
+    private static partial void Warn_listing_models_from_OpenAI_compatibl(ILogger logger, Exception exception, string name, Uri modelsUri);
 }

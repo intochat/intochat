@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../primitives/button.dart';
-import '../../primitives/display_primitives.dart';
-import '../keys.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
+import '../../primitives/primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 import 'card_shell.dart';
 
 enum TableState { loading, ready, empty, error }
@@ -182,6 +180,7 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     final d = widget.data;
     final totalCount = d.rows.length;
     final showQuickFilter =
@@ -421,9 +420,15 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
                       ? null
                       : () => widget.onSelectRow!(origIdx),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
+                    constraints: BoxConstraints(
+                      minHeight: tokens.rowTableHeight - 4,
+                    ),
+                    padding: EdgeInsets.symmetric(
                       horizontal: 6,
-                      vertical: 8,
+                      vertical: ((tokens.rowTableHeight - 28) / 2).clamp(
+                        5.0,
+                        12.0,
+                      ),
                     ),
                     decoration: BoxDecoration(
                       color: _hoverRow == origIdx ? c.hoverOverlay : null,

@@ -3,21 +3,12 @@ using Aspire.Hosting.ApplicationModel;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-/// <summary>
-/// Declares who may invoke a custom Aspire resource command through the in-OS Aspire bridge.
-/// </summary>
 public enum CommandAudience
 {
-    /// <summary>Only a direct human operator may invoke this command; agents are refused with no confirmation.</summary>
     PersonOnly,
-
-    /// <summary>Direct humans run immediately; agents require human confirmation via <c>aspire.command</c>.</summary>
     GuardedConfirmation,
 }
 
-/// <summary>
-/// Resource annotation pairing an Aspire <see cref="ResourceCommandAnnotation"/> with its governance audience.
-/// </summary>
 public sealed record CommandGovernanceAnnotation(string CommandName, CommandAudience Audience) : IResourceAnnotation;
 
 public static class GovernedCommandExtensions

@@ -1,14 +1,9 @@
+using System.Diagnostics;
+
 namespace DigitalBrain.Testing.Scenarios;
 
-/// <summary>Runs a scenario through a driver and journals it on a run neuron.</summary>
 public static class ScenarioRunner
 {
-    /// <summary>Runs every step in order and stops at the first failing step with its reason. A driver exception becomes a failed
-    /// verdict with the driver's evidence: this never throws for a driver failure (only cancellation of <paramref name="ct"/> does).</summary>
-    /// <param name="scenario">The scenario.</param>
-    /// <param name="driver">The surface to run it on.</param>
-    /// <param name="run">The run neuron that journals it.</param>
-    /// <param name="ct">Cancellation.</param>
     public static async Task<RunVerdict> Run(UiScenario scenario, IScenarioDriver driver, IRun run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(scenario);
@@ -18,30 +13,39 @@ public static class ScenarioRunner
         var verdict = new RunVerdict(true);
         for (var index = 0; index < scenario.Steps.Count; index++)
         {
-            var step = scenario.Steps[index];
-            string? failure;
-            string? shown = null;
-            try
-            {
-                (failure, shown) = await Take(step, driver, ct).ConfigureAwait(false);
-            }
-            catch (Exception error) when (!ct.IsCancellationRequested)
-            {
-                System.Diagnostics.Trace.TraceWarning($"Scenario {scenario.Name} step {index}: the {driver.Name} driver threw {error}");
-                failure = $"{step.Target}: the {driver.Name} driver failed: {error.GetType().Name}: {error.Message}";
-            }
-            var evidence = await Evidence(driver, index, ct).ConfigureAwait(false);
-            var outcome = failure is null ? (step is Act ? "acted" : "held") : "failed: " + failure;
-            await run.Step(index, step, outcome, shown, evidence).ConfigureAwait(false);
-            if (failure is null) { continue; }
-            verdict = new RunVerdict(false, index, failure, evidence);
+            var failure = await RunStepAsync(scenario.Name, index, scenario.Steps[index], driver, run, ct).ConfigureAwait(false);
+            if (failure.Failure is null) { continue; }
+            verdict = new RunVerdict(false, index, failure.Failure, failure.Evidence);
             break;
         }
         await run.Finish(verdict).ConfigureAwait(false);
         return verdict;
     }
 
-    // Failure is null when the step held, else why it failed; Shown is what an Expect read.
+    private static async Task<(string? Failure, string? Evidence)> RunStepAsync(
+        string scenarioName, int index, ScenarioStep step, IScenarioDriver driver, IRun run, CancellationToken ct)
+    {
+        var (failure, shown) = await ExecuteStepAsync(scenarioName, index, step, driver, ct).ConfigureAwait(false);
+        var evidence = await Evidence(driver, index, ct).ConfigureAwait(false);
+        var outcome = failure is null ? (step is Act ? "acted" : "held") : "failed: " + failure;
+        await run.Step(index, step, outcome, shown, evidence).ConfigureAwait(false);
+        return (failure, evidence);
+    }
+
+    private static async Task<(string? Failure, string? Shown)> ExecuteStepAsync(
+        string scenarioName, int index, ScenarioStep step, IScenarioDriver driver, CancellationToken ct)
+    {
+        try
+        {
+            return await Take(step, driver, ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            Trace.TraceWarning($"Scenario {scenarioName} step {index}: the {driver.Name} driver threw {error}");
+            return ($"{step.Target}: the {driver.Name} driver failed: {error.GetType().Name}: {error.Message}", null);
+        }
+    }
+
     private static async Task<(string? Failure, string? Shown)> Take(ScenarioStep step, IScenarioDriver driver, CancellationToken ct)
     {
         switch (step)
@@ -55,27 +59,31 @@ public static class ScenarioRunner
                     ? null
                     : $"{expect.Target}: expected \"{expect.Contains}\" but it shows \"{Clip(shown)}\"", Clip(shown));
             case ExpectShown shownStep:
-                try
-                {
-                    return (null, Clip(await driver.Read(shownStep.Target, ct).ConfigureAwait(false)));
-                }
-                catch (Exception error) when (!ct.IsCancellationRequested)
-                {
-                    System.Diagnostics.Trace.TraceWarning($"The {driver.Name} driver shows no {shownStep.Target}: {error}");
-                    return ($"{shownStep.Target}: expected it to be shown but the {driver.Name} driver found none: {error.Message}", null);
-                }
+                return await ReadShownAsync(shownStep, driver, ct).ConfigureAwait(false);
             default:
                 return ($"{step.Target}: unknown step {step.GetType().Name}", null);
         }
     }
 
-    // Evidence is asked for at every step and is best effort: a driver that cannot capture any leaves the verdict without evidence, never without a verdict.
+    private static async Task<(string? Failure, string? Shown)> ReadShownAsync(ExpectShown shownStep, IScenarioDriver driver, CancellationToken ct)
+    {
+        try
+        {
+            return (null, Clip(await driver.Read(shownStep.Target, ct).ConfigureAwait(false)));
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            Trace.TraceWarning($"The {driver.Name} driver shows no {shownStep.Target}: {error}");
+            return ($"{shownStep.Target}: expected it to be shown but the {driver.Name} driver found none: {error.Message}", null);
+        }
+    }
+
     private static async Task<string?> Evidence(IScenarioDriver driver, int index, CancellationToken ct)
     {
         try { return await driver.Evidence(index, ct).ConfigureAwait(false); }
         catch (Exception error) when (!ct.IsCancellationRequested)
         {
-            System.Diagnostics.Trace.TraceWarning($"The {driver.Name} driver captured no evidence at step {index}: {error}");
+            Trace.TraceWarning($"The {driver.Name} driver captured no evidence at step {index}: {error}");
             return null;
         }
     }

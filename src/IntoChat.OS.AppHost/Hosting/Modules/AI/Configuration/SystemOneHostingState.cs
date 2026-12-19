@@ -12,12 +12,8 @@ internal sealed class SystemOneHostingState(
     IResourceBuilder<IntoChatOSModuleResource> module) : IntoChatOSModuleProjection
 {
     private const string SystemOneAdapterDirectory = "src/Modules/AI/systemone-adapter";
-
-    // "typesafe" mirrors the module's internal HttpSystemOne.IntegrationId.
-    private static readonly string TypeSafeEndpointEnvironmentKey =
-        ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("typesafe", "Endpoint"));
-    private static readonly string TypeSafeApiKeyEnvironmentKey =
-        ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("typesafe", "ApiKey"));
+    private static readonly string TypeSafeEndpointEnvironmentKey = ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("typesafe", "Endpoint"));
+    private static readonly string TypeSafeApiKeyEnvironmentKey = ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("typesafe", "ApiKey"));
 
     private ModelCard? _default;
     private IResourceBuilder<OllamaModelResource>? _backing;
@@ -28,9 +24,9 @@ internal sealed class SystemOneHostingState(
         ArgumentNullException.ThrowIfNull(card);
         if (_default is not null && _default.Id != card.Id)
         {
-            throw new InvalidOperationException(
-                $"System One is already configured on brain '{brain.Name}' as '{_default.Id}'. Configure ModelRole.Fast once.");
+            throw new InvalidOperationException($"System One is already configured on brain '{brain.Name}' as '{_default.Id}'. Configure ModelRole.Fast once.");
         }
+
         _default = card;
         _backing = backing;
     }
@@ -38,8 +34,10 @@ internal sealed class SystemOneHostingState(
     public override void Apply<TResource>(IResourceBuilder<TResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (_default is null) { return; }
-        if (_default.Provider is not AiProvider.Ollama) { return; }
+        if (_default is null || _default.Provider is not AiProvider.Ollama)
+        {
+            return;
+        }
 
         _adapter ??= AddAdapter();
         builder
@@ -53,19 +51,17 @@ internal sealed class SystemOneHostingState(
         var repository = RepositoryRoot() ?? throw new InvalidOperationException(
             "Local System One (KnownModels.LocalJev) builds the adapter from the repository; run the AppHost from inside it or use KnownModels.Jev.");
         var adapterPath = Path.Combine(repository, SystemOneAdapterDirectory);
-        if (!Directory.Exists(adapterPath))
+        if (!Directory.Exists(adapterPath) && Path.GetFullPath(Path.Combine(repository, "..", "modules", SystemOneAdapterDirectory)) is { } candidate && Directory.Exists(candidate))
         {
-            var candidate = Path.GetFullPath(Path.Combine(repository, "..", "modules", SystemOneAdapterDirectory));
-            if (Directory.Exists(candidate)) { adapterPath = candidate; }
+            adapterPath = candidate;
         }
-        var backing = _backing ?? throw new InvalidOperationException("A local System One needs its Ollama model.");
-        var ollama = backing.Resource.Parent;
 
+        var backing = _backing ?? throw new InvalidOperationException("A local System One needs its Ollama model.");
         return brain.ApplicationBuilder
             .AddDockerfile(AIHostingExtensions.SystemOneResourceName, adapterPath)
             .WithHttpEndpoint(targetPort: 8000, name: "http")
             .WithHttpHealthCheck("/health")
-            .WithEnvironment("OPENAI_BASE_URL", ReferenceExpression.Create($"{ollama.UriExpression}/v1"))
+            .WithEnvironment("OPENAI_BASE_URL", ReferenceExpression.Create($"{backing.Resource.Parent.UriExpression}/v1"))
             .WithEnvironment("OPENAI_API_KEY", "not-needed")
             .WithEnvironment("SYSTEMONE_MODEL", _default!.Id.Value)
             .WithAnnotation(new WaitAnnotation(backing.Resource, WaitType.WaitUntilHealthy, exitCode: 0))
@@ -75,7 +71,13 @@ internal sealed class SystemOneHostingState(
     private static string? RepositoryRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        { if (File.Exists(Path.Combine(directory.FullName, "Intochat.OS.slnx"))) { return directory.FullName; } }
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Intochat.OS.slnx")))
+            {
+                return directory.FullName;
+            }
+        }
+
         return null;
     }
 }

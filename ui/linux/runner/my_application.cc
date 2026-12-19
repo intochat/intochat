@@ -1,18 +1,614 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gio.h>
+#include <glib-unix.h>
+#include <glib/gstdio.h>
+#include <signal.h>
+#include <string.h>
+#include <sys/types.h>
+#include <unistd.h>
 #ifdef GDK_WINDOWING_X11
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
 #include <gdk/gdkx.h>
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
 
+static constexpr const char* kHostShellChannelName = "intochat.os/host_shell";
+
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GtkWindow* main_window;
+  GtkHeaderBar* header_bar;
+  FlMethodChannel* host_shell_channel;
+  GPid orb_pid;
+  GPid console_pid;
+  gboolean is_console;
+  gboolean is_orb;
+  gboolean is_secondary;
+  guint dbus_host_cmd_sub_id;
+  gboolean x11_hotkey_grabbed;
+  guint x11_hotkey_keycode;
+  guint x11_hotkey_mods;
+  gboolean update_ready;
+  gchar* active_mascot;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static gboolean has_arg(char** args, const char* target) {
+  if (args == nullptr) {
+    return FALSE;
+  }
+  for (int i = 0; args[i] != nullptr; ++i) {
+    if (g_strcmp0(args[i], target) == 0) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+static const char* find_arg_value(char** args, const char* prefix) {
+  if (args == nullptr) {
+    return nullptr;
+  }
+  const size_t prefix_len = strlen(prefix);
+  for (int i = 0; args[i] != nullptr; ++i) {
+    if (strncmp(args[i], prefix, prefix_len) == 0) {
+      return args[i] + prefix_len;
+    }
+  }
+  return nullptr;
+}
+
+static gchar* resolve_self_executable() {
+  char buf[4096];
+  ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+  if (len <= 0) {
+    return nullptr;
+  }
+  buf[len] = '\0';
+  return g_strdup(buf);
+}
+
+static void kill_orb_if_running(MyApplication* self) {
+  if (self->orb_pid > 0) {
+    kill(self->orb_pid, SIGTERM);
+    g_spawn_close_pid(self->orb_pid);
+    self->orb_pid = 0;
+  }
+}
+
+static void kill_console_if_running(MyApplication* self) {
+  if (self->console_pid > 0) {
+    kill(self->console_pid, SIGTERM);
+    g_spawn_close_pid(self->console_pid);
+    self->console_pid = 0;
+  }
+}
+
+static gboolean summon_console_window(MyApplication* self) {
+  if (self->console_pid > 0 && kill(self->console_pid, 0) == 0) {
+    kill(self->console_pid, SIGUSR1);
+    return TRUE;
+  }
+  kill_console_if_running(self);
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe == nullptr) {
+    return FALSE;
+  }
+  gchar* argv[3] = {exe, const_cast<gchar*>("--into-window-kind=console"),
+                    nullptr};
+  GPid pid = 0;
+  g_autoptr(GError) error = nullptr;
+  if (g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DO_NOT_REAP_CHILD, nullptr,
+                    nullptr, &pid, &error)) {
+    self->console_pid = pid;
+    return TRUE;
+  }
+  return FALSE;
+}
+
+static gchar* autostart_desktop_path() {
+  return g_build_filename(g_get_user_config_dir(), "autostart",
+                          "intochat.desktop", nullptr);
+}
+
+static gboolean get_start_at_login() {
+  g_autofree gchar* path = autostart_desktop_path();
+  return g_file_test(path, G_FILE_TEST_EXISTS);
+}
+
+static gboolean set_start_at_login(gboolean enabled) {
+  g_autofree gchar* path = autostart_desktop_path();
+  if (!enabled) {
+    if (g_file_test(path, G_FILE_TEST_EXISTS)) {
+      return g_unlink(path) == 0;
+    }
+    return TRUE;
+  }
+  g_autofree gchar* dir = g_path_get_dirname(path);
+  g_mkdir_with_parents(dir, 0755);
+  g_autofree gchar* exe = resolve_self_executable();
+  if (exe == nullptr) {
+    return FALSE;
+  }
+  g_autofree gchar* content = g_strdup_printf(
+      "[Desktop Entry]\n"
+      "Type=Application\n"
+      "Name=IntoChat OS\n"
+      "Exec=%s --background\n"
+      "X-GNOME-Autostart-enabled=true\n",
+      exe);
+  g_autoptr(GError) error = nullptr;
+  return g_file_set_contents(path, content, -1, &error);
+}
+
+static gboolean console_focus_out_cb(GtkWidget* widget,
+                                     GdkEventFocus* event,
+                                     gpointer user_data) {
+  (void)event;
+  (void)user_data;
+  gtk_widget_hide(widget);
+  return FALSE;
+}
+
+static gboolean console_sigusr1_cb(gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->main_window != nullptr) {
+    if (gtk_widget_get_visible(GTK_WIDGET(self->main_window))) {
+      gtk_widget_hide(GTK_WIDGET(self->main_window));
+    } else {
+      gtk_window_set_position(self->main_window, GTK_WIN_POS_CENTER);
+      gtk_widget_show(GTK_WIDGET(self->main_window));
+      gtk_window_present(self->main_window);
+      send_host_command(self, "openConsole");
+    }
+  }
+  return G_SOURCE_CONTINUE;
+}
+
+static void send_host_command(MyApplication* self, const gchar* command) {
+  if (self->host_shell_channel == nullptr) {
+    return;
+  }
+  g_autoptr(FlValue) payload = fl_value_new_map();
+  fl_value_set_string_take(payload, "command", fl_value_new_string(command));
+  fl_method_channel_invoke_method(self->host_shell_channel, "onHostCommand",
+                                  payload, nullptr, nullptr, nullptr);
+}
+
+static void snap_orb_to_screen_edge(GtkWindow* window) {
+  if (window == nullptr) {
+    return;
+  }
+  GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
+  GdkWindow* gdk_win = gtk_widget_get_window(GTK_WIDGET(window));
+  if (display == nullptr || gdk_win == nullptr) {
+    return;
+  }
+  GdkMonitor* monitor = gdk_display_get_monitor_at_window(display, gdk_win);
+  if (monitor == nullptr) {
+    return;
+  }
+  GdkRectangle workarea{};
+  gdk_monitor_get_workarea(monitor, &workarea);
+  gint x = 0, y = 0, w = 148, h = 164;
+  gtk_window_get_position(window, &x, &y);
+  gtk_window_get_size(window, &w, &h);
+  constexpr gint kMargin = 16;
+  const gint dist_left = ABS(x - workarea.x);
+  const gint dist_right = ABS((workarea.x + workarea.width) - (x + w));
+  const gint snapped_x = (dist_left <= dist_right)
+                             ? (workarea.x + kMargin)
+                             : (workarea.x + workarea.width - w - kMargin);
+  const gint clamped_y =
+      CLAMP(y, workarea.y + kMargin, workarea.y + workarea.height - h - kMargin);
+  gtk_window_move(window, snapped_x, clamped_y);
+}
+
+#ifdef GDK_WINDOWING_X11
+static GdkFilterReturn x11_hotkey_filter(GdkXEvent* xevent,
+                                         GdkEvent* event,
+                                         gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  XEvent* xev = static_cast<XEvent*>(xevent);
+  if (xev->type == KeyPress && self->x11_hotkey_grabbed &&
+      xev->xkey.keycode == self->x11_hotkey_keycode) {
+    summon_console_window(self);
+    return GDK_FILTER_REMOVE;
+  }
+  return GDK_FILTER_CONTINUE;
+}
+
+static void unregister_x11_hotkey(MyApplication* self) {
+  if (!self->x11_hotkey_grabbed) {
+    return;
+  }
+  GdkDisplay* display = gdk_display_get_default();
+  if (display != nullptr && GDK_IS_X11_DISPLAY(display)) {
+    Display* xdisplay = gdk_x11_display_get_xdisplay(display);
+    Window root = DefaultRootWindow(xdisplay);
+    XUngrabKey(xdisplay, static_cast<int>(self->x11_hotkey_keycode),
+               self->x11_hotkey_mods, root);
+    gdk_window_remove_filter(nullptr, x11_hotkey_filter, self);
+  }
+  self->x11_hotkey_grabbed = FALSE;
+}
+
+static gboolean register_x11_hotkey(MyApplication* self,
+                                    guint mods,
+                                    KeySym keysym) {
+  GdkDisplay* display = gdk_display_get_default();
+  if (display == nullptr || !GDK_IS_X11_DISPLAY(display)) {
+    return FALSE;
+  }
+  unregister_x11_hotkey(self);
+  Display* xdisplay = gdk_x11_display_get_xdisplay(display);
+  Window root = DefaultRootWindow(xdisplay);
+  KeyCode code = XKeysymToKeycode(xdisplay, keysym);
+  if (code == 0) {
+    return FALSE;
+  }
+  XGrabKey(xdisplay, code, mods, root, True, GrabModeAsync, GrabModeAsync);
+  XSync(xdisplay, False);
+  self->x11_hotkey_keycode = code;
+  self->x11_hotkey_mods = mods;
+  self->x11_hotkey_grabbed = TRUE;
+  gdk_window_add_filter(nullptr, x11_hotkey_filter, self);
+  return TRUE;
+}
+#endif
+
+static gboolean register_portal_or_x11_hotkey(MyApplication* self,
+                                              const gchar* combo) {
+  // Attempt XDG Desktop Portal GlobalShortcuts over session D-Bus first (Wayland).
+  g_autoptr(GError) bus_err = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &bus_err);
+  if (bus != nullptr) {
+    g_autoptr(GError) call_err = nullptr;
+    GVariantBuilder opts;
+    g_variant_builder_init(&opts, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&opts, "{sv}", "session_handle_token",
+                          g_variant_new_string("intochat_console_hotkey"));
+    g_autoptr(GVariant) res = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.GlobalShortcuts", "CreateSession",
+        g_variant_new("(a{sv})", &opts), nullptr, G_DBUS_CALL_FLAGS_NONE, 1000,
+        nullptr, &call_err);
+    if (res != nullptr) {
+      return TRUE;
+    }
+  }
+#ifdef GDK_WINDOWING_X11
+  guint mods = ControlMask;
+  KeySym sym = XK_slash;
+  if (combo != nullptr && combo[0] != '\0') {
+    g_autofree gchar* lower = g_ascii_strdown(combo, -1);
+    guint parsed_mods = 0;
+    if (g_strstr_len(lower, -1, "ctrl") != nullptr ||
+        g_strstr_len(lower, -1, "control") != nullptr) {
+      parsed_mods |= ControlMask;
+    }
+    if (g_strstr_len(lower, -1, "alt") != nullptr ||
+        g_strstr_len(lower, -1, "option") != nullptr) {
+      parsed_mods |= Mod1Mask;
+    }
+    if (g_strstr_len(lower, -1, "shift") != nullptr) {
+      parsed_mods |= ShiftMask;
+    }
+    if (g_strstr_len(lower, -1, "cmd") != nullptr ||
+        g_strstr_len(lower, -1, "super") != nullptr ||
+        g_strstr_len(lower, -1, "meta") != nullptr) {
+      parsed_mods |= Mod4Mask;
+    }
+    if (parsed_mods != 0) {
+      mods = parsed_mods;
+    }
+    if (g_strstr_len(lower, -1, "space") != nullptr) {
+      sym = XK_space;
+    } else if (g_strstr_len(lower, -1, "/") != nullptr ||
+               g_strstr_len(lower, -1, "slash") != nullptr) {
+      sym = XK_slash;
+    } else if (g_str_has_suffix(lower, "+k")) {
+      sym = XK_k;
+    }
+  }
+  if (register_x11_hotkey(self, mods, sym)) {
+    return TRUE;
+  }
+  if (register_x11_hotkey(self, Mod1Mask, XK_space)) {
+    return TRUE;
+  }
+  return register_x11_hotkey(self, ControlMask | ShiftMask, XK_space);
+#else
+  (void)self;
+  (void)combo;
+  return FALSE;
+#endif
+}
+
+static void forward_host_command_dbus(const gchar* command) {
+  g_autoptr(GError) err = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    return;
+  }
+  g_dbus_connection_emit_signal(
+      bus, nullptr, "/io/intochat/os/HostShell", "io.intochat.os.HostShell",
+      "Command", g_variant_new("(s)", command), nullptr);
+}
+
+static void on_dbus_host_command(GDBusConnection* connection,
+                                 const gchar* sender_name,
+                                 const gchar* object_path,
+                                 const gchar* interface_name,
+                                 const gchar* signal_name,
+                                 GVariant* parameters,
+                                 gpointer user_data) {
+  (void)connection;
+  (void)sender_name;
+  (void)object_path;
+  (void)interface_name;
+  (void)signal_name;
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* cmd = nullptr;
+  g_variant_get(parameters, "(&s)", &cmd);
+  if (cmd == nullptr || cmd[0] == '\0') {
+    return;
+  }
+  if (g_strcmp0(cmd, "focusMainWindow") == 0) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+    return;
+  }
+  if (g_strcmp0(cmd, "openChat") == 0 || g_strcmp0(cmd, "openSettings") == 0) {
+    if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+  }
+  send_host_command(self, cmd);
+}
+
+static void host_shell_method_call_cb(FlMethodChannel* channel,
+                                      FlMethodCall* method_call,
+                                      gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(method_call);
+  FlValue* args = fl_method_call_get_args(method_call);
+
+  g_autoptr(FlMethodResponse) response = nullptr;
+
+  if (g_strcmp0(method, "openNativeWindow") == 0) {
+    if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Expected map arguments.", nullptr));
+    } else {
+      FlValue* app_id_val = fl_value_lookup_string(args, "appId");
+      FlValue* title_val = fl_value_lookup_string(args, "title");
+      FlValue* uri_val = fl_value_lookup_string(args, "uri");
+      const gchar* app_id =
+          (app_id_val && fl_value_get_type(app_id_val) == FL_VALUE_TYPE_STRING)
+              ? fl_value_get_string(app_id_val)
+              : nullptr;
+      const gchar* title =
+          (title_val && fl_value_get_type(title_val) == FL_VALUE_TYPE_STRING)
+              ? fl_value_get_string(title_val)
+              : "IntoChat";
+      const gchar* uri =
+          (uri_val && fl_value_get_type(uri_val) == FL_VALUE_TYPE_STRING)
+              ? fl_value_get_string(uri_val)
+              : nullptr;
+
+      if (app_id == nullptr || app_id[0] == '\0') {
+        response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+            "INVALID_ARGS", "Missing required appId.", nullptr));
+      } else {
+        g_autofree gchar* exe = resolve_self_executable();
+        g_autofree gchar* app_arg =
+            g_strdup_printf("--into-window-app=%s", app_id);
+        g_autofree gchar* title_arg =
+            g_strdup_printf("--into-window-title=%s", title);
+        g_autofree gchar* uri_arg =
+            (uri != nullptr && uri[0] != '\0')
+                ? g_strdup_printf("--into-window-uri=%s", uri)
+                : nullptr;
+
+        gchar* argv[5];
+        int idx = 0;
+        argv[idx++] = exe;
+        argv[idx++] = app_arg;
+        argv[idx++] = title_arg;
+        if (uri_arg != nullptr) {
+          argv[idx++] = uri_arg;
+        }
+        argv[idx] = nullptr;
+
+        g_autoptr(GError) error = nullptr;
+        gboolean spawned =
+            exe != nullptr &&
+            g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr,
+                          nullptr, nullptr, &error);
+        response = FL_METHOD_RESPONSE(
+            fl_method_success_response_new(fl_value_new_bool(spawned)));
+      }
+    }
+  } else if (g_strcmp0(method, "setCompanionOrbVisible") == 0) {
+    FlValue* visible_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "visible")
+            : nullptr;
+    if (visible_val == nullptr ||
+        fl_value_get_type(visible_val) != FL_VALUE_TYPE_BOOL) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required visible bool.", nullptr));
+    } else {
+      gboolean visible = fl_value_get_bool(visible_val);
+      if (visible) {
+        if (self->orb_pid <= 0 || kill(self->orb_pid, 0) != 0) {
+          kill_orb_if_running(self);
+          g_autofree gchar* exe = resolve_self_executable();
+          gchar* argv[3] = {exe, const_cast<gchar*>("--into-window-kind=orb"),
+                            nullptr};
+          GPid pid = 0;
+          g_autoptr(GError) error = nullptr;
+          if (exe != nullptr &&
+              g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DO_NOT_REAP_CHILD,
+                            nullptr, nullptr, &pid, &error)) {
+            self->orb_pid = pid;
+          }
+        }
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(
+            fl_value_new_bool(self->orb_pid > 0)));
+      } else {
+        kill_orb_if_running(self);
+        response = FL_METHOD_RESPONSE(
+            fl_method_success_response_new(fl_value_new_bool(TRUE)));
+      }
+    }
+  } else if (g_strcmp0(method, "setWindowTitle") == 0) {
+    FlValue* title_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "title")
+            : nullptr;
+    if (title_val == nullptr ||
+        fl_value_get_type(title_val) != FL_VALUE_TYPE_STRING) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required title.", nullptr));
+    } else {
+      const gchar* title = fl_value_get_string(title_val);
+      if (self->header_bar != nullptr) {
+        gtk_header_bar_set_title(self->header_bar, title);
+      }
+      if (self->main_window != nullptr) {
+        gtk_window_set_title(self->main_window, title);
+      }
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(TRUE)));
+    }
+  } else if (g_strcmp0(method, "focusMainWindow") == 0) {
+    if (self->is_orb || self->is_console || self->is_secondary) {
+      forward_host_command_dbus("focusMainWindow");
+    } else if (self->main_window != nullptr) {
+      gtk_window_present(self->main_window);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "openChat") == 0 ||
+             g_strcmp0(method, "startVoiceRecord") == 0 ||
+             g_strcmp0(method, "openSettings") == 0) {
+    if (self->is_orb || self->is_console || self->is_secondary) {
+      forward_host_command_dbus(method);
+    } else {
+      if ((g_strcmp0(method, "openChat") == 0 ||
+           g_strcmp0(method, "openSettings") == 0) &&
+          self->main_window != nullptr) {
+        gtk_window_present(self->main_window);
+      }
+      send_host_command(self, method);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "sendHostCommand") == 0) {
+    FlValue* cmd_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "command")
+            : nullptr;
+    if (cmd_val == nullptr || fl_value_get_type(cmd_val) != FL_VALUE_TYPE_STRING) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required command.", nullptr));
+    } else {
+      const gchar* cmd = fl_value_get_string(cmd_val);
+      if (self->is_orb || self->is_console || self->is_secondary) {
+        forward_host_command_dbus(cmd);
+      } else {
+        if ((g_strcmp0(cmd, "openChat") == 0 ||
+             g_strcmp0(cmd, "openSettings") == 0) &&
+            self->main_window != nullptr) {
+          gtk_window_present(self->main_window);
+        }
+        send_host_command(self, cmd);
+      }
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(TRUE)));
+    }
+  } else if (g_strcmp0(method, "snapOrbToEdge") == 0) {
+    snap_orb_to_screen_edge(self->main_window);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "setGlobalHotkey") == 0) {
+    FlValue* combo_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "hotkey")
+            : nullptr;
+    const gchar* combo =
+        (combo_val && fl_value_get_type(combo_val) == FL_VALUE_TYPE_STRING)
+            ? fl_value_get_string(combo_val)
+            : "Ctrl+/";
+    gboolean ok = register_portal_or_x11_hotkey(self, combo);
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(ok)));
+  } else if (g_strcmp0(method, "setMascot") == 0) {
+    FlValue* mascot_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "mascot")
+            : nullptr;
+    if (mascot_val && fl_value_get_type(mascot_val) == FL_VALUE_TYPE_STRING) {
+      g_free(self->active_mascot);
+      self->active_mascot = g_strdup(fl_value_get_string(mascot_val));
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "setUpdateReady") == 0) {
+    FlValue* ready_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "ready")
+            : nullptr;
+    if (ready_val && fl_value_get_type(ready_val) == FL_VALUE_TYPE_BOOL) {
+      self->update_ready = fl_value_get_bool(ready_val);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "hideConsoleWindow") == 0) {
+    if (self->is_console && self->main_window != nullptr) {
+      gtk_widget_hide(GTK_WIDGET(self->main_window));
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "setStartAtLogin") == 0) {
+    FlValue* enabled_val =
+        (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP)
+            ? fl_value_lookup_string(args, "enabled")
+            : nullptr;
+    if (enabled_val == nullptr ||
+        fl_value_get_type(enabled_val) != FL_VALUE_TYPE_BOOL) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Missing required enabled bool.", nullptr));
+    } else {
+      gboolean ok = set_start_at_login(fl_value_get_bool(enabled_val));
+      response = FL_METHOD_RESPONSE(
+          fl_method_success_response_new(fl_value_new_bool(ok)));
+    }
+  } else if (g_strcmp0(method, "getStartAtLogin") == 0) {
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(get_start_at_login())));
+  } else if (g_strcmp0(method, "pushCompanionState") == 0 ||
+             g_strcmp0(method, "updatePresenceState") == 0 ||
+             g_strcmp0(method, "startOrbDrag") == 0) {
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+
+  fl_method_call_respond(method_call, response, nullptr);
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -24,35 +620,90 @@ static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  self->main_window = window;
+  self->header_bar = nullptr;
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
+  const gboolean is_orb =
+      has_arg(self->dart_entrypoint_arguments, "--into-window-kind=orb");
+  const gboolean is_console =
+      has_arg(self->dart_entrypoint_arguments, "--into-window-kind=console");
+  self->is_console = is_console;
+  self->is_orb = is_orb;
+  const char* custom_title =
+      find_arg_value(self->dart_entrypoint_arguments, "--into-window-title=");
+  const gboolean is_secondary =
+      find_arg_value(self->dart_entrypoint_arguments, "--into-window-app=") !=
+      nullptr;
+  self->is_secondary = is_secondary;
+  const char* window_title =
+      (custom_title != nullptr && custom_title[0] != '\0')
+          ? custom_title
+          : (is_orb ? "Ino" : (is_console ? "IntoChat Console" : "IntoChat"));
+
+  if (is_orb) {
+    gtk_window_set_title(window, window_title);
+    gtk_window_set_decorated(window, FALSE);
+    gtk_window_set_keep_above(window, TRUE);
+    gtk_window_set_skip_taskbar_hint(window, TRUE);
+    gtk_window_set_skip_pager_hint(window, TRUE);
+    gtk_window_set_resizable(window, FALSE);
+    gtk_window_set_default_size(window, 148, 164);
+    gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
+    GdkScreen* screen = gtk_widget_get_screen(GTK_WIDGET(window));
+    if (screen != nullptr) {
+      GdkVisual* visual = gdk_screen_get_rgba_visual(screen);
+      if (visual != nullptr) {
+        gtk_widget_set_visual(GTK_WIDGET(window), visual);
+      }
+    }
+  } else if (is_console) {
+    gtk_window_set_title(window, window_title);
+    gtk_window_set_decorated(window, FALSE);
+    gtk_window_set_keep_above(window, TRUE);
+    gtk_window_set_skip_taskbar_hint(window, TRUE);
+    gtk_window_set_skip_pager_hint(window, TRUE);
+    gtk_window_set_resizable(window, FALSE);
+    gtk_window_set_default_size(window, 680, 440);
+    gtk_window_set_position(window, GTK_WIN_POS_CENTER);
+    gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
+    GdkScreen* screen = gtk_widget_get_screen(GTK_WIDGET(window));
+    if (screen != nullptr) {
+      GdkVisual* visual = gdk_screen_get_rgba_visual(screen);
+      if (visual != nullptr) {
+        gtk_widget_set_visual(GTK_WIDGET(window), visual);
+      }
+    }
+    g_signal_connect(window, "focus-out-event",
+                     G_CALLBACK(console_focus_out_cb), self);
+    g_unix_signal_add(SIGUSR1, console_sigusr1_cb, self);
+  } else {
+    gboolean use_header_bar = TRUE;
 #ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
+    GdkScreen* screen = gtk_window_get_screen(window);
+    if (GDK_IS_X11_SCREEN(screen)) {
+      const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
+      if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
+        use_header_bar = FALSE;
+      }
+    }
+#endif
+    if (use_header_bar) {
+      GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
+      gtk_widget_show(GTK_WIDGET(header_bar));
+      gtk_header_bar_set_title(header_bar, window_title);
+      gtk_header_bar_set_show_close_button(header_bar, TRUE);
+      gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+      self->header_bar = header_bar;
+    } else {
+      gtk_window_set_title(window, window_title);
+    }
+
+    if (is_secondary) {
+      gtk_window_set_default_size(window, 1120, 760);
+    } else {
+      gtk_window_set_default_size(window, 1280, 720);
     }
   }
-#endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "intochat_os_flutter_shell");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "intochat_os_flutter_shell");
-  }
-
-  gtk_window_set_default_size(window, 1280, 720);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -60,9 +711,8 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
+  gdk_rgba_parse(&background_color,
+                 (is_orb || is_console) ? "#00000000" : "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
@@ -74,6 +724,26 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->host_shell_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      kHostShellChannelName, FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->host_shell_channel, host_shell_method_call_cb, self, nullptr);
+
+  if (!is_orb && !is_console && !is_secondary) {
+    register_portal_or_x11_hotkey(self, "Ctrl+/");
+    g_autoptr(GError) bus_err = nullptr;
+    g_autoptr(GDBusConnection) bus =
+        g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &bus_err);
+    if (bus != nullptr) {
+      self->dbus_host_cmd_sub_id = g_dbus_connection_signal_subscribe(
+          bus, nullptr, "io.intochat.os.HostShell", "Command",
+          "/io/intochat/os/HostShell", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+          on_dbus_host_command, self, nullptr);
+    }
+  }
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -101,25 +771,30 @@ static gboolean my_application_local_command_line(GApplication* application,
 
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
-
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
 }
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
-
+  MyApplication* self = MY_APPLICATION(application);
+#ifdef GDK_WINDOWING_X11
+  unregister_x11_hotkey(self);
+#endif
+  kill_orb_if_running(self);
+  kill_console_if_running(self);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+#ifdef GDK_WINDOWING_X11
+  unregister_x11_hotkey(self);
+#endif
+  kill_orb_if_running(self);
+  kill_console_if_running(self);
+  g_clear_pointer(&self->active_mascot, g_free);
+  g_clear_object(&self->host_shell_channel);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
@@ -133,7 +808,19 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication* self) {
+  self->main_window = nullptr;
+  self->header_bar = nullptr;
+  self->host_shell_channel = nullptr;
+  self->orb_pid = 0;
+  self->console_pid = 0;
+  self->is_console = FALSE;
+  self->x11_hotkey_grabbed = FALSE;
+  self->x11_hotkey_keycode = 0;
+  self->x11_hotkey_mods = 0;
+  self->update_ready = FALSE;
+  self->active_mascot = g_strdup("Ino");
+}
 
 MyApplication* my_application_new() {
   // Set the program name to the application ID, which helps various systems

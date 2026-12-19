@@ -1,8 +1,5 @@
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
-// Installation, Repository and App are the delivery's routing hints; the neuron accepts only its own.
-// Event is GitHub's event name, except a conversation comment on a PR: GitHub sends it as issue_comment, and it arrives here
-// as pull_request_comment.
 [GenerateSerializer, Alias("github.webhook-event")]
 internal sealed record RepositoryEvent(
     [property: Id(0)] string DeliveryId,

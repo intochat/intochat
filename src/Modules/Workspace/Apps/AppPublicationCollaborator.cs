@@ -23,8 +23,7 @@ internal sealed class AppPublicationCollaborator(
         var current = readState();
         await checkRules("Export", [new AppExists(appName(), current.Manifest)]).ConfigureAwait(true);
         var manifest = current.Manifest!;
-        return new AppBundle(appName(), current.Version, manifest, current.Spec,
-            new(current.Files, StringComparer.Ordinal));
+        return new AppBundle(appName(), current.Version, manifest, current.Spec, new(current.Files, StringComparer.Ordinal));
     }
 
     public async Task<AppSnapshot> PublishAsync()
@@ -37,17 +36,32 @@ internal sealed class AppPublicationCollaborator(
         var person = caller?.For;
         await checkRules("Publish", [new PublisherIsSignedIn(person?.Principal)]).ConfigureAwait(true);
         if (person is null || !string.Equals(caller?.Brain.Value, brain, StringComparison.Ordinal))
-        { throw new UnauthorizedAccessException("Only the brain that owns an app can publish it."); }
+        {
+            throw new UnauthorizedAccessException("Only the brain that owns an app can publish it.");
+        }
 
-        MarketplaceListing? listed;
+        var listed = await ReadListedAsync(person.Principal, name).ConfigureAwait(true);
+        var next = await ApplyPublishStateAsync(current, name, brain, person, listed).ConfigureAwait(true);
+        var release = PublishedRelease.Create(next.Published!, person.Principal, new AppSource.Brain(person.Account, brain), name);
+        await saveSignals(next, new AppChanged(name, next.Version, next.Status), new AppPublished(name, next.Version)).ConfigureAwait(true);
+        await UpsertListingAsync(release.ToMarketplaceListing()).ConfigureAwait(true);
+        return await snapshot().ConfigureAwait(true);
+    }
+
+    private async Task<MarketplaceListing?> ReadListedAsync(string principal, string name)
+    {
         using (edge?.Enter(edge.Module("apps.catalog", DigitalBrain.BrainId.System("system"))))
         {
-            listed = await marketplace().Read(person.Principal, name).ConfigureAwait(true);
+            return await marketplace().Read(principal, name).ConfigureAwait(true);
         }
+    }
+
+    private async Task<AppState> ApplyPublishStateAsync(
+        AppState current, string name, string brain, Actor.Person person, MarketplaceListing? listed)
+    {
         var next = current.Clone();
-        var manifest = next.Manifest!;
         next.PublishedVersion = next.Version;
-        next.Published = new AppVersionRecord(next.Version, clock.GetUtcNow(), manifest, next.Spec, next.Files);
+        next.Published = new AppVersionRecord(next.Version, clock.GetUtcNow(), next.Manifest!, next.Spec, next.Files);
         next.Publisher = person.Principal;
         var releases = Releases(current, name);
         var release = PublishedRelease.Create(next.Published, person.Principal, new AppSource.Brain(person.Account, brain), name);
@@ -58,14 +72,16 @@ internal sealed class AppPublicationCollaborator(
             new VersionContentIsUnchanged(existing, release.Reference),
         ]).ConfigureAwait(true);
         next.Releases = existing is null ? [.. releases, release.ToRecord()] : releases;
-        if (existing is not null)
-        { next.Published = next.Published with { SavedAt = existing.Publication.PublishedAt }; }
-        await saveSignals(next, new AppChanged(name, next.Version, next.Status), new AppPublished(name, next.Version)).ConfigureAwait(true);
+        if (existing is not null) { next.Published = next.Published with { SavedAt = existing.Publication.PublishedAt }; }
+        return next;
+    }
+
+    private async Task UpsertListingAsync(MarketplaceListing listing)
+    {
         using (edge?.Enter(edge.Module("apps.catalog", DigitalBrain.BrainId.System("system"))))
         {
-            await marketplace().Upsert(release.ToMarketplaceListing()).ConfigureAwait(true);
+            await marketplace().Upsert(listing).ConfigureAwait(true);
         }
-        return await snapshot().ConfigureAwait(true);
     }
 
     public async Task<AppBundle> ExportPublishedAsync()
@@ -73,8 +89,7 @@ internal sealed class AppPublicationCollaborator(
         var current = readState();
         await checkRules("ExportPublished", [new HasPublishedVersion(current.Published)]).ConfigureAwait(true);
         var published = current.Published!;
-        return new AppBundle(appName(), published.Version, published.Manifest, published.Spec,
-            new(published.Files, StringComparer.Ordinal));
+        return new AppBundle(appName(), published.Version, published.Manifest, published.Spec, new(published.Files, StringComparer.Ordinal));
     }
 
     public Task<AppBundle> ExportReleaseAsync(string version, string digest)
@@ -91,7 +106,9 @@ internal sealed class AppPublicationCollaborator(
         if (state.Published is not { } held || state.Publisher is not { } publisher
             || state.PublisherSource is not { } source
             || state.Releases.Any(release => release.Bundle.Version == held.Version))
-        { return state.Releases; }
+        {
+            return state.Releases;
+        }
         var release = PublishedRelease.Create(held, publisher, new AppSource.Brain(source.Account, source.Brain), name);
         return [.. state.Releases, release.ToRecord()];
     }

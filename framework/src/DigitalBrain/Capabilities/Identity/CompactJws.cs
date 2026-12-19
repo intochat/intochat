@@ -3,8 +3,6 @@ using System.Text;
 
 namespace DigitalBrain.Capabilities.Identity;
 
-// The compact JWS the issuer tokens share: base64url (no padding) header and payload, ES256 over "header.payload" as a 64-byte
-// IEEE P1363 signature. Each token type names its own "typ", so one type is never accepted as another.
 internal static class CompactJws
 {
     public static string Sign(byte[] header, byte[] payload, ECDsa key)
@@ -13,7 +11,6 @@ internal static class CompactJws
         return body + "." + Encode(key.SignData(Encoding.ASCII.GetBytes(body), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
     }
 
-    // The three parts of a token within the size cap, or null.
     public static string[]? Split(string? token, int maxLength)
     {
         if (string.IsNullOrEmpty(token) || token.Length > maxLength) { return null; }

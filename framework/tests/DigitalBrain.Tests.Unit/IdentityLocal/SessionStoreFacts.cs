@@ -31,7 +31,6 @@ public sealed class SessionStoreFacts
         Assert.NotNull(validated);
         Assert.Equal("principal-1", validated.PrincipalId);
 
-        // Ending the session removes it
         await store.End(tokenHash);
         var afterEnd = await store.Find(tokenHash);
         Assert.Null(afterEnd);

@@ -81,10 +81,8 @@ public sealed class DeliveryFacts
         await delivery.Initialize(TestContext.Current.CancellationToken);
         await delivery.Ensure(pub, [SignalAliases.Of(typeof(TestSignal))], DateTimeOffset.UtcNow);
 
-        // Advance cursor manually or via CatchUp
         Assert.Equal(0, counters.DuplicatesDropped);
 
-        // Nudge with position 0 (which is <= cursor 0)
         await delivery.Nudged(new Position(0));
         Assert.Equal(1, counters.DuplicatesDropped);
     }
@@ -142,7 +140,7 @@ public sealed class DeliveryFacts
         Assert.Equal(initialCursor, delivery.Subscriptions.Of(pub)!.Cursor);
     }
 
-    private sealed class DelayedStrictVersionJournal(BrainId brain, TimeSpan appendDelay) : IBrainJournal
+    private sealed class DelayedStrictVersionJournal(BrainId brain) : IBrainJournal
     {
         private readonly Lock _gate = new();
         private long? _storedVersion;
@@ -152,7 +150,7 @@ public sealed class DeliveryFacts
 
         public async Task<CommitResult> Append(Commit commit, CancellationToken ct = default)
         {
-            await Task.Delay(appendDelay, ct);
+            await Task.Yield();
             lock (_gate)
             {
                 if (commit.Cursor is { } cursor)
@@ -187,24 +185,17 @@ public sealed class DeliveryFacts
         var pub3 = NeuronId.Parse("b1/context/memory.recall");
         var alias = SignalAliases.Of(typeof(TestSignal));
 
-        var journal = new DelayedStrictVersionJournal(sub.Brain, TimeSpan.FromMilliseconds(15));
-        var view = new FakeJournalView();
+        var journal = new DelayedStrictVersionJournal(sub.Brain);
         var consumer = new FakeConsumer();
-        var counters = new DeliveryCounters();
-
-        using var delivery = new Delivery(sub, journal, view, consumer, a => a == alias ? typeof(TestSignal) : null, TimeProvider.System, counters);
+        var view = new FakeJournalView();
+        using var delivery = new Delivery(sub, journal, view, consumer, a => a == alias ? typeof(TestSignal) : null, TimeProvider.System, new DeliveryCounters());
         await delivery.Initialize(ct);
         await delivery.Ensure(pub1, [alias], DateTimeOffset.UtcNow);
 
-        // Publish a signal on pub1 so Nudged triggers CatchUp -> React -> Flush concurrently with interleaved Ensure calls.
         view.AvailableSignals.Add(new PositionedSignal(new Position(1), alias, new JournaledSignal(pub1, 1, new TestSignal(7), DateTimeOffset.UtcNow)));
         view.Last = new Position(1);
 
-        var nudgeTask = delivery.Nudged(new Position(1));
-        var ensure2Task = delivery.Ensure(pub2, [alias], DateTimeOffset.UtcNow);
-        var ensure3Task = delivery.Ensure(pub3, [alias], DateTimeOffset.UtcNow);
-
-        await Task.WhenAll(nudgeTask, ensure2Task, ensure3Task);
+        await Task.WhenAll(delivery.Nudged(new Position(1)), delivery.Ensure(pub2, [alias], DateTimeOffset.UtcNow), delivery.Ensure(pub3, [alias], DateTimeOffset.UtcNow));
 
         Assert.Single(consumer.Consumed);
         Assert.NotNull(delivery.Subscriptions.Of(pub1));

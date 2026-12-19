@@ -2,11 +2,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
-import '../../primitives/display_primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../primitives/primitives.dart';
 
 /// One thread in the chat sidebar: a 32 px row (44 with a preview line), the
 /// active one raised as a card. Status is an icon, never a dot.

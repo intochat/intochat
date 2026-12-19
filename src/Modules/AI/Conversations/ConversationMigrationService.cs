@@ -6,8 +6,7 @@ using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
-internal sealed class ConversationMigrationService(
-    ConversationDefaults? defaults = null) : IConversationMigrationService
+internal sealed class ConversationMigrationService(ConversationDefaults? defaults = null) : IConversationMigrationService
 {
     internal const string ConversationsKeyPrefix = "conversations/";
 
@@ -43,20 +42,8 @@ internal sealed class ConversationMigrationService(
         if (!participants.Contains(human)) { participants.Add(human); }
         if (!participants.Contains(assistant)) { participants.Add(assistant); }
 
-        var nextLog = importedEntries.Length > 0
-            ? ConversationLog.Append(current.Log, current.Revision + 1, importedEntries)
-            : current.Log;
-        var nextRuns = importedRuns.Length > keptRuns
-            ? importedRuns[(importedRuns.Length - keptRuns)..]
-            : importedRuns;
-
-        return current with
-        {
-            Participants = [.. participants],
-            Agents = nextAgents,
-            Log = nextLog,
-            Runs = nextRuns,
-            Imported = true,
-        };
+        var nextLog = importedEntries.Length > 0 ? ConversationLog.Append(current.Log, current.Revision + 1, importedEntries) : current.Log;
+        var nextRuns = importedRuns.Length > keptRuns ? importedRuns[(importedRuns.Length - keptRuns)..] : importedRuns;
+        return current with { Participants = [.. participants], Agents = nextAgents, Log = nextLog, Runs = nextRuns, Imported = true };
     }
 }

@@ -8,7 +8,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/live_desktop_shell.dart';
 
 import 'application_fixture.dart';
 
@@ -127,9 +127,9 @@ void main() {
     await fixture.dispose();
   });
 
-  // The desktop root learns the window's width: narrow below 900 logical px, again on each crossing.
+  // LiveDesktopShell handles narrow/wide layout responsively on the client without spamming POST /act on removed apps/desktop.
   testWidgets(
-    'desktop root sends its narrow width hint on mount and on crossing',
+    'desktop root adapts responsively on resize without sending dead /act desktop.narrow RPCs',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1280, 800);
@@ -137,22 +137,18 @@ void main() {
       final server = DesktopServer()
         ..root = {'kind': 'view', 'name': 'brain-1/apps/desktop/view'};
       final fixture = await ApplicationFixture.start(tester, server: server);
-      List<String?> hints() => [
-        for (final r in server.requestsTo('/brains/brain-1/act'))
-          if (r.body['neuron'] == 'brain-1/apps/desktop' &&
-              r.body['signal'] == 'desktop.narrow')
-            (r.body['args'] as Map?)?['narrow'] as String?,
-      ];
-      expect(hints(), ['false']);
       expect(
-        server.requestsTo('/brains/brain-1/apps/desktop/request'),
+        server
+            .requestsTo('/brains/brain-1/act')
+            .where((r) => r.body['signal'] == 'desktop.narrow'),
         isEmpty,
       );
       tester.view.physicalSize = const Size(700, 800);
       await tester.pumpAndSettle();
-      expect(hints(), ['false', 'true']);
       expect(
-        server.requestsTo('/brains/brain-1/apps/desktop/request'),
+        server
+            .requestsTo('/brains/brain-1/act')
+            .where((r) => r.body['signal'] == 'desktop.narrow'),
         isEmpty,
       );
       await fixture.dispose();
@@ -240,11 +236,11 @@ class DesktopServer extends ApplicationServer {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.url.path.endsWith('/apps/desktop/projection')) {
       return json({
-        'windows': const [],
+        'windows': const <Object?>[],
         'focusedViewId': null,
-        'pins': const [],
-        'tiles': const [],
-        'openWidgets': const [],
+        'pins': const <Object?>[],
+        'tiles': const <Object?>[],
+        'openWidgets': const <Object?>[],
         'stylePreset': 'default',
         'barLayout': 'bottom',
         'layoutMode': 'smart-desktop',

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ $# -ne 1 ]; then
+  echo "usage: intochat-pin-receiver <entryName>" >&2
+  exit 64
+fi
+
+kernel_bin="${INTOCHAT_KERNEL_BIN:-/usr/lib/intochat/IntoChat.OS.Kernel}"
+if [ ! -x "$kernel_bin" ]; then
+  if command -v IntoChat.OS.Kernel >/dev/null 2>&1; then
+    kernel_bin="$(command -v IntoChat.OS.Kernel)"
+  else
+    echo "IntoChat.OS.Kernel binary not found at $kernel_bin" >&2
+    exit 69
+  fi
+fi
+
+exec "$kernel_bin" --pin-receiver "$1"

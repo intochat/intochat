@@ -7,7 +7,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Installs;
 
-// Reaction edges come from the install, brain-wide; gates are found only for installed aliases.
 public sealed class InstallEdgesFacts
 {
     private static readonly NeuronId Installs = NeuronId.Parse("ie/synapse.installs/default");
@@ -56,12 +55,14 @@ public sealed class InstallEdgesFacts
         Assert.Empty(os.Failures);
     }
 
-    // A plan-1 per-source edge on the state neuron, as the registry holds it; the TestOS keeps it internal, so it is reached by reflection.
     private static async Task EnsurePerSource(OS os, NeuronId subscriber, NeuronId from, Type signal)
     {
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         var registry = typeof(OS).GetProperty("Delivery", Any)!.GetValue(os)!;
-        var host = typeof(OS).GetMethod("Host", Any, [typeof(NeuronId)])!.Invoke(os, [subscriber])!;
+        var hostValueTask = typeof(OS).GetMethod("HostAsync", Any, [typeof(NeuronId)])!.Invoke(os, [subscriber])!;
+        var hostTask = (Task)hostValueTask.GetType().GetMethod("AsTask")!.Invoke(hostValueTask, null)!;
+        await hostTask.ConfigureAwait(false);
+        var host = hostTask.GetType().GetProperty("Result")!.GetValue(hostTask)!;
         var ensure = registry.GetType().GetMethods(Any).Single(m => m.Name == "Ensure" && m.GetParameters().Length == 3);
         await (Task)ensure.Invoke(registry, [host, from, new[] { signal }])!;
     }

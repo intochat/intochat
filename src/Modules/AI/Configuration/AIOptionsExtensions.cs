@@ -11,22 +11,16 @@ public static class AIOptionsExtensions
         var id = card.Id.Value;
         if (IsSystemOne(card))
         {
-            if (!options.Hosting.SystemOnes.Contains(id, StringComparer.OrdinalIgnoreCase))
-            {
-                options.Hosting.SystemOnes.Add(id);
-            }
+            AddUnique(options.Hosting.SystemOnes, id);
         }
         else if (card.Can.HasFlag(Abilities.Text))
         {
-            if (!options.Hosting.Llms.Contains(id, StringComparer.OrdinalIgnoreCase))
-            {
-                options.Hosting.Llms.Add(id);
-            }
+            AddUnique(options.Hosting.Llms, id);
         }
 
-        if (card.Can.HasFlag(Abilities.Embed) && !options.Hosting.Embeddings.Contains(id, StringComparer.OrdinalIgnoreCase))
+        if (card.Can.HasFlag(Abilities.Embed))
         {
-            options.Hosting.Embeddings.Add(id);
+            AddUnique(options.Hosting.Embeddings, id);
         }
 
         return options;
@@ -53,7 +47,9 @@ public static class AIOptionsExtensions
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(endpoint);
         if (!endpoint.IsAbsoluteUri || endpoint.Scheme is not ("http" or "https"))
-        { throw new ArgumentException("A model endpoint must be an absolute HTTP(S) URI.", nameof(endpoint)); }
+        {
+            throw new ArgumentException("A model endpoint must be an absolute HTTP(S) URI.", nameof(endpoint));
+        }
         options.Provider(provider).Endpoint = endpoint.OriginalString;
         return options;
     }
@@ -71,6 +67,14 @@ public static class AIOptionsExtensions
 
     internal static bool IsSystemOne(ModelCard card)
         => card.Provider == AiProvider.TypeSafe || card.Id == KnownModels.LocalJev.Id;
+
+    private static void AddUnique(List<string> list, string id)
+    {
+        if (!list.Contains(id, StringComparer.OrdinalIgnoreCase))
+        {
+            list.Add(id);
+        }
+    }
 
     private static Dictionary<ModelRole, string> TargetMap(AIOptions options, Where map)
         => map == Where.Device ? options.Roles.Device : options.Roles.Cloud;

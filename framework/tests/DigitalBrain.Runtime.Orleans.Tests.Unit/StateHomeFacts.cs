@@ -8,7 +8,7 @@ public sealed class StateHomeFacts
     private static string UserFolder => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     [Fact]
-    public void Default_is_dot_intochat_under_the_user_folder()
+    public void Default_is_dot_digitalbrain_under_the_user_folder()
     {
         Assert.Equal(Path.Combine(UserFolder, ".digitalbrain"), Resolve(Config.Of()).Path);
         Assert.Equal(StateHome.Default(), Resolve(null));

@@ -10,6 +10,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 [ExportableState]
 internal sealed record ConversationState
 {
+    public int SchemaVersion { get; init; }
     public long Revision { get; init; }
     public Participant[] Participants { get; init; } = [];
     public SeatedAgent[] Agents { get; init; } = [];
@@ -20,7 +21,6 @@ internal sealed record ConversationState
     public string[] CancelledRunIds { get; init; } = [];
     public bool Imported { get; init; }
     public bool Blocked { get; init; }
-
     public ThreadTrustPosture TrustPosture { get; init; } = ThreadTrustPosture.OwnerTrusted;
     public ThreadKind Kind { get; init; } = ThreadKind.DirectAssistant;
     public bool PostureLocked { get; init; }
@@ -33,6 +33,7 @@ internal sealed record ConversationState
     public PinnedScreen[] PinnedScreens { get; init; } = [];
     public SeatedMember[] Members { get; init; } = [];
     public bool Archived { get; init; }
+    public ConversationLogPageRef[] ArchivedPages { get; init; } = [];
 }
 
 internal sealed record SeatedAgent(string AgentId, AgentDefinition Definition);

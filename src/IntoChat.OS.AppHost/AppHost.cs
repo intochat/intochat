@@ -1,26 +1,51 @@
+using IntoChat.Aspire.Hosting;
+using IntoChat.CiRunners.Hosting;
 using IntoChat.OS.AppHost;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
 
-var qdrant = builder.AddQdrant("qdrant");
-var livekit = builder.AddLiveKit("livekit");
+var qdrant = builder.AddQdrant("qdrant").WithExplicitStart();
+var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
+var orchestrator = builder.AddDevContainerOrchestrator();
+var ciRunners = builder.AddSelfHostedCiRunners();
 
-var hybrid = AIProfile.Local + new AIProfile(new Dictionary<(Where, ModelRole), ModelCard>
+var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
+
+var isCluster = string.Equals(builder.Configuration["IntoChatOS:Cluster"], "true", StringComparison.OrdinalIgnoreCase);
+var hasExplicitReplicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
+    || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
+
+var replicas = hasExplicitReplicas
+    ? AspireModuleHosting.ResolveKernelInstances(builder.Configuration)
+    : isCluster
+        ? AspireModuleHosting.SovereignClusterInstances
+        : ["a"];
+
+var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj", replicas)
+    .Select(k => k.WithSovereignDeveloperCommands())
+    .ToArray();
+
+if (isCluster || kernels.Length > 1)
 {
-    [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,
-    [(Where.Cloud, ModelRole.Fast)] = KnownModels.DeepSeekV41Flash,
-    [(Where.Cloud, ModelRole.Think)] = KnownModels.DeepSeekV41Flash,
-});
+    builder.AddIntoChatGateway(brain.Os, [.. kernels]);
+}
+else if (kernels.Length == 1)
+{
+    brain.Os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(kernels[0].Resource));
+}
 
-var os = builder.AddIntoChatOS("os", AIProfile.Cloud);
+if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    builder.AddExplicitPeerFriendBrain("peer-friend");
+}
 
-var kernel = builder.AddIntoChatKernel(os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
-    .WithReference(qdrant).WaitFor(qdrant)
-    .WithReference(livekit).WaitFor(livekit);
-
-builder.AddIntoChatGateway(os, kernel);
+if (CandidateHosting.ShouldStartCandidate(builder))
+{
+    builder.AddIntoChatKernelCandidate(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj");
+}
 
 builder.Build().Run();

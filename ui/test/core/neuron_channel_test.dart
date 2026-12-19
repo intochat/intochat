@@ -60,14 +60,16 @@ void main() {
       expect(NeuronChannel.defaultCallTimeout, const Duration(seconds: 15));
 
       late CallOptions captured;
-      channel.interceptorForTesting.interceptUnary<String, String>(
-        method,
-        'req',
-        CallOptions(),
-        (m, r, opts) {
-          captured = opts;
-          return _StubResponseFuture<String>();
-        },
+      unawaited(
+        channel.interceptorForTesting.interceptUnary<String, String>(
+          method,
+          'req',
+          CallOptions(),
+          (m, r, opts) {
+            captured = opts;
+            return _StubResponseFuture<String>();
+          },
+        ),
       );
 
       expect(captured.timeout, const Duration(seconds: 15));
@@ -91,21 +93,23 @@ void main() {
         addTearDown(channel.shutdown);
 
         late CallOptions captured;
-        channel.interceptorForTesting.interceptUnary<String, String>(
-          method,
-          'req',
-          CallOptions(
-            timeout: const Duration(seconds: 2),
-            metadata: const {
-              'authorization': 'Bearer custom-token',
-              'x-session-id': 'custom-session',
-              'x-extra': 'yes',
+        unawaited(
+          channel.interceptorForTesting.interceptUnary<String, String>(
+            method,
+            'req',
+            CallOptions(
+              timeout: const Duration(seconds: 2),
+              metadata: const {
+                'authorization': 'Bearer custom-token',
+                'x-session-id': 'custom-session',
+                'x-extra': 'yes',
+              },
+            ),
+            (m, r, opts) {
+              captured = opts;
+              return _StubResponseFuture<String>();
             },
           ),
-          (m, r, opts) {
-            captured = opts;
-            return _StubResponseFuture<String>();
-          },
         );
 
         expect(captured.timeout, const Duration(seconds: 2));

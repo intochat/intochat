@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
+    <IsAotCompatible Condition="'$(DigitalBrainAot)' == 'true'">true</IsAotCompatible>
     <RootNamespace>DigitalBrain.Testing.Bdd</RootNamespace>
     <PackageId>DigitalBrain.Testing.Bdd</PackageId>
     <Description>Reqnroll BDD bindings, scenario context, and in-memory Gherkin runner for DigitalBrain TestOS.</Description>
@@ -8,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
+    <ProjectReference Include="../DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Reqnroll" />

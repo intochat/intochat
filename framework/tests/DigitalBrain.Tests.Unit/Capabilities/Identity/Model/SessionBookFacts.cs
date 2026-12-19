@@ -20,11 +20,9 @@ public sealed class SessionBookFacts
         Assert.Equal("p-1", signal.PrincipalId);
         Assert.Equal(tokenHash, signal.TokenHash);
 
-        // Verify raw token is NOT in state
         Assert.DoesNotContain(next.Sessions, s => s.TokenHash.Contains("raw-super-secret", StringComparison.Ordinal));
         Assert.Equal(tokenHash, session.TokenHash);
 
-        // Validation by raw token hash succeeds
         var validated = next.Find(tokenHash, now.AddMinutes(10));
         Assert.NotNull(validated);
         Assert.Equal("p-1", validated.PrincipalId);
@@ -39,7 +37,6 @@ public sealed class SessionBookFacts
         var (bookWithExpired, _, _) = book.Start("hash-expired", "b-1", "p-1", now.AddMinutes(-5), now.AddMinutes(-10));
         Assert.Single(bookWithExpired.Sessions);
 
-        // Starting a new session prunes expired ones
         var (cleanBook, _, _) = bookWithExpired.Start("hash-new", "b-1", "p-2", now.AddHours(1), now);
         Assert.Single(cleanBook.Sessions);
         Assert.Null(cleanBook.Find("hash-expired", now));

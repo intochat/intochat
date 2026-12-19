@@ -1,16 +1,13 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// Domain model representing a published release of an application or runtime-authored unit in the catalog.
-/// Encapsulates versioning, publication digest computation, publication metadata, and install receipt generation.
-/// </summary>
-internal sealed record PublishedRelease
+internal sealed partial class PublishedRelease
 {
-    private static readonly Regex DigestRegex = new("^[0-9a-f]{64}$", RegexOptions.Compiled);
-    public const int MaxPreviewLength = 16384;
+    public const int MaxPreviewLength = 240;
+
+    [GeneratedRegex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant)]
+    private static partial Regex DigestRegex();
 
     public AppPublicationRef Reference { get; }
     public DateTimeOffset PublishedAt { get; }
@@ -28,43 +25,28 @@ internal sealed record PublishedRelease
     {
         ArgumentNullException.ThrowIfNull(publication);
         ArgumentNullException.ThrowIfNull(bundle);
-        ArgumentNullException.ThrowIfNull(publication.Reference);
-
-        if (string.IsNullOrWhiteSpace(publication.Reference.Publisher))
-        {
-            throw new ArgumentException("Publication reference publisher cannot be empty.", nameof(publication));
-        }
-
-        if (string.IsNullOrWhiteSpace(publication.Reference.Name))
-        {
-            throw new ArgumentException("Publication reference name cannot be empty.", nameof(publication));
-        }
-
-        if (string.IsNullOrWhiteSpace(publication.Reference.Version))
-        {
-            throw new ArgumentException("Publication reference version cannot be empty.", nameof(publication));
-        }
-
-        if (!IsValidDigest(publication.Reference.Digest))
-        {
-            throw new ArgumentException($"Publication digest '{publication.Reference.Digest}' is invalid; must be 64 lowercase hex characters.", nameof(publication));
-        }
-
-        if (!string.Equals(publication.Reference.Version, bundle.Version, StringComparison.Ordinal))
-        {
-            throw new ArgumentException($"Bundle version '{bundle.Version}' does not match publication reference version '{publication.Reference.Version}'.", nameof(bundle));
-        }
-
-        if (!string.Equals(publication.Reference.Name, bundle.Name, StringComparison.Ordinal))
-        {
-            throw new ArgumentException($"Bundle name '{bundle.Name}' does not match publication reference name '{publication.Reference.Name}'.", nameof(bundle));
-        }
-
+        ValidatePublication(publication, bundle);
         Reference = publication.Reference;
         PublishedAt = publication.PublishedAt;
         Manifest = publication.Manifest;
         Preview = TruncatePreview(publication.Preview);
         Bundle = bundle with { Files = new Dictionary<string, string>(bundle.Files, StringComparer.Ordinal) };
+    }
+
+    private static void ValidatePublication(AppPublication publication, AppBundle bundle)
+    {
+        if (!IsValidDigest(publication.Reference.Digest))
+        {
+            throw new ArgumentException($"Publication digest '{publication.Reference.Digest}' must be a 64-character lowercase hex SHA-256 string.", nameof(publication));
+        }
+        if (!string.Equals(publication.Reference.Version, bundle.Version, StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Bundle version '{bundle.Version}' does not match publication reference version '{publication.Reference.Version}'.", nameof(bundle));
+        }
+        if (!string.Equals(publication.Reference.Name, bundle.Name, StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Bundle name '{bundle.Name}' does not match publication reference name '{publication.Reference.Name}'.", nameof(bundle));
+        }
     }
 
     public static PublishedRelease Create(AppVersionRecord version, string publisher, AppSource.Brain source, string appName)
@@ -78,8 +60,7 @@ internal sealed record PublishedRelease
         var digest = AppPublicationDigest.Of(bundle);
         var preview = TruncatePreview(bundle.Files.GetValueOrDefault("preview.txt"));
         var reference = new AppPublicationRef(publisher, source, appName, version.Version, digest);
-        var publication = new AppPublication(reference, version.SavedAt, version.Manifest, preview);
-        return new PublishedRelease(publication, bundle);
+        return new PublishedRelease(new AppPublication(reference, version.SavedAt, version.Manifest, preview), bundle);
     }
 
     public static PublishedRelease FromBundle(AppBundle bundle, string publisher, AppSource.Brain source, DateTimeOffset publishedAt)
@@ -91,8 +72,7 @@ internal sealed record PublishedRelease
         var digest = AppPublicationDigest.Of(bundle);
         var preview = TruncatePreview(bundle.Files.GetValueOrDefault("preview.txt"));
         var reference = new AppPublicationRef(publisher, source, bundle.Name, bundle.Version, digest);
-        var publication = new AppPublication(reference, publishedAt, bundle.Manifest, preview);
-        return new PublishedRelease(publication, bundle);
+        return new PublishedRelease(new AppPublication(reference, publishedAt, bundle.Manifest, preview), bundle);
     }
 
     public static PublishedRelease FromRecord(AppReleaseRecord record)
@@ -102,30 +82,18 @@ internal sealed record PublishedRelease
     }
 
     public AppReleaseRecord ToRecord() => new(Publication, Bundle);
-
     public AppPublication Publication => new(Reference, PublishedAt, Manifest, Preview);
 
     public MarketplaceListing ToMarketplaceListing() =>
         new(
-            Publisher,
-            Source,
-            Name,
-            Manifest.Title,
-            Manifest.Description,
-            Version,
-            Manifest.Icon,
-            Manifest.Requires,
+            Publisher, Source, Name, Manifest.Title, Manifest.Description, Version, Manifest.Icon, Manifest.Requires,
             AppPackageExtensions.TryFromFiles(Name, Version, Bundle.Files, Manifest.Title, Manifest.Description, Publisher));
 
     public AppInstallReceipt CreateInstallReceipt(Guid operationId, string targetName, string accountId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
-        if (operationId == Guid.Empty)
-        {
-            throw new ArgumentException("Operation ID cannot be empty.", nameof(operationId));
-        }
-
+        if (operationId == Guid.Empty) { throw new ArgumentException("Operation ID cannot be empty.", nameof(operationId)); }
         return new AppInstallReceipt(operationId, Reference, targetName, accountId);
     }
 
@@ -136,11 +104,9 @@ internal sealed record PublishedRelease
     }
 
     public bool Matches(string version, string digest) =>
-        string.Equals(Version, version, StringComparison.Ordinal)
-        && string.Equals(Digest, digest, StringComparison.Ordinal);
+        string.Equals(Version, version, StringComparison.Ordinal) && string.Equals(Digest, digest, StringComparison.Ordinal);
 
-    public bool HasSameContent(PublishedRelease other) =>
-        other is not null && Reference == other.Reference;
+    public bool HasSameContent(PublishedRelease other) => other is not null && Reference == other.Reference;
 
     public void EnsureMatches(string expectedVersion, string expectedDigest)
     {
@@ -151,33 +117,25 @@ internal sealed record PublishedRelease
     }
 
     public static bool IsReceiptMatching(
-        AppInstallReceipt receipt,
-        AppOrigin? origin,
-        AppBundle bundle,
-        string expectedTargetName,
-        string expectedAccountId)
+        AppInstallReceipt receipt, AppOrigin? origin, AppBundle bundle, string expectedTargetName, string expectedAccountId)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         ArgumentNullException.ThrowIfNull(bundle);
 
         var reference = receipt.Publication;
-        if (receipt.OperationId == Guid.Empty) { return false; }
-        if (!string.Equals(receipt.TargetName, expectedTargetName, StringComparison.Ordinal)) { return false; }
-        if (!string.Equals(receipt.AccountId, expectedAccountId, StringComparison.Ordinal)) { return false; }
-
+        if (receipt.OperationId == Guid.Empty
+            || !string.Equals(receipt.TargetName, expectedTargetName, StringComparison.Ordinal)
+            || !string.Equals(receipt.AccountId, expectedAccountId, StringComparison.Ordinal))
+        {
+            return false;
+        }
         var expectedOrigin = new AppOrigin(reference.Publisher, reference.Source, reference.Name, reference.Version, reference.Digest, expectedAccountId);
         var normalizedOrigin = origin is null ? null : origin with { Consented = null };
-        if (normalizedOrigin != expectedOrigin) { return false; }
-
-        if (!string.Equals(bundle.Version, reference.Version, StringComparison.Ordinal)) { return false; }
-        if (!string.Equals(AppPublicationDigest.Of(bundle), reference.Digest, StringComparison.Ordinal)) { return false; }
-
-        return true;
+        return normalizedOrigin == expectedOrigin
+            && string.Equals(bundle.Version, reference.Version, StringComparison.Ordinal)
+            && string.Equals(AppPublicationDigest.Of(bundle), reference.Digest, StringComparison.Ordinal);
     }
 
-    public static bool IsValidDigest(string? digest) =>
-        !string.IsNullOrWhiteSpace(digest) && digest.Length == 64 && DigestRegex.IsMatch(digest);
-
-    public static string? TruncatePreview(string? preview) =>
-        preview is { Length: > MaxPreviewLength } ? preview[..MaxPreviewLength] : preview;
+    public static bool IsValidDigest(string? digest) => !string.IsNullOrWhiteSpace(digest) && digest.Length == 64 && DigestRegex().IsMatch(digest);
+    public static string? TruncatePreview(string? preview) => preview is { Length: > MaxPreviewLength } ? preview[..MaxPreviewLength] : preview;
 }

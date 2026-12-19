@@ -1,6 +1,5 @@
 namespace IntoChat.OS.Modules.Apps.Presentations;
 
-// An app's presentation blackboard: the running and attention flags its activity sets.
 internal static class AppPresentation
 {
     public static Signals.PresentationChanged? ApplyActivity(AppState next, string key, string state)
@@ -17,7 +16,6 @@ internal static class AppPresentation
         {
             return null;
         }
-
         next.Presentation = current with { Revision = checked(current.Revision + 1), Blackboard = board };
         return new(key, next.ProgramRevision, next.Presentation.Revision);
     }

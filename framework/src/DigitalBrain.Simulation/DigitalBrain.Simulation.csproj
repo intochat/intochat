@@ -1,21 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <RootNamespace>DigitalBrain.Testing</RootNamespace>
+    <IsAotCompatible Condition="'$(DigitalBrainAot)' == 'true'">true</IsAotCompatible>
+    <RootNamespace>DigitalBrain.Simulation</RootNamespace>
     <PackageId>DigitalBrain.Simulation</PackageId>
     <Description>Deterministic simulator (TestOS) and Roslyn synapse compiler/collectible loader. No test framework, no Orleans.</Description>
     <DefineConstants Condition="'$(DigitalBrainAot)' == 'true'">$(DefineConstants);DIGITALBRAIN_AOT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Runtime.Synapses" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
-    <!-- DigitalBrain.Analyzers packs analyzer-only (no lib/), so it is no package dependency: its dll ships in this package's lib/. -->
-    <ProjectReference Include="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="true" PrivateAssets="all" />
+    <ProjectReference Include="../DigitalBrain.Runtime.Synapses/DigitalBrain.Runtime.Synapses.csproj" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <ProjectReference Include="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" Condition="'$(DigitalBrainAot)' != 'true'" ReferenceOutputAssembly="true" PrivateAssets="all" />
   </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  <ItemGroup Condition="'$(DigitalBrainAot)' != 'true'">
     <None Include="$(OutDir)DigitalBrain.Analyzers.dll" Pack="true" PackagePath="lib/$(TargetFramework)/" Visible="false" />
   </ItemGroup>
   <ItemGroup>

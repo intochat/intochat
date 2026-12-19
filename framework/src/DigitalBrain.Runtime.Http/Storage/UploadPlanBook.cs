@@ -6,7 +6,6 @@ using DigitalBrain.Operations;
 
 namespace DigitalBrain.Runtime.Http.Storage;
 
-/// <summary>A parked overwrite. The file is unchanged until a person approves and a ticket bound to <see cref="PlanId"/> is used.</summary>
 public sealed class ParkedOverwrite
 {
     internal ParkedOverwrite(string planId, string brain, string storage, string folder, string name, WritePlan plan)
@@ -29,10 +28,6 @@ public sealed class ParkedOverwrite
     public ConfirmationOutcome? Outcome { get; internal set; }
 }
 
-/// <summary>
-/// Overwrite plans created when a PUT hits an existing name. Not started here: the caller starts one through
-/// <c>IOperations.Start</c> and a person approves it. The ticket endpoint reads the outcome.
-/// </summary>
 public sealed class UploadPlanBook
 {
     private readonly Dictionary<string, ParkedOverwrite> _plans = new(StringComparer.Ordinal);
@@ -42,13 +37,7 @@ public sealed class UploadPlanBook
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
         ArgumentException.ThrowIfNullOrWhiteSpace(storage);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var parked = new ParkedOverwrite(
-            "op-" + Guid.NewGuid().ToString("N"),
-            brain,
-            storage,
-            folder.Value,
-            name,
-            WritePlan.WriteFile(folder, name, conflict: ConflictPolicy.Overwrite));
+        var parked = new ParkedOverwrite("op-" + Guid.NewGuid().ToString("N"), brain, storage, folder.Value, name, WritePlan.WriteFile(folder, name, conflict: ConflictPolicy.Overwrite));
         lock (_plans) { _plans[parked.PlanId] = parked; }
         return parked;
     }
@@ -59,30 +48,20 @@ public sealed class UploadPlanBook
         lock (_plans) { return _plans.GetValueOrDefault(planId); }
     }
 
-    public void MarkStarted(string planId)
-    {
-        var parked = Find(planId) ?? throw new KeyNotFoundException("No parked overwrite has that id.");
-        parked.Started = true;
-    }
+    public void MarkStarted(string planId) => (Find(planId) ?? throw new KeyNotFoundException("No parked overwrite has that id.")).Started = true;
 
-    /// <summary>A person approves. An app, agent, module, scheduler or the kernel cannot.</summary>
     public bool Approve(string planId, Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
         if (caller.Actor is not Actor.Person) { return false; }
-        var parked = Find(planId);
-        if (parked is null) { return false; }
+        if (Find(planId) is not { } parked) { return false; }
         parked.Outcome = ConfirmationOutcome.Approved;
         return true;
     }
 
     public void Deny(string planId) => Set(planId, ConfirmationOutcome.Denied);
-
     public void Expire(string planId) => Set(planId, ConfirmationOutcome.Expired);
 
     private void Set(string planId, ConfirmationOutcome outcome)
-    {
-        var parked = Find(planId) ?? throw new KeyNotFoundException("No parked overwrite has that id.");
-        parked.Outcome = outcome;
-    }
+        => (Find(planId) ?? throw new KeyNotFoundException("No parked overwrite has that id.")).Outcome = outcome;
 }

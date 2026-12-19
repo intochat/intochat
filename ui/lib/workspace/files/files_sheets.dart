@@ -2,13 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../src/primitives/button.dart';
-import '../../src/primitives/field.dart';
-import '../../src/primitives/icon_button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_workspace_controller.dart';
 
 Widget _dialogFrame(
@@ -16,63 +14,82 @@ Widget _dialogFrame(
   required String title,
   required Widget body,
   required List<Widget> actions,
-  double width = 420,
+  double width = 460,
 }) {
   final c = UiColors.of(context);
   final tokens = UiTokens.of(context);
   return Center(
-    child: Material(
-      color: Colors.transparent,
-      child: Container(
-        width: width,
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 540),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: c.surfaceCard,
-          borderRadius: BorderRadius.circular(tokens.card),
-          border: Border.all(color: c.borderHairline),
-          boxShadow: UiShadows.lg(c.surfaceInk),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: UiType.textStyle(
-                      15,
-                      weight: FontWeight.w600,
-                      color: c.textStrong,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Material(
+        color: UiColors.transparent,
+        child: Container(
+          width: width,
+          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(tokens.panel),
+            border: Border.all(color: c.borderHairline),
+            boxShadow: UiShadows.xl(c),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 18, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: UiType.displayStyle(
+                          20,
+                          weight: FontWeight.w700,
+                          color: c.textStrong,
+                        ),
+                      ),
                     ),
-                  ),
+                    UiMixIconButton(
+                      icon: LucideIcons.x,
+                      tooltip: 'Close',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
-                UiMixIconButton(
-                  icon: LucideIcons.x,
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(context).pop(),
+              ),
+              Container(height: 1, color: c.borderHairline),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                  child: body,
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Flexible(child: SingleChildScrollView(child: body)),
-            const SizedBox(height: 18),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                for (var i = 0; i < actions.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  actions[i],
-                ],
-              ],
-            ),
-          ],
+              ),
+              Container(height: 1, color: c.borderHairline),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < actions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      actions[i],
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
   );
+}
+
+Color _sheetBarrier(BuildContext context) {
+  final c = UiColors.of(context);
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return c.surfaceInk.withValues(alpha: isDark ? 0.5 : 0.28);
 }
 
 Future<void> showNewFolderDialog(
@@ -80,7 +97,7 @@ Future<void> showNewFolderDialog(
   required Future<void> Function(String name) onCreate,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.32),
+  barrierColor: _sheetBarrier(context),
   builder: (_) => _SingleInputDialog(
     title: 'New Folder',
     fieldLabel: 'Folder name',
@@ -99,7 +116,7 @@ Future<void> showNewTextFileDialog(
   required Future<void> Function(String name, String content) onCreate,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.32),
+  barrierColor: _sheetBarrier(context),
   builder: (_) => _NewTextFileDialog(onCreate: onCreate),
 );
 
@@ -109,7 +126,7 @@ Future<void> showRenameDialog(
   required Future<void> Function(String newName) onRename,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.32),
+  barrierColor: _sheetBarrier(context),
   builder: (_) => _SingleInputDialog(
     title: 'Rename',
     fieldLabel: 'New name',
@@ -339,7 +356,7 @@ Future<void> showTrashConfirmDialog(
       : 'Move $count selected items to Trash?';
   await showNakedDialog<void>(
     context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.32),
+    barrierColor: _sheetBarrier(context),
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setState) => NakedDialog(
         semanticLabel: 'Move to Trash',
@@ -384,7 +401,7 @@ Future<void> showOperationsDialog(
 }) async {
   await showNakedDialog<void>(
     context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.32),
+    barrierColor: _sheetBarrier(context),
     builder: (dialogContext) => ListenableBuilder(
       listenable: controller,
       builder: (context, _) {

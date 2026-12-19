@@ -6,11 +6,6 @@ using Orleans.Journaling;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// The host of a <see cref="DigitalBrain.Neurons.DurableNeuronAttribute"/> class: persists neuron state via official
-/// <c>Orleans.Journaling</c> (<see cref="IDurableStateManager"/>) append-only WAL while keeping full DigitalBrain
-/// caller admission, brain-affine placement, and signal outbox publishing.
-/// </summary>
 [GrainType(NeuronTypeRegistry.DurableGrainType), BrainAffinePlacement]
 internal sealed class DurableNeuronHostGrain : NeuronHostGrainBase
 {

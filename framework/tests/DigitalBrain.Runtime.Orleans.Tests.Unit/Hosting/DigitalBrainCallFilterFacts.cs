@@ -58,9 +58,6 @@ public sealed class DigitalBrainCallFilterFacts
         Assert.True(invoked);
     }
 
-    // A call that carries a RuntimeInvocation is judged by the host grain, which knows the operation's access: it lets a
-    // Shared or Public operation be called from another brain and refuses every other one. The filter leaves exactly
-    // those methods to it.
     [Theory]
     [InlineData(nameof(INeuronHost.IsInterleaved))]
     [InlineData(nameof(INeuronHost.Invoke))]
@@ -100,7 +97,6 @@ public sealed class DigitalBrainCallFilterFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => filter.Invoke(context));
     }
 
-    // A method of the same name on any other grain interface (subscriptions, catch-up, reminders) is not a neuron call.
     [Fact]
     public async Task IncomingFilter_CrossBrainMethodOfAnotherInterfaceOnAHost_StillThrows()
     {

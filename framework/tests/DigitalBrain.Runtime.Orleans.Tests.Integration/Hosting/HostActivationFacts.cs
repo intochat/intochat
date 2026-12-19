@@ -13,13 +13,11 @@ using Orleans.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-/// <summary>A service the silo container holds; hosted classes receive it through their constructor.</summary>
 public sealed class Greeting
 {
     public string Text { get; } = "hello";
 }
 
-/// <summary>A port a module registers for its neurons.</summary>
 public interface IGreetingPort
 {
     string Name { get; }
@@ -41,14 +39,12 @@ public sealed class GreeterNeuron(Greeting greeting, IGreetingPort port) : Neuro
     public Task<string> Greet() => Task.FromResult($"{greeting.Text} {port.Name} {Id}");
 }
 
-/// <summary>The module of the hosting probes: its assembly is what UseModuleTopology hands to AddDigitalBrainRuntime.</summary>
 [Module("hosting-test")]
 public sealed class HostingModule : DigitalBrain.Modules.Module
 {
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }
 
-// 06 D-01, D-13: the module-wide registry, DI construction and the one composition entry.
 public sealed class HostActivationFacts
 {
     [Fact]

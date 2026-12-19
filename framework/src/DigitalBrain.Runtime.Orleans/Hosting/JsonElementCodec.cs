@@ -5,7 +5,6 @@ using Orleans.Serialization.Cloning;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>Orleans wire form of <see cref="JsonElement"/>: its UTF-8 JSON bytes, or null for an undefined element.</summary>
 [GenerateSerializer, Alias("db.json-element")]
 internal struct JsonElementSurrogate
 {
@@ -13,10 +12,6 @@ internal struct JsonElementSurrogate
     public byte[]? Utf8;
 }
 
-/// <summary>
-/// In-silo copies share the element: an encoded <see cref="JsonElement"/> owns its bytes and is immutable, so a local call
-/// passes it as is instead of re-encoding it (one encoding pass per argument and result).
-/// </summary>
 [RegisterCopier]
 internal sealed class JsonElementCopier : IDeepCopier<JsonElement>
 {

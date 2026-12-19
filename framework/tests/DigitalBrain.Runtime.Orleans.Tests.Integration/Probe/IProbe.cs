@@ -2,9 +2,7 @@ using DigitalBrain.Contracts;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Probe;
 
-// 04-14: the probe contract covering every call shape a plain neuron may declare. No Orleans type, base or attribute.
 
-/// <summary>Every call shape: return kinds, cancellation, streams, neutral call attributes and state.</summary>
 [NeuronAlias("test.probe.shapes")]
 public interface IProbe
 {

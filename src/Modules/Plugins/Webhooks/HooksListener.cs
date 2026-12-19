@@ -9,11 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Host.Webhooks;
 
-// The isolated hooks listener: its own Kestrel server on 127.0.0.1, with a pipeline of one handler that serves POST
-// /hooks/{connector}/{hook} and answers 404 to everything else. It shares no middleware, route or authentication with the edge,
-// so a tunnel in front of it can never reach the brain's edge (Open posture there would answer as the owner). It starts on
-// first demand, when a tunnel is about to point at it.
-public sealed class HooksListener(IServiceProvider services, IOptions<WebhookOptions> options, ILogger<HooksListener> logger) : IAsyncDisposable
+public sealed partial class HooksListener(IServiceProvider services, IOptions<WebhookOptions> options, ILogger<HooksListener> logger) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private WebApplication? _app;
@@ -26,7 +22,6 @@ public sealed class HooksListener(IServiceProvider services, IOptions<WebhookOpt
         {
             if (_app is not null) { return _port; }
             var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ApplicationName = "IntoChat.OS.Hooks", Args = [] });
-            // Nothing inherited (ASPNETCORE_URLS, Kestrel endpoints, appsettings) may add a listener or middleware to it.
             builder.Configuration.Sources.Clear();
             builder.Logging.ClearProviders();
             builder.WebHost.UseKestrel(kestrel =>
@@ -42,7 +37,7 @@ public sealed class HooksListener(IServiceProvider services, IOptions<WebhookOpt
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault();
             _port = address is not null && Uri.TryCreate(address, UriKind.Absolute, out var bound) ? bound.Port : options.Value.ListenPort;
             _app = app;
-            logger.LogInformation("Hooks listener on 127.0.0.1:{Port} serves /hooks/* only.", _port);
+            LogListenerStarted(logger, _port);
             return _port;
         }
         finally
@@ -59,7 +54,9 @@ public sealed class HooksListener(IServiceProvider services, IOptions<WebhookOpt
             await app.StopAsync(CancellationToken.None).ConfigureAwait(false);
             await app.DisposeAsync().ConfigureAwait(false);
         }
-
         _gate.Dispose();
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Hooks listener on 127.0.0.1:{Port} serves /hooks/* only.")]
+    private static partial void LogListenerStarted(ILogger logger, int port);
 }

@@ -14,48 +14,42 @@ public sealed partial class ExternalCallHandler(ICostMeter meter, ModulePriceLis
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         if (!request.Options.TryGetValue(ExternalCallHttp.Metadata, out var metadata))
-        { throw new InvalidOperationException("Enrolled HTTP requests require SetExternalCall metadata."); }
+        {
+            throw new InvalidOperationException("Enrolled HTTP requests require SetExternalCall metadata.");
+        }
         ArgumentException.ThrowIfNullOrWhiteSpace(context.RequireTraceId());
-        var operation = registry.GetOperation(metadata.Operation);
-        request.Headers.Remove("x-digitalbrain-funding");
+        var handle = await BeginMeteredCallAsync(request, registry.GetOperation(metadata.Operation), metadata, cancellationToken);
+        var response = await ExecuteMeteredAsync(request, handle, cancellationToken);
+        var completion = await Complete(handle, new(response.IsSuccessStatusCode
+            ? ExternalCallOutcomeKind.Succeeded : ExternalCallOutcomeKind.HttpFailed, (int)response.StatusCode, ProviderRequestId(response)));
+        response.RequestMessage ??= request;
+        response.RequestMessage.Options.Set(ExternalCallHttp.Accounting, completion);
+        return response;
+    }
+
+    private async Task<ExternalCallHandle> BeginMeteredCallAsync(
+        HttpRequestMessage request, ExternalOperationDescriptor operation, ExternalCallMetadata metadata, CancellationToken ct)
+    {
+        _ = request.Headers.Remove("x-digitalbrain-funding");
         var handle = await meter.BeginExternalCallAsync(new()
         {
-            Operation = operation.Name,
-            Quantity = 1,
-            Unit = operation.Unit,
-            Funding = metadata.Funding,
-            Subject = metadata.Subject,
-            InvocationId = metadata.InvocationId,
-            CostId = Guid.NewGuid().ToString("N"),
-        }, cancellationToken);
+            Operation = operation.Name, Quantity = 1, Unit = operation.Unit,
+            Funding = metadata.Funding, Subject = metadata.Subject, InvocationId = metadata.InvocationId, CostId = Guid.NewGuid().ToString("N"),
+        }, ct);
+        try { ct.ThrowIfCancellationRequested(); await meter.MarkExternalCallDispatchStartedAsync(handle, ct); ct.ThrowIfCancellationRequested(); }
+        catch { await Complete(handle, new(ExternalCallOutcomeKind.CancelledBeforeDispatch)); throw; }
+        return handle;
+    }
 
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await meter.MarkExternalCallDispatchStartedAsync(handle, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-        }
-        catch
-        {
-            // This executor has not invoked transport, even if the durable intent was written.
-            await Complete(handle, new(ExternalCallOutcomeKind.CancelledBeforeDispatch));
-            throw;
-        }
-
-        HttpResponseMessage response;
-        try { response = await base.SendAsync(request, cancellationToken); }
+    private async Task<HttpResponseMessage> ExecuteMeteredAsync(HttpRequestMessage request, ExternalCallHandle handle, CancellationToken ct)
+    {
+        try { return await base.SendAsync(request, ct); }
         catch (Exception exception)
         {
             await Complete(handle, new(exception is OperationCanceledException
                 ? ExternalCallOutcomeKind.CancelledAfterDispatch : ExternalCallOutcomeKind.TransportFailed));
             throw;
         }
-
-        var completion = await Complete(handle, new(response.IsSuccessStatusCode
-            ? ExternalCallOutcomeKind.Succeeded : ExternalCallOutcomeKind.HttpFailed, (int)response.StatusCode, ProviderRequestId(response)));
-        response.RequestMessage ??= request;
-        response.RequestMessage.Options.Set(ExternalCallHttp.Accounting, completion);
-        return response;
     }
 
     private async Task<ExternalCallCompletion> Complete(ExternalCallHandle handle, ExternalCallOutcome outcome)
@@ -64,8 +58,6 @@ public sealed partial class ExternalCallHandler(ICostMeter meter, ModulePriceLis
         try { return await meter.CompleteExternalCallAsync(handle, outcome, accounting.Token).AsTask().WaitAsync(accounting.Token); }
         catch (Exception exception)
         {
-            // The durable reservation remains repairable; never resend an upstream call to repair accounting.
-            // Exception messages can contain transport details supplied by custom meters.
             LogAccountingPending(logger ?? NullLogger<ExternalCallHandler>.Instance, exception.GetType().Name);
             return new(handle, ExternalAccountingStatus.Pending);
         }

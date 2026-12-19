@@ -3,7 +3,6 @@ using DigitalBrain.Operations;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities.Storage;
 
-/// <summary>storage@1 decorator. Every member is recorded once; a stream records open, then commit or abort.</summary>
 internal sealed class RecordingStorage : IStorage
 {
     private readonly IStorage _inner;

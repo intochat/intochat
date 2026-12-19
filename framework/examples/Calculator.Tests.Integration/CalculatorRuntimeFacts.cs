@@ -3,7 +3,6 @@ using DigitalBrain.Identity.Local;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Calculator.Tests.Integration;
 
@@ -11,7 +10,7 @@ public sealed class CalculatorRuntimeFixture : BothRuntimesFixture
 {
     private readonly TempDirectory _home = new("db-calc-", create: false);
 
-    protected override IReadOnlyList<Type> Modules => [typeof(CalculatorScreen)];
+    protected override IReadOnlyList<Type> Modules => [typeof(CalculatorScreen), typeof(InteractiveAdversarialScreen)];
 
     protected override void ConfigureSilo(IServiceCollection services)
         => services.AddLocalIdentity(SiloNeurons.Get, _home.Path);

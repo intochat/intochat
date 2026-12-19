@@ -5,15 +5,12 @@ using Orleans.Runtime.Placement;
 
 namespace DigitalBrain.Runtime.Orleans.Placement;
 
-/// <summary>Places every grain of a brain on one silo. The grain key starts with the brain: <c>brain</c> or <c>brain/...</c>.</summary>
 [Serializable, GenerateSerializer, Immutable, SuppressReferenceTracking, Alias("brain.affine-placement")]
 internal sealed class BrainAffinePlacement : PlacementStrategy;
 
-/// <summary>Marks a grain class as brain-affine. Applied by the runtime to its own grains, never by neuron code.</summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
 internal sealed class BrainAffinePlacementAttribute() : PlacementAttribute(new BrainAffinePlacement());
 
-/// <summary>Every silo computes the same answer: 64-bit FNV-1a Highest Random Weight (HRW) Rendezvous Hashing of the brain id and silo address.</summary>
 internal sealed class BrainAffinePlacementDirector : IPlacementDirector
 {
     public Task<SiloAddress> OnAddActivation(PlacementStrategy strategy, PlacementTarget target, IPlacementContext context)
@@ -51,7 +48,6 @@ internal sealed class BrainAffinePlacementDirector : IPlacementDirector
         return slash < 0 ? key : key[..slash];
     }
 
-    // 64-bit FNV-1a with SplitMix64 avalanche mixer for Highest Random Weight (HRW) Rendezvous Hashing
     internal static ulong ComputeWeight(string brainId, string siloAddress)
     {
         ulong hash = 14695981039346656037UL;

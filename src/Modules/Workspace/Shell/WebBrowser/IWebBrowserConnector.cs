@@ -1,6 +1,5 @@
 using DigitalBrain.Contracts;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Modules.Flutter.WebBrowser;
 

@@ -6,20 +6,16 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
-/// <summary>The silo singleton behind <see cref="IBrainListeners"/>: typed handlers per brain, dispatched by the listener neuron.</summary>
 internal sealed partial class BrainListeners(IServiceProvider services, ILogger<BrainListeners> logger) : IBrainListeners
 {
-    /// <summary>The neuron type of listener neurons.</summary>
     internal const string NeuronType = "runtime.listener";
 
     private readonly ConcurrentDictionary<string, ImmutableArray<Handler>> _handlers = new(StringComparer.Ordinal);
     private readonly ILogger _log = logger ?? throw new ArgumentNullException(nameof(logger));
     private long _failures;
 
-    /// <summary>Handlers that threw.</summary>
     internal long Failures => Interlocked.Read(ref _failures);
 
-    /// <summary>The listener neuron of <paramref name="brain"/>.</summary>
     internal static NeuronId ListenerOf(BrainId brain) => new(brain, NeuronType, brain.Value);
 
     public async Task<IAsyncDisposable> Listen<TSignal>(BrainId brain, Func<TSignal, CancellationToken, Task> handler) where TSignal : Signal
@@ -41,10 +37,8 @@ internal sealed partial class BrainListeners(IServiceProvider services, ILogger<
         return registration;
     }
 
-    /// <summary>Handlers registered on this silo for <paramref name="brain"/>.</summary>
     internal int Count(BrainId brain) => _handlers.TryGetValue(brain.Value, out var list) ? list.Length : 0;
 
-    /// <summary>Hands <paramref name="signal"/> to every handler of <paramref name="brain"/> that takes its type, one after another.</summary>
     internal async Task Dispatch(BrainId brain, Signal signal)
     {
         if (!_handlers.TryGetValue(brain.Value, out var list)) { return; }

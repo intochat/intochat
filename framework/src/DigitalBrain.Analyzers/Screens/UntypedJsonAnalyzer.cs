@@ -6,22 +6,14 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace DigitalBrain.Analyzers.Screens;
 
-/// <summary>
-/// DB0025: inside a screen, JSON is written by hand instead of through typed records:
-/// <c>JsonSerializer.Serialize*</c> on <c>object</c> or an anonymous type, any use of <c>System.Text.Json.Nodes</c>
-/// (<c>JsonNode</c>, <c>JsonObject</c>, <c>JsonArray</c>, <c>JsonValue</c>) or <c>JsonDocument</c>, and JSON text
-/// built from strings (a concatenation or interpolation whose literal parts contain <c>{"</c> or <c>":</c>).
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UntypedJsonAnalyzer : DiagnosticAnalyzer
 {
     private const string Json = "System.Text.Json";
     private const string Nodes = "System.Text.Json.Nodes";
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(ScreenRules.HandWrittenJson);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
@@ -39,9 +31,7 @@ public sealed class UntypedJsonAnalyzer : DiagnosticAnalyzer
         var owner = method.ContainingType;
         if (IsUntypedJsonType(owner))
         {
-            // Report the entry point (a static Parse/Create) once; calls on the node it returns are the same use.
-            if (!method.IsStatic) { return; }
-            Report(context, owner.Name + "." + method.Name);
+            if (method.IsStatic) { Report(context, owner.Name + "." + method.Name); }
             return;
         }
         if (owner.Name != "JsonSerializer" || Namespace(owner) != Json || !method.Name.StartsWith("Serialize", StringComparison.Ordinal)) { return; }

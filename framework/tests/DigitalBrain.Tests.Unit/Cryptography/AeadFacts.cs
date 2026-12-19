@@ -4,7 +4,6 @@ using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Tests.Unit.Cryptography;
 
-// The layouts are checked against AesGcm directly, not against Aead, so a change to Aead's byte order fails here.
 public sealed class AeadFacts
 {
     private static readonly byte[] Key = Enumerable.Range(1, 32).Select(b => (byte)b).ToArray();

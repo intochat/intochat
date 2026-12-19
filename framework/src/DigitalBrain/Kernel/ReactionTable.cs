@@ -5,15 +5,10 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Kernel;
 
-/// <summary>
-/// Finds and invokes the [On] reaction of a neuron to a signal.
-/// Zero dependencies on Orleans or test frameworks.
-/// </summary>
 internal static class ReactionTable
 {
     private static readonly ConcurrentDictionary<(Type Class, Type Signal), MethodInfo?> Reactions = new();
 
-    /// <summary>Finds the most specific [On] reaction method on <paramref name="neuronClass"/> for <paramref name="signal"/>.</summary>
     public static MethodInfo? Find(Type neuronClass, Type signal)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
@@ -24,7 +19,6 @@ internal static class ReactionTable
             : Reactions.GetOrAdd((neuronClass, signal), Lookup);
     }
 
-    /// <summary>Runs the reaction of <paramref name="neuron"/> to <paramref name="signal"/>; returns false when it has none.</summary>
     public static async Task<bool> React(Neuron neuron, Signal signal, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(neuron);
@@ -35,7 +29,6 @@ internal static class ReactionTable
         return true;
     }
 
-    /// <summary>Invokes a reaction method safely, unwrapping TargetInvocationException and awaiting Tasks/ValueTasks.</summary>
     public static async Task Invoke(MethodInfo reaction, Neuron neuron, Signal signal, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reaction);
@@ -67,6 +60,8 @@ internal static class ReactionTable
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Neuron classes and [On] signal reaction methods are preserved at compile time by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Neuron classes and [On] signal reaction methods are preserved at compile time by AotPreservationGenerator.")]
     private static MethodInfo? Lookup((Type Class, Type Signal) key)
     {
         var candidates = new List<MethodInfo>();

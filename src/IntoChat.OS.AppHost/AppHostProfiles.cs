@@ -5,25 +5,28 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.AppHost;
 
-/// <summary>
-/// Predefined deployment profiles for IntoChat.OS AppHost.
-/// Provider credentials (e.g. OpenAI API key) and runtimes (e.g. Ollama) are auto-provisioned from the active <see cref="AIProfile"/>.
-/// </summary>
 internal static class AppHostProfiles
 {
     public static IResourceBuilder<IntoChatOSResource> AddIntoChatOS(
         this IDistributedApplicationBuilder builder,
         string name,
         AIProfile profile,
-        IntoChatOSHostingOptions? hosting = null) =>
-        OperatingSystemHosting.AddIntoChatOS(builder, name, hosting)
-            .UseProfile(profile);
+        IntoChatOSHostingOptions? hosting = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"]))
+        {
+            builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "true";
+        }
+
+        return OperatingSystemHosting.AddIntoChatOS(builder, name, hosting).UseProfile(profile);
+    }
 
     public static IResourceBuilder<IntoChatOSResource> UseLocalProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Local);
-
     public static IResourceBuilder<IntoChatOSResource> UseCloudProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Cloud);
-
     public static IResourceBuilder<IntoChatOSResource> UseHybridProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Hybrid);
+    public static IResourceBuilder<IntoChatOSResource> UseSovereignJarvisProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.SovereignJarvis);
 
     public static IResourceBuilder<IntoChatOSResource> UseProfile(this IResourceBuilder<IntoChatOSResource> os, AIProfile profile) => os
         .WithAI(ai => ai
@@ -33,7 +36,7 @@ internal static class AppHostProfiles
             .Postgres(ResourceBacking.Off)
             .ClickHouse(ResourceBacking.Off)
             .Playwright(ResourceBacking.Off)
-            .ArtCraft(ResourceBacking.ExplicitStart)
-            .Azurite(ResourceBacking.LocalContainer)
-            .Sandbox(ResourceBacking.LocalContainer));
+            .Azurite(ResourceBacking.Off)
+            .ArtCraft(ResourceBacking.LocalContainer)
+            .Sandbox(ResourceBacking.Off));
 }

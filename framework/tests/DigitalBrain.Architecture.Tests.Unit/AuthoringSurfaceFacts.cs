@@ -4,10 +4,6 @@ using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-/// <summary>
-/// A public type in an authoring namespace mentions no closed DigitalBrain type in its base, interfaces or visible signatures.
-/// Method bodies and attributes are not read: neither hands a unit a type.
-/// </summary>
 public sealed class AuthoringSurfaceFacts
 {
     private static readonly string[] Shipped =
@@ -18,10 +14,8 @@ public sealed class AuthoringSurfaceFacts
         "DigitalBrain.Runtime.Http",
     ];
 
-    // Closed types the published language still mentions, as "Type -> Type". Each entry is a debt; the set may only shrink.
     private static readonly HashSet<string> Bridges = new(StringComparer.Ordinal)
     {
-        // The bound identity capability reads the stamped caller from the ambient (caller-model collapse, 17 Nov).
         "DigitalBrain.Capabilities.Identity.BoundIdentity -> DigitalBrain.Access.ICallerAmbient",
         "DigitalBrain.Capabilities.Identity.BoundSessions -> DigitalBrain.Access.ICallerAmbient",
         "DigitalBrain.Capabilities.Connections.ConnectionNeuron`1 -> DigitalBrain.Neurons.IStateInspectable",

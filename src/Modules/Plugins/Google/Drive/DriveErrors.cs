@@ -4,8 +4,6 @@ using DigitalBrain.Capabilities.Storage;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 
-// Google Drive HTTP failures as typed storage errors (D-16). Messages carry the code and item only: never a token, a header
-// or a response body.
 internal static class DriveErrors
 {
     public static StorageException Map(HttpStatusCode status, string? reason, ItemId? item = null) => (int)status switch
@@ -21,7 +19,6 @@ internal static class DriveErrors
         _ => new Unavailable(item),
     };
 
-    // The first error reason of a Drive error body ({"error":{"errors":[{"reason":"..."}]}}), or null.
     public static string? ReasonOf(string? body)
     {
         if (string.IsNullOrWhiteSpace(body)) { return null; }

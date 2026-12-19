@@ -34,34 +34,13 @@ internal static class ConversationLog
 
         var combined = new LoggedEntry[log.Length + entries.Length];
         Array.Copy(log, combined, log.Length);
-        var writeAt = log.Length;
-        var hasSummary = false;
-        foreach (var entry in entries)
-        {
-            ArgumentNullException.ThrowIfNull(entry);
-            if (!seen.Add(entry.Id))
-            {
-                throw new ArgumentException($"Entry id '{entry.Id}' is already in the conversation log.", nameof(entries));
-            }
-
-            if (entry is Summarized)
-            {
-                hasSummary = true;
-            }
-            combined[writeAt++] = new LoggedEntry(revision, entry, (entry as Said)?.CallSummary);
-        }
-
+        var hasSummary = CopyEntries(combined, log.Length, seen, revision, entries);
         if (hasSummary)
         {
             ShrinkCoveredPayloads(combined);
         }
 
-        if (combined.Length > MaxEntries)
-        {
-            return combined[(combined.Length - MaxEntries)..];
-        }
-
-        return combined;
+        return combined.Length > MaxEntries ? combined[(combined.Length - MaxEntries)..] : combined;
     }
 
     public static ConversationEntry[] Visible(LoggedEntry[] log, long? since, bool owner)
@@ -70,30 +49,21 @@ internal static class ConversationLog
         var result = new List<ConversationEntry>(log.Length);
         foreach (var item in log)
         {
-            if (since is { } rev && item.Revision <= rev)
+            if ((since is { } rev && item.Revision <= rev) || (!owner && item.Entry.Visible != Visibility.Everyone))
             {
                 continue;
             }
-            if (!owner && item.Entry.Visible != Visibility.Everyone)
-            {
-                continue;
-            }
+
             result.Add(item.Entry);
         }
+
         return [.. result];
     }
 
     public static bool IsSuperseded(LoggedEntry[] log, EntryId reply)
     {
         ArgumentNullException.ThrowIfNull(log);
-        foreach (var item in log)
-        {
-            if (item.Entry is Said { Replaces: { } replaced } && replaced == reply)
-            {
-                return true;
-            }
-        }
-        return false;
+        return log.Any(item => item.Entry is Said { Replaces: { } replaced } && replaced == reply);
     }
 
     public static Said? SaidWithMessageId(LoggedEntry[] log, string messageId, Participant sender)
@@ -101,13 +71,12 @@ internal static class ConversationLog
         ArgumentNullException.ThrowIfNull(log);
         for (var i = log.Length - 1; i >= 0; i--)
         {
-            if (log[i].Entry is Said said
-                && string.Equals(said.MessageId, messageId, StringComparison.Ordinal)
-                && said.By == sender)
+            if (log[i].Entry is Said said && string.Equals(said.MessageId, messageId, StringComparison.Ordinal) && said.By == sender)
             {
                 return said;
             }
         }
+
         return null;
     }
 
@@ -121,14 +90,12 @@ internal static class ConversationLog
             throw new KeyNotFoundException($"Conversation entry '{target}' was not found.");
         }
 
-        var updated = transform(existing);
         var copy = new LoggedEntry[log.Length];
         Array.Copy(log, copy, log.Length);
-        copy[index] = new LoggedEntry(revision, updated);
+        copy[index] = new LoggedEntry(revision, transform(existing));
         return copy;
     }
 
-    // Index of the last entry covered by the latest Summarized, or -1 if none.
     internal static int LastSummaryIndex(LoggedEntry[] log)
     {
         for (var i = log.Length - 1; i >= 0; i--)
@@ -138,6 +105,7 @@ internal static class ConversationLog
                 return i;
             }
         }
+
         return -1;
     }
 
@@ -148,54 +116,8 @@ internal static class ConversationLog
             return -1;
         }
 
-        var upToIndex = -1;
-        for (var i = 0; i < log.Length; i++)
-        {
-            if (log[i].Entry.Id == sum.UpTo)
-            {
-                upToIndex = i;
-                break;
-            }
-        }
-
-        // Normal compaction: UpTo is an earlier entry before Summarized.
-        if (upToIndex >= 0 && upToIndex < summaryIndex)
-        {
-            return upToIndex;
-        }
-
-        // Legacy import: Summarized sits at index 0 before imported entries (UpTo > summaryIndex).
-        if (upToIndex >= summaryIndex)
-        {
-            return summaryIndex - 1;
-        }
-
-        // UpTo was already pruned past MaxEntries: everything before Summarized was covered.
-        return summaryIndex - 1;
-    }
-
-    private static void ShrinkCoveredPayloads(LoggedEntry[] log)
-    {
-        var summaryIndex = LastSummaryIndex(log);
-        var coveredEnd = CoveredEndIndex(log, summaryIndex);
-        if (coveredEnd < 0)
-        {
-            return;
-        }
-
-        for (var i = 0; i <= coveredEnd; i++)
-        {
-            var item = log[i];
-            switch (item.Entry)
-            {
-                case Called called when called.ArgsJson.Length > CoveredPreview:
-                    log[i] = item with { Entry = called with { ArgsJson = ShrinkJson(called.ArgsJson, CoveredPreview) } };
-                    break;
-                case Returned returned when returned.ResultJson.Length > CoveredPreview:
-                    log[i] = item with { Entry = returned with { ResultJson = ShrinkJson(returned.ResultJson, CoveredPreview) } };
-                    break;
-            }
-        }
+        var upToIndex = Array.FindIndex(log, item => item.Entry.Id == sum.UpTo);
+        return upToIndex >= 0 && upToIndex < summaryIndex ? upToIndex : summaryIndex - 1;
     }
 
     internal static string ShrinkJson(string json, int maxTotalLength)
@@ -205,7 +127,6 @@ internal static class ConversationLog
             return json;
         }
 
-        // Binary-search / shrink the preview slice until the serialized JSON object fits within maxTotalLength.
         var maxPreview = Math.Max(0, maxTotalLength - 64);
         while (true)
         {
@@ -226,6 +147,39 @@ internal static class ConversationLog
         }
     }
 
+    private static bool CopyEntries(LoggedEntry[] combined, int writeAt, HashSet<EntryId> seen, long revision, ConversationEntry[] entries)
+    {
+        var hasSummary = false;
+        foreach (var entry in entries)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            if (!seen.Add(entry.Id))
+            {
+                throw new ArgumentException($"Entry id '{entry.Id}' is already in the conversation log.", nameof(entries));
+            }
+
+            hasSummary |= entry is Summarized;
+            combined[writeAt++] = new LoggedEntry(revision, entry, (entry as Said)?.CallSummary);
+        }
+
+        return hasSummary;
+    }
+
+    private static void ShrinkCoveredPayloads(LoggedEntry[] log)
+    {
+        var coveredEnd = CoveredEndIndex(log, LastSummaryIndex(log));
+        for (var i = 0; i <= coveredEnd; i++)
+        {
+            var item = log[i];
+            log[i] = item.Entry switch
+            {
+                Called called when called.ArgsJson.Length > CoveredPreview => item with { Entry = called with { ArgsJson = ShrinkJson(called.ArgsJson, CoveredPreview) } },
+                Returned returned when returned.ResultJson.Length > CoveredPreview => item with { Entry = returned with { ResultJson = ShrinkJson(returned.ResultJson, CoveredPreview) } },
+                _ => item,
+            };
+        }
+    }
+
     private static string EncodeTruncated(string original, int previewLen)
     {
         var buffer = new ArrayBufferWriter<byte>(previewLen + 64);
@@ -237,6 +191,7 @@ internal static class ConversationLog
             writer.WriteString("preview", original.AsSpan(0, previewLen));
             writer.WriteEndObject();
         }
+
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 }

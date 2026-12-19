@@ -4,25 +4,11 @@ using System.Text.Json.Serialization;
 namespace IntoChat.OS.Modules.AI.Models;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ModelRole>))]
-public enum ModelRole
-{
-    Chat,
-    Think,
-    Fast,
-    Hear,
-    Speak,
-    Talk,
-    Embed,
-    Image,
-}
+public enum ModelRole { Chat, Think, Fast, Hear, Speak, Talk, Embed, Image }
 
-public sealed record RoleMap(
-    ImmutableDictionary<ModelRole, ModelId> Device,
-    ImmutableDictionary<ModelRole, ModelId> Cloud)
+public sealed record RoleMap(ImmutableDictionary<ModelRole, ModelId> Device, ImmutableDictionary<ModelRole, ModelId> Cloud)
 {
-    public static RoleMap Empty { get; } = new(
-        ImmutableDictionary<ModelRole, ModelId>.Empty,
-        ImmutableDictionary<ModelRole, ModelId>.Empty);
+    public static RoleMap Empty { get; } = new([], []);
 }
 
 public static class RoleNeeds

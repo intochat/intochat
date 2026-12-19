@@ -3,39 +3,23 @@ using DigitalBrain.Operations;
 
 namespace DigitalBrain.Testing.Conformance.Storage;
 
-/// <summary>Lets a conformance kit wait for the result of an operation a storage started.</summary>
 public interface IOperationsProbe
 {
-    /// <summary>Completes with the operation's result once it ends.</summary>
-    /// <exception cref="KeyNotFoundException">No operation has this id.</exception>
     Task<OperationResult> WaitFor(OperationId id, CancellationToken ct);
 }
 
-/// <summary>One recorded step of an operation: <c>started</c>, <c>progress</c> or <c>done</c>.</summary>
-/// <param name="Id">The operation.</param>
-/// <param name="Stage"><c>started</c>, <c>progress</c> or <c>done</c>.</param>
-/// <param name="Fraction">The progress fraction, for <c>progress</c>.</param>
-/// <param name="Result">The result, for <c>done</c>.</param>
 public sealed record InMemoryOperationEvent(OperationId Id, string Stage, double? Fraction, OperationResult? Result);
 
-/// <summary>
-/// Operations held in memory: each started plan records <c>started</c>, its progress and <c>done</c>, and
-/// <see cref="WaitFor"/> completes when the operation completes. Cancellation fires the handle's token.
-/// </summary>
 public sealed class InMemoryOperations : IOperations, IOperationsProbe
 {
     private readonly ConcurrentDictionary<OperationId, Handle> _operations = new();
     private readonly ConcurrentQueue<InMemoryOperationEvent> _events = new();
     private int _next;
 
-    /// <summary>Every recorded step, in order.</summary>
     public IReadOnlyList<InMemoryOperationEvent> Events => [.. _events];
 
-    /// <summary>The plan of an operation.</summary>
-    /// <exception cref="KeyNotFoundException">No operation has this id.</exception>
     public OperationPlan PlanOf(OperationId id) => Get(id).Plan;
 
-    /// <inheritdoc />
     public Task<IOperation> Start(OperationPlan plan, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -45,11 +29,8 @@ public sealed class InMemoryOperations : IOperations, IOperationsProbe
         return Task.FromResult<IOperation>(handle);
     }
 
-    /// <inheritdoc />
-    /// <exception cref="KeyNotFoundException">No operation has this id.</exception>
     public async Task Cancel(OperationId id, CancellationToken ct) => await Get(id).Cancel().ConfigureAwait(false);
 
-    /// <inheritdoc />
     public Task<OperationResult> WaitFor(OperationId id, CancellationToken ct) => Get(id).Done.Task.WaitAsync(ct);
 
     private Handle Get(OperationId id) =>

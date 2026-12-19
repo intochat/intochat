@@ -6,7 +6,7 @@ void main() {
     final state = WorkspaceSnapshot.fromJson({
       'revision': 3,
       'path': ['brain'],
-      'open': [],
+      'open': <Object?>[],
       'openViews': [
         {
           'id': 'person',

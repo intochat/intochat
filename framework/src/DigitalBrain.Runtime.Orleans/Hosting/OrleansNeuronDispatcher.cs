@@ -7,12 +7,8 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>A resolved Orleans <see cref="INeuronHost"/> grain and, when indexed in-process, its concrete neuron class.</summary>
 public readonly record struct ResolvedNeuronHost(INeuronHost Host, Type? NeuronClass);
 
-/// <summary>
-/// Unified local Orleans host-grain resolution and interleave-aware dispatch for plain neurons.
-/// </summary>
 public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronTypes? types = null)
 {
     private readonly IGrainFactory _grains = grains ?? throw new ArgumentNullException(nameof(grains));

@@ -1,14 +1,11 @@
 using System.Reflection;
+using DigitalBrain.Contracts;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
 using Xunit;
 
 namespace DigitalBrain.Testing;
 
-// The floor of a module's Unit tier (TEST-01, 06-09): its DigitalBrain module registers on TestOS, every [Neuron] class under its
-// declared type (unique, scheduling markers valid), and every os contract a class implements binds a TestOS proxy, so the call
-// shape (JSON arguments and results, one Task per member) holds without Orleans. A module subclasses it once in its
-// <Module>.Tests.Unit; behaviour facts sit beside it (BothRuntimesFixture).
 public abstract class ModuleOnTestOSFacts<TModule> where TModule : DigitalBrain.Modules.Module
 {
     private static readonly MethodInfo GetProxy = typeof(TestOS).GetMethod(nameof(TestOS.Get))!;
@@ -37,10 +34,9 @@ public abstract class ModuleOnTestOSFacts<TModule> where TModule : DigitalBrain.
         }
     }
 
-    // A neuron contract: a public interface carrying [NeuronAlias] or outside System/Microsoft/DigitalBrain.Neurons/DigitalBrain.Kernel whose members all return tasks.
     private static bool Contract(Type type)
         => type is { IsInterface: true, IsPublic: true, IsGenericTypeDefinition: false }
-            && (type.IsDefined(typeof(DigitalBrain.Contracts.NeuronAliasAttribute), inherit: false)
+            && (type.IsDefined(typeof(NeuronAliasAttribute), inherit: false)
                 || (type.Namespace is { } ns
                     && !ns.StartsWith("System", StringComparison.Ordinal)
                     && !ns.StartsWith("Microsoft", StringComparison.Ordinal)

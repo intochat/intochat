@@ -1,8 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Components;
+using DigitalBrain.Neurons;
+using DigitalBrain.Operations;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,60 +12,30 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps;
 
 [ExportableState]
-internal sealed class FileSharesRecord
+internal sealed partial class FileSharesRecord
 {
     public WorkspaceShare[] Shares { get; set; } = [];
-    // The last save made through a share, per canonical path: who and when.
     public FileShareSave[] Saves { get; set; } = [];
 }
 
-internal sealed record FileShareSave(string Path, string Account, DateTimeOffset At);
+internal sealed partial record FileShareSave(string Path, string Account, DateTimeOffset At);
 
-// The door of a brain's shared files, at "{brain}/files/shares". Its own list is the only authority: a removed share is
-// refused on the next call. A visitor is served only while the roster lists them as a friend: the door asks on every
-// visitor call, and drops a person's shares when the roster states that they were removed. It reads and writes the
-// workspace by exact path, as the brain's files module.
 [Neuron(FileSharesDefaults.TypeName)]
-internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSharesNeuron> logger) : Neuron<FileSharesRecord>, IFileShares
+internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogger<FileSharesNeuron> logger) : Neuron<FileSharesRecord>, IFileShares
 {
     private const int KeptSaves = 500;
-
     private IBrainOwners Owners => services.GetRequiredService<IBrainOwners>();
     private TimeProvider Clock => Context.Time;
     private IOffers Offers => Context.Offers;
+    private IFriends Friends => Get<IFriends>(FriendsDefaults.Id(Id.Brain.Value));
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        // Only the roster's own fact is heard: a signal of the same name from another neuron never arrives here.
         await Context.Wires.Ensure<FriendRemoved>(FriendsDefaults.Id(Id.Brain.Value));
         if (State.Shares.Length == 0) { return; }
-
-        // Shares for a person removed while this door could not hear it (it was written before the fact existed) go now,
-        // so they cannot come back with a later friendship.
-        var gone = new List<string>();
-        foreach (var account in State.Shares.Select(static s => s.Account).Distinct(StringComparer.Ordinal))
-        {
-            if (!await Friends.IsFriend(new AccountId(account))) { gone.Add(account); }
-        }
-        foreach (var account in gone) { await Remove(account); }
-
-        foreach (var group in State.Shares.GroupBy(static s => s.Account, StringComparer.Ordinal))
-        {
-            var desired = group.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer;
-            try
-            {
-                if (await Offers.RoleOf(Id, group.Key, cancellationToken) != desired)
-                {
-                    await Offers.Offer(Id, group.Key, desired, cancellationToken);
-                }
-            }
-            catch (UnauthorizedAccessException error)
-            {
-                // Persisted share belongs to an ex-friend; leave without an offer.
-                logger.LogSwallowed(error, "file share offer refused");
-            }
-        }
+        await PruneRemovedFriendsAsync();
+        await SynchronizeShareOffersAsync(cancellationToken);
     }
 
     public async Task<WorkspaceShare> Share(string account, string path, ShareRole role)
@@ -73,15 +44,12 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
         ArgumentException.ThrowIfNullOrWhiteSpace(account);
         if (!Enum.IsDefined(role)) { throw new ArgumentException("The role is Viewer or Editor.", nameof(role)); }
         if (string.Equals(account, owner, StringComparison.Ordinal)) { throw new ArgumentException("A share names another person.", nameof(account)); }
-
         if (!await Friends.IsFriend(new AccountId(account))) { throw new UnauthorizedAccessException("Share only with a confirmed friend."); }
-        var canonical = SharePath.Normalize(path);
-        var item = await Files(files => files.Find(canonical))
-            ?? throw new ArgumentException("There is no file or folder at that path.", nameof(path));
 
+        var canonical = SharePath.Normalize(path);
+        var item = await Files(files => files.Find(canonical)) ?? throw new ArgumentException("There is no file or folder at that path.", nameof(path));
         var share = new WorkspaceShare(Guid.NewGuid().ToString("N"), account, canonical, item.Kind == ItemKind.Folder, role, Clock.GetUtcNow());
-        var kept = State.Shares.Where(existing => existing.Account != account || existing.Path != canonical);
-        WorkspaceShare[] nextShares = [.. kept, share];
+        WorkspaceShare[] nextShares = [.. State.Shares.Where(existing => existing.Account != account || existing.Path != canonical), share];
         await Commit(nextShares, State.Saves);
         await SyncOfferForAccountAsync(account, nextShares);
         return share;
@@ -97,34 +65,8 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
         await SyncOfferForAccountAsync(removed.Account, nextShares);
     }
 
-    // The roster removed a friend. Their shares go; until this turn runs, Admit refuses them.
     [On]
-    public Task On(FriendRemoved removed)
-    {
-        ArgumentNullException.ThrowIfNull(removed);
-        return Remove(removed.Account.Value);
-    }
-
-    private async Task Remove(string account)
-    {
-        if (State.Shares.All(share => share.Account != account)) { return; }
-        await Commit([.. State.Shares.Where(share => share.Account != account)], State.Saves);
-        await Offers.Revoke(Id, account);
-    }
-
-    private Task SyncOfferForAccountAsync(string account, WorkspaceShare[] shares)
-    {
-        var remaining = shares.Where(s => string.Equals(s.Account, account, StringComparison.Ordinal)).ToArray();
-        if (remaining.Length == 0)
-        {
-            return Offers.Revoke(Id, account);
-        }
-
-        var highest = remaining.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer;
-        return Offers.Offer(Id, account, highest);
-    }
-
-    private IFriends Friends => Get<IFriends>(FriendsDefaults.Id(Id.Brain.Value));
+    public Task On(FriendRemoved removed) { ArgumentNullException.ThrowIfNull(removed); return Remove(removed.Account.Value); }
 
     public async Task<WorkspaceShare[]> Shares()
     {
@@ -180,7 +122,6 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
         var (share, account) = await Admit(shareId);
         var path = SharePath.Resolve(share.Path, share.IsFolder, relativePath);
         if (share.Role != ShareRole.Editor) { throw PersonActs.Refused(); }
-        // A friend writes no more than a friend can read back.
         if (content.LongLength > BrainWorkspaceFiles.MaxReadBytes) { throw new ArgumentException("The file is larger than a share takes.", nameof(content)); }
 
         var written = await Files(async files =>
@@ -191,20 +132,63 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
 
         var save = new FileShareSave(path, account, Clock.GetUtcNow());
         var saves = State.Saves.Where(existing => existing.Path != path).TakeLast(KeptSaves - 1);
-        var next = new FileSharesRecord { Shares = State.Shares, Saves = [.. saves, save] };
-        await Save(next, new FileShareServed(share.Id, account, path, Write: true));
+        await Save(new FileSharesRecord { Shares = State.Shares, Saves = [.. saves, save] }, new FileShareServed(share.Id, account, path, Write: true));
         return Entry(share, path, written);
     }
 
-    // The brain's owner, as a person, in this brain.
+    private async Task PruneRemovedFriendsAsync()
+    {
+        var removedAccounts = new List<string>();
+        foreach (var account in State.Shares.Select(static s => s.Account).Distinct(StringComparer.Ordinal))
+        {
+            if (!await Friends.IsFriend(new AccountId(account))) { removedAccounts.Add(account); }
+        }
+        foreach (var account in removedAccounts) { await Remove(account); }
+    }
+
+    private async Task SynchronizeShareOffersAsync(CancellationToken cancellationToken)
+    {
+        foreach (var group in State.Shares.GroupBy(static s => s.Account, StringComparer.Ordinal))
+        {
+            var desired = group.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer;
+            try
+            {
+                if (await Offers.RoleOf(Id, group.Key, cancellationToken) != desired) { await Offers.Offer(Id, group.Key, desired, cancellationToken); }
+            }
+            catch (UnauthorizedAccessException error) { await Faulted("file-shares.offer", error).ConfigureAwait(true); }
+        }
+    }
+
+    private async Task Faulted(string operation, Exception error)
+    {
+        var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+        try { await Publish(new OperationFaulted(operation, "file-shares.refused", Retryable: false, detail)).ConfigureAwait(true); }
+        catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
+        {
+            WarnPublishingFault(logger, publishError, operation);
+        }
+    }
+
+    private async Task Remove(string account)
+    {
+        if (State.Shares.All(share => share.Account != account)) { return; }
+        await Commit([.. State.Shares.Where(share => share.Account != account)], State.Saves);
+        await Offers.Revoke(Id, account);
+    }
+
+    private Task SyncOfferForAccountAsync(string account, WorkspaceShare[] shares)
+    {
+        var remaining = shares.Where(s => string.Equals(s.Account, account, StringComparison.Ordinal)).ToArray();
+        if (remaining.Length == 0) { return Offers.Revoke(Id, account); }
+        return Offers.Offer(Id, account, remaining.Any(static s => s.Role == ShareRole.Editor) ? Role.Editor : Role.Viewer);
+    }
+
     private async Task<string> Owner()
     {
         var (account, brain) = await PersonActs.Require(Context.Caller, Owners, logger);
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
 
-    // The person the share names, as a person, from the brain they own, through the friend-side relay neuron, and a
-    // friend at this moment: a share for a removed friend is refused whether or not the door has heard of the removal.
     private async Task<(WorkspaceShare Share, string Account)> Admit(string shareId)
     {
         var (account, _) = await FriendRelay.Require(Context.Caller, SharedWithMeDefaults.TypeName, Owners, logger);
@@ -216,8 +200,6 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
     private Task Commit(WorkspaceShare[] shares, FileShareSave[] saves)
         => Save(new FileSharesRecord { Shares = shares, Saves = saves }, new FileSharesChanged(shares.Length));
 
-    // The workspace is reached as the files module of this brain, never as the person of another brain who asked. A share
-    // path ("/work/trip/a.txt") is a workspace path with the old mount prefix.
     private async Task<T> Files<T>(Func<BrainWorkspaceFiles, Task<T>> work)
     {
         using var module = PersonActs.AsFilesModule(services, Id.Brain);
@@ -230,4 +212,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSh
         var last = State.Saves.LastOrDefault(save => save.Path == path);
         return new SharedEntry(relative, item.Name, item.Kind == ItemKind.Folder, item.Size, last?.At ?? item.Modified, last?.Account ?? string.Empty);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "publishing {Operation} fault")]
+    private static partial void WarnPublishingFault(ILogger logger, Exception exception, string operation);
 }

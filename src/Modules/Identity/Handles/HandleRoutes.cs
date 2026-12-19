@@ -10,10 +10,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Identity.Handles;
 
+internal sealed record HandlePayload(string Handle);
+
 public static class HandleRoutes
 {
-    // Single-segment paths the shell and the server already own. A bare /{handle} must not turn them
-    // into a profile page; /@{handle} still renders one if the name was claimed with the @ explicit.
     private static readonly FrozenSet<string> Reserved = new[]
     {
         "settings", "apps", "files", "chat", "people", "friends", "tasks", "market", "marketplace",
@@ -41,65 +41,67 @@ public static class HandleRoutes
         endpoints.MapGet("/@{handle}", (string handle, HttpContext http, CancellationToken ct) =>
             RenderProfileAsync(handle, http, ct)).AllowAnonymous();
 
-        // The address a person says out loud: intochat.io/vlad, beside the canonical /@vlad.
         endpoints.MapGet("/{handle}", (string handle, HttpContext http, CancellationToken ct) =>
             Reserved.Contains(IHandleDirectory.Normalize(handle ?? string.Empty))
                 ? Task.FromResult(Results.NotFound())
                 : RenderProfileAsync(handle, http, ct)).AllowAnonymous();
 
-        return endpoints.MapGet("/{handle}/{collection}/{key}", async (string handle, string collection, string key, HttpContext http) =>
+        return endpoints.MapGet("/{handle}/{collection}/{key}", (string handle, string collection, string key, HttpContext http) =>
+            RewriteCollectionAsync(handle, collection, key, http));
+    }
+
+    private static async Task<IResult> RewriteCollectionAsync(string handle, string collection, string key, HttpContext http)
+    {
+        if (!IHandleDirectory.IsValid(handle))
         {
-            if (!IHandleDirectory.IsValid(handle))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
 
-            var normalizedHandle = IHandleDirectory.Normalize(handle);
-            var brainId = await ResolveBrainIdAsync(http.RequestServices, normalizedHandle).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(brainId))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
+        var normalizedHandle = IHandleDirectory.Normalize(handle);
+        var brainId = await ResolveBrainIdAsync(http.RequestServices, normalizedHandle).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(brainId))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
 
-            var rewritten = Rewrite(normalizedHandle, collection, key, brainId);
-            return rewritten is null
-                ? Results.StatusCode(StatusCodes.Status403Forbidden)
-                : Results.Redirect(rewritten + http.Request.QueryString.Value, permanent: false, preserveMethod: true);
-        });
+        var rewritten = Rewrite(normalizedHandle, collection, key, brainId);
+        return rewritten is null
+            ? Results.StatusCode(StatusCodes.Status403Forbidden)
+            : Results.Redirect(rewritten + http.Request.QueryString.Value, permanent: false, preserveMethod: true);
     }
 
     private static async Task<IResult> RenderProfileAsync(string? handle, HttpContext http, CancellationToken ct)
     {
         var normalizedInput = IHandleDirectory.Normalize(handle ?? string.Empty);
-        if (!IHandleDirectory.IsValid(normalizedInput))
-        {
-            return Results.NotFound();
-        }
+        if (!IHandleDirectory.IsValid(normalizedInput)) { return Results.NotFound(); }
 
         var brainId = await ResolveBrainIdAsync(http.RequestServices, normalizedInput).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(brainId))
-        {
-            return Results.NotFound();
-        }
+        if (string.IsNullOrWhiteSpace(brainId)) { return Results.NotFound(); }
 
         var wantsJson = string.Equals(http.Request.Query["format"].FirstOrDefault(), "json", StringComparison.OrdinalIgnoreCase)
             || http.Request.Headers.Accept.Any(a => a is not null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase));
 
         if (http.RequestServices.GetService<IHandleLandingRenderer>() is { } renderer && BrainId.IsValid(brainId))
         {
-            var rendered = await renderer.RenderAsync(normalizedInput, new BrainId(brainId), wantsJson, ct).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(rendered.ContentSecurityPolicy))
-            {
-                http.Response.Headers.ContentSecurityPolicy = rendered.ContentSecurityPolicy;
-                http.Response.Headers.XContentTypeOptions = "nosniff";
-            }
-
-            return Results.Text(rendered.Body, rendered.ContentType);
+            return await RenderLandingAsync(renderer, normalizedInput, new BrainId(brainId), wantsJson, http, ct).ConfigureAwait(false);
         }
 
         return wantsJson
-            ? Results.Text("{\"handle\":\"" + normalizedInput + "\"}", "application/json; charset=utf-8")
+            ? Results.Json(new HandlePayload(normalizedInput), IdentityJsonContext.Default.HandlePayload)
             : Results.NotFound();
+    }
+
+    private static async Task<IResult> RenderLandingAsync(
+        IHandleLandingRenderer renderer, string normalizedHandle, BrainId brain, bool wantsJson, HttpContext http, CancellationToken ct)
+    {
+        var rendered = await renderer.RenderAsync(normalizedHandle, brain, wantsJson, ct).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(rendered.ContentSecurityPolicy))
+        {
+            http.Response.Headers.ContentSecurityPolicy = rendered.ContentSecurityPolicy;
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+        }
+
+        return Results.Text(rendered.Body, rendered.ContentType);
     }
 
     private static async Task<string?> ResolveBrainIdAsync(IServiceProvider services, string normalizedHandle)
@@ -119,11 +121,8 @@ public static class HandleRoutes
             return factory(normalizedHandle);
         }
 
-        if (services.GetService(typeof(IHandleDirectory)) is IHandleDirectory directory)
-        {
-            return directory;
-        }
-
-        return SiloNeurons.Get<IHandleDirectory>(services, IHandleDirectory.Key(normalizedHandle));
+        return services.GetService(typeof(IHandleDirectory)) is IHandleDirectory directory
+            ? directory
+            : SiloNeurons.Get<IHandleDirectory>(services, IHandleDirectory.Key(normalizedHandle));
     }
 }

@@ -122,7 +122,6 @@ public sealed class AgentToolsOperationsFacts
             Summary: null,
             Input: new AiMessage("user", [new AiText("Check status")]),
             Instructions: "Be concise.",
-            Contracts: [],
             Contexts: [],
             Model: null,
             Options: null,

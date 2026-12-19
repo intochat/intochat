@@ -1,15 +1,10 @@
+using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Modules;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Kernel.Http;
 
-/// <summary>
-/// Registers named, rate-limited <see cref="HttpClient"/> pipelines declared via <see cref="Need.HttpClient"/>
-/// on each active <see cref="ModuleManifest"/>.
-/// </summary>
 public static class MeteredHttpPipeline
 {
     public static IServiceCollection AddMeteredHttpPipelines(
@@ -23,30 +18,30 @@ public static class MeteredHttpPipeline
         foreach (var module in modules)
         {
             if (module.Type == typeof(OsModule)) { continue; }
-            var manifest = ModuleManifest.Of(module.Type);
-            foreach (var need in manifest.Needs)
+            foreach (var need in ModuleManifest.Of(module.Type).Needs)
             {
-                if (need.Kind != NeedKind.Http || string.IsNullOrWhiteSpace(need.Name) || need.TargetNeuronType is not null)
+                if (need.Kind == NeedKind.Http && !string.IsNullOrWhiteSpace(need.Name)
+                    && need.TargetNeuronType is null && registered.Add(need.Name))
                 {
-                    continue;
+                    RegisterMeteredClient(services, need.Name, need.BaseAddressSetting, need.RequestsPerMinute ?? 120);
                 }
-
-                if (!registered.Add(need.Name)) { continue; }
-                var baseAddressKey = need.BaseAddressSetting;
-                var rpm = need.RequestsPerMinute ?? 120;
-                services.AddHttpClient(need.Name, (provider, client) =>
-                {
-                    if (!string.IsNullOrWhiteSpace(baseAddressKey)
-                        && provider.GetService<IConfiguration>()?[baseAddressKey] is { Length: > 0 } rawUri
-                        && Uri.TryCreate(rawUri, UriKind.Absolute, out var uri))
-                    {
-                        client.BaseAddress = uri;
-                    }
-                    client.DefaultRequestHeaders.TryAddWithoutValidation("X-IntoChat-RateLimit-RPM", rpm.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                });
             }
         }
 
         return services;
     }
+
+    private static void RegisterMeteredClient(IServiceCollection services, string name, string? baseAddressKey, int rpm)
+        => _ = services.AddHttpClient(name, (provider, client) =>
+        {
+            if (!string.IsNullOrWhiteSpace(baseAddressKey)
+                && provider.GetService<IConfiguration>()?[baseAddressKey] is { Length: > 0 } rawUri
+                && Uri.TryCreate(rawUri, UriKind.Absolute, out var uri))
+            {
+                client.BaseAddress = uri;
+            }
+
+            _ = client.DefaultRequestHeaders.TryAddWithoutValidation(
+                "X-IntoChat-RateLimit-RPM", rpm.ToString(CultureInfo.InvariantCulture));
+        });
 }

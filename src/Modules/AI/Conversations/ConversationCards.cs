@@ -5,7 +5,6 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 
 internal static class ConversationCards
 {
-    // Extracts a top-level "card" object (kind, title, optional node JSON) from a tool result payload without reflection.
     public static CardEntry? FromResult(string? resultJson)
     {
         if (string.IsNullOrWhiteSpace(resultJson))
@@ -16,13 +15,9 @@ internal static class ConversationCards
         try
         {
             using var doc = JsonDocument.Parse(resultJson);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return null;
-            }
-
-            if (!TryGetProperty(root, "card", out var card) || card.ValueKind != JsonValueKind.Object)
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !TryGetProperty(doc.RootElement, "card", out var card)
+                || card.ValueKind != JsonValueKind.Object)
             {
                 return null;
             }
@@ -34,17 +29,14 @@ internal static class ConversationCards
             }
 
             var title = GetString(card, "title") ?? string.Empty;
-            string? nodeJson = null;
-            if (TryGetProperty(card, "node", out var nodeProp))
-            {
-                nodeJson = nodeProp.ValueKind switch
+            string? nodeJson = TryGetProperty(card, "node", out var nodeProp)
+                ? nodeProp.ValueKind switch
                 {
                     JsonValueKind.String => nodeProp.GetString(),
                     JsonValueKind.Object => nodeProp.GetRawText(),
                     _ => null,
-                };
-            }
-
+                }
+                : null;
             return new CardEntry(kind, title, nodeJson);
         }
         catch (JsonException)
@@ -59,12 +51,11 @@ internal static class ConversationCards
         {
             return true;
         }
+
         var pascal = char.ToUpperInvariant(camelName[0]) + camelName[1..];
         return obj.TryGetProperty(pascal, out value);
     }
 
     private static string? GetString(JsonElement obj, string camelName)
-        => TryGetProperty(obj, camelName, out var prop) && prop.ValueKind == JsonValueKind.String
-            ? prop.GetString()
-            : null;
+        => TryGetProperty(obj, camelName, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
 }

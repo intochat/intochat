@@ -1,6 +1,5 @@
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// AES-GCM has one owner, DigitalBrain.Cryptography.Aead: a sealer elsewhere uses it rather than hand-writing the cipher.
 public sealed class OneAeadFacts
 {
     [Fact]

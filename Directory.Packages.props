@@ -8,6 +8,7 @@
     <!-- Pin patched transitive dependencies; keep NuGet auditing enabled.
          MessagePack 2.5.302 is NU1902 (GHSA-qhrr-8q5h-9q3h); 3.1.12+ is the patched 3.x release. -->
     <PackageVersion Include="MessagePack" Version="3.1.12" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
@@ -17,10 +18,12 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageVersion Include="Grpc.AspNetCore.Web" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageVersion Include="Grpc.Net.Client.Web" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
     <PackageVersion Include="Microsoft.Build.Locator" Version="1.11.2" />
     <PackageVersion Include="Microsoft.Build.Framework" Version="18.12.2" />
     <PackageVersion Include="Microsoft.NET.StringTools" Version="18.12.2" />
@@ -78,7 +81,6 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
-    <PackageVersion Include="Anthropic" Version="13.17.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" Version="1.28.0-preview.261106.1" />
@@ -97,7 +99,6 @@
     <PackageVersion Include="Microsoft.Orleans.Client" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Persistence.AzureStorage" Version="10.4.2" />
-    <PackageVersion Include="Microsoft.Orleans.Persistence.AdoNet" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders.AzureStorage" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.BroadcastChannel" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Journaling" Version="10.4.2-alpha.1" />
@@ -106,7 +107,7 @@
     <PackageVersion Include="Microsoft.Orleans.Reminders" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
-    <PackageVersion Include="Microsoft.Orleans.Serialization.SystemTextJson" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.TestingHost" Version="10.4.2" />
     <PackageVersion Include="Microsoft.AI.Foundry.Local" Version="2.5.0" />
     <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
     <PackageVersion Include="Concentus" Version="2.2.3" />
@@ -120,7 +121,6 @@
     <PackageVersion Include="Pulumi.Automation" Version="3.121.0" />
     <PackageVersion Include="Pulumi.AzureNative" Version="3.32.0" />
     <PackageVersion Include="QuikGraph" Version="2.5.0" />
-    <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />

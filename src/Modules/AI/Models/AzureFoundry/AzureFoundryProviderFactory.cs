@@ -7,18 +7,12 @@ using OpenAI;
 
 namespace IntoChat.OS.Modules.AI.Models.AzureFoundry;
 
-internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
+internal sealed class AzureFoundryProviderFactory
 {
     internal const string CognitiveServicesScope = "https://cognitiveservices.azure.com/.default";
-    internal const string ModelIdPrefix = "foundry/";
+    internal const string ModelIdPrefix = AzureFoundryEndpoint.ModelIdPrefix;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(5);
     private static readonly Lazy<AuthenticationTokenProvider> SharedDefaultCredential = new(static () => new DefaultAzureCredential());
-    private static readonly string[] TrustedEntraHostSuffixes =
-    [
-        ".services.ai.azure.com",
-        ".openai.azure.com",
-        ".cognitiveservices.azure.com",
-    ];
 
     private readonly Func<AuthenticationTokenProvider> _tokenProviderFactory;
 
@@ -32,8 +26,6 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
         ArgumentNullException.ThrowIfNull(tokenProviderFactory);
         _tokenProviderFactory = tokenProviderFactory;
     }
-
-    public AiProvider Provider => AiProvider.AzureFoundry;
 
     private static string IntegrationId => AiIntegrations.IdOf(AiProvider.AzureFoundry);
 
@@ -50,12 +42,8 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
             return false;
         }
 
-        if (snapshot.Status == IntegrationStatus.Ready)
-        {
-            return true;
-        }
-
-        return configuration.AzureFoundry.UseEntraId && IsTrustedEntraHost(normalized);
+        return snapshot.Status == IntegrationStatus.Ready
+            || (configuration.AzureFoundry.UseEntraId && IsTrustedEntraHost(normalized));
     }
 
     public Task<IChatClient> CreateChatClient(ModelCard card, AIOptions configuration, IAiCredentials credentials, CancellationToken cancellationToken = default)
@@ -111,11 +99,9 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
             Endpoint = ProviderEndpointHttp.Require(endpoint, configuration),
             Transport = ProviderEndpointHttp.Transport(configuration),
         };
-#pragma warning disable OPENAI001 // OpenAIClient(AuthenticationPolicy, OpenAIClientOptions) for Entra ID BearerTokenPolicy.
         return apiKey is not null
             ? new OpenAIClient(new ApiKeyCredential(apiKey), options)
             : new OpenAIClient(policy!, options);
-#pragma warning restore OPENAI001
     }
 
     internal async Task<(Uri Endpoint, string? ApiKey, AuthenticationPolicy? Policy)> ResolveAuthAsync(
@@ -128,35 +114,10 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(credentials);
 
-        string? explicitKey = null;
-        string? integrationEndpoint = null;
-
-        if (!string.IsNullOrWhiteSpace(brainId)
-            && await credentials.BrainKey(brainId, AiProvider.AzureFoundry, cancellationToken).ConfigureAwait(false) is { Length: > 0 } brainKey)
-        {
-            explicitKey = brainKey;
-        }
-        else
-        {
-            var snapshot = await credentials.StatusOf(IntegrationId, cancellationToken).ConfigureAwait(false);
-            integrationEndpoint = snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField);
-            if (snapshot.Status == IntegrationStatus.Ready)
-            {
-                var material = await credentials.MaterializeAsync(IntegrationId, cancellationToken).ConfigureAwait(false);
-                integrationEndpoint = material.Snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField) ?? integrationEndpoint;
-                if (material.Values.TryGetValue(AiIntegrations.ApiKeyField, out var key) && !string.IsNullOrWhiteSpace(key))
-                {
-                    explicitKey = key;
-                }
-            }
-        }
-
-        var rawEndpoint = pinnedEndpoint is { Length: > 0 }
-            ? pinnedEndpoint
-            : integrationEndpoint is { Length: > 0 }
-                ? integrationEndpoint
-                : configuration.AzureFoundry.Endpoint;
-
+        var (explicitKey, integrationEndpoint) = await ReadCredentialsAsync(credentials, brainId, cancellationToken).ConfigureAwait(false);
+        var rawEndpoint = pinnedEndpoint is { Length: > 0 } ? pinnedEndpoint
+            : integrationEndpoint is { Length: > 0 } ? integrationEndpoint
+            : configuration.AzureFoundry.Endpoint;
         var endpoint = NormalizeEndpoint(rawEndpoint);
 
         if (explicitKey is { Length: > 0 })
@@ -173,11 +134,34 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
                     nameof(pinnedEndpoint));
             }
 
-            var policy = new BearerTokenPolicy(_tokenProviderFactory(), CognitiveServicesScope);
-            return (endpoint, null, policy);
+            return (endpoint, null, new BearerTokenPolicy(_tokenProviderFactory(), CognitiveServicesScope));
         }
 
         throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
+    }
+
+    private static async Task<(string? Key, string? Endpoint)> ReadCredentialsAsync(
+        IAiCredentials credentials,
+        string? brainId,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(brainId)
+            && await credentials.BrainKey(brainId, AiProvider.AzureFoundry, ct).ConfigureAwait(false) is { Length: > 0 } brainKey)
+        {
+            return (brainKey, null);
+        }
+
+        var snapshot = await credentials.StatusOf(IntegrationId, ct).ConfigureAwait(false);
+        var endpoint = snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField);
+        if (snapshot.Status != IntegrationStatus.Ready)
+        {
+            return (null, endpoint);
+        }
+
+        var material = await credentials.MaterializeAsync(IntegrationId, ct).ConfigureAwait(false);
+        endpoint = material.Snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField) ?? endpoint;
+        var key = material.Values.TryGetValue(AiIntegrations.ApiKeyField, out var k) && !string.IsNullOrWhiteSpace(k) ? k : null;
+        return (key, endpoint);
     }
 
     internal async Task<string> AcquireRealtimeBearerTokenAsync(CancellationToken cancellationToken)
@@ -197,115 +181,13 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
         return token.TokenValue;
     }
 
-    internal static string DeploymentNameOf(string modelId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
-        var trimmed = modelId.Trim();
-        return trimmed.StartsWith(ModelIdPrefix, StringComparison.OrdinalIgnoreCase)
-            ? trimmed[ModelIdPrefix.Length..]
-            : trimmed;
-    }
+    internal static string DeploymentNameOf(string modelId) => AzureFoundryEndpoint.DeploymentNameOf(modelId);
 
-    internal static bool TryNormalizeEndpoint(string? raw, out Uri normalized)
-    {
-        normalized = null!;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return false;
-        }
+    internal static bool TryNormalizeEndpoint(string? raw, out Uri normalized) => AzureFoundryEndpoint.TryNormalize(raw, out normalized);
 
-        try
-        {
-            normalized = NormalizeEndpoint(raw);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
+    internal static Uri NormalizeEndpoint(string? raw) => AzureFoundryEndpoint.Normalize(raw);
 
-    internal static Uri NormalizeEndpoint(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            throw new ArgumentException("Azure AI Foundry endpoint is required.", nameof(raw));
-        }
+    internal static bool IsTrustedEntraHost(Uri endpoint) => AzureFoundryEndpoint.IsTrustedEntraHost(endpoint);
 
-        var trimmed = raw.Trim();
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || !string.IsNullOrEmpty(uri.Query)
-            || !string.IsNullOrEmpty(uri.Fragment))
-        {
-            throw new ArgumentException("Azure AI Foundry endpoint must be an absolute URL without credentials, query strings, or fragments.", nameof(raw));
-        }
-
-        var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
-        var isLoopbackHttp = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback;
-        if (!isHttps && !isLoopbackHttp)
-        {
-            throw new ArgumentException("Azure AI Foundry endpoint must use https:// (http:// is allowed only for loopback).", nameof(raw));
-        }
-
-        var path = uri.AbsolutePath.TrimEnd('/');
-        if (path.Length == 0)
-        {
-            path = "/openai/v1";
-        }
-        else if (path.EndsWith("/openai", StringComparison.OrdinalIgnoreCase))
-        {
-            path += "/v1";
-        }
-
-        var builder = new UriBuilder(uri)
-        {
-            Path = path,
-            Query = string.Empty,
-            Fragment = string.Empty,
-        };
-        return builder.Uri;
-    }
-
-    internal static bool IsTrustedEntraHost(Uri endpoint)
-    {
-        ArgumentNullException.ThrowIfNull(endpoint);
-        if (endpoint.IsLoopback)
-        {
-            return true;
-        }
-
-        var host = endpoint.IdnHost;
-        foreach (var suffix in TrustedEntraHostSuffixes)
-        {
-            if (host.Length > suffix.Length && host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    internal static Uri RealtimeEndpointOf(Uri openAiV1Endpoint)
-    {
-        ArgumentNullException.ThrowIfNull(openAiV1Endpoint);
-        var scheme = string.Equals(openAiV1Endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-            ? "ws"
-            : "wss";
-        var path = openAiV1Endpoint.AbsolutePath.TrimEnd('/');
-        if (!path.EndsWith("/realtime", StringComparison.OrdinalIgnoreCase))
-        {
-            path += "/realtime";
-        }
-
-        var builder = new UriBuilder(openAiV1Endpoint)
-        {
-            Scheme = scheme,
-            Path = path,
-            Query = string.Empty,
-            Fragment = string.Empty,
-        };
-        return builder.Uri;
-    }
+    internal static Uri RealtimeEndpointOf(Uri openAiV1Endpoint) => AzureFoundryEndpoint.RealtimeOf(openAiV1Endpoint);
 }

@@ -13,7 +13,6 @@ public interface IWebBrowser
     [DigitalBrain.Contracts.ReadOnlyCall] Task<WebBrowserView> Read();
 }
 
-// The shell reads the connection by name.
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserConnection>))]
 public enum BrowserConnection { Waiting, Attached, Unavailable, Failed }
 

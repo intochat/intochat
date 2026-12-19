@@ -230,7 +230,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.enterText(find.byType(EditableText), 'hello');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
@@ -326,7 +326,7 @@ void main() {
       'args': {'page': 'overview'},
     });
 
-    await tester.enterText(find.byType(TextField), 'button');
+    await tester.enterText(find.byType(EditableText), 'button');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(sent.last, {

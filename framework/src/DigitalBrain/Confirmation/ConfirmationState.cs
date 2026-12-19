@@ -4,21 +4,11 @@ using DigitalBrain.State;
 
 namespace DigitalBrain.Confirmation;
 
-/// <summary>
-/// A confirmation entry tracked in state.
-/// </summary>
-/// <param name="Request">The requested confirmation plan details.</param>
-/// <param name="Result">The resolution result, or null if pending human action.</param>
-/// <param name="RaisedBy">The identity of the calling neuron/requester.</param>
 public sealed record ConfirmationEntry(
     ConfirmationRequested Request,
     ConfirmationResult? Result = null,
     string? RaisedBy = null);
 
-/// <summary>
-/// The append-only confirmation audit. One <see cref="ConfirmationResolved"/> per outcome, journaled with the
-/// state change. The record names the target by <see cref="ConfirmationPlan.TargetLabel"/> only.
-/// </summary>
 public static class ConfirmationAudit
 {
     public static ConfirmationResolved Record(ConfirmationRequested request, ConfirmationResult result, ConfirmationPrincipal? approver, DateTimeOffset at)
@@ -30,13 +20,6 @@ public static class ConfirmationAudit
     }
 }
 
-/// <summary>
-/// Pure state of the confirmations neuron. Enforces the four core invariants:
-/// 1. Maximum of 20 pending confirmations per raiser.
-/// 2. Plan id length up to 128 characters and positive expiry.
-/// 3. Expiry capped at DefaultExpiry (5 minutes), or up to 7 days for person-required plans.
-/// 4. Idempotent re-raise by same caller/neuron and matching plan shape.
-/// </summary>
 [ExportableState]
 public sealed record ConfirmationState
 {
@@ -52,50 +35,18 @@ public sealed record ConfirmationState
         => Entries.FirstOrDefault(entry => entry.Request.PlanId == planId)?.Result;
 
     public Outcome<ConfirmationState> Request(
-        ConfirmationPlan plan,
-        ConfirmationPrincipal requester,
-        string raisedBy,
-        ConfirmationPolicy policy,
-        DateTimeOffset now)
+        ConfirmationPlan plan, ConfirmationPrincipal requester, string raisedBy, ConfirmationPolicy policy, DateTimeOffset now)
     {
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentException.ThrowIfNullOrWhiteSpace(plan.Id);
-
-        if (plan.Id.Length > MaxIdLength || plan.Expiry <= TimeSpan.Zero)
-        {
-            throw new ArgumentException("Invalid confirmation plan.", nameof(plan));
-        }
-
-        if (plan.Options is { Length: > 0 } options)
-        {
-            if (!plan.RequiresPerson || options.Length < 2 || options.Any(string.IsNullOrWhiteSpace))
-            {
-                throw new ArgumentException("A multi-option confirmation plan requires RequiresPerson = true and at least two non-empty options.", nameof(plan));
-            }
-            if (plan.RecommendedOptionIndex is { } rec && (rec < 0 || rec >= options.Length))
-            {
-                throw new ArgumentException("RecommendedOptionIndex must reference an option in Options.", nameof(plan));
-            }
-        }
-        else if (plan.RecommendedOptionIndex is not null)
-        {
-            throw new ArgumentException("RecommendedOptionIndex requires Options.", nameof(plan));
-        }
-
+        ValidatePlan(plan);
         if (Entries.FirstOrDefault(entry => entry.Request.PlanId == plan.Id) is { } known)
         {
-            var sameCaller = SameRaiser(known, requester, raisedBy);
             var sameShape = known.Request.Plan.RequiresPerson == plan.RequiresPerson
                 && string.Equals(known.Request.Plan.Kind, plan.Kind, StringComparison.Ordinal)
                 && string.Equals(known.Request.Plan.Subject, plan.Subject, StringComparison.Ordinal);
-            return sameCaller && sameShape ? new ConfirmationRefusals.AlreadyAsked(plan.Id) : new ConfirmationRefusals.AlreadyRequested(plan.Id);
+            return SameRaiser(known, requester, raisedBy) && sameShape
+                ? new ConfirmationRefusals.AlreadyAsked(plan.Id) : new ConfirmationRefusals.AlreadyRequested(plan.Id);
         }
-
-        if (Entries.Count(entry => entry.Result is null && SameRaiser(entry, requester, raisedBy)) >= PendingLimit)
-        {
-            return new ConfirmationRefusals.TooManyWaiting();
-        }
-
+        if (Entries.Count(entry => entry.Result is null && SameRaiser(entry, requester, raisedBy)) >= PendingLimit) { return new ConfirmationRefusals.TooManyWaiting(); }
         var maxExpiry = plan.RequiresPerson ? MaxPersonExpiry : ConfirmationRules.DefaultExpiry;
         var expiry = plan.Expiry < maxExpiry ? plan.Expiry : maxExpiry;
         var request = new ConfirmationRequested(plan.Id, plan with { Expiry = expiry }, requester, policy, now + expiry);
@@ -171,37 +122,39 @@ public sealed record ConfirmationState
     public Outcome<ConfirmationState> Expire(string planId, DateTimeOffset now)
         => End(planId, ConfirmationOutcome.Expired, ConfirmationDenyReason.Expired, null, now);
 
+    private static void ValidatePlan(ConfirmationPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentException.ThrowIfNullOrWhiteSpace(plan.Id);
+        if (plan.Id.Length > MaxIdLength || plan.Expiry <= TimeSpan.Zero) { throw new ArgumentException("Invalid confirmation plan.", nameof(plan)); }
+        if (plan.Options is { Length: > 0 } options)
+        {
+            if (!plan.RequiresPerson || options.Length < 2 || options.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new ArgumentException("A multi-option confirmation plan requires RequiresPerson = true and at least two non-empty options.", nameof(plan));
+            }
+            if (plan.RecommendedOptionIndex is { } rec && (rec < 0 || rec >= options.Length))
+            {
+                throw new ArgumentException("RecommendedOptionIndex must reference an option in Options.", nameof(plan));
+            }
+        }
+        else if (plan.RecommendedOptionIndex is not null) { throw new ArgumentException("RecommendedOptionIndex requires Options.", nameof(plan)); }
+    }
+
     public Outcome<ConfirmationState> End(
-        string planId,
-        ConfirmationOutcome outcome,
-        ConfirmationDenyReason reason,
-        ConfirmationPrincipal? approver,
-        DateTimeOffset now,
-        int? selectedOptionIndex = null,
-        string? selectedOption = null)
+        string planId, ConfirmationOutcome outcome, ConfirmationDenyReason reason, ConfirmationPrincipal? approver,
+        DateTimeOffset now, int? selectedOptionIndex = null, string? selectedOption = null)
     {
         var index = Array.FindIndex(Entries, entry => entry.Request.PlanId == planId);
-        if (index < 0 || Entries[index].Result is not null)
-        {
-            return new ConfirmationRefusals.NotOpen(planId);
-        }
-
+        if (index < 0 || Entries[index].Result is not null) { return new ConfirmationRefusals.NotOpen(planId); }
         var entry = Entries[index];
         var result = new ConfirmationResult(planId, outcome, reason, false)
         {
-            Approver = approver,
-            SelectedOptionIndex = selectedOptionIndex,
-            SelectedOption = selectedOption,
+            Approver = approver, SelectedOptionIndex = selectedOptionIndex, SelectedOption = selectedOption,
         };
         var entries = Entries.ToArray();
         entries[index] = entry with { Result = result };
-
-        var next = this with
-        {
-            Revision = Revision + 1,
-            Entries = Bound(entries)
-        };
-
+        var next = this with { Revision = Revision + 1, Entries = Bound(entries) };
         return new Transition<ConfirmationState>(next, [ConfirmationAudit.Record(entry.Request, result, approver, now)]);
     }
 

@@ -1,12 +1,10 @@
-using DigitalBrain.Contracts;
 using System.Reflection;
+using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 
 namespace DigitalBrain.Testing;
 
-// One neuron's turn: a call takes it unless it interleaves. Work always leaves the caller's synchronous stack first,
-// so a queued call never runs inside the caller's turn.
 internal sealed class TurnScheduler : IDisposable
 {
     private readonly SemaphoreSlim _turn = new(1, 1);

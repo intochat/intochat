@@ -12,8 +12,6 @@ public enum CostKind
     ExternalProvider = 5,
 }
 
-// Money is micro-credits: 1 credit = 1e-6 USD. Micros is what was charged, fee included; 0 when the
-// work ran locally or on the payer's own connection.
 public sealed record Cost
 {
     public required string TraceId { get; init; }

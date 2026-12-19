@@ -15,26 +15,15 @@ internal static class ComponentCatalogEmitter
         sb.AppendLine();
         sb.Append("namespace ").Append(catalog.AssemblyName).AppendLine(";");
         sb.AppendLine();
-        sb.Append("internal static class __ComponentCatalog_").AppendLine(Sanitize(catalog.AssemblyName));
+        sb.Append("internal static class __ComponentCatalog_").AppendLine(AnalyzerSymbolHelpers.SanitizeIdentifier(catalog.AssemblyName));
         sb.AppendLine("{");
         sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
         sb.AppendLine("    internal static void Initialize()");
         sb.AppendLine("    {");
 
-        foreach (var module in catalog.Modules)
-        {
-            EmitModule(sb, module);
-        }
-
-        foreach (var app in catalog.Apps)
-        {
-            EmitApp(sb, app);
-        }
-
-        foreach (var unit in catalog.Units)
-        {
-            EmitUnit(sb, unit);
-        }
+        foreach (var module in catalog.Modules) { EmitModule(sb, module); }
+        foreach (var app in catalog.Apps) { EmitApp(sb, app); }
+        foreach (var unit in catalog.Units) { EmitUnit(sb, unit); }
 
         sb.AppendLine("    }");
         sb.AppendLine("}");
@@ -51,7 +40,6 @@ internal static class ComponentCatalogEmitter
     private static void EmitApp(StringBuilder sb, AppSpec app)
     {
         sb.Append("        C.ComponentCatalog.RegisterApp<").Append(app.TypeDisplay).Append(">(").Append(Quote(app.ComponentId));
-
         if (app.Face is null && app.Reacts.Count == 0 && app.Handlers.Count == 0)
         {
             sb.AppendLine(");");
@@ -59,7 +47,12 @@ internal static class ComponentCatalogEmitter
         }
 
         sb.AppendLine(", static app => app");
+        EmitAppConfigure(sb, app);
+        sb.AppendLine("        );");
+    }
 
+    private static void EmitAppConfigure(StringBuilder sb, AppSpec app)
+    {
         if (app.Face is { } face)
         {
             sb.Append("            .WithFace(")
@@ -85,8 +78,6 @@ internal static class ComponentCatalogEmitter
                 .Append(handler.TakesCancellationToken ? "(m, ct)" : "(m)")
                 .AppendLine(")");
         }
-
-        sb.AppendLine("        );");
     }
 
     private static void EmitUnit(StringBuilder sb, UnitSpec unit)
@@ -102,17 +93,6 @@ internal static class ComponentCatalogEmitter
         {
             sb.Append(", typeof(").Append(type).Append(')');
         }
-    }
-
-    private static string Sanitize(string name)
-    {
-        var sb = new StringBuilder(name.Length);
-        foreach (var ch in name)
-        {
-            sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
-        }
-
-        return sb.ToString();
     }
 
     private static string NullableQuote(string? value)

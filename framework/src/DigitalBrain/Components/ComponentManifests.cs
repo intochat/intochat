@@ -2,20 +2,14 @@ using System.Collections.Concurrent;
 
 namespace DigitalBrain.Components;
 
-/// <summary>The role a component plays in the operating system.</summary>
 public enum ComponentKind
 {
-    /// <summary>A module providing capabilities, neurons, or integrations.</summary>
     Module,
-    /// <summary>A user-facing application or screen.</summary>
     App,
-    /// <summary>A synapse-driven state unit.</summary>
     Unit,
-    /// <summary>An autonomous agent component.</summary>
     Agent,
 }
 
-/// <summary>Display metadata for a component's user-facing screen.</summary>
 public sealed record ComponentFace(
     string Title,
     string Description = "",
@@ -24,7 +18,6 @@ public sealed record ComponentFace(
     int? Dock = null,
     bool Maximized = false);
 
-/// <summary>Declared operation on a component, derived from an <c>[On]</c> handler.</summary>
 public sealed record OperationSpec(
     string Name,
     string Description = "",
@@ -32,9 +25,6 @@ public sealed record OperationSpec(
     string? ParametersJson = null,
     string? SignalAlias = null);
 
-/// <summary>
-/// Declared metadata for a component: its id, kind, version, optional screen face, declared operations, and contract/signal edges.
-/// </summary>
 public sealed record ComponentManifest(
     ComponentId Id,
     ComponentFace? Face = null,
@@ -45,19 +35,14 @@ public sealed record ComponentManifest(
     Type[]? Emits = null,
     Type[]? Reacts = null)
 {
-    /// <summary>Declared operations on this component.</summary>
     public OperationSpec[] Operations { get; init; } = Operations ?? [];
 
-    /// <summary>Capability or contract types provided by this component.</summary>
     public Type[] Provides { get; init; } = Provides ?? [];
 
-    /// <summary>Signal types emitted by this component.</summary>
     public Type[] Emits { get; init; } = Emits ?? [];
 
-    /// <summary>Signal types this component reacts to.</summary>
     public Type[] Reacts { get; init; } = Reacts ?? [];
 
-    /// <summary>Returns a copy with <paramref name="additional"/> merged by name/type, preserving order.</summary>
     internal ComponentManifest Merge(ComponentManifest additional)
     {
         var mergedFace = Face ?? additional.Face;
@@ -112,15 +97,11 @@ public sealed record ComponentManifest(
     }
 }
 
-/// <summary>
-/// Process-wide registry of component manifests populated by generated <c>[ModuleInitializer]</c> methods.
-/// </summary>
 public static class ComponentManifests
 {
     private static readonly ConcurrentDictionary<ComponentId, ComponentManifest> ByComponent = new();
     private static readonly ConcurrentDictionary<Type, Type[]> ReactsByNeuronClass = new();
 
-    /// <summary>Registers or merges <paramref name="manifest"/> for its component id.</summary>
     public static void Register(ComponentManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -128,7 +109,6 @@ public static class ComponentManifests
         ByComponent.AddOrUpdate(manifest.Id, manifest, (_, existing) => existing.Merge(manifest));
     }
 
-    /// <summary>Registers <paramref name="manifest"/> and records its reactions for <paramref name="neuronClass"/>.</summary>
     public static void Register(Type neuronClass, ComponentManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
@@ -139,21 +119,17 @@ public static class ComponentManifests
         }
     }
 
-    /// <summary>Returns the manifest registered for <paramref name="id"/>, or <c>null</c> if none.</summary>
     public static ComponentManifest? Of(ComponentId id)
         => ByComponent.TryGetValue(id, out var manifest) ? manifest : null;
 
-    /// <summary>Returns the manifest registered for the component owning <paramref name="neuronClass"/>, or <c>null</c> if none.</summary>
     public static ComponentManifest? Of(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
         return ComponentRegistry.Of(neuronClass) is { } component ? Of(component) : null;
     }
 
-    /// <summary>Returns all registered component manifests.</summary>
     public static IReadOnlyCollection<ComponentManifest> All => [.. ByComponent.Values];
 
-    /// <summary>Returns the signal types directly registered for <paramref name="neuronClass"/>, or an empty array.</summary>
     public static Type[] ReactsOf(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);

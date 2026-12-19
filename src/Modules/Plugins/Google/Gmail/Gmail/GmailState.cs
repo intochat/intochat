@@ -16,7 +16,6 @@ internal sealed record GmailState : ConnectionState
     [Id(20)] public GmailWatchState? Watch { get; set; }
     [Id(21)] public GmailHistoryState? History { get; set; }
 
-    // Added aggregates are immutable; replace them on a copy so a failed write restores the old state.
     internal GmailState Copy() => (GmailState)MemberwiseClone();
 }
 

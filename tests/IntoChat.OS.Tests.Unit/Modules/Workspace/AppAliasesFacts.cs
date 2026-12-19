@@ -12,6 +12,7 @@ public sealed class AppAliasesFacts
         (string Id, string CurrentId, string ScreenId)[] named =
         [
             ("widgetbook", "gallery", "app.gallery"),
+            ("uikit", "gallery", "app.gallery"),
             ("vault", "settings", "app.settings"),
             ("engineer-workbench", "engineer", "app.engineer"),
             ("swe-board", "engineer", "app.engineer"),
@@ -29,6 +30,7 @@ public sealed class AppAliasesFacts
         }
 
         Assert.True(AppAliases.IsRetired("widgetbook"));
+        Assert.False(AppAliases.IsRetired("uikit"));
         Assert.True(AppAliases.IsRetired("calculator"));
         Assert.True(AppAliases.IsRetired("vault"));
         Assert.All(["engineer-workbench", "swe-board", "swe-arch", "swe-dev", "swe-qa", "orleans"], id => Assert.True(AppAliases.IsRetired(id)));
@@ -37,12 +39,12 @@ public sealed class AppAliasesFacts
         foreach (var studio in ArtCraftCatalog.All)
         {
             Assert.Equal(studio.Id, AppAliases.Normalize(studio.Id));
-            Assert.Equal(AppAliases.CreativeStudioScreen, AppAliases.ScreenAlias(studio.Id));
+            Assert.Equal("app." + studio.Id, AppAliases.ScreenAlias(studio.Id));
         }
 
         // The catalog's own legacy aliases resolve through the same table.
         Assert.Equal("filmcraft", AppAliases.Normalize("videocraft"));
-        Assert.Equal(AppAliases.CreativeStudioScreen, AppAliases.ScreenAlias("videocraft"));
+        Assert.Equal("app.filmcraft", AppAliases.ScreenAlias("videocraft"));
 
         // Normalize is idempotent over every id the table knows and every id it resolves to.
         IEnumerable<string> known =

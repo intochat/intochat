@@ -16,18 +16,18 @@ namespace IntoChat.OS.Modules.Google.Gmail;
 [DigitalBrain.Modules.Module("gmail")]
 public sealed class GmailModule : DigitalBrain.Modules.Module, IHttpModule
 {
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs:
         [
-            DigitalBrain.Modules.Need.HttpClient("gmail", ModuleConfiguration.ModuleOptionsSection("gmail") + ":ApiBaseUri", requestsPerMinute: 120),
-            DigitalBrain.Modules.Need.Webhook(WatchPath, "gmail"),
+            Need.HttpClient("gmail", ModuleConfiguration.ModuleOptionsSection("gmail") + ":ApiBaseUri", requestsPerMinute: 120),
+            Need.Webhook(WatchPath, "gmail"),
         ],
-        Settings: [DigitalBrain.Modules.Setting.Of<GmailModuleOptions>(ModuleConfiguration.ModuleOptionsSection("gmail"))],
+        Settings: [Setting.Of<GmailModuleOptions>(ModuleConfiguration.ModuleOptionsSection("gmail"))],
         Secrets: [])
     {
-        Auth = new DigitalBrain.Modules.ModuleAuth("google-oauth", [GmailScopes.Read]),
+        Auth = new ModuleAuth("google-oauth", [GmailScopes.Read]),
         Actions = [new("gmail.draft.create", "create a mail draft", null)],
     };
 
@@ -70,8 +70,10 @@ public sealed class GmailModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddKeyedSingleton(ClockKey, TimeProvider.System);
         services.TryAddSingleton(configuration.GetModuleOptions<GmailModuleOptions>("gmail"));
         services.TryAddSingleton<IGmailPushAuthenticator, GmailPushAuthenticator>();
-        services.TryAddSingleton<IGmailApi>(provider => new GmailApi(provider.GetRequiredService<IHttpClientFactory>(),
-            provider.GetRequiredService<GmailModuleOptions>(), provider.GetRequiredKeyedService<TimeProvider>(ClockKey),
+        services.TryAddSingleton<IGmailApi>(static provider => new GmailApi(
+            provider.GetRequiredService<IHttpClientFactory>(),
+            provider.GetRequiredService<GmailModuleOptions>(),
+            provider.GetRequiredKeyedService<TimeProvider>(ClockKey),
             provider.GetRequiredService<ILogger<GmailApi>>()));
         GoogleAuth.Require(services, "gmail");
     }

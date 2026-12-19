@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Integration.Security.AccessFindings;
 

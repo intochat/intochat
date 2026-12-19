@@ -13,12 +13,8 @@ public sealed class ViewModelJsonFacts
 
     private static readonly Type[] ActionCarriers = [typeof(Button), typeof(IconButton), typeof(InfoBar), typeof(Field), typeof(ApprovalCardNode), typeof(AppTileNode), typeof(NavItemNode), typeof(ComposerNode), typeof(ModelSelectNode), typeof(SettingsPageNode), typeof(ThreadRowNode)];
 
-    // Data nodes whose pick sends a command with the picked item (a point's label, a row's first cell, an edge's key) as its value:
-    // the command is a member of the node, not found by a key.
     private static readonly Type[] PickCarriers = [typeof(Chart), typeof(DataTable), typeof(BrainSceneNode)];
 
-    // Control props that carry their parent's own command (ICommandRedirect): the parent answers the child's change itself, in the same
-    // call. They are keyed by the child node they sit on, so they have no Key of their own.
     private static readonly Type[] RedirectCarriers =
     [
         typeof(ButtonProps),

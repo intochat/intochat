@@ -1,9 +1,7 @@
+using System.Diagnostics;
+
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// A unique temporary directory under <see cref="System.IO.Path.GetTempPath"/> that is deterministically deleted
-/// on <see cref="Dispose"/>, clearing read-only attributes and retrying briefly on transient file-lock races.
-/// </summary>
 public sealed class TempDirectory : IDisposable
 {
     private const int DefaultMaxAttempts = 10;
@@ -16,7 +14,6 @@ public sealed class TempDirectory : IDisposable
         IgnoreInaccessible = true,
     };
 
-    /// <summary>Creates a new unique temporary directory whose name starts with <paramref name="prefix"/>.</summary>
     public TempDirectory(string prefix = "db-test-", bool create = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
@@ -27,19 +24,12 @@ public sealed class TempDirectory : IDisposable
         }
     }
 
-    /// <summary>Full path to the temporary directory.</summary>
     public string Path { get; }
 
-    /// <summary>Deletes the temporary directory if it still exists.</summary>
     public void Dispose() => DeleteIfPresent(Path);
 
-    /// <summary>Returns <see cref="Path"/>.</summary>
     public override string ToString() => Path;
 
-    /// <summary>
-    /// Deletes <paramref name="path"/> recursively if it exists, clearing read-only attributes and retrying on
-    /// transient <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> locks.
-    /// </summary>
     public static void DeleteIfPresent(string? path, int maxAttempts = DefaultMaxAttempts)
     {
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
@@ -48,6 +38,7 @@ public sealed class TempDirectory : IDisposable
         }
 
         var attempts = Math.Max(1, maxAttempts);
+        using var pause = new ManualResetEventSlim(initialState: false);
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             try
@@ -62,7 +53,7 @@ public sealed class TempDirectory : IDisposable
             catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < attempts - 1)
             {
                 ClearReadOnlyAttributes(path);
-                Thread.Sleep(DefaultRetryDelay);
+                pause.Wait(DefaultRetryDelay);
             }
         }
     }
@@ -73,29 +64,30 @@ public sealed class TempDirectory : IDisposable
         {
             foreach (var entry in Directory.EnumerateFileSystemEntries(root, "*", ClearAttributesOptions))
             {
-                try
-                {
-                    var attributes = File.GetAttributes(entry);
-                    if ((attributes & FileAttributes.ReadOnly) != 0)
-                    {
-                        File.SetAttributes(entry, attributes & ~FileAttributes.ReadOnly);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Best-effort attribute clearing before retrying delete.
-                }
+                ClearFileReadOnly(entry);
             }
 
-            var rootAttributes = File.GetAttributes(root);
-            if ((rootAttributes & FileAttributes.ReadOnly) != 0)
+            ClearFileReadOnly(root);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceInformation($"Transient lock clearing attributes under '{root}': {ex.Message}");
+        }
+    }
+
+    private static void ClearFileReadOnly(string entry)
+    {
+        try
+        {
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.ReadOnly) != 0)
             {
-                File.SetAttributes(root, rootAttributes & ~FileAttributes.ReadOnly);
+                File.SetAttributes(entry, attributes & ~FileAttributes.ReadOnly);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Directory may already be partially removed or transiently locked.
+            Trace.TraceInformation($"Transient lock clearing read-only attribute on '{entry}': {ex.Message}");
         }
     }
 }

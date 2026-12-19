@@ -1,5 +1,13 @@
 import 'dart:io';
 
+Future<String> ensureSovereignVoiceTempDir(String baseRuntimeDir) async {
+  final dir = Directory('$baseRuntimeDir${Platform.pathSeparator}voice-tmp');
+  if (!await dir.exists()) {
+    await dir.create(recursive: true);
+  }
+  return dir.path;
+}
+
 Future<List<int>> readVoiceBytes(String path) => File(path).readAsBytes();
 
 String joinVoicePath(String directory, String fileName) =>

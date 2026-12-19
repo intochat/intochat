@@ -1,11 +1,12 @@
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Web;
 
 public sealed class WebModuleOptions : IModuleOptions
 {
     [Setting]
-    public SearchProvider Provider { get; set; } = SearchProvider.Off;
+    public SearchProvider Provider { get; set; } = SearchProvider.Free;
 
     [Setting]
     public Uri? SearxngUrl { get; set; }
@@ -19,15 +20,14 @@ public sealed class WebModuleOptions : IModuleOptions
         {
             throw new ArgumentException("MaxMarkdownChars must be positive.");
         }
-
         if (Provider == SearchProvider.Searxng)
         {
-            if (SearxngUrl is null || !SearxngUrl.IsAbsoluteUri || SearxngUrl.Scheme is not ("http" or "https"))
+            if (!HttpsEndpoint.IsValid(SearxngUrl, requireHttps: false, allowLoopbackHttp: true))
             {
                 throw new ArgumentException("SearxngUrl must be an absolute http(s) URL when Provider is Searxng.");
             }
         }
-        else if (SearxngUrl is not null && (!SearxngUrl.IsAbsoluteUri || SearxngUrl.Scheme is not ("http" or "https")))
+        else if (SearxngUrl is not null && !HttpsEndpoint.IsValid(SearxngUrl, requireHttps: false, allowLoopbackHttp: true))
         {
             throw new ArgumentException("SearxngUrl must be an absolute http(s) URL when set.");
         }

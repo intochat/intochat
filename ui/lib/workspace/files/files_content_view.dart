@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/primitives/button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/core/friendly_error_formatter.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'files_browser_client.dart';
 import 'files_workspace_controller.dart';
 
@@ -129,19 +131,46 @@ class FilesContentView extends StatelessWidget {
 
   Widget _buildBody(BuildContext context) {
     if (controller.loading || controller.searching) {
-      return const Center(
-        key: ValueKey('files-loading'),
-        child: CircularProgressIndicator(strokeWidth: 2),
+      return Center(
+        key: const ValueKey('files-loading'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const UiLottie(
+              asset: 'assets/lottie/loading_orbit.json',
+              width: 52,
+              height: 52,
+              fallbackIcon: 'folder',
+              semanticsLabel: 'Loading files',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              controller.searching ? 'Searching files…' : 'Loading files…',
+              style: UiType.textStyle(
+                13,
+                color: UiColors.of(context).textMuted,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
     if (controller.error != null) {
-      return _EmptyState(
-        icon: LucideIcons.triangleAlert,
-        title: 'Unable to load files',
-        body: controller.error!,
-        actionLabel: 'Retry',
-        onAction: controller.refresh,
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: UiErrorBoundaryCard(
+            key: const ValueKey('files-error-state'),
+            title: 'Unable to load files',
+            message: FriendlyErrorFormatter.format(
+              controller.error!,
+              action: 'load files',
+            ).summary,
+            detail: controller.error,
+            onRetry: controller.refresh,
+          ),
+        ),
       );
     }
 
@@ -153,6 +182,7 @@ class FilesContentView extends StatelessWidget {
     if (items.isEmpty) {
       final hasStorage = controller.activeConnection != null;
       return _EmptyState(
+        illustrationAsset: 'assets/illustrations/empty_files.svg',
         icon: LucideIcons.folderOpen,
         title: hasStorage ? 'This folder is empty' : 'No storage connected',
         body: hasStorage
@@ -708,6 +738,7 @@ class _EmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.body,
+    this.illustrationAsset,
     this.actionLabel,
     this.onAction,
   });
@@ -715,6 +746,7 @@ class _EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String body;
+  final String? illustrationAsset;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -725,22 +757,30 @@ class _EmptyState extends StatelessWidget {
     return Center(
       key: const ValueKey('files-empty-state'),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
+        constraints: const BoxConstraints(maxWidth: 360),
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: c.surfaceSunk,
-                  borderRadius: BorderRadius.circular(tokens.card),
-                  border: Border.all(color: c.borderHairline),
+              if (illustrationAsset != null)
+                SvgPicture.asset(
+                  illustrationAsset!,
+                  width: 168,
+                  height: 112,
+                  semanticsLabel: title,
+                )
+              else
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: c.surfaceSunk,
+                    borderRadius: BorderRadius.circular(tokens.card),
+                    border: Border.all(color: c.borderHairline),
+                  ),
+                  child: Icon(icon, size: 24, color: c.textMuted),
                 ),
-                child: Icon(icon, size: 24, color: c.textMuted),
-              ),
               const SizedBox(height: 14),
               Text(
                 title,
@@ -755,7 +795,7 @@ class _EmptyState extends StatelessWidget {
               Text(
                 body,
                 textAlign: TextAlign.center,
-                style: UiType.textStyle(14, color: c.textMuted),
+                style: UiType.textStyle(14, color: c.textMuted, height: 1.45),
               ),
               if (actionLabel != null && onAction != null) ...[
                 const SizedBox(height: 16),
@@ -763,6 +803,7 @@ class _EmptyState extends StatelessWidget {
                   label: actionLabel!,
                   style: UiMixButtonStyle.primary,
                   compact: true,
+                  allowEllipsis: false,
                   onPressed: onAction,
                 ),
               ],

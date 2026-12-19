@@ -3,7 +3,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 
-// TOPO-01: command line > environment variables > <Home>/settings.json > topology defaults > module (options class) defaults.
 public sealed class ConfigurationPrecedenceFacts : IDisposable
 {
     private const string Key = "Sample:Key";

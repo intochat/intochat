@@ -1,11 +1,9 @@
-using DigitalBrain;
 using DigitalBrain.Errors;
 using DigitalBrain.Neurons;
 using Microsoft.AspNetCore.Http;
 
 namespace DigitalBrain.Runtime.Http.Surface;
 
-// The map from a module route's exceptions to HTTP; a group that throws plain neuron errors adds it once.
 public static class ModuleRouteGuard
 {
     public static async ValueTask<object?> Guard(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
@@ -16,7 +14,7 @@ public static class ModuleRouteGuard
         catch (KeyNotFoundException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status404NotFound); }
         catch (ArgumentException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status400BadRequest); }
         catch (UnauthorizedAccessException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden); }
-        catch (RevisionConflictException error) { return Results.Json(new { error = error.Message, currentRevision = error.CurrentRevision }, statusCode: StatusCodes.Status409Conflict); }
+        catch (RevisionConflictException error) { return Results.Json(new RevisionConflictBody(error.Message, error.CurrentRevision), ProblemJson.Default.RevisionConflictBody, statusCode: StatusCodes.Status409Conflict); }
         catch (InvalidOperationException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict); }
         catch (InvalidDataException error) { return Results.Problem(error.Message, statusCode: StatusCodes.Status422UnprocessableEntity); }
         catch (IOException) { return Results.Problem("The local file could not be accessed. Check its permissions and retry.", statusCode: StatusCodes.Status503ServiceUnavailable); }

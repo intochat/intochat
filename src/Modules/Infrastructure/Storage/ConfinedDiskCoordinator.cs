@@ -2,8 +2,6 @@ using System.Collections.Concurrent;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
-// One per host: confined-disk neurons (local-disk, local-cloud, windows) share root folders across calls and brains,
-// so the commit gate belongs to the folder, not to an engine instance. DI disposes it with the host.
 internal sealed class ConfinedDiskCoordinator : IDisposable
 {
     private static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -13,7 +11,11 @@ internal sealed class ConfinedDiskCoordinator : IDisposable
 
     public void Dispose()
     {
-        foreach (var gate in _gates.Values) { gate.Dispose(); }
+        foreach (var gate in _gates.Values)
+        {
+            gate.Dispose();
+        }
+
         _gates.Clear();
     }
 }

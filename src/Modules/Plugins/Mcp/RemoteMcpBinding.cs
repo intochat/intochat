@@ -3,22 +3,17 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Log;
+using IntoChat.OS.Modules.Plugins;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Mcp;
 
-// A connector's remote MCP connection ({brain}/connection/mcp/{name}), bound to one of the brain's connections of that connector:
-// to its token on connect and on every rotation, when the token is one the MCP server takes. A connection that leaves unbinds it
-// whatever token it holds, then hands it to another connection still connected, which binds it to its own token; so it never keeps
-// a removed connection's token. Best effort: a connection works without its MCP tools.
-internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, string Url, string Title, Func<string, bool> Accepts)
+internal sealed partial record RemoteMcpBinding(string ConnectorId, string McpKey, string Url, string Title, Func<string, bool> Accepts)
 {
     public static bool AnyToken(string token) => !string.IsNullOrWhiteSpace(token);
 
     private NeuronId McpOf(BrainId brain) => new(brain, "mcp", McpKey);
 
-    // Binds the MCP connection to this connection's token, when the MCP server takes it; true when it was bound.
     public async Task<bool> BindAsync(
         BrainId brain,
         Func<Func<Credential, CancellationToken, Task<bool>>, CancellationToken, Task<bool>> useCredentialAsync,
@@ -30,20 +25,18 @@ internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, strin
             return await useCredentialAsync(async (credential, _) =>
             {
                 if (!Accepts(credential.Value)) { return false; }
-                var payload = JsonSerializer.Serialize(new RemoteMcpPayload(Url, Title, credential.Value), RemoteMcpJson.Default.RemoteMcpPayload);
+                var payload = JsonSerializer.Serialize(new RemoteMcpPayload(Url, Title, credential.Value), PluginsPascalJsonContext.Default.RemoteMcpPayload);
                 await getConnection(McpOf(brain)).Connect("bearer-token", payload).ConfigureAwait(true);
                 return true;
             }, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"binding {McpKey}");
+            Log.WarnBinding(logger, error, McpKey);
             return false;
         }
     }
 
-    // A connection leaves: the MCP connection is unbound, then offered to each other connection of the connector still connected
-    // until one binds it (handOver names it by connection id and answers whether it bound).
     public async Task ReleaseAsync(
         BrainId brain,
         string connectionId,
@@ -53,8 +46,7 @@ internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, strin
         ILogger logger)
     {
         try { await getConnection(McpOf(brain)).Disconnect().ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException) { logger.LogSwallowed(error, $"unbinding {McpKey}"); }
-
+        catch (Exception error) when (error is not OperationCanceledException) { Log.WarnUnbinding(logger, error, McpKey); }
         try
         {
             var catalog = await getCatalog(IConnectionCatalog.Id(brain.Value)).Read().ConfigureAwait(true);
@@ -69,8 +61,20 @@ internal sealed record RemoteMcpBinding(string ConnectorId, string McpKey, strin
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, $"handing {McpKey} to another {ConnectorId} connection");
+            Log.WarnHandover(logger, error, McpKey, ConnectorId);
         }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Binding remote MCP '{McpKey}' failed.")]
+        internal static partial void WarnBinding(ILogger logger, Exception exception, string mcpKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Unbinding remote MCP '{McpKey}' failed.")]
+        internal static partial void WarnUnbinding(ILogger logger, Exception exception, string mcpKey);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Handing over remote MCP '{McpKey}' to another '{ConnectorId}' connection failed.")]
+        internal static partial void WarnHandover(ILogger logger, Exception exception, string mcpKey, string connectorId);
     }
 }
 
@@ -78,6 +82,3 @@ internal sealed record RemoteMcpPayload(
     [property: JsonPropertyName("url")] string Url,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("token")] string Token);
-
-[JsonSerializable(typeof(RemoteMcpPayload))]
-internal sealed partial class RemoteMcpJson : JsonSerializerContext;

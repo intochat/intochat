@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
+import 'package:intochat_os_flutter_shell/desktop/windowing/window_frame.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 DesktopWindowState _makeWindow({

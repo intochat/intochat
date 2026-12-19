@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// DESIGN section 1: Orleans namespaces and serializer attributes appear only in the runtime packages (and tests).
 public sealed partial class OrleansAttributeOwnerFacts
 {
     [GeneratedRegex(@"^\s*using\s+(static\s+)?Orleans(\.|;)|\[\s*(GenerateSerializer|Alias|Id)\s*[\(\]]", RegexOptions.Multiline)]

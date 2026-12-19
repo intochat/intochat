@@ -1,12 +1,8 @@
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// Runs detached background work for a hosted neuron while keeping the grain alive and ensuring the keep-alive timer is always cleaned up.
-/// </summary>
-internal sealed class DetachedWorkRunner(IHostTicks ticks, ILogger logger)
+internal sealed partial class DetachedWorkRunner(IHostTicks ticks, ILogger logger)
 {
     private static readonly TimeSpan KeepAliveWindow = TimeSpan.FromSeconds(30);
 
@@ -24,7 +20,7 @@ internal sealed class DetachedWorkRunner(IHostTicks ticks, ILogger logger)
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                logger.LogSwallowed(error, "Detached neuron work failed.");
+                Warn_Detached_neuron_work_failed(logger, error);
             }
             finally
             {
@@ -32,4 +28,7 @@ internal sealed class DetachedWorkRunner(IHostTicks ticks, ILogger logger)
             }
         });
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Detached neuron work failed.")]
+    private static partial void Warn_Detached_neuron_work_failed(ILogger logger, Exception exception);
 }

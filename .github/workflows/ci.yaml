@@ -6,7 +6,18 @@ on:
   pull_request:
     branches: [master, 'refactor/**']
   workflow_dispatch:
+    inputs:
+      use_self_hosted:
+        description: 'Run CI jobs on self-hosted-ci-runners (little / big / mega slot classes)'
+        required: false
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      use_self_hosted:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,13 +31,14 @@ concurrency:
 jobs:
   changes:
     name: changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       dotnet: ${{ steps.filter.outputs.dotnet }}
       flutter: ${{ steps.filter.outputs.flutter }}
       architecture: ${{ steps.filter.outputs.architecture }}
       packaging: ${{ steps.filter.outputs.packaging }}
+      sovereign_os: ${{ steps.filter.outputs.sovereign_os }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -35,16 +47,28 @@ jobs:
           filters: |
             flutter:
               - 'ui/**'
+              - '!ui/drm/**'
+              - '!ui/halium/**'
               - '.github/workflows/ci.yaml'
             architecture:
               - 'ui/lib/**'
+            sovereign_os:
+              - 'src/IntoChat.OS.Kernel/**'
+              - 'src/IntoChat.OS.Host/**'
+              - 'src/IntoChat.OS.AppHost/**'
+              - 'src/Components/**'
+              - 'ui/drm/**'
+              - 'ui/halium/**'
+              - 'eng/os-image/**'
+              - 'intochat.cs'
+              - 'tests/IntoChat.OS.Tests.E2E/Sovereign/**'
+              - '.github/workflows/{ci,_ci-sovereign-os}.yaml'
             packaging:
               - 'intochat.cs'
               - 'global.json'
               - 'Directory.*.props'
               - '*.slnx'
               - '*.csproj'
-              - 'src/IntoChat.OS.Desktop/**'
               - 'eng/**'
               - '.github/workflows/{ci,release}.yaml'
             dotnet:
@@ -63,6 +87,7 @@ jobs:
     uses: ./.github/workflows/_ci-dotnet.yaml
     with:
       packaging: ${{ needs.changes.outputs.packaging == 'true' }}
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
 
   flutter:
     name: flutter
@@ -71,12 +96,21 @@ jobs:
     uses: ./.github/workflows/_ci-flutter.yaml
     with:
       run-architecture: ${{ needs.changes.outputs.dotnet != 'true' && needs.changes.outputs.architecture == 'true' }}
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
+
+  sovereign-os:
+    name: sovereign-os
+    needs: [changes]
+    if: needs.changes.outputs.sovereign_os == 'true'
+    uses: ./.github/workflows/_ci-sovereign-os.yaml
+    with:
+      self-hosted: ${{ vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true }}
 
   ci:
     name: ci
-    needs: [changes, dotnet, flutter]
+    needs: [changes, dotnet, flutter, sovereign-os]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.INTOCHAT_SELF_HOSTED_CI == 'true' || inputs.use_self_hosted == true) && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Gate

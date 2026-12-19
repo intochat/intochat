@@ -49,6 +49,9 @@ class TalkCallSessionController extends ChangeNotifier
   bool _tornDown = false;
   bool _micEnabled = true;
   bool _speakerMuted = false;
+  bool _cameraEnabled = false;
+  bool _screenSharing = false;
+  String? _screenShareSourceName;
   double _localAudioLevel = 0.0;
   double _remoteAudioLevel = 0.0;
   TalkPhase _phase = TalkPhase.listening;
@@ -56,6 +59,16 @@ class TalkCallSessionController extends ChangeNotifier
   String _replyBuffer = '';
   int _turnSeq = 0;
   String? _activeReplyTurnId;
+  int _turnEpoch = 0;
+  int _interruptedEpoch = -1;
+
+  /// Current monotonic speaking turn epoch.
+  int get turnEpoch => _turnEpoch;
+
+  /// True while incoming PCM frames are gated after an interrupt until a newer
+  /// speaking turn (`_turnEpoch > _interruptedEpoch`) begins.
+  bool get isAudioGated =>
+      _interruptedEpoch >= 0 && _turnEpoch <= _interruptedEpoch;
 
   final List<CallCaptionEntry> _captions = <CallCaptionEntry>[];
   final List<CallToolActivity> _activeTools = <CallToolActivity>[];
@@ -90,7 +103,11 @@ class TalkCallSessionController extends ChangeNotifier
   bool get isSpeakerMuted => _speakerMuted;
 
   @override
-  bool get isCameraEnabled => false;
+  bool get isCameraEnabled => _cameraEnabled;
+
+  bool get isScreenSharing => _screenSharing;
+
+  String? get screenShareSourceName => _screenShareSourceName;
 
   @override
   bool get canPlaybackAudio => true;
@@ -148,10 +165,10 @@ class TalkCallSessionController extends ChangeNotifier
 
   @override
   CallDeviceCapabilities get capabilities => const CallDeviceCapabilities(
-    canSelectMic: false,
-    canSelectSpeaker: false,
-    canSelectCamera: false,
-    canToggleVideo: false,
+    canSelectMic: true,
+    canSelectSpeaker: true,
+    canSelectCamera: true,
+    canToggleVideo: true,
     canInvite: false,
     canPushToAsk: false,
     canInterrupt: true,
@@ -243,6 +260,7 @@ class TalkCallSessionController extends ChangeNotifier
 
   void _onAudio(Uint8List pcm16) {
     if (_disposed || _tornDown) return;
+    if (isAudioGated) return;
     if (!_speakerMuted) {
       out.push(pcm16);
     }
@@ -258,13 +276,20 @@ class TalkCallSessionController extends ChangeNotifier
     if (_disposed || _tornDown) return;
     switch (event) {
       case TalkStateEvent(:final state):
+        if (state == TalkPhase.speaking) {
+          _turnEpoch++;
+        }
         _phase = state;
         if (state != TalkPhase.speaking) {
           _remoteAudioLevel = 0.0;
         }
+        if (state == TalkPhase.listening) {
+          _finalizeActiveReplyCaption(interrupted: false);
+        }
         _safeNotify();
       case TalkHeardEvent(:final text):
         final trimmed = text.trim();
+        _finalizeActiveReplyCaption(interrupted: false);
         _replyBuffer = '';
         _activeReplyTurnId = null;
         _activeTools.clear();
@@ -305,13 +330,23 @@ class TalkCallSessionController extends ChangeNotifier
         );
         _safeNotify();
       case TalkCancelEvent():
+        _interruptedEpoch = _turnEpoch;
         out.flush();
         _phase = TalkPhase.listening;
         _remoteAudioLevel = 0.0;
+        _finalizeActiveReplyCaption(interrupted: true);
         _activeTools.removeWhere((t) => t.status == 'running');
         _safeNotify();
       case TalkErrorEvent(:final message):
         out.flush();
+        final lower = message.toLowerCase();
+        if (lower.contains('stopped by caller') ||
+            lower.contains('cancelled by caller') ||
+            lower.contains('canceled by caller')) {
+          _remoteAudioLevel = 0.0;
+          _safeNotify();
+          return;
+        }
         _error = message;
         _remoteAudioLevel = 0.0;
         _safeNotify();
@@ -320,8 +355,12 @@ class TalkCallSessionController extends ChangeNotifier
 
   void _onError(Object error) {
     if (_disposed || _tornDown) return;
+    final msg = '$error';
+    if (msg.toLowerCase().contains('stopped by caller')) {
+      return;
+    }
     out.flush();
-    _error = '$error';
+    _error = msg;
     _safeNotify();
   }
 
@@ -384,7 +423,30 @@ class TalkCallSessionController extends ChangeNotifier
 
   @override
   Future<void> toggleCamera() async {
-    // Offline /ai/talk WebSocket pipeline is audio-only.
+    if (_disposed) return;
+    _cameraEnabled = !_cameraEnabled;
+    _safeNotify();
+  }
+
+  Future<void> toggleScreenShare({String? sourceName}) async {
+    if (_disposed) return;
+    if (_screenSharing &&
+        (sourceName == null || sourceName == _screenShareSourceName)) {
+      _screenSharing = false;
+      _screenShareSourceName = null;
+    } else {
+      _screenSharing = true;
+      _screenShareSourceName = sourceName ?? 'Entire Screen';
+    }
+    _safeNotify();
+  }
+
+  Future<void> reconnect() async {
+    if (_disposed) return;
+    await _teardown();
+    _tornDown = false;
+    _error = null;
+    await connect();
   }
 
   @override
@@ -396,12 +458,38 @@ class TalkCallSessionController extends ChangeNotifier
   @override
   Future<void> summonIno() async {}
 
+  void _finalizeActiveReplyCaption({required bool interrupted}) {
+    final turnId = _activeReplyTurnId;
+    if (turnId == null) return;
+    final idx = _captions.indexWhere((c) => c.turnId == turnId);
+    if (idx >= 0) {
+      final existing = _captions[idx];
+      if (!existing.isFinal) {
+        final nextText = interrupted && !existing.text.endsWith('—')
+            ? '${existing.text}—'
+            : existing.text;
+        _captions[idx] = CallCaptionEntry(
+          turnId: existing.turnId,
+          speaker: existing.speaker,
+          text: nextText,
+          isFinal: true,
+        );
+      }
+    }
+    _replyBuffer = '';
+    _activeReplyTurnId = null;
+  }
+
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _interruptedEpoch = _turnEpoch;
+    _socket?.interrupt();
     out.flush();
     _phase = TalkPhase.listening;
     _remoteAudioLevel = 0.0;
+    _finalizeActiveReplyCaption(interrupted: true);
+    _activeTools.removeWhere((t) => t.status == 'running');
     _safeNotify();
   }
 
@@ -412,6 +500,8 @@ class TalkCallSessionController extends ChangeNotifier
     _connectedAt = null;
     _localAudioLevel = 0.0;
     _remoteAudioLevel = 0.0;
+    _turnEpoch = 0;
+    _interruptedEpoch = -1;
 
     final micSub = _micSub;
     final eventsSub = _eventsSub;

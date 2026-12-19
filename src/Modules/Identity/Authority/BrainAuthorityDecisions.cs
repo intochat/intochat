@@ -8,8 +8,6 @@ using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Modules.Identity.Authority;
 
-// The directory grain and the same-process mirror both decide through this, so a mirrored allow cannot drift
-// from the authority that persists.
 internal static class BrainAuthorityDecisions
 {
     public static CallDecision? Decide(DirectoryBrainSnapshot state, Caller? caller, CallRequest request)
@@ -46,7 +44,6 @@ internal static class BrainAuthorityDecisions
         return Decide(state, caller, request);
     }
 
-    // A target names its brain first ({brain}/...) or, for a plain neuron, after its type ({type}/{brain}/...).
     internal static bool InBrain(string target, string brainId)
     {
         if (string.Equals(target, "*", StringComparison.Ordinal)) { return true; }
@@ -58,8 +55,6 @@ internal static class BrainAuthorityDecisions
         return slash > 0 && clean[(slash + 1)..].StartsWith(brainId + "/", StringComparison.Ordinal);
     }
 
-    // Grants are owner-declared, so the brain whose grants decide a call is the target's (falling back to the
-    // caller's own brain for system-brain targets or when the target names none).
     internal static string GrantsBrainOf(Caller? caller, CallRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

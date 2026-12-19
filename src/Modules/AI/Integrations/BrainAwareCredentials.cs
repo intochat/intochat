@@ -1,16 +1,13 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Brains;
+using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 
 namespace IntoChat.OS.Modules.AI;
 
-// Whether a brain holds its own key for a provider, cached per (brain, integration) and revalidated
-// against the brain's entry version, so a Put or Remove takes effect on the next check. Only the
-// boolean is cached; the key itself is released per client build and never kept.
-internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFactory? grains = null, DigitalBrain.Access.EdgeAuthority? edge = null)
+internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFactory? grains = null, EdgeAuthority? edge = null)
 {
     internal const string ModuleId = "ai";
 
@@ -18,7 +15,7 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
 
     public async Task<(bool HasKey, long Version)> Read(string brainId, AiProvider provider, CancellationToken ct)
     {
-        using var own = edge?.Enter(edge.Module(ModuleId, new DigitalBrain.BrainId(brainId)));
+        using var own = edge?.Enter(edge.Module(ModuleId, new BrainId(brainId)));
         if (grains is null)
         {
             var hasKey = await credentials.BrainKey(brainId, provider, ct).ConfigureAwait(false) is { Length: > 0 };
@@ -29,21 +26,15 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
         var slot = (brainId, AiIntegrations.IdOf(provider));
         if (_known.TryGetValue(slot, out var known) && known.Version == version) { return known; }
         var fresh = (await credentials.BrainKey(brainId, provider, ct).ConfigureAwait(false) is { Length: > 0 }, version);
+        if (_known.Count >= 4096) { _known.Clear(); }
         _known[slot] = fresh;
         return fresh;
     }
 
-    // A model is resolved for a brain by workers that hold only its id (a harness worker, the System One escalation, a
-    // realtime voice session) as well as inside a caller's turn. Always read internal entry versions as the AI module.
     private static async Task<long> EntriesVersion(IGrainFactory entries, string brainId, CancellationToken ct)
         => await entries.GetGrain<IBrainEntries>(brainId).Version().WaitAsync(ct).ConfigureAwait(false);
 }
 
-// The deployment's credentials as one brain sees them, for availability only: a key-based provider
-// is ready when the brain holds its own provider:{id} key. Materializing always returns the
-// deployment's registration; a brain key is released only by ModelCatalog when it builds a client,
-// and is then sent only to the provider's public endpoint (ProviderPublicEndpoints), never to an
-// operator-declared, profile or registration endpoint.
 internal sealed class BrainAwareCredentials(IAiCredentials deployment, BrainKeyAvailability keys, string brainId) : IAiCredentials
 {
     public async Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
@@ -74,15 +65,11 @@ internal sealed class BrainAwareCredentials(IAiCredentials deployment, BrainKeyA
     private static IntegrationSnapshot Ready(string integrationId) => new() { IntegrationId = integrationId, Status = IntegrationStatus.Ready };
 }
 
-// The provider's own public endpoint, the only place a brain key is sent. A service so a host can
-// point it at a stand-in; production uses the published defaults.
-internal class ProviderPublicEndpoints
+internal sealed class ProviderPublicEndpoints(Func<AiProvider, string>? resolver = null)
 {
-    public virtual string Of(AiProvider provider) => AiIntegrations.DefaultEndpointOf(provider);
+    public string Of(AiProvider provider) => resolver?.Invoke(provider) ?? AiIntegrations.DefaultEndpointOf(provider);
 }
 
-// One brain key for one client build, with no settings: the factory then has no registration
-// endpoint to fall back to.
 internal sealed class BrainKeyCredentials(string integrationId, string key) : IAiCredentials
 {
     private IntegrationSnapshot Snapshot => new() { IntegrationId = integrationId, Status = IntegrationStatus.Ready };

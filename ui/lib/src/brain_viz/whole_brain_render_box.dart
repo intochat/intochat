@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../theme/ui_tokens.dart';
+import '../theme/tokens/ui_tokens.dart';
 import 'active_pulse_pool.dart';
 import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';

@@ -24,6 +24,7 @@ using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Browser.Scenarios;
 

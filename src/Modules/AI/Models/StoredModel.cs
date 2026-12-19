@@ -9,9 +9,9 @@ internal enum StoredModelKind
     Card,
     OllamaTag,
     DeviceRoute,
+    InferenceNode,
 }
 
-// Reads persisted or wire model strings without guessing bare uncatalogued provider prefixes.
 internal static class StoredModel
 {
     public static bool TryRead(string? raw, IReadOnlySet<string> profiles, out ModelSelection selection)
@@ -26,74 +26,45 @@ internal static class StoredModel
         return false;
     }
 
-    internal static bool TryParse(
-        string? raw,
-        IReadOnlySet<string>? profiles,
-        out StoredModelKind kind,
-        out string value)
+    internal static bool TryParse(string? raw, IReadOnlySet<string>? profiles, out StoredModelKind kind, out string value)
     {
         kind = StoredModelKind.None;
         value = string.Empty;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return false;
-        }
+        if (string.IsNullOrWhiteSpace(raw)) { return false; }
 
         var trimmed = raw.Trim();
-        if (trimmed.Length > 200 || trimmed.Any(char.IsControl) || trimmed.Contains("://", StringComparison.Ordinal))
-        {
-            return false;
-        }
+        if (trimmed.Length > 200 || trimmed.Any(char.IsControl) || trimmed.Contains("://", StringComparison.Ordinal)) { return false; }
+        if (TryParsePrefixed(trimmed, profiles, out kind, out value)) { return true; }
 
-        if (DeviceModelRef.TryParse(trimmed, out var deviceRef))
+        var unprefixed = trimmed.StartsWith("preset:", StringComparison.OrdinalIgnoreCase) ? trimmed["preset:".Length..].Trim() : trimmed;
+        if (KnownModels.Find(unprefixed) is { } card) { kind = StoredModelKind.Card; value = card.Id.Value; return true; }
+        if ((unprefixed.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase) || unprefixed.StartsWith("ollama:", StringComparison.OrdinalIgnoreCase))
+            && unprefixed[7..].Trim() is { Length: > 0 } tag && !tag.Any(char.IsWhiteSpace))
         {
-            kind = StoredModelKind.DeviceRoute;
-            value = deviceRef.ToModelId().Value;
+            kind = StoredModelKind.OllamaTag;
+            value = tag;
             return true;
         }
 
-        if (trimmed.StartsWith("profile:", StringComparison.OrdinalIgnoreCase))
-        {
-            var profileKey = trimmed["profile:".Length..].Trim();
-            if (TryMatchProfile(profileKey, profiles, out var matched))
-            {
-                kind = StoredModelKind.Profile;
-                value = matched;
-                return true;
-            }
-            return false;
-        }
+        return false;
+    }
 
-        if (TryMatchProfile(trimmed, profiles, out var matchedProfile))
+    private static bool TryParsePrefixed(string trimmed, IReadOnlySet<string>? profiles, out StoredModelKind kind, out string value)
+    {
+        kind = StoredModelKind.None;
+        value = string.Empty;
+        if (DeviceModelRef.TryParse(trimmed, out var deviceRef)) { kind = StoredModelKind.DeviceRoute; value = deviceRef.ToModelId().Value; return true; }
+        if (Connections.IInferenceConnection.TryParseModelId(trimmed, out var nodeConnId, out var nodeModelId))
         {
-            kind = StoredModelKind.Profile;
-            value = matchedProfile;
+            kind = StoredModelKind.InferenceNode;
+            value = Connections.IInferenceConnection.ModelIdOf(nodeConnId, nodeModelId).Value;
             return true;
         }
-
-        var unprefixed = trimmed.StartsWith("preset:", StringComparison.OrdinalIgnoreCase)
-            ? trimmed["preset:".Length..].Trim()
-            : trimmed;
-
-        if (KnownModels.Find(unprefixed) is { } card)
+        if (trimmed.StartsWith("profile:", StringComparison.OrdinalIgnoreCase) && TryMatchProfile(trimmed["profile:".Length..].Trim(), profiles, out var matched))
         {
-            kind = StoredModelKind.Card;
-            value = card.Id.Value;
-            return true;
+            kind = StoredModelKind.Profile; value = matched; return true;
         }
-
-        if (unprefixed.StartsWith("ollama/", StringComparison.OrdinalIgnoreCase)
-            || unprefixed.StartsWith("ollama:", StringComparison.OrdinalIgnoreCase))
-        {
-            var tag = unprefixed[7..].Trim();
-            if (tag.Length > 0 && !tag.Any(char.IsWhiteSpace))
-            {
-                kind = StoredModelKind.OllamaTag;
-                value = tag;
-                return true;
-            }
-        }
-
+        if (TryMatchProfile(trimmed, profiles, out var matchedProfile)) { kind = StoredModelKind.Profile; value = matchedProfile; return true; }
         return false;
     }
 

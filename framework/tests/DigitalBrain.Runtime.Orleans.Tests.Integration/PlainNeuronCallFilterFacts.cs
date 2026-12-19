@@ -127,7 +127,6 @@ public sealed class PlainNeuronCallFilterFacts(PlainNeuronCallFilterFacts.Filter
         var brain = fixture.NewBrain("plumbing");
         var announcer = SiloNeurons.Get<IBrainAnnouncer>(fixture.Services, $"{brain}/main");
 
-        // The announcer's members are one-way, so a refusal of another caller is not observable here; the kernel's call runs.
         using (Edge.EnterKernel(new BrainId(brain)))
         {
             Assert.Null(await Record.ExceptionAsync(() => announcer.InstanceCreated("test.type", "test.key")));
@@ -149,7 +148,7 @@ public sealed class PlainNeuronCallFilterFacts(PlainNeuronCallFilterFacts.Filter
         var brain = fixture.NewBrain("unstamped-forged-module");
         var settingsNeuron = SiloNeurons.Get<ITestUserSettings>(fixture.Services, $"{brain}/test.settings/default");
 
-        global::Orleans.Runtime.RequestContext.Set("intochatos.trusted-module-call", true);
+        global::Orleans.Runtime.RequestContext.Set("digitalbrain.trusted-module-call", true);
         try
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
@@ -159,7 +158,7 @@ public sealed class PlainNeuronCallFilterFacts(PlainNeuronCallFilterFacts.Filter
         }
         finally
         {
-            global::Orleans.Runtime.RequestContext.Remove("intochatos.trusted-module-call");
+            global::Orleans.Runtime.RequestContext.Remove("digitalbrain.trusted-module-call");
         }
     }
 

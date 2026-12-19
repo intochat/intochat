@@ -7,7 +7,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Live;
 
-// What a reaction added after activation does; called from a type emitted at run time, so the assembly scan never sees it.
 public static class LateBooks
 {
     public static Ledger AddTenfold(Charging s, Ledger w)
@@ -17,7 +16,6 @@ public static class LateBooks
         return w with { Spent = w.Spent + (s.Amount * 10m) };
     }
 
-    // A static class with one [Synapse(typeof(Charging), "testos.ledger")] reaction forwarding to AddTenfold.
     internal static Type Emit()
     {
         var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Late" + Guid.NewGuid().ToString("N")), AssemblyBuilderAccess.Run).DefineDynamicModule("m");

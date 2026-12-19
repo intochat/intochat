@@ -98,28 +98,22 @@ public sealed class ScreenSignalsFacts
     public async Task RegisteredHandler_DispatchesDirectlyThroughRegisteredTable()
     {
         var dispatchedViaRegisteredTable = false;
-        ScreenSignals.Register(
-            typeof(RegisteredDispatchScreen),
-            new Dictionary<string, ScreenSignalHandler>(StringComparer.Ordinal)
+        ScreenSignals.Register(typeof(RegisteredDispatchScreen), new Dictionary<string, ScreenSignalHandler>(StringComparer.Ordinal)
+        {
+            ["screen.registered-ping"] = new ScreenSignalHandler(typeof(RegisteredPing), (screen, signal, _) =>
             {
-                ["screen.registered-ping"] = new ScreenSignalHandler(
-                    typeof(RegisteredPing),
-                    (screen, signal, _) =>
-                    {
-                        dispatchedViaRegisteredTable = true;
-                        return ((RegisteredDispatchScreen)screen).React((RegisteredPing)signal);
-                    }),
-            });
+                dispatchedViaRegisteredTable = true;
+                return ((RegisteredDispatchScreen)screen).React((RegisteredPing)signal);
+            }),
+        });
 
         Assert.Equal(typeof(RegisteredPing), ScreenSignals.Find(typeof(RegisteredDispatchScreen), "screen.registered-ping"));
         Assert.NotNull(ScreenSignals.FindHandler(typeof(RegisteredDispatchScreen), "screen.registered-ping"));
 
         var screen = new RegisteredDispatchScreen();
-        var id = new NeuronId(new BrainId("alice"), "app.registered-dispatch", "default");
-        var context = new RecordingContext(id);
+        var context = new RecordingContext(new NeuronId(new BrainId("alice"), "app.registered-dispatch", "default"));
         NeuronAttachment.Attach(screen, context);
         await NeuronAttachment.Activate(screen, CancellationToken.None);
-
         await screen.Request(new RegisteredPing("direct-dispatch"));
 
         Assert.True(dispatchedViaRegisteredTable);

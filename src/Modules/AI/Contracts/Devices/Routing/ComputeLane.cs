@@ -1,91 +1,41 @@
-using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.OS.Modules.Devices.Link;
 
 namespace IntoChat.OS.Modules.Devices;
 
-/// <summary>
-/// One kind of work the kernel can run on an owner's Paired PC over the Circle relay: the Plane 1 code sandbox,
-/// a Mode B resource (consented folders or the [PersonOnly] console) or Plane 2 engineering. The router, the
-/// relay transport and the tunnel each run every lane through one code path driven by this descriptor.
-/// </summary>
-/// <param name="Name">Short lane name used in logs and stream errors.</param>
-/// <param name="Capability">The <see cref="RemoteSynapseCapabilities"/> id the tunnel carries this lane's calls under.</param>
-/// <param name="IsEligible">Whether a node consents to and advertises this lane; checked against both the local registry and the relay's node list.</param>
-/// <param name="RequestJson">Wire type of the request, carried as the call's payload.</param>
-/// <param name="ResponseJson">Wire type of the PC's answer.</param>
-/// <param name="Timeout">How long a dispatch may run, given the request and the configured availability budget.</param>
-/// <param name="StampExecutedBy">Records the machine that ran the request when the PC's answer leaves it blank.</param>
-/// <param name="Target">What the route decision says it routes, for <see cref="ComputeRouteDecision.Reason"/>.</param>
-/// <param name="Fallback">Where callers fall back when no node is eligible, for <see cref="ComputeRouteDecision.Reason"/>.</param>
-/// <param name="Stream">Set for long-running lanes whose PC answers with a chunk stream; the timeout then bounds the whole exchange.</param>
 public sealed record ComputeLane<TRequest, TResponse>(
-    string Name,
-    string Capability,
-    Func<ConnectedComputeNode, bool> IsEligible,
-    JsonTypeInfo<TRequest> RequestJson,
-    JsonTypeInfo<TResponse> ResponseJson,
-    Func<TRequest, TimeSpan, TimeSpan> Timeout,
-    Func<TResponse, string, TResponse> StampExecutedBy,
-    string Target,
-    string Fallback,
-    ComputeLaneStream<TRequest, TResponse>? Stream = null)
-    where TRequest : class
-    where TResponse : class;
+    string Name, string Capability, Func<ConnectedComputeNode, bool> IsEligible,
+    JsonTypeInfo<TRequest> RequestJson, JsonTypeInfo<TResponse> ResponseJson,
+    Func<TRequest, TimeSpan, TimeSpan> Timeout, Func<TResponse, string, TResponse> StampExecutedBy,
+    string Target, string Fallback, ComputeLaneStream<TRequest, TResponse>? Stream = null)
+    where TRequest : class where TResponse : class;
 
-/// <summary>Chunk payload decoding for a streaming <see cref="ComputeLane{TRequest,TResponse}"/>.</summary>
-/// <param name="Decode">Decodes one chunk payload into the terminal result it carries and the error it reports.</param>
-/// <param name="Failure">Builds the fail-closed answer for a stream that broke a cap or ended without a terminal result.</param>
 public sealed record ComputeLaneStream<TRequest, TResponse>(
-    Func<string, Task<ComputeLaneFrame<TResponse>>> Decode,
-    Func<TRequest, string, string, TResponse> Failure)
-    where TRequest : class
-    where TResponse : class;
+    Func<string, Task<ComputeLaneFrame<TResponse>>> Decode, Func<TRequest, string, string, TResponse> Failure)
+    where TRequest : class where TResponse : class;
 
-/// <summary>One decoded chunk payload: the terminal result if the frame carries one, and the error it reports.</summary>
-public readonly record struct ComputeLaneFrame<TResponse>(TResponse? Result, string? Error)
-    where TResponse : class;
+public readonly record struct ComputeLaneFrame<TResponse>(TResponse? Result, string? Error) where TResponse : class;
 
-/// <summary>The connected-compute lanes the kernel dispatches to a Paired PC. The engineering lane is the Workspace context's (<c>EngineeringComputeLanes</c>).</summary>
 public static class ComputeLanes
 {
     public static readonly ComputeLane<ConnectedSandboxRequest, ConnectedSandboxResponse> Sandbox = new(
-        Name: "sandbox",
-        Capability: RemoteSynapseCapabilities.Sandbox,
-        IsEligible: static node => node.IsEligibleForSovereignCompute,
-        RequestJson: DeviceWireJson.Default.ConnectedSandboxRequest,
-        ResponseJson: DeviceWireJson.Default.ConnectedSandboxResponse,
-        Timeout: static (_, availability) => availability,
-        StampExecutedBy: static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-            ? response with { ExecutedByMachineId = machine }
-            : response,
-        Target: $"sovereign Plane 1 compute ({ClientComputeConsentPolicy.CodeSandboxCapability})",
-        Fallback: "cloud or local sandbox");
+        "sandbox", RemoteSynapseCapabilities.Sandbox, static node => node.IsEligibleForSovereignCompute,
+        DeviceWireJson.Default.ConnectedSandboxRequest, DeviceWireJson.Default.ConnectedSandboxResponse,
+        static (_, availability) => availability,
+        static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId) ? response with { ExecutedByMachineId = machine } : response,
+        $"sovereign Plane 1 compute ({ClientComputeConsentPolicy.CodeSandboxCapability})", "cloud or local sandbox");
 
     public static readonly ComputeLane<PcResourceRequest, PcResourceResponse> Folders = Resource(
-        "folders",
-        static node => node.IsEligibleForWindowsFolderGateway,
-        "Mode B consented folders (IWindowsFolderGateway)");
+        "folders", static node => node.IsEligibleForWindowsFolderGateway, "Mode B consented folders (IWindowsFolderGateway)");
 
     public static readonly ComputeLane<PcResourceRequest, PcResourceResponse> Console = Resource(
-        "console",
-        static node => node.IsEligibleForConsole,
-        "Mode B [PersonOnly] console (IConsole)");
+        "console", static node => node.IsEligibleForConsole, "Mode B [PersonOnly] console (IConsole)");
 
-    private static ComputeLane<PcResourceRequest, PcResourceResponse> Resource(
-        string name,
-        Func<ConnectedComputeNode, bool> isEligible,
-        string target)
+    private static ComputeLane<PcResourceRequest, PcResourceResponse> Resource(string name, Func<ConnectedComputeNode, bool> isEligible, string target)
         => new(
-            Name: name,
-            Capability: RemoteSynapseCapabilities.PcResource,
-            IsEligible: isEligible,
-            RequestJson: DeviceWireJson.Default.PcResourceRequest,
-            ResponseJson: DeviceWireJson.Default.PcResourceResponse,
-            Timeout: static (request, _) => TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 5, 270) + 10),
-            StampExecutedBy: static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-                ? response with { ExecutedByMachineId = machine }
-                : response,
-            Target: target,
-            Fallback: "no PC resource access");
+            name, RemoteSynapseCapabilities.PcResource, isEligible,
+            DeviceWireJson.Default.PcResourceRequest, DeviceWireJson.Default.PcResourceResponse,
+            static (request, _) => TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 5, 270) + 10),
+            static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId) ? response with { ExecutedByMachineId = machine } : response,
+            target, "no PC resource access");
 }

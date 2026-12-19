@@ -9,9 +9,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI;
 
-// Talks the TypeSafe System One wire shape: POST /v1/systemone with a bearer key. The endpoint is the
-// integration's Endpoint setting when set, else the deployment default; so the hosted API and a local
-// container exposing the same shape are interchangeable.
 internal sealed class HttpSystemOne(
     IOptions<AIOptions> options,
     IHttpClientFactory clients,
@@ -23,40 +20,45 @@ internal sealed class HttpSystemOne(
     public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
     {
         if (integrations is null) { return false; }
-        var handle = integrations.Get(IntegrationId);
-        var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
+        var snapshot = await integrations.Get(IntegrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
         return snapshot.Status == IntegrationStatus.Ready;
     }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken cancellationToken)
     {
         if (integrations is null)
-        { throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), []); }
+        {
+            throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), []);
+        }
+
         var handle = integrations.Get(IntegrationId);
         var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (snapshot.Status != IntegrationStatus.Ready)
-        { throw new ProviderUnavailableException(IntegrationId, snapshot.Status.ToString(), snapshot.MissingFields); }
+        {
+            throw new ProviderUnavailableException(IntegrationId, snapshot.Status.ToString(), snapshot.MissingFields);
+        }
+
         var released = await handle.ReleaseAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = snapshot.Settings.TryGetValue(AiIntegrations.EndpointField, out var configured) && configured.Length > 0
             ? configured
             : options.Value.SystemOne.Endpoint;
-        var model = request.Model is { Length: > 0 } ? request.Model
-            : ResolveFastSystemOneModel(options.Value)
-            ?? options.Value.SystemOne.Model;
-
-        var questions = new Dictionary<string, QuestionDto>(StringComparer.Ordinal);
-        foreach (var (key, question) in request.Questions) { questions[key] = Body(question); }
+        var model = request.Model is { Length: > 0 } ? request.Model : ResolveFastSystemOneModel(options.Value) ?? options.Value.SystemOne.Model;
+        var questions = request.Questions.ToDictionary(static kv => kv.Key, static kv => Body(kv.Value), StringComparer.Ordinal);
         var payload = new RequestDto(request.State, model, questions);
 
         var target = ProviderEndpointHttp.Require(new Uri($"{endpoint.TrimEnd('/')}/v1/systemone", UriKind.Absolute), options.Value);
         using var http = clients.CreateClient(HttpClientName);
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", released.Values[AiIntegrations.ApiKeyField]);
-        using var response = await http.PostAsJsonAsync(target, payload, SystemOneJsonContext.Default.RequestDto, cancellationToken).ConfigureAwait(false);
+        using var message = new HttpRequestMessage(HttpMethod.Post, target)
+        {
+            Content = JsonContent.Create(payload, SystemOneJsonContext.Default.RequestDto),
+        };
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", released.Values[AiIntegrations.ApiKeyField]);
+        using var response = await http.SendAsync(message, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
+
         var parsed = await response.Content.ReadFromJsonAsync(SystemOneJsonContext.Default.Response, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("TypeSafe returned an empty response.");
-        var answers = new Dictionary<string, SystemOneAnswer>(StringComparer.Ordinal);
-        foreach (var (key, answer) in parsed.Answers) { answers[key] = Answer(answer); }
+        var answers = parsed.Answers.ToDictionary(static kv => kv.Key, static kv => Answer(kv.Value), StringComparer.Ordinal);
         return new SystemOneResult(parsed.Model, answers, parsed.Usage?.InputTokens ?? 0, parsed.Usage?.OutputTokens ?? 0);
     }
 
@@ -107,10 +109,3 @@ internal sealed class HttpSystemOne(
         [property: JsonPropertyName("input_tokens")] int InputTokens,
         [property: JsonPropertyName("output_tokens")] int OutputTokens);
 }
-
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(HttpSystemOne.RequestDto))]
-[JsonSerializable(typeof(HttpSystemOne.Response))]
-[JsonSerializable(typeof(Dictionary<string, string?>))]
-[JsonSerializable(typeof(string[]))]
-internal sealed partial class SystemOneJsonContext : JsonSerializerContext;

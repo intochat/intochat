@@ -1,9 +1,9 @@
+using System;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 namespace DigitalBrain.Analyzers;
 
-// Every id here is listed in AnalyzerReleases.Unshipped.md (RS2008). Attributes are matched by full metadata name only.
 internal static class Rules
 {
     private const string Category = "DigitalBrain";
@@ -18,13 +18,11 @@ internal static class Rules
         "'{0}' carries the Orleans attribute '{1}'; Orleans attributes belong to the runtime, not to DigitalBrain types",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    // 04-03 (CORE-06): ids DB0013/DB0014 sit after Phase 8's reserved DB0001..DB0012 set.
     public static readonly DiagnosticDescriptor SignalLoop = new(
         "DB0013", "Signal loop inside a Neuron or App",
         "'{0}' loops over a {1} stream; use an [On] reaction and Context.Wires.Ensure",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // The first rule off by default: consumers opt in with `dotnet_diagnostic.DB0040.severity = warning` in .editorconfig.
     public static readonly DiagnosticDescriptor BareInvariant = new(
         "DB0040", "Bare exception for an invariant inside a neuron or app",
         "'{0}' throws {1} with a message; express the invariant as a Rule and call Check",
@@ -50,14 +48,11 @@ internal static class Rules
         "'{0}' is an [On] reaction in a synapse assembly; write it as a [Synapse] function",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // The synapse host refuses a build that references the same list (BannedApis), so skipping this analyzer does not get a build in.
     public static readonly DiagnosticDescriptor BannedApi = new(
         "DB0045", "Banned API in a synapse assembly",
         "'{0}' is banned in a synapse assembly (no network, disk, processes, environment, reflection, native code, dynamic or thread pool); reach the outside through a typed contract",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // On Orleans a neuron runs on its activation's scheduler; ConfigureAwait(false) moves the rest of the method to the thread pool,
-    // where it runs beside an interleaving call, an Admit or a state inspection of the same activation.
     public static readonly DiagnosticDescriptor TurnContinuation = new(
         "DB0050", "ConfigureAwait(false) inside a neuron turn",
         "'{0}' leaves the neuron's turn with ConfigureAwait(false); await on the turn (a bare await or ConfigureAwait(true))",
@@ -74,8 +69,8 @@ internal static class Rules
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor ReentrancyJustification = new(
-        "DB0032", "Neuron reentrancy requires explicit justification comment",
-        "Neuron class '{0}' is marked [Reentrant] without an explicit design justification comment explaining why concurrent turn interleaving is safe",
+        "DB0032", "Neuron reentrancy requires explicit Justification",
+        "Neuron class '{0}' is marked [Reentrant] without a Justification of at least 10 characters explaining why concurrent turn interleaving is safe",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor CallCycle = new(
@@ -89,6 +84,41 @@ internal static class Rules
         "'{0}' passes invalid type argument '{1}' to 'IBrain.{2}': {3}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor CustodyAndStatePath = new(
+        "DB0052", "Raw KeyFileMachineKeyProtector or unguarded temporary path in custody or secret sealer",
+        "'{0}' {1}",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor ContextBoundary = new(
+        "DB0053", "Context names an implementation type of a context the DAG does not allow",
+        "'{0}' names '{2}' from context '{1}'; cross a context boundary through a */Contracts assembly or a [Signal], never another Contexts/<Name> implementation",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor ZeroComments = new(
+        "DB0060", "Hand-written comments are disallowed",
+        "Remove comment in '{0}'; express intent through clear names, types, and .spec.md files",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FileLength = new(
+        "DB0061", "Source file exceeds 250 lines",
+        "File '{0}' has {1} lines, exceeding the 250-line limit",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor MethodLength = new(
+        "DB0062", "Method exceeds 30 lines",
+        "'{0}' spans {1} lines, exceeding the 30-line limit",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SealedTestClass = new(
+        "DB0063", "Test class must be sealed",
+        "Test class '{0}' contains [Fact] or [Theory] methods and must be declared sealed",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SuppressionAndEmptyCatch = new(
+        "DB0064", "Pragma warning disable or empty catch block",
+        "Remove '{0}'; do not suppress warnings with #pragma or leave catch blocks empty",
+        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
     public const string SignalType = "DigitalBrain.Signal";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";
     public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";
@@ -101,7 +131,6 @@ internal static class Rules
     public const string CapabilityAttribute = "DigitalBrain.CapabilityAttribute";
     public const string TickType = "DigitalBrain.Time.Tick";
 
-    // Deliberate copy of DigitalBrain.SynapseReasons (the analyzer package cannot reference the core); the facts on both sides assert the same strings.
     public static class SynapseReasons
     {
         public const string GateNeedsSignal = "gate needs a signal";
@@ -140,11 +169,7 @@ internal static class Rules
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
-            var name = FullName(current);
-            if (name == fullName || name == fullName + "`1"
-                || (fullName.StartsWith("DigitalBrain.", System.StringComparison.Ordinal)
-                    && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
-                        || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1")))
+            if (MatchesTypeOrLegacyName(FullName(current), fullName))
             {
                 return true;
             }
@@ -156,11 +181,7 @@ internal static class Rules
     {
         for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
         {
-            var name = FullName(current.OriginalDefinition);
-            if (name == fullName || name == fullName + "`1"
-                || (fullName.StartsWith("DigitalBrain.", System.StringComparison.Ordinal)
-                    && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
-                        || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1")))
+            if (MatchesTypeOrLegacyName(FullName(current.OriginalDefinition), fullName))
             {
                 return true;
             }
@@ -168,12 +189,21 @@ internal static class Rules
         return false;
     }
 
+    private static bool MatchesTypeOrLegacyName(string name, string fullName)
+        => name == fullName || name == fullName + "`1"
+            || (fullName.StartsWith("DigitalBrain.", StringComparison.Ordinal)
+                && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
+                    || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1"));
+
     public static bool Has(ISymbol symbol, string attribute)
     {
         foreach (var data in symbol.GetAttributes())
         {
             var name = FullName(data.AttributeClass);
-            if (name == attribute || (attribute.StartsWith("DigitalBrain.", System.StringComparison.Ordinal) && name == "DigitalBrain." + attribute.Substring(attribute.LastIndexOf('.') + 1))) { return true; }
+            if (name == attribute || (attribute.StartsWith("DigitalBrain.", StringComparison.Ordinal) && name == "DigitalBrain." + attribute.Substring(attribute.LastIndexOf('.') + 1)))
+            {
+                return true;
+            }
         }
         return false;
     }

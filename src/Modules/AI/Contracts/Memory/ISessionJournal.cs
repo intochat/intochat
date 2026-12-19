@@ -6,11 +6,7 @@ using DigitalBrain.Contracts;
 namespace IntoChat.OS.Modules.AI.Memory;
 
 [GenerateSerializer, Alias("ai.session-journal.status")]
-public enum SessionBlockStatus
-{
-    Active = 0,
-    Finalized = 1,
-}
+public enum SessionBlockStatus { Active = 0, Finalized = 1 }
 
 [GenerateSerializer, Alias("ai.session-journal.block")]
 public sealed record SessionJournalBlock
@@ -30,35 +26,26 @@ public sealed record SessionJournalBlock
 
     public string FormatMarkdown()
     {
-        var sb = new StringBuilder();
-        sb.Append("## Session ").Append(SessionNumber).AppendLine();
-        sb.AppendLine();
+        var sb = new StringBuilder().Append("## Session ").Append(SessionNumber).AppendLine().AppendLine();
         if (!string.IsNullOrWhiteSpace(ProjectBrief))
         {
-            sb.AppendLine("### Project");
-            sb.AppendLine(ProjectBrief.Trim());
-            sb.AppendLine();
+            _ = sb.AppendLine("### Project").AppendLine(ProjectBrief.Trim()).AppendLine();
         }
-        sb.AppendLine("### Goal");
-        sb.AppendLine(string.IsNullOrWhiteSpace(Goal) ? "(pending)" : Goal.Trim());
-        sb.AppendLine();
+        _ = sb.AppendLine("### Goal").AppendLine(string.IsNullOrWhiteSpace(Goal) ? "(pending)" : Goal.Trim()).AppendLine();
         AppendBullets(sb, "Deliverables", Deliverables);
-        sb.AppendLine();
+        _ = sb.AppendLine();
         AppendBullets(sb, "Decisions", Decisions);
-        sb.AppendLine();
+        _ = sb.AppendLine();
         AppendBullets(sb, "Open threads", OpenThreads);
         return sb.ToString().TrimEnd();
     }
 
     private static void AppendBullets(StringBuilder sb, string heading, string[] items)
     {
-        sb.Append("### ").AppendLine(heading);
+        _ = sb.Append("### ").AppendLine(heading);
         foreach (var item in items)
         {
-            if (!string.IsNullOrWhiteSpace(item))
-            {
-                sb.Append("- ").AppendLine(item.Trim());
-            }
+            if (!string.IsNullOrWhiteSpace(item)) { _ = sb.Append("- ").AppendLine(item.Trim()); }
         }
     }
 }
@@ -68,17 +55,9 @@ public sealed record SessionJournalDay
 {
     [Id(0)] public string Date { get; init; } = "";
     [Id(1)] public SessionJournalBlock[] Sessions { get; init; } = [];
-
     public SessionJournalDay() { }
-
-    public SessionJournalDay(string date, SessionJournalBlock[] sessions)
-    {
-        Date = date;
-        Sessions = sessions ?? [];
-    }
-
-    public string FormatMarkdown()
-        => string.Join("\n\n", Sessions.OrderBy(s => s.SessionNumber).Select(s => s.FormatMarkdown()));
+    public SessionJournalDay(string date, SessionJournalBlock[] sessions) => (Date, Sessions) = (date, sessions ?? []);
+    public string FormatMarkdown() => string.Join("\n\n", Sessions.OrderBy(s => s.SessionNumber).Select(s => s.FormatMarkdown()));
 }
 
 [GenerateSerializer, Alias("ai.session-journal.milestone")]
@@ -107,15 +86,11 @@ public sealed record SessionReturningView
     [Id(6)] public string FormattedMarkdown { get; init; } = "";
 }
 
-[DigitalBrain.Signal("ai.session-journal.updated")]
-public sealed record SessionJournalUpdated(
-    string JournalId,
-    long Revision,
-    string Date,
-    int SessionNumber,
-    SessionBlockStatus Status) : DigitalBrain.Signal;
+[Signal("ai.session-journal.updated")]
+public sealed record SessionJournalUpdated(string JournalId, long Revision, string Date, int SessionNumber, SessionBlockStatus Status) : Signal;
 
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
+[MemoryScoped]
 [Description("Daily YYYY-MM-DD numbered Session N journal tracking Goal, Deliverables, Decisions, OpenThreads, and optional Project brief pointers across agent and flow milestones.")]
 public interface ISessionJournal
 {
@@ -123,7 +98,6 @@ public interface ISessionJournal
     const string DefaultKey = "default";
 
     static NeuronId NeuronIdOf(BrainId brain, string key = DefaultKey) => new(brain, NeuronType, key);
-
     static string Key(BrainId brain, string key = DefaultKey) => NeuronIdOf(brain, key).FullKey();
 
     [Description("Open or resume a numbered Session N block in the daily YYYY-MM-DD log.")]
@@ -135,13 +109,10 @@ public interface ISessionJournal
     [Description("Finalize an existing Session N block on wrap-up without creating a new block.")]
     Task<SessionJournalBlock> FinalizeSession(int? sessionNumber = null, string? date = null, string[]? openThreads = null);
 
-    [ReadOnlyCall, Interleaves]
-    Task<SessionJournalDay?> ReadDay(string? date = null);
+    [ReadOnlyCall, Interleaves] Task<SessionJournalDay?> ReadDay(string? date = null);
 
     [Description("Read returning-mode session context: today's YYYY-MM-DD log, or the latest prior day only when today has none, surfacing OpenThreads and any Project brief pointer.")]
-    [ReadOnlyCall, Interleaves]
-    Task<SessionReturningView> ReadReturningView(string? todayDate = null);
+    [ReadOnlyCall, Interleaves] Task<SessionReturningView> ReadReturningView(string? todayDate = null);
 
-    [ReadOnlyCall, Interleaves]
-    Task<string[]> ListDates();
+    [ReadOnlyCall, Interleaves] Task<string[]> ListDates();
 }

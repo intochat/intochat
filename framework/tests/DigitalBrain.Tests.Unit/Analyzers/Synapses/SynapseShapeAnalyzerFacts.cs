@@ -43,38 +43,43 @@ public sealed class SynapseShapeAnalyzerFacts
     [InlineData("[Synapse(typeof(Answered), \"week\")] public static Reaction<WeekSpend> {|#0:PerAnswer|}(Answered all, Answer one, WeekSpend w) => default!;")]
     public Task Recognised_shapes_report_nothing(string method) => Run(method, null);
 
+    public static TheoryData<string, string, string> RefusedShapes => new()
+    {
+        { "[Synapse(\"week\")] public static WeekSpend {|#0:NoSignal|}(WeekSpend w) => default!;", "NoSignal",
+            "a gate needs a signal (a reaction as well), declared by [Synapse] and taken as a parameter." },
+        { "[Synapse(typeof(Charging), \"week\")] public static Check {|#0:TwoSignals|}(Charging a, Charging b, WeekSpend w) => default!;", "TwoSignals",
+            "a synapse takes at most one signal." },
+        { "[Synapse(typeof(Charging), \"week\")] public static Check {|#0:WrongState|}(Charging s, string w) => default!;", "WrongState",
+            "a synapse takes exactly one state record 'week' parameter." },
+        { "[Synapse(typeof(Charging), \"gone\")] public static Check {|#0:UnknownState|}(Charging s, WeekSpend w) => default!;", "UnknownState",
+            "a synapse takes exactly one state record 'gone' parameter." },
+        { "[Synapse(typeof(Charging), \"week\")] public static string {|#0:ViewWithSignal|}(Charging s, WeekSpend w) => string.Empty;", "ViewWithSignal",
+            "a view takes only the state; a function with a signal must return the state." },
+        { "[Synapse(typeof(Charging), \"week\")] public Check {|#0:Instance|}(Charging s, WeekSpend w) => default!;", "Instance", NotPublicStatic },
+        { "[Synapse(typeof(Charging), \"week\")] public static Check {|#0:TokenFirst|}(CancellationToken ct, Charging s, WeekSpend w) => default!;", "TokenFirst", UnknownParameter },
+        { "[Synapse(typeof(Charging), \"week\")] public static Check {|#0:TwoTokens|}(Charging s, WeekSpend w, CancellationToken a, CancellationToken b) => default!;", "TwoTokens", UnknownParameter },
+        { "[Synapse(typeof(Charging), \"week\")] public static Check {|#0:WithServices|}(Charging s, WeekSpend w, IServiceProvider sp) => default!;", "WithServices", UnknownParameter },
+        { "[Synapse(typeof(Signal), \"week\")] public static WeekSpend {|#0:NarrowParameter|}(Charging s, WeekSpend w) => default!;", "NarrowParameter",
+            "the declared signal type must be assignable to the signal parameter." },
+        { "[Synapse(typeof(Tick), \"week\", Every = \"7pm\")] public static WeekSpend {|#0:BadSchedule|}(Tick t, WeekSpend w) => w;", "BadSchedule",
+            "a schedule: 7pm is not HH:mm, Mon HH:mm, every 5m or every 2h." },
+        { "[Synapse(typeof(Tick), \"week\", Every = \"every 0m\")] public static WeekSpend {|#0:ZeroInterval|}(Tick t, WeekSpend w) => w;", "ZeroInterval",
+            "a schedule: every 0m is not HH:mm, Mon HH:mm, every 5m or every 2h." },
+        { "[Synapse(typeof(Charging), \"week\", Every = \"07:00\")] public static WeekSpend {|#0:EveryOnCharging|}(Charging s, WeekSpend w) => w;", "EveryOnCharging",
+            "an every needs a Tick reaction." },
+        { "[Synapse(\"week\", Every = \"07:00\")] public static string {|#0:EveryOnView|}(WeekSpend w) => string.Empty;", "EveryOnView",
+            "an every needs a Tick reaction." },
+        { "[Synapse(\"x.polled\", \"week\")] public static WeekSpend {|#0:TypedOnAlias|}(Charging s, WeekSpend w) => w;", "TypedOnAlias",
+            "an alias reaction takes a SignalEnvelope, not a signal type." },
+        { "[Synapse(\"x.polled\", \"week\")] public static Check {|#0:GateOnAlias|}(SignalEnvelope s, WeekSpend w) => default!;", "GateOnAlias",
+            "an alias reaction takes a SignalEnvelope, not a signal type." },
+        { "[Synapse(typeof(Charging), \"week\")] public static WeekSpend {|#0:EnvelopeOnType|}(SignalEnvelope s, WeekSpend w) => w;", "EnvelopeOnType", UnknownParameter },
+        { "[Synapse(typeof(Charging), \"week\")] public static Reaction<WeekSpend> {|#0:AnswerOnCharging|}(Charging s, Answer one, WeekSpend w) => default!;", "AnswerOnCharging",
+            "an Answer parameter needs a synchronous reaction to Answered." },
+    };
+
     [Theory]
-    [InlineData("[Synapse(\"week\")] public static WeekSpend {|#0:NoSignal|}(WeekSpend w) => default!;", "NoSignal",
-        "a gate needs a signal (a reaction as well), declared by [Synapse] and taken as a parameter.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Check {|#0:TwoSignals|}(Charging a, Charging b, WeekSpend w) => default!;", "TwoSignals",
-        "a synapse takes at most one signal.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Check {|#0:WrongState|}(Charging s, string w) => default!;", "WrongState",
-        "a synapse takes exactly one state record 'week' parameter.")]
-    [InlineData("[Synapse(typeof(Charging), \"gone\")] public static Check {|#0:UnknownState|}(Charging s, WeekSpend w) => default!;", "UnknownState",
-        "a synapse takes exactly one state record 'gone' parameter.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static string {|#0:ViewWithSignal|}(Charging s, WeekSpend w) => string.Empty;", "ViewWithSignal",
-        "a view takes only the state; a function with a signal must return the state.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public Check {|#0:Instance|}(Charging s, WeekSpend w) => default!;", "Instance", NotPublicStatic)]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Check {|#0:TokenFirst|}(CancellationToken ct, Charging s, WeekSpend w) => default!;", "TokenFirst", UnknownParameter)]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Check {|#0:TwoTokens|}(Charging s, WeekSpend w, CancellationToken a, CancellationToken b) => default!;", "TwoTokens", UnknownParameter)]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Check {|#0:WithServices|}(Charging s, WeekSpend w, IServiceProvider sp) => default!;", "WithServices", UnknownParameter)]
-    [InlineData("[Synapse(typeof(Signal), \"week\")] public static WeekSpend {|#0:NarrowParameter|}(Charging s, WeekSpend w) => default!;", "NarrowParameter",
-        "the declared signal type must be assignable to the signal parameter.")]
-    [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"7pm\")] public static WeekSpend {|#0:BadSchedule|}(Tick t, WeekSpend w) => w;", "BadSchedule",
-        "a schedule: 7pm is not HH:mm, Mon HH:mm, every 5m or every 2h.")]
-    [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"every 0m\")] public static WeekSpend {|#0:ZeroInterval|}(Tick t, WeekSpend w) => w;", "ZeroInterval",
-        "a schedule: every 0m is not HH:mm, Mon HH:mm, every 5m or every 2h.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\", Every = \"07:00\")] public static WeekSpend {|#0:EveryOnCharging|}(Charging s, WeekSpend w) => w;", "EveryOnCharging",
-        "an every needs a Tick reaction.")]
-    [InlineData("[Synapse(\"week\", Every = \"07:00\")] public static string {|#0:EveryOnView|}(WeekSpend w) => string.Empty;", "EveryOnView",
-        "an every needs a Tick reaction.")]
-    [InlineData("[Synapse(\"x.polled\", \"week\")] public static WeekSpend {|#0:TypedOnAlias|}(Charging s, WeekSpend w) => w;", "TypedOnAlias",
-        "an alias reaction takes a SignalEnvelope, not a signal type.")]
-    [InlineData("[Synapse(\"x.polled\", \"week\")] public static Check {|#0:GateOnAlias|}(SignalEnvelope s, WeekSpend w) => default!;", "GateOnAlias",
-        "an alias reaction takes a SignalEnvelope, not a signal type.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static WeekSpend {|#0:EnvelopeOnType|}(SignalEnvelope s, WeekSpend w) => w;", "EnvelopeOnType", UnknownParameter)]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Reaction<WeekSpend> {|#0:AnswerOnCharging|}(Charging s, Answer one, WeekSpend w) => default!;", "AnswerOnCharging",
-        "an Answer parameter needs a synchronous reaction to Answered.")]
+    [MemberData(nameof(RefusedShapes))]
     public Task Refused_shapes_report_DB0041_with_the_reason(string method, string name, string reason) => Run(method, ("Shapes." + name, reason));
 
     [Fact]

@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Reflection;
+using DigitalBrain;
 using DigitalBrain.Components;
+using DigitalBrain.Invocation;
+using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The apps the host ships: every compiled [App] type in the registered module assemblies. Code, not content
-// anyone wrote at runtime, so it is read once; an app two assemblies both ship is skipped and reported through
-// Failures, and every other app still loads.
 public sealed class FeatureCatalog
 {
     internal static readonly ActivitySource Telemetry = new("IntoChat.OS.Modules.Apps.Features");
@@ -18,8 +19,7 @@ public sealed class FeatureCatalog
     private readonly HashSet<string> _experienceOwnedScreens;
     private readonly Lazy<Loaded> _loaded;
 
-    internal FeatureCatalog(Assembly? modules)
-        : this(modules is null ? [] : [modules]) { }
+    internal FeatureCatalog(Assembly? modules) : this(modules is null ? [] : [modules]) { }
 
     public FeatureCatalog(
         IEnumerable<Assembly> modules,
@@ -41,26 +41,19 @@ public sealed class FeatureCatalog
     internal static FeatureCatalog From(IServiceProvider services)
     {
         var registered = services.GetServices<CompiledAppsRegistration>().Select(r => r.Assembly).ToList();
-        if (!registered.Contains(typeof(AppsModule).Assembly))
-        {
-            registered.Insert(0, typeof(AppsModule).Assembly);
-        }
+        if (!registered.Contains(typeof(AppsModule).Assembly)) { registered.Insert(0, typeof(AppsModule).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
         Func<string, bool>? isHosted = hosted is not null ? hosted.IsHosted : null;
         Func<Type, bool>? isContractHosted = hosted is not null ? hosted.IsContractHosted : null;
-        var experienceOwnedScreens = services.GetServices<ShippedExperienceRegistration>()
-            .SelectMany(static reg =>
-                (reg?.Bundle?.ScreenAppKeys ?? [])
-                .Concat(reg?.Bundle?.Manifest?.ScreenAppKeys ?? []))
+        var skillOwnedScreens = services.GetServices<ShippedSkillRegistration>()
+            .SelectMany(static reg => reg?.Bundle?.Manifest?.ScreenAppKeys ?? [])
             .Where(static key => !string.IsNullOrWhiteSpace(key))
             .Select(static key => key.Trim());
-        return new(registered, isHosted, isContractHosted, experienceOwnedScreens);
+        return new(registered, isHosted, isContractHosted, skillOwnedScreens);
     }
 
     internal Task<IReadOnlyList<FeatureFailure>> Failures() => Task.FromResult<IReadOnlyList<FeatureFailure>>(_loaded.Value.Failures);
-
-    public async Task<AppBundle?> Find(string owner, string name)
-        => (await Bundles()).GetValueOrDefault((owner, name));
+    public async Task<AppBundle?> Find(string owner, string name) => (await Bundles()).GetValueOrDefault((owner, name));
 
     public async Task<bool> IsOwner(string publisher)
         => string.Equals(publisher, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
@@ -73,26 +66,22 @@ public sealed class FeatureCatalog
                 entry.Key.Owner, new AppSource.Shipped(), entry.Key.Name,
                 entry.Value.Manifest.Title, entry.Value.Manifest.Description, entry.Value.Version, entry.Value.Manifest.Icon, entry.Value.Manifest.Requires))];
 
-    internal Task<FeatureOrigin?> Origin(string owner, string name)
-        => Task.FromResult(_loaded.Value.Origins.GetValueOrDefault((owner, name)));
+    internal Task<FeatureOrigin?> Origin(string owner, string name) => Task.FromResult(_loaded.Value.Origins.GetValueOrDefault((owner, name)));
 
     internal bool IsCompiledHostApp(string name)
         => !string.IsNullOrWhiteSpace(name)
             && _loaded.Value.Origins.TryGetValue((ShippedApps.Publisher, name), out var origin)
             && origin is FeatureOrigin.ModuleSource;
 
-    /// <summary>Returns whether a shipped app's required host neuron types are available in this runtime.</summary>
     public Task<AppAvailability> Availability(string owner, string name)
         => Task.FromResult(_loaded.Value.Availabilities.GetValueOrDefault((owner, name), AppAvailability.Ready.Instance));
 
-    // Every shipped os app whose required host capabilities are available (excluding Experience-owned screens), plus every ShippedApps root.
     public Task<IReadOnlyList<(string Publisher, string Name)>> BootSet()
     {
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var (owner, name) in _loaded.Value.Origins.Keys)
         {
-            if (owner != ShippedApps.Publisher) { continue; }
-            if (IsExperienceOwnedScreen(name)) { continue; }
+            if (owner != ShippedApps.Publisher || IsExperienceOwnedScreen(name)) { continue; }
             if (_loaded.Value.Availabilities.GetValueOrDefault((owner, name), AppAvailability.Ready.Instance) is not AppAvailability.Ready) { continue; }
             names.Add(name);
         }
@@ -103,9 +92,7 @@ public sealed class FeatureCatalog
     private bool IsExperienceOwnedScreen(string name)
         => _experienceOwnedScreens.Contains(name) && !ShippedApps.Roots.Contains(name);
 
-    // A compiled app changes only with the host's build, so reading it again is reading it.
     public Task<AppBundle?> Reload(string owner, string name) => Find(owner, name);
-
     internal Task<IReadOnlyDictionary<(string Owner, string Name), AppBundle>> Bundles() => Task.FromResult(_loaded.Value.Bundles);
 
     private Loaded Load()
@@ -120,26 +107,37 @@ public sealed class FeatureCatalog
         {
             foreach (var compiled in CompiledApps.Of(moduleAssembly))
             {
-                var key = (compiled.Owner, compiled.Bundle.Name);
-                if (twice.Contains(key)) { continue; }
-                if (bundles.ContainsKey(key))
-                {
-                    var reason = $"{compiled.Owner}/{compiled.Bundle.Name} ships twice: {((FeatureOrigin.ModuleSource)origins[key]).Assembly.GetName().Name} and {compiled.Origin.Assembly.GetName().Name}.";
-                    failures.Add(new(compiled.Owner, compiled.Bundle.Name, compiled.Bundle.Version, reason));
-                    bundles.Remove(key);
-                    origins.Remove(key);
-                    availabilities.Remove(key);
-                    twice.Add(key);
-                    continue;
-                }
-                bundles[key] = compiled.Bundle;
-                origins[key] = compiled.Origin;
-                availabilities[key] = AppAvailability.Evaluate(compiled.AppType, _isNeuronTypeHosted, _isContractHosted);
+                AddCompiled(compiled, bundles, origins, availabilities, twice, failures);
             }
         }
         load?.SetTag("features.count", bundles.Count);
         load?.SetTag("features.failed", failures.Count);
         return new(bundles, [.. failures], origins, availabilities);
+    }
+
+    private void AddCompiled(
+        CompiledApps.Compiled compiled,
+        SortedDictionary<(string Owner, string Name), AppBundle> bundles,
+        Dictionary<(string Owner, string Name), FeatureOrigin> origins,
+        Dictionary<(string Owner, string Name), AppAvailability> availabilities,
+        HashSet<(string Owner, string Name)> twice,
+        List<FeatureFailure> failures)
+    {
+        var key = (compiled.Owner, compiled.Bundle.Name);
+        if (twice.Contains(key)) { return; }
+        if (bundles.ContainsKey(key))
+        {
+            var reason = $"{compiled.Owner}/{compiled.Bundle.Name} ships twice: {((FeatureOrigin.ModuleSource)origins[key]).Assembly.GetName().Name} and {compiled.Origin.Assembly.GetName().Name}.";
+            failures.Add(new(compiled.Owner, compiled.Bundle.Name, compiled.Bundle.Version, reason));
+            bundles.Remove(key);
+            origins.Remove(key);
+            availabilities.Remove(key);
+            twice.Add(key);
+            return;
+        }
+        bundles[key] = compiled.Bundle;
+        origins[key] = compiled.Origin;
+        availabilities[key] = AppAvailability.Evaluate(compiled.AppType, _isNeuronTypeHosted, _isContractHosted);
     }
 
     private sealed record Loaded(
@@ -150,3 +148,65 @@ public sealed class FeatureCatalog
 }
 
 internal sealed record FeatureFailure(string Owner, string Name, string Version, string Reason);
+
+public sealed class FeatureLoader(IServiceProvider plain)
+{
+    public Task<AppSnapshot> Create(string brain, string name, AppBundle bundle, AppOrigin origin, AppInstallReceipt installation, CancellationToken ct)
+        => AppIn(brain, name).Import(bundle with { Name = name }, origin, installation).WaitAsync(ct);
+
+    public async Task<AppSnapshot> Load(string brain, string name, AppBundle bundle, AppOrigin origin, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(origin);
+        using var span = FeatureCatalog.Telemetry.StartActivity("feature.assign");
+        span?.SetTag("feature.brain", brain);
+        span?.SetTag("feature.owner", origin.Publisher);
+        span?.SetTag("feature.name", name);
+        span?.SetTag("feature.version", bundle.Version);
+        IApp target = AppIn(brain, name);
+        var named = bundle with { Name = name };
+        var held = origin with { Version = bundle.Version };
+        return (await target.Read().WaitAsync(ct)).Manifest.Title.Length == 0
+            ? await target.Import(named, held).WaitAsync(ct)
+            : await target.Replace(named, held).WaitAsync(ct);
+    }
+
+    private IApp AppIn(string brain, string name)
+    {
+        var app = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), name);
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IApp>(app.Neuron)
+            : SiloNeurons.Get<IApp>(plain, app.Neuron);
+    }
+}
+
+public static partial class ShippedInstall
+{
+    public static async Task Missing(
+        FeatureCatalog catalog, FeatureLoader loader, string brainId,
+        Func<string, Task<AppSnapshot>> read, Action<Exception, string>? failed, CancellationToken ct, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(read);
+        foreach (var (publisher, name) in await catalog.BootSet())
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if ((await read(name).WaitAsync(ct)).Manifest.Title.Length > 0) { continue; }
+                var bundle = await catalog.Find(publisher, name)
+                    ?? throw new InvalidOperationException($"{publisher}/{name} is not in the catalog.");
+                await loader.Load(brainId, name, bundle, new AppOrigin(publisher, new AppSource.Shipped(), name, bundle.Version), ct);
+            }
+            catch (Exception error) when (error is not OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                if (logger is not null) { LogInstallFailed(logger, error, publisher, name); }
+                failed?.Invoke(error, $"{publisher}/{name}");
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed installing shipped app '{Publisher}/{Name}'.")]
+    private static partial void LogInstallFailed(ILogger logger, Exception error, string publisher, string name);
+}

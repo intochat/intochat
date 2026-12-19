@@ -47,7 +47,6 @@ public sealed class FanoutFacts
         var jSignal = new JournaledSignal(pub, 1, signal, DateTimeOffset.UtcNow);
         await fanout.Appended(pub, [jSignal], new Position(10), CancellationToken.None);
 
-        // Only sub1 should be nudged
         Assert.Single(nudge.Nudges);
         Assert.Equal(sub1, nudge.Nudges[0].Sub);
         Assert.Equal(new Position(10), nudge.Nudges[0].UpTo);

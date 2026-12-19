@@ -13,7 +13,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Http.Tests.Unit;
 
-// The 26 auth routes of 09-WAVE0-CHECKS.md row 10, as the auth module will map them: A = anonymous.
 internal sealed class AuthSurface : IModuleHttpSurface
 {
     public static readonly (string Method, string Path, bool Anonymous)[] Routes =
@@ -57,7 +56,6 @@ public sealed class ModuleHttpSurfaceFacts
     {
         await using var host = await Host.Start(services => services.AddModuleHttpSurface<AuthSurface>().AddModuleHttpSurface<AuthSurface>());
         var all = host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
-        // MapModuleHttpSurfaces also maps the brain journal tail.
         Assert.Single(all, candidate => candidate.RoutePattern.RawText == "/brains/{brainId}/journal/tail");
         var endpoints = all.Where(candidate => candidate.RoutePattern.RawText != "/brains/{brainId}/journal/tail").ToList();
         Assert.Equal(26, endpoints.Count);
@@ -120,7 +118,6 @@ public sealed class ModuleHttpSurfaceFacts
             builder.Logging.ClearProviders();
             configure(builder.Services);
             var app = builder.Build();
-            // Stands in for the host authentication: the header names the signed-in principal.
             app.Use((http, next) =>
             {
                 if (http.Request.Headers[TestPrincipalHeader].ToString() is { Length: > 0 } principal)

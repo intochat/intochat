@@ -127,8 +127,8 @@ public sealed class WorkspaceSandboxRouterFacts
         await using var _ = provider;
         var transport = new RecordingTransport();
 
-        Assert.Null(await new PairedPcWorkspaceAdapter(bridge).Run(Script(), Ct));
-        Assert.Null(await new PairedPcWorkspaceAdapter(bridge, new ConnectedComputeRouter(transport: transport)).Run(Script(), Ct));
+        Assert.Null(await new PairedPcWorkspaceAdapter(bridge, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PairedPcWorkspaceAdapter>.Instance).Run(Script(), Ct));
+        Assert.Null(await new PairedPcWorkspaceAdapter(bridge, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PairedPcWorkspaceAdapter>.Instance, new ConnectedComputeRouter(transport: transport)).Run(Script(), Ct));
         Assert.Null(transport.Request);
     }
 
@@ -155,7 +155,7 @@ public sealed class WorkspaceSandboxRouterFacts
                 AdvertisedCapabilities: [IWorkspaceSandbox.CapabilityId]),
             Ct);
 
-        var result = await new PairedPcWorkspaceAdapter(bridge, router).Run(Script(), Ct);
+        var result = await new PairedPcWorkspaceAdapter(bridge, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PairedPcWorkspaceAdapter>.Instance, router).Run(Script(), Ct);
 
         Assert.NotNull(result);
         Assert.True(result.Handled);

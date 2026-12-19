@@ -50,7 +50,19 @@ enum AppLaunch { windowed, maximized }
 
 enum BadgeTone { neutral, accent, done, working, error }
 
+enum ButtonVariant {
+  primary,
+  secondary,
+  soft,
+  ghost,
+  dangerPrimary,
+  dangerSecondary,
+  link,
+}
+
 enum CanvasShape { rect, diamond, ellipse, frame, text, note, freedraw }
+
+enum ControlSize { sm, md, lg }
 
 enum DiffDiagnosticSeverity { info, warning, error }
 
@@ -97,6 +109,7 @@ sealed class Node {
     'jsonTree' => JsonTreeNode.fromJson(json),
     'badge' => BadgeNode.fromJson(json),
     'tagPill' => TagPillNode.fromJson(json),
+    'keyCap' => KeyCapNode.fromJson(json),
     'field' => FieldNode.fromJson(json),
     'intent' => IntentNode.fromJson(json),
     'progress' => ProgressNode.fromJson(json),
@@ -149,6 +162,11 @@ sealed class Node {
     'threadRow' => ThreadRowNode.fromJson(json),
     'masterDetail' => MasterDetailNode.fromJson(json),
     'workbenchPage' => WorkbenchPageNode.fromJson(json),
+    'lottie' => LottieNode.fromJson(json),
+    'codeBlock' => CodeBlockNode.fromJson(json),
+    'actionRow' => ActionRowNode.fromJson(json),
+    'errorBoundary' => ErrorBoundaryNode.fromJson(json),
+    'masteryBadge' => MasteryBadgeNode.fromJson(json),
     final kind => UnknownNode(kind is String ? kind : '', json),
   };
 }
@@ -159,6 +177,38 @@ final class UnknownNode extends Node {
   @override
   final String kind;
   final Map<String, dynamic> json;
+}
+
+final class ActionRowNode extends Node {
+  const ActionRowNode({
+    required this.actions,
+    required this.maxVisible,
+    required this.overflowLabel,
+    required this.gap,
+    required this.alignment,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'actionRow';
+
+  final List<Node> actions;
+  final int maxVisible;
+  final String overflowLabel;
+  final String gap;
+  final String alignment;
+  final String automationName;
+
+  factory ActionRowNode.fromJson(Map<String, dynamic> json) => ActionRowNode(
+    actions: [
+      for (final item in _list(json['actions'])) Node.fromJson(_map(item)),
+    ],
+    maxVisible: _int(json['maxVisible'], 3),
+    overflowLabel: _string(json['overflowLabel'], 'More'),
+    gap: _string(json['gap'], 'sm'),
+    alignment: _string(json['alignment'], 'start'),
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class ActivityNode {
@@ -561,6 +611,11 @@ final class ButtonNode extends Node {
     required this.style,
     required this.icon,
     required this.small,
+    required this.variant,
+    required this.size,
+    required this.loading,
+    required this.leading,
+    required this.trailing,
   });
 
   @override
@@ -578,6 +633,11 @@ final class ButtonNode extends Node {
   final Object? style;
   final String? icon;
   final bool small;
+  final ButtonVariant? variant;
+  final ControlSize? size;
+  final bool loading;
+  final Node? leading;
+  final Node? trailing;
 
   factory ButtonNode.fromJson(Map<String, dynamic> json) => ButtonNode(
     key: _string(json['key']),
@@ -596,6 +656,15 @@ final class ButtonNode extends Node {
     style: json['style'],
     icon: _stringOrNull(json['icon']),
     small: _bool(json['small']),
+    variant: _enumOrNull(ButtonVariant.values, json['variant']),
+    size: _enumOrNull(ControlSize.values, json['size']),
+    loading: _bool(json['loading']),
+    leading: json['leading'] is Map
+        ? Node.fromJson(_map(json['leading']))
+        : null,
+    trailing: json['trailing'] is Map
+        ? Node.fromJson(_map(json['trailing']))
+        : null,
   );
 }
 
@@ -609,6 +678,10 @@ final class ButtonProps {
     required this.compact,
     required this.tooltip,
     required this.onClick,
+    required this.variant,
+    required this.size,
+    required this.isLoading,
+    required this.shortcut,
   });
 
   final bool isEnabled;
@@ -619,6 +692,10 @@ final class ButtonProps {
   final bool compact;
   final String? tooltip;
   final Command? onClick;
+  final ButtonVariant? variant;
+  final ControlSize? size;
+  final bool isLoading;
+  final String? shortcut;
 
   factory ButtonProps.fromJson(Map<String, dynamic> json) => ButtonProps(
     isEnabled: _bool(json['isEnabled'], true),
@@ -631,6 +708,10 @@ final class ButtonProps {
     onClick: json['onClick'] is Map
         ? Command.fromJson(_map(json['onClick']))
         : null,
+    variant: _enumOrNull(ButtonVariant.values, json['variant']),
+    size: _enumOrNull(ControlSize.values, json['size']),
+    isLoading: _bool(json['isLoading']),
+    shortcut: _stringOrNull(json['shortcut']),
   );
 }
 
@@ -1164,6 +1245,39 @@ final class CodeDiffViewNode extends Node {
             DiffCommentEntry.fromJson(_map(item)),
         ],
       );
+}
+
+final class CodeBlockNode extends Node {
+  const CodeBlockNode({
+    required this.code,
+    required this.language,
+    required this.title,
+    required this.showLineNumbers,
+    required this.allowCopy,
+    required this.maxHeight,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'codeBlock';
+
+  final String code;
+  final String language;
+  final String? title;
+  final bool showLineNumbers;
+  final bool allowCopy;
+  final double maxHeight;
+  final String automationName;
+
+  factory CodeBlockNode.fromJson(Map<String, dynamic> json) => CodeBlockNode(
+    code: _string(json['code']),
+    language: _string(json['language'], 'text'),
+    title: _stringOrNull(json['title']),
+    showLineNumbers: _bool(json['showLineNumbers'], true),
+    allowCopy: _bool(json['allowCopy'], true),
+    maxHeight: _double(json['maxHeight'], 360.0),
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class CollectionNode extends Node {
@@ -1719,6 +1833,36 @@ final class Entry {
   );
 }
 
+final class ErrorBoundaryNode extends Node {
+  const ErrorBoundaryNode({
+    required this.title,
+    required this.message,
+    required this.detail,
+    required this.retry,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'errorBoundary';
+
+  final String title;
+  final String message;
+  final String? detail;
+  final ButtonNode? retry;
+  final String automationName;
+
+  factory ErrorBoundaryNode.fromJson(Map<String, dynamic> json) =>
+      ErrorBoundaryNode(
+        title: _string(json['title']),
+        message: _string(json['message']),
+        detail: _stringOrNull(json['detail']),
+        retry: json['retry'] is Map
+            ? ButtonNode.fromJson(_map(json['retry']))
+            : null,
+        automationName: _string(json['automationName']),
+      );
+}
+
 final class ErrorLineNode extends Node {
   const ErrorLineNode({
     required this.what,
@@ -2226,6 +2370,19 @@ final class KanbanViewNode extends Node {
   );
 }
 
+final class KeyCapNode extends Node {
+  const KeyCapNode({required this.keys, required this.flat});
+
+  @override
+  String get kind => 'keyCap';
+
+  final String keys;
+  final bool flat;
+
+  factory KeyCapNode.fromJson(Map<String, dynamic> json) =>
+      KeyCapNode(keys: _string(json['keys']), flat: _bool(json['flat']));
+}
+
 final class ListBoxItem {
   const ListBoxItem({
     required this.id,
@@ -2352,6 +2509,42 @@ final class LiveChartViewNode extends Node {
       );
 }
 
+final class LottieNode extends Node {
+  const LottieNode({
+    required this.asset,
+    required this.width,
+    required this.height,
+    required this.loop,
+    required this.autoplay,
+    required this.speed,
+    required this.fallbackIcon,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'lottie';
+
+  final String asset;
+  final double width;
+  final double height;
+  final bool loop;
+  final bool autoplay;
+  final double speed;
+  final String? fallbackIcon;
+  final String automationName;
+
+  factory LottieNode.fromJson(Map<String, dynamic> json) => LottieNode(
+    asset: _string(json['asset']),
+    width: _double(json['width'], 48.0),
+    height: _double(json['height'], 48.0),
+    loop: _bool(json['loop'], true),
+    autoplay: _bool(json['autoplay'], true),
+    speed: _double(json['speed'], 1.0),
+    fallbackIcon: _stringOrNull(json['fallbackIcon']),
+    automationName: _string(json['automationName']),
+  );
+}
+
 final class MarkdownNode extends Node {
   const MarkdownNode({required this.value});
 
@@ -2404,6 +2597,40 @@ final class MasterDetailNode extends Node {
             ? Node.fromJson(_map(json['banner']))
             : null,
         masterWidth: _double(json['masterWidth'], 340.0),
+        automationName: _string(json['automationName']),
+      );
+}
+
+final class MasteryBadgeNode extends Node {
+  const MasteryBadgeNode({
+    required this.label,
+    required this.passRate,
+    required this.ece,
+    required this.state,
+    required this.bddPassed,
+    required this.bddTotal,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'masteryBadge';
+
+  final String label;
+  final double passRate;
+  final double ece;
+  final String state;
+  final int bddPassed;
+  final int bddTotal;
+  final String automationName;
+
+  factory MasteryBadgeNode.fromJson(Map<String, dynamic> json) =>
+      MasteryBadgeNode(
+        label: _string(json['label']),
+        passRate: _double(json['passRate']),
+        ece: _double(json['ece']),
+        state: _string(json['state'], 'pending'),
+        bddPassed: _int(json['bddPassed']),
+        bddTotal: _int(json['bddTotal']),
         automationName: _string(json['automationName']),
       );
 }
@@ -3158,6 +3385,10 @@ final class SplitPaneNode extends Node {
     required this.trailingDrawer,
     required this.collapseBreakpoint,
     required this.trailingFraction,
+    this.sidebarCollapsible,
+    this.minLeadingExtent,
+    this.maxLeadingExtent,
+    this.extentStorageKey,
   });
 
   @override
@@ -3170,6 +3401,10 @@ final class SplitPaneNode extends Node {
   final bool? trailingDrawer;
   final double? collapseBreakpoint;
   final double? trailingFraction;
+  final bool? sidebarCollapsible;
+  final double? minLeadingExtent;
+  final double? maxLeadingExtent;
+  final String? extentStorageKey;
 
   factory SplitPaneNode.fromJson(Map<String, dynamic> json) => SplitPaneNode(
     leading: Node.fromJson(_map(json['leading'])),
@@ -3179,6 +3414,10 @@ final class SplitPaneNode extends Node {
     trailingDrawer: _boolOrNull(json['trailingDrawer']),
     collapseBreakpoint: _doubleOrNull(json['collapseBreakpoint']),
     trailingFraction: _doubleOrNull(json['trailingFraction']),
+    sidebarCollapsible: _boolOrNull(json['sidebarCollapsible']),
+    minLeadingExtent: _doubleOrNull(json['minLeadingExtent']),
+    maxLeadingExtent: _doubleOrNull(json['maxLeadingExtent']),
+    extentStorageKey: _stringOrNull(json['extentStorageKey']),
   );
 }
 
@@ -3489,6 +3728,8 @@ final class ToggleSwitchProps {
     required this.offContent,
     required this.isOn,
     required this.onChange,
+    required this.locked,
+    required this.lockedReason,
   });
 
   final bool isEnabled;
@@ -3498,6 +3739,8 @@ final class ToggleSwitchProps {
   final String? offContent;
   final bool? isOn;
   final Command? onChange;
+  final bool locked;
+  final String? lockedReason;
 
   factory ToggleSwitchProps.fromJson(Map<String, dynamic> json) =>
       ToggleSwitchProps(
@@ -3510,6 +3753,8 @@ final class ToggleSwitchProps {
         onChange: json['onChange'] is Map
             ? Command.fromJson(_map(json['onChange']))
             : null,
+        locked: _bool(json['locked']),
+        lockedReason: _stringOrNull(json['lockedReason']),
       );
 }
 

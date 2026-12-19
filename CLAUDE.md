@@ -28,6 +28,8 @@ holds the authoritative list; the short form is:
 ```
 dotnet format whitespace Intochat.OS.slnx --verify-no-changes
 dotnet build <each changed project> -c Release
+dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj -c Release -r <rid> -p:IntoChatOSAot=true  # when Kernel/AOT closure changes
+dotnet run intochat.cs verify-os-iso                     # when Sovereign OS kernel, host, components, ui/drm or eng/os-image change
 dotnet test --project <test project> -c Release          # the targeted facts, once
 cd ui
 dart format --output=none --set-exit-if-changed lib test

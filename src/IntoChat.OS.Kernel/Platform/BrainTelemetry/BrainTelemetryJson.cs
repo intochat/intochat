@@ -49,6 +49,18 @@ internal sealed record TraceSignalInspectionDto(
     string Alias,
     string At);
 
+internal sealed record ResonanceNodeInspectionDto(
+    string NodeId,
+    string Kind,
+    int HierarchyLevel,
+    float Activation,
+    double System1OffloadPercent,
+    double FractalDimension,
+    int PromotedRuleCount,
+    string? RuleId,
+    float? VerificationScore,
+    string? CompiledSha256);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -59,6 +71,7 @@ internal sealed record TraceSignalInspectionDto(
 [JsonSerializable(typeof(MemoryEpisodeInspectionDto))]
 [JsonSerializable(typeof(RelateNodeInspectionDto))]
 [JsonSerializable(typeof(TraceSignalInspectionDto[]))]
+[JsonSerializable(typeof(ResonanceNodeInspectionDto))]
 internal sealed partial class BrainTelemetryJsonContext : JsonSerializerContext
 {
     public static JsonObject ToJsonObject(IReadOnlyDictionary<string, object?> properties)

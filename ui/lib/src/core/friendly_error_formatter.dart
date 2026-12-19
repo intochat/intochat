@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
+
 import 'ui_client.dart';
 
 /// Sanitized, plain-English error payload safe for inline UI display (`DESIGN.md §16`),
@@ -39,13 +41,18 @@ abstract final class FriendlyErrorFormatter {
     dotAll: true,
   );
 
+  static final RegExp _orleansTimeoutPattern = RegExp(
+    r'Response did not arrive on time',
+    caseSensitive: false,
+  );
+
   static final RegExp _diagnosticMarkerPattern = RegExp(
-    r'(?:^|\n)\s*at\s+[\w.<>+]+\(|--- End of stack trace|HEADERS\s*\r?\n\s*===|System\.[A-Za-z0-9_.]+Exception\b|Microsoft\.[A-Za-z0-9_.]+\b|<!doctype\s+html|<html[\s>]|StackTrace:',
+    r'(?:^|\n)\s*at\s+[\w.<>+]+\(|--- End of stack trace|HEADERS\s*\r?\n\s*===|System\.[A-Za-z0-9_.]+Exception\b|Microsoft\.[A-Za-z0-9_.]+\b|<!doctype\s+html|<html[\s>]|StackTrace:|Response did not arrive on time|IsAlwaysInterleave|neuron\.host/',
     caseSensitive: false,
   );
 
   static final RegExp _networkPattern = RegExp(
-    r'SocketException|ClientException|Failed host lookup|Connection refused|Connection reset|Connection closed|HandshakeException|Network is unreachable|XMLHttpRequest error',
+    r'SocketException|ClientException|Failed host lookup|Connection refused|Connection reset|Connection closed|HandshakeException|Network is unreachable|XMLHttpRequest error|HTTP/2 error|gRPC Error',
     caseSensitive: false,
   );
 
@@ -66,6 +73,14 @@ abstract final class FriendlyErrorFormatter {
         summary: "Couldn't $cleanAction. The request timed out. Try again.",
         technicalDetails: _capDiagnostics(error.toString()),
         retryable: true,
+      );
+    }
+
+    if (error is GrpcError) {
+      return _formatGrpcError(
+        error,
+        action: cleanAction,
+        fallbackSummary: fallbackSummary,
       );
     }
 
@@ -100,6 +115,14 @@ abstract final class FriendlyErrorFormatter {
         body: body,
         rawDiagnostics: raw,
         fallbackSummary: fallbackSummary,
+      );
+    }
+
+    if (_orleansTimeoutPattern.hasMatch(unwrapped)) {
+      return FriendlyError(
+        summary: "Couldn't $cleanAction. The request timed out. Try again.",
+        technicalDetails: _capDiagnostics(raw),
+        retryable: true,
       );
     }
 
@@ -141,6 +164,61 @@ abstract final class FriendlyErrorFormatter {
       technicalDetails: raw != unwrapped ? _capDiagnostics(raw) : null,
       retryable: true,
     );
+  }
+
+  static FriendlyError _formatGrpcError(
+    GrpcError error, {
+    required String action,
+    String? fallbackSummary,
+  }) {
+    final raw = _capDiagnostics(error.toString());
+    final msg = error.message ?? '';
+
+    switch (error.code) {
+      case StatusCode.deadlineExceeded:
+        return FriendlyError(
+          summary: "Couldn't $action. The request timed out. Try again.",
+          technicalDetails: raw,
+          retryable: true,
+        );
+      case StatusCode.unavailable:
+        return FriendlyError(
+          summary:
+              "Couldn't $action. The server is unreachable. Check your connection and try again.",
+          technicalDetails: raw,
+          retryable: true,
+        );
+      case StatusCode.unauthenticated:
+        return FriendlyError(
+          summary:
+              "Couldn't $action. Your session expired—please sign in again.",
+          technicalDetails: raw,
+          retryable: false,
+        );
+      case StatusCode.permissionDenied:
+        return FriendlyError(
+          summary: "Couldn't $action. You don't have permission for this.",
+          technicalDetails: raw,
+          retryable: false,
+        );
+      case StatusCode.unknown when _networkPattern.hasMatch(msg):
+        return FriendlyError(
+          summary:
+              "Couldn't $action. The connection was interrupted. Try again.",
+          technicalDetails: raw,
+          retryable: true,
+        );
+      default:
+        final safeMessage = _firstSafeHumanMessage([msg]);
+        return FriendlyError(
+          summary: safeMessage != null
+              ? "Couldn't $action. $safeMessage"
+              : (fallbackSummary ??
+                    "Couldn't $action. Something went wrong on the server."),
+          technicalDetails: raw,
+          retryable: true,
+        );
+    }
   }
 
   static FriendlyError _formatHttpFailure({

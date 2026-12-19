@@ -2,7 +2,6 @@ using DigitalBrain.Capabilities.Compute;
 
 namespace IntoChat.OS.Modules.Google.Auth;
 
-// Shared by the three Google modules: each declares its own operations against this one informational list.
 internal sealed class GooglePriceList : IPriceList
 {
     public GooglePriceList() { }

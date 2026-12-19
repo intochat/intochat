@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../src/composition/brain_session_controller.dart';
+import '../../src/generated/workspace_rpc.dart';
 import '../shared/json_map_reader.dart';
 
 /// Connected friend entry returned by `IFriends.GetDirectory` / `Redeem` / `AcceptFriendRequest`.
@@ -312,23 +313,20 @@ abstract interface class FriendsClient {
 final class BrainFriendsClient implements FriendsClient {
   BrainFriendsClient({required this.session});
 
-  static const String neuronContract = 'friends';
-  static const String neuronKey = 'friends';
+  static const String neuronContract = FriendsRpc.contract;
+  static const String neuronKey = FriendsRpc.key;
   static const String changedSignal = 'friends.changed';
 
   final BrainSessionController session;
 
-  Future<Map<String, dynamic>?> _call(
-    String method, [
-    List<Object?> args = const [],
-  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
+  late final FriendsRpc _rpc = FriendsRpc(session.callNeuron);
 
-  Future<void> _callVoid(String method, List<Object?> args) =>
-      _call(method, args).then((_) {});
+  Future<void> _callVoid(Future<Map<String, dynamic>?> call) =>
+      call.then((_) {});
 
   @override
   Future<FriendsDirectoryDto> getDirectory() async {
-    final raw = await _call('GetDirectory');
+    final raw = await _rpc.getDirectory();
     return raw == null
         ? const FriendsDirectoryDto()
         : FriendsDirectoryDto.fromJson(unwrapJsonPayload(raw));
@@ -337,25 +335,25 @@ final class BrainFriendsClient implements FriendsClient {
   @override
   Future<ActiveFriendCodeDto> mintShortCode() async =>
       ActiveFriendCodeDto.fromRaw(
-        await _call('MintShortCode'),
+        await _rpc.mintShortCode(),
         fallbackExpiresAt: DateTime.now().toUtc().add(
           const Duration(minutes: 15),
         ),
       );
 
   @override
-  Future<void> revokeCode(String code) => _callVoid('Revoke', [code.trim()]);
+  Future<void> revokeCode(String code) => _callVoid(_rpc.revoke(code.trim()));
 
   @override
   Future<FriendEntryDto> redeemCode(String code) async =>
       FriendEntryDto.fromJson(
-        unwrapJsonPayload(await _call('Redeem', [code.trim()])),
+        unwrapJsonPayload(await _rpc.redeem(code.trim())),
       );
 
   @override
   Future<FriendHandleLookupDto> lookupHandle(String handle) async {
     final clean = handle.trim();
-    final raw = await _call('LookupHandle', [clean]);
+    final raw = await _rpc.lookupHandle(clean);
     return raw == null
         ? FriendHandleLookupDto(
             handle: clean.replaceFirst(RegExp(r'^@+'), ''),
@@ -368,7 +366,7 @@ final class BrainFriendsClient implements FriendsClient {
   Future<List<FriendHandleLookupDto>> searchHandles(String prefix) async {
     final clean = prefix.trim();
     if (clean.length < 2) return const [];
-    final raw = await _call('SearchHandles', [clean, 10]);
+    final raw = await _rpc.searchHandles(clean, take: 10);
     if (raw == null) return const [];
     final payload = unwrapJsonPayload(raw);
     return [
@@ -385,10 +383,10 @@ final class BrainFriendsClient implements FriendsClient {
     final cleanNote = note?.trim();
     return FriendRequestDto.fromJson(
       unwrapJsonPayload(
-        await _call('SendFriendRequest', [
+        await _rpc.sendFriendRequest(
           handle.trim(),
-          (cleanNote == null || cleanNote.isEmpty) ? null : cleanNote,
-        ]),
+          note: (cleanNote == null || cleanNote.isEmpty) ? null : cleanNote,
+        ),
       ),
     );
   }
@@ -396,24 +394,22 @@ final class BrainFriendsClient implements FriendsClient {
   @override
   Future<FriendEntryDto> acceptFriendRequest(String requestId) async =>
       FriendEntryDto.fromJson(
-        unwrapJsonPayload(
-          await _call('AcceptFriendRequest', [requestId.trim()]),
-        ),
+        unwrapJsonPayload(await _rpc.acceptFriendRequest(requestId.trim())),
       );
 
   @override
   Future<void> declineFriendRequest(String requestId) =>
-      _callVoid('DeclineFriendRequest', [requestId.trim()]);
+      _callVoid(_rpc.declineFriendRequest(requestId.trim()));
 
   @override
   Future<void> cancelFriendRequest(String requestId) =>
-      _callVoid('CancelFriendRequest', [requestId.trim()]);
+      _callVoid(_rpc.cancelFriendRequest(requestId.trim()));
 
   @override
   Future<void> unfriend(String account) =>
-      _callVoid('Unfriend', [account.trim()]);
+      _callVoid(_rpc.unfriend(account.trim()));
 
   @override
   Stream<Map<String, dynamic>> watchChanges() =>
-      session.watchSignal(neuronContract, neuronKey, changedSignal);
+      session.watchSignal(FriendsRpc.contract, FriendsRpc.key, changedSignal);
 }

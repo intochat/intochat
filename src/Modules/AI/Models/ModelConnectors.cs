@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Media;
 using IntoChat.OS.Modules.AI.Models.Signals;
 
@@ -6,7 +7,17 @@ namespace IntoChat.OS.Modules.AI.Models;
 
 internal static class ModelConnectors
 {
-    public static ConnectorDefinition[] All { get; } = [.. AiIntegrations.Definitions.Select(Connector)];
+    public static ConnectorDefinition InferenceNode { get; } = new(
+        IInferenceConnection.ConnectorId,
+        "Inference Server / NVIDIA DGX Spark",
+        ["bearer-token", "none"],
+        [])
+    {
+        Neurons = [typeof(IInferenceConnection)],
+        Signals = [typeof(InferenceNodeChanged), typeof(InferenceStarted), typeof(InferenceCompleted), typeof(InferenceFailed)],
+    };
+
+    public static ConnectorDefinition[] All { get; } = [InferenceNode, .. AiIntegrations.Definitions.Select(Connector)];
 
     private static ConnectorDefinition Connector(IntegrationSchema schema)
     {

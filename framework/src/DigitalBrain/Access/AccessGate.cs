@@ -4,10 +4,6 @@ using DigitalBrain.Kernel;
 
 namespace DigitalBrain.Access;
 
-/// <summary>
-/// Admission gate for neuron operations. Evaluated after binding and before neuron code executes.
-/// Enforces the cross-brain wall, <see cref="AccessPolicy"/>, and <see cref="OfferedAttribute"/> per-resource offers.
-/// </summary>
 internal sealed class AccessGate(
     ICallerAmbient callers,
     Func<NeuronId, string, CancellationToken, ValueTask<Role?>>? roleLookup = null,
@@ -18,70 +14,40 @@ internal sealed class AccessGate(
 
     private IAccessAdmissionStage[] Stages => _stages ??= admissionStages is null ? [] : [.. admissionStages()];
 
-    /// <summary>
-    /// Evaluates access permissions for the target neuron and bound call.
-    /// Same-brain and kernel calls complete synchronously without allocating a state machine when no
-    /// <see cref="IAccessAdmissionStage"/> is registered.
-    /// </summary>
-    /// <returns>The caller under which the operation runs.</returns>
-    /// <exception cref="UnauthorizedAccessException">Access is denied or the call carries no caller.</exception>
     public ValueTask<Caller> Admit(NeuronId target, CallDescriptor call, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
-        if (callers.Current is not { } caller)
-        {
-            throw new UnauthorizedAccessException($"{call.Contract.Name}.{call.Method.Name} on {target}: the call carries no caller.");
-        }
-
+        var caller = callers.Current ?? throw new UnauthorizedAccessException($"{call.Contract.Name}.{call.Method.Name} on {target}: the call carries no caller.");
         if (call.PersonOnly && !caller.CanInvokePersonOnly(target.Brain))
         {
-            throw new UnauthorizedAccessException(
-                $"person-only: {call.Contract.Name}.{call.Method.Name} on {target.Type} requires a present Person or Kernel caller (caller is {caller.Actor.GetType().Name}).");
+            throw new UnauthorizedAccessException($"person-only: {call.Contract.Name}.{call.Method.Name} on {target.Type} requires a present Person or Kernel caller (caller is {caller.Actor.GetType().Name}).");
         }
+        if (caller.Actor is Actor.Kernel || caller.Brain == target.Brain) { return AdmitSameBrainAsync(caller, target, call, cancellationToken); }
+        return AdmitCrossBrainAsync(caller, target, call, cancellationToken);
+    }
 
-        // Fast path: same-brain or kernel calls skip wall and offer checks synchronously.
-        if (caller.Actor is Actor.Kernel || caller.Brain == target.Brain)
-        {
-            var sameBrain = AccessPolicy.Decide(caller, target, call.Access);
-            if (!sameBrain.Allowed)
-            {
-                throw new UnauthorizedAccessException($"{sameBrain.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})");
-            }
-
-            return Stages.Length == 0
-                ? ValueTask.FromResult(caller)
-                : RunStagesAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
-        }
-
-        // Cross-brain wall for non-system targets.
-        if (!target.Brain.IsSystem)
-        {
-            EnsureCrossBrainWall(target, call);
-        }
-
+    private ValueTask<Caller> AdmitSameBrainAsync(Caller caller, NeuronId target, CallDescriptor call, CancellationToken cancellationToken)
+    {
         var decision = AccessPolicy.Decide(caller, target, call.Access);
-        if (!decision.Allowed)
-        {
-            throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})");
-        }
+        if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
+        return Stages.Length == 0
+            ? ValueTask.FromResult(caller)
+            : RunStagesAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
+    }
 
-        // [Offered] check for foreign callers on non-system targets (skip self-lookup on component.offers).
+    private ValueTask<Caller> AdmitCrossBrainAsync(Caller caller, NeuronId target, CallDescriptor call, CancellationToken cancellationToken)
+    {
+        if (!target.Brain.IsSystem) { EnsureCrossBrainWall(target, call); }
+        var decision = AccessPolicy.Decide(caller, target, call.Access);
+        if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
         var info = new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly);
         if (!target.Brain.IsSystem && IsOffered(call) && !string.Equals(target.Type, OffersType, StringComparison.Ordinal))
         {
             return AdmitOfferedAsync(caller, target, info, cancellationToken);
         }
-
-        return Stages.Length == 0
-            ? ValueTask.FromResult(caller)
-            : RunStagesAsync(target, caller, info, cancellationToken);
+        return Stages.Length == 0 ? ValueTask.FromResult(caller) : RunStagesAsync(target, caller, info, cancellationToken);
     }
 
-    /// <summary>
-    /// Whether the current caller may hear the signals of <paramref name="publisher"/>: a read-only call of its own brain, decided
-    /// by <see cref="AccessPolicy"/> and the admission stages. Signals never cross a brain.
-    /// </summary>
-    /// <exception cref="UnauthorizedAccessException">The caller may not hear the publisher.</exception>
     public ValueTask<Caller> AdmitHearing(NeuronId publisher, CancellationToken cancellationToken = default)
     {
         if (callers.Current is not { } caller)
@@ -96,11 +62,6 @@ internal sealed class AccessGate(
             : RunStagesAsync(publisher, caller, new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), cancellationToken);
     }
 
-    /// <summary>
-    /// Enforces the cross-brain wall: a caller of another brain reaches only a <see cref="OperationAccess.Shared"/> or
-    /// <see cref="OperationAccess.Public"/> operation on a contract marked <see cref="ShareableAttribute"/> (and whose
-    /// declaring interface opted in as well).
-    /// </summary>
     public void EnsureCrossBrainWall(NeuronId target, CallDescriptor call)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -109,8 +70,6 @@ internal sealed class AccessGate(
         var shareable = typeof(ShareableAttribute);
         var crosses = call.Access is OperationAccess.Public or OperationAccess.Shared
             && call.Contract.IsDefined(shareable, inherit: false)
-            // A method the contract inherits crosses only when the interface that declares it opted in as well: Shared on
-            // a derived contract must not open the methods of a base contract written for its own brain.
             && (call.Method.DeclaringType == call.Contract || call.Method.DeclaringType?.IsDefined(shareable, inherit: false) == true);
         if (!crosses)
         {
@@ -128,37 +87,20 @@ internal sealed class AccessGate(
         => call.Contract.IsDefined(typeof(OfferedAttribute), inherit: false)
             || (call.Method.DeclaringType is { } declaring && declaring.IsDefined(typeof(OfferedAttribute), inherit: false));
 
-    private async ValueTask<Caller> AdmitOfferedAsync(
-        Caller caller,
-        NeuronId target,
-        AccessCall call,
-        CancellationToken cancellationToken)
+    private async ValueTask<Caller> AdmitOfferedAsync(Caller caller, NeuronId target, AccessCall call, CancellationToken cancellationToken)
     {
-        var contractName = call.Contract.Name;
-        var methodName = call.Method;
         var account = caller.For?.Account;
         if (string.IsNullOrWhiteSpace(account) || roleLookup is null)
         {
-            throw new UnauthorizedAccessException($"offer.none: {contractName}.{methodName} on {target} has no offer for this caller.");
+            throw new UnauthorizedAccessException($"offer.none: {call.Contract.Name}.{call.Method} on {target} has no offer for this caller.");
         }
-
-        var role = await roleLookup(target, account, cancellationToken).ConfigureAwait(true);
-        if (role is null)
-        {
-            throw new UnauthorizedAccessException($"offer.none: {contractName}.{methodName} on {target} has no offer for '{account}'.");
-        }
-
+        var role = await roleLookup(target, account, cancellationToken).ConfigureAwait(true)
+            ?? throw new UnauthorizedAccessException($"offer.none: {call.Contract.Name}.{call.Method} on {target} has no offer for '{account}'.");
         if (role == Role.Viewer && !call.ReadOnly)
         {
-            throw new UnauthorizedAccessException($"offer.read-only: {contractName}.{methodName} on {target} requires Editor role (caller '{account}' has Viewer).");
+            throw new UnauthorizedAccessException($"offer.read-only: {call.Contract.Name}.{call.Method} on {target} requires Editor role (caller '{account}' has Viewer).");
         }
-
-        if (Stages.Length > 0)
-        {
-            return await RunStagesAsync(target, caller, call, cancellationToken).ConfigureAwait(true);
-        }
-
-        return caller;
+        return Stages.Length > 0 ? await RunStagesAsync(target, caller, call, cancellationToken).ConfigureAwait(true) : caller;
     }
 
     private async ValueTask<Caller> RunStagesAsync(

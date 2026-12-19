@@ -5,7 +5,6 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Testing.Tests.Unit.Apps;
 
-// A test-local storage-like capability.
 [Capability("storage-like", 1)]
 public interface IStorageLike
 {
@@ -64,7 +63,6 @@ public sealed record CounterState
     public int Total { get; init; }
 }
 
-// A neuron of the sample app: it takes the storage capability, resolved from the bound fakes.
 [Neuron("sample-app.counter")]
 public sealed class SampleCounter(IStorageLike storage) : Neuron<CounterState>, ISampleCounter
 {

@@ -1,10 +1,5 @@
 namespace IntoChat.OS.Modules.Devices.Link;
 
-/// <summary>
-/// Thread-safe in-memory store for anti-drive-by <c>intochat://enroll</c> protocol handoffs.
-/// Single-use enrollment codes are held strictly in memory with a 10-minute TTL and are never
-/// persisted to disk or written to logs.
-/// </summary>
 internal sealed class PendingDeviceEnrollmentStore(TimeProvider? clock = null) : IPendingDeviceEnrollmentStore
 {
     internal static readonly TimeSpan DefaultTtl = TimeSpan.FromMinutes(10);
@@ -19,11 +14,7 @@ internal sealed class PendingDeviceEnrollmentStore(TimeProvider? clock = null) :
         {
             lock (_gate)
             {
-                if (_current is null)
-                {
-                    return null;
-                }
-
+                if (_current is null) { return null; }
                 if (_clock.GetUtcNow() >= _current.ExpiresAt)
                 {
                     _current = null;
@@ -68,10 +59,7 @@ internal sealed class PendingDeviceEnrollmentStore(TimeProvider? clock = null) :
 
     public void Clear()
     {
-        lock (_gate)
-        {
-            _current = null;
-        }
+        lock (_gate) { _current = null; }
     }
 
     private sealed record PendingEntry(Uri ServerOrigin, Code Code, DateTimeOffset ReceivedAt, DateTimeOffset ExpiresAt)

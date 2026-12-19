@@ -3,7 +3,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 
 namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 
-// The reference subject: InMemoryStorage must pass every storage@1 fact (only the read-only stream fact skips).
 public sealed class InMemoryStorageConformance : StorageConformance<InMemoryStorage>
 {
     internal static readonly IReadOnlyList<ItemId> Hostile =

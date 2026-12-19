@@ -1,40 +1,44 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/calls/call_api.dart';
 import '../../src/composition/brain_session_controller.dart';
-import '../../src/primitives/button.dart';
-import '../../src/primitives/field.dart';
-import '../../src/primitives/icon_button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import '../friends/friends_client.dart';
 import '../friends/friends_controller.dart';
 import '../friends/friends_panel_view.dart';
 import '../friends/friends_sheets.dart';
 import 'chat_call_coordinator.dart';
 import 'chat_history_view.dart';
+import 'chat_right_drawer.dart';
 import 'chat_sidebar.dart';
 import 'chat_thread_view.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';
+import 'chat_workspace_dialogs.dart';
+import 'feed_channel_view.dart';
+import 'space_channel_sidebar.dart';
+import 'space_rail.dart';
+import 'spaces_client.dart';
+import 'spaces_controller.dart';
 
-/// Unified native Warm Ink & Paper Chat & Friends window (`DESIGN.md §13` & `§15.7`).
-///
-/// Replaces the legacy SDUI Ino shell (`ViewHost`) with a direct gRPC-Web
-/// workspace backed by [BrainChatWorkspaceClient] (`chat.workspace`/`default`)
-/// and [BrainFriendsClient] (`friends`/`friends`).
+/// Unified native Warm Ink & Paper Chat, Friends, and 4-zone IntoChat Spaces
+/// window (`DESIGN.md §13` & `§15.7`).
 class ChatWorkspaceWindow extends StatefulWidget {
   const ChatWorkspaceWindow({
     super.key,
     this.session,
     this.client,
     this.friendsClient,
+    this.spacesClient,
     this.controller,
+    this.spacesController,
     this.callCoordinator,
     this.callApi,
     this.initialMode = ChatWorkspaceMode.thread,
@@ -49,15 +53,14 @@ class ChatWorkspaceWindow extends StatefulWidget {
   final BrainSessionController? session;
   final ChatWorkspaceClient? client;
   final FriendsClient? friendsClient;
+  final SpacesClient? spacesClient;
   final ChatWorkspaceController? controller;
+  final SpacesController? spacesController;
   final ChatCallCoordinator? callCoordinator;
   final CallApi? callApi;
   final ChatWorkspaceMode initialMode;
   final String? initialThreadId;
   final FriendsTab? initialFriendsTab;
-
-  /// Incremented by the shell router when focusing an already-open window with
-  /// a new deep-link target (`initialMode` / `initialThreadId` / `initialFriendsTab`).
   final int navigationNonce;
 
   @override
@@ -69,6 +72,8 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
 
   late final ChatWorkspaceController _controller;
   late final bool _ownsController;
+  late final SpacesController _spacesController;
+  late final bool _ownsSpacesController;
   late final ChatCallCoordinator _callCoordinator;
   late final bool _ownsCallCoordinator;
   bool _narrowDrawerOpen = false;
@@ -79,6 +84,9 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
     if (widget.controller != null) {
       _controller = widget.controller!;
       _ownsController = false;
+      if (_controller.activeThreadId == null && !_controller.loadingShelf) {
+        unawaited(_controller.initialize());
+      }
     } else {
       final chatClient =
           widget.client ?? BrainChatWorkspaceClient(session: widget.session!);
@@ -98,6 +106,27 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
         _controller.friends.setTab(widget.initialFriendsTab!);
       }
       unawaited(_controller.initialize());
+    }
+
+    if (widget.spacesController != null) {
+      _spacesController = widget.spacesController!;
+      _ownsSpacesController = false;
+      if (_spacesController.spaces.isEmpty) {
+        unawaited(_spacesController.initialize());
+      }
+    } else {
+      final sClient =
+          widget.spacesClient ??
+          (widget.session != null
+              ? BrainSpacesClient(session: widget.session!)
+              : const NoopSpacesClient());
+      _spacesController = SpacesController(
+        client: sClient,
+        onSelectConversationThread: (threadId) =>
+            _controller.selectThread(threadId),
+      );
+      _ownsSpacesController = true;
+      unawaited(_spacesController.initialize());
     }
 
     if (widget.callCoordinator != null) {
@@ -121,6 +150,7 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   }
 
   void _applyExternalNavigation() {
+    _spacesController.selectMyBrain();
     switch (widget.initialMode) {
       case ChatWorkspaceMode.people:
         _controller.openPeople(tab: widget.initialFriendsTab);
@@ -137,18 +167,19 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   @override
   void dispose() {
     if (_ownsCallCoordinator) _callCoordinator.dispose();
+    if (_ownsSpacesController) _spacesController.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
   }
 
   Future<void> _openCreateRoomSheet() async {
-    final availableFriends = _controller.friends.friends;
     final result =
         await showDialog<
           ({String title, bool includeIno, List<String> memberAccounts})
         >(
           context: context,
-          builder: (_) => _CreateRoomDialog(friends: availableFriends),
+          builder: (_) =>
+              CreateRoomDialog(friends: _controller.friends.friends),
         );
     if (result == null || !mounted) return;
     await _controller.createRoom(
@@ -161,10 +192,45 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   Future<void> _openRenameDialog(ChatShelfThreadDto thread) async {
     final nextTitle = await showDialog<String>(
       context: context,
-      builder: (_) => _RenameThreadDialog(initialTitle: thread.title),
+      builder: (_) => RenameThreadDialog(initialTitle: thread.title),
     );
     if (nextTitle == null || nextTitle.trim().isEmpty || !mounted) return;
     await _controller.renameThread(thread.threadId, nextTitle.trim());
+  }
+
+  Future<void> _openCreateOrJoinSpaceDialog() async {
+    final res = await showDialog<({bool join, String value})>(
+      context: context,
+      builder: (_) => const CreateOrJoinSpaceDialog(),
+    );
+    if (res == null || !mounted) return;
+    if (res.join) {
+      await _spacesController.joinSpace(res.value);
+    } else {
+      await _spacesController.createSpace(res.value);
+    }
+  }
+
+  Future<void> _openCreateChannelDialog(String? categoryId) async {
+    final res = await showDialog<({String name, SpaceChannelKind kind})>(
+      context: context,
+      builder: (_) => CreateSpaceChannelDialog(categoryId: categoryId),
+    );
+    if (res == null || !mounted) return;
+    await _spacesController.createChannel(
+      res.name,
+      res.kind,
+      categoryId: categoryId,
+    );
+  }
+
+  Future<void> _copySpaceInvite() async {
+    final spaceId = _spacesController.activeSpaceId;
+    if (spaceId == null) return;
+    final uri = await _spacesController.client.createInviteUri(spaceId);
+    if (uri.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: uri));
+    }
   }
 
   Future<void> _startFriendCall(
@@ -188,109 +254,154 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([_controller, _callCoordinator]),
-      builder: (context, _) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final isNarrow = constraints.maxWidth < _sidebarBreakpoint;
-            final showDockedSidebar = !isNarrow && _controller.sidebarVisible;
-            final showSidebarToggle = isNarrow || !_controller.sidebarVisible;
+      listenable: Listenable.merge([
+        _controller,
+        _spacesController,
+        _callCoordinator,
+      ]),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildResponsive(context, c, constraints.maxWidth),
+      ),
+    );
+  }
 
-            final sidebar = ChatSidebar(
-              controller: _controller,
-              activeCallThreadId: _callCoordinator.activeCallThreadId,
-              onHideSidebar: () {
-                if (isNarrow) {
-                  setState(() => _narrowDrawerOpen = false);
-                } else {
-                  _controller.setSidebarVisible(false);
-                }
-              },
-              onAddFriend: () => unawaited(
-                showAddFriendSheet(context, controller: _controller.friends),
-              ),
-              onCreateRoom: () => unawaited(_openCreateRoomSheet()),
-            );
+  Widget _buildResponsive(BuildContext context, UiColors c, double maxWidth) {
+    final isNarrow = maxWidth < _sidebarBreakpoint;
+    final showDockedSidebar = !isNarrow && _controller.sidebarVisible;
+    final showSidebarToggle = isNarrow || !_controller.sidebarVisible;
+    final isMyBrain = _spacesController.isMyBrainMode;
+    final activeChannel = _spacesController.activeChannel;
 
-            void toggleSidebar() {
+    final sidebar = isMyBrain
+        ? ChatSidebar(
+            controller: _controller,
+            activeCallThreadId: _callCoordinator.activeCallThreadId,
+            onHideSidebar: () {
               if (isNarrow) {
-                setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
+                setState(() => _narrowDrawerOpen = false);
               } else {
-                _controller.setSidebarVisible(true);
+                _controller.setSidebarVisible(false);
               }
-            }
+            },
+            onAddFriend: () => unawaited(
+              showAddFriendSheet(context, controller: _controller.friends),
+            ),
+            onCreateRoom: () => unawaited(_openCreateRoomSheet()),
+          )
+        : SpaceChannelSidebar(
+            controller: _spacesController,
+            onAddChannel: (catId) => unawaited(_openCreateChannelDialog(catId)),
+            onCopyInvite: () => unawaited(_copySpaceInvite()),
+            onToggleRightDrawer: _spacesController.toggleRightDrawer,
+          );
 
-            final mainSurface = switch (_controller.mode) {
-              ChatWorkspaceMode.thread => ChatThreadView(
-                controller: _controller,
-                callCoordinator: _callCoordinator,
-                session: widget.session,
-                showSidebarToggle: showSidebarToggle,
-                onToggleSidebar: toggleSidebar,
-                onRenameThread: (t) => unawaited(_openRenameDialog(t)),
-              ),
-              ChatWorkspaceMode.people => _IntegratedSurface(
-                title: 'People & Friends',
-                showSidebarToggle: showSidebarToggle,
-                onToggleSidebar: toggleSidebar,
-                child: FriendsPanelView(
-                  key: const ValueKey('chat-integrated-friends-panel'),
-                  controller: _controller.friends,
-                  onOpenThread: (friend) =>
-                      unawaited(_controller.openOrCreateDm(friend)),
-                  onStartAudioCall: (friend) =>
-                      unawaited(_startFriendCall(friend, video: false)),
-                  onStartVideoCall: (friend) =>
-                      unawaited(_startFriendCall(friend, video: true)),
+    void toggleSidebar() {
+      if (isNarrow) {
+        setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
+      } else {
+        _controller.setSidebarVisible(true);
+      }
+    }
+
+    final Widget mainSurface;
+    if (!isMyBrain && activeChannel?.kind == SpaceChannelKind.feed) {
+      mainSurface = FeedChannelView(
+        controller: _spacesController,
+        onToggleRightDrawer: _spacesController.toggleRightDrawer,
+      );
+    } else {
+      mainSurface = switch (_controller.mode) {
+        ChatWorkspaceMode.thread => ChatThreadView(
+          controller: _controller,
+          callCoordinator: _callCoordinator,
+          session: widget.session,
+          showSidebarToggle: showSidebarToggle,
+          onToggleSidebar: toggleSidebar,
+          onRenameThread: (t) => unawaited(_openRenameDialog(t)),
+          spaceMembers: _spacesController.activeSpace?.members ?? const [],
+          onOpenSubThread: _spacesController.openSubThread,
+          isSkillEmbedInstalled: _spacesController.isSkillInstalled,
+          onInstallSkillEmbed: (e) =>
+              _spacesController.markSkillInstalled(e.targetId ?? e.title),
+        ),
+        ChatWorkspaceMode.people => _IntegratedSurface(
+          title: 'People & Friends',
+          showSidebarToggle: showSidebarToggle,
+          onToggleSidebar: toggleSidebar,
+          child: FriendsPanelView(
+            key: const ValueKey('chat-integrated-friends-panel'),
+            controller: _controller.friends,
+            onOpenThread: (f) => unawaited(_controller.openOrCreateDm(f)),
+            onStartAudioCall: (f) =>
+                unawaited(_startFriendCall(f, video: false)),
+            onStartVideoCall: (f) =>
+                unawaited(_startFriendCall(f, video: true)),
+          ),
+        ),
+        ChatWorkspaceMode.history => _IntegratedSurface(
+          title: 'History',
+          showSidebarToggle: showSidebarToggle,
+          onToggleSidebar: toggleSidebar,
+          child: ChatHistoryView(controller: _controller),
+        ),
+      };
+    }
+
+    final rail = SpaceRail(
+      controller: _spacesController,
+      myBrainUnreadCount: _controller.shelf.totalUnread,
+      onCreateOrJoinSpace: () => unawaited(_openCreateOrJoinSpaceDialog()),
+    );
+
+    return ColoredBox(
+      key: const ValueKey('chat-workspace-window'),
+      color: c.surfacePage,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isNarrow) rail,
+              if (showDockedSidebar) sidebar,
+              Expanded(
+                child: UiFadeThroughTransition(
+                  contentKey: (
+                    _spacesController.activeSpaceId,
+                    activeChannel?.channelId,
+                    _controller.mode,
+                  ),
+                  child: mainSurface,
                 ),
               ),
-              ChatWorkspaceMode.history => _IntegratedSurface(
-                title: 'History',
-                showSidebarToggle: showSidebarToggle,
-                onToggleSidebar: toggleSidebar,
-                child: ChatHistoryView(controller: _controller),
+              if (!isNarrow && _spacesController.rightDrawerOpen)
+                ChatRightDrawer(
+                  spacesController: _spacesController,
+                  chatController: _controller,
+                ),
+            ],
+          ),
+          if (isNarrow && _narrowDrawerOpen) ...[
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => setState(() => _narrowDrawerOpen = false),
+                child: ColoredBox(color: c.scrim),
               ),
-            };
-
-            return ColoredBox(
-              key: const ValueKey('chat-workspace-window'),
-              color: c.surfacePage,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showDockedSidebar) sidebar,
-                      Expanded(child: mainSurface),
-                    ],
-                  ),
-                  if (isNarrow && _narrowDrawerOpen) ...[
-                    Positioned.fill(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _narrowDrawerOpen = false),
-                        child: ColoredBox(
-                          color: c.surfaceInk.withValues(alpha: 0.35),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      child: Material(
-                        color: UiColors.transparent,
-                        elevation: 8,
-                        child: sidebar,
-                      ),
-                    ),
-                  ],
-                ],
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Material(
+                color: UiColors.transparent,
+                elevation: 8,
+                child: Row(children: [rail, sidebar]),
               ),
-            );
-          },
-        );
-      },
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -312,12 +423,13 @@ class _IntegratedSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!showSidebarToggle) return child;
     final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.symmetric(horizontal: tokens.p12),
           decoration: BoxDecoration(
             color: c.surfacePage,
             border: Border(bottom: BorderSide(color: c.borderHairline)),
@@ -331,7 +443,7 @@ class _IntegratedSurface extends StatelessWidget {
                 iconSize: 15,
                 onPressed: onToggleSidebar,
               ),
-              const SizedBox(width: 8),
+              SizedBox(width: tokens.p8),
               Text(
                 title,
                 style: UiType.textStyle(
@@ -347,223 +459,4 @@ class _IntegratedSurface extends StatelessWidget {
       ],
     );
   }
-}
-
-class _DialogCard extends StatelessWidget {
-  const _DialogCard({
-    required this.title,
-    required this.submitLabel,
-    this.submitKey,
-    required this.onSubmit,
-    required this.children,
-  });
-
-  final String title;
-  final String submitLabel;
-  final Key? submitKey;
-  final VoidCallback onSubmit;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    return Dialog(
-      backgroundColor: UiColors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(tokens.card),
-            border: Border.all(color: c.borderHairline),
-            boxShadow: UiShadows.lg(c),
-          ),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                style: UiType.displayStyle(
-                  20,
-                  weight: FontWeight.w700,
-                  color: c.textStrong,
-                ),
-              ),
-              const SizedBox(height: 14),
-              ...children,
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  UiMixButton.preset(
-                    label: 'Cancel',
-                    style: UiMixButtonStyle.secondary,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 8),
-                  UiMixButton.preset(
-                    key: submitKey,
-                    label: submitLabel,
-                    style: UiMixButtonStyle.primary,
-                    onPressed: onSubmit,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreateRoomDialog extends StatefulWidget {
-  const _CreateRoomDialog({this.friends = const []});
-
-  final List<FriendEntryDto> friends;
-
-  @override
-  State<_CreateRoomDialog> createState() => _CreateRoomDialogState();
-}
-
-class _CreateRoomDialogState extends State<_CreateRoomDialog> {
-  final _titleCtrl = TextEditingController();
-  final Set<String> _selectedAccounts = {};
-  bool _includeIno = true;
-
-  @override
-  void dispose() {
-    _titleCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return _DialogCard(
-      title: 'New encrypted room',
-      submitLabel: 'Create room',
-      submitKey: const ValueKey('create-room-submit-btn'),
-      onSubmit: () {
-        final title = _titleCtrl.text.trim();
-        if (title.isEmpty) return;
-        Navigator.of(context).pop((
-          title: title,
-          includeIno: _includeIno,
-          memberAccounts: _selectedAccounts.toList(growable: false),
-        ));
-      },
-      children: [
-        UiMixField(
-          key: const ValueKey('create-room-title-field'),
-          label: 'Room name',
-          controller: _titleCtrl,
-          placeholder: 'Design sprint',
-          autofocus: true,
-        ),
-        if (widget.friends.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(
-            'Invite friends',
-            style: UiType.textStyle(
-              13,
-              weight: FontWeight.w600,
-              color: c.textStrong,
-            ),
-          ),
-          const SizedBox(height: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 160),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                for (final friend in widget.friends)
-                  CheckboxListTile(
-                    key: ValueKey('create-room-friend:${friend.account}'),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    value: _selectedAccounts.contains(friend.account),
-                    title: Text(
-                      friend.displayName,
-                      style: UiType.textStyle(13.5, color: c.textStrong),
-                    ),
-                    subtitle: friend.handle.isNotEmpty
-                        ? Text(
-                            '@${friend.handle.replaceFirst(RegExp(r'^@+'), '')}',
-                            style: UiType.textStyle(12, color: c.textMuted),
-                          )
-                        : null,
-                    onChanged: (checked) {
-                      setState(() {
-                        if (checked == true) {
-                          _selectedAccounts.add(friend.account);
-                        } else {
-                          _selectedAccounts.remove(friend.account);
-                        }
-                      });
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Checkbox(
-              value: _includeIno,
-              onChanged: (v) => setState(() => _includeIno = v ?? true),
-            ),
-            Expanded(
-              child: Text(
-                'Include @Ino in this room',
-                style: UiType.textStyle(13.5, color: c.textBody),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _RenameThreadDialog extends StatefulWidget {
-  const _RenameThreadDialog({required this.initialTitle});
-
-  final String initialTitle;
-
-  @override
-  State<_RenameThreadDialog> createState() => _RenameThreadDialogState();
-}
-
-class _RenameThreadDialogState extends State<_RenameThreadDialog> {
-  late final TextEditingController _ctrl = TextEditingController(
-    text: widget.initialTitle,
-  );
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _DialogCard(
-    title: 'Rename chat',
-    submitLabel: 'Save',
-    submitKey: const ValueKey('rename-chat-submit-btn'),
-    onSubmit: () => Navigator.of(context).pop(_ctrl.text.trim()),
-    children: [
-      UiMixField(
-        key: const ValueKey('rename-chat-field'),
-        label: 'Chat title',
-        controller: _ctrl,
-        autofocus: true,
-      ),
-    ],
-  );
 }

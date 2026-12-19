@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Invocation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Apps;
@@ -11,9 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
-// The conversation's attachments: stored ones checked against this brain, a host's sealed end to end for a shared thread's
-// members, and a friend's relay blobs verified against the sender brain's pinned keys. Owned by the conversation; it holds no state.
-internal sealed class SharedThreadAttachments(
+internal sealed partial class SharedThreadAttachments(
     IServiceProvider services,
     INeuronContext context,
     NeuronId thread,
@@ -26,57 +23,33 @@ internal sealed class SharedThreadAttachments(
     {
         var store = services.GetService<FileAttachmentStore>()
             ?? throw new InvalidOperationException("Attachment store is unavailable; attachments cannot be verified.");
-
         var result = new AttachmentRef[attachments.Length];
         long totalStoredBytes = 0;
         for (var i = 0; i < attachments.Length; i++)
         {
-            var item = attachments[i];
-            var meta = await store.TryReadMetadataAsync(thread.Brain, item.Id, CancellationToken.None)
-                ?? throw new UnauthorizedAccessException($"Attachment '{item.Id}' is not accessible from this brain.");
-
-            var descriptor = new AttachmentValidator.AttachmentDescriptor(meta.Kind, meta.MediaType, meta.SizeBytes);
-            descriptor.EnsureValidStoredSize(meta.Id);
-
+            var meta = await store.TryReadMetadataAsync(thread.Brain, attachments[i].Id, CancellationToken.None)
+                ?? throw new UnauthorizedAccessException($"Attachment '{attachments[i].Id}' is not accessible from this brain.");
+            new AttachmentValidator.AttachmentDescriptor(meta.Kind, meta.MediaType, meta.SizeBytes).EnsureValidStoredSize(meta.Id);
             totalStoredBytes += meta.SizeBytes;
             if (totalStoredBytes > AttachmentValidator.MaxTotalTurnAttachmentBytes)
             {
-                throw new ArgumentException(
-                    $"Combined stored attachments exceed the {AttachmentValidator.MaxTotalTurnAttachmentBytes / (1024 * 1024)} MiB per-turn limit.",
-                    nameof(attachments));
+                throw new ArgumentException($"Combined stored attachments exceed the {AttachmentValidator.MaxTotalTurnAttachmentBytes / (1024 * 1024)} MiB per-turn limit.", nameof(attachments));
             }
 
-            var maskedTranscript = string.IsNullOrWhiteSpace(meta.Transcript)
-                ? null
-                : await mask(meta.Transcript);
-
+            var maskedTranscript = string.IsNullOrWhiteSpace(meta.Transcript) ? null : await mask(meta.Transcript);
             result[i] = new AttachmentRef(
-                Id: meta.Id,
-                Kind: meta.Kind,
-                FileName: AttachmentValidator.SanitizeFileName(meta.FileName),
-                MediaType: AttachmentValidator.NormalizeMediaType(meta.MediaType),
-                SizeBytes: meta.SizeBytes,
-                Url: $"/ai/attachments/{meta.Id}",
-                DurationMs: meta.DurationMs,
-                Transcript: maskedTranscript,
-                Sha256: meta.Sha256);
+                meta.Id, meta.Kind, AttachmentValidator.SanitizeFileName(meta.FileName),
+                AttachmentValidator.NormalizeMediaType(meta.MediaType), meta.SizeBytes,
+                $"/ai/attachments/{meta.Id}", meta.DurationMs, maskedTranscript, meta.Sha256);
         }
 
         return result;
     }
 
-    // The host's attachments are sealed for itself and every member brain; with no relay or signer they stay local.
     public async Task<AttachmentRef[]> SealForMembers(AttachmentRef[] attachments, SeatedMember[] members)
     {
         var sanitized = await Sanitize(attachments);
-        if (members.Length == 0)
-        {
-            return sanitized;
-        }
-
-        var sharedRelay = services.GetService<SharedAttachmentRelay>();
-        var signer = services.GetService<IBrainKeySigner>();
-        if (sharedRelay is not { IsAvailable: true } || signer is null)
+        if (members.Length == 0 || services.GetService<SharedAttachmentRelay>() is not { IsAvailable: true } sharedRelay || services.GetService<IBrainKeySigner>() is not { } signer)
         {
             return sanitized;
         }
@@ -96,7 +69,6 @@ internal sealed class SharedThreadAttachments(
         return sealedRefs;
     }
 
-    // A friend may attach only relay blobs its own brain signed; each is unsealed into this brain's store.
     public async Task<AttachmentRef[]> ReceiveForeign(AttachmentRef[] attachments, BrainId senderBrain)
     {
         var sharedRelay = services.GetService<SharedAttachmentRelay>();
@@ -107,29 +79,17 @@ internal sealed class SharedThreadAttachments(
 
         var senderKeys = await PeerKeys(senderBrain)
             ?? throw new UnauthorizedAccessException($"No pinned public keys are known for sender brain '{senderBrain.Value}'.");
-
         var materialized = new AttachmentRef[attachments.Length];
         for (var i = 0; i < attachments.Length; i++)
         {
             var item = attachments[i];
-            if (string.IsNullOrWhiteSpace(item.BlobId)
-                || string.IsNullOrWhiteSpace(item.BlobSha256)
-                || !string.Equals(item.SenderBrainId, senderBrain.Value, StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(item.BlobId) || string.IsNullOrWhiteSpace(item.BlobSha256) || !string.Equals(item.SenderBrainId, senderBrain.Value, StringComparison.Ordinal))
             {
                 throw new UnauthorizedAccessException("Cross-brain friend messages must reference E2EE relay blobs signed by the sender brain.");
             }
 
-            var maskedTranscript = string.IsNullOrWhiteSpace(item.Transcript)
-                ? null
-                : await mask(item.Transcript);
-
-            var (saved, _) = await sharedRelay.DownloadAndUnsealAsync(
-                thread.Brain,
-                item,
-                expectedSenderKeys: senderKeys,
-                redactedTranscript: maskedTranscript,
-                persistToLocalStore: true,
-                conversationId: conversation);
+            var maskedTranscript = string.IsNullOrWhiteSpace(item.Transcript) ? null : await mask(item.Transcript);
+            var (saved, _) = await sharedRelay.DownloadAndUnsealAsync(thread.Brain, item, senderKeys, maskedTranscript, persistToLocalStore: true, conversationId: conversation);
             materialized[i] = saved;
         }
 
@@ -140,7 +100,6 @@ internal sealed class SharedThreadAttachments(
     {
         var result = new List<(BrainId BrainId, BrainPublicKeys PublicKeys)>(members.Length + 1);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-
         var myKeys = await signer.GetPublicKeysAsync(thread.Brain);
         if (seen.Add(thread.Brain.Value))
         {
@@ -162,7 +121,6 @@ internal sealed class SharedThreadAttachments(
         return result;
     }
 
-    // Pinned keys come from the key directory first, then from the friend roster.
     private async Task<BrainPublicKeys?> PeerKeys(BrainId peerBrain)
     {
         if (services.GetService<IBrainKeyDirectory>() is { } directory)
@@ -184,8 +142,11 @@ internal sealed class SharedThreadAttachments(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger.LogSwallowed(error, "resolving peer public keys from friend roster");
+            WarnResolvingPeerPublicKeys(logger, error);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "resolving peer public keys from friend roster")]
+    private static partial void WarnResolvingPeerPublicKeys(ILogger logger, Exception exception);
 }

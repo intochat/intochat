@@ -25,64 +25,32 @@ public sealed class ConnectorDefinitionFacts
     {
         var undeclared = new ConnectorDefinition("gmail", "Gmail", ["google"], [])
         {
-            OAuthMethods =
-            [
-                new OAuthMethod(
-                    "google",
-                    "https://accounts.google.com/o/oauth2/v2/auth",
-                    "https://oauth2.googleapis.com/token",
-                    ["openid"],
-                    "google-oauth")
-            ]
+            OAuthMethods = [new OAuthMethod("google", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", ["openid"], "google-oauth")]
         };
 
         var ex = Assert.Throws<InvalidOperationException>(() => undeclared.Validate());
         Assert.Contains("google-oauth", ex.Message, StringComparison.Ordinal);
 
-        var declaredRequired = undeclared with
-        {
-            RequiredIntegrations = ["google-oauth"]
-        };
-        declaredRequired.Validate();
-
-        var declaredOptional = undeclared with
-        {
-            OptionalIntegrations = ["google-oauth"]
-        };
-        declaredOptional.Validate();
+        (undeclared with { RequiredIntegrations = ["google-oauth"] }).Validate();
+        (undeclared with { OptionalIntegrations = ["google-oauth"] }).Validate();
     }
 
     [Fact]
     public void OAuthDeviceMethodValidatesEndpointsClientIdAndOptionalIntegration()
     {
-        var publicDevice = new ConnectorDefinition("forge", "Forge", ["device"], [])
-        {
-            DeviceMethods =
-            [
-                new OAuthDeviceMethod(
-                    "device",
-                    "https://forge.example.test/login/device/code",
-                    "https://forge.example.test/login/oauth/access_token",
-                    ["repo"],
-                    DefaultClientId: "public-desktop-client")
-            ]
-        };
+        var publicDevice = CreateDeviceConnector("forge", DefaultClientId: "public-desktop-client");
         publicDevice.Validate();
 
-        var missingClientId = new ConnectorDefinition("forge", "Forge", ["device"], [])
-        {
-            DeviceMethods =
-            [
-                new OAuthDeviceMethod(
-                    "device",
-                    "https://forge.example.test/login/device/code",
-                    "https://forge.example.test/login/oauth/access_token",
-                    ["repo"])
-            ]
-        };
-        Assert.Throws<InvalidOperationException>(() => missingClientId.Validate());
+        Assert.Throws<InvalidOperationException>(() => CreateDeviceConnector("forge").Validate());
 
-        var undeclaredIntegration = new ConnectorDefinition("forge", "Forge", ["device"], [])
+        var undeclared = CreateDeviceConnector("forge", DefaultClientId: "public-desktop-client", IntegrationId: "forge-oauth");
+        Assert.Throws<InvalidOperationException>(() => undeclared.Validate());
+
+        (undeclared with { OptionalIntegrations = ["forge-oauth"] }).Validate();
+    }
+
+    private static ConnectorDefinition CreateDeviceConnector(string id, string? DefaultClientId = null, string? IntegrationId = null)
+        => new(id, "Forge", ["device"], [])
         {
             DeviceMethods =
             [
@@ -91,16 +59,8 @@ public sealed class ConnectorDefinitionFacts
                     "https://forge.example.test/login/device/code",
                     "https://forge.example.test/login/oauth/access_token",
                     ["repo"],
-                    DefaultClientId: "public-desktop-client",
-                    IntegrationId: "forge-oauth")
+                    DefaultClientId: DefaultClientId,
+                    IntegrationId: IntegrationId)
             ]
         };
-        Assert.Throws<InvalidOperationException>(() => undeclaredIntegration.Validate());
-
-        var declaredOptionalIntegration = undeclaredIntegration with
-        {
-            OptionalIntegrations = ["forge-oauth"]
-        };
-        declaredOptionalIntegration.Validate();
-    }
 }

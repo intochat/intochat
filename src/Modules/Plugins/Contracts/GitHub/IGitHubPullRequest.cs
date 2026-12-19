@@ -3,7 +3,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-/// <summary>1:1 DDD aggregate twin for a GitHub pull request, keyed by <c>{owner}/{repo}#{number}</c>.</summary>
 [NeuronAlias("github.pr"), DefaultNeuronType("github.pr")]
 [Shareable]
 public interface IGitHubPullRequest
@@ -30,7 +29,6 @@ public interface IGitHubPullRequest
     Task Close(CancellationToken ct = default);
 }
 
-/// <summary>Internal module-only synchronization face for <see cref="IGitHubPullRequest"/>.</summary>
 [DigitalBrain.Access.Internal, DefaultNeuronType("github.pr")]
 public interface IGitHubPullRequestSync
 {

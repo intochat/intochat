@@ -1,99 +1,62 @@
-using DigitalBrain.Log;
+using DigitalBrain;
+using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI;
 
-/// <summary>
-/// Explicit DDD Domain Port for optional graph &amp; working-memory projections, with a <see cref="NoOp"/> Null-Object
-/// implementation so minimal hosts and unit tests never rely on broad try/catch exception swallowing.
-/// </summary>
 internal interface IMemoryGraphPort
 {
-    Task ProjectRecordsAsync(
-        IReadOnlyList<MemoryEntryRecord> records,
-        MemoryEntity[]? extraEntities,
-        MemoryLink[]? extraLinks,
-        bool flush,
-        CancellationToken ct);
-
+    Task ProjectRecordsAsync(IReadOnlyList<MemoryEntryRecord> records, MemoryEntity[]? extraEntities, MemoryLink[]? extraLinks, bool flush, CancellationToken ct);
     Task DeleteMemoryNodeAsync(MemoryId id, CancellationToken ct);
-
-    Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(
-        string normalizedQuery,
-        CancellationToken ct);
-
-    Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(
-        string fileId,
-        CancellationToken ct);
+    Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(string normalizedQuery, CancellationToken ct);
+    Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(string fileId, CancellationToken ct);
 
     static readonly IMemoryGraphPort NoOp = new NullMemoryGraphPort();
 
     private sealed class NullMemoryGraphPort : IMemoryGraphPort
     {
-        public Task ProjectRecordsAsync(
-            IReadOnlyList<MemoryEntryRecord> records,
-            MemoryEntity[]? extraEntities,
-            MemoryLink[]? extraLinks,
-            bool flush,
-            CancellationToken ct) => Task.CompletedTask;
+        public Task ProjectRecordsAsync(IReadOnlyList<MemoryEntryRecord> records, MemoryEntity[]? extraEntities, MemoryLink[]? extraLinks, bool flush, CancellationToken ct)
+            => Task.CompletedTask;
 
         public Task DeleteMemoryNodeAsync(MemoryId id, CancellationToken ct) => Task.CompletedTask;
 
-        public Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(
-            string normalizedQuery,
-            CancellationToken ct) => Task.FromResult<(string?, string?, string?, string[])>((null, null, null, []));
+        public Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(string normalizedQuery, CancellationToken ct)
+            => Task.FromResult<(string?, string?, string?, string[])>((null, null, null, []));
 
-        public Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(
-            string fileId,
-            CancellationToken ct) => Task.FromResult<(string?, string?, string[], string[])>((null, null, [], []));
+        public Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(string fileId, CancellationToken ct)
+            => Task.FromResult<(string?, string?, string[], string[])>((null, null, [], []));
     }
 }
 
-/// <summary>
-/// RelateDB adapter implementing <see cref="IMemoryGraphPort"/> when <see cref="IRelateGraph"/> is hosted in the brain.
-/// </summary>
-internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logger) : IMemoryGraphPort
+internal sealed partial class BrainGraphStoreMemoryPort(
+    IBrainGraphStore graphStore,
+    BrainId brain,
+    ILogger logger) : IMemoryGraphPort
 {
-    public async Task ProjectRecordsAsync(
-        IReadOnlyList<MemoryEntryRecord> records,
-        MemoryEntity[]? extraEntities,
-        MemoryLink[]? extraLinks,
-        bool flush,
-        CancellationToken ct)
+    public async Task ProjectRecordsAsync(IReadOnlyList<MemoryEntryRecord> records, MemoryEntity[]? extraEntities, MemoryLink[]? extraLinks, bool flush, CancellationToken ct)
     {
+        _ = flush;
         try
         {
             var (entities, links) = MemoryProjectionBuilder.BuildGraphMutations(records, extraEntities, extraLinks);
-            for (var i = 0; i < entities.Count; i += 256)
+            var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var nodes = entities.Select(static e =>
             {
-                await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(
-                    graph,
-                    entities.GetRange(i, Math.Min(256, entities.Count - i)),
-                    [],
-                    ct).ConfigureAwait(false);
-            }
+                var props = e.Properties is null ? new Dictionary<string, object?>(StringComparer.Ordinal) : new Dictionary<string, object?>(e.Properties, StringComparer.Ordinal);
+                props[string.IsNullOrWhiteSpace(e.KeyProperty) ? "id" : e.KeyProperty] = e.KeyValue;
+                return new GraphNodeRecord(e.KeyValue, [string.IsNullOrWhiteSpace(e.Kind) ? "Concept" : e.Kind], props);
+            }).ToArray();
+            var edges = links.Select(l => new GraphEdgeRecord(l.FromKeyValue, l.ToKeyValue, l.RelationType, 1.0f, nowMs)).ToArray();
 
-            for (var i = 0; i < links.Count; i += 256)
+            if (nodes.Length > 0 || edges.Length > 0)
             {
-                await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(
-                    graph,
-                    [],
-                    links.GetRange(i, Math.Min(256, links.Count - i)),
-                    ct).ConfigureAwait(false);
-            }
-
-            if (flush)
-            {
-                await graph.FlushCheckpointAsync(ct).ConfigureAwait(false);
+                await graphStore.UpsertGraphBatchAsync(brain, nodes, edges, ct).ConfigureAwait(false);
             }
         }
-#pragma warning disable CA1031
         catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB batch projection in PersonalMemoryNeuron skipped.");
+            Warn_BrainGraphStore_batch_projection_skipped(logger, ex);
         }
     }
 
@@ -101,62 +64,43 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
     {
         try
         {
-            await graph.Mutate(
-                "MATCH (n) WHERE n.memoryId = $id DETACH DELETE n",
-                new Dictionary<string, object?> { ["id"] = id.Value },
-                ct).ConfigureAwait(false);
-            await graph.FlushCheckpointAsync(ct).ConfigureAwait(false);
+            const string cypher = """
+                MERGE (ctx:ContextRay {id: $ctxId})
+                SET ctx.kind = 'inhibited', ctx.inhibitedAtMs = $nowMs, ctx.targetMemoryId = $id
+                WITH ctx
+                MATCH (n) WHERE n.memoryId = $id
+                SET n.inhibited = true, n.inhibitedAtMs = $nowMs
+                MERGE (ctx)-[r:INHIBITS]->(n)
+                SET r.weight = -1.0, r.updatedUnixMs = $nowMs
+                """;
+            await graphStore.QueryAsync(brain, cypher,
+                new Dictionary<string, object?> { ["id"] = id.Value, ["ctxId"] = $"ctx:inhibit:{id.Value}", ["nowMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() },
+                new GraphQueryLimits(MaxRows: 1, AllowWrites: true), ct).ConfigureAwait(false);
         }
-#pragma warning disable CA1031
         catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB node cleanup on ForgetEntry skipped.");
+            Warn_BrainGraphStore_inhibitory_forgetting_edge_skipped(logger, ex);
         }
     }
 
-    public async Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(
-        string normalizedQuery,
-        CancellationToken ct)
+    public async Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(string normalizedQuery, CancellationToken ct)
     {
+        const string cypher = "MATCH (p:Person) WHERE toLower(coalesce(p.name, '')) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q OPTIONAL MATCH (p)-[:AFFILIATED_WITH]->(o:Organization) OPTIONAL MATCH (a:ActionItem {status: 'open'})-[:ASSIGNED_TO]->(p) RETURN p.name AS name, p.email AS email, o.name AS org, collect(DISTINCT a.text) AS commitments LIMIT 5";
         try
         {
-            const string cypher = """
-                MATCH (p:Person)
-                WHERE toLower(coalesce(p.name, '')) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q
-                OPTIONAL MATCH (p)-[:AFFILIATED_WITH]->(o:Organization)
-                OPTIONAL MATCH (a:ActionItem {status: 'open'})-[:ASSIGNED_TO]->(p)
-                RETURN p.name AS name, p.email AS email, o.name AS org, collect(DISTINCT a.text) AS commitments
-                LIMIT 5
-                """;
-            var res = await graph.QueryRead(
-                cypher,
-                new Dictionary<string, object?> { ["q"] = normalizedQuery.ToLowerInvariant() },
-                maxRows: 5,
-                ct: ct).ConfigureAwait(false);
+            var res = await graphStore.QueryAsync(brain, cypher, new Dictionary<string, object?> { ["q"] = normalizedQuery.ToLowerInvariant() }, new GraphQueryLimits(MaxRows: 5, AllowWrites: false), ct).ConfigureAwait(false);
             if (res.Succeeded && res.Rows.Count > 0)
             {
                 var row = res.Rows[0];
-                var name = row.TryGetValue("name", out var n) ? n?.ToString() : null;
-                var email = row.TryGetValue("email", out var e) ? e?.ToString() : null;
-                var org = row.TryGetValue("org", out var o) ? o?.ToString() : null;
-                var commitments = row.TryGetValue("commitments", out var c) ? ExtractStringArray(c) : [];
-                return (name, email, org, commitments);
+                return (row.TryGetValue("name", out var n) ? n?.ToString() : null, row.TryGetValue("email", out var e) ? e?.ToString() : null, row.TryGetValue("org", out var o) ? o?.ToString() : null, row.TryGetValue("commitments", out var c) ? ExtractStringArray(c) : []);
             }
         }
-#pragma warning disable CA1031
-        catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
-        {
-            logger.LogSwallowed(ex, "RelateDB PersonBrief lookup skipped.");
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Warn_BrainGraphStore_PersonBrief_lookup_skipped(logger, ex); }
 
         return (null, null, null, []);
     }
 
-    public async Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(
-        string fileId,
-        CancellationToken ct)
+    public async Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(string fileId, CancellationToken ct)
     {
         try
         {
@@ -167,26 +111,21 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
                 RETURN r.title AS title, r.summary AS summary, collect(DISTINCT d.text) AS decisions, collect(DISTINCT a.text) AS actions
                 LIMIT 1
                 """;
-            var res = await graph.QueryRead(
-                cypher,
-                new Dictionary<string, object?> { ["fileId"] = fileId },
-                maxRows: 1,
-                ct: ct).ConfigureAwait(false);
+            var res = await graphStore.QueryAsync(brain, cypher, new Dictionary<string, object?> { ["fileId"] = fileId },
+                new GraphQueryLimits(MaxRows: 1, AllowWrites: false), ct).ConfigureAwait(false);
             if (res.Succeeded && res.Rows.Count > 0)
             {
                 var row = res.Rows[0];
-                var title = row.TryGetValue("title", out var t) ? t?.ToString() : null;
-                var summary = row.TryGetValue("summary", out var s) ? s?.ToString() : null;
-                var decisions = row.TryGetValue("decisions", out var d) ? ExtractStringArray(d) : [];
-                var actions = row.TryGetValue("actions", out var a) ? ExtractStringArray(a) : [];
-                return (title, summary, decisions, actions);
+                return (
+                    row.TryGetValue("title", out var t) ? t?.ToString() : null,
+                    row.TryGetValue("summary", out var s) ? s?.ToString() : null,
+                    row.TryGetValue("decisions", out var d) ? ExtractStringArray(d) : [],
+                    row.TryGetValue("actions", out var a) ? ExtractStringArray(a) : []);
             }
         }
-#pragma warning disable CA1031
         catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
         {
-            logger.LogSwallowed(ex, "RelateDB ReadRecording lookup skipped.");
+            Warn_BrainGraphStore_ReadRecording_lookup_skipped(logger, ex);
         }
 
         return (null, null, [], []);
@@ -200,20 +139,22 @@ internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logge
             foreach (var item in arr.EnumerateArray())
             {
                 var s = item.ValueKind == System.Text.Json.JsonValueKind.String ? item.GetString() : item.ToString();
-                if (!string.IsNullOrWhiteSpace(s))
-                {
-                    list.Add(s);
-                }
+                if (!string.IsNullOrWhiteSpace(s)) { list.Add(s); }
             }
-
             return [.. list];
         }
 
-        if (value is IEnumerable<object?> seq)
-        {
-            return [.. seq.Select(static x => x?.ToString()).Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s!)];
-        }
-
-        return [];
+        return value is IEnumerable<object?> seq
+            ? [.. seq.Select(static x => x?.ToString()).Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s!)]
+            : [];
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IBrainGraphStore batch projection in PersonalMemoryNeuron skipped.")]
+    private static partial void Warn_BrainGraphStore_batch_projection_skipped(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IBrainGraphStore inhibitory forgetting edge write on ForgetEntry skipped.")]
+    private static partial void Warn_BrainGraphStore_inhibitory_forgetting_edge_skipped(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IBrainGraphStore PersonBrief lookup skipped.")]
+    private static partial void Warn_BrainGraphStore_PersonBrief_lookup_skipped(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "IBrainGraphStore ReadRecording lookup skipped.")]
+    private static partial void Warn_BrainGraphStore_ReadRecording_lookup_skipped(ILogger logger, Exception exception);
 }

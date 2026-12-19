@@ -50,7 +50,6 @@ public sealed class SourceBindingsFlipFacts
         Assert.Equal(DeployStatus.Deployed, first.Status);
         Assert.Equal(1, deployment.ProposeCalls);
 
-        // A hook flips mid-install, causing the deployment aggregate to refuse the update
         deployment.RefuseNext = "the hook flipped";
         var again = await deployer.Deploy(Brain, source with { Bindings = Both("b") }, new Dictionary<string, IReadOnlyDictionary<string, string>>(), Ct);
 
@@ -85,6 +84,7 @@ public sealed class SourceBindingsFlipFacts
         public Task<BuildRef?> Ref(UnitView view, CancellationToken ct = default) => Task.FromResult<BuildRef?>(null);
         public Task<StoredBuild?> Build(string hash, CancellationToken ct = default) => Task.FromResult<StoredBuild?>(null);
         public Task<UnitSourceView?> Source(CancellationToken ct = default) => Task.FromResult<UnitSourceView?>(null);
+        public Task<string?> MarkStale(string currentContractAbiHash, CancellationToken ct = default) => Task.FromResult<string?>(null);
         public Task Refuse(string hash, string reason, CancellationToken ct = default) => Task.CompletedTask;
         public Task Retire(CancellationToken ct = default) => Task.CompletedTask;
     }

@@ -1,0 +1,28 @@
+using DigitalBrain.UI;
+using static IntoChat.OS.UI.Kit;
+
+namespace IntoChat.OS.Apps.Gallery;
+
+internal static class GalleryDocFallbackB
+{
+    internal static IReadOnlyList<Node> PreviewOf(string kind)
+        => GalleryDocFallbackA.TryPreview(kind) ?? (kind switch
+        {
+            "chart" => [BarChart("Frame Time Budget (ms)", [("Window", 2.1), ("Sidebar", 1.4), ("Card", 1.8), ("Table", 3.2)], "Render ms")],
+            "neuronRef" => [Banner("Live Child Slot (`NeuronRef`)", "Mounts another addressable Neuron (`Child<I*Control, *Props>` or `Kit.Embed(uri)`) inside any view tree with isolated state.", "neutral")],
+            "appShell" => [Card("AppShell Chrome Preview", "Every OS window runs inside AppShell: flush-docked surfaceSunk sidebar + padded surfacePage stage.")[Split(VStack(Space.Xs)[SectionHeader("SIDEBAR RAIL"), StatusPill(StatusKind.NeedsYou, "Active Route"), MutedText("Secondary Route")], VStack(Space.Xs)[Heading("Main Window Stage", 3), MutedText("Cards and controls sit here with clear Z-depth contrast.")], leadingExtent: 180)].ToNode()],
+            "navItem" => [VStack(Space.Xs)[NavItem("nav-active", "Design Tokens", "palette", "tokens", selected: true, badge: "12", command: GalleryDocFallbackA.LoggedExample("navItem", "Navigate", "{\"route\":\"tokens\"}")), NavItem("nav-idle", "Control Neurons", "cpu", "controls", selected: false, subtitle: "18 interactive stateful grains", command: GalleryDocFallbackA.LoggedExample("navItem", "Navigate", "{\"route\":\"controls\"}"))].ToNode()],
+            "statCard" => [Grid(2, Space.Md)[StatCard("stat-1", "UI Kit Coverage", "100%", "+35 showcases", BadgeTone.Done, "check"), StatCard("stat-2", "Contrast Ratio", "11.8 : 1", "AAA Primary Ink", BadgeTone.Accent, "eye")].ToNode()],
+            "webBrowser" => [Card("Embedded WASM Studio Host (`WebBrowser`)", "Hosts all 15 ArtCraft WASM creative studios at `/artcraft/{studio}/` with live VFS read/save bridging.")[HStack(Space.Sm)[PrimaryButton("Launch FigCraft Studio", "pen-tool").WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft"), StatusPill(StatusKind.Done, "WebView2 + VFS Bridge Ready")]].ToNode()],
+            "conversation" => [new DigitalBrain.UI.Conversation("conv-preview", [new MessageNode("m-1", "user", "Redesign the Settings cards with crisp Z-depth."), new MessageNode("m-2", "assistant", "Updated `WindowFrame` to `surfacePage` and added a 1px top specular highlight to `SettingsSection`.") { Activities = [new ActivityNode("act-1", "Synced FigCraft tokens", "done", "12 variables")] }], new ComposerNode("comp-1", Sends(new GalleryShowcaseCommand("conversation", "Submitted", "{}")), "Ask @ino…", Enabled: false), AutomationName: "Conversation preview")],
+            "errorLine" => [ErrorLine("Connection to local model timed out", "Verify Ollama is listening on localhost:11434.")],
+            "emptyState" => [Empty("No custom theme packs yet", "Open FigCraft or ask @ino to craft a new OS theme pack from our UI Kit variables.")],
+            "metricTile" => [MetricTile("mt-1", "figcraft", "FigCraft Token Sync", "12 vars", "+2 modes", "done", "Synced", "done", [10, 11, 11, 12, 12])],
+            "appTile" => [HStack(Space.Md)[AppTile("tile-fig", "figcraft", "FigCraft", "artcraft:figcraft", "Design", description: "UI, vector & variable design studio", command: GalleryDocFallbackA.LoggedExample("appTile", "LaunchApp", "{\"app\":\"figcraft\"}")), AppTile("tile-vec", "vectorcraft", "VectorCraft", "artcraft:vectorcraft", "Design", description: "Precision SVG & icon keyline studio", command: GalleryDocFallbackA.LoggedExample("appTile", "LaunchApp", "{\"app\":\"vectorcraft\"}"))].ToNode()],
+            "settingsPage" or "settingsSection" or "settingRow" => [SettingsSection("sample-settings", "APPEARANCE & MATERIALITY", [SettingRow("sr-1", "Optical Elevation", "4-tier Warm Ink & Paper surface hierarchy", StatusPill(StatusKind.Done, "Active"), icon: "layers"), SettingRow("sr-2", "Design Workspace Sync", GalleryDocCatalog.FigCraftWorkspacePath, new Badge("Workspace Mounted", "accent"), icon: "folder-git-2")])],
+            "threadRow" => [VStack(Space.Xs)[ThreadRow("tr-1", "OS UI Redesign", "sparkles", command: GalleryDocFallbackA.LoggedExample("threadRow", "SelectThread", "{\"id\":\"tr-1\"}"), preview: "Synced FigCraft tokens & rebuilt UI Gallery", active: true, pinned: true), ThreadRow("tr-2", "ArtCraft WASM Pipeline", "palette", command: GalleryDocFallbackA.LoggedExample("threadRow", "SelectThread", "{\"id\":\"tr-2\"}"), preview: "All 15 studios healthy on port 5080", unread: 2)].ToNode()],
+            "masterDetail" => [Card("MasterDetail Template", "Full-window responsive ListDetailsView (`Kit.MasterDetail(...)`) used by Marketplace, Contacts, and Vault.")[Split(VStack(Space.Xs)[SectionHeader("CATALOG"), StatusPill(StatusKind.NeedsYou, "FigCraft Studio"), MutedText("VectorCraft Studio")], VStack(Space.Xs)[Heading("FigCraft Studio", 3, "Multi-mode variables & Flutter/C# CodeConnect."), MutedText("Opens /work/design/intochat-ui-kit.figcraft directly inside IntoChat.")], leadingExtent: 190)].ToNode()],
+            "workbenchPage" => [Card("WorkbenchPage Template", "Deterministic 100%-height IDE/Studio stage (`Kit.WorkbenchPage(...)`) used by Creator and Data Studio.")[VStack(Space.Sm)[Toolbar(new Badge("Schema.cs", "accent"), new Badge("Preview"), FlexSpacer(), StatusPill(StatusKind.Done, "0 Warnings")), CodeFeatureBlock("Stage", "WorkbenchPage(\"studio\", \"Creator\", stage: editorNode);", "csharp", maxHeight: 110)]].ToNode()],
+            _ => [MutedText($"Preview for `{kind}`.").ToNode()],
+        });
+}

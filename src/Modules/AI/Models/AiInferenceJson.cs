@@ -11,6 +11,5 @@ namespace IntoChat.OS.Modules.AI.Models;
 [JsonSerializable(typeof(InferenceOverride))]
 internal sealed partial class AiInferenceJson : JsonSerializerContext;
 
-// Default (PascalCase) options to preserve the exact SHA-256 revision hash of ResolvedModel.
 [JsonSerializable(typeof(ResolvedModel))]
 internal sealed partial class AiRevisionJson : JsonSerializerContext;

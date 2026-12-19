@@ -41,13 +41,27 @@ public sealed class ModulePriceListRegistry
 
 public static class ModulePriceLists
 {
-    public static IServiceCollection AddModulePriceList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPriceList>(this IServiceCollection services,
-        string moduleId, ExternalOperationDescriptor[] operations)
+    public static IServiceCollection AddModulePriceList<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPriceList>(
+        this IServiceCollection services, string moduleId, ExternalOperationDescriptor[] operations)
         where TPriceList : class, IPriceList
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
         ArgumentNullException.ThrowIfNull(operations);
+        var (names, declared) = ValidateOperations(operations);
+        var registrations = services.Where(d => d.ServiceType == typeof(ModulePriceListRegistration))
+            .Select(d => d.ImplementationInstance as ModulePriceListRegistration ?? throw new InvalidOperationException("Module price lists must be registered with AddModulePriceList.")).ToArray();
+        if (HasMatchingRegistration<TPriceList>(registrations, moduleId, names, declared)) { return services; }
+        ValidateServiceDescriptors<TPriceList>(services, registrations);
+        services.TryAddSingleton<TPriceList>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPriceList, TPriceList>(sp => sp.GetRequiredService<TPriceList>()));
+        _ = services.AddSingleton(new ModulePriceListRegistration(moduleId, typeof(TPriceList), declared));
+        services.TryAddSingleton<ModulePriceListRegistry>();
+        return services;
+    }
+
+    private static (HashSet<string> Names, ExternalOperationDescriptor[] Declared) ValidateOperations(ExternalOperationDescriptor[] operations)
+    {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var operation in operations)
         {
@@ -55,43 +69,39 @@ public static class ModulePriceLists
             ValidateToken(operation.Name, nameof(operations));
             ValidateToken(operation.Integration, nameof(operations));
             ValidateToken(operation.Unit, nameof(operations));
-            if (!names.Add(operation.Name))
-            { throw new InvalidOperationException($"External operation '{operation.Name}' is declared more than once."); }
+            if (!names.Add(operation.Name)) { throw new InvalidOperationException($"External operation '{operation.Name}' is declared more than once."); }
         }
-        var declared = operations.OrderBy(operation => operation.Name, StringComparer.Ordinal).ToArray();
+        return (names, [.. operations.OrderBy(o => o.Name, StringComparer.Ordinal)]);
+    }
 
-        var registrations = services.Where(descriptor => descriptor.ServiceType == typeof(ModulePriceListRegistration))
-            .Select(descriptor => descriptor.ImplementationInstance as ModulePriceListRegistration
-                ?? throw new InvalidOperationException("Module price lists must be registered with AddModulePriceList."))
-            .ToArray();
+    private static bool HasMatchingRegistration<TPriceList>(
+        ModulePriceListRegistration[] registrations, string moduleId, HashSet<string> names, ExternalOperationDescriptor[] declared)
+    {
         foreach (var registration in registrations)
         {
             if (registration.ModuleId == moduleId)
             {
-                if (registration.PriceListType == typeof(TPriceList) && registration.Operations.SequenceEqual(declared))
-                { return services; }
+                if (registration.PriceListType == typeof(TPriceList) && registration.Operations.SequenceEqual(declared)) { return true; }
                 throw new InvalidOperationException($"Module '{moduleId}' has conflicting price-list declarations.");
             }
-            if (registration.Operations.Any(operation => names.Contains(operation.Name)))
-            { throw new InvalidOperationException("External operation ownership overlaps between modules."); }
+            if (registration.Operations.Any(op => names.Contains(op.Name))) { throw new InvalidOperationException("External operation ownership overlaps between modules."); }
         }
+        return false;
+    }
 
-        if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(TPriceList)
-            && descriptor.Lifetime != ServiceLifetime.Singleton))
-        { throw new InvalidOperationException($"Module price list '{typeof(TPriceList).Name}' must be registered as a singleton."); }
-
-        if (!registrations.Any(registration => registration.PriceListType == typeof(TPriceList))
-            && services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IPriceList)
-                && (descriptor.ImplementationType == typeof(TPriceList)
-                    || descriptor.ImplementationInstance is TPriceList
-                    || descriptor.ImplementationFactory?.GetType().GenericTypeArguments.LastOrDefault() == typeof(TPriceList))))
-        { throw new InvalidOperationException($"Register '{typeof(TPriceList).Name}' through AddModulePriceList so concrete and IPriceList resolution share one singleton."); }
-
-        services.TryAddSingleton<TPriceList>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPriceList, TPriceList>(sp => sp.GetRequiredService<TPriceList>()));
-        services.AddSingleton(new ModulePriceListRegistration(moduleId, typeof(TPriceList), declared));
-        services.TryAddSingleton<ModulePriceListRegistry>();
-        return services;
+    private static void ValidateServiceDescriptors<TPriceList>(IServiceCollection services, ModulePriceListRegistration[] registrations)
+    {
+        if (services.Any(d => !d.IsKeyedService && d.ServiceType == typeof(TPriceList) && d.Lifetime != ServiceLifetime.Singleton))
+        {
+            throw new InvalidOperationException($"Module price list '{typeof(TPriceList).Name}' must be registered as a singleton.");
+        }
+        if (!registrations.Any(r => r.PriceListType == typeof(TPriceList))
+            && services.Any(d => !d.IsKeyedService && d.ServiceType == typeof(IPriceList)
+                && (d.ImplementationType == typeof(TPriceList) || d.ImplementationInstance is TPriceList
+                    || d.ImplementationFactory?.GetType().GenericTypeArguments.LastOrDefault() == typeof(TPriceList))))
+        {
+            throw new InvalidOperationException($"Register '{typeof(TPriceList).Name}' through AddModulePriceList so concrete and IPriceList resolution share one singleton.");
+        }
     }
 
     private static void ValidateToken(string value, string parameter)

@@ -17,7 +17,6 @@ public sealed class IdentityCapabilityFacts
         Assert.Equal(Capability.Identity.V1, attribute.Id);
     }
 
-    // Every IIdentityClient member of os 0.6.x has a home in identity@1 (D-02).
     [Fact]
     public void Covers_every_identity_client_member()
     {
@@ -38,7 +37,6 @@ public sealed class IdentityCapabilityFacts
         Assert.Equal(["Authorize", "GrantAsOwner", "ListGrants", "RevokeAsOwner"], typeof(IGrants).GetMethods().Select(method => method.Name).Order(StringComparer.Ordinal));
     }
 
-    // D-15: no caller (runtime caller) and no HttpContext (ISessionIssuer stays in os).
     [Fact]
     public void No_member_takes_a_caller_or_http_context()
     {

@@ -58,6 +58,9 @@ public sealed class IntoChatClientFacts
         {
             Assert.False(AppLoadContext.IsAssemblyAllowed(name), $"{name} is admitted to the sandbox");
         }
+        Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.Mesh.Contracts"));
+        Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Mesh"));
+        Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Mesh.Contracts.Extra"));
         Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.OS.Modules.Infrastructure"));
     }
 

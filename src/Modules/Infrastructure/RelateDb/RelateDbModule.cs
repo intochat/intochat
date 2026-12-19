@@ -1,7 +1,10 @@
 using System.Reflection;
+using Azure.Storage.Blobs;
 using DigitalBrain.Modules;
 using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,24 +13,16 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
-[DigitalBrain.Modules.Module(ManifestName)]
+[Module(ManifestName)]
 public sealed class RelateDbModule : DigitalBrain.Modules.Module
 {
     internal const string ManifestName = "relate";
     internal const string AllowInCloudKey = "IntoChatOS:Modules:relate:AllowInCloud";
 
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
+    public static ModuleManifest Manifest { get; } = new(Provides: [], Requires: [], Needs: [], Settings: [], Secrets: []);
 
     public static Assembly? Contracts => typeof(IRelateGraph).Assembly;
 
-    // Registered by default on local/local+cloud topologies, and opt-in on cloud via IntoChatOS:Modules:relate:AllowInCloud=true
-    // (RelateDB Studio /relate/ remains strictly local-only via RelateDashboard.MapsOn).
-    // One store per brain under that brain's home folder (in memory when the host names no home).
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -37,25 +32,40 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
 
         var runtime = RuntimeOptions.Resolve(services);
         services.AddLogging();
-        services.TryAddSingleton<IRelateGraphs>(sp =>
-        {
-            var config = sp.GetService<IConfiguration>() ?? configuration;
-            var options = sp.GetService<RuntimeOptions>() ?? runtime;
-            var isCloud = !IntoChatOSNames.UsesLocalModuleDefaults(config[IntoChatOSNames.TopologyKey]);
-            Azure.Storage.Blobs.BlobContainerClient? checkpoints = null;
-            if (sp.GetKeyedService<Azure.Storage.Blobs.BlobServiceClient>(IntoChatOSNames.GrainState) is { } blobService)
-            {
-                checkpoints = blobService.GetBlobContainerClient(RelateGraphs.CheckpointContainerName);
-            }
+        services.TryAddSingleton<IRelateGraphs>(sp => CreateGraphs(sp, configuration, runtime));
+    }
 
-            // On Cloud (or when Blob storage is bound without a local SSD workspace), put the mmap .rl file on fast container /tmp SSD
-            // so RelateDB never mmaps over SMB/Azure Files while checkpointing durably to Blob Storage.
-            var roots = isCloud
-                ? new BrainWorkspaceRoots(Path.Combine(Path.GetTempPath(), "intochat-relate-ssd"), Path.GetTempPath())
-                : (string.IsNullOrWhiteSpace(config[options.HomeKey])
-                    ? null
-                    : new BrainWorkspaceRoots(StateHome.Resolve(config, options).Path, Path.GetTempPath()));
-            return new RelateGraphs(roots, checkpoints, sp.GetRequiredService<ILogger<RelateGraphService>>());
-        });
+    private static RelateGraphs CreateGraphs(IServiceProvider sp, IConfiguration fallbackConfig, RuntimeOptions fallbackOptions)
+    {
+        var config = sp.GetService<IConfiguration>() ?? fallbackConfig;
+        var options = sp.GetService<RuntimeOptions>() ?? fallbackOptions;
+        var topology = config[IntoChatOSNames.TopologyKey];
+        var isSovereign = IntoChatOSNames.IsSovereignTopology(topology);
+        var isCloud = !IntoChatOSNames.UsesLocalModuleDefaults(topology);
+        var checkpoints = sp.GetKeyedService<BlobServiceClient>(IntoChatOSNames.GrainState)?.GetBlobContainerClient(RelateGraphs.CheckpointContainerName);
+        var logger = sp.GetRequiredService<ILogger<RelateGraphService>>();
+
+        if (isSovereign) { return CreateSovereignGraphs(config, options, checkpoints, logger); }
+
+        var resolved = string.IsNullOrWhiteSpace(config[options.HomeKey]) ? null : StateHome.Resolve(config, options);
+        var roots = isCloud
+            ? new BrainWorkspaceRoots(Path.Combine(Path.GetTempPath(), "intochat-relate-ssd"), Path.GetTempPath())
+            : (resolved is null || resolved.IsInMemory ? null : new BrainWorkspaceRoots(resolved.Path, Path.GetTempPath()));
+        return new RelateGraphs(roots, checkpoints, logger, isSovereignTopology: false);
+    }
+
+    private static RelateGraphs CreateSovereignGraphs(
+        IConfiguration config, RuntimeOptions options, BlobContainerClient? checkpoints, ILogger<RelateGraphService> logger)
+    {
+        var rawHome = config[options.HomeKey];
+        if (string.IsNullOrWhiteSpace(rawHome))
+        {
+            throw new InvalidOperationException("Sovereign OS requires an explicit encrypted IntoChatOS:Home path for RelateDB (Path.GetTempPath() fallback is forbidden).");
+        }
+        var resolvedHome = StateHome.Resolve(config, options);
+        var bootMode = SovereignBootModes.TryParse(config[IntoChatOSNames.BootModeKey], out var parsedMode) ? parsedMode : SovereignBootMode.Installed;
+        if (resolvedHome.IsInMemory) { return new RelateGraphs(null, checkpoints, logger, isSovereignTopology: false); }
+        StorageEncryptionVerifier.AssertLiveSystemEncryptedStateMount(resolvedHome.Path, bootMode);
+        return new RelateGraphs(new BrainWorkspaceRoots(resolvedHome.Path, Path.Combine(resolvedHome.Path, "run")), checkpoints, logger, isSovereignTopology: true);
     }
 }

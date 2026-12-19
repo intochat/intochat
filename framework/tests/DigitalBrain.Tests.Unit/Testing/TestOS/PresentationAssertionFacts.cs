@@ -6,7 +6,6 @@ using Xunit;
 
 namespace DigitalBrain.Testing.Tests.Unit.Hosting;
 
-// Presentation assertions over the DigitalBrain.UI value tree, without a renderer.
 public sealed class PresentationAssertionFacts
 {
     [Fact]

@@ -2,7 +2,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// One file write Ino started and has not yet reported back to its conversation.
 public sealed record InoFileWrite(string Operation, string Conversation, string Name, string Folder, string? Outcome = null);
 
 public sealed record InoFilesState(InoFileWrite[] Writes)
@@ -30,10 +29,6 @@ public interface IFiles
     [DigitalBrain.Contracts.ReadOnlyCall]
     Task<InoToolResult> Summarize(string path);
 
-    /// <summary>
-    /// Creates a new text file named <paramref name="name"/> in the owner's first writable local folder (Documents by default).
-    /// The owner is asked to approve before anything is written; an existing file is never replaced.
-    /// </summary>
     [System.ComponentModel.Description("Create a new text file in the owner's Documents folder. The owner approves it first. name is a file name only, e.g. hello.txt.")]
     Task<InoToolResult> Write(string name, string content);
 }

@@ -1,0 +1,99 @@
+name: _ci-sovereign-os
+
+on:
+  workflow_call:
+    inputs:
+      run-mesh-vms:
+        required: false
+        type: boolean
+        default: true
+      self-hosted:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  verify-sovereign-os:
+    name: verify-sovereign-os
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-toolchain
+
+      - name: Install Sovereign OS C++20 DRM/initramfs & KVM/OVMF/swtpm toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config binutils \
+            libdrm-dev libgbm-dev libegl-dev libgles2-mesa-dev \
+            libinput-dev libudev-dev libxkbcommon-dev \
+            libpipewire-0.3-dev libasound2-dev \
+            qemu-system-x86 ovmf swtpm erofs-utils cryptsetup-bin
+          if [ -e /dev/kvm ]; then
+            sudo chmod 0666 /dev/kvm
+          fi
+
+      - name: Build & Test C++20 Direct DRM/KMS/GBM Flutter Embedder (0 GTK/X11/Wayland DT_NEEDED)
+        run: |
+          cmake -S ui/drm -B /tmp/intochat_drm_build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+          cmake --build /tmp/intochat_drm_build
+          ctest --test-dir /tmp/intochat_drm_build --output-on-failure
+          if readelf -d /tmp/intochat_drm_build/intochat_drm_shell | grep -E 'libgtk|libgdk|libX11|libwayland'; then
+            echo "::error::intochat_drm_shell must have zero GTK/X11/Wayland dynamic dependencies"
+            exit 1
+          fi
+
+      - name: Build & Test C++20 Minimal Early-Boot Initramfs Binary (-fno-rtti -fno-exceptions)
+        run: |
+          cmake -S eng/os-image/initramfs -B /tmp/intochat_early_init_build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+          cmake --build /tmp/intochat_early_init_build
+          ctest --test-dir /tmp/intochat_early_init_build --output-on-failure
+
+      - name: Build & Test C++20 Halium 120Hz OLED / 5G / Camera2 Phone Embedder (16 KiB ELF Page Alignment)
+        run: |
+          cmake -S ui/halium -B /tmp/intochat_halium_build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++
+          cmake --build /tmp/intochat_halium_build
+          ctest --test-dir /tmp/intochat_halium_build --output-on-failure
+          readelf -l /tmp/intochat_halium_build/intochat_halium_shell | grep -q '0x4000'
+
+      - name: Build & Verify Sovereign OS Image (<45s Headless OVMF + swtpm Gate)
+        run: |
+          dotnet run intochat.cs verify-os-iso --require-all-invariants
+          test -s artifacts/sovereign/unbreakable-verification-receipt.json
+
+      - name: Run Two-VM NAT WireGuard + :7443 mTLS Verification Harness
+        if: inputs.run-mesh-vms
+        run: dotnet run intochat.cs test-mesh-vms
+
+      - name: Run Sovereign 8/8 Unbreakable Checklist & 3-Mode USB Lifecycle E2E Facts
+        run: |
+          dotnet build tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj -c Release -p:CodeGraphRefresh=false -p:TreatWarningsAsErrors=true
+          dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj \
+            -- --filter-trait "needs=qemu-kvm"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unbreakable-verification-receipt
+          path: artifacts/sovereign/unbreakable-verification-receipt.json
+          compression-level: 1
+          retention-days: 7

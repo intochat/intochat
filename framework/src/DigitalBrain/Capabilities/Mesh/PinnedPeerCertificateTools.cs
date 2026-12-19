@@ -4,56 +4,50 @@ using DigitalBrain.Invocation;
 
 namespace DigitalBrain.Capabilities.Mesh;
 
-/// <summary>
-/// Zero-CA-trust X.509 mTLS certificate generation and NIST P-256 SPKI public-key pinning for Mesh peers.
-/// Public Certificate Authorities are ignored completely: a peer certificate is accepted if and only if
-/// its SubjectPublicKeyInfo is a valid NIST P-256 key pinned in the local trust set and within its validity window.
-/// </summary>
 public static class PinnedPeerCertificateTools
 {
     private const string ServerAuthOid = "1.3.6.1.5.5.7.3.1";
     private const string ClientAuthOid = "1.3.6.1.5.5.7.3.2";
 
     public static X509Certificate2 CreateSelfSignedPeerCertificate(
-        ECDsa peerKey,
-        string peerId,
-        DateTimeOffset nowUtc,
-        TimeSpan lifetime)
+        ECDsa peerKey, string peerId, DateTimeOffset nowUtc, TimeSpan lifetime,
+        IReadOnlyList<System.Net.IPAddress>? extraSanIps = null, IReadOnlyList<string>? extraSanDnsNames = null)
     {
         ArgumentNullException.ThrowIfNull(peerKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(lifetime, TimeSpan.Zero);
-
-        var spki = peerKey.ExportSubjectPublicKeyInfo();
-        BrainPublicKeyValidation.ValidateNistP256SigningKey(spki);
-
-        var subject = new X500DistinguishedName($"CN={SanitizeCommonName(peerId)}");
-        var request = new CertificateRequest(subject, peerKey, HashAlgorithmName.SHA256);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(
-            X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement,
-            critical: true));
-        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
-            [new Oid(ServerAuthOid), new Oid(ClientAuthOid)],
-            critical: false));
-
-        var sanBuilder = new SubjectAlternativeNameBuilder();
-        sanBuilder.AddDnsName("localhost");
-        sanBuilder.AddIpAddress(System.Net.IPAddress.Loopback);
-        sanBuilder.AddIpAddress(System.Net.IPAddress.IPv6Loopback);
-        request.CertificateExtensions.Add(sanBuilder.Build());
-
+        BrainPublicKeyValidation.ValidateNistP256SigningKey(peerKey.ExportSubjectPublicKeyInfo());
+        var request = BuildCertificateRequest(peerKey, peerId, extraSanIps, extraSanDnsNames);
         using var ephemeral = request.CreateSelfSigned(nowUtc.AddMinutes(-5), nowUtc.Add(lifetime));
-        // Re-import via PKCS#12 so Windows SChannel can access the private key during TLS 1.3/1.2 handshakes.
         var pfxBytes = ephemeral.Export(X509ContentType.Pfx);
-        try
+        try { return X509CertificateLoader.LoadPkcs12(pfxBytes, password: null, X509KeyStorageFlags.Exportable); }
+        finally { CryptographicOperations.ZeroMemory(pfxBytes); }
+    }
+
+    private static CertificateRequest BuildCertificateRequest(
+        ECDsa peerKey, string peerId, IReadOnlyList<System.Net.IPAddress>? extraSanIps, IReadOnlyList<string>? extraSanDnsNames)
+    {
+        var request = new CertificateRequest(new X500DistinguishedName($"CN={SanitizeCommonName(peerId)}"), peerKey, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement, critical: true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(ServerAuthOid), new Oid(ClientAuthOid)], critical: false));
+        request.CertificateExtensions.Add(BuildSanExtension(extraSanIps, extraSanDnsNames));
+        return request;
+    }
+
+    private static X509Extension BuildSanExtension(IReadOnlyList<System.Net.IPAddress>? extraSanIps, IReadOnlyList<string>? extraSanDnsNames)
+    {
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName("localhost");
+        san.AddDnsName("mesh.local");
+        foreach (var dns in extraSanDnsNames ?? []) { if (!string.IsNullOrWhiteSpace(dns)) { san.AddDnsName(dns.Trim()); } }
+        san.AddIpAddress(System.Net.IPAddress.Loopback);
+        san.AddIpAddress(System.Net.IPAddress.IPv6Loopback);
+        foreach (var ip in extraSanIps ?? [])
         {
-            return X509CertificateLoader.LoadPkcs12(pfxBytes, password: null, X509KeyStorageFlags.Exportable);
+            if (ip is not null && !ip.Equals(System.Net.IPAddress.Loopback) && !ip.Equals(System.Net.IPAddress.IPv6Loopback)) { san.AddIpAddress(ip); }
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(pfxBytes);
-        }
+        return san.Build();
     }
 
     public static byte[] ExtractVerifiedP256Spki(X509Certificate2? certificate, DateTimeOffset nowUtc)
@@ -89,9 +83,6 @@ public static class PinnedPeerCertificateTools
     }
 }
 
-/// <summary>
-/// Thread-safe pinned peer SPKI verifier for both Kestrel inbound mTLS and <see cref="DigitalBrain.Capabilities.Http.Egress"/> outbound mTLS.
-/// </summary>
 public sealed class PinnedPeerCertificateValidator
 {
     private readonly TimeProvider _clock;

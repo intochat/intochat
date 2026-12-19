@@ -6,7 +6,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
-import '../../theme/ui_colors.dart';
+import '../../core/host_environment.dart';
+import '../../primitives/primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 
 import 'voice_file_io.dart'
     if (dart.library.js_interop) 'voice_file_web.dart'
@@ -159,7 +163,13 @@ class _UiVoiceInputState extends State<UiVoiceInput>
         if (!await recorder.isEncoderSupported(AudioEncoder.wav)) {
           throw StateError('WAV recording is unavailable on this device.');
         }
-        final directory = kIsWeb ? '' : (await getTemporaryDirectory()).path;
+        final directory = kIsWeb
+            ? ''
+            : IntoChatOSHostEnv.isSovereignBareMetal()
+            ? await voice_file.ensureSovereignVoiceTempDir(
+                IntoChatOSHostEnv.resolveSovereignRuntimeDir(),
+              )
+            : (await getTemporaryDirectory()).path;
         if (!mounted || generation != _generation) return;
         await widget.onBegin?.call();
         if (!mounted || generation != _generation) return;
@@ -230,92 +240,107 @@ class _UiVoiceInputState extends State<UiVoiceInput>
       (widget.onTranscribe != null || widget.onAudio != null) &&
       !_busy;
 
-  Widget _buildHoldButton() => Tooltip(
-    message: _busy
-        ? 'Sending…'
-        : _recording
-        ? 'Release to send'
-        : widget.label ?? 'Hold to record a voice note',
-    child: GestureDetector(
-      key: const Key('workspace_voice_hold'),
-      onLongPressStart: _canRecord && !_recording ? (_) => _toggle() : null,
-      onLongPressEnd: (_) {
-        if (_recording && !_busy) unawaited(_toggle());
-      },
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: _recording
-              ? UiColors.of(context).error
-              : UiColors.of(context).accent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Center(
-          child: _busy
-              ? SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: UiColors.of(context).onAccent,
-                  ),
-                )
-              : Icon(
-                  _recording ? LucideIcons.audioLines : LucideIcons.mic,
-                  size: 20,
-                  color: UiColors.of(context).onAccent,
-                ),
+  Widget _buildHoldButton() {
+    final c = UiColors.of(context);
+    return Tooltip(
+      message: _busy
+          ? 'Sending…'
+          : _recording
+          ? 'Release to send'
+          : widget.label ?? 'Hold to record a voice note',
+      child: GestureDetector(
+        key: const Key('workspace_voice_hold'),
+        onLongPressStart: _canRecord && !_recording ? (_) => _toggle() : null,
+        onLongPressEnd: (_) {
+          if (_recording && !_busy) unawaited(_toggle());
+        },
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: _recording ? c.error : c.accent,
+            borderRadius: BorderRadius.circular(UiRadius.button),
+          ),
+          child: Center(
+            child: _busy
+                ? WorkingSpinner(size: 16, color: c.onAccent)
+                : _recording
+                ? UiLottie(
+                    asset: 'assets/lottie/ino_listening.json',
+                    width: 22,
+                    height: 22,
+                    fallbackIcon: 'audioLines',
+                    fallbackColor: c.onAccent,
+                  )
+                : Icon(LucideIcons.mic, size: 18, color: c.onAccent),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (widget.holdToRecord) ...[
-        if (_recording)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.holdToRecord) ...[
+          if (_recording)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(
+                '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
+                style: UiType.tabularStyle(
+                  12.5,
+                  weight: FontWeight.w600,
+                  color: c.error,
+                ),
+              ),
             ),
-          ),
-        _buildHoldButton(),
-      ] else ...[
-        if (_recording) ...[
-          Text(
-            '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
-          ),
-          IconButton(
-            tooltip: 'Cancel recording',
-            onPressed: _cancel,
-            icon: const Icon(LucideIcons.x, size: 18),
+          _buildHoldButton(),
+        ] else ...[
+          if (_recording) ...[
+            Text(
+              '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
+              style: UiType.tabularStyle(
+                12.5,
+                weight: FontWeight.w600,
+                color: c.error,
+              ),
+            ),
+            const SizedBox(width: 4),
+            UiMixIconButton(
+              tooltip: 'Cancel recording',
+              onPressed: _cancel,
+              icon: LucideIcons.x,
+              size: 32,
+              iconSize: 16,
+            ),
+            const SizedBox(width: 2),
+          ],
+          UiMixIconButton(
+            key: const Key('workspace_voice'),
+            tooltip: _busy
+                ? 'Transcribing…'
+                : _recording
+                ? 'Stop recording and edit transcript'
+                : widget.label ?? 'Record a voice draft',
+            size: 38,
+            iconSize: 18,
+            active: _recording || _busy,
+            onPressed:
+                widget.enabled &&
+                    (widget.onTranscribe != null || widget.onAudio != null) &&
+                    !_busy
+                ? _toggle
+                : null,
+            icon: _busy
+                ? LucideIcons.loaderCircle
+                : (_recording ? LucideIcons.circleStop : LucideIcons.mic),
           ),
         ],
-        IconButton(
-          key: const Key('workspace_voice'),
-          tooltip: _busy
-              ? 'Transcribing…'
-              : _recording
-              ? 'Stop recording and edit transcript'
-              : widget.label ?? 'Record a voice draft',
-          onPressed:
-              widget.enabled &&
-                  (widget.onTranscribe != null || widget.onAudio != null) &&
-                  !_busy
-              ? _toggle
-              : null,
-          color: _recording ? UiColors.of(context).error : null,
-          icon: _busy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(_recording ? LucideIcons.circleStop : LucideIcons.mic),
-        ),
       ],
-    ],
-  );
+    );
+  }
 }

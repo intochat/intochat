@@ -1,8 +1,6 @@
-using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
@@ -10,43 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 
-internal abstract class LlamaCppProcessHost : IDisposable
-{
-    public abstract Uri? ActiveEndpoint { get; }
-
-    public abstract ModelId? ActiveModel { get; }
-
-    public abstract Task<Uri> EnsureRunningAsync(
-        LlamaCppModelSpec spec,
-        string weightsPath,
-        string? mmprojPath,
-        string serverExecutablePath,
-        int contextWindowTokens,
-        Hardware hardware,
-        CancellationToken ct);
-
-    public abstract Task StopIfModelAsync(ModelId id, CancellationToken ct);
-
-    public abstract void Dispose();
-
-    internal static async Task ExtractArchiveAsync(string archivePath, string destinationDir, CancellationToken ct)
-    {
-        Directory.CreateDirectory(destinationDir);
-        if (archivePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-        {
-            await Task.Run(() => ZipFile.ExtractToDirectory(archivePath, destinationDir, overwriteFiles: true), ct).ConfigureAwait(false);
-            return;
-        }
-
-        var result = await HostProcess.RunAsync(new HostProcessRequest("tar", ["-xzf", archivePath, "-C", destinationDir]), ct).ConfigureAwait(false);
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"tar -xzf exited with code {result.ExitCode}: {result.Error.Trim()}");
-        }
-    }
-}
-
-internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
+internal sealed partial class ManagedLlamaCppProcessHost : LlamaCppProcessHost
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
@@ -90,102 +52,97 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-
-            if (_runTask is { IsCompleted: false } && _activeModel == spec.Id && _activeEndpoint is { } running)
-            {
-                return running;
-            }
-
+            if (_runTask is { IsCompleted: false } && _activeModel == spec.Id && _activeEndpoint is { } running) { return running; }
             await StopCurrentLockedAsync().ConfigureAwait(false);
-
-            var port = AllocateLoopbackPort();
-            var args = LlamaCppModels.BuildServerArguments(spec, weightsPath, mmprojPath, port, contextWindowTokens, hardware);
-            var stderrTail = new Queue<string>(32);
-            var stderrLock = new Lock();
-
-            void CaptureLine(string line)
-            {
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    return;
-                }
-
-                lock (stderrLock)
-                {
-                    if (stderrTail.Count >= 32)
-                    {
-                        stderrTail.Dequeue();
-                    }
-                    stderrTail.Enqueue(line);
-                }
-            }
-
-            var request = new HostProcessRequest(serverExecutablePath, args)
-            {
-                WorkingDirectory = Path.GetDirectoryName(serverExecutablePath) ?? Environment.CurrentDirectory,
-                KeepOutput = false,
-                KillWithParent = true,
-                Forward = ["CUDA*", "PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"],
-                OnErrorLine = CaptureLine,
-                OnOutputLine = CaptureLine,
-            };
-
-            var runCts = new CancellationTokenSource();
-            var runTask = Task.Run(() => HostProcess.RunAsync(request, runCts.Token), CancellationToken.None);
-
-            var baseUri = new Uri($"http://127.0.0.1:{port}/v1", UriKind.Absolute);
-            var healthUri = new Uri($"http://127.0.0.1:{port}/health", UriKind.Absolute);
-
-            try
-            {
-                await WaitForHealthyAsync(runTask, healthUri, stderrTail, stderrLock, ct).ConfigureAwait(false);
-            }
-            catch
-            {
-                await StopRunAsync(runCts, runTask).ConfigureAwait(false);
-                throw;
-            }
-
-            _runCts = runCts;
-            _runTask = runTask;
-            _activeModel = spec.Id;
-            Volatile.Write(ref _activeEndpoint, baseUri);
-            return baseUri;
+            return await StartServerLockedAsync(spec, weightsPath, mmprojPath, serverExecutablePath, contextWindowTokens, hardware, ct).ConfigureAwait(false);
         }
-        finally
+        finally { _gate.Release(); }
+    }
+
+    private async Task<Uri> StartServerLockedAsync(
+        LlamaCppModelSpec spec,
+        string weightsPath,
+        string? mmprojPath,
+        string serverExecutablePath,
+        int contextWindowTokens,
+        Hardware hardware,
+        CancellationToken ct)
+    {
+        var port = AllocateLoopbackPort();
+        var args = LlamaCppModels.BuildServerArguments(spec, weightsPath, mmprojPath, port, contextWindowTokens, hardware);
+        var stderrTail = new Queue<string>(32);
+        var stderrLock = new Lock();
+        var request = BuildServerRequest(serverExecutablePath, args, line => RecordStderrLine(stderrTail, stderrLock, line));
+
+        var runCts = new CancellationTokenSource();
+        var runTask = Task.Run(() => HostProcess.RunAsync(request, runCts.Token), CancellationToken.None);
+        var baseUri = new Uri($"http://127.0.0.1:{port}/v1", UriKind.Absolute);
+
+        try { await WaitForHealthyAsync(runTask, new Uri($"http://127.0.0.1:{port}/health", UriKind.Absolute), stderrTail, stderrLock, ct).ConfigureAwait(false); }
+        catch
         {
-            _gate.Release();
+            await StopRunAsync(runCts, runTask).ConfigureAwait(false);
+            throw;
+        }
+
+        _runCts = runCts;
+        _runTask = runTask;
+        _activeModel = spec.Id;
+        Volatile.Write(ref _activeEndpoint, baseUri);
+        return baseUri;
+    }
+
+    private static HostProcessRequest BuildServerRequest(string serverExecutablePath, string[] args, Action<string> captureLine)
+        => new(serverExecutablePath, args)
+        {
+            WorkingDirectory = Path.GetDirectoryName(serverExecutablePath) ?? Environment.CurrentDirectory,
+            KeepOutput = false,
+            KillWithParent = true,
+            Forward = ["CUDA*", "PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"],
+            OnErrorLine = captureLine,
+            OnOutputLine = captureLine,
+        };
+
+    private static void RecordStderrLine(Queue<string> stderrTail, Lock stderrLock, string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) { return; }
+        lock (stderrLock)
+        {
+            if (stderrTail.Count >= 32) { stderrTail.Dequeue(); }
+            stderrTail.Enqueue(line);
         }
     }
 
     public override async Task StopIfModelAsync(ModelId id, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            if (_activeModel == id)
-            {
-                await StopCurrentLockedAsync().ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        try { if (_activeModel == id) { await StopCurrentLockedAsync().ConfigureAwait(false); } }
+        finally { _gate.Release(); }
     }
 
     public override void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
+
+        var cts = Interlocked.Exchange(ref _runCts, null);
+        _runTask = null;
+        _activeModel = null;
+        Volatile.Write(ref _activeEndpoint, null);
+        if (cts is not null)
         {
-            return;
+            try { cts.Cancel(); }
+            finally { cts.Dispose(); }
         }
 
-        _gate.Wait();
-        try
-        {
-            StopCurrentLockedAsync().GetAwaiter().GetResult();
-        }
+        _gate.Dispose();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
+
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try { await StopCurrentLockedAsync().ConfigureAwait(false); }
         finally
         {
             _gate.Release();
@@ -207,56 +164,48 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
         while (true)
         {
             timeoutCts.Token.ThrowIfCancellationRequested();
-
-            if (runTask.IsCompleted)
-            {
-                string logs;
-                lock (stderrLock)
-                {
-                    logs = string.Join(" | ", stderrTail);
-                }
-
-                var exitDetail = runTask.IsFaulted
-                    ? runTask.Exception?.GetBaseException().Message ?? "process failed"
-                    : $"code {runTask.GetAwaiter().GetResult().ExitCode}";
-                throw new InvalidOperationException(
-                    $"llama-server exited early ({exitDetail})" + (logs.Length > 0 ? $": {logs}" : "."));
-            }
-
-            try
-            {
-                using var response = await client.GetAsync(healthUri, timeoutCts.Token).ConfigureAwait(false);
-                if (response.StatusCode == HttpStatusCode.OK)
-                {
-                    return;
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, $"polling llama-server health at {healthUri}");
-            }
-
+            if (runTask.IsCompleted) { await ThrowEarlyExitAsync(runTask, stderrTail, stderrLock).ConfigureAwait(false); }
+            if (await TryPollHealthOnceAsync(client, healthUri, ct, timeoutCts.Token).ConfigureAwait(false)) { return; }
             await Task.Delay(PollInterval, timeoutCts.Token).ConfigureAwait(false);
         }
     }
 
+    private async Task<bool> TryPollHealthOnceAsync(HttpClient client, Uri healthUri, CancellationToken callerCt, CancellationToken timeoutCt)
+    {
+        try
+        {
+            using var response = await client.GetAsync(healthUri, timeoutCt).ConfigureAwait(false);
+            return response.StatusCode == HttpStatusCode.OK;
+        }
+        catch (OperationCanceledException) when (callerCt.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            Warn_polling_llama_server_health_at(_logger, error, healthUri);
+            return false;
+        }
+    }
+
+    private static async Task ThrowEarlyExitAsync(Task<HostProcessResult> runTask, Queue<string> stderrTail, Lock stderrLock)
+    {
+        string logs;
+        lock (stderrLock) { logs = string.Join(" | ", stderrTail); }
+
+        string exitDetail = runTask.IsFaulted
+            ? runTask.Exception?.GetBaseException().Message ?? "process failed"
+            : $"code {(await runTask.ConfigureAwait(false)).ExitCode}";
+
+        throw new InvalidOperationException($"llama-server exited early ({exitDetail})" + (logs.Length > 0 ? $": {logs}" : "."));
+    }
+
     private async Task StopCurrentLockedAsync()
     {
-        var cts = _runCts;
-        var task = _runTask;
-        _runCts = null;
-        _runTask = null;
+        var cts = Interlocked.Exchange(ref _runCts, null);
+        var task = Interlocked.Exchange(ref _runTask, null);
         _activeModel = null;
         Volatile.Write(ref _activeEndpoint, null);
 
-        if (cts is not null && task is not null)
-        {
-            await StopRunAsync(cts, task).ConfigureAwait(false);
-        }
+        if (cts is not null && task is not null) { await StopRunAsync(cts, task).ConfigureAwait(false); }
+        else { cts?.Dispose(); }
     }
 
     private async Task StopRunAsync(CancellationTokenSource cts, Task<HostProcessResult> task)
@@ -266,14 +215,8 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
             await cts.CancelAsync().ConfigureAwait(false);
             await task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
-        catch (Exception error)
-        {
-            _logger.LogSwallowed(error, "stopping managed llama-server HostProcess");
-        }
-        finally
-        {
-            cts.Dispose();
-        }
+        catch (Exception error) { Warn_stopping_managed_llama_server_HostPr(_logger, error); }
+        finally { cts.Dispose(); }
     }
 
     private static int AllocateLoopbackPort()
@@ -282,4 +225,9 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "polling llama-server health at {healthUri}")]
+    private static partial void Warn_polling_llama_server_health_at(ILogger logger, Exception exception, Uri healthUri);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "stopping managed llama-server HostProcess")]
+    private static partial void Warn_stopping_managed_llama_server_HostPr(ILogger logger, Exception exception);
 }

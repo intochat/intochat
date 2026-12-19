@@ -48,8 +48,8 @@ void main() {
     final result = await runAppActivation({
       'kind': 'install',
       'brainId': 'b',
-      'request': {'ref': {}},
-    }, failing(409, {'status': 'needsConsent', 'requires': []}));
+      'request': {'ref': <String, Object?>{}},
+    }, failing(409, {'status': 'needsConsent', 'requires': <Object?>[]}));
     expect(result.toast, isEmpty);
     expect(result.open, isNull);
   });
@@ -59,8 +59,8 @@ void main() {
       'kind': 'install',
       'brainId': 'b',
       'target': target,
-      'request': {'ref': {}},
-    }, failing(409, {'status': 'needsConsent', 'requires': []}));
+      'request': {'ref': <String, Object?>{}},
+    }, failing(409, {'status': 'needsConsent', 'requires': <Object?>[]}));
     expect((await run('app:os/calculator')).reopen, 'app:os/calculator');
     expect((await run('installed:calc2')).reopen, 'installed:calc2');
     expect((await run('settings')).reopen, isNull);
@@ -69,7 +69,7 @@ void main() {
       'kind': 'install',
       'brainId': 'b',
       'target': 'app:os/calculator',
-      'request': {'ref': {}},
+      'request': {'ref': <String, Object?>{}},
     }, failing(409, {'status': 'refused'}));
     expect(refused.reopen, isNull);
   });
@@ -79,7 +79,7 @@ void main() {
       {
         'kind': 'install',
         'brainId': 'b',
-        'request': {'ref': {}},
+        'request': {'ref': <String, Object?>{}},
       },
       failing(403, {
         'status': 'refused',
@@ -92,7 +92,7 @@ void main() {
     final other = await runAppActivation({
       'kind': 'install',
       'brainId': 'b',
-      'request': {'ref': {}},
+      'request': {'ref': <String, Object?>{}},
     }, failing(500, {'error': 'System.Exception: boom at line 1'}));
     expect(other.toast, 'That app could not be installed.');
     expect(other.open, isNull);
@@ -144,7 +144,7 @@ void main() {
     final result = await runAppActivation({
       'kind': 'install',
       'brainId': 'b',
-      'request': {'ref': {}},
+      'request': {'ref': <String, Object?>{}},
     }, answering((_, _) => {'status': 'ok'}));
     expect(result.toast, 'Installed.');
     expect(result.tone, UiTone.done);

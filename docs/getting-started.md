@@ -34,6 +34,10 @@ The first argument selects the profile.
 | `local` | Runs preflight, pulls the model if it is missing, then starts with the `local` topology and Ollama on this computer. |
 | `preflight` | Checks the machine and exits. |
 | `reset` | Removes the local run state of this checkout. It lists what it will remove and asks for a typed "yes". |
+| `package-os` | Packages the deterministic 3-mode Sovereign OS image (`intochat-os-x86_64.img.zst`, `intochat-os-x86_64.iso`, signed UKI, CycloneDX SBOM, and SLSA provenance). |
+| `boot-vm` | Boots or previews the Sovereign OS image in QEMU (`QemuMotherboardRunner` with `OVMF` Secure Boot, `swtpm`, `i6300esb` watchdog, and `--mode ephemeral\|portable\|installed\|installer`). |
+| `verify-os-iso` | Runs the headless Sovereign OS boot, UKI tamper, custody, DRM Frame `#1`, GPU NetNS WAN-block, and `dm-verity` A/B rollback gate (`VerifyOsIsoGate`). |
+| `test-mesh-vms` | Runs the Two-VM NAT WireGuard + `:7443` P-256 mTLS mesh and default-DROP WAN verification harness (`TwoVmNatMeshHarness`). |
 | `<config>.json` | Starts with an extra configuration file that the AppHost loads. |
 
 Anything after a bare `--` goes to the AppHost unchanged.

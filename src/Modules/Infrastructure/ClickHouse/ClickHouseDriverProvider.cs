@@ -3,23 +3,23 @@ using System.Text.Json;
 using ClickHouse.Driver;
 using ClickHouse.Driver.ADO;
 using ClickHouse.Driver.ADO.Parameters;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using QueryConnection = IntoChat.OS.Modules.ClickHouse.Query.ClickHouseConnection;
 
 namespace IntoChat.OS.Modules.ClickHouse;
 
-// Every statement goes through ExecuteReaderAsync with the same server-side caps: readonly=2,
-// a bounded result, a bounded scan, a memory ceiling and a 15 second execution limit.
-internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseProvider
+internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider> logger) : IDisposable
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ClickHouseDriverProvider>.Instance;
+    private const int MaxSamplingColumns = 24;
+    private const int MaxSamplingValues = 12;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PingTimeout = TimeSpan.FromSeconds(3);
     private const long MaxRowsToRead = 50_000_000;
     private const long MaxMemoryBytes = 2_000_000_000;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ClickHouse ping failed.")]
+    private static partial void WarnPingFailed(ILogger logger, Exception exception);
 
     public string ProviderName => ClickHouseModule.DriverProviderName;
 
@@ -28,11 +28,10 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
         ClickHouseQueryGuard.Validate(sql);
         var started = Stopwatch.GetTimestamp();
         var parameters = new ClickHouseParameterCollection { Parameter("limit", (ulong)maxRows + 1) };
-        // One row past the cap tells truncation apart from a result that exactly fills it.
         var (columns, rows) = await ReadAsync($"SELECT * FROM ({sql}) AS q LIMIT {{limit:UInt64}}", parameters, maxRows + 1, cancellationToken).ConfigureAwait(false);
         var truncated = rows.Count > maxRows;
         var page = truncated ? rows.Take(maxRows).ToArray() : rows.ToArray();
-        IReadOnlyList<IReadOnlyList<string>> cells = page.Select(row => (IReadOnlyList<string>)row.Select(cell => cell.GetRawText()).ToArray()).ToArray();
+        IReadOnlyList<IReadOnlyList<string>> cells = page.Select(static row => (IReadOnlyList<string>)row.Select(static cell => cell.GetRawText()).ToArray()).ToArray();
         return new(columns, cells, page.Length, truncated, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
@@ -45,22 +44,23 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
 
     public async Task<ClickHouseSchema> ReadSchemaAsync(string? table, CancellationToken cancellationToken)
     {
-        var tableNameFilter = string.Empty;
-        var tableColumnFilter = string.Empty;
-        if (table is not null)
-        {
-            tableNameFilter = " AND name = {t:String}";
-            tableColumnFilter = " AND table = {t:String}";
-        }
-
-        // Both reads are pinned to the configured database, so system.* and other databases stay invisible.
+        var tableNameFilter = table is null ? string.Empty : " AND name = {t:String}";
+        var tableColumnFilter = table is null ? string.Empty : " AND table = {t:String}";
         var (_, tableRows) = await ReadAsync(
             "SELECT name, engine, total_rows FROM system.tables WHERE database = {db:String}" + tableNameFilter + " ORDER BY name",
             SchemaParameters(table), 10_000, cancellationToken).ConfigureAwait(false);
         var (_, columnRows) = await ReadAsync(
             "SELECT table, name, type FROM system.columns WHERE database = {db:String}" + tableColumnFilter + " ORDER BY table, position",
             SchemaParameters(table), 100_000, cancellationToken).ConfigureAwait(false);
+        var columnsByTable = await CollectColumnsWithSamplesAsync(columnRows, cancellationToken).ConfigureAwait(false);
+        var tables = BuildTableInfos(tableRows, columnsByTable);
+        return new(database, tables);
+    }
 
+    private async Task<Dictionary<string, List<(ClickHouseColumn Column, Task<IReadOnlyList<string>?>? Samples)>>> CollectColumnsWithSamplesAsync(
+        List<JsonElement[]> columnRows,
+        CancellationToken cancellationToken)
+    {
         var sampled = 0;
         var columnsByTable = new Dictionary<string, List<(ClickHouseColumn Column, Task<IReadOnlyList<string>?>? Samples)>>(StringComparer.Ordinal);
         foreach (var row in columnRows)
@@ -69,22 +69,22 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
             var name = row[1].GetString()!;
             var type = row[2].GetString()!;
             Task<IReadOnlyList<string>?>? samples = null;
-            if (ClickHouseTypeMap.IsCategorical(type) && sampled < ClickHouseSchemaSampling.MaxColumns)
+            if (ClickHouseTypeMap.IsCategorical(type) && sampled < MaxSamplingColumns)
             {
                 sampled++;
                 samples = SampleValuesAsync(tableName, name, cancellationToken);
             }
-
-            if (!columnsByTable.TryGetValue(tableName, out var columns))
-            {
-                columnsByTable[tableName] = columns = [];
-            }
-
+            if (!columnsByTable.TryGetValue(tableName, out var columns)) { columnsByTable[tableName] = columns = []; }
             columns.Add((new(name, type, ClickHouseTypeMap.ToTableType(type)), samples));
         }
+        await Task.WhenAll(columnsByTable.Values.SelectMany(static c => c).Select(static e => e.Samples).OfType<Task>()).ConfigureAwait(false);
+        return columnsByTable;
+    }
 
-        await Task.WhenAll(columnsByTable.Values.SelectMany(columns => columns).Select(entry => entry.Samples).OfType<Task>()).ConfigureAwait(false);
-        var tables = tableRows.Select(row =>
+    private static ClickHouseTableInfo[] BuildTableInfos(
+        List<JsonElement[]> tableRows,
+        Dictionary<string, List<(ClickHouseColumn Column, Task<IReadOnlyList<string>?>? Samples)>> columnsByTable)
+        => tableRows.Select(row =>
         {
             var name = row[0].GetString()!;
             var columns = columnsByTable.GetValueOrDefault(name) ?? [];
@@ -92,10 +92,8 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
                 name,
                 row[1].GetString()!,
                 row[2].ValueKind == JsonValueKind.Number ? row[2].GetInt64() : null,
-                columns.Select(entry => entry.Samples is { } samples ? entry.Column with { SampleValues = samples.Result } : entry.Column).ToArray());
+                columns.Select(static entry => entry.Samples is { } samples ? entry.Column with { SampleValues = samples.Result } : entry.Column).ToArray());
         }).ToArray();
-        return new(database, tables);
-    }
 
     public async Task<QueryConnection> PingAsync(CancellationToken cancellationToken)
     {
@@ -108,14 +106,11 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _logger.LogSwallowed(error, "pinging ClickHouse connection");
+            WarnPingFailed(logger, error);
             return new(false, database, null, ProviderName);
         }
     }
 
-    // A handful of real values for a categorical column, so the agent writes country = 'GB', not
-    // 'UK'. A column that cannot be sampled within the caps simply has no samples; it never fails
-    // the schema read.
     private async Task<IReadOnlyList<string>?> SampleValuesAsync(string table, string column, CancellationToken cancellationToken)
     {
         var parameters = new ClickHouseParameterCollection
@@ -123,29 +118,22 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
             Parameter("db", database),
             Parameter("t", table),
             Parameter("c", column),
-            Parameter("n", (ulong)ClickHouseSchemaSampling.MaxValues),
+            Parameter("n", (ulong)MaxSamplingValues),
         };
         try
         {
             var (_, rows) = await ReadAsync(
                 "SELECT DISTINCT toString({c:Identifier}) AS v FROM {db:Identifier}.{t:Identifier} ORDER BY v LIMIT {n:UInt64}",
-                parameters, ClickHouseSchemaSampling.MaxValues, cancellationToken).ConfigureAwait(false);
-            return rows.Select(row => row[0].GetString() ?? string.Empty).ToArray();
+                parameters, MaxSamplingValues, cancellationToken).ConfigureAwait(false);
+            return rows.Select(static row => row[0].GetString() ?? string.Empty).ToArray();
         }
-        catch (ClickHouseQueryException)
-        {
-            return null;
-        }
+        catch (ClickHouseQueryException) { return null; }
     }
 
     private ClickHouseParameterCollection SchemaParameters(string? table)
     {
         var parameters = new ClickHouseParameterCollection { Parameter("db", database) };
-        if (table is not null)
-        {
-            parameters.Add(Parameter("t", table));
-        }
-
+        if (table is not null) { parameters.Add(Parameter("t", table)); }
         return parameters;
     }
 
@@ -155,35 +143,23 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
         try
         {
             using var reader = await client.ExecuteReaderAsync(sql, parameters, Options(maxResultRows), cancellationToken).ConfigureAwait(false);
-            var columns = new ClickHouseColumn[reader.FieldCount];
-            for (var index = 0; index < columns.Length; index++)
-            {
-                var type = reader.GetDataTypeName(index);
-                columns[index] = new(reader.GetName(index), type, ClickHouseTypeMap.ToTableType(type));
-            }
-
+            var columns = Enumerable.Range(0, reader.FieldCount)
+                .Select(i => { var t = reader.GetDataTypeName(i); return new ClickHouseColumn(reader.GetName(i), t, ClickHouseTypeMap.ToTableType(t)); })
+                .ToArray();
             var rows = new List<JsonElement[]>();
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 var cells = new JsonElement[columns.Length];
-                for (var index = 0; index < cells.Length; index++)
+                for (var i = 0; i < cells.Length; i++)
                 {
-                    cells[index] = ClickHouseCells.ToCell(reader.IsDBNull(index) ? null : reader.GetValue(index), columns[index].TableType, columns[index].ClickHouseType);
+                    cells[i] = ClickHouseCells.ToCell(reader.IsDBNull(i) ? null : reader.GetValue(i), columns[i].TableType, columns[i].ClickHouseType);
                 }
-
                 rows.Add(cells);
             }
-
             return (columns, rows);
         }
-        catch (ClickHouseServerException error)
-        {
-            throw new ClickHouseQueryException(error.Message);
-        }
-        catch (HttpRequestException error)
-        {
-            throw new ClickHouseUnavailableException($"ClickHouse is unreachable: {error.Message}");
-        }
+        catch (ClickHouseServerException error) { throw new ClickHouseQueryException(error.Message); }
+        catch (HttpRequestException error) { throw new ClickHouseUnavailableException($"ClickHouse is unreachable: {error.Message}"); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new ClickHouseQueryException($"The query did not finish within {QueryTimeout.TotalSeconds:0} seconds. Narrow it with WHERE or LIMIT.");
@@ -211,11 +187,6 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
         var settings = new ClickHouseConnectionStringBuilder(connectionString);
         return string.IsNullOrWhiteSpace(settings.Database) ? "default" : settings.Database;
     }
-}
 
-// Limits on categorical columns and distinct values sampled by schema reads.
-internal static class ClickHouseSchemaSampling
-{
-    public const int MaxColumns = 24;
-    public const int MaxValues = 12;
+    public void Dispose() => client.Dispose();
 }

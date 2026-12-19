@@ -9,10 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Identity.Keys;
 
-/// <summary>
-/// <see cref="IBrainKeySigner"/> backed by <see cref="BrainKeysNeuron"/> inside the Identity authority boundary.
-/// Raw private keys never leave <see cref="BrainKeysNeuron"/>; only signatures, ECDH shared secrets, and public keys cross.
-/// </summary>
 public sealed class IdentityBrainKeySigner : IBrainKeySigner
 {
     private readonly IServiceProvider _services;
@@ -33,7 +29,6 @@ public sealed class IdentityBrainKeySigner : IBrainKeySigner
         _resolveCrypto = resolveCrypto;
     }
 
-    /// <inheritdoc />
     public async ValueTask<BrainPublicKeys> GetPublicKeysAsync(BrainId brainId, CancellationToken ct = default)
     {
         var edge = _services.GetRequiredService<EdgeAuthority>();
@@ -43,7 +38,6 @@ public sealed class IdentityBrainKeySigner : IBrainKeySigner
         }
     }
 
-    /// <inheritdoc />
     public async ValueTask<byte[]> SignDataAsync(BrainId brainId, ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
         var edge = _services.GetRequiredService<EdgeAuthority>();
@@ -53,7 +47,6 @@ public sealed class IdentityBrainKeySigner : IBrainKeySigner
         }
     }
 
-    /// <inheritdoc />
     public async ValueTask<byte[]> DeriveSharedSecretAsync(BrainId brainId, ReadOnlyMemory<byte> peerEphemeralPublicKeySpki, CancellationToken ct = default)
     {
         var edge = _services.GetRequiredService<EdgeAuthority>();

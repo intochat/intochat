@@ -1,22 +1,15 @@
-using DigitalBrain.Runtime.Orleans.Access;
-using DigitalBrain.Access;
 using System.Collections.Concurrent;
 using System.Threading.Channels;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Runtime.Orleans.Capabilities;
-using DigitalBrain.Runtime.Orleans.Synapses;
+using DigitalBrain.Access;
 using DigitalBrain.Kernel;
+using DigitalBrain.Runtime.Orleans.Access;
+using DigitalBrain.Runtime.Orleans.Storage;
+using DigitalBrain.Runtime.Orleans.Synapses;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
-/// <summary>
-/// The silo singleton behind <see cref="IClusterListeners"/> (04-19). Every host grain offers each durable journal append here,
-/// so a silo hears every signal published by the neurons it hosts. Registered on every silo at host start, the listeners together hear every brain once.
-/// Handlers run on one pump off the grain scheduler, in publish order, so a handler that calls back into the publisher cannot
-/// deadlock its turn. In-memory and best effort: a signal appended while the silo stops is not replayed.
-/// </summary>
 internal sealed partial class ClusterListeners(IServiceProvider services, ILogger<ClusterListeners> logger) : IClusterListeners, IAsyncDisposable
 {
     private readonly ConcurrentDictionary<(string Listener, Type Signal), Handler> _handlers = new();
@@ -26,10 +19,7 @@ internal sealed partial class ClusterListeners(IServiceProvider services, ILogge
     private Task? _pump;
     private long _failures;
 
-    /// <summary>Handlers that threw.</summary>
     internal long Failures => Interlocked.Read(ref _failures);
-
-    /// <summary>Registered handlers.</summary>
     internal int Count => _handlers.Count;
 
     public Task<IAsyncDisposable> Listen<TSignal>(string listener, Func<NeuronId, TSignal, CancellationToken, Task> handler) where TSignal : Signal
@@ -50,15 +40,13 @@ internal sealed partial class ClusterListeners(IServiceProvider services, ILogge
         return Task.FromResult<IAsyncDisposable>(new Registration(this, key, entry));
     }
 
-    /// <summary>Offers a durable append; signals no handler takes are dropped at once.</summary>
     internal void Offer(NeuronId publisher, IReadOnlyList<Signal> signals)
     {
         if (_handlers.IsEmpty) { return; }
-        // The pump is not the publishing call. The caller's stamp is on this turn and does not flow onto that task.
         var caller = OrleansCallerAmbient.Instance.Current;
         foreach (var signal in signals)
         {
-            if (_handlers.Values.Any(item => item.Type.IsInstanceOfType(signal))) { _queue.Writer.TryWrite((publisher, signal, caller)); }
+            if (_handlers.Values.Any(item => item.Type.IsInstanceOfType(signal))) { _ = _queue.Writer.TryWrite((publisher, signal, caller)); }
         }
     }
 
@@ -68,24 +56,29 @@ internal sealed partial class ClusterListeners(IServiceProvider services, ILogge
         {
             await foreach (var (publisher, signal, caller) in _queue.Reader.ReadAllAsync(_stopping.Token).ConfigureAwait(false))
             {
-                using var scope = caller is null ? null : OrleansCallerAmbient.Instance.Enter(caller);
-                foreach (var handler in _handlers.Values.Where(item => item.Type.IsInstanceOfType(signal)).ToArray())
-                {
-                    try { await handler.Run(publisher, signal, _stopping.Token).ConfigureAwait(false); }
-                    catch (Exception error) when (error is not OutOfMemoryException)
-                    {
-                        Interlocked.Increment(ref _failures);
-                        LogListenerFailed(_log, error, publisher.ToString(), signal.GetType().Name);
-                    }
-                }
+                await DispatchToHandlersAsync(publisher, signal, caller).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { }
+        catch (OperationCanceledException error) when (_stopping.IsCancellationRequested) { _ = error; }
+    }
+
+    private async Task DispatchToHandlersAsync(NeuronId publisher, Signal signal, Caller? caller)
+    {
+        using var scope = caller is null ? null : OrleansCallerAmbient.Instance.Enter(caller);
+        foreach (var handler in _handlers.Values.Where(item => item.Type.IsInstanceOfType(signal)).ToArray())
+        {
+            try { await handler.Run(publisher, signal, _stopping.Token).ConfigureAwait(false); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                _ = Interlocked.Increment(ref _failures);
+                LogListenerFailed(_log, error, publisher.ToString(), signal.GetType().Name);
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        _queue.Writer.TryComplete();
+        _ = _queue.Writer.TryComplete();
         await _stopping.CancelAsync().ConfigureAwait(false);
         if (_pump is { } pump) { await pump.ConfigureAwait(false); }
         _stopping.Dispose();
@@ -100,7 +93,7 @@ internal sealed partial class ClusterListeners(IServiceProvider services, ILogge
     {
         public ValueTask DisposeAsync()
         {
-            owner._handlers.TryRemove(new KeyValuePair<(string, Type), Handler>(key, handler));
+            _ = owner._handlers.TryRemove(new KeyValuePair<(string, Type), Handler>(key, handler));
             return ValueTask.CompletedTask;
         }
     }

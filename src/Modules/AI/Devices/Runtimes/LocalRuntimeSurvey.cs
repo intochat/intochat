@@ -1,18 +1,11 @@
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices;
 
-// What one local runtime answered: its probe, and the models it has installed (none when it was unreachable).
 internal sealed record RuntimeReading(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard[] Installed);
 
-/// <summary>
-/// The one way this machine's <see cref="ILocalRuntime"/> instances are ordered, probed and listed. Runtimes are read
-/// in precedence order (Ollama, Foundry Local, then the rest by id), so the first runtime that offers a model owns it.
-/// A runtime that throws reads as unreachable or empty; only the caller's own cancellation propagates.
-/// </summary>
 internal static partial class LocalRuntimeSurvey
 {
     internal static ILocalRuntime[] Order(IEnumerable<ILocalRuntime>? runtimes)
@@ -20,7 +13,6 @@ internal static partial class LocalRuntimeSurvey
             .OrderBy(static r => r.Id == RuntimeId.Ollama ? 0 : r.Id == RuntimeId.FoundryLocal ? 1 : r.Id == RuntimeId.LlamaCpp ? 2 : 3)
             .ThenBy(static r => r.Id.Value, StringComparer.Ordinal)];
 
-    // Probes every runtime concurrently and lists the installed models of each reachable one, in precedence order.
     internal static Task<RuntimeReading[]> ReadAsync(IReadOnlyList<ILocalRuntime> ordered, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(ordered);
@@ -93,6 +85,7 @@ internal static partial class LocalRuntimeSurvey
         {
             LogListModelsFailed(log, error, kind, runtime.Id.Value);
         }
+
         return [.. list];
     }
 

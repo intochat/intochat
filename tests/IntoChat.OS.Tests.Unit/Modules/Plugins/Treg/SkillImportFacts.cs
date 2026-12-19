@@ -109,13 +109,9 @@ public sealed class SkillImportFacts
         Assert.NotNull(manifest.Agent);
         Assert.StartsWith("# Reverse Engineer Holiday Marketing", manifest.Agent.Instructions, StringComparison.Ordinal);
         Assert.Contains("catalog_search", manifest.Agent.Instructions, StringComparison.Ordinal);
-        Assert.Equal(["treg"], manifest.Agent.Tools ?? []);
-        Assert.Equal(
-            [
-                "Reverse engineer Nike's Black Friday campaign",
-                "Compare Glossier vs Rhode holiday landing pages",
-            ],
-            manifest.Agent.Starters ?? []);
+        Assert.Equal(MemoryScope.None, manifest.Agent.MemoryScope);
+        Assert.Null(manifest.Agent.Handle);
+        Assert.Null(manifest.Agent.ToolSources);
 
         // Digest must be deterministic across repeated imports.
         var digest1 = AppPublicationDigest.Of(new AppBundle(appId, "1.0.0", manifest, string.Empty, new()));
@@ -152,12 +148,11 @@ public sealed class SkillImportFacts
         Assert.Equal("Track pricing shifts and ad creative across rival SaaS brands.", manifest.Description);
         Assert.NotNull(manifest.Agent);
         Assert.Equal(model, manifest.Agent.Model);
-        Assert.Equal(["Audit Linear pricing", "Compare Notion vs Coda"], manifest.Agent.Starters ?? []);
         Assert.Equal("Always inspect prices with `catalog_get` before calling paid routes.", manifest.Agent.Instructions);
     }
 
     [Fact]
-    public void SkillImportSupportsYamlListStartersAndHumanizesSlugWhenNoHeadingOrTitle()
+    public void SkillImportIgnoresYamlStartersAndHumanizesSlugWhenNoHeadingOrTitle()
     {
         const string markdown = """
             ---
@@ -176,19 +171,20 @@ public sealed class SkillImportFacts
         Assert.Equal("seo-site-audit", SkillImport.AppIdOf(file));
         Assert.Equal("Seo Site Audit", manifest.Title);
         Assert.Equal("Run a structured technical SEO audit using treg web crawlers.", manifest.Description);
-        Assert.Equal(
-            ["Audit https://example.com technical SEO", "Find broken internal links"],
-            manifest.Agent!.Starters ?? []);
+        Assert.NotNull(manifest.Agent);
+        var json = JsonSerializer.Serialize(manifest);
+        Assert.DoesNotContain("\"starters\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"allowedContracts\"", json, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void SkillImportAllowsExplicitStarterOverrideAndRejectsEmptyInstructions()
+    public void SkillImportRejectsEmptyInstructionsAndParsesExplicitHandleOverride()
     {
         var manifest = SkillImport.ToApp(
             new SkillFile("skills/rea-marketing/SKILL.md", ReaMarketingSkillMarkdown),
-            starters: ["Run a quick Q4 teardown", "Run a quick Q4 teardown", "  "]);
+            handle: "@rea-marketing");
 
-        Assert.Equal(["Run a quick Q4 teardown"], manifest.Agent!.Starters ?? []);
+        Assert.Equal("@rea-marketing", manifest.Agent!.Handle);
 
         const string emptyBody = """
             ---
@@ -221,21 +217,18 @@ public sealed class SkillImportFacts
             Run read-only analytical queries and explain findings clearly.
             """;
 
-        // Untrusted SKILL.md frontmatter MUST NOT self-grant AllowedContracts or ToolSources.
+        // Untrusted SKILL.md frontmatter MUST NOT self-grant ToolSources.
         var untrustedManifest = SkillImport.ToApp(new SkillFile("skills/sql-analyst/SKILL.md", untrustedSkill), includeTregSlot: false);
         Assert.Equal("@sql-analyst", untrustedManifest.Agent!.Handle);
         Assert.Equal(MemoryScope.IsolatedBotScope, untrustedManifest.Agent.MemoryScope);
-        Assert.Empty(untrustedManifest.Agent.AllowedContracts ?? []);
         Assert.Empty(untrustedManifest.Agent.ToolSources ?? []);
 
         // Explicit owner-supplied overrides ARE applied and validated fail-closed.
         var ownerGranted = SkillImport.ToApp(
             new SkillFile("skills/sql-analyst/SKILL.md", untrustedSkill),
-            allowedContracts: ["IntoChat.OS.Modules.Apps.IData"],
             toolSources: ["local/connection/mcp/sql"],
             includeTregSlot: false);
-        Assert.Equal(["IntoChat.OS.Modules.Apps.IData"], ownerGranted.Agent!.AllowedContracts ?? []);
-        Assert.Equal(["local/connection/mcp/sql"], ownerGranted.Agent.ToolSources ?? []);
+        Assert.Equal(["local/connection/mcp/sql"], ownerGranted.Agent!.ToolSources ?? []);
 
         // Unclosed frontmatter fence fails cleanly.
         Assert.Throws<InvalidDataException>(() =>
@@ -244,12 +237,6 @@ public sealed class SkillImportFacts
         // Reserved @ino handle fails cleanly.
         Assert.Throws<InvalidDataException>(() =>
             SkillImport.ToApp(new SkillFile("ino/SKILL.md", "---\nhandle: @ino\n---\nInstructions.")));
-
-        // Explicit disallowed secret contract fails closed.
-        Assert.Throws<InvalidDataException>(() =>
-            SkillImport.ToApp(
-                new SkillFile("bad/SKILL.md", "---\nhandle: @bad-bot\n---\nInstructions."),
-                allowedContracts: ["DigitalBrain.Capabilities.Secrets.ISecretVault"]));
 
         // Explicit malformed tool source fails closed.
         Assert.Throws<InvalidDataException>(() =>

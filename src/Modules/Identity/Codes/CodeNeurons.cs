@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Neurons;
@@ -7,6 +8,12 @@ using IntoChat.OS.Modules.Identity.Contracts.Codes;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Identity.Codes;
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(CodeIndexRecord))]
+[JsonSerializable(typeof(CodeKeyRecord))]
+[JsonSerializable(typeof(CodeTarget))]
+internal sealed partial class CodesJson : JsonSerializerContext;
 
 internal sealed class CodeIndexRecord
 {
@@ -40,8 +47,6 @@ internal sealed record InviteHmacKeyIsLongEnough(int Length) : Rule("circles.inv
     public override string Message => $"{ICodeKey.Configuration} must be at least 32 bytes.";
 }
 
-// One plain neuron per code hash in the reserved system brain ("system/{hash}"). Keeps the stored neuron type
-// "circles.invite-code" and wire member names so existing records load as Legacy without wiping state.
 [Neuron(ICodeIndex.Type)]
 internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
 {
@@ -50,15 +55,14 @@ internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
     public async Task Bind(CodePurpose purpose, string brain, string reference, DateTimeOffset expiresAt)
     {
         await Check("Bind", new InviteCodeIsAvailable(Record));
-        var next = new CodeIndexRecord
+        await Store(new CodeIndexRecord
         {
             Brain = brain,
             Reference = reference,
             ExpiresAt = expiresAt,
             Purpose = purpose,
             Spent = false,
-        };
-        await Store(next);
+        });
     }
 
     public Task<CodeTarget?> Resolve(CodePurpose purpose)
@@ -76,8 +80,6 @@ internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
         return Task.FromResult<CodeTarget?>(new CodeTarget(new BrainId(record.Brain), record.Reference, record.ExpiresAt));
     }
 
-    // Finds the owning brain for a non-legacy purpose even after expiry or spend so the target neuron can answer
-    // Repeat (within its idempotency window) or Expired (410) instead of collapsing them to Rejected.
     public Task<CodeTarget?> Lookup(CodePurpose purpose)
     {
         if (Record is not { } record
@@ -105,8 +107,6 @@ internal sealed class CodeIndexNeuron : Neuron<CodeIndexRecord>, ICodeIndex
     }
 }
 
-// The deployment's invite HMAC key: IntoChatOS:Circles:InviteHmacKey (base64, at least 32 bytes) when configured,
-// otherwise 32 random bytes created on first use and kept in this plain neuron's record ("system/main").
 [Neuron(ICodeKey.Type)]
 internal sealed class CodeKeyNeuron(IConfiguration? configuration = null) : Neuron<CodeKeyRecord>, ICodeKey
 {
@@ -120,12 +120,14 @@ internal sealed class CodeKeyNeuron(IConfiguration? configuration = null) : Neur
             await Check("Get", new InviteHmacKeyIsLongEnough(key.Length));
             return key;
         }
+
         if (Record.Key.Length == 0)
         {
             var next = new CodeKeyRecord { Key = RandomNumberGenerator.GetBytes(32) };
             await Store(next);
             return next.Key;
         }
+
         return Record.Key;
     }
 }

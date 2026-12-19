@@ -37,6 +37,39 @@ class InstalledAppSummary {
 }
 
 // --- src/core/models/compute_usage.dart ---
+class EnclaveAttestationProof {
+  const EnclaveAttestationProof({
+    required this.activeExecutionTier,
+    required this.cpuTeeKind,
+    required this.gpuTeeKind,
+    required this.dmVerityRootHash,
+    required this.launchMeasurementHex,
+    required this.verifiedAtUtc,
+    required this.rawQuoteJson,
+  });
+
+  final String activeExecutionTier;
+  final String cpuTeeKind;
+  final String gpuTeeKind;
+  final String dmVerityRootHash;
+  final String launchMeasurementHex;
+  final String verifiedAtUtc;
+  final String rawQuoteJson;
+
+  factory EnclaveAttestationProof.fromJson(Map<String, dynamic> json) =>
+      EnclaveAttestationProof(
+        activeExecutionTier:
+            json['activeExecutionTier'] as String? ??
+            'Attested Confidential TEE',
+        cpuTeeKind: json['cpuTeeKind'] as String? ?? '',
+        gpuTeeKind: json['gpuTeeKind'] as String? ?? '',
+        dmVerityRootHash: json['dmVerityRootHash'] as String? ?? '',
+        launchMeasurementHex: json['launchMeasurementHex'] as String? ?? '',
+        verifiedAtUtc: json['verifiedAtUtc'] as String? ?? '',
+        rawQuoteJson: json['rawQuoteJson'] as String? ?? '{}',
+      );
+}
+
 class ComputeSummary {
   const ComputeSummary({
     required this.balanceMicros,
@@ -46,10 +79,12 @@ class ComputeSummary {
     this.unpricedCount,
     this.pendingCount,
     this.unknownCount,
+    this.enclaveAttestation,
   });
   final int balanceMicros, spentMicros;
   final List<ComputeRow> rows;
   final int? knownListPriceMicros, unpricedCount, pendingCount, unknownCount;
+  final EnclaveAttestationProof? enclaveAttestation;
   factory ComputeSummary.fromJson(Map<String, dynamic> json) => ComputeSummary(
     balanceMicros: (json['balanceMicros'] as num?)?.toInt() ?? 0,
     spentMicros: (json['spentMicros'] as num?)?.toInt() ?? 0,
@@ -57,6 +92,11 @@ class ComputeSummary {
     unpricedCount: (json['unpricedCount'] as num?)?.toInt(),
     pendingCount: (json['pendingCount'] as num?)?.toInt(),
     unknownCount: (json['unknownCount'] as num?)?.toInt(),
+    enclaveAttestation: json['enclaveAttestation'] is Map
+        ? EnclaveAttestationProof.fromJson(
+            Map<String, dynamic>.from(json['enclaveAttestation'] as Map),
+          )
+        : null,
     rows: [
       for (final row in json['rows'] as List? ?? const [])
         ComputeRow.fromJson(Map<String, dynamic>.from(row as Map)),
@@ -193,8 +233,8 @@ final class OsNotificationList {
 
 // --- src/core/models/scene_models.dart ---
 List<Map<String, dynamic>> _objects(Object? value) =>
-    (value as List? ?? const [])
-        .whereType<Map>()
+    (value as List<Object?>? ?? const [])
+        .whereType<Map<Object?, Object?>>()
         .map((e) => e.cast<String, dynamic>())
         .toList(growable: false);
 
@@ -388,8 +428,8 @@ final class TreeNode {
 
   factory TreeNode.fromJson(Map<String, dynamic> json) => TreeNode(
     kind: json['kind'] as String,
-    children: (json['children'] as List? ?? const [])
-        .whereType<Map>()
+    children: (json['children'] as List<Object?>? ?? const [])
+        .whereType<Map<Object?, Object?>>()
         .map((e) => TreeNode.fromJson(e.cast<String, dynamic>()))
         .toList(growable: false),
     key: json['key'] as String?,

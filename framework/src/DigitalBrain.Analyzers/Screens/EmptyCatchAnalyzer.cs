@@ -7,17 +7,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Screens;
 
-/// <summary>
-/// DB0022: a catch block in a screen that is empty, discards, <c>return;</c>, or <c>continue;</c>,
-/// or any broad swallow (<c>catch { }</c> / <c>catch (Exception ...)</c>) outside test projects.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class EmptyCatchAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(ScreenRules.SwallowingCatch);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);

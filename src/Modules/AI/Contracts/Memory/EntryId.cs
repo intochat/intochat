@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 
-// Lives in the AI context (memory names it) under its original namespace and assembly: the namespace is its wire identity (#642).
 [GenerateSerializer, Alias("conversation.entry-id"), JsonConverter(typeof(EntryIdJsonConverter))]
 public readonly record struct EntryId([property: Id(0)] string Value)
 {

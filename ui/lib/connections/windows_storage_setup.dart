@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -161,29 +161,49 @@ class _WindowsStorageSetupState extends State<WindowsStorageSetup> {
       children: [
         Row(
           children: [
-            Expanded(child: Text('Windows storage', style: type.cardTitle)),
-            IconButton(
+            Expanded(
+              child: Row(
+                children: [
+                  Text('Windows storage', style: type.cardTitle),
+                  if (_connected) ...[
+                    const SizedBox(width: 8),
+                    const UiBadge(
+                      label: 'Connected',
+                      tone: UiBadgeTone.success,
+                      icon: LucideIcons.circleCheck,
+                      statusBadge: true,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            UiMixIconButton(
               tooltip: 'Refresh Windows storage',
-              color: c.muted,
+              icon: LucideIcons.refreshCw,
+              enabled: !_busy,
               onPressed: _busy ? null : _load,
-              icon: Icon(uiIcon('rotate'), size: uiIconSize),
             ),
           ],
         ),
-        if (_busy) LinearProgressIndicator(minHeight: 2, color: c.accent),
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: c.errorBg,
-              borderRadius: BorderRadius.circular(tokens.radiusSmall),
+        if (_busy)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              color: c.accent,
+              backgroundColor: c.surfaceSunk,
             ),
-            child: Text(_error!, style: type.toast.copyWith(color: c.strong)),
+          ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          UiErrorBoundaryCard(
+            title: 'Windows storage notice',
+            message: _error!,
+            onRetry: _busy ? null : _load,
           ),
         ],
         if (_machineName != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text('Computer: $_machineName', style: type.rowTitle),
           const SizedBox(height: 4),
           Text(
@@ -196,6 +216,7 @@ class _WindowsStorageSetupState extends State<WindowsStorageSetup> {
               label: 'Connect $_machineName',
               icon: 'local-machine',
               fullWidth: true,
+              allowEllipsis: false,
               onPressed: _busy ? null : () => _change('connect'),
             )
           else ...[
@@ -205,22 +226,60 @@ class _WindowsStorageSetupState extends State<WindowsStorageSetup> {
               'Only folders you allow are available to Files and console commands.',
               style: type.bodyMuted,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             if (_roots.isEmpty)
-              Text('No folders allowed yet.', style: type.bodyMuted),
-            for (final root in _roots)
-              Row(
-                children: [
-                  Icon(uiIcon('file'), size: uiIconSize, color: c.muted),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(root, style: type.body)),
-                  IconButton(
-                    tooltip: 'Revoke $root',
-                    color: c.muted,
-                    onPressed: _busy ? null : () => _change('revoke', root),
-                    icon: Icon(uiIcon('x'), size: uiIconSize),
-                  ),
-                ],
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  borderRadius: BorderRadius.circular(tokens.card),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Text('No folders allowed yet.', style: type.bodyMuted),
+              )
+            else
+              Container(
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  borderRadius: BorderRadius.circular(tokens.card),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < _roots.length; i++) ...[
+                      if (i > 0) Container(height: 1, color: c.borderHairline),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(LucideIcons.folder, size: 15, color: c.accent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _roots[i],
+                                style: UiType.codeStyle(
+                                  13,
+                                  color: c.textStrong,
+                                ),
+                              ),
+                            ),
+                            UiMixIconButton(
+                              tooltip: 'Revoke ${_roots[i]}',
+                              icon: LucideIcons.x,
+                              enabled: !_busy,
+                              onPressed: _busy
+                                  ? null
+                                  : () => _change('revoke', _roots[i]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             const SizedBox(height: 16),
             UiMixField(
@@ -229,13 +288,15 @@ class _WindowsStorageSetupState extends State<WindowsStorageSetup> {
               placeholder: r'C:\Folder',
               controller: _path,
               enabled: !_busy,
+              tabularFigures: true,
               onSubmitted: (_) => _busy ? null : _allow(),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             UiMixButton.preset(
               label: 'Allow folder',
               icon: 'plus',
               fullWidth: true,
+              allowEllipsis: false,
               onPressed: _busy ? null : _allow,
             ),
           ],

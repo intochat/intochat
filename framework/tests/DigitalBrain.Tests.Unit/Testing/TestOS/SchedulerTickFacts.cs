@@ -13,7 +13,6 @@ public interface ITickWitness
     Task Arm();
 }
 
-// Records the caller its reminder tick runs as.
 [Neuron("test.tick-witness")]
 public sealed class TickWitnessNeuron : Neuron, ITickWitness
 {
@@ -28,8 +27,6 @@ public sealed class TickWitnessNeuron : Neuron, ITickWitness
     }
 }
 
-// Owner decision 3 (17 Nov): a reminder or timer tick runs as the scheduler of its brain, never as the kernel; and a call with
-// no stamped caller is refused on TestOS as on every host.
 public sealed class SchedulerTickFacts
 {
     private static readonly BrainId Ada = new("ada");
@@ -48,7 +45,7 @@ public sealed class SchedulerTickFacts
         {
             await os.Get<ITickWitness>(witness).Arm();
             asked = confirmer.Ask("tick-1", destructive: true);
-            for (var i = 0; i < 500 && os.Confirmations.Waiting.All(pending => pending.PlanId != "tick-1"); i++) { await Task.Delay(10, Ct); }
+            await AsyncWait.EventuallyAsync(() => os.Confirmations.Waiting.Any(pending => pending.PlanId == "tick-1"), ct: Ct);
         }
 
         os.Clock.Advance(TimeSpan.FromMinutes(5));

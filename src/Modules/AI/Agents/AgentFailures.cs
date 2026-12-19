@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Devices;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
@@ -41,51 +42,9 @@ public static class AgentFailures
             return AgentFailure.Unknown;
         }
 
-        switch (error)
+        if (ClassifyKnownException(error, depth) is { } direct)
         {
-            case NoProviderConfiguredException:
-                return AgentFailure.NoProvider;
-
-            case ProviderUnavailableException unavailable
-                when unavailable.Missing.Length > 0
-                    || string.Equals(unavailable.Status, "Unconfigured", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(unavailable.Status, "Missing", StringComparison.OrdinalIgnoreCase):
-                return AgentFailure.NoProvider;
-
-            case ProviderUnavailableException:
-            case IntoChat.OS.Modules.Devices.DeviceUnavailableException:
-                return AgentFailure.ProviderUnavailable;
-
-            case HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }:
-            case ClientResultException { Status: 401 or 403 }:
-                return AgentFailure.ProviderRejectedKey;
-
-            case HttpRequestException:
-            case SocketException:
-            case ClientResultException { Status: >= 500 or 0 }:
-                return AgentFailure.ProviderUnavailable;
-
-            case TimeoutException:
-                return AgentFailure.TimedOut;
-
-            case TargetInvocationException target:
-                if (target.InnerException is { } targetInner)
-                {
-                    var innerKind = ClassifyCore(targetInner, depth + 1);
-                    return innerKind == AgentFailure.Unknown ? AgentFailure.ToolFailed : innerKind;
-                }
-                return AgentFailure.ToolFailed;
-
-            case AggregateException aggregate:
-                foreach (var inner in aggregate.Flatten().InnerExceptions)
-                {
-                    var kind = ClassifyCore(inner, depth + 1);
-                    if (kind != AgentFailure.Unknown)
-                    {
-                        return kind;
-                    }
-                }
-                return AgentFailure.Unknown;
+            return direct;
         }
 
         if (error.InnerException is { } next)
@@ -97,9 +56,48 @@ public static class AgentFailures
             }
         }
 
-        if (error.Data.Contains("AgentToolFailed"))
+        return error.Data.Contains("AgentToolFailed") ? AgentFailure.ToolFailed : AgentFailure.Unknown;
+    }
+
+    private static AgentFailure? ClassifyKnownException(Exception error, int depth) => error switch
+    {
+        NoProviderConfiguredException => AgentFailure.NoProvider,
+        ProviderUnavailableException unavailable when IsMissingProvider(unavailable) => AgentFailure.NoProvider,
+        ProviderUnavailableException or DeviceUnavailableException => AgentFailure.ProviderUnavailable,
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => AgentFailure.ProviderRejectedKey,
+        ClientResultException { Status: 401 or 403 } => AgentFailure.ProviderRejectedKey,
+        HttpRequestException or SocketException or ClientResultException { Status: >= 500 or 0 } => AgentFailure.ProviderUnavailable,
+        TimeoutException => AgentFailure.TimedOut,
+        TargetInvocationException target => ClassifyTargetInvocation(target, depth),
+        AggregateException aggregate => ClassifyAggregate(aggregate, depth),
+        _ => null,
+    };
+
+    private static bool IsMissingProvider(ProviderUnavailableException unavailable)
+        => unavailable.Missing.Length > 0
+            || string.Equals(unavailable.Status, "Unconfigured", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(unavailable.Status, "Missing", StringComparison.OrdinalIgnoreCase);
+
+    private static AgentFailure ClassifyTargetInvocation(TargetInvocationException target, int depth)
+    {
+        if (target.InnerException is not { } inner)
         {
             return AgentFailure.ToolFailed;
+        }
+
+        var kind = ClassifyCore(inner, depth + 1);
+        return kind == AgentFailure.Unknown ? AgentFailure.ToolFailed : kind;
+    }
+
+    private static AgentFailure ClassifyAggregate(AggregateException aggregate, int depth)
+    {
+        foreach (var inner in aggregate.Flatten().InnerExceptions)
+        {
+            var kind = ClassifyCore(inner, depth + 1);
+            if (kind != AgentFailure.Unknown)
+            {
+                return kind;
+            }
         }
 
         return AgentFailure.Unknown;

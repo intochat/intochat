@@ -35,12 +35,10 @@ internal static class StreamingUsageChatClientExtensions
 
         var clonedOptions = options.Clone();
         clonedOptions.AdditionalProperties ??= [];
-
         if (!clonedOptions.AdditionalProperties.ContainsKey(StreamOptionsKey))
         {
             clonedOptions.AdditionalProperties[StreamOptionsKey] = StreamOptionsDoc.RootElement.Clone();
         }
-
         return clonedOptions;
     }
 }

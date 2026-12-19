@@ -300,5 +300,49 @@ void main() {
       );
       expect(appRequests, [('brain-1', 'ino', 'send', '   ')]);
     });
+
+    test('P3.1: skips backend requestApp POST for native-only surfaces on open without payload', () async {
+      final openedApps = <String>[];
+      final appRequests = <(String, String, String, String)>[];
+
+      final router = ShellActivationRouter(
+        readState: () => const ShellRoutingState(
+          currentBrain: 'brain-1',
+          isDesktopRoot: true,
+        ),
+        sendAct: (_, _) async => const {'delivered': true},
+        requestApp: (brain, app, op, input) async =>
+            appRequests.add((brain, app, op, input)),
+        desktopDelegate: DesktopActivationDelegate(
+          findOpenWindow: (_) => null,
+          focusWindow: (_) {},
+          openApp: (app) async => openedApps.add(app),
+          onShowDesktopCleared: () {},
+          onWindowNavigated: ({windowId, appId}) {},
+          requestShellOperation: (_, _, _) async {},
+        ),
+      );
+
+      for (final surface in const [
+        'ino',
+        'chat',
+        'friends',
+        'files',
+        'media',
+        'vault',
+        'browser',
+      ]) {
+        final result = await router.activate(
+          WorkspaceAppActivation(application: surface, operation: 'open'),
+        );
+        expect(result.handled, isTrue);
+      }
+
+      expect(appRequests, isEmpty);
+      expect(
+        openedApps,
+        containsAll(['ino', 'files', 'media', 'vault', 'browser']),
+      );
+    });
   });
 }

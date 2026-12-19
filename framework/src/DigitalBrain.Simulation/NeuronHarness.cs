@@ -2,10 +2,8 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>Creates neurons attached to a <see cref="FakeNeuronContext"/>.</summary>
 public static class NeuronHarness
 {
-    /// <summary>Creates the neuron, attaches a fake context and runs its activation.</summary>
     public static async Task<NeuronHarness<TNeuron>> Create<TNeuron>(NeuronId id, CancellationToken cancellationToken = default)
         where TNeuron : Neuron, new()
     {
@@ -19,7 +17,6 @@ public static class NeuronHarness
     }
 }
 
-/// <summary>A neuron and the fake context it is attached to.</summary>
 public sealed class NeuronHarness<TNeuron> where TNeuron : Neuron
 {
     internal NeuronHarness(TNeuron neuron, FakeNeuronContext context)
@@ -28,18 +25,13 @@ public sealed class NeuronHarness<TNeuron> where TNeuron : Neuron
         Context = context;
     }
 
-    /// <summary>The neuron under test.</summary>
     public TNeuron Neuron { get; }
 
-    /// <summary>The fake context.</summary>
     public FakeNeuronContext Context { get; }
 
-    /// <summary>Runs the neuron's deactivation.</summary>
     public Task Deactivate(DeactivationCause cause = DeactivationCause.Requested, CancellationToken cancellationToken = default)
         => NeuronAttachment.Deactivate(Neuron, cause, cancellationToken);
 
-    /// <summary>Passes when a published signal of the type matches; otherwise fails listing what was published.</summary>
-    /// <exception cref="NeuronAssertionException">No published signal matches.</exception>
     public TSignal AssertPublished<TSignal>(Func<TSignal, bool>? predicate = null) where TSignal : Signal
     {
         var match = Context.Published.OfType<TSignal>().FirstOrDefault(signal => predicate?.Invoke(signal) ?? true);
@@ -47,8 +39,6 @@ public sealed class NeuronHarness<TNeuron> where TNeuron : Neuron
             $"No published {typeof(TSignal).Name} matched. Published: [{string.Join(", ", Context.Published)}]");
     }
 
-    /// <summary>Passes when nothing was published.</summary>
-    /// <exception cref="NeuronAssertionException">Something was published.</exception>
     public void AssertNothingPublished()
     {
         if (Context.Published.Count > 0)
@@ -58,20 +48,16 @@ public sealed class NeuronHarness<TNeuron> where TNeuron : Neuron
     }
 }
 
-/// <summary>A failed assertion of <see cref="NeuronHarness{TNeuron}"/>.</summary>
 public sealed class NeuronAssertionException : Exception
 {
-    /// <summary>Creates the exception.</summary>
     public NeuronAssertionException()
     {
     }
 
-    /// <summary>Creates the exception with a message.</summary>
     public NeuronAssertionException(string message) : base(message)
     {
     }
 
-    /// <summary>Creates the exception with a message and a cause.</summary>
     public NeuronAssertionException(string message, Exception innerException) : base(message, innerException)
     {
     }

@@ -1,13 +1,10 @@
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using IntoChat.OS;
-using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.Flutter.Workspace;
 
 [Neuron("ui.problem-reports", State = "problem-reports")]
-internal sealed class ProblemReportsNeuron
-    : DigitalBrain.Neurons.Neuron<ProblemReportsState>, IProblemReports
+internal sealed class ProblemReportsNeuron : Neuron<ProblemReportsState>, IProblemReports
 {
     private const int MaxMessageLength = 4_000;
 
@@ -29,6 +26,5 @@ internal sealed class ProblemReportsNeuron
     public Task<IReadOnlyList<ProblemReport>> Read() => Task.FromResult<IReadOnlyList<ProblemReport>>([.. State.Reports]);
 }
 
-// A report was filed: the saved change says which intent it came from (never the message itself).
 [Signal("ui.problem-reported")]
-internal sealed record ProblemReported(string WorkspaceId, string IntentId) : DigitalBrain.Signal;
+internal sealed record ProblemReported(string WorkspaceId, string IntentId) : Signal;

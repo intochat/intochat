@@ -14,7 +14,7 @@
 
 ## Checks to run before pushing
 
-CI runs these (`.github/workflows/ci.yml` calls `_ci-dotnet.yaml` and `_ci-flutter.yaml`). A red
+CI runs these (`.github/workflows/ci.yaml` calls `_ci-dotnet.yaml`, `_ci-flutter.yaml` and `_ci-sovereign-os.yaml`). A red
 check blocks the pull request before any test tier runs, so run the whole block, not only the step
 you think you touched. On Windows, build each changed project and its dependents rather than the
 whole solution.
@@ -22,6 +22,8 @@ whole solution.
 ```
 dotnet format whitespace Intochat.OS.slnx --verify-no-changes
 dotnet build Intochat.OS.slnx -c Release          # or <project> -c Release per changed project on Windows
+dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj -c Release -r <rid> -p:IntoChatOSAot=true  # when Kernel/AOT closure changes
+dotnet run intochat.cs verify-os-iso              # when Sovereign OS kernel, host, components, ui/drm or eng/os-image change
 dotnet test --project <test project> -c Release   # the tier that covers the change, run once
 ```
 
@@ -50,11 +52,7 @@ Test projects are in `tests` and `framework/tests`. The project name ends with i
 
 When an HTTP route, its parameters or its body types change, run `dotnet run eng/openapi.cs -- --update` and commit `openapi/openapi.json` with the change. The `openapi` CI job fails when that file drifts from the document the kernel generates at build time.
 
-When a grain, contract, state, or signal identity changes, rewrite `tests/IntoChat.OS.Architecture.Tests.Unit/ContractManifest.json` from `ContractManifest.Capture()` and commit it with the change. `ContractManifestFacts` fails when that file drifts.
-
-### Ratchets
-
-- The architecture project keeps the boundary facts no compiler and no analyzer sees yet: framework inwardness, module↔component references, test tiers, namespace scheme, path confinement, package roots, the contract manifest and the persisted-state rules. A rule that can only be checked by reading source text belongs in an analyzer (`framework/src/DigitalBrain.Analyzers`), not in this project; the text-scanning facts and their hand-maintained allowlists were deleted, and the rules they named are owed as analyzers. There is no capture-all script and no pin JSON besides `ContractManifest.json`.
+- The architecture project keeps the boundary facts no compiler and no analyzer sees yet: framework inwardness, module↔component references, test tiers, namespace scheme, path confinement, package roots, and the persisted-state rules. A rule that can only be checked by reading source text belongs in an analyzer (`framework/src/DigitalBrain.Analyzers`), not in this project; the text-scanning facts and their hand-maintained allowlists were deleted, and the rules they named are owed as analyzers.
 - Quarantined facts: timing-dependent facts are `[Fact(Explicit = true)]` with a comment linking their GitHub issue (label `flaky`). They stay out of the PR gate; run them with `dotnet test --project <proj> -c Release -- --explicit only`. Never use `Skip` or retry attributes: a flake is root-caused with a deterministic seam.
 
 ### New in, old out

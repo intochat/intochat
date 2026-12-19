@@ -2,7 +2,6 @@ using System.Xml.Linq;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 
-// The one place a fact learns where the repository is. DigitalBrain.slnx is the map.
 internal static class Repository
 {
     internal const string SolutionFile = "DigitalBrain.slnx";
@@ -20,7 +19,6 @@ internal static class Repository
         .Select(relative => new Project(System.IO.Path.GetFileNameWithoutExtension(relative), System.IO.Path.GetFullPath(System.IO.Path.Combine(Root, relative))))
         .ToDictionary(project => project.Name, StringComparer.Ordinal);
 
-    // The solution sits at the framework root; its layout folders are named here once so no fact restates them.
     internal static readonly string SourceRoot = System.IO.Path.Combine(Root, "src");
 
     internal static readonly string TestRoot = System.IO.Path.Combine(Root, "tests");

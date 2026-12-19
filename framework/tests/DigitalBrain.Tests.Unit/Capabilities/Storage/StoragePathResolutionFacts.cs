@@ -115,7 +115,6 @@ public sealed class StoragePathResolutionFacts
         var notes = new Item(new ItemId("file-notes"), "notes.txt", ItemKind.File, 5, null, ItemFlags.None);
         storage.AddChild(root.Id, notes, Encoding.UTF8.GetBytes("Notes"));
 
-        // Path does not include 'drive'
         var found = await storage.ResolvePath("notes.txt", ct);
         Assert.NotNull(found);
         Assert.Equal("file-notes", found.Id.Value);

@@ -3,9 +3,6 @@ using System.Security.Cryptography;
 
 namespace DigitalBrain.Invocation;
 
-/// <summary>
-/// Thread-safe in-memory <see cref="IBrainKeyDirectory"/> enforcing immutable TOFU key pinning and signed rotation proofs.
-/// </summary>
 public sealed class InMemoryPinnedBrainKeyDirectory : IBrainKeyDirectory
 {
     private readonly ConcurrentDictionary<string, BrainPublicKeys> _pins = new(StringComparer.Ordinal);
@@ -24,7 +21,6 @@ public sealed class InMemoryPinnedBrainKeyDirectory : IBrainKeyDirectory
         }
     }
 
-    /// <inheritdoc />
     public ValueTask<BrainPublicKeys?> GetPinnedKeysAsync(BrainId brainId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -42,54 +38,36 @@ public sealed class InMemoryPinnedBrainKeyDirectory : IBrainKeyDirectory
         return ValueTask.FromResult<BrainPublicKeys?>(null);
     }
 
-    /// <inheritdoc />
     public ValueTask<IDisposable> BeginTransientHandshakeKeyAsync(
-        BrainId localBrain,
-        BrainId remoteBrain,
-        BrainPublicKeys candidateKeys,
-        CancellationToken ct = default)
+        BrainId localBrain, BrainId remoteBrain, BrainPublicKeys candidateKeys, CancellationToken ct = default)
     {
         _ = localBrain;
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(candidateKeys);
         BrainPublicKeyValidation.ValidateNistP256(candidateKeys);
-
         var key = remoteBrain.Value ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            throw new ArgumentException("BrainId must be non-empty.", nameof(remoteBrain));
-        }
-
+        if (string.IsNullOrWhiteSpace(key)) { throw new ArgumentException("BrainId must be non-empty.", nameof(remoteBrain)); }
         lock (_gate)
         {
             if (_pins.TryGetValue(key, out var existing))
             {
-                if (!existing.Matches(candidateKeys))
-                {
-                    throw new CryptographicException(
-                        $"Public keys for brain '{key}' are already pinned and cannot be replaced by a handshake bundle.");
-                }
-
+                if (!existing.Matches(candidateKeys)) { throw new CryptographicException($"Public keys for brain '{key}' are already pinned and cannot be replaced by a handshake bundle."); }
                 return ValueTask.FromResult<IDisposable>(new TransientScope(static () => { }));
             }
-
             var token = Guid.NewGuid();
-            var cloned = new BrainPublicKeys((byte[])candidateKeys.SigningKey.Clone(), (byte[])candidateKeys.ExchangeKey.Clone());
-            _transient[key] = (token, cloned);
-            return ValueTask.FromResult<IDisposable>(new TransientScope(() =>
-            {
-                lock (_gate)
-                {
-                    if (_transient.TryGetValue(key, out var current) && current.Token == token)
-                    {
-                        _transient.TryRemove(key, out _);
-                    }
-                }
-            }));
+            _transient[key] = (token, new BrainPublicKeys((byte[])candidateKeys.SigningKey.Clone(), (byte[])candidateKeys.ExchangeKey.Clone()));
+            return ValueTask.FromResult<IDisposable>(new TransientScope(() => RemoveTransient(key, token)));
         }
     }
 
-    /// <inheritdoc />
+    private void RemoveTransient(string key, Guid token)
+    {
+        lock (_gate)
+        {
+            if (_transient.TryGetValue(key, out var current) && current.Token == token) { _ = _transient.TryRemove(key, out _); }
+        }
+    }
+
     public ValueTask PinAsync(BrainId brainId, BrainPublicKeys publicKeys, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -120,7 +98,6 @@ public sealed class InMemoryPinnedBrainKeyDirectory : IBrainKeyDirectory
         }
     }
 
-    /// <inheritdoc />
     public ValueTask RotateAsync(BrainKeyRotationProof proof, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();

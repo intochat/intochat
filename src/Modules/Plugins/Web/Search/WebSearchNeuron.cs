@@ -1,9 +1,10 @@
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -13,6 +14,7 @@ namespace IntoChat.OS.Modules.Web.Search;
 [Neuron("web.search"), StatelessNeuron]
 internal sealed partial class WebSearchNeuron(
     IHttpClientFactory? clients = null,
+    IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
     IBrainProviderKeys? brainKeys = null,
     IModuleIntegrations<WebModule>? integrations = null,
@@ -25,10 +27,8 @@ internal sealed partial class WebSearchNeuron(
     internal const string ProviderVariable = "web.search.provider";
     internal const string SearxngUrlVariable = "web.search.searxng-url";
 
-    private static readonly HttpClient FallbackClient = new() { Timeout = TimeSpan.FromSeconds(15) };
-
-    internal static HttpClient CreateClient(IHttpClientFactory? clients)
-        => clients?.CreateClient(WebModule.SearchHttpClientName) ?? FallbackClient;
+    internal static HttpClient CreateClient(IHttpClientFactory? clients, IEgress? egress = null)
+        => clients?.CreateClient(WebModule.SearchHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebModule.SearchHttpClientName);
 
     public async Task<SearchProvider> Provider()
     {
@@ -41,125 +41,107 @@ internal sealed partial class WebSearchNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var clamped = Math.Clamp(count, 1, 20);
         var (provider, searxngUrl) = await ResolveConfigurationAsync().ConfigureAwait(true);
-
-        switch (provider)
+        return provider switch
         {
-            case SearchProvider.Off:
-                throw new InvalidOperationException("Web search is off. Choose a provider in Settings → AI → Web & tools.");
-
-            case SearchProvider.Native:
-                throw new InvalidOperationException("Web search is off for tool calls because the chat model searches by itself. Choose a provider in Settings → AI → Web & tools.");
-
-            default:
-                var adapter = ResolveAdapter(provider, searxngUrl);
-                return await adapter.Search(query, clamped, CancellationToken.None).ConfigureAwait(true);
-        }
+            SearchProvider.Off => throw new InvalidOperationException("Web search is off. Choose a provider in Settings → AI → Web & tools."),
+            SearchProvider.Native => throw new InvalidOperationException("Web search is off for tool calls because the chat model searches by itself. Choose a provider in Settings → AI → Web & tools."),
+            _ => await ResolveAdapter(provider, searxngUrl).Search(query, clamped, CancellationToken.None).ConfigureAwait(true),
+        };
     }
 
     private ISearchAdapter ResolveAdapter(SearchProvider provider, Uri? searxngUrl)
     {
-        var direct = adapters?.FirstOrDefault(a => a.Provider == provider);
-        if (direct is not null)
-        {
-            return direct;
-        }
-
+        if (adapters?.FirstOrDefault(a => a.Provider == provider) is { } direct) { return direct; }
         var context = new SearchAdapterContext(searxngUrl, ResolveKeyAsync);
-        var registration = adapterRegistrations?.FirstOrDefault(r => r.Provider == provider)
-            ?? DefaultRegistration(provider);
-        if (registration is not null)
-        {
-            return registration.Create(context);
-        }
-
-        throw new InvalidOperationException("Web search is off. Choose a provider in Settings → AI → Web & tools.");
+        var registration = adapterRegistrations?.FirstOrDefault(r => r.Provider == provider) ?? DefaultRegistration(provider);
+        return registration is not null
+            ? registration.Create(context)
+            : throw new InvalidOperationException("Web search is off. Choose a provider in Settings → AI → Web & tools.");
     }
 
     private SearchAdapterRegistration? DefaultRegistration(SearchProvider provider) => provider switch
     {
-        SearchProvider.Searxng => new SearxngSearchRegistration(clients),
-        SearchProvider.Brave => new BraveSearchRegistration(clients),
-        SearchProvider.Tavily => new TavilySearchRegistration(clients),
+        SearchProvider.Free => new FreeWebSearchRegistration(clients, egress),
+        SearchProvider.Searxng => new SearxngSearchRegistration(clients, egress),
+        SearchProvider.Brave => new BraveSearchRegistration(clients, egress),
+        SearchProvider.Tavily => new TavilySearchRegistration(clients, egress),
         _ => null,
     };
 
     private async Task<(SearchProvider Provider, Uri? SearxngUrl)> ResolveConfigurationAsync()
     {
         var configured = options?.Value;
-        var provider = configured?.Provider ?? SearchProvider.Off;
+        var provider = configured?.Provider ?? SearchProvider.Free;
         var searxngUrl = configured?.SearxngUrl;
-
         try
         {
             var settings = await UserSettings.Read().ConfigureAwait(true);
-            if (settings?.Variables is { Length: > 0 })
-            {
-                foreach (var entry in settings.Variables)
-                {
-                    if (string.Equals(entry.Key, ProviderVariable, StringComparison.Ordinal)
-                        && Enum.TryParse<SearchProvider>(entry.Value?.Trim(), ignoreCase: true, out var overrideProvider)
-                        && Enum.IsDefined(overrideProvider))
-                    {
-                        provider = overrideProvider;
-                    }
-                    else if (string.Equals(entry.Key, SearxngUrlVariable, StringComparison.Ordinal)
-                        && !string.IsNullOrWhiteSpace(entry.Value)
-                        && Uri.TryCreate(entry.Value.Trim(), UriKind.Absolute, out var parsedUrl)
-                        && parsedUrl.Scheme is "http" or "https")
-                    {
-                        searxngUrl = parsedUrl;
-                    }
-                }
-            }
+            ApplySettingsOverrides(settings, ref provider, ref searxngUrl);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "reading user settings variables for web search; falling back to module options");
+            WarnSettingsReadFailed(_logger, error);
         }
-
         return (provider, searxngUrl);
+    }
+
+    private static void ApplySettingsOverrides(UserSettingsState? settings, ref SearchProvider provider, ref Uri? searxngUrl)
+    {
+        if (settings?.Variables is not { Length: > 0 }) { return; }
+        foreach (var entry in settings.Variables)
+        {
+            if (string.Equals(entry.Key, ProviderVariable, StringComparison.Ordinal)
+                && Enum.TryParse<SearchProvider>(entry.Value?.Trim(), ignoreCase: true, out var overrideProvider)
+                && Enum.IsDefined(overrideProvider))
+            {
+                provider = overrideProvider;
+            }
+            else if (string.Equals(entry.Key, SearxngUrlVariable, StringComparison.Ordinal)
+                && entry.Value is not null
+                && HttpsEndpoint.TryParseHttp(entry.Value, out var parsedUrl))
+            {
+                searxngUrl = parsedUrl;
+            }
+        }
     }
 
     private async Task<string?> ResolveKeyAsync(string integrationId, CancellationToken ct)
     {
-        if (brainKeys is not null)
-        {
-            try
-            {
-                var brainKey = await brainKeys.Release(Id.Brain.Value, integrationId, ct).ConfigureAwait(true);
-                if (!string.IsNullOrWhiteSpace(brainKey))
-                {
-                    return brainKey;
-                }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                LogBrainKeyReleaseFailed(_logger, error, integrationId);
-            }
-        }
+        if (await TryReleaseBrainKeyAsync(integrationId, ct).ConfigureAwait(true) is { } brainKey) { return brainKey; }
+        return await TryReleaseDeploymentKeyAsync(integrationId, ct).ConfigureAwait(true);
+    }
 
-        if (integrations is not null)
+    private async Task<string?> TryReleaseBrainKeyAsync(string integrationId, CancellationToken ct)
+    {
+        if (brainKeys is null) { return null; }
+        try
         {
-            try
-            {
-                var handle = integrations.Get(integrationId);
-                var snapshot = await handle.ReadAsync(ct).ConfigureAwait(true);
-                if (snapshot.Status == IntegrationStatus.Ready)
-                {
-                    var released = await handle.ReleaseAsync(ct).ConfigureAwait(true);
-                    if (released.Values.TryGetValue(WebIntegrations.ApiKeyField, out var key) && !string.IsNullOrWhiteSpace(key))
-                    {
-                        return key;
-                    }
-                }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                LogDeploymentKeyReleaseFailed(_logger, error, integrationId);
-            }
+            var brainKey = await brainKeys.Release(Id.Brain.Value, integrationId, ct).ConfigureAwait(true);
+            return !string.IsNullOrWhiteSpace(brainKey) ? brainKey : null;
         }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            LogBrainKeyReleaseFailed(_logger, error, integrationId);
+            return null;
+        }
+    }
 
-        return null;
+    private async Task<string?> TryReleaseDeploymentKeyAsync(string integrationId, CancellationToken ct)
+    {
+        if (integrations is null) { return null; }
+        try
+        {
+            var handle = integrations.Get(integrationId);
+            var snapshot = await handle.ReadAsync(ct).ConfigureAwait(true);
+            if (snapshot.Status != IntegrationStatus.Ready) { return null; }
+            var released = await handle.ReleaseAsync(ct).ConfigureAwait(true);
+            return released.Values.TryGetValue(WebIntegrations.ApiKeyField, out var key) && !string.IsNullOrWhiteSpace(key) ? key : null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            LogDeploymentKeyReleaseFailed(_logger, error, integrationId);
+            return null;
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing brain key for web search integration '{IntegrationId}'")]
@@ -167,4 +149,7 @@ internal sealed partial class WebSearchNeuron(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing deployment key for web search integration '{IntegrationId}'")]
     private static partial void LogDeploymentKeyReleaseFailed(ILogger logger, Exception error, string integrationId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading user settings variables for web search failed; falling back to module options.")]
+    private static partial void WarnSettingsReadFailed(ILogger logger, Exception exception);
 }

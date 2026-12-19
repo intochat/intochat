@@ -7,17 +7,18 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../connections/connect_window.dart';
-import '../desktop/account_profile_button.dart';
-import '../desktop/command_palette.dart';
-import '../desktop/desktop_overlays.dart';
-import '../desktop/guest_status_pill.dart';
-import '../desktop/live_desktop_shell.dart';
+import '../desktop/bar/account_profile_button.dart';
+import '../desktop/launcher/command_palette.dart';
+import '../desktop/bar/desktop_overlays.dart';
+import '../desktop/guest/guest_status_pill.dart';
+import '../desktop/shell/live_desktop_shell.dart';
+import '../host/host_chat_first_shell.dart';
 import '../src/calls/call_api.dart';
 import '../src/calls/call_overlay_shell.dart';
+import 'app_surface_factory.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
-import 'width_hint.dart';
 import 'known_apps.dart';
 import 'workspace_store.dart';
 import 'workspace_link.dart';
@@ -44,6 +45,8 @@ class WorkspaceApp extends StatefulWidget {
     this.isEphemeral,
     this.guestRemaining,
     this.onSaveGuestBrain,
+    this.shellModeOverride,
+    this.standaloneWindowApp,
   });
   final WorkspaceStore? store;
   final Future<void> Function()? onSwitchAccount;
@@ -56,6 +59,8 @@ class WorkspaceApp extends StatefulWidget {
   final bool? isEphemeral;
   final Duration? guestRemaining;
   final VoidCallback? onSaveGuestBrain;
+  final ShellMode? shellModeOverride;
+  final String? standaloneWindowApp;
   @override
   State<WorkspaceApp> createState() => WorkspaceAppState();
 }
@@ -106,7 +111,31 @@ class WorkspaceAppState extends State<WorkspaceApp>
   Set<String> _knownApps = knownAppsFor(const []);
   BrainSessionController? _session;
 
+  late final NavigationCoordinator _navigationCoordinator =
+      NavigationCoordinator(
+        onFocusWindow: (target) async {
+          if (_activationRouter.isRecordingNavigation) return;
+          await _activationRouter.launchOrFocusApp(
+            target,
+            recordHistory: false,
+          );
+        },
+        onNavigate: (entry) async {
+          if (_activationRouter.isRecordingEntry(entry)) return;
+          final uri = entry.targetUri;
+          if (uri.startsWith('os://')) {
+            await _activationRouter.activate(
+              OpenWindowActivation(uri: uri),
+              recordHistory: false,
+            );
+          } else {
+            await _activationRouter.launchOrFocusApp(uri, recordHistory: false);
+          }
+        },
+      );
+
   late final ShellActivationRouter _activationRouter = ShellActivationRouter(
+    navigationCoordinator: _navigationCoordinator,
     readState: () => ShellRoutingState(
       currentBrain: _brain,
       isDesktopRoot: _isDesktopRoot,
@@ -263,41 +292,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
         client: client,
         installedApps: _knownApps,
         onActivate: (action) => unawaited(_activate(action)),
-        onRemoteStylePreset: (selected) {
+        onDesktopActionError: (error) {
           if (mounted) {
-            setState(() => _presetOverride = selected);
-          }
-        },
-        onRemoteThemeMode: (mode) {
-          if (mounted) setState(() => _themeMode = mode);
-        },
-        onRemoteBarLayout: (layout) {
-          if (mounted) setState(() => _barLayout = layout);
-        },
-        onRemoteDesktopTone: (tone) {
-          if (mounted) setState(() => _desktopTone = tone);
-        },
-        onRemoteBarNotifications: (show) {
-          if (mounted) setState(() => _showBarNotifications = show);
-        },
-        onRemoteBarCompute: (show) {
-          if (mounted) setState(() => _showBarCompute = show);
-        },
-        onRemoteBarClock: (show) {
-          if (mounted) setState(() => _showBarClock = show);
-        },
-        onRemoteAppearanceExtras: (extras) {
-          if (!mounted) return;
-          setState(() {
-            _remoteAccent = extras.accent;
-            _remoteDensity = extras.density;
-            _remoteRadius = extras.radius;
-            _remoteMotion = extras.motion;
-          });
-        },
-        onDesktopActionError: (_) {
-          if (mounted) {
-            _toast('The desktop changed. Try again.', tone: UiTone.error);
+            final friendly = FriendlyErrorFormatter.format(
+              error,
+              action: 'update the desktop',
+            );
+            _toast(friendly.summary, tone: UiTone.error);
           }
         },
         desktopEnabled: isDesktopRoot,
@@ -342,14 +343,10 @@ class WorkspaceAppState extends State<WorkspaceApp>
   BarLayout _barLayout = BarLayout.floatingGlass;
   ThemeMode? _themeMode;
   IcStylePreset? _presetOverride;
-  DesktopTone _desktopTone = DesktopTone.cream;
-  bool _showBarNotifications = true;
-  bool _showBarCompute = true;
-  bool _showBarClock = true;
-  String? _remoteAccent;
-  String? _remoteDensity;
-  String? _remoteRadius;
-  String? _remoteMotion;
+  final DesktopTone _desktopTone = DesktopTone.cream;
+  final bool _showBarNotifications = true;
+  final bool _showBarCompute = true;
+  final bool _showBarClock = true;
   Uri? _pendingLocation;
   String? _departureRefusal;
   int _surfaceReloadEpoch = 0;
@@ -360,9 +357,26 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   void setThemeSeeds(UiThemeSeeds seeds) {
     if (!mounted) return;
+    if (store.settings.density != seeds.density.id) {
+      store.settings.density = seeds.density.id;
+      unawaited(store.save());
+    }
     setState(() {
       _themeSeeds = seeds;
       _hasCustomThemeSeeds = true;
+    });
+  }
+
+  void setOsDensity(UiDensity density) {
+    if (!mounted) return;
+    if (store.settings.density != density.id) {
+      store.settings.density = density.id;
+      unawaited(store.save());
+    }
+    setState(() {
+      if (_hasCustomThemeSeeds) {
+        _themeSeeds = _themeSeeds.copyWith(density: density);
+      }
     });
   }
 
@@ -647,7 +661,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
     }
     final client = widget.programmingClient!;
     final connection = await client.appRequest(brain, 'connect', body: {});
-    if (connection['root'] case final Map root) {
+    if (connection['root'] case final Map<Object?, Object?> root) {
       final name = root['name'] as String;
       final kind = root['kind'] as String;
       final shellMode = connection['shellMode'] as String?;
@@ -689,26 +703,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
     });
   }
 
-  // The desktop root lays out one window on a narrow screen: tell it which side of 900 px the window is.
-  Widget _widthHinted(Widget root) {
-    final brain = _brain!;
-    if (_renderKind != 'view' || _rootName != '$brain/apps/desktop/view') {
-      return root;
-    }
-    return WidthHint(
-      key: ValueKey('width:$_rootName'),
-      onNarrow: (narrow) {
-        final session = _session;
-        if (session == null) return;
-        unawaited(
-          session.dispatchDesktopSignal('desktop.narrow', {
-            'narrow': '$narrow',
-          }),
-        );
-      },
-      child: root,
-    );
-  }
+  // LiveDesktopShell handles responsive narrow/wide layout natively via LayoutBuilder.
 
   // The request is handled asynchronously, so connect again (a few times, briefly) until the root changes.
   Future<void> _reconnect(ReconnectActivation activation) async {
@@ -834,16 +829,19 @@ class WorkspaceAppState extends State<WorkspaceApp>
       ThemeMode.light => Brightness.light,
       ThemeMode.system => platformBrightness,
     };
+    final localDensity = UiDensity.fromId(store.settings.density);
     final baseSeeds = _hasCustomThemeSeeds
         ? _themeSeeds
         : _presetOverride != null
         ? UiThemeSeeds.forPreset(
             _presetOverride!,
             brightness: effectiveBrightness,
+            density: localDensity,
           )
         : UiThemeSeeds.fromStoredTheme(
             effectiveTheme,
             brightness: effectiveBrightness,
+            density: localDensity,
           );
     final seeds = _withRemoteAppearance(baseSeeds);
     return store.settings.reducedMotion
@@ -852,26 +850,21 @@ class WorkspaceAppState extends State<WorkspaceApp>
   }
 
   UiThemeSeeds _withRemoteAppearance(UiThemeSeeds seeds) {
+    final prefs = _session?.preferences.value;
+    if (prefs == null) return seeds;
     var next = seeds;
-    final accent = uiAccentColor(_remoteAccent);
+    final accent = uiAccentColor(prefs.accent);
     if (accent != null) next = next.copyWith(accent: accent);
-    if (_remoteDensity != null) {
+    final radius = prefs.radius;
+    if (radius != null && radius.isNotEmpty) {
       next = next.copyWith(
-        density: uiEnumOr(UiDensity.values, _remoteDensity, next.density),
+        radiusScale: uiEnumOr(UiRadiusScale.values, radius, next.radiusScale),
       );
     }
-    if (_remoteRadius != null) {
+    final motion = prefs.motion;
+    if (motion != null && motion.isNotEmpty) {
       next = next.copyWith(
-        radiusScale: uiEnumOr(
-          UiRadiusScale.values,
-          _remoteRadius,
-          next.radiusScale,
-        ),
-      );
-    }
-    if (_remoteMotion != null) {
-      next = next.copyWith(
-        motion: uiEnumOr(UiMotionMode.values, _remoteMotion, next.motion),
+        motion: uiEnumOr(UiMotionMode.values, motion, next.motion),
       );
     }
     return next;
@@ -928,9 +921,31 @@ class WorkspaceAppState extends State<WorkspaceApp>
     );
   }
 
+  Future<void> _persistBarLayout(
+    BrainSessionController session,
+    BarLayout next,
+  ) async {
+    try {
+      await session.callNeuron(
+        'IntoChat.OS.Modules.Apps.IUserSettings',
+        'settings',
+        'SetBarLayout',
+        [next.id],
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final friendly = FriendlyErrorFormatter.format(
+        error,
+        action: 'update the bar layout',
+      );
+      _toast(friendly.summary, tone: UiTone.error);
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _navigationCoordinator.dispose();
     _session?.dispose();
     store.removeListener(_changed);
     if (widget.store == null) store.dispose();
@@ -946,6 +961,77 @@ class WorkspaceAppState extends State<WorkspaceApp>
     }
     _cachedSeeds = seeds;
     return _cachedThemeData = seeds.toThemeData();
+  }
+
+  Widget _buildActiveShellSurface() {
+    final standaloneApp =
+        widget.standaloneWindowApp ?? IntoChatOSHostEnv.cliWindowApp;
+    if (standaloneApp != null && standaloneApp.trim().isNotEmpty) {
+      final appId = standaloneApp.trim();
+      return AppSurfaceFactory.build(
+        windowId: 'standalone:$appId',
+        appId: appId,
+        viewportUri: AppSurfaceFactory.defaultViewportUriFor(
+          appId,
+          brainId: _brain!,
+        ),
+        session: _session!,
+        router: _activationRouter,
+        onLaunchApp: (nextAppId, {openInput}) => unawaited(
+          _activationRouter.launchOrFocusApp(nextAppId, openInput: openInput),
+        ),
+        keyPrefix: 'standalone',
+      );
+    }
+
+    if (!_isDesktopRoot) {
+      return UiFadeThroughTransition(
+        contentKey: '$_rootName:$_surfaceReloadEpoch',
+        child: ViewHost(
+          key: ValueKey('$_rootName:$_surfaceReloadEpoch'),
+          kind: _renderKind,
+          name: _rootName!,
+        ),
+      );
+    }
+
+    final shellMode =
+        widget.shellModeOverride ?? IntoChatOSHostEnv.resolveShellMode();
+    if (shellMode == ShellMode.hostOs) {
+      return HostChatFirstShell(
+        key: ValueKey('host-shell:$_rootName'),
+        activationRouter: _activationRouter,
+        onTogglePalette: () => setState(() => _paletteOpen = !_paletteOpen),
+        restorePreviousWindowsOnStartup:
+            store.settings.restorePreviousWindowsOnStartup,
+      );
+    }
+
+    return LiveDesktopShell(
+      key: ValueKey('desktop-shell:$_rootName'),
+      barLayout: _barLayout,
+      desktopTone: _desktopTone,
+      showBarNotifications: _showBarNotifications,
+      showBarCompute: _showBarCompute,
+      showBarClock: _showBarClock,
+      paletteOpen: _paletteOpen,
+      onTogglePalette: () => setState(() => _paletteOpen = !_paletteOpen),
+      onCycleBarLayout: () {
+        final next =
+            BarLayout.values[(_barLayout.index + 1) % BarLayout.values.length];
+        setState(() => _barLayout = next);
+        if (_session case final session?) {
+          unawaited(_persistBarLayout(session, next));
+        }
+      },
+      onOpenCompute: () => unawaited(_tool('compute')),
+      profileMenu: _menu(),
+      isGuest: _isGuestSession,
+      guestRemaining: _guestRemaining,
+      onSaveBrain: _triggerSaveGuestBrain,
+      activationRouter: _activationRouter,
+      navigationCoordinator: _navigationCoordinator,
+    );
   }
 
   @override
@@ -979,377 +1065,367 @@ class WorkspaceAppState extends State<WorkspaceApp>
           ),
         );
       },
-      home: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
-              setState(() => _paletteOpen = !_paletteOpen),
-          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
-              setState(() => _paletteOpen = !_paletteOpen),
-        },
-        child: Scaffold(
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              _rootName != null && _brain != null && _session != null
-                  ? BrainSessionScope(
-                      controller: _session!,
-                      child: SafeArea(
-                        child: _widthHinted(
-                          _isDesktopRoot
-                              ? LiveDesktopShell(
-                                  key: ValueKey('desktop-shell:$_rootName'),
-                                  barLayout: _barLayout,
-                                  desktopTone: _desktopTone,
-                                  showBarNotifications: _showBarNotifications,
-                                  showBarCompute: _showBarCompute,
-                                  showBarClock: _showBarClock,
-                                  paletteOpen: _paletteOpen,
-                                  onTogglePalette: () => setState(
-                                    () => _paletteOpen = !_paletteOpen,
-                                  ),
-                                  onCycleBarLayout: () {
-                                    final next =
-                                        BarLayout.values[(_barLayout.index +
-                                                1) %
-                                            BarLayout.values.length];
-                                    setState(() => _barLayout = next);
-                                    if (_session case final session?) {
-                                      unawaited(
-                                        session.callNeuron(
-                                          'IntoChat.OS.Modules.Apps.IUserSettings',
-                                          'settings',
-                                          'SetBarLayout',
-                                          [next.id],
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  onOpenCompute: () =>
-                                      unawaited(_tool('compute')),
-                                  profileMenu: _menu(),
-                                  isGuest: _isGuestSession,
-                                  guestRemaining: _guestRemaining,
-                                  onSaveBrain: _triggerSaveGuestBrain,
-                                  activationRouter: _activationRouter,
-                                )
-                              : ViewHost(
-                                  key: ValueKey(
-                                    '$_rootName:$_surfaceReloadEpoch',
-                                  ),
-                                  kind: _renderKind,
-                                  name: _rootName!,
+      home: Shortcuts(
+        shortcuts: kNavigationShortcuts,
+        child: Actions(
+          actions: <Type, Action<Intent>>{
+            CommandPaletteIntent: CallbackAction<CommandPaletteIntent>(
+              onInvoke: (_) {
+                setState(() => _paletteOpen = !_paletteOpen);
+                return null;
+              },
+            ),
+            NavigationBackIntent: CallbackAction<NavigationBackIntent>(
+              onInvoke: (_) {
+                if (_navigationCoordinator.canGoBack) {
+                  unawaited(_navigationCoordinator.navigateBack());
+                }
+                return null;
+              },
+            ),
+            NavigationForwardIntent: CallbackAction<NavigationForwardIntent>(
+              onInvoke: (_) {
+                if (_navigationCoordinator.canGoForward) {
+                  unawaited(_navigationCoordinator.navigateForward());
+                }
+                return null;
+              },
+            ),
+            DismissOverlayIntent: CallbackAction<DismissOverlayIntent>(
+              onInvoke: (_) {
+                if (_paletteOpen) {
+                  setState(() => _paletteOpen = false);
+                }
+                return null;
+              },
+            ),
+          },
+          child: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                _rootName != null && _brain != null && _session != null
+                    ? BrainSessionScope(
+                        controller: _session!,
+                        child: SafeArea(child: _buildActiveShellSurface()),
+                      )
+                    : Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _startupError?.toString() ??
+                                      widget.statusMessage ??
+                                      'Connect to your brain to begin.',
+                                  textAlign: TextAlign.center,
                                 ),
-                        ),
-                      ),
-                    )
-                  : Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _startupError?.toString() ??
-                                    widget.statusMessage ??
-                                    'Connect to your brain to begin.',
-                                textAlign: TextAlign.center,
-                              ),
-                              if (_startupError != null) ...[
-                                const SizedBox(height: 16),
-                                Wrap(
-                                  spacing: 12,
-                                  runSpacing: 8,
-                                  alignment: WrapAlignment.center,
-                                  children: [
-                                    FilledButton(
-                                      key: const ValueKey(
-                                        'workspace-startup-retry',
-                                      ),
-                                      onPressed: () {
-                                        setState(() => _startupError = null);
-                                        unawaited(_start());
-                                      },
-                                      child: const Text('Retry'),
-                                    ),
-                                    if (widget.onSwitchAccount != null)
-                                      OutlinedButton(
+                                if (_startupError != null) ...[
+                                  const SizedBox(height: 16),
+                                  Wrap(
+                                    spacing: 12,
+                                    runSpacing: 8,
+                                    alignment: WrapAlignment.center,
+                                    children: [
+                                      FilledButton(
                                         key: const ValueKey(
-                                          'workspace-startup-switch-account',
+                                          'workspace-startup-retry',
                                         ),
-                                        onPressed: () => unawaited(
-                                          widget.onSwitchAccount!(),
-                                        ),
-                                        child: const Text('Sign out'),
+                                        onPressed: () {
+                                          setState(() => _startupError = null);
+                                          unawaited(_start());
+                                        },
+                                        child: const Text('Retry'),
                                       ),
-                                  ],
-                                ),
+                                      if (widget.onSwitchAccount != null)
+                                        OutlinedButton(
+                                          key: const ValueKey(
+                                            'workspace-startup-switch-account',
+                                          ),
+                                          onPressed: () => unawaited(
+                                            widget.onSwitchAccount!(),
+                                          ),
+                                          child: const Text('Sign out'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-              if (_session case final BrainSessionController activeSession)
-                ListenableBuilder(
-                  listenable: activeSession,
-                  builder: (context, _) {
-                    final incoming =
-                        activeSession.activeIncomingCallNotification;
-                    if (incoming == null) return const SizedBox.shrink();
-                    final parsed =
-                        BrainSessionController.parseIncomingCallActionUrl(
-                          incoming.actionUrl,
-                        );
-                    final c = UiColors.of(context);
-                    return Positioned(
-                      top: 12,
-                      left: 16,
-                      right: 16,
-                      child: SafeArea(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
-                            child: Material(
-                              key: const ValueKey(
-                                'workspace-incoming-call-banner',
-                              ),
-                              elevation: 10,
-                              borderRadius: BorderRadius.circular(14),
-                              color: c.surfaceElevated,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
+                if (_session case final BrainSessionController activeSession)
+                  ListenableBuilder(
+                    listenable: activeSession,
+                    builder: (context, _) {
+                      final incoming =
+                          activeSession.activeIncomingCallNotification;
+                      if (incoming == null) return const SizedBox.shrink();
+                      final parsed =
+                          BrainSessionController.parseIncomingCallActionUrl(
+                            incoming.actionUrl,
+                          );
+                      final c = UiColors.of(context);
+                      return Positioned(
+                        top: 12,
+                        left: 16,
+                        right: 16,
+                        child: SafeArea(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: Material(
+                                key: const ValueKey(
+                                  'workspace-incoming-call-banner',
                                 ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: c.done.withValues(alpha: 0.55),
+                                elevation: 10,
+                                borderRadius: BorderRadius.circular(14),
+                                color: c.surfaceElevated,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
                                   ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 34,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        color: c.done.withValues(alpha: 0.16),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        parsed.video
-                                            ? Icons.videocam_rounded
-                                            : Icons.phone_in_talk_rounded,
-                                        size: 18,
-                                        color: c.done,
-                                      ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: c.done.withValues(alpha: 0.55),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            incoming.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: UiType.textStyle(
-                                              13,
-                                              weight: FontWeight.w600,
-                                              color: c.textStrong,
-                                            ),
-                                          ),
-                                          if (incoming.body.isNotEmpty)
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: c.done.withValues(alpha: 0.16),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          parsed.video
+                                              ? Icons.videocam_rounded
+                                              : Icons.phone_in_talk_rounded,
+                                          size: 18,
+                                          color: c.done,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
                                             Text(
-                                              incoming.body,
+                                              incoming.title,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: UiType.textStyle(
-                                                12,
-                                                color: c.textMuted,
+                                                13,
+                                                weight: FontWeight.w600,
+                                                color: c.textStrong,
                                               ),
                                             ),
-                                        ],
+                                            if (incoming.body.isNotEmpty)
+                                              Text(
+                                                incoming.body,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: UiType.textStyle(
+                                                  12,
+                                                  color: c.textMuted,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    FilledButton.icon(
-                                      key: const ValueKey(
-                                        'workspace-incoming-call-join',
+                                      const SizedBox(width: 8),
+                                      FilledButton.icon(
+                                        key: const ValueKey(
+                                          'workspace-incoming-call-join',
+                                        ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: c.done,
+                                          foregroundColor: c.onAccent,
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        onPressed: () =>
+                                            _joinIncomingCallNotification(
+                                              incoming,
+                                              video: parsed.video,
+                                            ),
+                                        icon: Icon(
+                                          parsed.video
+                                              ? Icons.videocam_rounded
+                                              : Icons.call_rounded,
+                                          size: 16,
+                                        ),
+                                        label: const Text('Join'),
                                       ),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: c.done,
-                                        foregroundColor: c.onAccent,
+                                      const SizedBox(width: 4),
+                                      IconButton(
+                                        key: const ValueKey(
+                                          'workspace-incoming-call-dismiss',
+                                        ),
+                                        tooltip: 'Dismiss',
                                         visualDensity: VisualDensity.compact,
+                                        icon: Icon(
+                                          Icons.close,
+                                          size: 18,
+                                          color: c.textMuted,
+                                        ),
+                                        onPressed: () => activeSession
+                                            .dismissIncomingCallNotification(
+                                              incoming.id,
+                                            ),
                                       ),
-                                      onPressed: () =>
-                                          _joinIncomingCallNotification(
-                                            incoming,
-                                            video: parsed.video,
-                                          ),
-                                      icon: Icon(
-                                        parsed.video
-                                            ? Icons.videocam_rounded
-                                            : Icons.call_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Join'),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
-                                      key: const ValueKey(
-                                        'workspace-incoming-call-dismiss',
-                                      ),
-                                      tooltip: 'Dismiss',
-                                      visualDensity: VisualDensity.compact,
-                                      icon: Icon(
-                                        Icons.close,
-                                        size: 18,
-                                        color: c.textMuted,
-                                      ),
-                                      onPressed: () => activeSession
-                                          .dismissIncomingCallNotification(
-                                            incoming.id,
-                                          ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              if (_departureRefusal case final String refusalMessage)
-                Positioned(
-                  top: 12,
-                  left: 16,
-                  right: 16,
-                  child: SafeArea(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 640),
-                        child: Material(
-                          key: const ValueKey(
-                            'workspace-departure-refusal-banner',
-                          ),
-                          elevation: 4,
-                          borderRadius: BorderRadius.circular(10),
-                          color: Theme.of(context).colorScheme.errorContainer,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.warning_amber_rounded,
-                                  size: 18,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onErrorContainer,
+                      );
+                    },
+                  ),
+                if (_departureRefusal case final String refusalMessage)
+                  Positioned(
+                    top: 12,
+                    left: 16,
+                    right: 16,
+                    child: SafeArea(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 640),
+                          child: Builder(
+                            builder: (context) {
+                              final c = UiColors.of(context);
+                              final tokens = UiTokens.of(context);
+                              return Material(
+                                key: const ValueKey(
+                                  'workspace-departure-refusal-banner',
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    refusalMessage,
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onErrorContainer,
-                                      fontWeight: FontWeight.w500,
+                                elevation: 0,
+                                borderRadius: BorderRadius.circular(
+                                  tokens.card,
+                                ),
+                                color: c.errorBg,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                      tokens.card,
                                     ),
+                                    border: Border.all(
+                                      color: c.error.withValues(alpha: 0.35),
+                                    ),
+                                    boxShadow: UiShadows.md(c),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        LucideIcons.triangleAlert,
+                                        size: 16,
+                                        color: c.error,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          refusalMessage,
+                                          style: UiType.textStyle(
+                                            13,
+                                            weight: FontWeight.w500,
+                                            color: c.textStrong,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        key: const ValueKey(
+                                          'workspace-departure-refusal-dismiss',
+                                        ),
+                                        tooltip: 'Dismiss',
+                                        icon: Icon(
+                                          LucideIcons.x,
+                                          size: 16,
+                                          color: c.textMuted,
+                                        ),
+                                        onPressed: () => setState(
+                                          () => _departureRefusal = null,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                IconButton(
-                                  key: const ValueKey(
-                                    'workspace-departure-refusal-dismiss',
-                                  ),
-                                  tooltip: 'Dismiss',
-                                  icon: Icon(
-                                    Icons.close,
-                                    size: 18,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onErrorContainer,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _departureRefusal = null),
-                                ),
-                              ],
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_paletteOpen)
+                  CommandPalette(
+                    apps: _session?.launcherApps ?? const [],
+                    onClose: () => setState(() => _paletteOpen = false),
+                    onJoinCall: () => unawaited(_promptJoinCall()),
+                    onLaunchApp: (appId) {
+                      if (appId == 'settings') {
+                        unawaited(_activate(WorkspaceAppActivation.settings()));
+                      } else {
+                        unawaited(
+                          _activate(
+                            WorkspaceAppActivation(
+                              application: appId,
+                              operation: 'open',
                             ),
                           ),
+                        );
+                      }
+                    },
+                    onAskIno: (prompt) => unawaited(
+                      _activate(
+                        WorkspaceAppActivation(
+                          application: 'ino',
+                          operation: 'send',
+                          input: prompt,
                         ),
                       ),
                     ),
+                    onCycleBarLayout: () {
+                      final next =
+                          BarLayout.values[(_barLayout.index + 1) %
+                              BarLayout.values.length];
+                      setState(() => _barLayout = next);
+                      if (_session case final session?) {
+                        unawaited(_persistBarLayout(session, next));
+                      }
+                    },
+                    activeDensity: activeSeeds.density,
+                    onSelectDensity: setOsDensity,
                   ),
-                ),
-              if (_paletteOpen)
-                CommandPalette(
-                  apps: _session?.launcherApps ?? const [],
-                  onClose: () => setState(() => _paletteOpen = false),
-                  onJoinCall: () => unawaited(_promptJoinCall()),
-                  onLaunchApp: (appId) {
-                    if (appId == 'settings') {
-                      unawaited(_activate(WorkspaceAppActivation.settings()));
-                    } else {
-                      unawaited(
-                        _activate(
-                          WorkspaceAppActivation(
-                            application: appId,
-                            operation: 'open',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  onAskIno: (prompt) => unawaited(
-                    _activate(
-                      WorkspaceAppActivation(
-                        application: 'ino',
-                        operation: 'send',
-                        input: prompt,
-                      ),
+                Positioned.fill(
+                  child: DesktopChromeOverlayHost(
+                    guestChrome: DesktopGuestChromeConfig(
+                      showPill:
+                          _isGuestSession &&
+                          !_isDesktopRoot &&
+                          widget.programmingClient?.chromeless != true,
+                      remaining: _guestRemaining,
+                      onSaveBrain: _triggerSaveGuestBrain,
+                      useSafeArea: true,
                     ),
                   ),
-                  onCycleBarLayout: () {
-                    final next =
-                        BarLayout.values[(_barLayout.index + 1) %
-                            BarLayout.values.length];
-                    setState(() => _barLayout = next);
-                    if (_session case final session?) {
-                      unawaited(
-                        session.callNeuron(
-                          'IntoChat.OS.Modules.Apps.IUserSettings',
-                          'settings',
-                          'SetBarLayout',
-                          [next.id],
-                        ),
-                      );
-                    }
-                  },
                 ),
-              Positioned.fill(
-                child: DesktopChromeOverlayHost(
-                  guestChrome: DesktopGuestChromeConfig(
-                    showPill:
-                        _isGuestSession &&
-                        !_isDesktopRoot &&
-                        widget.programmingClient?.chromeless != true,
-                    remaining: _guestRemaining,
-                    onSaveBrain: _triggerSaveGuestBrain,
-                    useSafeArea: true,
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

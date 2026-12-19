@@ -3,18 +3,16 @@ using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 using DigitalBrain.Kernel;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Signalling;
 
-/// <summary>A silo whose host registers a cluster listener at every start, as os <c>FeatureBoot</c> does.</summary>
 public sealed class ClusterListenerSilo : SessionSilo
 {
-    /// <summary>Every <see cref="Counted"/> the start-up listener heard, as <c>brain:value</c>.</summary>
     public ConcurrentQueue<string> Heard { get; } = new();
 
-    /// <summary>How many times the host started and registered.</summary>
     private int _starts;
 
     public int Starts => Volatile.Read(ref _starts);
@@ -29,7 +27,6 @@ public sealed class ClusterListenerSilo : SessionSilo
         {
             owner.Started();
             var listeners = services.GetRequiredService<IClusterListeners>();
-            // Registered twice on purpose: idempotent per listener, so each signal is still heard once.
             for (var i = 0; i < 2; i++)
             {
                 await listeners.Listen<Counted>("boot", (publisher, signal, _) =>
@@ -44,14 +41,10 @@ public sealed class ClusterListenerSilo : SessionSilo
     }
 }
 
-// 04-19, R4-19: a host-level listener hears a signal published by any brain, re-registered at host start.
 public sealed class ClusterListenerFacts(ClusterListenerSilo silo) : IClassFixture<ClusterListenerSilo>
 {
-    private static async Task Until(Func<bool> condition, CancellationToken ct)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (!condition() && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
-    }
+    private static Task Until(Func<bool> condition, CancellationToken ct)
+        => AsyncWait.EventuallyAsync(condition, TimeSpan.FromSeconds(20), ct: ct);
 
     [Fact]
     public async Task Signals_of_every_brain_reach_the_start_up_listener_once_each_and_again_after_a_silo_restart()
@@ -64,7 +57,7 @@ public sealed class ClusterListenerFacts(ClusterListenerSilo silo) : IClassFixtu
         await silo.Get<ICounter>("cl-fresh-" + Guid.NewGuid().ToString("N")[..6] + "/probe.counter/c").Add(5);
         await silo.Get<ICounter>("cl-two/probe.counter/c").Add(2);
         await Until(() => Has("cl-one:1") && Has("cl-two:2") && silo.Heard.Any(item => item.EndsWith(":5", StringComparison.Ordinal)), ct);
-        await Task.Delay(300, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
         Assert.Single(silo.Heard, item => item == "cl-one:1");
         Assert.Single(silo.Heard, item => item == "cl-two:2");
         Assert.Single(silo.Heard, item => item.StartsWith("cl-fresh-", StringComparison.Ordinal));
@@ -75,7 +68,7 @@ public sealed class ClusterListenerFacts(ClusterListenerSilo silo) : IClassFixtu
         Assert.Equal(3, silo.Services.GetRequiredService<ClusterListeners>().Count);
         await silo.Get<ICounter>("cl-one/probe.counter/c").Add(1);
         await Until(() => Has("cl-one:2"), ct);
-        await Task.Delay(300, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
         Assert.Single(silo.Heard, item => item == "cl-one:2");
     }
 
@@ -97,7 +90,7 @@ public sealed class ClusterListenerFacts(ClusterListenerSilo silo) : IClassFixtu
 
         await silo.Get<ICounter>("cl-throw/probe.counter/c").Add(3);
         await Until(() => silo.Heard.Contains("cl-throw:3"), ct);
-        await Task.Delay(300, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
         Assert.Empty(gone);
         Assert.True(listeners.Failures > failures);
     }

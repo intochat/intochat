@@ -1,6 +1,6 @@
-﻿import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/src/theme/shell_icon.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_icon.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intochat_os_flutter_shell/src/theme/icons/shell_icon.dart';
+import 'package:intochat_os_flutter_shell/src/theme/icons/ui_icon.dart';
 
 const _figmaNames = [
   'eye',

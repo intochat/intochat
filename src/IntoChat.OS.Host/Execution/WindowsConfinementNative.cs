@@ -1,4 +1,3 @@
-// os-only: Win32 P/Invoke and Job Object / AppContainer native bindings for WindowsAppContainerRunner.
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -8,40 +7,8 @@ using Microsoft.Win32.SafeHandles;
 namespace IntoChat.OS.Host.Execution;
 
 [SupportedOSPlatform("windows")]
-internal sealed class ProcessWaitHandle : WaitHandle
-{
-    private readonly SafeProcessHandle _processHandle;
-    private bool _addedRef;
-
-    public ProcessWaitHandle(SafeProcessHandle processHandle)
-    {
-        _processHandle = processHandle;
-        _processHandle.DangerousAddRef(ref _addedRef);
-        SafeWaitHandle = new SafeWaitHandle(processHandle.DangerousGetHandle(), ownsHandle: false);
-    }
-
-    protected override void Dispose(bool explicitDisposing)
-    {
-        base.Dispose(explicitDisposing);
-        if (_addedRef)
-        {
-            _addedRef = false;
-            _processHandle.DangerousRelease();
-        }
-    }
-}
-
-[SupportedOSPlatform("windows")]
 internal static class WindowsConfinementNative
 {
-    public static void CheckWin32(bool ok, string operation)
-    {
-        if (!ok)
-        {
-            var err = Marshal.GetLastWin32Error();
-            throw new Win32Exception(err, $"{operation} failed with Win32 error {err}.");
-        }
-    }
     public const int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
     public const int PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES = 0x00020009;
     public const int PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D;
@@ -65,6 +32,15 @@ internal static class WindowsConfinementNative
     public const uint JOB_OBJECT_UILIMIT_ALL = 0x000000FF;
     public const uint JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO = 4;
     public const uint WAIT_OBJECT_0 = 0x00000000;
+
+    public static void CheckWin32(bool ok, string operation)
+    {
+        if (!ok)
+        {
+            var err = Marshal.GetLastWin32Error();
+            throw new Win32Exception(err, $"{operation} failed with Win32 error {err}.");
+        }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct SECURITY_ATTRIBUTES

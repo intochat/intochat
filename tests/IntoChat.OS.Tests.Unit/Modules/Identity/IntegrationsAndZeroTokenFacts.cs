@@ -102,13 +102,13 @@ public sealed class IntegrationsAndZeroTokenFacts
         Assert.Equal("neuron://local/connection/github/work", ConnectionKeys.NeuronUri(tracked[1]));
         Assert.Equal("neuron://local/connection/google-drive/work", ConnectionKeys.NeuronUri(tracked[2]));
 
-        var personalMatch = ConnectionEndpoints.FilterTrackedKeys(tracked, "local", "personal");
+        var personalMatch = ConnectionKeyMatcher.FilterTrackedKeys(tracked, "local", "personal");
         Assert.Single(personalMatch, tracked[0]);
 
-        var disambiguatedByConnector = ConnectionEndpoints.FilterTrackedKeys(tracked, "local", "work", connectorId: "github");
+        var disambiguatedByConnector = ConnectionKeyMatcher.FilterTrackedKeys(tracked, "local", "work", connectorId: "github");
         Assert.Single(disambiguatedByConnector, tracked[1]);
 
-        var disambiguatedByFullKey = ConnectionEndpoints.FilterTrackedKeys(tracked, "local", "work", connectionKey: "neuron://local/connection/google-drive/work");
+        var disambiguatedByFullKey = ConnectionKeyMatcher.FilterTrackedKeys(tracked, "local", "work", connectionKey: "neuron://local/connection/google-drive/work");
         Assert.Single(disambiguatedByFullKey, tracked[2]);
     }
 

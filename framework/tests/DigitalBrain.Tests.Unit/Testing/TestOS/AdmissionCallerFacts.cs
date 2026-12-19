@@ -15,7 +15,7 @@ public sealed class ClaimingSink : Neuron, IClaimingSink
 {
     public Task SubscribeClaiming(NeuronId source, string principal)
     {
-        _ = principal; // named in the body; nothing reads it
+        _ = principal;
         return Context.Wires.Ensure<Number>(source);
     }
 }
@@ -38,7 +38,6 @@ public sealed class ScopedSource : Neuron<Tally>, INumberSource
     }
 }
 
-// 04-19: admission decides on the stamped caller of the subscribing call; a caller named in the subscriber's call body is never read.
 public sealed class AdmissionCallerFacts
 {
     private static readonly NeuronId Source = NeuronId.Parse("adm/rx.scoped/s");

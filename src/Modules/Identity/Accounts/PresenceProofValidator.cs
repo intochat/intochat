@@ -1,55 +1,34 @@
 using System.Buffers.Text;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using static IntoChat.OS.Modules.Identity.Contracts.Accounts.PresenceProof;
+using IntoChat.OS.Boot.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using static IntoChat.OS.Boot.Contracts.PresenceProof;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-/// <summary>
-/// Proves physical or local-session presence on an Open-posture host so unproved loopback or MCP traffic
-/// never silently inherits <c>Actor.Person</c>.
-/// </summary>
 public interface IPresenceProof
 {
-    /// <summary>Canonical ASCII presence token suitable for <c>X-IntoChat-Presence</c> or <c>#presence=</c> bootstrap.</summary>
     string Token { get; }
-
-    /// <summary>Verifies a candidate <c>X-IntoChat-Presence</c> header or <c>POST /auth/local-presence</c> exchange token in constant time.</summary>
     bool MatchesHeader(string? candidate);
-
-    /// <summary>Mints the <c>IntoChatPresence</c> cookie value derived from this host's secret.</summary>
     string IssueCookieValue();
-
-    /// <summary>Verifies a candidate <c>IntoChatPresence</c> cookie value in constant time.</summary>
     bool MatchesCookie(string? cookieValue);
 }
 
-/// <summary>
-/// No-op presence proof used in cloud topology where local-machine presence files do not exist.
-/// </summary>
 internal sealed class DisabledPresenceProof : IPresenceProof
 {
     public static readonly DisabledPresenceProof Instance = new();
-
     public string Token => string.Empty;
-
     public bool MatchesHeader(string? presented) => false;
-
     public string IssueCookieValue() => string.Empty;
-
     public bool MatchesCookie(string? presented) => false;
 }
 
 public sealed class PresenceProofValidator : IPresenceProof
 {
     public static readonly RuntimeOptions DefaultRuntimeOptions = new() { HomeKey = "IntoChatOS:Home", DefaultHomeDirectoryName = ".intochat" };
-
     private static readonly byte[] CookieContext = "intochat-local-presence-cookie-v1"u8.ToArray();
 
     private readonly byte[] _secretHash;
@@ -87,22 +66,12 @@ public sealed class PresenceProofValidator : IPresenceProof
 
     public bool MatchesHeader(string? candidate)
     {
-        if (string.IsNullOrWhiteSpace(candidate))
-        {
-            return false;
-        }
-
+        if (string.IsNullOrWhiteSpace(candidate)) { return false; }
         var trimmed = candidate.AsSpan().Trim();
-        if (trimmed.Length is 0 or > MaxCandidateChars)
-        {
-            return false;
-        }
+        if (trimmed.Length is 0 or > MaxCandidateChars) { return false; }
 
         Span<byte> extracted = stackalloc byte[Encoding.UTF8.GetMaxByteCount(trimmed.Length)];
-        if (!TryExtractSecretBytes(trimmed, extracted, out var extractedLen))
-        {
-            return false;
-        }
+        if (!TryExtractSecretBytes(trimmed, extracted, out var extractedLen)) { return false; }
 
         Span<byte> candidateHash = stackalloc byte[SHA256.HashSizeInBytes];
         SHA256.HashData(extracted[..extractedLen], candidateHash);
@@ -111,47 +80,27 @@ public sealed class PresenceProofValidator : IPresenceProof
 
     public bool MatchesCookie(string? cookieValue)
     {
-        if (string.IsNullOrWhiteSpace(cookieValue))
-        {
-            return false;
-        }
-
+        if (string.IsNullOrWhiteSpace(cookieValue)) { return false; }
         var trimmed = cookieValue.AsSpan().Trim();
-        if (trimmed.Length is 0 or > MaxCandidateChars)
-        {
-            return false;
-        }
+        if (trimmed.Length is 0 or > MaxCandidateChars) { return false; }
 
         Span<byte> utf8 = stackalloc byte[Encoding.UTF8.GetMaxByteCount(trimmed.Length)];
         var utf8Len = Encoding.UTF8.GetBytes(trimmed, utf8);
-        var hmacMatch = CryptographicOperations.FixedTimeEquals(utf8[..utf8Len], _cookieHmacUtf8);
-        var tokenMatch = MatchesHeader(cookieValue);
-        return hmacMatch | tokenMatch;
+        return CryptographicOperations.FixedTimeEquals(utf8[..utf8Len], _cookieHmacUtf8) | MatchesHeader(cookieValue);
     }
 
     public static bool IsSameOriginRequest(HttpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-
         if (request.Headers.TryGetValue("Sec-Fetch-Site", out var fetchSite)
-            && fetchSite.Count > 0
-            && string.Equals(fetchSite[0], "cross-site", StringComparison.OrdinalIgnoreCase))
+            && fetchSite.Count > 0 && string.Equals(fetchSite[0], "cross-site", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         if (request.Headers.TryGetValue("Origin", out var origins) && origins.Count > 0 && !string.IsNullOrWhiteSpace(origins[0]))
         {
-            var rawOrigin = origins[0]!;
-            if (!Uri.TryCreate(rawOrigin, UriKind.Absolute, out var originUri))
-            {
-                return false;
-            }
-
-            if (!IsSameHostAndPort(originUri, request))
-            {
-                return false;
-            }
+            return Uri.TryCreate(origins[0]!, UriKind.Absolute, out var originUri) && IsSameHostAndPort(originUri, request);
         }
 
         return true;
@@ -159,24 +108,9 @@ public sealed class PresenceProofValidator : IPresenceProof
 
     private static bool IsSameHostAndPort(Uri candidate, HttpRequest request)
     {
-        if (!request.Host.HasValue)
-        {
-            return IsLoopbackHost(candidate.Host);
-        }
-
-        var reqHost = request.Host.Host;
-        var hostMatches = string.Equals(candidate.Host, reqHost, StringComparison.OrdinalIgnoreCase);
-        if (!hostMatches)
-        {
-            return false;
-        }
-
-        if (request.Host.Port is { } reqPort && !candidate.IsDefaultPort)
-        {
-            return candidate.Port == reqPort;
-        }
-
-        return true;
+        if (!request.Host.HasValue) { return IsLoopbackHost(candidate.Host); }
+        if (!string.Equals(candidate.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase)) { return false; }
+        return request.Host.Port is not { } reqPort || candidate.IsDefaultPort || candidate.Port == reqPort;
     }
 
     private static bool IsLoopbackHost(string host)
@@ -206,121 +140,21 @@ public sealed class PresenceProofValidator : IPresenceProof
             return (Convert.FromHexString(trimmedHash), null);
         }
 
-        var configured = configuration?[ConfigurationKey];
-        if (!string.IsNullOrWhiteSpace(configured))
+        if (configuration?[ConfigurationKey] is { Length: > 0 } configured && !string.IsNullOrWhiteSpace(configured))
         {
             return ParseTextMaterial(configured);
         }
 
         var (filePath, configuredLocation) = PresenceFile.Locate(key => configuration?[key]);
-        if (PresenceFile.ReadToken(filePath) is { } fileToken)
-        {
-            return ParseTextMaterial(fileToken);
-        }
+        if (PresenceFile.ReadToken(filePath) is { } fileToken) { return ParseTextMaterial(fileToken); }
 
         var generated = RandomNumberGenerator.GetBytes(SecretByteCount);
         if (configuredLocation && !string.IsNullOrWhiteSpace(filePath))
         {
-            return ParseTextMaterial(PresenceFile.TokenOf(WriteOrLoadOwnerOnlyPresenceFile(filePath, generated)));
+            return ParseTextMaterial(PresenceFile.TokenOf(PresenceFileWriter.WriteOrLoadOwnerOnly(filePath, generated)));
         }
 
         return (SHA256.HashData(generated), Base64Url.EncodeToString(generated));
-    }
-
-    private static byte[] WriteOrLoadOwnerOnlyPresenceFile(string filePath, byte[] generated)
-    {
-        var directory = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            EnsureOwnerOnlyDirectory(directory);
-        }
-
-        var tempPath = Path.Combine(directory ?? Path.GetTempPath(), $".presence.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                File.WriteAllBytes(tempPath, generated);
-                ApplyOwnerOnlyFileAcl(tempPath);
-            }
-            else
-            {
-                using var stream = new FileStream(tempPath, new FileStreamOptions
-                {
-                    Mode = FileMode.CreateNew,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                });
-                stream.Write(generated);
-                stream.Flush(flushToDisk: true);
-            }
-
-            try
-            {
-                File.Move(tempPath, filePath, overwrite: false);
-                return generated;
-            }
-            catch (IOException) when (File.Exists(filePath))
-            {
-                var existing = File.ReadAllBytes(filePath);
-                return existing.Length > 0 ? existing : generated;
-            }
-        }
-        finally
-        {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
-        }
-    }
-
-    private static void EnsureOwnerOnlyDirectory(string directoryPath)
-    {
-        System.IO.Directory.CreateDirectory(directoryPath);
-        if (OperatingSystem.IsWindows())
-        {
-            var currentUser = WindowsIdentity.GetCurrent().User;
-            if (currentUser is not null)
-            {
-                var security = new DirectorySecurity();
-                security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-                security.AddAccessRule(new FileSystemAccessRule(
-                    currentUser,
-                    FileSystemRights.FullControl,
-                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                    PropagationFlags.None,
-                    AccessControlType.Allow));
-                new DirectoryInfo(directoryPath).SetAccessControl(security);
-            }
-        }
-        else
-        {
-            File.SetUnixFileMode(directoryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-    }
-
-    private static void ApplyOwnerOnlyFileAcl(string filePath)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var currentUser = WindowsIdentity.GetCurrent().User;
-        if (currentUser is null)
-        {
-            return;
-        }
-
-        var security = new FileSecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            currentUser,
-            FileSystemRights.FullControl,
-            AccessControlType.Allow));
-        new FileInfo(filePath).SetAccessControl(security);
     }
 
     private static (byte[] SecretHash, string? CanonicalToken) ParseTextMaterial(string rawText)
@@ -332,7 +166,6 @@ public sealed class PresenceProofValidator : IPresenceProof
             return (SHA256.HashData(decoded[..decodedLen]), trimmed);
         }
 
-        var utf8 = Encoding.UTF8.GetBytes(trimmed);
-        return (SHA256.HashData(utf8), trimmed);
+        return (SHA256.HashData(Encoding.UTF8.GetBytes(trimmed)), trimmed);
     }
 }

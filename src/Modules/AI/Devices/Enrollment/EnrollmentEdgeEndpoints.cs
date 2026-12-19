@@ -13,8 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Devices;
 
-// The edge the cloud relay calls for device enrollment (EnrollmentEdge). No session: each request is admitted only by a verified,
-// unspent service assertion for exactly this request, and then runs as the Devices module in the brain the code or route names.
 internal static class EnrollmentEdgeEndpoints
 {
     internal static void Map(IEndpointRouteBuilder endpoints)
@@ -27,20 +25,23 @@ internal static class EnrollmentEdgeEndpoints
         brain.MapGet("/live", static http => Run(http, LiveAsync));
     }
 
-    private static async Task Run(HttpContext http, Func<HttpContext, Task<IResult>> handler) => await (await handler(http)).ExecuteAsync(http);
+    private static async Task Run(HttpContext http, Func<HttpContext, Task<IResult>> handler)
+        => await (await handler(http)).ExecuteAsync(http);
 
     private static async Task<IResult> MintAsync(HttpContext http)
     {
         if (await AdmittedBodyAsync(http, EnrollmentEdge.MintOperation) is not { } body) { return Refused; }
+
         MintRequest? request;
         try { request = JsonSerializer.Deserialize(body.Span, EnrollmentEdgeJson.Default.MintRequest); }
         catch (JsonException) { return Results.BadRequest(); }
-        if (request is null || string.IsNullOrWhiteSpace(request.BrainId)) { return Results.BadRequest(); }
 
-        var brainId = request.BrainId.Trim();
-        if (!BrainId.IsValid(brainId)) { return Results.BadRequest(); }
+        if (request is null || string.IsNullOrWhiteSpace(request.BrainId) || !BrainId.IsValid(request.BrainId.Trim()))
+        {
+            return Results.BadRequest();
+        }
 
-        var brain = new BrainId(brainId);
+        var brain = new BrainId(request.BrainId.Trim());
         var now = http.RequestServices.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
         var code = await AsDevicesModule(http, brain, static enrollment => enrollment.Mint());
         return Results.Json(new MintResponse(code.Value, now + Code.Validity), EnrollmentEdgeJson.Default.MintResponse);
@@ -49,14 +50,17 @@ internal static class EnrollmentEdgeEndpoints
     private static async Task<IResult> RedeemAsync(HttpContext http)
     {
         if (await AdmittedBodyAsync(http, EnrollmentEdge.RedeemOperation) is not { } body) { return Refused; }
+
         RedeemRequest? request;
         try { request = JsonSerializer.Deserialize(body.Span, EnrollmentEdgeJson.Default.RedeemRequest); }
         catch (JsonException) { return Results.BadRequest(); }
+
         if (request is null || string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.MachineId)
             || string.IsNullOrWhiteSpace(request.KeyThumbprint))
-        { return Results.BadRequest(); }
+        {
+            return Results.BadRequest();
+        }
 
-        // The redeemer finds the brain from the code and enters the Devices module there; nothing here names a brain.
         var outcome = await http.RequestServices.GetRequiredService<IDeviceEnrollmentRedeemer>()
             .Redeem(request.Code, request.MachineId, request.KeyThumbprint, request.MachineName ?? "");
         return Results.Json(RedeemResponse.From(outcome), EnrollmentEdgeJson.Default.RedeemResponse);
@@ -66,16 +70,21 @@ internal static class EnrollmentEdgeEndpoints
     {
         if (await AdmittedBodyAsync(http, EnrollmentEdge.ListOperation) is null) { return Refused; }
         var brain = new BrainId((string)http.Request.RouteValues["brainId"]!);
-        var devices = await AsDevicesModule(http, brain, enrollment => enrollment.List());
+        var devices = await AsDevicesModule(http, brain, static enrollment => enrollment.List());
         return Results.Json(devices, EnrollmentEdgeJson.Default.EnrolledDeviceArray);
     }
 
     private static async Task<IResult> LiveAsync(HttpContext http)
     {
         if (await AdmittedBodyAsync(http, EnrollmentEdge.LiveOperation) is null) { return Refused; }
+
         var machine = http.Request.Query["machine"].ToString();
         var thumbprint = http.Request.Query["thumbprint"].ToString();
-        if (string.IsNullOrWhiteSpace(machine) || string.IsNullOrWhiteSpace(thumbprint)) { return Results.BadRequest(); }
+        if (string.IsNullOrWhiteSpace(machine) || string.IsNullOrWhiteSpace(thumbprint))
+        {
+            return Results.BadRequest();
+        }
+
         var brain = new BrainId((string)http.Request.RouteValues["brainId"]!);
         var live = await AsDevicesModule(http, brain, enrollment => enrollment.IsLive(machine, thumbprint));
         return Results.Json(new LiveResponse(live), EnrollmentEdgeJson.Default.LiveResponse);
@@ -92,12 +101,11 @@ internal static class EnrollmentEdgeEndpoints
         }
     }
 
-    // The request body (empty for a GET) when the request's assertion admits it for this operation, else null. The binding covers
-    // the request target exactly as it arrived, so an assertion for one brain, machine or code never admits another.
     private static async Task<ReadOnlyMemory<byte>?> AdmittedBodyAsync(HttpContext http, string operation)
     {
         http.Response.Headers.CacheControl = "no-store";
         if (http.Request.ContentLength > EnrollmentEdge.MaxBodyBytes) { return null; }
+
         using var buffer = new MemoryStream();
         var chunk = new byte[4096];
         int read;
@@ -106,12 +114,13 @@ internal static class EnrollmentEdgeEndpoints
             if (buffer.Length + read > EnrollmentEdge.MaxBodyBytes) { return null; }
             buffer.Write(chunk, 0, read);
         }
+
         var target = http.Features.Get<IHttpRequestFeature>()?.RawTarget is { Length: > 0 } raw
             ? raw
             : http.Request.Path.ToUriComponent() + http.Request.QueryString.ToUriComponent();
         if (http.RequestServices.GetService<IServiceAssertions>() is not { } assertions) { return null; }
+
         var issuer = await assertions.Verify(http.Request.Headers.Authorization.ToString(), operation, http.Request.Method, target, buffer.ToArray(), http.RequestAborted);
-        if (issuer is null) { return null; }
-        return new ReadOnlyMemory<byte>(buffer.ToArray());
+        return issuer is null ? null : new ReadOnlyMemory<byte>(buffer.ToArray());
     }
 }

@@ -4,9 +4,6 @@ using Orleans.Concurrency;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The platform-wide list of published apps and experiences. Everyone signed in reads it; only the app neuron
-// that owns a listing writes it. The apps themselves stay in their publishers' brains.
-// A cluster-wide native Orleans grain (single key: "main").
 [Alias("apps.marketplace")]
 [Shareable, Public]
 public interface IMarketplace : IGrainWithStringKey
@@ -23,9 +20,16 @@ public interface IMarketplace : IGrainWithStringKey
     Task UpsertExperience(ExperienceBundle bundle);
     Task RemoveExperience(string experienceId);
 
+    [ReadOnly, AlwaysInterleave]
+    Task<SkillManifest[]> ListSkills() => Task.FromResult<SkillManifest[]>([]);
+
+    [ReadOnly, AlwaysInterleave]
+    Task<SkillBundle?> ReadSkill(string skillId) => Task.FromResult<SkillBundle?>(null);
+
+    Task UpsertSkill(SkillBundle bundle) => Task.CompletedTask;
+
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
 
-    /// <summary>Public profiles whose handle starts with <paramref name="prefix"/>, for finding people by name.</summary>
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10);
 
     Task UpsertPublicProfile(PublicProfileMetadata profile);

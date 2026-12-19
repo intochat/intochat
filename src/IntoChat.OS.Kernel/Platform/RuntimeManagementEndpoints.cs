@@ -15,7 +15,6 @@ internal static class RuntimeManagementEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        // Session avoids the normal membership filter's create-on-access behavior.
         BrainRouteGroups.Session(endpoints, "/management/v1")
             .MapGet("/observation", ObserveAsync);
     }
@@ -24,7 +23,6 @@ internal static class RuntimeManagementEndpoints
         [FromServices] IIdentityClient identity, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
-        // A synthetic Open-posture caller is not an authenticated management session.
         if (http.User.Identity?.IsAuthenticated != true) { return Results.Unauthorized(); }
         var caller = HttpCaller.RequiredPerson(http);
         var owner = await identity.OwnerOfBrain(brainId).WaitAsync(ct);

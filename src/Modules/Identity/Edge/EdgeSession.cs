@@ -3,10 +3,32 @@ using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.OS.Modules.Identity.Edge;
 
-/// <summary>
-/// The one answer to "who is calling this request, and how was it proved?" — resolved once at the edge and
-/// carried on <see cref="HttpContext"/>; every downstream edge (MCP filters, tools) reads it instead of re-authenticating.
-/// </summary>
+public interface ICallerProof
+{
+    string Kind { get; }
+
+    Caller? Prove(HttpContext http);
+}
+
+public sealed class CallerProofs(IEnumerable<ICallerProof> proofs)
+{
+    private readonly IReadOnlyList<ICallerProof> _proofs = [.. proofs];
+
+    public EdgeSession? Prove(HttpContext http)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        foreach (var proof in _proofs)
+        {
+            if (proof.Prove(http) is { } caller)
+            {
+                return new EdgeSession(caller, proof.Kind);
+            }
+        }
+
+        return null;
+    }
+}
+
 public sealed record EdgeSession(Caller Caller, string Proof)
 {
     public const string ProofClaim = "intoChat.proof";

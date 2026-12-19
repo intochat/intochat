@@ -121,12 +121,10 @@ public sealed class StorageWriteGateFacts
         var plan = WritePlan.CreateFolder(storage.Root, "docs");
         var alice = new Actor.Person("alice", "alice");
 
-        // Allowed without confirmation under WorkspaceDirect: direct Person, Module, Kernel of same brain.
         await StorageWriteGate.AuthorizeAsync(StorageNeuron, storage, plan, os.Edge.Person("alice", "alice", Brain), null, null, StorageWritePolicy.WorkspaceDirect, Ct);
         await StorageWriteGate.AuthorizeAsync(StorageNeuron, storage, plan, os.Edge.Module("files", Brain), null, null, StorageWritePolicy.WorkspaceDirect, Ct);
         await StorageWriteGate.AuthorizeAsync(StorageNeuron, storage, plan, os.Edge.Kernel(Brain), null, null, StorageWritePolicy.WorkspaceDirect, Ct);
 
-        // Denied without confirmation under WorkspaceDirect: App, Agent, relayed Person, cross-brain Person/Module/Kernel, null caller.
         Caller?[] mustConfirm =
         [
             os.Edge.App("app.files", alice, Brain),
@@ -141,14 +139,7 @@ public sealed class StorageWriteGateFacts
         foreach (var caller in mustConfirm)
         {
             await Assert.ThrowsAsync<Denied>(() => StorageWriteGate.AuthorizeAsync(
-                StorageNeuron,
-                storage,
-                plan,
-                caller,
-                authorizer: null,
-                confirmations: null,
-                policy: StorageWritePolicy.WorkspaceDirect,
-                ct: Ct));
+                StorageNeuron, storage, plan, caller, authorizer: null, confirmations: null, policy: StorageWritePolicy.WorkspaceDirect, ct: Ct));
         }
     }
 

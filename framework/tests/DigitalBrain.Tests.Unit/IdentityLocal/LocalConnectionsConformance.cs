@@ -95,32 +95,14 @@ public sealed class LocalConnectionsConformance : ConnectionsConformance<LocalCo
         if (ConnectionKeys.Is(fullKey))
         {
             var connectionId = ConnectionKeys.IdFor(fullKey);
-            if (contract == typeof(IStorage))
-            {
-                return os.Get<IStorage>(connectionId);
-            }
-
-            if (contract == typeof(IConnection))
-            {
-                return os.Get<IConnection>(connectionId);
-            }
+            if (contract == typeof(IStorage)) { return os.Get<IStorage>(connectionId); }
+            if (contract == typeof(IConnection)) { return os.Get<IConnection>(connectionId); }
         }
 
         var separator = fullKey.IndexOf('/', StringComparison.Ordinal);
-        var brain = fullKey[..separator];
-        var key = fullKey[(separator + 1)..];
-        var type = contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)!.Type;
-        var id = new NeuronId(new BrainId(brain), type, key);
-        if (contract == typeof(IConnectionCatalog))
-        {
-            return os.Get<IConnectionCatalog>(id);
-        }
-
-        if (contract == typeof(IConnectionRequests))
-        {
-            return os.Get<IConnectionRequests>(id);
-        }
-
+        var id = new NeuronId(new BrainId(fullKey[..separator]), contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)!.Type, fullKey[(separator + 1)..]);
+        if (contract == typeof(IConnectionCatalog)) { return os.Get<IConnectionCatalog>(id); }
+        if (contract == typeof(IConnectionRequests)) { return os.Get<IConnectionRequests>(id); }
         throw new InvalidOperationException($"Unsupported neuron contract {contract.FullName}.");
     }
 

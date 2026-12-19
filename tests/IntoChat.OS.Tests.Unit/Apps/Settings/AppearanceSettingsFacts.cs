@@ -189,4 +189,25 @@ public sealed class AppearanceSettingsFacts
         Assert.Equal("2026-10-17", format.Date(value));
         Assert.Contains("UTC", format.TimeZoneLabel, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task GeneralExposesInlineSaveDisplayNameAndPersistedDensitySwitcher()
+    {
+        await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        var settings = await os.Install<SettingsApp>();
+
+        await settings.SendChildCommandAsync(".", new SettingsInlineSave("display-name", "Ada Lovelace"), Brain);
+        await settings.Request("set-appearance", new SettingsSetAppearance("density", "spacious"));
+
+        var user = os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", IUserSettings.DefaultKey));
+        var stored = await user.Read();
+        Assert.Equal("Ada Lovelace", stored.DisplayName);
+        Assert.Contains(stored.Variables ?? [], v => v.Key == AppearanceSettingsKeys.Density && v.Value == "spacious");
+
+        var json = await settings.ReadChildJsonAsync("general", Brain);
+        Assert.Contains("general:display-name-input", json, StringComparison.Ordinal);
+        Assert.Contains("uiInlineSave", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("appearance:general-density:", json, StringComparison.Ordinal);
+    }
 }

@@ -12,7 +12,7 @@ import 'package:intochat_os_flutter_shell/src/calls/livekit_call_controller.dart
 import 'package:intochat_os_flutter_shell/src/calls/video_call_view.dart';
 import 'package:intochat_os_flutter_shell/src/chat/conversation_view.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/node_context.dart';
-import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/talk_socket.dart';
 import 'package:livekit_client/livekit_client.dart';
 
@@ -587,7 +587,7 @@ void main() {
           await tester.pump();
 
           expect(find.byKey(const ValueKey('ino-state-badge')), findsNothing);
-          expect(find.text('Speaking'), findsOneWidget);
+          expect(find.text('Speaking · Tap to interrupt'), findsOneWidget);
           expect(
             find.byKey(const ValueKey('audio-unlock-cta')),
             findsOneWidget,
@@ -604,7 +604,7 @@ void main() {
           expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
           expect(
             find.byKey(const ValueKey('interrupt-ino-button')),
-            findsNothing,
+            findsOneWidget,
           );
           expect(tester.takeException(), isNull);
         },

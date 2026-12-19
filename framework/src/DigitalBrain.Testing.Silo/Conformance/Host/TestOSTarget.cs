@@ -1,8 +1,5 @@
-using DigitalBrain.Testing;
-
 namespace DigitalBrain.Testing.Conformance.Host;
 
-/// <summary>TestOS: no actor framework, the clock moves only when told (04-08).</summary>
 public sealed class TestOSTarget : FrameworkTarget
 {
     public const string TargetName = "testos";
@@ -25,15 +22,10 @@ public sealed class TestOSTarget : FrameworkTarget
     private sealed class Run(TestOS os) : RunningTarget
     {
         public override DigitalBrain.Access.EdgeAuthority Edge => os.Edge;
-
         public override T Get<T>(NeuronId id) => os.Get<T>(id);
-
         public override Task Deactivate(NeuronId id) => os.Deactivate(id);
-
         public override Task Restart(CancellationToken ct) => os.Restart();
-
         public override void FailNextPublishAfterAppend(NeuronId publisher) => os.FailNextPublishAfterAppend(publisher);
-
         public override void Advance(TimeSpan by) => os.Clock.Advance(by);
 
         public override Task ForceCheckpoint(BrainId brain, CancellationToken ct)
@@ -43,10 +35,8 @@ public sealed class TestOSTarget : FrameworkTarget
         }
 
         public override Task Idle() => os.Idle();
-
         public override Task<int> SubscriptionCount(NeuronId subscriber, NeuronId source, Type signal)
             => Task.FromResult(os.SynapsesOf(subscriber).Count(synapse => synapse.From == source && synapse.Signal == signal));
-
         public override ValueTask DisposeAsync() => os.DisposeAsync();
     }
 }

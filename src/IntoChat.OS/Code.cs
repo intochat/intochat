@@ -6,8 +6,6 @@ using Orleans;
 
 namespace IntoChat.OS;
 
-// A 12-character Crockford base32 code (60 bits), normalized as "ABCD-EFGH-JKMN". Only an HMAC-SHA256 hash of its
-// 12 characters is ever stored.
 [GenerateSerializer, Alias("os.code"), JsonConverter(typeof(CodeJsonConverter))]
 public readonly record struct Code([property: Id(0)] string Value)
 {
@@ -23,10 +21,10 @@ public readonly record struct Code([property: Id(0)] string Value)
         {
             chars[i] = Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];
         }
+
         return new Code(Format(chars));
     }
 
-    // Accepts any case, dashes and spaces; I and L read as 1, O as 0; rejects dots (old friend format) and invalid chars.
     public static bool TryParse(string? input, out Code code)
     {
         code = default;
@@ -41,22 +39,26 @@ public readonly record struct Code([property: Id(0)] string Value)
             if (!Alphabet.Contains(c, StringComparison.Ordinal) || count == Length) { return false; }
             chars[count++] = c;
         }
+
         if (count != Length) { return false; }
         code = new Code(Format(chars));
         return true;
     }
 
-    // Base64url HMAC-SHA256 of the 12 normalized characters; throws for a malformed code.
     public string Hash(ReadOnlySpan<byte> key)
     {
-        if (!TryParse(Value, out var normalized)) { throw new FormatException("Not a valid code."); }
+        if (!TryParse(Value, out var normalized))
+        {
+            throw new FormatException("Not a valid code.");
+        }
+
         var mac = HMACSHA256.HashData(key, Encoding.ASCII.GetBytes(normalized.Value.Replace("-", "", StringComparison.Ordinal)));
         return Base64Url(mac);
     }
 
     public static bool HashesEqual(string? left, string? right)
         => left is not null && right is not null
-           && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(left), Encoding.ASCII.GetBytes(right));
+            && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(left), Encoding.ASCII.GetBytes(right));
 
     public override string ToString() => Value ?? string.Empty;
 

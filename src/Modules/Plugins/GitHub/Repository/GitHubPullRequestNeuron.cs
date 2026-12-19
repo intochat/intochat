@@ -1,7 +1,5 @@
-using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -47,21 +45,17 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
             ObservedAt = Context.Time.GetUtcNow(),
             SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
         };
-        await Save(next, BuildPrSignal(next, "commented", comment.Author, eventId, comment: comment)!).ConfigureAwait(true);
+        await Save(next, GitHubPrSignalMapper.Build(next, "commented", comment.Author, eventId, comment: comment)!).ConfigureAwait(true);
         return comment;
     }
 
     public async Task<GitHubReview> SubmitReview(
-        GitHubReviewVerdict verdict,
-        string body,
-        GitHubInlineComment[]? comments = null,
-        CancellationToken ct = default)
+        GitHubReviewVerdict verdict, string body, GitHubInlineComment[]? comments = null, CancellationToken ct = default)
     {
         var (number, current, connection) = await ResolveHydratedAsync(ct).ConfigureAwait(true);
         _reviewsMayBeStale = true;
         var review = (await connection.Mutate(
-            new(GitHubTwinOpKind.SubmitReview, Number: number, TextA: current.HeadSha, Verdict: verdict, TextB: body, InlineComments: comments),
-            ct).ConfigureAwait(true)).Review!;
+            new(GitHubTwinOpKind.SubmitReview, Number: number, TextA: current.HeadSha, Verdict: verdict, TextB: body, InlineComments: comments), ct).ConfigureAwait(true)).Review!;
 
         var eventId = GitHubTwinEvents.PrReviewed(review.Id);
         var next = current with
@@ -70,8 +64,7 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
             ObservedAt = Context.Time.GetUtcNow(),
             SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
         };
-
-        await Save(next, BuildPrSignal(next, "reviewed", review.Author, eventId, review: review)!).ConfigureAwait(true);
+        await Save(next, GitHubPrSignalMapper.Build(next, "reviewed", review.Author, eventId, review: review)!).ConfigureAwait(true);
         _reviewsMayBeStale = false;
         return review;
     }
@@ -80,16 +73,9 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
     {
         var (number, current, connection) = await ResolveHydratedAsync(ct).ConfigureAwait(true);
         await connection.Mutate(new(GitHubTwinOpKind.MarkPullRequestReadyForReview, Number: number), ct).ConfigureAwait(true);
-
         var eventId = GitHubTwinEvents.PrReady(number, current.HeadSha);
-        var next = current with
-        {
-            IsDraft = false,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
-        };
-
-        await Save(next, BuildPrSignal(next, "ready_for_review", CallerName(), eventId)!).ConfigureAwait(true);
+        var next = current with { IsDraft = false, ObservedAt = Context.Time.GetUtcNow(), SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId) };
+        await Save(next, GitHubPrSignalMapper.Build(next, "ready_for_review", CallerName(), eventId)!).ConfigureAwait(true);
         await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertPrSummary(next.ToSummary(), ct).ConfigureAwait(true);
     }
 
@@ -97,20 +83,16 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
     {
         RequireMergeProvenance();
         ct.ThrowIfCancellationRequested();
-
         var (slug, number) = ParseKey();
         var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
         var latest = (await connection.Query(new(GitHubTwinOpKind.GetPullRequest, Number: number), ct).ConfigureAwait(true)).PullRequest!;
-        if (!string.IsNullOrWhiteSpace(expectedHeadSha)
-            && !string.Equals(latest.HeadSha, expectedHeadSha.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(expectedHeadSha) && !string.Equals(latest.HeadSha, expectedHeadSha.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException(
-                $"Remote branch HEAD SHA '{latest.HeadSha}' does not match expected HEAD SHA '{expectedHeadSha}'.");
+            throw new InvalidOperationException($"Remote branch HEAD SHA '{latest.HeadSha}' does not match expected HEAD SHA '{expectedHeadSha}'.");
         }
 
         var targetSha = string.IsNullOrWhiteSpace(expectedHeadSha) ? latest.HeadSha : expectedHeadSha.Trim();
         var mergeSha = (await connection.Mutate(new(GitHubTwinOpKind.MergePullRequest, Number: number, MergeMethod: method, TextA: targetSha), ct).ConfigureAwait(true)).Text!;
-
         var eventId = GitHubTwinEvents.PrMerged(number);
         var next = latest with
         {
@@ -122,8 +104,7 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
             ObservedAt = Context.Time.GetUtcNow(),
             SeenEventIds = GitHubTwinEvents.RecordSeen(base.State.SeenEventIds, eventId),
         };
-
-        await Save(next, BuildPrSignal(next, "merged", CallerName(), eventId, targetSha: targetSha)!).ConfigureAwait(true);
+        await Save(next, GitHubPrSignalMapper.Build(next, "merged", CallerName(), eventId, targetSha: targetSha)!).ConfigureAwait(true);
         await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertPrSummary(next.ToSummary(), ct).ConfigureAwait(true);
     }
 
@@ -131,20 +112,14 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
     {
         var (number, current, connection) = await ResolveHydratedAsync(ct).ConfigureAwait(true);
         await connection.Mutate(new(GitHubTwinOpKind.ClosePullRequest, Number: number), ct).ConfigureAwait(true);
-
         var eventId = GitHubTwinEvents.PrClosed(number);
         var next = current with
         {
             IsOpen = false,
             ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(
-                current.SeenEventIds,
-                eventId,
-                GitHubTwinEvents.PrOpened(number),
-                GitHubTwinEvents.PrReopened(number)),
+            SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId, GitHubTwinEvents.PrOpened(number), GitHubTwinEvents.PrReopened(number)),
         };
-
-        await Save(next, BuildPrSignal(next, "closed", CallerName(), eventId)!).ConfigureAwait(true);
+        await Save(next, GitHubPrSignalMapper.Build(next, "closed", CallerName(), eventId)!).ConfigureAwait(true);
         await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertPrSummary(next.ToSummary(), ct).ConfigureAwait(true);
     }
 
@@ -152,72 +127,38 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
     {
         ArgumentNullException.ThrowIfNull(created);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventId);
-
-        var merged = created with
-        {
-            Comments = base.State.Comments,
-            Reviews = base.State.Reviews,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(base.State.SeenEventIds, eventId),
-        };
-
+        var merged = created with { Comments = base.State.Comments, Reviews = base.State.Reviews, ObservedAt = Context.Time.GetUtcNow(), SeenEventIds = GitHubTwinEvents.RecordSeen(base.State.SeenEventIds, eventId) };
         if (GitHubTwinEvents.HasSeen(base.State.SeenEventIds, eventId))
         {
             await Store(merged).ConfigureAwait(true);
             return;
         }
 
-        await Save(merged, BuildPrSignal(merged, "opened", merged.Author, eventId)!).ConfigureAwait(true);
+        await Save(merged, GitHubPrSignalMapper.Build(merged, "opened", merged.Author, eventId)!).ConfigureAwait(true);
     }
 
     public async Task ApplyInbound(
-        GitHubPrState snapshot,
-        string? eventId,
-        string eventKind,
-        string actor,
-        GitHubReview? review,
-        GitHubComment? comment,
-        string? requestedReviewer,
-        CancellationToken ct = default)
+        GitHubPrState snapshot, string? eventId, string eventKind, string actor,
+        GitHubReview? review, GitHubComment? comment, string? requestedReviewer, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-
+        var merged = MergeInboundState(snapshot, review, comment, requestedReviewer);
         var seen = base.State.SeenEventIds;
-        string[] clearIds = eventKind switch
-        {
-            "merged" or "closed" => [GitHubTwinEvents.PrOpened(snapshot.Number), GitHubTwinEvents.PrReopened(snapshot.Number)],
-            "reopened" => [GitHubTwinEvents.PrClosed(snapshot.Number)],
-            "converted_to_draft" => [GitHubTwinEvents.PrReady(snapshot.Number, snapshot.HeadSha)],
-            _ => [],
-        };
-
-        var comments = comment is not null
-            ? GitHubTwinEvents.MergeComment(base.State.Comments.Length > 0 ? base.State.Comments : snapshot.Comments, comment)
-            : (snapshot.Comments.Length > 0 ? snapshot.Comments : base.State.Comments);
-        var reviews = review is not null
-            ? GitHubTwinEvents.MergeReview(base.State.Reviews.Length > 0 ? base.State.Reviews : snapshot.Reviews, review)
-            : (snapshot.Reviews.Length > 0 ? snapshot.Reviews : base.State.Reviews);
-        var requested = !string.IsNullOrWhiteSpace(requestedReviewer)
-            ? snapshot.RequestedReviewers.Append(requestedReviewer.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-            : snapshot.RequestedReviewers;
-
-        var merged = snapshot with
-        {
-            Comments = comments,
-            Reviews = reviews,
-            RequestedReviewers = requested,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = seen,
-        };
-
         if (string.IsNullOrWhiteSpace(eventId) || GitHubTwinEvents.HasSeen(seen, eventId))
         {
             await Store(merged).ConfigureAwait(true);
             return;
         }
 
+        var clearIds = eventKind switch
+        {
+            "merged" or "closed" => [GitHubTwinEvents.PrOpened(snapshot.Number), GitHubTwinEvents.PrReopened(snapshot.Number)],
+            "reopened" => [GitHubTwinEvents.PrClosed(snapshot.Number)],
+            "converted_to_draft" => [GitHubTwinEvents.PrReady(snapshot.Number, snapshot.HeadSha)],
+            _ => Array.Empty<string>(),
+        };
         var next = merged with { SeenEventIds = GitHubTwinEvents.RecordSeen(seen, eventId, clearIds) };
-        if (BuildPrSignal(merged, eventKind, actor, eventId, review, comment) is not { } signal)
+        if (GitHubPrSignalMapper.Build(merged, eventKind, actor, eventId, review, comment) is not { } signal)
         {
             await Store(next).ConfigureAwait(true);
             return;
@@ -226,25 +167,20 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
         await Save(next, signal).ConfigureAwait(true);
     }
 
-    private static Signal? BuildPrSignal(
-        GitHubPrState state,
-        string eventKind,
-        string actor,
-        string eventId,
-        GitHubReview? review = null,
-        GitHubComment? comment = null,
-        string? targetSha = null) => eventKind switch
-        {
-            "opened" or "reopened" => new GitHubPrOpened(state.Repository, state.Number, state.Title, state.Url, state.HeadSha, state.BaseBranch, state.Author, state.IsDraft, eventId),
-            "synchronized" => new GitHubPrSynchronized(state.Repository, state.Number, state.HeadSha, state.Title, state.Url, state.IsDraft, eventId),
-            "reviewed" when review is not null => new GitHubPrReviewed(state.Repository, state.Number, review.Id, review.Verdict, review.Author, review.HeadSha, state.Title, state.Url, eventId),
-            "checks_changed" => new GitHubPrChecksChanged(state.Repository, state.Number, state.HeadSha, state.CiStatus, state.Title, state.Url, eventId),
-            "commented" when comment is not null => new GitHubIssueCommented(state.Repository, state.Number, comment.Id, comment.Url, comment.Author, state.Title, state.Url, eventId),
-            "merged" => new GitHubPrMerged(state.Repository, state.Number, state.MergeSha ?? state.HeadSha, targetSha ?? state.HeadSha, actor, state.Title, state.Url, eventId),
-            "ready_for_review" => new GitHubPrReadyForReview(state.Repository, state.Number, state.HeadSha, state.Title, state.Url, actor, eventId),
-            "closed" => new GitHubPrClosed(state.Repository, state.Number, state.Title, state.Url, actor, eventId),
-            _ => null,
-        };
+    private GitHubPrState MergeInboundState(GitHubPrState snapshot, GitHubReview? review, GitHubComment? comment, string? requestedReviewer) => snapshot with
+    {
+        Comments = comment is not null
+            ? GitHubTwinEvents.MergeComment(base.State.Comments.Length > 0 ? base.State.Comments : snapshot.Comments, comment)
+            : (snapshot.Comments.Length > 0 ? snapshot.Comments : base.State.Comments),
+        Reviews = review is not null
+            ? GitHubTwinEvents.MergeReview(base.State.Reviews.Length > 0 ? base.State.Reviews : snapshot.Reviews, review)
+            : (snapshot.Reviews.Length > 0 ? snapshot.Reviews : base.State.Reviews),
+        RequestedReviewers = !string.IsNullOrWhiteSpace(requestedReviewer)
+            ? snapshot.RequestedReviewers.Append(requestedReviewer.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : snapshot.RequestedReviewers,
+        ObservedAt = Context.Time.GetUtcNow(),
+        SeenEventIds = base.State.SeenEventIds,
+    };
 
     private async Task<(int Number, GitHubPrState Current, IGitHubInbound Connection)> ResolveHydratedAsync(CancellationToken ct)
     {
@@ -258,16 +194,10 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
     private async Task<GitHubPrState> EnsureHydratedAsync(CancellationToken ct)
     {
         if (base.State.Number > 0 && !_reviewsMayBeStale) { return base.State; }
-
         var (slug, number) = ParseKey();
         var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
         var fetched = (await connection.Query(new(GitHubTwinOpKind.GetPullRequest, Number: number), ct).ConfigureAwait(true)).PullRequest!;
-        var reviews = base.State.Reviews;
-        foreach (var review in fetched.Reviews)
-        {
-            reviews = GitHubTwinEvents.MergeReview(reviews, review);
-        }
-
+        var reviews = fetched.Reviews.Aggregate(base.State.Reviews, GitHubTwinEvents.MergeReview);
         var next = fetched with
         {
             Comments = base.State.Comments.Length > 0 ? base.State.Comments : fetched.Comments,
@@ -280,21 +210,14 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
         return next;
     }
 
-    private (string Repository, int Number) ParseKey()
-    {
-        if (!GitHubPullRequestKey.TryParse(Id.Key, out var owner, out var repo, out var number))
-        {
-            throw new InvalidOperationException($"Invalid GitHub pull request key '{Id.Key}'. Expected '{{owner}}/{{repo}}#{{number}}'.");
-        }
-
-        return ($"{owner}/{repo}", number);
-    }
+    private (string Repository, int Number) ParseKey() => GitHubPullRequestKey.TryParse(Id.Key, out var owner, out var repo, out var number)
+        ? ($"{owner}/{repo}", number)
+        : throw new InvalidOperationException($"Invalid GitHub pull request key '{Id.Key}'. Expected '{{owner}}/{{repo}}#{{number}}'.");
 
     private void RequireMergeProvenance()
     {
         var caller = Context.Caller ?? throw new UnauthorizedAccessException("Caller is not authenticated or stamped.");
         if (caller.Actor is Actor.Person or Actor.Kernel) { return; }
-
         throw new UnauthorizedAccessException(
             $"Caller {caller.Actor.GetType().Name} (for {CallerRules.ActsFor(caller)}) is not authorized to merge pull requests on {Id.Key}.");
     }

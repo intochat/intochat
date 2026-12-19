@@ -6,11 +6,6 @@ using Orleans.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// Native Orleans 10.4 per-activation neuron store: holds the grain's own <see cref="RecordStamp"/> (including the true
-/// Azure Blob HTTP ETag) directly on the activation instance, persists state and reaction cursors independently through
-/// <see cref="SealingBrainRecordStore"/>, and touches the brain's signal outbox only when durable signals are emitted.
-/// </summary>
 internal sealed class OrleansNeuronStore(
     NeuronId id,
     string stateName,
@@ -25,11 +20,7 @@ internal sealed class OrleansNeuronStore(
 
     public async Task<TState?> Load<TState>() where TState : class
     {
-        if (stateless)
-        {
-            return null;
-        }
-
+        if (stateless) { return null; }
         var loaded = await journal.Records.ReadAsync(_ownerKey, stateName, CancellationToken.None).ConfigureAwait(true);
         _stateStamp = loaded.Stamp;
         return loaded.Exists ? (TState?)RuntimeProtocol.Deserialize(loaded.Bytes, typeof(TState)) : null;
@@ -49,7 +40,7 @@ internal sealed class OrleansNeuronStore(
         ArgumentNullException.ThrowIfNull(signal);
         return signal.GetType().IsDefined(typeof(EphemeralSignalAttribute), inherit: false)
             ? PublishEphemeral(signal)
-            : CommitAsync(StateChange: null, ReadOnlyMemory<byte>.Empty, [signal]);
+            : CommitAsync(stateChange: null, ReadOnlyMemory<byte>.Empty, [signal]);
     }
 
     public Task PublishEphemeral(Signal signal)
@@ -61,45 +52,17 @@ internal sealed class OrleansNeuronStore(
     public Task Clear()
     {
         RefuseStateless();
-        return CommitAsync(Kernel.StateChange.Clear, ReadOnlyMemory<byte>.Empty, []);
+        return CommitAsync(StateChange.Clear, ReadOnlyMemory<byte>.Empty, []);
     }
 
-    private async Task CommitAsync(StateChange? StateChange, ReadOnlyMemory<byte> stateBytes, IReadOnlyList<Signal> signals)
+    private async Task CommitAsync(StateChange? stateChange, ReadOnlyMemory<byte> stateBytes, IReadOnlyList<Signal> signals)
     {
         var reaction = ReactionScope.Of(id);
         var cursor = reaction?.Move();
-
         try
         {
-            if (StateChange is { } change)
-            {
-                _stateStamp = await journal.Records.WriteWithStampAsync(
-                    _ownerKey,
-                    stateName,
-                    change,
-                    stateBytes,
-                    stateType: null,
-                    _stateStamp,
-                    CancellationToken.None).ConfigureAwait(true);
-            }
-
-            if (cursor is not null)
-            {
-                var cursorWrite = cursor.ToRecord();
-                var cursorStamp = await journal.Records.WriteExpectedVersionAsync(_ownerKey, cursorWrite, CancellationToken.None).ConfigureAwait(true);
-                reaction!.Carry(cursorStamp.Version);
-            }
-
-            if (signals.Count == 0)
-            {
-                await journal.FlushOutboxMetadataIfDirtyAsync(CancellationToken.None).ConfigureAwait(true);
-                return;
-            }
-
-            var traceStamp = stamp();
-            var outcome = await journal.AppendSignalsOnlyAsync(id, signals, traceStamp, CancellationToken.None).ConfigureAwait(true);
-            var lastPos = new Position(outcome.FirstPosition.Value + signals.Count - 1);
-            await nudge.Appended(id, outcome.Journaled, lastPos, CancellationToken.None).ConfigureAwait(true);
+            await PersistStateAndCursorAsync(stateChange, stateBytes, reaction, cursor).ConfigureAwait(true);
+            await PublishCommittedSignalsAsync(signals).ConfigureAwait(true);
         }
         catch (Exception conflict) when (conflict is StaleVersionException or InconsistentStateException)
         {
@@ -107,6 +70,34 @@ internal sealed class OrleansNeuronStore(
             deactivateOnConflict();
             throw;
         }
+    }
+
+    private async Task PersistStateAndCursorAsync(
+        StateChange? stateChange, ReadOnlyMemory<byte> stateBytes, ReactionScope? reaction, CursorMove? cursor)
+    {
+        if (stateChange is { } change)
+        {
+            _stateStamp = await journal.Records.WriteWithStampAsync(
+                _ownerKey, stateName, change, stateBytes, stateType: null, _stateStamp, CancellationToken.None).ConfigureAwait(true);
+        }
+        if (cursor is not null)
+        {
+            var cursorStamp = await journal.Records.WriteExpectedVersionAsync(_ownerKey, cursor.ToRecord(), CancellationToken.None).ConfigureAwait(true);
+            reaction!.Carry(cursorStamp.Version);
+        }
+    }
+
+    private async Task PublishCommittedSignalsAsync(IReadOnlyList<Signal> signals)
+    {
+        if (signals.Count == 0)
+        {
+            await journal.FlushOutboxMetadataIfDirtyAsync(CancellationToken.None).ConfigureAwait(true);
+            return;
+        }
+        var traceStamp = stamp();
+        var outcome = await journal.AppendSignalsOnlyAsync(id, signals, traceStamp, CancellationToken.None).ConfigureAwait(true);
+        var lastPos = new Position(outcome.FirstPosition.Value + signals.Count - 1);
+        await nudge.Appended(id, outcome.Journaled, lastPos, CancellationToken.None).ConfigureAwait(true);
     }
 
     private void RefuseStateless()

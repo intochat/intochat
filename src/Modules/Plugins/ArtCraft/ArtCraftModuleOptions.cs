@@ -1,12 +1,8 @@
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
-/// <summary>
-/// Configuration for the ArtCraft MCP suite and kernel-served WASM studios.
-/// One unified MCP suite server (<see cref="BaseUrl"/>) exposes every upstream studio at
-/// <c>{BaseUrl}/servers/{studioId}/mcp</c>; individual studios may still override via <see cref="McpEndpoints"/>.
-/// </summary>
 public sealed class ArtCraftModuleOptions : IModuleOptions
 {
     public static string[] HostedOrigins =>
@@ -14,25 +10,18 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
 
     public bool Host { get; set; } = true;
 
-    /// <summary>When true, the local ArtCraft MCP suite container registers with Aspire <c>.WithExplicitStart()</c>.</summary>
     public bool ExplicitStartAll { get; set; }
 
-    /// <summary>Base URL of the unified ArtCraft MCP suite server (e.g. <c>http://intochat-prod-artcraft-mcp:8000</c>).</summary>
     public string? BaseUrl { get; set; }
 
-    /// <summary>Container mount root where Brain workspaces live inside the MCP suite container (defaults to <c>/workspaces</c>).</summary>
     public string WorkspaceMountRoot { get; set; } = ArtCraftWorkspaceMount.DefaultMountRoot;
 
-    /// <summary>Azure Blob container name holding extracted ArtCraft WASM bundles.</summary>
     public string WebBlobContainer { get; set; } = "artcraft-web";
 
-    /// <summary>Optional container registry prefix (e.g. <c>ghcr.io/intochat</c>); when unset, builds <c>craft-mcp.Dockerfile</c> locally.</summary>
     public string? ImageRegistry { get; set; }
 
-    /// <summary>Immutable tag for the prebuilt <c>os-artcraft-mcp</c> suite image.</summary>
     public string ImageTag { get; set; } = "v1.0.0";
 
-    /// <summary>Optional per-studio Streamable-HTTP MCP URL overrides.</summary>
     public Dictionary<string, string?> McpEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public string? ResolveMcpUrl(StudioId studio)
@@ -41,7 +30,6 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
         {
             return explicitUrl.Trim();
         }
-
         return !string.IsNullOrWhiteSpace(BaseUrl) && studio.Descriptor.HasUpstreamMcp
             ? $"{BaseUrl.Trim().TrimEnd('/')}/servers/{studio.Value}/mcp"
             : null;
@@ -61,14 +49,13 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
 
     public void Validate()
     {
-        if (!string.IsNullOrWhiteSpace(BaseUrl) && (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https")))
+        if (!string.IsNullOrWhiteSpace(BaseUrl) && !HttpsEndpoint.TryParseHttp(BaseUrl, out _))
         {
             throw new ArgumentException($"ArtCraft BaseUrl '{BaseUrl}' must be an absolute http(s) URL.");
         }
-
         foreach (var url in McpEndpoints.Values)
         {
-            if (url is not null && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
+            if (url is not null && !HttpsEndpoint.TryParseHttp(url, out _))
             {
                 throw new ArgumentException($"ArtCraft endpoint '{url}' must be an absolute http(s) URL.");
             }

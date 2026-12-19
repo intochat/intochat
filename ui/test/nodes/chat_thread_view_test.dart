@@ -54,6 +54,8 @@ Future<List<Map<String, dynamic>>> _pump(
   VoiceSpeaker? speak,
   AudioOut Function()? createAudioOut,
   MicStream Function()? createMicStream,
+  void Function(ShellActivation)? onActivate,
+  bool Function(String)? knowsApp,
 }) async {
   final sent = <Map<String, dynamic>>[];
   final thread = messages == null
@@ -75,6 +77,8 @@ Future<List<Map<String, dynamic>>> _pump(
             speak: speak,
             createAudioOut: createAudioOut,
             createMicStream: createMicStream,
+            onActivate: onActivate,
+            knowsApp: knowsApp,
             send: (event) async {
               sent.add(event.toJson());
               return {'delivered': true};
@@ -97,11 +101,11 @@ class _TestSink implements WebSocketSink {
   void addError(Object error, [StackTrace? stackTrace]) =>
       _inner.addError(error, stackTrace);
   @override
-  Future addStream(Stream stream) => _inner.addStream(stream);
+  Future<dynamic> addStream(Stream<dynamic> stream) => _inner.addStream(stream);
   @override
-  Future close([int? closeCode, String? closeReason]) => _inner.close();
+  Future<dynamic> close([int? closeCode, String? closeReason]) => _inner.close();
   @override
-  Future get done => _inner.done;
+  Future<dynamic> get done => _inner.done;
 }
 
 class _TestWsChannel extends StreamChannelMixin<dynamic>
@@ -244,6 +248,33 @@ void main() {
     expect(find.text('Set up a model'), findsOneWidget);
     expect(find.text('Esc to stop'), findsOneWidget);
   });
+
+  testWidgets(
+    'the error action to open performs the client-local window intent',
+    (tester) async {
+      final activations = <ShellActivation>[];
+      await _pump(
+        tester,
+        {
+          'placeholder': 'Ask anything.',
+          'error': {
+            'what': 'Ino has no model to answer with.',
+            'actionLabel': 'Set up a model',
+            'open': 'os://window/open?app=settings',
+            'retry': false,
+          },
+        },
+        onActivate: activations.add,
+        knowsApp: (app) => app == 'settings',
+      );
+
+      await tester.tap(find.text('Set up a model'));
+      await tester.pumpAndSettle();
+
+      expect(activations, hasLength(1));
+      expect(activations.single, isA<OpenWindowActivation>());
+    },
+  );
 
   testWidgets('composer field draws no border of its own', (tester) async {
     await _pump(tester, {'placeholder': 'Ask anything.'});

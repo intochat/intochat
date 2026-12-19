@@ -61,19 +61,39 @@ final _keyedKinds = {
 /// the test fails when a listed kind gains the field, so the entry must then be removed.
 const knownWithoutAutomationName = <String>{};
 
-/// Every keyed node inside an example (a map whose kind declares a `key` field).
-void _keyed(Object? json, List<Map<String, dynamic>> into) {
+/// Every keyed node inside an example (a map whose kind declares a `key` field),
+/// separating items expected to overflow inside an `actionRow` (`index >= maxVisible`).
+void _keyed(
+  Object? json,
+  List<Map<String, dynamic>> into, {
+  Map<String, String>? overflowLabels,
+}) {
   if (json is Map) {
     final map = json.cast<String, dynamic>();
+    if (map['kind'] == 'actionRow' &&
+        map['actions'] is List &&
+        overflowLabels != null) {
+      final actions = map['actions'] as List;
+      final maxVisible = (map['maxVisible'] as num?)?.toInt() ?? 3;
+      final safeVisible = maxVisible < 0 ? 0 : maxVisible;
+      for (var i = safeVisible; i < actions.length; i++) {
+        final action = actions[i];
+        if (action is Map &&
+            action['key'] is String &&
+            action['label'] is String) {
+          overflowLabels[action['key'] as String] = action['label'] as String;
+        }
+      }
+    }
     if (_keyedKinds.contains(map['kind']) && map['key'] is String) {
       into.add(map);
     }
     for (final v in map.values) {
-      _keyed(v, into);
+      _keyed(v, into, overflowLabels: overflowLabels);
     }
   } else if (json is List) {
     for (final v in json) {
-      _keyed(v, into);
+      _keyed(v, into, overflowLabels: overflowLabels);
     }
   }
 }
@@ -151,10 +171,58 @@ Future<void> _check(WidgetTester tester, Map<String, dynamic> example) async {
   expect(find.text(_unsupported), findsNothing);
 
   final keyed = <Map<String, dynamic>>[];
-  _keyed(example, keyed);
+  final overflowLabels = <String, String>{};
+  _keyed(example, keyed, overflowLabels: overflowLabels);
   for (final node in keyed) {
     final key = node['key'] as String;
     final kind = node['kind'] as String;
+    final overflowLabel = overflowLabels[key];
+
+    if (overflowLabel != null) {
+      // Overflowed actions are hidden from the inline row and exposed inside
+      // the "More" (···) UiMenu.
+      expect(
+        find.byKey(Key(key)),
+        findsNothing,
+        reason: 'overflow action $key should not render inline',
+      );
+      final moreTrigger = find.byKey(
+        const ValueKey('action-row-overflow-menu'),
+      );
+      expect(
+        moreTrigger,
+        findsOneWidget,
+        reason: 'overflow More menu for $key',
+      );
+
+      final emit = _emitOf(node);
+      if (emit == null) continue;
+      sent.clear();
+      await tester.tap(moreTrigger);
+      await tester.pumpAndSettle();
+
+      final menuItem = find.text(overflowLabel);
+      expect(
+        menuItem,
+        findsOneWidget,
+        reason: 'menu item $overflowLabel for $key',
+      );
+
+      await tester.tap(menuItem.last);
+      await tester.pumpAndSettle();
+
+      final signal = emit['signal'];
+      final hit = sent
+          .where((e) => e['kind'] == 'act' && e['signal'] == signal)
+          .toList();
+      expect(
+        hit,
+        isNotEmpty,
+        reason: 'no activation recorded for overflow $key',
+      );
+      continue;
+    }
+
     expect(find.byKey(Key(key)), findsOneWidget, reason: 'key $key');
 
     final props = node['props'];
@@ -210,7 +278,7 @@ void main() {
         'key': 'save',
         'label': 'Save',
         'automationName': 'Save',
-        'command': {'target': '.', 'signal': 'Saved', 'args': {}},
+        'command': {'target': '.', 'signal': 'Saved', 'args': <String, Object?>{}},
       });
     });
 

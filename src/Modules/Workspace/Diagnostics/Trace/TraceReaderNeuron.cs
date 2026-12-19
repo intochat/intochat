@@ -1,17 +1,14 @@
 using System.Reflection;
-using System.Text.Json;
+using System.Text;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Log;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Signals;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps.Trace;
 
-// Forwards to the brain's signal history. Payloads are shown as journaled, with inline tokens, PATs, URL credentials, and passwords redacted.
 [Neuron("trace.reader"), StatelessNeuron]
 internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<TraceReaderNeuron> logger) : Neuron, ITraceReader
 {
@@ -23,7 +20,6 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
         return new TracePage([.. page.Signals.Select(signal => Entry(signal, logger))]);
     }
 
-    // Cuts at PayloadLimit UTF-16 units without splitting a surrogate pair.
     public static string Trim(string payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -43,13 +39,12 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
     public static TraceEntry Entry(JournaledSignal journaled, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(journaled);
-        var log = logger ?? NullLogger<TraceReaderNeuron>.Instance;
         var type = journaled.Signal.GetType();
         string payload;
-        try { payload = JsonSerializer.Serialize(journaled.Signal, type, JsonSerializerOptions.Web); }
+        try { payload = Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
-            log.LogSwallowed(error, "serializing trace signal payload");
+            if (logger is not null) { WarnSerializingTracePayload(logger, error); }
             payload = type.Name;
         }
         payload = Trim(Redact(payload));
@@ -65,4 +60,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
 
     [GeneratedRegex(@"(?i)\b(password|pwd|client_secret|access_token|refresh_token|api_key|apikey)\s*([=:])\s*([^\s;,""'\}]+)", RegexOptions.CultureInvariant)]
     private static partial Regex ConnectionSecretPattern();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Serializing trace signal payload failed.")]
+    private static partial void WarnSerializingTracePayload(ILogger logger, Exception exception);
 }

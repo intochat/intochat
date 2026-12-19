@@ -7,8 +7,6 @@ using IntoChat.OS.Modules.Integrations;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
-// The desktop side of IntoChat Cloud's integrations broker (BrokerRoutes, BrokerJson). Every call is signed with this machine's
-// device link, so the cloud knows which owner and circle it serves. A kernel without a device link has no broker.
 internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredentials credentials) : IIntegrationCloudBroker
 {
     public async ValueTask<bool> IsAvailableAsync(CancellationToken ct = default)
@@ -53,7 +51,6 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
     public Task<BrokerOAuthStart> StartOAuthAsync(string service, BrokerOAuthStartRequest request, CancellationToken ct = default)
         => SendAsync(HttpMethod.Post, BrokerRoutes.OAuthStart(service), request, BrokerJson.Default.BrokerOAuthStartRequest, BrokerJson.Default.BrokerOAuthStart, ct);
 
-    // 202 (BrokerOAuthPending) means the browser has not come back yet.
     public async Task<BrokerTokens?> CompleteOAuthAsync(string service, BrokerOAuthCompleteRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);

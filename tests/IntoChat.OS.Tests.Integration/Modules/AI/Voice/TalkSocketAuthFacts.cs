@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Time.Testing;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration.Voice;
 

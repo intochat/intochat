@@ -11,7 +11,6 @@ public sealed class ToolSchemasFacts
     {
         var screenTools = ToolSchemas.Of(typeof(IScreen));
         Assert.Contains(screenTools, static t => t.Name == "screen_open" && t.ReadOnly);
-        // A screen takes commands only through Dispatch: no tool acts on it by node key.
         Assert.DoesNotContain(screenTools, static t => t.Name == "screen_act");
         var dispatch = screenTools.Single(static t => t.Name == "screen_dispatch");
         Assert.False(dispatch.ReadOnly);
@@ -23,5 +22,33 @@ public sealed class ToolSchemasFacts
         var brainTools = ToolSchemas.Of(typeof(DigitalBrain.Brains.IBrain));
         Assert.Contains(brainTools, static t => t.Name == "brain_read" && t.ReadOnly);
         Assert.Empty(ToolSchemas.Of(typeof(string)));
+    }
+
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<SampleKebabKind>))]
+    public enum SampleKebabKind
+    {
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("replace-file-text")]
+        ReplaceFileText = 0,
+
+        [System.Text.Json.Serialization.JsonStringEnumMemberName("add-using")]
+        AddUsing = 1,
+    }
+
+    [NeuronAlias("sample.enum.probe"), DefaultNeuronKey("main")]
+    public interface ISampleEnumProbe
+    {
+        Task Apply(SampleKebabKind kind = SampleKebabKind.ReplaceFileText);
+    }
+
+    [Fact]
+    public void Enum_parameters_export_JsonStringEnumMemberName_values_in_schema_and_defaults()
+    {
+        var tools = ToolSchemas.Of(typeof(ISampleEnumProbe));
+        var apply = Assert.Single(tools);
+        using var json = JsonDocument.Parse(apply.ParametersJson);
+        var kindProp = json.RootElement.GetProperty("properties").GetProperty("kind");
+        var enumValues = kindProp.GetProperty("enum").EnumerateArray().Select(static e => e.GetString()).ToArray();
+        Assert.Equal(["replace-file-text", "add-using"], enumValues);
+        Assert.Equal("replace-file-text", kindProp.GetProperty("default").GetString());
     }
 }

@@ -1,28 +1,21 @@
-using System.Net.Http.Headers;
 using System.Text.Json;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-// The user's token proves the intersection of user access and App installation access, once, while
-// the grant is accepted; ongoing observation uses repository-scoped installation tokens (or sealed fine-grained PAT).
 internal interface IGitHubUserAccess
 {
-    // The returned coordinates carry an empty Key; the connection neuron fills in its own.
     Task<GitHubRepository> ResolveAsync(string userToken, long appId, string repositoryUrl, CancellationToken ct);
 
     Task<GitHubRepository> ResolvePersonalAccessTokenAsync(string personalAccessToken, string repositoryTarget, CancellationToken ct)
         => throw new NotSupportedException("Personal access token resolution is not supported by this access source.");
 
-    // The App installation that gives this App user token (ghu_) the repository, or null when none does. A desktop subscribes
-    // the connection with IntoChat Cloud under it.
     Task<long?> ResolveInstallationAsync(string userToken, string owner, string name, CancellationToken ct) => Task.FromResult<long?>(null);
 }
 
 internal interface IGitHubInstallationVerifier
 {
     Task VerifyAsync(GitHubRepository repository, CancellationToken ct);
-
-    // Drops whatever the verifier cached for a connection that disconnected or was revoked.
     void Forget(string connectionKey);
 }
 
@@ -42,53 +35,63 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
         catch (GitHubUnavailableException) { return null; }
     }
 
-    // A user token of a GitHub App sees only that App's installations, so with no appId every listed installation is the App's.
     private async Task<GitHubRepository> FindAsync(string userToken, long? appId, string expected, CancellationToken ct)
     {
-        using var client = clients.CreateClient(HttpClientName);
+        var client = clients.CreateClient(HttpClientName);
         for (var page = 1; page <= 100; page++)
         {
-            using var installations = await Read(client, userToken, $"user/installations?per_page=100&page={page}", ct).ConfigureAwait(false);
+            using var installations = await ReadAsync(client, userToken, $"user/installations?per_page=100&page={page}", ct).ConfigureAwait(false);
             var items = installations.RootElement.GetProperty("installations");
             foreach (var installation in items.EnumerateArray())
             {
-                if (appId is { } app && installation.GetProperty("app_id").GetInt64() != app
-                    || installation.TryGetProperty("suspended_at", out var suspension) && suspension.ValueKind != JsonValueKind.Null)
+                if (IsEligibleInstallation(installation, appId)
+                    && await FindInInstallationAsync(client, userToken, appId, installation, expected, ct).ConfigureAwait(false) is { } match)
                 {
-                    continue;
-                }
-                var installationId = installation.GetProperty("id").GetInt64();
-                for (var repoPage = 1; repoPage <= 100; repoPage++)
-                {
-                    using var repositories = await Read(client, userToken, $"user/installations/{installationId}/repositories?per_page=100&page={repoPage}", ct).ConfigureAwait(false);
-                    var repos = repositories.RootElement.GetProperty("repositories");
-                    foreach (var repository in repos.EnumerateArray())
-                    {
-                        if (string.Equals(repository.GetProperty("full_name").GetString(), expected, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return new("", appId ?? installation.GetProperty("app_id").GetInt64(), installationId, repository.GetProperty("id").GetInt64(),
-                                repository.GetProperty("owner").GetProperty("login").GetString()!, repository.GetProperty("name").GetString()!);
-                        }
-                    }
-                    if (repos.GetArrayLength() < 100)
-                    {
-                        break;
-                    }
+                    return match;
                 }
             }
-            if (items.GetArrayLength() < 100)
-            {
-                break;
-            }
+
+            if (items.GetArrayLength() < 100) { break; }
         }
+
         throw new GitHubUnavailableException("The user and GitHub App must both have access to the requested repository. Install or configure the App, then connect again.");
+    }
+
+    private static bool IsEligibleInstallation(JsonElement installation, long? appId)
+    {
+        if (appId is { } app && installation.GetProperty("app_id").GetInt64() != app) { return false; }
+        return !(installation.TryGetProperty("suspended_at", out var suspension) && suspension.ValueKind != JsonValueKind.Null);
+    }
+
+    private static async Task<GitHubRepository?> FindInInstallationAsync(
+        HttpClient client, string userToken, long? appId, JsonElement installation, string expected, CancellationToken ct)
+    {
+        var installationId = installation.GetProperty("id").GetInt64();
+        var effectiveAppId = appId ?? installation.GetProperty("app_id").GetInt64();
+        for (var repoPage = 1; repoPage <= 100; repoPage++)
+        {
+            using var repositories = await ReadAsync(client, userToken, $"user/installations/{installationId}/repositories?per_page=100&page={repoPage}", ct).ConfigureAwait(false);
+            var repos = repositories.RootElement.GetProperty("repositories");
+            foreach (var repository in repos.EnumerateArray())
+            {
+                if (string.Equals(repository.GetProperty("full_name").GetString(), expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new("", effectiveAppId, installationId, repository.GetProperty("id").GetInt64(),
+                        repository.GetProperty("owner").GetProperty("login").GetString()!, repository.GetProperty("name").GetString()!);
+                }
+            }
+
+            if (repos.GetArrayLength() < 100) { break; }
+        }
+
+        return null;
     }
 
     public async Task<GitHubRepository> ResolvePersonalAccessTokenAsync(string personalAccessToken, string repositoryTarget, CancellationToken ct)
     {
         var coordinates = ParseTarget(repositoryTarget);
-        using var client = clients.CreateClient(HttpClientName);
-        using var document = await Read(client, personalAccessToken, $"repos/{Uri.EscapeDataString(coordinates.Owner)}/{Uri.EscapeDataString(coordinates.Name)}", ct).ConfigureAwait(false);
+        var client = clients.CreateClient(HttpClientName);
+        using var document = await ReadAsync(client, personalAccessToken, $"repos/{Uri.EscapeDataString(coordinates.Owner)}/{Uri.EscapeDataString(coordinates.Name)}", ct).ConfigureAwait(false);
         var repo = document.RootElement;
         var repositoryId = repo.GetProperty("id").GetInt64();
         var owner = repo.GetProperty("owner").GetProperty("login").GetString();
@@ -115,10 +118,7 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
             if (parts.Length == 2 && parts.All(IsValidCoordinateSegment))
             {
                 var repoName = parts[1].EndsWith(".git", StringComparison.Ordinal) ? parts[1][..^4] : parts[1];
-                if (repoName.Length > 0)
-                {
-                    return (parts[0], repoName);
-                }
+                if (repoName.Length > 0) { return (parts[0], repoName); }
             }
         }
 
@@ -145,18 +145,24 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
     private static bool IsValidCoordinateSegment(string part)
         => part.Length > 0 && part.All(static character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
 
-    private static async Task<JsonDocument> Read(HttpClient client, string token, string path, CancellationToken ct)
+    private static async Task<JsonDocument> ReadAsync(HttpClient client, string token, string path, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://api.github.com/" + path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Accept.ParseAdd("application/vnd.github+json");
-        request.Headers.UserAgent.ParseAdd("IntoChatOS/1.0");
-        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        using var request = ConnectorHttp.Request(
+            HttpMethod.Get,
+            new Uri("https://api.github.com/" + path),
+            bearer: token,
+            accept: "application/vnd.github+json",
+            headers: static headers =>
+            {
+                headers.UserAgent.ParseAdd("IntoChatOS/1.0");
+                headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            });
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             throw new GitHubUnavailableException("GitHub repository authorization could not be verified.");
         }
+
         await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, ct).ConfigureAwait(false);
         return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
     }

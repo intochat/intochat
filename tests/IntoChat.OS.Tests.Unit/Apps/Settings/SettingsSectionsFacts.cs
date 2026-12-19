@@ -82,7 +82,7 @@ public sealed class SettingsSectionsFacts
     [Theory]
     [InlineData("", "preset")]
     [InlineData("", "ai-main")]
-    [InlineData("", "more")]
+    [InlineData("", "ai-memory-media")]
     [InlineData("providers", "providers")]
     [InlineData("providers", "installs")]
     [InlineData("voice", "voice")]

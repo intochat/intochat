@@ -2,7 +2,6 @@ using DigitalBrain.Capabilities.Storage;
 
 namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 
-// 07-02: FakeStorage non-seekable mode and the MaxSingleRead helper the content gateway facts (07-07) use.
 public sealed class FakeStorageStreamFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

@@ -17,8 +17,6 @@ using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Kernel.Composition;
 
-// The kernel's grains (06-02, R4-12): the instance directory, the instance types and the type tables. Their
-// contracts stay in the Framework, which the neurons register through, until 06-08.
 [GrainType("kernel.instances")]
 internal sealed class InstanceDirectoryGrain(
     [PersistentState("instances", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<InstanceDirectoryGrain.State> store,
@@ -41,7 +39,6 @@ internal sealed class InstanceDirectoryGrain(
         if (store.State.Entries.Any(entry => entry.Key == key)) { return; }
         var first = store.State.Entries.Length == 0;
         var entries = new List<BrainInstance>(store.State.Entries) { new(Type, key, time.GetUtcNow(), creator) };
-        // Keep the directory bounded — drop the oldest entries once a type exceeds the limit.
         if (entries.Count > options.Value.Limit)
         {
             var over = entries.Count - options.Value.Limit;
@@ -63,8 +60,6 @@ internal sealed class InstanceDirectoryGrain(
 
     public Task<BrainInstance[]> List() => Task.FromResult(store.State.Entries);
 
-    // One-way: the brain neuron may be the very grain whose first write is being registered, so awaiting it would
-    // deadlock. The kernel is the author and Announce is kernel-only, so the call carries the kernel caller.
     private void Announce(Func<IBrainAnnouncer, Task> announce)
     {
         if (ServiceProvider is not { } services) { return; }
@@ -98,8 +93,6 @@ internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, IC
 {
     public Task<BrainType[]> List() => Task.FromResult(compiled.Addressed(contract => CompositionKernel.StillGrainType(GrainFactory, contract)));
 
-    // A contracts-only client asks the composed kernel for the host policy, then calls that host directly. Resolving metadata
-    // never forwards an invocation or turns an external caller into a trusted call from a kernel grain.
     public Task<string?> HostType(string type)
         => Task.FromResult(compiled.Entries.Any(entry =>
             (entry.Kind == TypeKind.Neuron && (entry.Alias == type || DigitalBrain.Contracts.PlainNeuronContracts.TypeOf(compiled.Contract(entry.Name)) == type))
@@ -121,7 +114,6 @@ internal sealed class TypeTableGrain(
     CompiledTypes compiled,
     [PersistentState("features", IntoChatOSNames.ClusterGrainStorage)] IPersistentState<TypeTableGrain.State> store) : Grain, ITypeTable
 {
-    // The loaded features, and the types each brought (a BrainType's Origin names its feature).
     [GenerateSerializer, Alias("kernel.typetable.state")]
     [ExportableState]
     public sealed class State
@@ -130,12 +122,10 @@ internal sealed class TypeTableGrain(
         [Id(1)] public Feature[] Loaded { get; set; } = [];
     }
 
-    // Two features may bring the same type; it is listed once, and stays while any of them is loaded.
     public Task<BrainType[]> List() => Task.FromResult<BrainType[]>([.. compiled.Addressed(contract => CompositionKernel.StillGrainType(GrainFactory, contract)), .. store.State.Features.DistinctBy(entry => entry.Name)]);
 
     public Task<Feature[]> Features() => Task.FromResult(store.State.Loaded);
 
-    // Loading again replaces what the feature brought; a type no feature had before is announced.
     public async Task Load(Feature feature, BrainType[] types)
     {
         var provider = feature.Provider;
@@ -169,8 +159,6 @@ internal sealed class TypeTableGrain(
     }
 }
 
-// Brain announcements are kernel-only (BrainNeuron.Announce). The kernel grains send them one-way with the kernel caller,
-// entered through the platform's one door, never awaited.
 internal static class KernelAnnouncement
 {
     public static void Send(IServiceProvider services, BrainId brain, Func<IBrainAnnouncer, Task> announce)

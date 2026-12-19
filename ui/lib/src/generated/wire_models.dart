@@ -438,6 +438,7 @@ final class DesktopShellProjection {
     this.barLayout = 'floating-glass',
     this.layoutMode = 'smart-desktop',
     this.isNarrow = false,
+    this.pinVault,
   });
 
   final List<DesktopWindowProjection> windows;
@@ -449,6 +450,7 @@ final class DesktopShellProjection {
   final String barLayout;
   final String layoutMode;
   final bool isNarrow;
+  final PinVaultStatusSnapshot? pinVault;
 
   factory DesktopShellProjection.fromJson(Map<String, dynamic> json) =>
       DesktopShellProjection(
@@ -469,6 +471,9 @@ final class DesktopShellProjection {
         barLayout: _stringOrNull(json['barLayout']) ?? 'floating-glass',
         layoutMode: _string(json['layoutMode'], 'smart-desktop'),
         isNarrow: _bool(json['isNarrow']),
+        pinVault: json['pinVault'] is Map
+            ? PinVaultStatusSnapshot.fromJson(_map(json['pinVault']))
+            : null,
       );
 
   Map<String, Object?> toJson() => {
@@ -481,6 +486,7 @@ final class DesktopShellProjection {
     'barLayout': barLayout,
     'layoutMode': layoutMode,
     'isNarrow': isNarrow,
+    if (pinVault != null) 'pinVault': pinVault?.toJson(),
   };
 }
 
@@ -662,6 +668,52 @@ final class OsNotificationItem {
     'read': read,
     'createdUtc': _dateTimeJson(createdUtc),
     'readUtc': _dateTimeJson(readUtc),
+  };
+}
+
+final class PinVaultEntryMeta {
+  const PinVaultEntryMeta({
+    required this.name,
+    this.receiverPresent,
+    this.unlockedInRam = false,
+  });
+
+  final String name;
+  final bool? receiverPresent;
+  final bool unlockedInRam;
+
+  factory PinVaultEntryMeta.fromJson(Map<String, dynamic> json) =>
+      PinVaultEntryMeta(
+        name: _string(json['name']),
+        receiverPresent: _boolOrNull(json['receiverPresent']),
+        unlockedInRam: _bool(json['unlockedInRam']),
+      );
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'receiverPresent': receiverPresent,
+    'unlockedInRam': unlockedInRam,
+  };
+}
+
+final class PinVaultStatusSnapshot {
+  const PinVaultStatusSnapshot({this.version = 0, this.entries = const []});
+
+  final int version;
+  final List<PinVaultEntryMeta> entries;
+
+  factory PinVaultStatusSnapshot.fromJson(Map<String, dynamic> json) =>
+      PinVaultStatusSnapshot(
+        version: _int(json['version']),
+        entries: [
+          for (final item in _list(json['entries']))
+            PinVaultEntryMeta.fromJson(_map(item)),
+        ],
+      );
+
+  Map<String, Object?> toJson() => {
+    'version': version,
+    'entries': [for (final item in entries) item.toJson()],
   };
 }
 

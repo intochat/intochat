@@ -16,7 +16,6 @@ public interface IActivationCallerProbe
     Task<string> Deferred();
 }
 
-// Records the caller its activation ran under, and the caller of the call that woke it.
 [Neuron("test.activation-caller")]
 public sealed class ActivationCallerProbeNeuron : Neuron, IActivationCallerProbe
 {
@@ -44,7 +43,6 @@ public sealed class ActivationCallerProbeNeuron : Neuron, IActivationCallerProbe
     private static string Format(Caller? caller) => caller is null ? "null" : $"{caller.Actor.GetType().Name}:{caller.Brain.Value}";
 }
 
-// Owner decision 3 (17 Nov): an activation resumes stored work, so it runs as the scheduler of its brain whoever's call woke it.
 public sealed class ActivationCallerFacts(EdgeAuthorityIntegrationFacts.Fixture fixture)
     : IClassFixture<EdgeAuthorityIntegrationFacts.Fixture>
 {
@@ -61,7 +59,6 @@ public sealed class ActivationCallerFacts(EdgeAuthorityIntegrationFacts.Fixture 
         }
     }
 
-    // Work the activation defers (as AppNeuron defers its restore) runs as the scheduler; work a person's call defers runs as them.
     [Fact]
     public async Task DeferredWorkRunsAsTheCallerThatDeferredIt()
     {

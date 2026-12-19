@@ -6,8 +6,6 @@ using DigitalBrain.Testing.Conformance.Secrets;
 
 namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 
-// The kits test themselves: each deliberately broken subject fails the fact aimed at its fault, and the unbroken
-// decorators pass the same facts (so a failure is the fault, not the harness).
 public sealed class BrokenSecretsIdentityFacts
 {
     [Fact]

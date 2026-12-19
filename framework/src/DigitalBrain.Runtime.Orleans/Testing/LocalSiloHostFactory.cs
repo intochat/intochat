@@ -1,40 +1,24 @@
-using System.Net;
-using System.Net.Sockets;
 using DigitalBrain.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 using OrleansSdk = Orleans;
+
 namespace DigitalBrain.Runtime.Orleans.Testing;
 
-/// <summary>
-/// Backs <c>SiloHost.Local()</c> from the test kit (found by type name, no reference): an in-process silo over the local topology on a Home folder.
-/// Without a cluster store registration the <c>cluster</c> store stays <see cref="UnregisteredClusterStorage"/>.
-/// </summary>
 public sealed class LocalSiloHostFactory : IInProcessHostFactory
 {
     private readonly IClusterStoreRegistration _clusterStore;
     private readonly Action<IServiceCollection>? _configureServices;
     private readonly RuntimeOptions _options;
 
-    /// <summary>A factory whose hosts leave the <c>cluster</c> store unregistered.</summary>
     public LocalSiloHostFactory() : this(null) { }
-
-    /// <summary>A factory whose hosts use <paramref name="clusterStore"/> for the <c>cluster</c> store.</summary>
     public LocalSiloHostFactory(IClusterStoreRegistration? clusterStore) : this(clusterStore, null) { }
 
-    /// <summary>
-    /// A factory whose hosts use <paramref name="clusterStore"/> and then run <paramref name="configureServices"/> on the silo
-    /// services after every topology and runtime registration, so a fact can replace services such as <see cref="TimeProvider"/>.
-    /// </summary>
     public LocalSiloHostFactory(IClusterStoreRegistration? clusterStore, Action<IServiceCollection>? configureServices)
         : this(clusterStore, configureServices, null) { }
 
-    /// <summary>
-    /// <see cref="LocalSiloHostFactory(IClusterStoreRegistration?, Action{IServiceCollection}?)"/> with the key and store names of
-    /// <paramref name="options"/>; null means <see cref="RuntimeOptions.Default"/>.
-    /// </summary>
     public LocalSiloHostFactory(IClusterStoreRegistration? clusterStore, Action<IServiceCollection>? configureServices, RuntimeOptions? options)
     {
         _clusterStore = clusterStore ?? new Unregistered();
@@ -42,7 +26,6 @@ public sealed class LocalSiloHostFactory : IInProcessHostFactory
         _options = options ?? RuntimeOptions.Default;
     }
 
-    /// <inheritdoc />
     public async Task<IInProcessHost> Start(InProcessHostOptions options, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -60,9 +43,19 @@ public sealed class LocalSiloHostFactory : IInProcessHostFactory
 
     internal IHost Build(InProcessHostOptions options, string home, PortLease? lease = null)
     {
-        // The pair keeps the second port free for a fact that opens a gateway itself (options.Configuration); by default none listens.
         var (siloPort, _) = lease ?? PortReservation.ReservePair();
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        AddHostConfiguration(builder.Configuration, options, home, siloPort);
+        _ = builder.Services.Configure<HostOptions>(hostOptions => hostOptions.ShutdownTimeout = TimeSpan.FromSeconds(3));
+        _ = builder.UseRuntimeOptions(_options);
+        _ = builder.UseClusterStore(_clusterStore);
+        _ = builder.UseModuleTopology(options.Modules, []);
+        _ = builder.UseOrleans(silo => ConfigureOrleansSilo(silo, options));
+        return builder.Build();
+    }
+
+    private void AddHostConfiguration(IConfigurationBuilder configuration, InProcessHostOptions options, string home, int siloPort)
+    {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             [_options.TopologyKey] = Topology.Local.ToConfigValue(),
@@ -70,30 +63,22 @@ public sealed class LocalSiloHostFactory : IInProcessHostFactory
             [TopologyContext.SiloPortKey] = siloPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         foreach (var (key, value) in options.Configuration) { values[key] = value; }
-        builder.Configuration.AddInMemoryCollection(values);
-        builder.Services.Configure<HostOptions>(hostOptions => hostOptions.ShutdownTimeout = TimeSpan.FromSeconds(3));
-        builder.UseRuntimeOptions(_options);
-        builder.UseClusterStore(_clusterStore);
-        builder.UseModuleTopology(options.Modules, []);
-        builder.UseOrleans(silo =>
+        _ = configuration.AddInMemoryCollection(values);
+    }
+
+    private void ConfigureOrleansSilo(OrleansSdk.Hosting.ISiloBuilder silo, InProcessHostOptions options)
+    {
+        _ = silo.ConfigureTopologySilo();
+        _ = silo.Configure<OrleansSdk.Configuration.GrainCollectionOptions>(collection => collection.DeactivationTimeout = TimeSpan.FromSeconds(3));
+        _configureServices?.Invoke(silo.Services);
+        if (_clusterStore is Unregistered && silo.Services.Any(d => d.ServiceType == typeof(DigitalBrain.Capabilities.Identity.IIdentityDirectoryPort)))
         {
-            silo.ConfigureTopologySilo();
-            silo.Configure<OrleansSdk.Configuration.GrainCollectionOptions>(collection =>
-            {
-                collection.DeactivationTimeout = TimeSpan.FromSeconds(3);
-            });
-            _configureServices?.Invoke(silo.Services);
-            if (_clusterStore is Unregistered && silo.Services.Any(d => d.ServiceType == typeof(DigitalBrain.Capabilities.Identity.IIdentityDirectoryPort)))
-            {
-                silo.AddBrainStorage([.. options.Modules.Select(module => module.Assembly).Append(typeof(Signal).Assembly).Distinct()]);
-            }
-        });
-        return builder.Build();
+            _ = silo.AddBrainStorage([.. options.Modules.Select(module => module.Assembly).Append(typeof(Signal).Assembly).Distinct()]);
+        }
     }
 
     private sealed class Unregistered : IClusterStoreRegistration
     {
-        // LocalProfile already registered UnregisteredClusterStorage; nothing replaces it.
         public void Register(OrleansSdk.Hosting.ISiloBuilder silo) { }
     }
 }
@@ -104,7 +89,6 @@ internal sealed class LocalSiloHost(LocalSiloHostFactory factory, InProcessHostO
     private PortLease? _portLease;
 
     public IServiceProvider Services => (_host ?? throw new ObjectDisposedException(nameof(LocalSiloHost))).Services;
-
     public string Home => home;
 
     internal async Task Start(CancellationToken ct)
@@ -132,22 +116,19 @@ internal sealed class LocalSiloHost(LocalSiloHostFactory factory, InProcessHostO
 
     public async ValueTask DisposeAsync()
     {
-        try
+        try { await Stop(CancellationToken.None).ConfigureAwait(false); }
+        finally { await DeleteTemporaryHomeAsync().ConfigureAwait(false); }
+    }
+
+    private async Task DeleteTemporaryHomeAsync()
+    {
+        if (!temporary || !Directory.Exists(home)) { return; }
+        for (var attempt = 0; ; attempt++)
         {
-            await Stop(CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (temporary && Directory.Exists(home))
-            {
-                for (var attempt = 0; ; attempt++)
-                {
-                    try { Directory.Delete(home, recursive: true); break; }
-                    catch (DirectoryNotFoundException) { break; }
-                    catch (IOException) when (attempt < 10) { await Task.Delay(100).ConfigureAwait(false); }
-                    catch (UnauthorizedAccessException) when (attempt < 10) { await Task.Delay(100).ConfigureAwait(false); }
-                }
-            }
+            try { Directory.Delete(home, recursive: true); break; }
+            catch (DirectoryNotFoundException) { break; }
+            catch (IOException) when (attempt < 10) { await Task.Delay(100).ConfigureAwait(false); }
+            catch (UnauthorizedAccessException) when (attempt < 10) { await Task.Delay(100).ConfigureAwait(false); }
         }
     }
 

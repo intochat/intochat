@@ -13,10 +13,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>
-/// The in-silo <see cref="IInvocationSink"/> behind <c>Get&lt;T&gt;(NeuronId)</c>: picks the host grain by the class's policy,
-/// keys it <c>brain/type/key</c> and stamps the caller into RequestContext, where the host grain reads provenance.
-/// </summary>
 internal sealed class OrleansInvocationSink(
     IGrainFactory grains,
     NeuronTypeRegistry? types,
@@ -27,7 +23,8 @@ internal sealed class OrleansInvocationSink(
     Type? callerClass = null,
     IBrainTransport? transport = null,
     IBrainActivityTap? activityTap = null,
-    TimeProvider? time = null) : IInvocationSink
+    TimeProvider? time = null,
+    Caller? explicitCaller = null) : IInvocationSink
 {
     private static readonly AsyncLocal<bool> ObservingHop = new();
 
@@ -35,6 +32,7 @@ internal sealed class OrleansInvocationSink(
     private readonly OrleansNeuronDispatcher _dispatcher = new(grains, types);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly string _behavior = caller?.ToString() ?? string.Empty;
+    private readonly Caller? _explicitCaller = explicitCaller;
 
     internal static bool IsObservingHop => ObservingHop.Value;
 
@@ -54,7 +52,6 @@ internal sealed class OrleansInvocationSink(
             static async (resolved, stamped, _) => { await OrleansNeuronDispatcher.PostAsync(resolved, stamped).ConfigureAwait(false); return null; },
             CancellationToken.None);
 
-    // Async state machine: InProcessCallerScope and RequestContext changes stay scoped to the child ExecutionContext.
     private async Task<T> DispatchObservedAsync<T>(
         NeuronId target,
         RuntimeInvocation call,
@@ -68,6 +65,17 @@ internal sealed class OrleansInvocationSink(
             return await ExecuteCoreAsync(target, call, remoteCall, localCall, cancellationToken).ConfigureAwait(false);
         }
 
+        return await DispatchTappedAsync(tap, target, call, remoteCall, localCall, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<T> DispatchTappedAsync<T>(
+        IBrainActivityTap tap,
+        NeuronId target,
+        RuntimeInvocation call,
+        Func<IBrainTransport, NeuronId, RuntimeInvocation, CancellationToken, Task<T>> remoteCall,
+        Func<ResolvedNeuronHost, RuntimeInvocation, CancellationToken, Task<T>> localCall,
+        CancellationToken cancellationToken)
+    {
         var sourceNeuron = caller ?? _callers.Current?.Via;
         var traceId = CurrentCause.Stamp().TraceId ?? Activity.Current?.TraceId.ToString();
         var start = Stopwatch.GetTimestamp();
@@ -149,6 +157,13 @@ internal sealed class OrleansInvocationSink(
 
     private void Hop(NeuronId target)
     {
+        if (_explicitCaller is { } explicitCaller)
+        {
+            var scope = asKernel ? Caller.OfKernel(target.Brain) : explicitCaller;
+            _ = _callers.Enter(scope.Hop(via: caller ?? scope.Via, inside: scope.Inside || caller is not null, component: null, from: caller, fromClass: callerClass));
+            return;
+        }
+
         var current = asKernel ? Caller.OfKernel(target.Brain) : _callers.Current;
         var inside = caller is not null || (current?.Inside ?? false) || (current?.Actor is Actor.Kernel or Actor.Scheduler or Actor.Module);
         var resolvedClass = callerClass ?? (caller is { } id && types is not null && types.TryGet(id.Type, out var c) ? c : null);

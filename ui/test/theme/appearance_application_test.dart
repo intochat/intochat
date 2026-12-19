@@ -8,22 +8,6 @@ void main() {
     test(
       'theme mode, preset and desktop tone arrive from os.settings',
       () async {
-        final modes = <ThemeMode>[];
-        final presets = <IcStylePreset>[];
-        final tones = <DesktopTone>[];
-        final notifications = <bool>[];
-        final compute = <bool>[];
-        final clock = <bool>[];
-        final extras =
-            <
-              ({
-                String? accent,
-                String? density,
-                String? radius,
-                String? motion,
-              })
-            >[];
-
         final controller = BrainSessionController(
           brainId: 'brain-1',
           reconnectDelay: const Duration(hours: 1),
@@ -53,14 +37,6 @@ void main() {
             }
             return null;
           },
-          onRemoteStylePreset: presets.add,
-          onRemoteThemeMode: modes.add,
-          onRemoteBarLayout: (_) {},
-          onRemoteDesktopTone: tones.add,
-          onRemoteBarNotifications: notifications.add,
-          onRemoteBarCompute: compute.add,
-          onRemoteBarClock: clock.add,
-          onRemoteAppearanceExtras: extras.add,
           desktopEnabled: true,
         );
         addTearDown(controller.dispose);
@@ -68,24 +44,23 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         await Future<void>.delayed(Duration.zero);
 
-        expect(modes, [ThemeMode.light]);
-        expect(presets, [IcStylePreset.linearCarbon]);
-        expect(tones, [DesktopTone.peat]);
-        expect(notifications, [false]);
-        expect(compute, [false]);
-        expect(clock, [true]);
-        expect(extras, hasLength(1));
-        expect(extras.single.accent, 'cobalt');
-        expect(extras.single.density, 'compact');
-        expect(extras.single.radius, 'pill');
-        expect(extras.single.motion, 'reduced');
+        final prefs = controller.preferences.value;
+        expect(prefs.themeMode, ThemeMode.light);
+        expect(prefs.stylePreset, IcStylePreset.linearCarbon);
+        expect(prefs.desktopTone, DesktopTone.peat);
+        expect(prefs.showBarNotifications, isFalse);
+        expect(prefs.showBarCompute, isFalse);
+        expect(prefs.showBarClock, isTrue);
+        expect(prefs.accent, 'cobalt');
+        expect(prefs.density, 'compact');
+        expect(prefs.radius, 'pill');
+        expect(prefs.motion, 'reduced');
       },
     );
 
     test(
       'an unknown stored preset resolves to Warm Paper like the C# aggregate',
       () async {
-        final presets = <IcStylePreset>[];
         final controller = BrainSessionController(
           brainId: 'brain-1',
           reconnectDelay: const Duration(hours: 1),
@@ -103,7 +78,6 @@ void main() {
             }
             return null;
           },
-          onRemoteStylePreset: presets.add,
           desktopEnabled: true,
         );
         addTearDown(controller.dispose);
@@ -111,7 +85,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         await Future<void>.delayed(Duration.zero);
 
-        expect(presets, [IcStylePreset.warmPaper]);
+        expect(controller.preferences.value.stylePreset, IcStylePreset.warmPaper);
       },
     );
 

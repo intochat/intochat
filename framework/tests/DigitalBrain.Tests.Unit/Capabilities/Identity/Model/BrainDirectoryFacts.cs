@@ -115,7 +115,6 @@ public sealed class BrainDirectoryFacts : IAsyncLifetime
         Assert.Equal("app-1", signal.AppId);
         Assert.Equal("notes", signal.SemanticTypeId);
 
-        // Subsequent authorize on updated state denies
         var (_, secondDecision) = outcome.Next.Authorize(caller, request);
         Assert.False(secondDecision.Allowed);
     }

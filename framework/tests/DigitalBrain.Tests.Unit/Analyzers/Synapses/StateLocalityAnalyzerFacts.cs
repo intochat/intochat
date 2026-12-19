@@ -12,7 +12,6 @@ public sealed class StateLocalityAnalyzerFacts
         [Signal("test.charging")] public sealed record Charging(decimal Amount) : Signal;
         """;
 
-    // The state lives in a second assembly that declares only the [State] attribute it needs.
     private const string Library = """
         namespace DigitalBrain { [System.AttributeUsage(System.AttributeTargets.Class)] public sealed class StateAttribute(string alias) : System.Attribute { public string Alias { get; } = alias; } }
         [DigitalBrain.State("week")] public sealed record WeekSpend(decimal Spent = 0);

@@ -2,8 +2,6 @@ using Orleans;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-// The system-brain index entries of GitHub installations (installationId) and direct-auth repositories (-repositoryId), changed
-// as the GitHub module; hook ownership goes through the shared hooks kit (GitHubHookKeys.Owners).
 internal static class GitHubRepositoryIndexCoordinator
 {
     public static async Task RemoveStaleAsync(
@@ -86,7 +84,6 @@ internal static class GitHubRepositoryIndexCoordinator
         }).ConfigureAwait(true);
     }
 
-    // The installation/repository index is a plain neuron in the system brain (06-06d); negative ids index PAT repositories.
     private static IGitHubRepositoryIndex? ResolveIndex(IServiceProvider? services, long installationOrNegRepoId)
     {
         if (services?.GetService(typeof(Func<long, IGitHubRepositoryIndex>)) is Func<long, IGitHubRepositoryIndex> resolver

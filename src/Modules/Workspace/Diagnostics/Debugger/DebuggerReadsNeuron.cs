@@ -4,21 +4,14 @@ using DigitalBrain;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
-using DigitalBrain.Log;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.RelateDb;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Debugger;
 
-// The Creator's reads, run inside the brain. State and View forward to the unit's state neuron; Signals finds the journal's head
-// and reads back a window of it; Topology merges the synapse catalog (static + dynamic), compiled/installed apps, live neuron
-// instances & wires (IBrainObserver), mounted C# behaviors (IBehaviorHost), held script cursors, memory, and RelateDB.
 [Neuron("creator.reads"), StatelessNeuron]
-internal sealed class DebuggerReadsNeuron(
+internal sealed partial class DebuggerReadsNeuron(
     ISignalHistory history,
     ILogger<DebuggerReadsNeuron> logger,
     ISynapseCatalogSource? catalogSource = null,
@@ -28,15 +21,6 @@ internal sealed class DebuggerReadsNeuron(
     IRelateGraphs? relateGraphs = null,
     IBrainObserver? observer = null) : Neuron, IDebuggerReads
 {
-    private readonly ISignalHistory _history = history ?? throw new ArgumentNullException(nameof(history));
-    private readonly ISynapseCatalogSource? _catalogSource = catalogSource;
-    private readonly ICompiledApps? _compiledApps = compiledApps;
-    private readonly UnitResolver? _unitResolver = unitResolver;
-    private readonly IHeldSynapses? _heldSynapses = heldSynapses;
-    private readonly IRelateGraphs? _relateGraphs = relateGraphs;
-    private readonly ILogger _logger = logger;
-    private readonly IBrainObserver? _observer = observer;
-
     public async Task<string?> State(string alias)
     {
         if (!await IsLoaded(Require(alias))) { return null; }
@@ -48,7 +32,7 @@ internal sealed class DebuggerReadsNeuron(
     {
         if (!await IsLoaded(Require(alias))) { return null; }
         var view = await Get<IViewReader>(StateNeuron(alias)).Read(alias);
-        return view is null ? null : JsonSerializer.Serialize(view, JsonSerializerOptions.Web);
+        return view is null ? null : JsonSerializer.Serialize(view, WorkspaceJsonContext.Default.View);
     }
 
     public async Task<TracePage> Signals(string alias, string? publisher, int limit)
@@ -56,23 +40,28 @@ internal sealed class DebuggerReadsNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
         var take = Math.Clamp(limit, 1, IDebuggerReads.MaxSignals);
         if (!await Consumed(alias)) { return new TracePage([]); }
-        var head = await Head(_history);
+        var head = await Head(history);
         var since = Math.Max(0, head - IDebuggerReads.Window);
         var kept = new Queue<TraceEntry>();
         while (since < head)
         {
             var page = await history.Read(since, SignalPage.MaxLimit, CancellationToken.None);
             if (page.Signals.Count == 0) { break; }
-            foreach (var signal in page.Signals)
-            {
-                var entry = TraceReaderNeuron.Entry(signal, _logger);
-                if (entry.Signal != alias || publisher is { } from && entry.Publisher != from) { continue; }
-                kept.Enqueue(entry);
-                if (kept.Count > take) { kept.Dequeue(); }
-            }
+            EnqueueMatchingSignals(page.Signals, alias, publisher, kept, take);
             since = page.Signals[^1].Sequence;
         }
         return new TracePage([.. kept]);
+    }
+
+    private void EnqueueMatchingSignals(IReadOnlyList<JournaledSignal> signals, string alias, string? publisher, Queue<TraceEntry> kept, int take)
+    {
+        foreach (var signal in signals)
+        {
+            var entry = TraceReaderNeuron.Entry(signal, logger);
+            if (entry.Signal != alias || publisher is { } from && entry.Publisher != from) { continue; }
+            kept.Enqueue(entry);
+            if (kept.Count > take) { kept.Dequeue(); }
+        }
     }
 
     public async Task<TracePage> Failures(string alias, int limit)
@@ -89,7 +78,6 @@ internal sealed class DebuggerReadsNeuron(
     {
         if (!await IsLoaded(Require(alias))) { return []; }
         var publisher = StateNeuron(alias);
-        var history = _history;
         var head = await Head(history);
         var since = Math.Max(0, head - IDebuggerReads.Window);
         List<TraceEntry> entries = [];
@@ -99,7 +87,7 @@ internal sealed class DebuggerReadsNeuron(
             if (page.Signals.Count == 0) { break; }
             foreach (var signal in page.Signals)
             {
-                if (signal.Publisher == publisher) { entries.Add(TraceReaderNeuron.Entry(signal, _logger)); }
+                if (signal.Publisher == publisher) { entries.Add(TraceReaderNeuron.Entry(signal, logger)); }
             }
             since = page.Signals[^1].Sequence;
         }
@@ -108,393 +96,111 @@ internal sealed class DebuggerReadsNeuron(
 
     public async Task<bool> Loaded(string alias) => await IsLoaded(Require(alias));
 
-    public Task<long> Head() => Head(_history);
+    public Task<long> Head() => Head(history);
 
-    // The highest journaled sequence: doubles until a read after it is empty, then halves back.
-    internal static async Task<long> Head(ISignalHistory history)
+    internal static async Task<long> Head(ISignalHistory signalHistory)
     {
-        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(signalHistory);
         long known = 0, beyond = 1;
-        while ((await history.Read(beyond, 1, CancellationToken.None)).Signals.Count > 0 && beyond < long.MaxValue / 4)
+        while ((await signalHistory.Read(beyond, 1, CancellationToken.None)).Signals.Count > 0 && beyond < long.MaxValue / 4)
         {
             known = beyond;
             beyond *= 2;
         }
-        // A read after `known` holds something (or known is 0); a read after `beyond` holds nothing.
         long low = known, high = beyond;
         while (low < high)
         {
             var mid = low + (high - low) / 2;
-            if ((await history.Read(mid, 1, CancellationToken.None)).Signals.Count > 0) { low = mid + 1; }
+            if ((await signalHistory.Read(mid, 1, CancellationToken.None)).Signals.Count > 0) { low = mid + 1; }
             else { high = mid; }
         }
         return low;
     }
 
-    public async Task<BrainTopology> Topology()
-    {
-        var brain = Id.Brain.Value;
-        List<BrainTopologyNode> nodes = [];
-        HashSet<string> nodeIds = new(StringComparer.Ordinal);
-        List<BrainTopologyEdge> edges = [];
+    public Task<BrainTopology> Topology()
+        => new TopologySnapshotBuilder(Brain, Context, Id.Brain, logger, catalogSource, compiledApps, unitResolver, heldSynapses, relateGraphs, observer).BuildAsync();
 
-        void AddNode(BrainTopologyNode node)
-        {
-            if (nodeIds.Add(node.Id)) { nodes.Add(node); }
-        }
-
-        var catalog = _catalogSource?.Static;
-        var units = catalog?.States.Keys.ToHashSet(StringComparer.Ordinal) ?? [];
-        List<DigitalBrain.Units.SynapseCatalog> catalogs = [];
-        if (catalog is not null)
-        {
-            catalogs.Add(catalog);
-        }
-        if (_unitResolver is { } resolver)
-        {
-            try
-            {
-                var dynamicCatalogs = await resolver.Catalogs(Id.Brain);
-                catalogs.AddRange(dynamicCatalogs);
-                foreach (var dc in dynamicCatalogs)
-                {
-                    foreach (var alias in dc.States.Keys) { units.Add(alias); }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to resolve dynamic unit catalogs for Topology.");
-            }
-        }
-
-        foreach (var cat in catalogs)
-        {
-            foreach (var alias in cat.States.Keys.Order(StringComparer.Ordinal))
-            {
-                AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainGraph.RoleOf(StateNeuron(alias), units)));
-            }
-            foreach (var synapse in cat.Synapses.Where(s => s.Kind != SynapseKind.View))
-            {
-                var signal = synapse.SignalAlias ?? synapse.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? synapse.Signal?.Name ?? "";
-                if (signal.Length == 0) { continue; }
-                edges.Add(new BrainTopologyEdge("*", StateNeuron(synapse.StateAlias).ToString(), signal, "reaction"));
-            }
-        }
-        foreach (var compiled in _compiledApps?.List() ?? [])
-        {
-            var name = compiled.Name;
-            if (ShippedApps.Services.Contains(name)) { continue; }
-            var app = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key;
-            AddNode(new BrainTopologyNode(app, compiled.Title is { Length: > 0 } title ? title : name, BrainGraph.RoleOf(app, units)));
-        }
-
-        // Runtime-installed non-compiled experiences (e.g. runtime IApp / agent apps).
-        if (Context.ClassOf("apps.installed") is not null)
-        {
-            try
-            {
-                var installed = await Brain.Get<IInstalledApps>(new NeuronId(Id.Brain, "apps.installed", IInstalledApps.DefaultKey)).List();
-                foreach (var tile in installed)
-                {
-                    if (string.IsNullOrWhiteSpace(tile.Id)
-                        || string.Equals(tile.Kind, "compiled", StringComparison.OrdinalIgnoreCase)
-                        || ShippedApps.Services.Contains(tile.Id))
-                    {
-                        continue;
-                    }
-
-                    var appId = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), tile.Id).Key;
-                    AddNode(new BrainTopologyNode(appId, string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title, BrainTopologyNode.AppRole)
-                    {
-                        Subtitle = tile.Kind,
-                    });
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to read IInstalledApps for Topology.");
-            }
-        }
-
-        // Live grain instances and durable synapse wires from IBrainObserver.
-        if (_observer is { } observer)
-        {
-            try
-            {
-                await foreach (var instance in observer.Instances(null, CancellationToken.None))
-                {
-                    var neuronId = NeuronId.TryParse(instance.Key, out var parsed)
-                        ? parsed
-                        : new NeuronId(Id.Brain, instance.Type, instance.Key.StartsWith(brain + "/", StringComparison.Ordinal) ? instance.Key[(brain.Length + 1)..] : instance.Key);
-                    var label = neuronId.Key is "default" or "main" ? neuronId.Type : $"{neuronId.Type}/{neuronId.Key}";
-                    AddNode(new BrainTopologyNode(neuronId.ToString(), label, BrainGraph.RoleOf(neuronId, units)));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to enumerate live instances from IBrainObserver for Topology.");
-            }
-
-            try
-            {
-                foreach (var wire in await observer.Wires(CancellationToken.None))
-                {
-                    if (string.IsNullOrWhiteSpace(wire.To) || string.IsNullOrWhiteSpace(wire.Signal)) { continue; }
-                    if (NeuronId.TryParse(wire.To, out var toId))
-                    {
-                        AddNode(new BrainTopologyNode(toId.ToString(), toId.Key is "default" or "main" ? toId.Type : $"{toId.Type}/{toId.Key}", BrainGraph.RoleOf(toId, units)));
-                    }
-                    if (!string.IsNullOrWhiteSpace(wire.From) && wire.From != "*" && NeuronId.TryParse(wire.From, out var fromId))
-                    {
-                        AddNode(new BrainTopologyNode(fromId.ToString(), fromId.Key is "default" or "main" ? fromId.Type : $"{fromId.Type}/{fromId.Key}", BrainGraph.RoleOf(fromId, units)));
-                    }
-                    edges.Add(new BrainTopologyEdge(string.IsNullOrWhiteSpace(wire.From) ? "*" : wire.From, wire.To, wire.Signal, "reaction"));
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to enumerate wires from IBrainObserver for Topology.");
-            }
-
-            try
-            {
-                foreach (var type in await observer.Types(CancellationToken.None))
-                {
-                    if (type.Kind == TypeKind.Neuron && type.Alias.StartsWith("ino.", StringComparison.Ordinal))
-                    {
-                        var inoId = new NeuronId(Id.Brain, type.Alias, BrainTopologyNode.UnitStateKey);
-                        AddNode(new BrainTopologyNode(inoId.ToString(), type.Alias, BrainTopologyNode.ScriptRole)
-                        {
-                            Subtitle = "builtin",
-                            Status = "active",
-                        });
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to enumerate built-in Ino neuron types for Topology.");
-            }
-        }
-
-        // Mounted C# behavior scripts from IBehaviorHost.
-        if (Context.ClassOf("behavior.host") is not null)
-        {
-            try
-            {
-                var mounted = await Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey)).ListMounted();
-                foreach (var script in mounted)
-                {
-                    if (string.IsNullOrWhiteSpace(script.ScriptId)) { continue; }
-                    var scriptId = IScriptCursor.Subscriber(brain, script.ScriptId, null).ToString();
-                    AddNode(new BrainTopologyNode(scriptId, script.ScriptId, BrainTopologyNode.ScriptRole)
-                    {
-                        Subtitle = $"{script.Status} · {script.ProcessedCount} handled",
-                        Status = script.Status.ToString().ToLowerInvariant(),
-                    });
-                    foreach (var sig in script.SubscribedSignals)
-                    {
-                        if (!string.IsNullOrWhiteSpace(sig))
-                        {
-                            edges.Add(new BrainTopologyEdge("*", scriptId, sig, "script"));
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to list mounted behavior scripts for Topology.");
-            }
-        }
-
-        // A script is one node, its brain-wide subscriber, however many follows it holds; each follow adds its edges, from its
-        // publisher or from any ("*"). The node shows the slowest follow's cursor.
-        if (_heldSynapses is { } held)
-        {
-            foreach (var script in (await held.List(Id.Brain)).GroupBy(synapse => IScriptCursor.ScriptOf(synapse.Subscriber), StringComparer.Ordinal))
-            {
-                var scriptId = IScriptCursor.Subscriber(brain, script.Key, null);
-                var cursor = script.Min(synapse => synapse.Cursor);
-                var head = script.Max(synapse => synapse.StreamHead);
-                var status = script.Any(synapse => synapse.Status == "active") ? "active" : script.First().Status;
-                AddNode(new BrainTopologyNode(scriptId.ToString(), script.Key, BrainGraph.RoleOf(scriptId, units))
-                {
-                    Subtitle = $"cursor {cursor}/{head} · {status}",
-                    Status = status,
-                    Cursor = cursor,
-                    Head = head,
-                });
-                foreach (var synapse in script)
-                {
-                    var sourceId = synapse.Source?.ToString() ?? "*";
-                    if (synapse.Source is { } publisher)
-                    {
-                        AddNode(new BrainTopologyNode(sourceId, $"{publisher.Type}/{publisher.Key}", BrainGraph.RoleOf(publisher, units)));
-                    }
-                    edges.AddRange(synapse.Aliases.Select(alias => new BrainTopologyEdge(sourceId, scriptId.ToString(), alias, "script")));
-                }
-            }
-        }
-
-        // Memory summary node when ai.memory is hosted.
-        if (Context.ClassOf("ai.memory") is not null)
-        {
-            try
-            {
-                var memSnap = await Brain.Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", IMemory.DefaultKey)).Read();
-                var memId = new NeuronId(Id.Brain, "ai.memory", IMemory.DefaultKey).ToString();
-                AddNode(new BrainTopologyNode(memId, "Memory", BrainTopologyNode.KernelRole)
-                {
-                    Subtitle = $"{memSnap.Notes.Length} notes · {memSnap.Facts.Length} facts · {memSnap.Episodes.Length} episodes",
-                    Status = "active",
-                });
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to read IMemory snapshot for Topology.");
-            }
-        }
-
-        RelateGraphSummary? relateSummary = null;
-        if (_relateGraphs?.For(Id.Brain) is { } relate)
-        {
-            var snap = await relate.SnapshotAsync(maxNodes: 200, maxRelationships: 400);
-            relateSummary = new RelateGraphSummary(
-                IsAvailable: snap.IsAvailable,
-                NodeCount: snap.Nodes.Count,
-                RelationshipCount: snap.Relationships.Count,
-                LabelCounts: snap.LabelCounts);
-            if (snap.IsAvailable)
-            {
-                AddNode(new BrainTopologyNode("relate.db", "RelateDB", BrainTopologyNode.RelateRole)
-                {
-                    Subtitle = $"{snap.Nodes.Count} nodes · {snap.Relationships.Count} rels",
-                    Status = "active",
-                });
-                foreach (var rNode in snap.Nodes.Take(40))
-                {
-                    var label = rNode.Labels.Count > 0 ? rNode.Labels[0] : "Node";
-                    var nodeKey = $"relate:{rNode.ElementId}";
-                    AddNode(new BrainTopologyNode(nodeKey, $"{label}:{rNode.ElementId}", BrainTopologyNode.RelateRole));
-                    edges.Add(new BrainTopologyEdge("relate.db", nodeKey, label, "relate"));
-                }
-                foreach (var rEdge in snap.Relationships.Take(80))
-                {
-                    var src = $"relate:{rEdge.StartNodeElementId}";
-                    var dst = $"relate:{rEdge.EndNodeElementId}";
-                    if (nodeIds.Contains(src) && nodeIds.Contains(dst))
-                    {
-                        edges.Add(new BrainTopologyEdge(src, dst, rEdge.Type, "relate"));
-                    }
-                }
-            }
-        }
-
-        return new BrainTopology(nodes, [.. edges.Distinct()])
-        {
-            RelateGraph = relateSummary,
-        };
-    }
-
-    // A host with a synapse catalog answers nothing for an alias no loaded unit declares, without activating a neuron for it.
     private async Task<bool> IsLoaded(string alias)
     {
-        if (_catalogSource is not { } catalog || catalog.Static.States.ContainsKey(alias))
-        {
-            return true;
-        }
+        if (catalogSource is not { } catalog || catalog.Static.States.ContainsKey(alias)) { return true; }
+        if (await HasDynamicStateAsync(alias)) { return true; }
+        return await HasInstalledUnitAsync(alias);
+    }
 
-        if (_unitResolver is { } resolver)
+    private async Task<bool> HasDynamicStateAsync(string alias)
+    {
+        if (unitResolver is not { } resolver) { return false; }
+        try { return (await resolver.Catalogs(Id.Brain)).Any(c => c.States.ContainsKey(alias)); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            try
-            {
-                var catalogs = await resolver.Catalogs(Id.Brain);
-                if (catalogs.Any(c => c.States.ContainsKey(alias)))
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to inspect unit resolver catalogs for alias.");
-            }
+            WarnInspectResolverCatalogs(logger, ex);
+            return false;
         }
+    }
 
+    private async Task<bool> HasInstalledUnitAsync(string alias)
+    {
+        try { return await Context.Get<IInstalls>(new NeuronId(Id.Brain, "synapse.installs", "default")).Describe(alias, CancellationToken.None) is not null; }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            WarnDescribeInstall(logger, ex);
+            return false;
+        }
+    }
+
+    private async Task<bool> Consumed(string signal)
+    {
+        if (catalogSource is not { } catalog) { return true; }
+        if (catalog.Static.Synapses.Any(s => SignalOf(s) == signal)) { return true; }
+        if (await IsConsumedInDynamicCatalogsAsync(signal)) { return true; }
+        return signal == "time.tick" && await HasScheduledInstallsAsync();
+    }
+
+    private async Task<bool> IsConsumedInDynamicCatalogsAsync(string signal)
+    {
+        if (unitResolver is not { } resolver) { return false; }
+        try { return (await resolver.Catalogs(Id.Brain)).Any(c => c.Synapses.Any(s => SignalOf(s) == signal)); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            WarnInspectConsumedCatalogs(logger, ex);
+            return false;
+        }
+    }
+
+    private async Task<bool> HasScheduledInstallsAsync()
+    {
         try
         {
-            var installs = Context.Get<IInstalls>(new NeuronId(Id.Brain, "synapse.installs", "default"));
-            if (await installs.Describe(alias, CancellationToken.None) is not null)
-            {
-                return true;
-            }
+            var list = await Context.Get<IInstalls>(new NeuronId(Id.Brain, "synapse.installs", "default")).List(CancellationToken.None);
+            return list.Any(r => r.Schedules.Count > 0);
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            _logger.LogSwallowed(ex, "Failed to describe install for alias.");
+            WarnListSchedules(logger, ex);
+            return false;
         }
-
-        return false;
     }
 
-    // Whether a loaded synapse reacts to or gates on the signal alias (true without a catalog).
-    private async Task<bool> Consumed(string signal)
-    {
-        if (_catalogSource is not { } catalog)
-        {
-            return true;
-        }
+    private static string? SignalOf(SynapseDescriptor s)
+        => s.Kind == SynapseKind.View ? null : (s.SignalAlias ?? s.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? s.Signal?.Name);
 
-        if (catalog.Static.Synapses.Any(s => s.Kind != SynapseKind.View && (s.SignalAlias ?? s.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? s.Signal?.Name) == signal))
-        {
-            return true;
-        }
-
-        if (_unitResolver is { } resolver)
-        {
-            try
-            {
-                var catalogs = await resolver.Catalogs(Id.Brain);
-                foreach (var c in catalogs)
-                {
-                    if (c.Synapses.Any(s => s.Kind != SynapseKind.View && (s.SignalAlias ?? s.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? s.Signal?.Name) == signal))
-                    {
-                        return true;
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to inspect resolver catalogs for consumed signal.");
-            }
-        }
-
-        if (signal == "time.tick")
-        {
-            try
-            {
-                var installs = Context.Get<IInstalls>(new NeuronId(Id.Brain, "synapse.installs", "default"));
-                var list = await installs.List(CancellationToken.None);
-                if (list.Any(r => r.Schedules.Count > 0))
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-            {
-                _logger.LogSwallowed(ex, "Failed to list schedules for consumed time.tick signal.");
-            }
-        }
-
-        return false;
-    }
-
-    // An alias is one path segment of a neuron id; anything else would address another neuron.
     private static string Require(string alias)
     {
         if (string.IsNullOrWhiteSpace(alias) || !alias.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
-        { throw new ArgumentException("Name a state alias.", nameof(alias)); }
+        {
+            throw new ArgumentException("Name a state alias.", nameof(alias));
+        }
         return alias;
     }
 
     private NeuronId StateNeuron(string alias) => new(Id.Brain, alias, BrainTopologyNode.UnitStateKey);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to inspect unit resolver catalogs for alias.")]
+    private static partial void WarnInspectResolverCatalogs(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to describe install for alias.")]
+    private static partial void WarnDescribeInstall(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to inspect resolver catalogs for consumed signal.")]
+    private static partial void WarnInspectConsumedCatalogs(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to list schedules for consumed time.tick signal.")]
+    private static partial void WarnListSchedules(ILogger logger, Exception exception);
 }

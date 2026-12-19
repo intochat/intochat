@@ -5,10 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Host.Modules;
 
-/// <summary>
-/// Typed, AOT-safe contract for an OS module that participates in host composition.
-/// Modules implementing this interface avoid reflection-based metadata and service-registration probing.
-/// </summary>
 public interface IOsModule
 {
     int Order => 0;

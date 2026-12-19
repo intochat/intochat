@@ -2,18 +2,15 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 
-internal sealed class SystemLocalProcessProbe(ILogger<SystemLocalProcessProbe>? logger = null) : ILocalProcessProbe
+internal sealed class SystemLocalProcessProbe(ILogger<SystemLocalProcessProbe> logger) : ILocalProcessProbe
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemLocalProcessProbe>.Instance;
+    private readonly ILogger _logger = logger;
 
     public int CurrentProcessId => Environment.ProcessId;
 
-    // Native Windows is the supported proof boundary. Windows containers virtualize process IDs; the registry
-    // discriminator follows dotnet/runtime's PlatformDetection. Linux/macOS retain membership-only recovery.
     public string? Namespace
     {
         get

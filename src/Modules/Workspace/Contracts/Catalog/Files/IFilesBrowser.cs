@@ -39,7 +39,8 @@ public sealed record DirectoryEntryDto(
     [property: Id(5)] DateTimeOffset? ModifiedAt,
     [property: Id(6)] string[] Flags,
     [property: Id(7)] string? ContentUrl,
-    [property: Id(8)] string NeuronUri);
+    [property: Id(8)] string NeuronUri,
+    [property: Id(9)] string? DisplayPath = null);
 
 [GenerateSerializer, Alias("files.directory-page")]
 public sealed record DirectoryPageDto(
@@ -130,7 +131,6 @@ public sealed record FilesChanged(
     string? ItemId,
     string Action) : Signal;
 
-// Headless DDD Files browser contract: stateless storage queries and durable operation-gated mutations.
 [NeuronAlias(FilesBrowserDefaults.TypeName), DefaultNeuronType(FilesBrowserDefaults.TypeName), DefaultNeuronKey(FilesBrowserDefaults.DefaultKey)]
 public interface IFilesBrowser
 {

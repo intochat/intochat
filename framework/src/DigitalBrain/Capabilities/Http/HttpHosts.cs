@@ -4,15 +4,10 @@ using System.Net.Sockets;
 
 namespace DigitalBrain.Capabilities.Http;
 
-/// <summary>The allow-list check every http@1 implementation applies, so a host is judged the same way everywhere.</summary>
 public static class HttpHosts
 {
     private static readonly IdnMapping Idn = new();
 
-    /// <summary>
-    /// Passes when <paramref name="url"/> is http or https and its host is public (never private, loopback, or link-local).
-    /// </summary>
-    /// <exception cref="HostNotAllowedException">Anything else; its message carries the scheme and host only, never the path or query.</exception>
     public static void RequirePublic(Uri url)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -29,12 +24,6 @@ public static class HttpHosts
         }
     }
 
-    /// <summary>
-    /// Passes when <paramref name="url"/> is http or https, its host is public (never private, loopback, or link-local),
-    /// and its host equals an entry of <paramref name="allowed"/> or matches a <c>*.example.org</c> entry.
-    /// Hosts and entries are compared in their IDN (punycode) form, case-insensitively.
-    /// </summary>
-    /// <exception cref="HostNotAllowedException">Anything else; its message carries the scheme and host only, never the path or query.</exception>
     public static void Require(Uri url, IReadOnlyList<string> allowed)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -47,7 +36,6 @@ public static class HttpHosts
         }
     }
 
-    /// <summary>Determines whether a host name or IP string is private, loopback, or link-local.</summary>
     public static bool IsPrivateOrLoopback(string host)
     {
         if (string.IsNullOrWhiteSpace(host))
@@ -71,10 +59,6 @@ public static class HttpHosts
         return false;
     }
 
-    /// <summary>
-    /// Determines whether an IP address is routable public Internet space: never private, loopback, link-local, multicast,
-    /// shared (CGNAT), benchmarking, documentation or transition space; IPv6 only as global unicast (2000::/3).
-    /// </summary>
     public static bool IsPublic(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -95,18 +79,12 @@ public static class HttpHosts
                 && !(b[0] == 203 && b[1] == 0 && b[2] == 113);
         }
 
-        // Global unicast only; 6to4, Teredo/IETF-protocol and documentation allocations are not public.
         return address.AddressFamily == AddressFamily.InterNetworkV6 && (b[0] & 0xE0) == 0x20
             && !(b[0] == 0x20 && b[1] == 0x02)
             && !(b[0] == 0x20 && b[1] == 0x01 && (b[2] < 2 || (b[2] == 0x0D && b[3] == 0xB8)))
             && !(b[0] == 0x3F && b[1] == 0xFF && (b[2] & 0xF0) == 0);
     }
 
-    /// <summary>
-    /// Determines whether an IP address is routable public Internet space or loopback (never private, link-local,
-    /// multicast, CGNAT, documentation, or unspecified). Useful for endpoints that permit local loopback servers
-    /// or test stubs while blocking private-network and metadata-service SSRF targets.
-    /// </summary>
     public static bool IsPublicOrLoopback(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -118,11 +96,6 @@ public static class HttpHosts
         return IPAddress.IsLoopback(address) || IsPublic(address);
     }
 
-    /// <summary>
-    /// Determines whether a person- or model-supplied endpoint may be called: an absolute http or https URL with a host and no
-    /// credentials, whose host, when an IP literal, is public or loopback. With <paramref name="requireHttps"/>, http passes
-    /// only for a loopback host. Host names are judged again at connect time by <see cref="VettedConnect"/>.
-    /// </summary>
     public static bool IsAllowedEndpoint(Uri url, bool requireHttps)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -142,11 +115,6 @@ public static class HttpHosts
         return !requireHttps || url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
     }
 
-    /// <summary>
-    /// Determines whether <paramref name="allowed"/> covers <paramref name="host"/>: an equal entry, or a <c>*.example.org</c> entry for
-    /// any host below example.org (never example.org itself, and never a suffix of one label). Compared in IDN (punycode) form,
-    /// case-insensitively. The one host-list rule; an <see cref="EgressPolicy"/> of fixed hosts is stricter by design (exact only).
-    /// </summary>
     public static bool Covers(IReadOnlyList<string> allowed, string host)
     {
         ArgumentNullException.ThrowIfNull(allowed);
@@ -169,7 +137,6 @@ public static class HttpHosts
 
         if (wildcard)
         {
-            // The suffix needs at least two labels: *.org would allow a whole top-level domain.
             return name.Contains('.', StringComparison.Ordinal)
                 && host.Length > name.Length + 1
                 && host.EndsWith("." + name, StringComparison.OrdinalIgnoreCase);
@@ -178,7 +145,6 @@ public static class HttpHosts
         return string.Equals(name, host, StringComparison.OrdinalIgnoreCase);
     }
 
-    // The entry in IDN form, or null when it is not a well-formed host name.
     private static string? Ascii(string name)
     {
         if (name.Length == 0 || name.Contains('*', StringComparison.Ordinal) || name.Split('.').Any(label => label.Length == 0))

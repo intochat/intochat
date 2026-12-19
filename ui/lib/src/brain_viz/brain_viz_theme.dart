@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/scene_palette.dart';
-import '../theme/ui_colors.dart';
+import '../theme/icons/scene_palette.dart';
+import '../theme/colors/ui_colors.dart';
 import 'brain_viz_models.dart';
 
 /// Theme-aware color palette for the 3D Whole-Brain Observatory.
@@ -115,6 +115,7 @@ final class BrainVizPalette {
     BrainVizEdgeKind.memoryWrite => memoryMagenta,
     BrainVizEdgeKind.relation => relateTeal,
     BrainVizEdgeKind.confirmation => confirmationAmber,
+    BrainVizEdgeKind.inhibits => faultCrimson,
   };
 
   Color colorForNode(BrainVizNode node) {
@@ -123,6 +124,11 @@ final class BrainVizPalette {
     }
     if (node.status == 'needsYou' || node.status == 'warning') {
       return confirmationAmber;
+    }
+    if (node.knotModality.isNotEmpty) {
+      if (colorForKnotModality(node.knotModality) case final modalityColor?) {
+        return modalityColor;
+      }
     }
     return switch (node.kind) {
       BrainVizNodeKind.lobe => lobeColor(node.id),
@@ -134,6 +140,21 @@ final class BrainVizPalette {
       BrainVizNodeKind.memoryEpisode => invokeViolet,
       BrainVizNodeKind.relateNode => relateTeal,
       BrainVizNodeKind.unknown => colors.textMuted,
+    };
+  }
+
+  /// Resolves theme-token color coding for a Zettel-Knot's `KnotModality`.
+  Color? colorForKnotModality(String modality) {
+    final key = modality.trim().toLowerCase().replaceAll('_', '');
+    return switch (key) {
+      'image' || 'raster' || 'visual' => memoryMagenta,
+      'audio' || 'speech' => signalCyan,
+      'video' => invokeViolet,
+      'code' || 'structuralref' || 'csharp' => relateTeal,
+      'toolbinding' || 'tool' => scriptNode,
+      'stablepattern' || 'abstraction' || 'pattern' => confirmationAmber,
+      'text' || 'semantic' || 'fact' => memoryMint,
+      _ => null,
     };
   }
 

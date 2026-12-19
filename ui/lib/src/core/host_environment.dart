@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import 'process_environment_stub.dart'
@@ -10,6 +11,14 @@ import 'served_config_io.dart'
     if (dart.library.js_interop) 'served_config_web.dart'
     as served;
 
+/// Runtime shell presentation mode.
+///
+/// - [hostOs]: Native-first, chat-first shell on macOS, Windows, and Linux
+///   desktops where the host OS owns window chrome, task switching, and snap.
+/// - [sovereignBareMetal]: Full desktop-in-surface (`LiveDesktopShell` +
+///   `OsBar` + `WindowFrame`) for bare-metal PID 1 DRM images and Web demos.
+enum ShellMode { hostOs, sovereignBareMetal }
+
 abstract final class IntoChatOSHostEnv {
   static const uiBaseVariable = 'INTOCHATOS_UI_BASE';
   static const shellVariable = 'INTOCHATOS_SHELL';
@@ -18,33 +27,140 @@ abstract final class IntoChatOSHostEnv {
   static const defaultChatName = 'main';
   static const presenceTokenVariable = 'INTOCHAT_PRESENCE_TOKEN';
   static const presenceHeaderName = 'X-IntoChat-Presence';
+  static const kernelUdsVariable = 'INTOCHAT_KERNEL_UDS';
+  static const sovereignDrmVariable = 'INTOCHAT_SOVEREIGN_DRM';
+  static const shellRuntimeDirVariable = 'INTOCHAT_SHELL_RUNTIME_DIR';
+  static const shellConfigDirVariable = 'INTOCHAT_SHELL_CONFIG_DIR';
+  static const defaultSovereignRuntimeDir = '/run/intochat/shell';
+  static const defaultSovereignConfigDir = '/var/lib/intochat/shell';
   static const hostProcessVariables = {
     uiBaseVariable,
     shellVariable,
     chatVariable,
     presenceTokenVariable,
+    kernelUdsVariable,
+    sovereignDrmVariable,
   };
+
+  /// True when running on bare-metal Sovereign OS (`ui/drm/intochat_drm_shell`).
+  static bool isSovereignBareMetal({Map<String, String>? processEnvironment}) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final drm = process[sovereignDrmVariable]?.trim().toLowerCase() ?? '';
+    if (drm == '1' || drm == 'true' || drm == 'yes') {
+      return true;
+    }
+    return resolveKernelUnixSocketPath(processEnvironment: process) != null;
+  }
+
+  /// Resolves the Kernel Unix Domain Socket path (`/run/intochat/neurons.sock`)
+  /// from `INTOCHAT_KERNEL_UDS` or a `unix://` `INTOCHATOS_UI_BASE`.
+  static String? resolveKernelUnixSocketPath({
+    Map<String, String>? processEnvironment,
+  }) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final uds = process[kernelUdsVariable]?.trim() ?? '';
+    if (uds.isNotEmpty) {
+      return uds.startsWith('unix://') ? Uri.parse(uds).path : uds;
+    }
+    final uiBase = process[uiBaseVariable]?.trim() ?? '';
+    if (uiBase.startsWith('unix://')) {
+      return Uri.parse(uiBase).path;
+    }
+    return null;
+  }
+
+  static String resolveSovereignRuntimeDir({
+    Map<String, String>? processEnvironment,
+  }) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final raw = process[shellRuntimeDirVariable]?.trim() ?? '';
+    return raw.isNotEmpty ? raw : defaultSovereignRuntimeDir;
+  }
+
+  static String resolveSovereignConfigDir({
+    Map<String, String>? processEnvironment,
+  }) {
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    final raw = process[shellConfigDirVariable]?.trim() ?? '';
+    return raw.isNotEmpty ? raw : defaultSovereignConfigDir;
+  }
 
   /// Optional `--presence-token` CLI argument captured in [main].
   static String? cliPresenceToken;
 
-  /// Parses `--presence-token=<token>` or `--presence-token <token>` from CLI [args].
+  /// Optional `--shell-mode=<host|sovereign>` CLI argument captured in [main].
+  static String? cliShellMode;
+
+  /// Optional `--into-window-app=<appId>` CLI argument for secondary native windows.
+  static String? cliWindowApp;
+
+  /// Optional `--into-window-kind=<kind>` CLI argument (e.g. `orb`, `console`).
+  static String? cliWindowKind;
+
+  /// True when launched as the standalone floating spotlight Console window
+  /// (`--into-window-kind=console`).
+  static bool get isStandaloneConsoleWindow =>
+      cliWindowKind?.trim().toLowerCase() == 'console';
+
+  /// Parses `--presence-token`, `--shell-mode`, `--into-window-app`, and
+  /// `--into-window-kind` from CLI [args].
   static void setCliArguments(List<String> args) {
-    cliPresenceToken = parsePresenceTokenArg(args);
+    cliPresenceToken = parseCliOption(args, '--presence-token');
+    cliShellMode = parseCliOption(args, '--shell-mode');
+    cliWindowApp = parseCliOption(args, '--into-window-app');
+    cliWindowKind = parseCliOption(args, '--into-window-kind');
   }
 
-  static String? parsePresenceTokenArg(List<String> args) {
+  static String? parsePresenceTokenArg(List<String> args) =>
+      parseCliOption(args, '--presence-token');
+
+  static String? parseCliOption(List<String> args, String flag) {
+    final prefix = '$flag=';
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
-      if (arg.startsWith('--presence-token=')) {
-        final value = arg.substring('--presence-token='.length).trim();
+      if (arg.startsWith(prefix)) {
+        final value = arg.substring(prefix.length).trim();
         if (value.isNotEmpty) return value;
-      } else if (arg == '--presence-token' && i + 1 < args.length) {
+      } else if (arg == flag && i + 1 < args.length) {
         final value = args[i + 1].trim();
         if (value.isNotEmpty) return value;
       }
     }
     return null;
+  }
+
+  /// Resolves the active [ShellMode]:
+  /// - [ShellMode.sovereignBareMetal] when [isSovereignBareMetal] is true,
+  ///   on Web (`kIsWeb`), or when `--shell-mode=sovereign` /
+  ///   `INTOCHATOS_SHELL=sovereign` is explicitly requested.
+  /// - [ShellMode.hostOs] by default on macOS, Windows, and Linux desktops.
+  static ShellMode resolveShellMode({
+    bool? isWebOverride,
+    String fromDefine = const String.fromEnvironment(shellVariable),
+    Map<String, String>? processEnvironment,
+  }) {
+    final cli = cliShellMode?.trim().toLowerCase() ?? '';
+    if (cli == 'sovereign' || cli == 'sovereign-desktop') {
+      return ShellMode.sovereignBareMetal;
+    }
+    if (cli == 'host' || cli == 'host-native') {
+      return ShellMode.hostOs;
+    }
+    if (isWebOverride ?? kIsWeb) {
+      return ShellMode.sovereignBareMetal;
+    }
+    final process = processEnvironment ?? process_env.readProcessEnvironment();
+    if (isSovereignBareMetal(processEnvironment: process)) {
+      return ShellMode.sovereignBareMetal;
+    }
+    final envShell =
+        (fromDefine.isNotEmpty ? fromDefine : (process[shellVariable] ?? ''))
+            .trim()
+            .toLowerCase();
+    if (envShell == 'sovereign' || envShell == 'sovereign-desktop') {
+      return ShellMode.sovereignBareMetal;
+    }
+    return ShellMode.hostOs;
   }
 
   /// Resolves the desktop presence proof token from CLI args, `--dart-define`,
@@ -106,7 +222,15 @@ abstract final class IntoChatOSHostEnv {
       return servedValue;
     }
     final process = processEnvironment ?? process_env.readProcessEnvironment();
-    return process[uiBaseVariable] ?? '';
+    final explicit = process[uiBaseVariable] ?? '';
+    if (explicit.isNotEmpty) {
+      return explicit;
+    }
+    final udsPath = resolveKernelUnixSocketPath(processEnvironment: process);
+    if (udsPath != null && udsPath.isNotEmpty) {
+      return Uri(scheme: 'unix', path: udsPath).toString();
+    }
+    return '';
   }
 
   static Uri requireUiBaseUri({
@@ -118,7 +242,11 @@ abstract final class IntoChatOSHostEnv {
       processEnvironment: processEnvironment,
     );
     if (raw.isNotEmpty) {
-      return browserKernelUri(Uri.parse(raw), surface.sameOriginUiBase());
+      final parsed = Uri.parse(raw);
+      if (parsed.scheme == 'unix') {
+        return parsed;
+      }
+      return browserKernelUri(parsed, surface.sameOriginUiBase());
     }
 
     // Deployed shell served from intochat-os-ui (same origin) has no process env.

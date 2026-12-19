@@ -1,20 +1,19 @@
 using System.Text.Json;
-using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 
-internal static class McpToolResults
+internal static partial class McpToolResults
 {
     private const int MaxMappedErrorLength = 500;
 
     internal static CallToolResult Text(string text)
         => new() { Content = [new TextContentBlock { Text = text }] };
 
-    internal static CallToolResult Json<T>(T value, JsonSerializerOptions options)
-        => Text(JsonSerializer.Serialize(value, options));
+    internal static CallToolResult Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo)
+        => Text(JsonSerializer.Serialize(value, typeInfo));
 
     internal static async Task<CallToolResult> ExecuteAsync<TTool>(Func<Task<CallToolResult>> action, ILogger? logger = null)
     {
@@ -25,7 +24,7 @@ internal static class McpToolResults
         }
         catch (Exception error) when (Mapped(error))
         {
-            log.LogSwallowed(error, "MCP tool invocation failed.");
+            Warn_MCP_tool_invocation_failed(log, error);
             return Failure(error);
         }
     }
@@ -60,4 +59,7 @@ internal static class McpToolResults
 
         return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = text }] };
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "MCP tool invocation failed.")]
+    private static partial void Warn_MCP_tool_invocation_failed(ILogger logger, Exception exception);
 }

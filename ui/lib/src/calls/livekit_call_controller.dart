@@ -11,9 +11,64 @@ import 'call_session_controller.dart';
 import 'domain/call_turn_model.dart';
 import 'media_device_controller.dart';
 import 'media_device_preferences.dart';
+import 'remote_control_injector.dart';
 import 'web_audio_unlock.dart';
 
 export 'call_session_controller.dart';
+
+/// LiveKit data-channel topic for collaborative cursors & laser pings.
+const String kCollabTopic = 'intochat.collab';
+
+/// LiveKit data-channel topic for consent-gated remote control input.
+const String kRemoteControlTopic = 'intochat.remote_control';
+
+/// A remote participant's live cursor over the shared screen (normalized 0..1).
+class CollabCursor {
+  const CollabCursor({
+    required this.identity,
+    required this.displayName,
+    required this.nx,
+    required this.ny,
+    required this.updatedAt,
+  });
+
+  final String identity;
+  final String displayName;
+  final double nx;
+  final double ny;
+  final DateTime updatedAt;
+}
+
+/// An ephemeral click/laser ping over the shared screen (normalized 0..1).
+class CollabPing {
+  const CollabPing({
+    required this.identity,
+    required this.displayName,
+    required this.nx,
+    required this.ny,
+    required this.createdAt,
+  });
+
+  final String identity;
+  final String displayName;
+  final double nx;
+  final double ny;
+  final DateTime createdAt;
+}
+
+class InoActionProposal {
+  const InoActionProposal({
+    required this.actionId,
+    required this.label,
+    required this.nx,
+    required this.ny,
+  });
+
+  final String actionId;
+  final String label;
+  final double nx;
+  final double ny;
+}
 
 /// DataChannel topic used by the `ino-voice` worker for live events.
 const String kInoCallEventsTopic = 'ino.call.events';
@@ -91,11 +146,328 @@ class LiveKitCallController extends ChangeNotifier
   CameraPosition _cameraPosition = CameraPosition.front;
   String? _error;
 
+  // Screen sharing, collaboration & remote control state.
+  bool _screenShareEnabled = false;
+  bool _screenShareAudioEnabled = false;
+  bool _screenShareMediaMode = false;
+  String? _screenShareSourceName;
+  bool _collaborationEnabled = false;
+  final Map<String, CollabCursor> _collabCursors = <String, CollabCursor>{};
+  final List<CollabPing> _collabPings = <CollabPing>[];
+  DateTime _lastCursorBroadcastAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastRemoteMoveSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _remoteControlRequestFrom;
+  String? _remoteControlRequestName;
+  String?
+  _remoteControlGrantedTo; // Sharer side: identity allowed to control us
+  String?
+  _remoteControlHostIdentity; // Viewer side: sharer who granted us control
+  bool _remoteControlRequestedByMe = false;
+  InoActionProposal? _pendingInoAction;
+
+  InoActionProposal? get pendingInoAction => _pendingInoAction;
+
+  Future<void> respondToInoAction(bool approved) async {
+    final proposal = _pendingInoAction;
+    if (proposal == null) return;
+    _pendingInoAction = null;
+    _safeNotify();
+    await _publishJson(kCollabTopic, {
+      'type': 'ino_action_decision',
+      'actionId': proposal.actionId,
+      'approved': approved,
+    });
+  }
+
+  bool get isScreenSharing => _screenShareEnabled;
+  bool get isScreenShareAudioEnabled => _screenShareAudioEnabled;
+  bool get isScreenShareMediaMode => _screenShareMediaMode;
+  String? get screenShareSourceName => _screenShareSourceName;
+  bool get isCollaborationEnabled => _collaborationEnabled;
+  List<CollabCursor> get collabCursors {
+    final cutoff = DateTime.now().subtract(const Duration(seconds: 4));
+    _collabCursors.removeWhere((_, v) => v.updatedAt.isBefore(cutoff));
+    return _collabCursors.values.toList(growable: false);
+  }
+
+  List<CollabPing> get collabPings {
+    final cutoff = DateTime.now().subtract(const Duration(milliseconds: 2200));
+    _collabPings.removeWhere((p) => p.createdAt.isBefore(cutoff));
+    return List.unmodifiable(_collabPings);
+  }
+
+  String? get remoteControlRequestFrom => _remoteControlRequestFrom;
+  String? get remoteControlRequestName => _remoteControlRequestName;
+  String? get remoteControlGrantedTo => _remoteControlGrantedTo;
+  String? get remoteControlHostIdentity => _remoteControlHostIdentity;
+  bool get isRemoteControlRequestedByMe => _remoteControlRequestedByMe;
+  bool get isRemoteControlling => _remoteControlHostIdentity != null;
+
+  /// Returns the currently active screen-share video track (local or remote), if any.
+  (Participant, VideoTrack)? get activeScreenShare {
+    final local = _room?.localParticipant;
+    if (local != null) {
+      for (final pub in local.videoTrackPublications) {
+        if (pub.source == TrackSource.screenShareVideo &&
+            pub.track is VideoTrack &&
+            !pub.muted) {
+          return (local, pub.track as VideoTrack);
+        }
+      }
+    }
+    for (final remote in remoteParticipants) {
+      for (final pub in remote.videoTrackPublications) {
+        if (pub.source == TrackSource.screenShareVideo &&
+            pub.track is VideoTrack &&
+            !pub.muted) {
+          return (remote, pub.track as VideoTrack);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Starts sharing an entire screen or specific window, with optional system audio & 60fps film mode.
+  Future<void> startScreenShare({
+    String? sourceId,
+    String? sourceName,
+    bool captureAudio = true,
+    bool mediaMode = false,
+  }) async {
+    final local = _room?.localParticipant;
+    if (local == null) return;
+    try {
+      final options = ScreenShareCaptureOptions(
+        sourceId: sourceId,
+        captureScreenAudio: captureAudio,
+        maxFrameRate: mediaMode ? 60.0 : 30.0,
+        params: mediaMode
+            ? const VideoParameters(
+                dimensions: VideoDimensions(1920, 1080),
+                encoding: VideoEncoding(
+                  maxBitrate: 4500 * 1000,
+                  maxFramerate: 60,
+                ),
+              )
+            : VideoParametersPresets.screenShareH1080FPS30,
+      );
+      await local.setScreenShareEnabled(
+        true,
+        captureScreenAudio: captureAudio,
+        screenShareCaptureOptions: options,
+      );
+      _screenShareEnabled = true;
+      _screenShareAudioEnabled = captureAudio;
+      _screenShareMediaMode = mediaMode;
+      _screenShareSourceName = sourceName;
+      _localTrackPublishRevision++;
+      _error = null;
+      _safeNotify();
+    } catch (error) {
+      _error = 'Screen share failed: $error';
+      _safeNotify();
+    }
+  }
+
+  /// Stops local screen sharing and revokes any active remote control grant.
+  Future<void> stopScreenShare() async {
+    final local = _room?.localParticipant;
+    if (_remoteControlGrantedTo != null) {
+      await revokeRemoteControl();
+    }
+    if (local != null) {
+      try {
+        await local.setScreenShareEnabled(false);
+      } catch (_) {}
+    }
+    _screenShareEnabled = false;
+    _screenShareAudioEnabled = false;
+    _screenShareMediaMode = false;
+    _screenShareSourceName = null;
+    _remoteControlRequestFrom = null;
+    _remoteControlRequestName = null;
+    _localTrackPublishRevision++;
+    _safeNotify();
+  }
+
+  void toggleCollaboration() {
+    _collaborationEnabled = !_collaborationEnabled;
+    _safeNotify();
+  }
+
+  void sendCollabCursor(double nx, double ny) {
+    if (!_collaborationEnabled) return;
+    final now = DateTime.now();
+    if (now.difference(_lastCursorBroadcastAt).inMilliseconds < 33) return;
+    _lastCursorBroadcastAt = now;
+    unawaited(
+      _publishJson(kCollabTopic, {
+        'type': 'cursor',
+        'nx': nx,
+        'ny': ny,
+      }, reliable: false),
+    );
+  }
+
+  void sendCollabPing(double nx, double ny) {
+    if (!_collaborationEnabled) return;
+    final localId = _room?.localParticipant?.identity ?? 'local';
+    final localName = _room?.localParticipant?.name ?? displayName ?? 'You';
+    _collabPings.add(
+      CollabPing(
+        identity: localId,
+        displayName: localName,
+        nx: nx,
+        ny: ny,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _safeNotify();
+    unawaited(
+      _publishJson(kCollabTopic, {
+        'type': 'ping',
+        'nx': nx,
+        'ny': ny,
+      }, reliable: true),
+    );
+  }
+
+  /// Viewer: requests remote control from the active screen sharer.
+  Future<void> requestRemoteControl() async {
+    final share = activeScreenShare;
+    if (share == null || share.$1 is LocalParticipant) return;
+    _remoteControlRequestedByMe = true;
+    _safeNotify();
+    await _publishJson(kRemoteControlTopic, {
+      'type': 'control_request',
+      'target': share.$1.identity,
+    });
+  }
+
+  /// Sharer: approves the pending remote control request.
+  Future<void> approveRemoteControl() async {
+    final requester = _remoteControlRequestFrom;
+    if (requester == null) return;
+    _remoteControlGrantedTo = requester;
+    _remoteControlRequestFrom = null;
+    _remoteControlRequestName = null;
+    _safeNotify();
+    await _publishJson(kRemoteControlTopic, {
+      'type': 'control_grant',
+      'target': requester,
+    });
+  }
+
+  /// Sharer: denies the pending remote control request.
+  Future<void> denyRemoteControl() async {
+    final requester = _remoteControlRequestFrom;
+    _remoteControlRequestFrom = null;
+    _remoteControlRequestName = null;
+    _safeNotify();
+    if (requester != null) {
+      await _publishJson(kRemoteControlTopic, {
+        'type': 'control_deny',
+        'target': requester,
+      });
+    }
+  }
+
+  /// Sharer or Viewer: immediately revokes / releases remote control.
+  Future<void> revokeRemoteControl() async {
+    final prevGranted = _remoteControlGrantedTo;
+    final prevHost = _remoteControlHostIdentity;
+    _remoteControlGrantedTo = null;
+    _remoteControlHostIdentity = null;
+    _remoteControlRequestedByMe = false;
+    _pendingInoAction = null;
+    _remoteControlRequestFrom = null;
+    _remoteControlRequestName = null;
+    _safeNotify();
+    if (prevGranted != null || prevHost != null) {
+      await _publishJson(kRemoteControlTopic, {
+        'type': 'control_revoke',
+        'target': prevGranted ?? prevHost,
+      });
+    }
+  }
+
+  void sendRemoteMouseMove(double nx, double ny) {
+    if (!isRemoteControlling) return;
+    final now = DateTime.now();
+    if (now.difference(_lastRemoteMoveSentAt).inMilliseconds < 16) return;
+    _lastRemoteMoveSentAt = now;
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'mouse_move',
+        'nx': nx,
+        'ny': ny,
+      }, reliable: false),
+    );
+  }
+
+  void sendRemoteMouseButton(String button, bool down) {
+    if (!isRemoteControlling) return;
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'mouse_button',
+        'button': button,
+        'down': down,
+      }, reliable: true),
+    );
+  }
+
+  void sendRemoteMouseWheel(double dx, double dy) {
+    if (!isRemoteControlling) return;
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'mouse_wheel',
+        'dx': dx,
+        'dy': dy,
+      }, reliable: false),
+    );
+  }
+
+  void sendRemoteKeyEvent(int virtualKey, bool down) {
+    if (!isRemoteControlling) return;
+    unawaited(
+      _publishJson(kRemoteControlTopic, {
+        'type': 'key',
+        'vk': virtualKey,
+        'down': down,
+      }, reliable: true),
+    );
+  }
+
+  Future<void> _publishJson(
+    String topic,
+    Map<String, dynamic> payload, {
+    bool reliable = true,
+  }) async {
+    final local = _room?.localParticipant;
+    if (local == null) return;
+    try {
+      final bytes = utf8.encode(jsonEncode(payload));
+      await local.publishData(bytes, reliable: reliable, topic: topic);
+    } catch (_) {
+      // Best-effort data channel send.
+    }
+  }
+
   // Ino live state, captions, tools & dispatch diagnostics.
   bool _includeIno = false;
   bool _agentDispatched = false;
   String? _agentDispatchError;
   String? _inoState;
+  int _currentTurnEpoch = 0;
+  int _interruptedEpoch = -1;
+  bool _inoPlayoutBlockedByInterrupt = false;
+
+  /// Current monotonic speaking turn epoch received on `ino.call.events`.
+  int get currentTurnEpoch => _currentTurnEpoch;
+
+  /// True while Ino's remote audio track is muted after an interrupt until a
+  /// newer speaking turn (`turnEpoch > interruptedEpoch`) begins.
+  bool get isInoPlayoutBlockedByInterrupt => _inoPlayoutBlockedByInterrupt;
   String? _inoError;
   // Null until the kernel says whether this room can answer; false hides Ask Ino instead of
   // offering a button that can never work (captions-only rooms, no voice model).
@@ -496,6 +868,9 @@ class LiveKitCallController extends ChangeNotifier
       ..on<ParticipantDisconnectedEvent>((event) {
         if (isInoParticipant(event.participant)) {
           _inoState = null;
+          _currentTurnEpoch = 0;
+          _interruptedEpoch = -1;
+          _inoPlayoutBlockedByInterrupt = false;
         }
         _safeNotify();
       })
@@ -701,6 +1076,7 @@ class LiveKitCallController extends ChangeNotifier
     if (_disposed) return;
     if (isInoParticipant(participant)) {
       if (speaking) {
+        if (_inoPlayoutBlockedByInterrupt) return;
         _inoState = 'speaking';
       } else if (_inoState == 'speaking') {
         _inoState = 'listening';
@@ -716,6 +1092,14 @@ class LiveKitCallController extends ChangeNotifier
     String? participantIdentity,
   }) {
     if (_disposed) return;
+    if (topic == kCollabTopic) {
+      _handleCollabData(data, participantIdentity);
+      return;
+    }
+    if (topic == kRemoteControlTopic) {
+      _handleRemoteControlData(data, participantIdentity);
+      return;
+    }
     if (topic != kInoCallEventsTopic) return;
     try {
       final decoded = jsonDecode(utf8.decode(data));
@@ -724,12 +1108,27 @@ class LiveKitCallController extends ChangeNotifier
       switch (type) {
         case 'state':
           final state = decoded['state'] as String?;
+          final rawEpoch = decoded['turnEpoch'];
+          final epoch = rawEpoch is num ? rawEpoch.toInt() : null;
           if (state == 'listening' ||
               state == 'thinking' ||
               state == 'speaking') {
-            _inoState = state;
-            if (state == 'speaking' && !_speakerMuted) {
-              unawaited(_setInoPlayoutEnabled(true));
+            if (state == 'speaking') {
+              if (epoch != null) {
+                if (epoch <= _interruptedEpoch) {
+                  return;
+                }
+                _currentTurnEpoch = epoch;
+              } else {
+                _currentTurnEpoch++;
+              }
+              _inoPlayoutBlockedByInterrupt = false;
+              _inoState = state;
+              if (!_speakerMuted) {
+                unawaited(_setInoPlayoutEnabled(true));
+              }
+            } else {
+              _inoState = state;
             }
             _safeNotify();
           }
@@ -992,13 +1391,38 @@ class LiveKitCallController extends ChangeNotifier
     });
   }
 
-  /// Publishes an `interrupt` control payload on `ino.call.control`.
+  /// Publishes an `interrupt` control payload on `ino.call.control` and keeps
+  /// Ino's remote audio muted until a newer speaking `turnEpoch` arrives.
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _interruptedEpoch = math.max(_interruptedEpoch, _currentTurnEpoch);
+    _inoPlayoutBlockedByInterrupt = true;
     _inoState = 'listening';
+    _remoteAudioLevel = 0.0;
+    _markActiveInoCaptionInterrupted();
+    _activeTools.removeWhere((t) => t.status == 'running');
+    _safeNotify();
     unawaited(_setInoPlayoutEnabled(false));
     await _publishControlPayload(const <String, dynamic>{'type': 'interrupt'});
+  }
+
+  void _markActiveInoCaptionInterrupted() {
+    for (var i = _captions.length - 1; i >= 0; i--) {
+      final entry = _captions[i];
+      if (entry.speaker == 'Ino' && !entry.isFinal) {
+        final nextText = entry.text.endsWith('—')
+            ? entry.text
+            : '${entry.text}—';
+        _captions[i] = CallCaptionEntry(
+          turnId: entry.turnId,
+          speaker: entry.speaker,
+          text: nextText,
+          isFinal: true,
+        );
+        break;
+      }
+    }
   }
 
   Future<void> _setInoPlayoutEnabled(bool enabled) async {
@@ -1131,7 +1555,148 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
   }
 
+  String _resolveCollabName(String participantIdentity) {
+    final remote = _room?.remoteParticipants[participantIdentity];
+    if (remote != null && remote.name.isNotEmpty) return remote.name;
+    return participantIdentity;
+  }
+
+  void _handleCollabData(List<int> data, String? participantIdentity) {
+    if (participantIdentity == null || participantIdentity.isEmpty) return;
+    try {
+      final decoded = jsonDecode(utf8.decode(data));
+      if (decoded is! Map<String, dynamic>) return;
+      final type = decoded['type'] as String?;
+      final nx = (decoded['nx'] as num?)?.toDouble();
+      final ny = (decoded['ny'] as num?)?.toDouble();
+      if (nx == null || ny == null) return;
+      final name = _resolveCollabName(participantIdentity);
+      if (type == 'cursor') {
+        _collabCursors[participantIdentity] = CollabCursor(
+          identity: participantIdentity,
+          displayName: name,
+          nx: nx.clamp(0.0, 1.0),
+          ny: ny.clamp(0.0, 1.0),
+          updatedAt: DateTime.now(),
+        );
+        _safeNotify();
+      } else if (type == 'ping') {
+        _collabPings.add(
+          CollabPing(
+            identity: participantIdentity,
+            displayName: name,
+            nx: nx.clamp(0.0, 1.0),
+            ny: ny.clamp(0.0, 1.0),
+            createdAt: DateTime.now(),
+          ),
+        );
+        _safeNotify();
+      } else if (type == 'ino_action_proposal') {
+        final actionId = (decoded['actionId'] as String?)?.trim() ?? '';
+        final label = (decoded['label'] as String?)?.trim() ?? 'Ino action';
+        if (actionId.isNotEmpty) {
+          _pendingInoAction = InoActionProposal(
+            actionId: actionId,
+            label: label,
+            nx: nx.clamp(0.0, 1.0),
+            ny: ny.clamp(0.0, 1.0),
+          );
+          _safeNotify();
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _handleRemoteControlData(List<int> data, String? participantIdentity) {
+    if (participantIdentity == null || participantIdentity.isEmpty) return;
+    final localId = _room?.localParticipant?.identity;
+    try {
+      final decoded = jsonDecode(utf8.decode(data));
+      if (decoded is! Map<String, dynamic>) return;
+      final type = decoded['type'] as String?;
+      final target = decoded['target'] as String?;
+      switch (type) {
+        case 'control_request':
+          if (!_screenShareEnabled) return;
+          if (target != null && target != localId) return;
+          _remoteControlRequestFrom = participantIdentity;
+          _remoteControlRequestName = _resolveCollabName(participantIdentity);
+          _safeNotify();
+        case 'control_grant':
+          if (target != null && target != localId) return;
+          _remoteControlHostIdentity = participantIdentity;
+          _remoteControlRequestedByMe = false;
+          _safeNotify();
+        case 'control_deny':
+          if (target != null && target != localId) return;
+          _remoteControlRequestedByMe = false;
+          _remoteControlHostIdentity = null;
+          _safeNotify();
+        case 'control_revoke':
+          if (_remoteControlGrantedTo == participantIdentity) {
+            _remoteControlGrantedTo = null;
+          }
+          if (_remoteControlHostIdentity == participantIdentity) {
+            _remoteControlHostIdentity = null;
+          }
+          _remoteControlRequestedByMe = false;
+          _safeNotify();
+        case 'mouse_move':
+          if (!_screenShareEnabled ||
+              _remoteControlGrantedTo != participantIdentity) {
+            return;
+          }
+          final nx = (decoded['nx'] as num?)?.toDouble();
+          final ny = (decoded['ny'] as num?)?.toDouble();
+          if (nx != null && ny != null) {
+            RemoteControlInjector.moveMouseNormalized(nx, ny);
+          }
+        case 'mouse_button':
+          if (!_screenShareEnabled ||
+              _remoteControlGrantedTo != participantIdentity) {
+            return;
+          }
+          final button = decoded['button'] as String?;
+          final down = decoded['down'] as bool?;
+          if (button != null && down != null) {
+            RemoteControlInjector.mouseButton(button: button, down: down);
+          }
+        case 'mouse_wheel':
+          if (!_screenShareEnabled ||
+              _remoteControlGrantedTo != participantIdentity) {
+            return;
+          }
+          final dx = (decoded['dx'] as num?)?.toDouble() ?? 0.0;
+          final dy = (decoded['dy'] as num?)?.toDouble() ?? 0.0;
+          RemoteControlInjector.mouseWheel(dx: dx, dy: dy);
+        case 'key':
+          if (!_screenShareEnabled ||
+              _remoteControlGrantedTo != participantIdentity) {
+            return;
+          }
+          final vk = (decoded['vk'] as num?)?.toInt();
+          final down = decoded['down'] as bool?;
+          if (vk != null && down != null) {
+            RemoteControlInjector.keyEvent(virtualKey: vk, down: down);
+          }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _cleanupRoom() async {
+    _screenShareEnabled = false;
+    _screenShareAudioEnabled = false;
+    _screenShareMediaMode = false;
+    _screenShareSourceName = null;
+    _collaborationEnabled = false;
+    _collabCursors.clear();
+    _collabPings.clear();
+    _remoteControlRequestFrom = null;
+    _remoteControlRequestName = null;
+    _remoteControlGrantedTo = null;
+    _remoteControlHostIdentity = null;
+    _remoteControlRequestedByMe = false;
+    _pendingInoAction = null;
     final listener = _listener;
     _listener = null;
     final room = _room;

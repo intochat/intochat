@@ -1,9 +1,11 @@
 using System.Globalization;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -11,14 +13,9 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.External;
 
-// Signs a person in on a trusted issuer's word: verify the ES256 ticket, redeem its jti once, provision the principal
-// and its personal brain, start the platform session. Additive to the local password posture; mapped only when
-// IntoChatOS:Auth:TrustedIssuers lists an issuer.
 internal static class ExternalSignIn
 {
     public const string Path = "/identity/external";
@@ -37,12 +34,11 @@ internal static class ExternalSignIn
         routes.MapGet(Path, RedeemAsync).AllowAnonymous().AddEndpointFilter<IpThrottleFilter>();
     }
 
-    // The issuer scopes the principal: two issuers vouching for one address sign in two principals. The prefix is
-    // reserved, so no password registration can take a name an issuer will later sign in.
     public static string PrincipalOf(string issuer, string email)
         => PrincipalPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(issuer + "\n" + email)))[..32];
 
-    private static async Task<IResult> RedeemAsync(HttpContext http, [FromServices] TrustedIssuerKeys issuers, [FromServices] AuthorityNeurons neurons,
+    private static async Task<IResult> RedeemAsync(
+        HttpContext http, [FromServices] TrustedIssuerKeys issuers, [FromServices] AuthorityNeurons neurons,
         [FromServices] IBrainBirths births, [FromServices] TimeProvider clock, [FromServices] IOptions<AuthOptions> auth,
         [FromServices] ILoggerFactory logs)
     {
@@ -53,79 +49,90 @@ internal static class ExternalSignIn
         if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
         {
             log.LogInformation("External sign-in refused: return URL not allowed");
-            return Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
+            return InvalidTicketResult();
         }
 
+        var claims = await VerifyAndConsumeTicketAsync(http, issuers, neurons, clock, log).ConfigureAwait(false);
+        if (claims is null) { return InvalidTicketResult(); }
+
+        await SignInVerifiedClaimsAsync(http, claims, births, clock).ConfigureAwait(false);
+        return Results.Redirect(returnUrl);
+    }
+
+    private static async Task<ExternalSignInClaims?> VerifyAndConsumeTicketAsync(
+        HttpContext http, TrustedIssuerKeys issuers, AuthorityNeurons neurons, TimeProvider clock, ILogger log)
+    {
         var claims = ExternalSignInTicket.Verify(http.Request.Query["t"].FirstOrDefault(), issuers.Of, clock);
-        if (claims is null)
-        {
-            log.LogInformation("External sign-in refused: ticket did not verify");
-            return Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        bool fresh;
-        // The replay ledger is the identity module's own: no person is stamped before the ticket is redeemed.
-        using (neurons.Own())
-        {
-            fresh = await neurons.ExternalTicketReplay(claims.Issuer, claims.Jti).Consume(claims.Jti, claims.ExpiresAt).WaitAsync(http.RequestAborted);
-        }
-        if (!fresh)
+        if (claims is null) { log.LogInformation("External sign-in refused: ticket did not verify"); return null; }
+        if (!await ConsumeTicketJtiAsync(neurons, claims, http.RequestAborted).ConfigureAwait(false))
         {
             log.LogWarning("External sign-in refused: ticket from {Issuer} was already redeemed", claims.Issuer);
-            return Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
+            return null;
         }
 
+        return claims;
+    }
+
+    private static IResult InvalidTicketResult()
+        => Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
+
+    private static async Task<bool> ConsumeTicketJtiAsync(AuthorityNeurons neurons, ExternalSignInClaims claims, CancellationToken ct)
+    {
+        using (neurons.Own())
+        {
+            return await neurons.ExternalTicketReplay(claims.Issuer, claims.Jti).Consume(claims.Jti, claims.ExpiresAt).WaitAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task SignInVerifiedClaimsAsync(HttpContext http, ExternalSignInClaims claims, IBrainBirths births, TimeProvider clock)
+    {
         var email = ExternalSignInTicket.NormalizeEmail(claims.Email)!;
         var principalId = PrincipalOf(claims.Issuer, email);
         var displayName = string.IsNullOrWhiteSpace(claims.Name) ? email : claims.Name.Trim();
+        var (member, _, _) = await ResolveMemberAsync(http, births, principalId, displayName, http.RequestAborted).ConfigureAwait(false);
+
+        var sessionClaims = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [AmrClaim] = claims.Amr,
+            [AuthTimeClaim] = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+            [IssuerClaim] = claims.Issuer,
+            [EmailClaim] = email,
+            [DisplayNameClaim] = displayName,
+        };
+        if (!string.IsNullOrWhiteSpace(claims.Picture)) { sessionClaims[PictureClaim] = claims.Picture; }
+
+        await http.RequestServices.GetRequiredService<ISessionIssuer>()
+            .IssueAsync(http, new SessionRequest { Member = member, Claims = sessionClaims }, http.RequestAborted)
+            .ConfigureAwait(false);
+    }
+
+    internal static async Task<(Member Member, bool ClaimedInPlace, bool NewBrain)> ResolveMemberAsync(
+        HttpContext http,
+        IBrainBirths births,
+        string principalId,
+        string displayName,
+        CancellationToken ct)
+    {
         var claimService = http.RequestServices.GetService<BrainClaimService>();
-        Member member;
-        bool claimedInPlace = false;
-        bool newBrain = false;
-        if (claimService is not null && await claimService.TryClaimFromSessionAsync(http, principalId, displayName, http.RequestAborted) is { } claimed)
+        if (claimService is not null && await claimService.TryClaimFromSessionAsync(http, principalId, displayName, ct).ConfigureAwait(false) is { } claimed)
         {
-            member = claimed;
-            claimedInPlace = true;
+            return (claimed, true, false);
         }
-        else
+
+        var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
+        BrainProvision provision;
+        try
         {
-            var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
-            // Idempotent: a returning principal completes to its existing membership and brain; a new one registers once.
-            BrainProvision provision;
-            try
-            {
-                provision = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted)
-                    ?? await provisioning.RegisterPrincipal(principalId, displayName).WaitAsync(http.RequestAborted);
-            }
-            catch (InvalidOperationException)
-            {
-                // A concurrent first sign-in registered the principal between the two calls; complete to its membership.
-                provision = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted)
-                    ?? throw new InvalidOperationException("External principal registration did not complete.");
-            }
-            newBrain = provision.NewBrain;
-            member = await births.Born(provision).WaitAsync(http.RequestAborted);
+            provision = await provisioning.CompleteRegistration(principalId).WaitAsync(ct).ConfigureAwait(false)
+                ?? await provisioning.RegisterPrincipal(principalId, displayName).WaitAsync(ct).ConfigureAwait(false);
         }
-        List<Claim> session =
-        [
-            new(AmrClaim, claims.Amr),
-            new(AuthTimeClaim, clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
-            new(IssuerClaim, claims.Issuer),
-            new(EmailClaim, email),
-            new(DisplayNameClaim, displayName),
-        ];
-        if (!string.IsNullOrWhiteSpace(claims.Picture))
+        catch (InvalidOperationException)
         {
-            session.Add(new(PictureClaim, claims.Picture));
+            provision = await provisioning.CompleteRegistration(principalId).WaitAsync(ct).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("External principal registration did not complete.");
         }
-        await http.RequestServices.GetRequiredService<DigitalBrain.Runtime.Http.ISessionIssuer>()
-            .IssueAsync(http, new SessionRequest
-            {
-                Member = member,
-                Claims = session.ToDictionary(claim => claim.Type, claim => claim.Value, StringComparer.Ordinal),
-            }, http.RequestAborted);
-        log.LogInformation("External sign-in from {Issuer} for {Principal} ({Outcome})", claims.Issuer, principalId,
-            claimedInPlace ? "claimed ephemeral brain in-place" : (newBrain ? "new brain" : "existing brain"));
-        return Results.Redirect(returnUrl);
+
+        var member = await births.Born(provision).WaitAsync(ct).ConfigureAwait(false);
+        return (member, false, provision.NewBrain);
     }
 }

@@ -4,7 +4,6 @@ using Aspire.Hosting.ApplicationModel;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-/// <summary>First-class Aspire resource representing a LiveKit SFU server container.</summary>
 public sealed class LiveKitResource(
     string name,
     string apiKey = LiveKitResource.DefaultApiKey,
@@ -18,13 +17,9 @@ public sealed class LiveKitResource(
     public const string DefaultApiSecret = "secret";
 
     public string ApiKey { get; } = apiKey;
-
     public string ApiSecret { get; } = apiSecret;
-
     public int WsPort { get; } = wsPort;
-
     public string PublicUrl => $"ws://localhost:{WsPort}";
-
     public EndpointReference WsEndpoint => new(this, WsEndpointName);
 
     public ReferenceExpression ConnectionStringExpression
@@ -33,34 +28,27 @@ public sealed class LiveKitResource(
 
 public static class LiveKitHostingExtensions
 {
-    public static IResourceBuilder<LiveKitResource> AddLiveKit(
-        this IDistributedApplicationBuilder builder,
-        string name = "livekit",
-        int wsPort = 7880,
-        int rtcTcpPort = 7881,
-        int rtcUdpPort = 7882,
-        string apiKey = LiveKitResource.DefaultApiKey,
-        string apiSecret = LiveKitResource.DefaultApiSecret)
+    public static IResourceBuilder<LiveKitResource> AddLiveKit(this IDistributedApplicationBuilder builder, string name = "livekit", int wsPort = 7880, int rtcTcpPort = 7881, int rtcUdpPort = 7882, string apiKey = LiveKitResource.DefaultApiKey, string apiSecret = LiveKitResource.DefaultApiSecret)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(apiSecret);
 
-        var resource = new LiveKitResource(name, apiKey, apiSecret, wsPort);
-        return builder.AddResource(resource)
+        var config = $"""
+            port: 7880
+            rtc:
+              tcp_port: 7881
+              udp_port: 7882
+              use_external_ip: false
+              enable_loopback_candidate: true
+            keys:
+              {apiKey}: {apiSecret}
+            """;
+        return builder.AddResource(new LiveKitResource(name, apiKey, apiSecret, wsPort))
             .WithImage("livekit/livekit-server", "latest")
             .WithArgs("--dev", "--bind", "0.0.0.0")
-            .WithEnvironment("LIVEKIT_CONFIG", $"""
-                port: 7880
-                rtc:
-                  tcp_port: 7881
-                  udp_port: 7882
-                  use_external_ip: false
-                  enable_loopback_candidate: true
-                keys:
-                  {apiKey}: {apiSecret}
-                """)
+            .WithEnvironment("LIVEKIT_CONFIG", config)
             .WithHttpEndpoint(port: wsPort, targetPort: 7880, name: LiveKitResource.WsEndpointName)
             .WithEndpoint(port: rtcTcpPort, targetPort: 7881, isProxied: false, name: LiveKitResource.RtcTcpEndpointName)
             .WithEndpoint(port: rtcUdpPort, targetPort: 7882, protocol: ProtocolType.Udp, isProxied: false, name: LiveKitResource.RtcUdpEndpointName);

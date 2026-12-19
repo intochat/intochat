@@ -2,6 +2,7 @@
 import 'package:intochat_os_flutter_shell/connections/connect_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 void main() {
   galleryConnectTests();
@@ -66,7 +67,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final valueField = tester.widget<TextField>(
+    final valueField = tester.widget<NakedTextField>(
       find.byKey(const Key('connect_value')),
     );
     expect(valueField.obscureText, isTrue);
@@ -90,7 +91,7 @@ void main() {
     expect(find.textContaining('canary-token-9a1f'), findsNothing);
     expect(
       tester
-          .widget<TextField>(find.byKey(const Key('connect_value')))
+          .widget<NakedTextField>(find.byKey(const Key('connect_value')))
           .controller!
           .text,
       isEmpty,
@@ -277,7 +278,7 @@ void galleryConnectTests() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<TextField>(find.byKey(const Key('connect_name')))
+            .widget<NakedTextField>(find.byKey(const Key('connect_name')))
             .controller!
             .text,
         'gmail',

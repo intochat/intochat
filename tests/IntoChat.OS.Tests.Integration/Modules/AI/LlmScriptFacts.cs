@@ -31,10 +31,7 @@ public sealed class LlmScriptFacts
         var ada = os.Person("ada");
         var conversation = ada.Get<IConversation>(
             new NeuronId(ada.Brain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse("main"))));
-        await conversation.Seat("assistant", new AgentDefinition
-        {
-            Contracts = [typeof(IWebSearch).FullName!],
-        });
+        await conversation.Seat("assistant", new AgentDefinition());
 
         await conversation.Say("What does Acme do?");
 

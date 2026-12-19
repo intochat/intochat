@@ -1,28 +1,45 @@
-
 namespace IntoChat.OS.Modules.Apps;
 
-// One key and value of a persisted string map. Persisted state holds these as an array: a dictionary has no
-// stable shape for the serializer, and an entry array evolves like any other record array.
-[GenerateSerializer, Alias("framework.string-entry")]
-public sealed record StringEntry([property: Id(0)] string Key, [property: Id(1)] string Value)
+public sealed record StringEntry(string Name, string Value) : IComparable<StringEntry>
 {
-    public static StringEntry[] From(IEnumerable<KeyValuePair<string, string>> map)
-        => [.. map.Select(pair => new StringEntry(pair.Key, pair.Value))];
+    public const int MaxTotal = 16 * 1024;
+    public const int MaxEntries = 1024;
 
-    // The canonical conversion from entry array to map.
+    public int CompareTo(StringEntry? other)
+        => other is null ? 1 : string.Compare(Name, other.Name, StringComparison.Ordinal);
+
+    public static StringEntry[] From(IEnumerable<KeyValuePair<string, string>>? entries)
+        => entries is null ? [] : [.. entries.Select(static pair => new StringEntry(pair.Key, pair.Value))];
+
     public static Dictionary<string, string> ToMap(StringEntry[]? entries)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (entries is { Length: > 0 }) { foreach (var entry in entries) { map[entry.Key] = entry.Value; } }
+        if (entries is null) { return map; }
+        foreach (var entry in entries) { map[entry.Name] = entry.Value; }
         return map;
     }
 
-    // The array wins; a legacy dictionary read from older stored bytes is the fallback until the next write.
     public static Dictionary<string, string> ToMap(StringEntry[]? entries, IReadOnlyDictionary<string, string>? legacy)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (entries is { Length: > 0 }) { foreach (var entry in entries) { map[entry.Key] = entry.Value; } }
-        else if (legacy is not null) { foreach (var (key, value) in legacy) { map[key] = value; } }
+        if (legacy is not null)
+        {
+            foreach (var (key, value) in legacy) { map[key] = value; }
+        }
+        if (entries is not null)
+        {
+            foreach (var entry in entries) { map[entry.Name] = entry.Value; }
+        }
         return map;
     }
+
+    public static StringEntry[] Put(StringEntry[] entries, string name, string? value)
+    {
+        var updated = ToMap(entries);
+        if (value is null) { updated.Remove(name); }
+        else { updated[name] = value; }
+        return [.. updated.Select(static p => new StringEntry(p.Key, p.Value)).OrderBy(static p => p)];
+    }
+
+    public static int TotalSize(StringEntry[] entries) => entries.Sum(static e => e.Name.Length + e.Value.Length);
 }

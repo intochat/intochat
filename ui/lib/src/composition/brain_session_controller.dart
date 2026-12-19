@@ -8,10 +8,11 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../brain_viz/brain_viz_models.dart';
 import '../brain_viz/grpc_brain_telemetry_data_source.dart';
 import '../core/neuron_method_caller.dart';
-import '../design/app_tile.dart' show IcAppIcon;
-import '../design/smart_app_tile_spec.dart';
+import '../design/app_icon/ic_app_icon.dart' show IcAppIcon;
+import '../design/app_icon/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
-import '../theme/ui_tokens.dart' show BarLayout, DesktopTone, IcStylePreset;
+import '../preferences/user_preferences.dart';
+import '../theme/tokens/ui_tokens.dart' show DesktopTone, IcStylePreset;
 import 'folded_apps.dart';
 import 'shell_activation.dart';
 
@@ -75,17 +76,6 @@ class BrainSessionController extends ChangeNotifier {
     VoiceTalker? talk,
     VoiceSpeaker? speak,
     SecretStore? storeSecret,
-    ValueChanged<IcStylePreset>? onRemoteStylePreset,
-    ValueChanged<ThemeMode>? onRemoteThemeMode,
-    ValueChanged<BarLayout>? onRemoteBarLayout,
-    ValueChanged<DesktopTone>? onRemoteDesktopTone,
-    ValueChanged<bool>? onRemoteBarNotifications,
-    ValueChanged<bool>? onRemoteBarCompute,
-    ValueChanged<bool>? onRemoteBarClock,
-    ValueChanged<
-      ({String? accent, String? density, String? radius, String? motion})
-    >?
-    onRemoteAppearanceExtras,
     void Function(Object error)? onDesktopActionError,
     BrainTelemetryDataSource? brainTelemetry,
     this.reconnectDelay = const Duration(seconds: 2),
@@ -106,14 +96,6 @@ class BrainSessionController extends ChangeNotifier {
        _talkOverride = talk,
        _speakOverride = speak,
        _storeSecretOverride = storeSecret,
-       _onRemoteStylePresetCallback = onRemoteStylePreset,
-       _onRemoteThemeModeCallback = onRemoteThemeMode,
-       _onRemoteBarLayoutCallback = onRemoteBarLayout,
-       _onRemoteDesktopToneCallback = onRemoteDesktopTone,
-       _onRemoteBarNotificationsCallback = onRemoteBarNotifications,
-       _onRemoteBarComputeCallback = onRemoteBarCompute,
-       _onRemoteBarClockCallback = onRemoteBarClock,
-       _onRemoteAppearanceExtrasCallback = onRemoteAppearanceExtras,
        _onDesktopActionErrorCallback = onDesktopActionError,
        _brainTelemetryOverride = brainTelemetry {
     if (desktopEnabled) {
@@ -122,6 +104,15 @@ class BrainSessionController extends ChangeNotifier {
   }
 
   static const _settingsContract = 'IntoChat.OS.Modules.Apps.IUserSettings';
+
+  /// Single typed source of truth for brain-synced user preferences.
+  final UserPreferencesStore preferences = UserPreferencesStore();
+
+  /// Sends a single atomic `PreferencesPatch` to `os.settings` (`IUserSettings.Patch`).
+  Future<void> patchPreferences(Map<String, dynamic> patch) async {
+    await callNeuron(_settingsContract, 'settings', 'Patch', [patch]);
+  }
+
   static const _profileContract = 'os.profile';
   static const _presenceContract = 'IntoChat.OS.Modules.Apps.IPresence';
   static const _approvalsContract =
@@ -147,17 +138,6 @@ class BrainSessionController extends ChangeNotifier {
   final VoiceTalker? _talkOverride;
   final VoiceSpeaker? _speakOverride;
   final SecretStore? _storeSecretOverride;
-  final ValueChanged<IcStylePreset>? _onRemoteStylePresetCallback;
-  final ValueChanged<ThemeMode>? _onRemoteThemeModeCallback;
-  final ValueChanged<BarLayout>? _onRemoteBarLayoutCallback;
-  final ValueChanged<DesktopTone>? _onRemoteDesktopToneCallback;
-  final ValueChanged<bool>? _onRemoteBarNotificationsCallback;
-  final ValueChanged<bool>? _onRemoteBarComputeCallback;
-  final ValueChanged<bool>? _onRemoteBarClockCallback;
-  final ValueChanged<
-    ({String? accent, String? density, String? radius, String? motion})
-  >?
-  _onRemoteAppearanceExtrasCallback;
   final void Function(Object error)? _onDesktopActionErrorCallback;
   final BrainTelemetryDataSource? _brainTelemetryOverride;
 
@@ -183,7 +163,6 @@ class BrainSessionController extends ChangeNotifier {
 
   bool _smart = false;
   PresenceState? _presenceState;
-  String? _syncedStylePreset;
   final StreamController<Presence> _presenceController =
       StreamController<Presence>.broadcast();
 
@@ -289,16 +268,6 @@ class BrainSessionController extends ChangeNotifier {
   String? _profileDisplayName;
   String? _profileAvatarUrl;
   String? _profileHandle;
-  String? _syncedThemeMode;
-  String? _syncedBarLayout;
-  String? _syncedDesktopTone;
-  bool? _syncedBarNotifications;
-  bool? _syncedBarCompute;
-  bool? _syncedBarClock;
-  String? _syncedAccent;
-  String? _syncedDensity;
-  String? _syncedRadius;
-  String? _syncedMotion;
 
   String? get profileDisplayName => _profileDisplayName;
   String? get profileAvatarUrl => _profileAvatarUrl;
@@ -737,6 +706,14 @@ class BrainSessionController extends ChangeNotifier {
     'desktop.unpin',
     'favourite',
     'desktop.favourite',
+    'narrow',
+    'desktop.narrow',
+    'widget-open',
+    'desktop.widget-open',
+    'widget-close',
+    'desktop.widget-close',
+    'auto-arrange',
+    'desktop.auto-arrange',
   };
 
   Future<void> dispatchDesktopSignal(
@@ -746,20 +723,7 @@ class BrainSessionController extends ChangeNotifier {
     final epoch = _epoch;
     try {
       final client = _client;
-      final normalized = signal.trim().toLowerCase();
-      if (_onActionOverride == null &&
-          client != null &&
-          _workspaceCommandOps.contains(normalized)) {
-        await client.workspaceCommand(
-          _brainId,
-          operation: signal,
-          appId: (args?['app'] ?? args?['appId']) as String?,
-          windowId: args?['windowId'] as String?,
-          target: args?['target'] as String?,
-          tabIndex: args?['tabIndex'] as int?,
-          pinned: args?['pinned'] as bool?,
-        );
-      } else {
+      if (_onActionOverride != null) {
         await sendAction(
           ActAction(
             neuron: '$_brainId/apps/desktop',
@@ -767,6 +731,20 @@ class BrainSessionController extends ChangeNotifier {
             signal: signal,
             args: args,
           ),
+        );
+      } else if (client != null) {
+        final normalized = signal.trim().toLowerCase();
+        final operation = _workspaceCommandOps.contains(normalized)
+            ? signal
+            : (normalized.startsWith('desktop.') ? signal : 'desktop.$signal');
+        await client.workspaceCommand(
+          _brainId,
+          operation: operation,
+          appId: (args?['app'] ?? args?['appId']) as String?,
+          windowId: args?['windowId'] as String?,
+          target: args?['target'] as String?,
+          tabIndex: args?['tabIndex'] as int?,
+          pinned: args?['pinned'] as bool?,
         );
       }
       if (!_disposed && epoch == _epoch) {
@@ -881,17 +859,6 @@ class BrainSessionController extends ChangeNotifier {
     _invalidateCatalog();
     _smart = false;
     _presenceState = null;
-    _syncedStylePreset = null;
-    _syncedThemeMode = null;
-    _syncedBarLayout = null;
-    _syncedDesktopTone = null;
-    _syncedBarNotifications = null;
-    _syncedBarCompute = null;
-    _syncedBarClock = null;
-    _syncedAccent = null;
-    _syncedDensity = null;
-    _syncedRadius = null;
-    _syncedMotion = null;
     _notifications = const [];
     _unreadNotifications = 0;
     _notificationsLoaded = false;
@@ -1015,17 +982,6 @@ class BrainSessionController extends ChangeNotifier {
   Future<void> _readSettings(int epoch) async {
     if (_readContractOverride == null && _client == null) return;
     var on = false;
-    String? remotePreset;
-    String? remoteThemeMode;
-    String? remoteBarLayout;
-    String? remoteDesktopTone;
-    bool? remoteBarNotifications;
-    bool? remoteBarCompute;
-    bool? remoteBarClock;
-    String? remoteAccent;
-    String? remoteDensity;
-    String? remoteRadius;
-    String? remoteMotion;
     try {
       final settings = await readContract(
         _settingsContract,
@@ -1041,51 +997,8 @@ class BrainSessionController extends ChangeNotifier {
                 v['key'] == 'ino.smart' &&
                 '${v['value']}'.toLowerCase() == 'on',
           );
-      if (variables is List) {
-        bool storedToggle(String key) {
-          for (final v in variables) {
-            if (v is Map && v['key'] == key) {
-              return '${v['value']}'.toLowerCase() == 'true';
-            }
-          }
-          return true;
-        }
-
-        String? storedValue(String key) {
-          for (final v in variables) {
-            if (v is Map && v['key'] == key) {
-              final value = '${v['value']}'.trim().toLowerCase();
-              return value.isEmpty ? null : value;
-            }
-          }
-          return null;
-        }
-
-        remoteBarNotifications = storedToggle(
-          'settings.toggle.bar-notifications',
-        );
-        remoteBarCompute = storedToggle('settings.toggle.bar-compute');
-        remoteBarClock = storedToggle('settings.toggle.bar-clock');
-        remoteAccent = storedValue('ui.accent');
-        remoteDensity = storedValue('ui.density');
-        remoteRadius = storedValue('ui.radius');
-        remoteMotion = storedValue('ui.motion');
-      }
-      final presetRaw = settings?['stylePreset'] as String?;
-      if (presetRaw != null && presetRaw.trim().isNotEmpty) {
-        remotePreset = presetRaw.trim().toLowerCase();
-      }
-      final themeModeRaw = settings?['themeMode'] as String?;
-      if (themeModeRaw != null && themeModeRaw.trim().isNotEmpty) {
-        remoteThemeMode = themeModeRaw.trim().toLowerCase();
-      }
-      final barLayoutRaw = settings?['barLayout'] as String?;
-      if (barLayoutRaw != null && barLayoutRaw.trim().isNotEmpty) {
-        remoteBarLayout = barLayoutRaw.trim().toLowerCase();
-      }
-      final desktopToneRaw = settings?['desktopTone'] as String?;
-      if (desktopToneRaw != null && desktopToneRaw.trim().isNotEmpty) {
-        remoteDesktopTone = desktopToneRaw.trim().toLowerCase();
+      if (settings != null) {
+        preferences.applyRemoteJson(settings);
       }
       final settingsName = (settings?['displayName'] as String?)?.trim();
       if (settingsName != null &&
@@ -1102,66 +1015,12 @@ class BrainSessionController extends ChangeNotifier {
       on = false;
     }
     if (_disposed || epoch != _epoch) return;
-    if (remotePreset != null && remotePreset != _syncedStylePreset) {
-      _syncedStylePreset = remotePreset;
-      // The C# aggregate resolves an unknown stored id to Warm Paper; mirror
-      // that instead of leaving the previous identity painted indefinitely.
-      final parsed = parseStylePreset(remotePreset) ?? IcStylePreset.warmPaper;
-      _onRemoteStylePresetCallback?.call(parsed);
-    }
-    if (remoteThemeMode != null && remoteThemeMode != _syncedThemeMode) {
-      _syncedThemeMode = remoteThemeMode;
-      _onRemoteThemeModeCallback?.call(parseThemeMode(remoteThemeMode));
-    }
-    if (remoteBarLayout != null && remoteBarLayout != _syncedBarLayout) {
-      _syncedBarLayout = remoteBarLayout;
-      _onRemoteBarLayoutCallback?.call(BarLayout.fromId(remoteBarLayout));
-    }
-    if (remoteDesktopTone != null && remoteDesktopTone != _syncedDesktopTone) {
-      _syncedDesktopTone = remoteDesktopTone;
-      _onRemoteDesktopToneCallback?.call(parseDesktopTone(remoteDesktopTone));
-    }
-    if (remoteBarNotifications != null &&
-        remoteBarNotifications != _syncedBarNotifications) {
-      _syncedBarNotifications = remoteBarNotifications;
-      _onRemoteBarNotificationsCallback?.call(remoteBarNotifications);
-    }
-    if (remoteBarCompute != null && remoteBarCompute != _syncedBarCompute) {
-      _syncedBarCompute = remoteBarCompute;
-      _onRemoteBarComputeCallback?.call(remoteBarCompute);
-    }
-    if (remoteBarClock != null && remoteBarClock != _syncedBarClock) {
-      _syncedBarClock = remoteBarClock;
-      _onRemoteBarClockCallback?.call(remoteBarClock);
-    }
-    if (remoteAccent != null ||
-        remoteDensity != null ||
-        remoteRadius != null ||
-        remoteMotion != null) {
-      final changed =
-          remoteAccent != _syncedAccent ||
-          remoteDensity != _syncedDensity ||
-          remoteRadius != _syncedRadius ||
-          remoteMotion != _syncedMotion;
-      _syncedAccent = remoteAccent ?? _syncedAccent;
-      _syncedDensity = remoteDensity ?? _syncedDensity;
-      _syncedRadius = remoteRadius ?? _syncedRadius;
-      _syncedMotion = remoteMotion ?? _syncedMotion;
-      if (changed) {
-        _onRemoteAppearanceExtrasCallback?.call((
-          accent: _syncedAccent,
-          density: _syncedDensity,
-          radius: _syncedRadius,
-          motion: _syncedMotion,
-        ));
-      }
-    }
     if (on == _smart) return;
     _smart = on;
     if (!on) {
       _presenceState = null;
       if (_client == null) _unreadNotifications = 0;
-      _presenceSub?.cancel();
+      unawaited(_presenceSub?.cancel());
       _presenceSub = null;
       _presenceReopen?.cancel();
       _presenceReopen = null;

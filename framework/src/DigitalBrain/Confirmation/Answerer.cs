@@ -2,7 +2,6 @@ using DigitalBrain.Access;
 
 namespace DigitalBrain.Confirmation;
 
-/// <summary>Who is answering a confirmation, and whether they hold direct human authority.</summary>
 public sealed record Answerer
 {
     private Answerer(ConfirmationPrincipal principal, bool isPerson)
@@ -17,14 +16,10 @@ public sealed record Answerer
         IsPerson = isPerson;
     }
 
-    /// <summary>The principal recorded on the confirmation outcome and audit signal.</summary>
     public ConfirmationPrincipal Principal { get; }
 
-    /// <summary>True only when the caller is the person in person in the confirmation's brain (<see cref="Caller.IsPersonInPerson"/>).</summary>
     public bool IsPerson { get; }
 
-    /// <summary>Derives an <see cref="Answerer"/> from an ambient <see cref="Caller"/> in <paramref name="brain"/>.</summary>
-    /// <exception cref="UnauthorizedAccessException">There is no caller, or it acts in another brain.</exception>
     public static Answerer Of(Caller? caller, BrainId brain)
     {
         if (caller is null)
@@ -39,19 +34,14 @@ public sealed record Answerer
         return new Answerer(PrincipalOf(caller), caller.IsPersonInPerson(brain));
     }
 
-    /// <summary>Creates a direct human person answerer.</summary>
     public static Answerer Person(string id) => new(ConfirmationPrincipal.Person(id), isPerson: true);
 
-    /// <summary>Creates a relayed or conversation-scoped person answerer without direct person authority.</summary>
     public static Answerer RelayedPerson(string id) => new(ConfirmationPrincipal.Person(id), isPerson: false);
 
-    /// <summary>Creates an app answerer.</summary>
     public static Answerer App(string id) => new(ConfirmationPrincipal.App(id), isPerson: false);
 
-    /// <summary>Creates an agent answerer.</summary>
     public static Answerer Agent(string id) => new(ConfirmationPrincipal.Agent(id), isPerson: false);
 
-    /// <summary>Creates an answerer from an explicit <see cref="ConfirmationPrincipal"/>.</summary>
     public static Answerer From(ConfirmationPrincipal principal, bool direct = false)
     {
         ArgumentNullException.ThrowIfNull(principal);

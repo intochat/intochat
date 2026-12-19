@@ -27,11 +27,14 @@ public sealed class AspireAppFacts
     // typeof(AspireApp).AssemblyQualifiedName before the move, as every brain created before it stores in __CompiledType.
     private const string PreMoveCompiledType = "IntoChat.OS.Apps.Aspire.AspireApp, IntoChat.OS.Apps, Version=0.23.3.0, Culture=neutral, PublicKeyToken=null";
 
-    // The shipped app names a brain gets in the default composition (Catalog, the shell apps and aspire).
+    // The shipped app names a brain gets in the default composition (IntoChat.OS.Core compiled apps).
     private static readonly string[] PreMoveShippedApps =
     [
-        "aspire", "creative-studio", "creator", "data", "devui", "engineer", "files", "gallery",
-        "ino", "markdraw", "marketplace", "settings", "tasks", "usage",
+        "artcraft", "aspire", "blender", "cadcraft", "codebase", "creative-studio", "creator", "data",
+        "deckcraft", "designcraft", "devui", "effectcraft", "engineer", "figcraft", "files", "filmcraft",
+        "gallery", "gridcraft", "ino", "installer", "lightcraft", "linear", "markdraw", "marketplace",
+        "materialcraft", "media", "muncly", "pdfcraft", "photocraft", "settings", "solidcraft",
+        "soundcraft", "tasks", "texturecraft", "usage", "vectorcraft", "wordcraft",
     ];
 
     private static readonly BrainId TestBrain = new("infra-test");
@@ -54,14 +57,16 @@ public sealed class AspireAppFacts
         => new(RegisteredBy(AppsModule.ConfigureServices, ShippedShellAppsModule.ConfigureServices, AspireModule.ConfigureServices, IntoChat.Markdraw.MarkdrawModule.ConfigureServices));
 
     [Fact]
-    public async Task TheAspireAppIsShippedByTheAspireComponent()
+    public async Task TheAspireAppIsShippedOnceViaCanonicalAppsCatalogWithoutDuplicateModuleRegistration()
     {
-        var byComponent = await new FeatureCatalog(RegisteredBy(AspireModule.ConfigureServices)).Bundles();
-        var byShellApps = await new FeatureCatalog(RegisteredBy(ShippedShellAppsModule.ConfigureServices)).Bundles();
+        var byAspireOnly = RegisteredBy(AspireModule.ConfigureServices);
+        var byShellAppsOnly = RegisteredBy(ShippedShellAppsModule.ConfigureServices);
+        Assert.Empty(byAspireOnly);
+        Assert.Empty(byShellAppsOnly);
 
-        Assert.Contains(("os", "aspire"), byComponent.Keys);
-        Assert.DoesNotContain(("os", "aspire"), byShellApps.Keys);
-        Assert.Equal(typeof(AspireApp).AssemblyQualifiedName, byComponent[("os", "aspire")].CompiledType);
+        var byCanonical = await new FeatureCatalog(RegisteredBy(AppsModule.ConfigureServices)).Bundles();
+        Assert.Contains(("os", "aspire"), byCanonical.Keys);
+        Assert.Equal(typeof(AspireApp).AssemblyQualifiedName, byCanonical[("os", "aspire")].CompiledType);
     }
 
     [Fact]
@@ -225,7 +230,15 @@ public sealed class AspireAppFacts
         Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_trace_id", StringComparer.Ordinal));
         Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_dashboard_url", StringComparer.Ordinal));
 
-        var preview = AggregateExplorer<AspireAppState>.PreviewNode<AspireApp>(new AspireAppState());
+        var unconfiguredPreview = AggregateExplorer<AspireAppState>.PreviewNode<AspireApp>(new AspireAppState());
+        var unconfiguredShell = Assert.IsType<AppShellNode>(unconfiguredPreview);
+        Assert.Equal("aspire-shell", unconfiguredShell.Key);
+        Assert.Null(unconfiguredShell.Sidebar);
+        Assert.Null(unconfiguredShell.Inspector);
+        Assert.IsNotType<WebBrowser>(unconfiguredShell.Body);
+
+        var configuredState = new AspireAppState().ConnectEndpoint("http://localhost:18888").Next!;
+        var preview = AggregateExplorer<AspireAppState>.PreviewNode<AspireApp>(configuredState);
         var shell = Assert.IsType<AppShellNode>(preview);
         Assert.Equal("aspire-shell", shell.Key);
         Assert.Null(shell.Sidebar);
@@ -313,7 +326,8 @@ public sealed class AspireAppFacts
     public async Task UiIntrospector_ExploresAspireStateGraph_WithValidGraphvizDot()
     {
         using var person = EnterPerson();
-        await using var os = TestOS.Local();
+        await using var services = TestUiStateGraphExplorer.Services();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.Register(typeof(UiModule).Assembly);
         os.Register<AgentContextNeuron>();
         os.Register<UiIntrospectorNeuron>();
@@ -332,7 +346,16 @@ public sealed class AspireAppFacts
     public async Task CrossWindowOpenAppIntents_PlainInputs_DeepLinkAspire()
     {
         using var person = EnterPerson();
-        await using var os = TestOS.Local();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [AspireAppState.ConfiguredUrlKey] = "http://localhost:18888",
+            })
+            .Build();
+        var services = new ServiceCollection()
+            .AddSingleton<IConfiguration>(config)
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = services);
         os.RegisterCatalog();
         os.Register<AspireApp>();
 

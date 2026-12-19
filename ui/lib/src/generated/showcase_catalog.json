@@ -1,5 +1,89 @@
 [
   {
+    "kind": "actionRow",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "actions",
+        "type": "List<Node>",
+        "default": null
+      },
+      {
+        "name": "maxVisible",
+        "type": "int",
+        "default": 3
+      },
+      {
+        "name": "overflowLabel",
+        "type": "String",
+        "default": "More"
+      },
+      {
+        "name": "gap",
+        "type": "String",
+        "default": "sm"
+      },
+      {
+        "name": "alignment",
+        "type": "String",
+        "default": "start"
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "actionRow",
+        "maxVisible": 2,
+        "overflowLabel": "More",
+        "gap": "sm",
+        "alignment": "start",
+        "automationName": "Skill actions",
+        "actions": [
+          {
+            "kind": "button",
+            "key": "install",
+            "label": "Install",
+            "command": {
+              "target": ".",
+              "signal": "Install"
+            },
+            "tone": "accent",
+            "automationName": "Install"
+          },
+          {
+            "kind": "button",
+            "key": "inspect",
+            "label": "Inspect",
+            "command": {
+              "target": ".",
+              "signal": "Inspect"
+            },
+            "tone": "neutral",
+            "automationName": "Inspect"
+          },
+          {
+            "kind": "button",
+            "key": "uninstall",
+            "label": "Uninstall",
+            "command": {
+              "target": ".",
+              "signal": "Uninstall"
+            },
+            "tone": "neutral",
+            "automationName": "Uninstall"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "kind": "appShell",
     "isNeuron": false,
     "props": [
@@ -392,6 +476,31 @@
         "name": "small",
         "type": "bool",
         "default": null
+      },
+      {
+        "name": "variant",
+        "type": "ButtonVariant?",
+        "default": null
+      },
+      {
+        "name": "size",
+        "type": "ControlSize?",
+        "default": null
+      },
+      {
+        "name": "loading",
+        "type": "bool",
+        "default": null
+      },
+      {
+        "name": "leading",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "trailing",
+        "type": "Node?",
+        "default": null
       }
     ],
     "state": [],
@@ -415,7 +524,7 @@
         "label": "Copy link",
         "intent": {
           "intentKind": "Copy",
-          "arg": "https://intochat.io"
+          "arg": "https://example.com"
         },
         "automationName": "Copy link",
         "tooltip": "Copies the link"
@@ -1315,6 +1424,62 @@
     "examples": []
   },
   {
+    "kind": "codeBlock",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "code",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "language",
+        "type": "String",
+        "default": "text"
+      },
+      {
+        "name": "title",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "showLineNumbers",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "allowCopy",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "maxHeight",
+        "type": "double",
+        "default": 360
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "codeBlock",
+        "code": "Feature: Skill routing\n  Scenario: Route question\n    Given an active session\n    When the person asks a question\n    Then the assistant responds",
+        "language": "gherkin",
+        "title": "skill.feature",
+        "showLineNumbers": true,
+        "allowCopy": true,
+        "maxHeight": 360,
+        "automationName": "skill.feature"
+      }
+    ]
+  },
+  {
     "kind": "codeDiff",
     "isNeuron": true,
     "props": [
@@ -1737,6 +1902,26 @@
         "name": "onClick",
         "type": "Map<String, Object?>",
         "default": null
+      },
+      {
+        "name": "variant",
+        "type": "ButtonVariant?",
+        "default": null
+      },
+      {
+        "name": "size",
+        "type": "ControlSize?",
+        "default": null
+      },
+      {
+        "name": "isLoading",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "shortcut",
+        "type": "String?",
+        "default": null
       }
     ],
     "state": [
@@ -2025,6 +2210,60 @@
     "commands": [],
     "signals": [],
     "examples": []
+  },
+  {
+    "kind": "errorBoundary",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "title",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "message",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "detail",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "retry",
+        "type": "ButtonNode?",
+        "default": null
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "errorBoundary",
+        "title": "Could not load section",
+        "message": "The component did not respond in time.",
+        "detail": "Status 503 Service Unavailable after 1 retry.",
+        "retry": {
+          "kind": "button",
+          "key": "retry",
+          "label": "Retry",
+          "command": {
+            "target": ".",
+            "signal": "Retry"
+          },
+          "tone": "neutral",
+          "automationName": "Retry"
+        },
+        "automationName": "Could not load section"
+      }
+    ]
   },
   {
     "kind": "errorLine",
@@ -2858,6 +3097,36 @@
     "examples": []
   },
   {
+    "kind": "keyCap",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "keys",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "flat",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "keyCap",
+        "keys": "⌘K"
+      },
+      {
+        "kind": "keyCap",
+        "keys": "Esc",
+        "flat": true
+      }
+    ]
+  },
+  {
     "kind": "listBox",
     "isNeuron": true,
     "props": [
@@ -3129,6 +3398,68 @@
     "examples": []
   },
   {
+    "kind": "lottie",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "asset",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "width",
+        "type": "double",
+        "default": 48
+      },
+      {
+        "name": "height",
+        "type": "double",
+        "default": 48
+      },
+      {
+        "name": "loop",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "autoplay",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "speed",
+        "type": "double",
+        "default": 1
+      },
+      {
+        "name": "fallbackIcon",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "lottie",
+        "asset": "assets/lottie/ino_thinking.json",
+        "width": 48,
+        "height": 48,
+        "loop": true,
+        "autoplay": true,
+        "speed": 1.0,
+        "fallbackIcon": "sparkles",
+        "automationName": "Thinking animation"
+      }
+    ]
+  },
+  {
     "kind": "markdown",
     "isNeuron": false,
     "props": [
@@ -3144,7 +3475,7 @@
     "examples": [
       {
         "kind": "markdown",
-        "value": "## Release notes\n\n- **Faster** sync\n- A new `Card` footer\n\nSee [the docs](https://intochat.io)."
+        "value": "## Release notes\n\n- **Faster** sync\n- A new `Card` footer\n\nSee [the docs](https://example.com)."
       }
     ]
   },
@@ -3218,6 +3549,72 @@
           "title": "Select an item",
           "body": "Choose a skill or app from the list to inspect details."
         }
+      }
+    ]
+  },
+  {
+    "kind": "masteryBadge",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "label",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "passRate",
+        "type": "double",
+        "default": 0
+      },
+      {
+        "name": "ece",
+        "type": "double",
+        "default": 0
+      },
+      {
+        "name": "state",
+        "type": "String",
+        "default": "pending"
+      },
+      {
+        "name": "bddPassed",
+        "type": "int",
+        "default": 0
+      },
+      {
+        "name": "bddTotal",
+        "type": "int",
+        "default": 0
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "masteryBadge",
+        "label": "Mastered",
+        "passRate": 0.96,
+        "ece": 0.03,
+        "state": "mastered",
+        "bddPassed": 12,
+        "bddTotal": 12,
+        "automationName": "Skill mastery: Mastered"
+      },
+      {
+        "kind": "masteryBadge",
+        "label": "Inhibited (-1.0f)",
+        "passRate": 0.45,
+        "ece": 0.21,
+        "state": "inhibited",
+        "bddPassed": 5,
+        "bddTotal": 12,
+        "automationName": "Skill mastery: Inhibited"
       }
     ]
   },
@@ -4343,6 +4740,26 @@
         "name": "trailingFraction",
         "type": "double?",
         "default": null
+      },
+      {
+        "name": "sidebarCollapsible",
+        "type": "bool?",
+        "default": null
+      },
+      {
+        "name": "minLeadingExtent",
+        "type": "double?",
+        "default": null
+      },
+      {
+        "name": "maxLeadingExtent",
+        "type": "double?",
+        "default": null
+      },
+      {
+        "name": "extentStorageKey",
+        "type": "String?",
+        "default": null
       }
     ],
     "state": [],
@@ -4872,6 +5289,16 @@
       {
         "name": "onChange",
         "type": "Map<String, Object?>",
+        "default": null
+      },
+      {
+        "name": "locked",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "lockedReason",
+        "type": "String?",
         "default": null
       }
     ],

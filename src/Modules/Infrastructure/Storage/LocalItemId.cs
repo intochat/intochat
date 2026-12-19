@@ -5,14 +5,12 @@ using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
-internal interface IItemIdCodec
+internal enum DiskItemIdKind
 {
-    ItemId Encode(LocalRoot root, string fullPath);
-
-    (LocalRoot Root, string FullPath) Resolve(ItemId id, IReadOnlyList<LocalRoot> roots);
+    LocalDisk,
+    WindowsPath,
 }
 
-/// <summary>An opaque id: <c>ld:</c> plus the base64url of <c>{rootId}:{relative}</c>. Relative paths use <c>/</c>.</summary>
 internal static class LocalItemId
 {
     internal const string Prefix = "ld:";
@@ -40,10 +38,7 @@ internal static class LocalItemId
     }
 
     internal static bool Hostile(string relative)
-    {
-        if (relative.Length == 0) { return false; }
-        return !SafeRelativePath.TryParse(relative, out _);
-    }
+        => relative.Length != 0 && !SafeRelativePath.TryParse(relative, out _);
 
     internal static string Base64Url(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -56,62 +51,61 @@ internal static class LocalItemId
     }
 }
 
-// Local-disk and brain-workspace item ids: ld:<base64url(rootId:relative)>.
-internal sealed class LocalDiskIdCodec : IItemIdCodec
+internal static class LocalDiskIdCodec
 {
-    internal static LocalDiskIdCodec Instance { get; } = new();
-
-    public ItemId Encode(LocalRoot root, string fullPath)
+    public static ItemId Encode(LocalRoot root, string fullPath)
         => LocalItemId.Of(root.Id, ConfinedDiskStorage.Relative(root.Path, fullPath));
 
-    public (LocalRoot Root, string FullPath) Resolve(ItemId id, IReadOnlyList<LocalRoot> roots)
+    public static (LocalRoot Root, string FullPath) Resolve(ItemId id, IReadOnlyList<LocalRoot> roots)
     {
         var (rootId, relative) = LocalItemId.Read(id);
         var root = roots.FirstOrDefault(candidate => candidate.Id == rootId) ?? throw new NotFound(id);
-        string combined;
-        if (relative.Length == 0)
-        {
-            combined = root.Path;
-        }
-        else
-        {
-            if (!SafeRelativePath.TryParse(relative, out var safeRel))
-            {
-                throw new Denied(id);
-            }
-            try
-            {
-                combined = safeRel.ResolveUnder(root.Path);
-            }
-            catch (InvalidOperationException error)
-            {
-                throw new Denied(id, error);
-            }
-        }
+        var combined = ResolveCombinedPath(id, root, relative);
         try
         {
             var full = PathConfinement.Resolve([.. roots.Select(candidate => candidate.Path)], combined);
-            if (!ConfinedDiskStorage.Under(root.Path, full)) { throw new Denied(id); }
-            return (root, full);
+            return !ConfinedDiskStorage.Under(root.Path, full) ? throw new Denied(id) : (root, full);
         }
-        catch (ConfinementDenied error) { throw new Denied(id, error); }
-        catch (UnauthorizedAccessException error) { throw new Denied(id, error); }
+        catch (Exception error) when (error is ConfinementDenied or UnauthorizedAccessException)
+        {
+            throw new Denied(id, error);
+        }
+    }
+
+    private static string ResolveCombinedPath(ItemId id, LocalRoot root, string relative)
+    {
+        if (relative.Length == 0)
+        {
+            return root.Path;
+        }
+
+        if (!SafeRelativePath.TryParse(relative, out var safeRel))
+        {
+            throw new Denied(id);
+        }
+
+        try
+        {
+            return safeRel.ResolveUnder(root.Path);
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new Denied(id, error);
+        }
     }
 }
 
-// Windows PC storage item ids: w:<base64url(normalizedFullPath)>, wire-compatible with WindowsStorage.
-internal sealed class WindowsPathIdCodec : IItemIdCodec
+internal static class WindowsPathIdCodec
 {
     internal const string Prefix = "w:";
-    internal static WindowsPathIdCodec Instance { get; } = new();
 
     internal static ItemId Of(string fullPath)
         => new(Prefix + LocalItemId.Base64Url(Encoding.UTF8.GetBytes(fullPath)));
 
-    public ItemId Encode(LocalRoot root, string fullPath)
+    public static ItemId Encode(string fullPath)
         => Of(PathConfinement.Normalize(fullPath));
 
-    public (LocalRoot Root, string FullPath) Resolve(ItemId id, IReadOnlyList<LocalRoot> roots)
+    public static (LocalRoot Root, string FullPath) Resolve(ItemId id, IReadOnlyList<LocalRoot> roots)
     {
         if (id.Value is not { } value || !value.StartsWith(Prefix, StringComparison.Ordinal)) { throw new NotFound(id); }
         string path;
@@ -120,12 +114,12 @@ internal sealed class WindowsPathIdCodec : IItemIdCodec
         if (string.IsNullOrWhiteSpace(path)) { throw new NotFound(id); }
         try
         {
-            var full = PathConfinement.Resolve([.. roots.Select(candidate => candidate.Path)], path);
-            var root = ConfinedDiskStorage.RootContaining(roots, full);
-            return (root, full);
+            var full = PathConfinement.Resolve([.. roots.Select(static candidate => candidate.Path)], path);
+            return (ConfinedDiskStorage.RootContaining(roots, full), full);
         }
-        catch (ConfinementDenied error) { throw new Denied(id, error); }
-        catch (UnauthorizedAccessException error) { throw new Denied(id, error); }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { throw new Denied(id, error); }
+        catch (Exception error) when (error is ConfinementDenied or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new Denied(id, error);
+        }
     }
 }

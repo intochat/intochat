@@ -1,7 +1,6 @@
 using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -9,11 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices;
 
-// Per-process install runner: executes strictly one model download at a time across all brains on this machine,
-// deduplicating concurrent requests for the same model and reporting progress back through IDeviceInstallReports.
 internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogger<DeviceInstaller>? logger = null) : IHostedService, IDisposable
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DeviceInstaller>.Instance;
+
     private sealed record Target(NeuronId DeviceId, IDeviceInstallReports Reports);
 
     private sealed class OrderedProgress(Func<InstallProgress, Task> handler) : IProgress<InstallProgress>
@@ -23,18 +21,12 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
 
         public void Report(InstallProgress value)
         {
-            lock (_sync)
-            {
-                _tail = ChainAsync(_tail, handler, value);
-            }
+            lock (_sync) { _tail = ChainAsync(_tail, handler, value); }
         }
 
         public Task DrainAsync()
         {
-            lock (_sync)
-            {
-                return _tail;
-            }
+            lock (_sync) { return _tail; }
         }
 
         private static async Task ChainAsync(Task previous, Func<InstallProgress, Task> next, InstallProgress value)
@@ -76,36 +68,24 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         Task? worker;
         lock (_gate)
         {
-            foreach (var job in _active.Values)
-            {
-                job.CancelledByShutdown = true;
-                job.Cts.Cancel();
-            }
+            foreach (var job in _active.Values) { job.CancelledByShutdown = true; job.Cts.Cancel(); }
             _active.Clear();
             _current = null;
             worker = _worker;
-            if (!_disposed)
-            {
-                _shutdown.Cancel();
-            }
+            if (!_disposed) { _shutdown.Cancel(); }
         }
 
         _channel.Writer.TryComplete();
-
         if (worker is not null)
         {
-            try
+            try { await worker.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
             {
-                await worker.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
+                _logger.LogDebug(ex, "DeviceInstaller stop wait cancelled.");
             }
         }
     }
 
-    // Enqueues a model install (or attaches this device neuron to an already-queued/running job for the same model).
-    // Returns true when this model immediately claims the active download slot.
     internal bool Enqueue(NeuronId deviceId, ModelId model, ILocalRuntime runtime, IDeviceInstallReports reports)
     {
         ArgumentNullException.ThrowIfNull(runtime);
@@ -116,35 +96,32 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         lock (_gate)
         {
             EnsureWorkerStartedLocked();
-
-            if (_active.TryGetValue(model, out var existing) && !existing.Completed)
-            {
-                if (!existing.Targets.Any(t => t.DeviceId == deviceId))
-                {
-                    existing.Targets.Add(new Target(deviceId, reports));
-                    replay = existing.LastProgress;
-                }
-                activeNow = existing.Running || ReferenceEquals(_current, existing);
-            }
-            else
-            {
-                var job = new Job(model, runtime, new Target(deviceId, reports), _shutdown.Token);
-                _active[model] = job;
-                activeNow = _current is null && _active.Count == 1;
-                if (activeNow)
-                {
-                    job.Running = true;
-                    _current = job;
-                }
-                _channel.Writer.TryWrite(job);
-            }
+            activeNow = EnqueueLocked(deviceId, model, runtime, reports, out replay);
         }
 
-        if (replay is not null)
+        if (replay is not null) { _ = DeliverAsync([new Target(deviceId, reports)], replay); }
+        return activeNow;
+    }
+
+    private bool EnqueueLocked(NeuronId deviceId, ModelId model, ILocalRuntime runtime, IDeviceInstallReports reports, out InstallProgress? replay)
+    {
+        replay = null;
+        if (_active.TryGetValue(model, out var existing) && !existing.Completed)
         {
-            _ = DeliverAsync([new Target(deviceId, reports)], replay);
+            if (!existing.Targets.Any(t => t.DeviceId == deviceId))
+            {
+                existing.Targets.Add(new Target(deviceId, reports));
+                replay = existing.LastProgress;
+            }
+
+            return existing.Running || ReferenceEquals(_current, existing);
         }
 
+        var job = new Job(model, runtime, new Target(deviceId, reports), _shutdown.Token);
+        _active[model] = job;
+        var activeNow = _current is null && _active.Count == 1;
+        if (activeNow) { job.Running = true; _current = job; }
+        _channel.Writer.TryWrite(job);
         return activeNow;
     }
 
@@ -156,51 +133,33 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         }
     }
 
-    // Cancels this device's interest in model; if no other brain is waiting on it, cancels the runtime token synchronously.
     internal bool Cancel(NeuronId deviceId, ModelId model)
     {
         CancellationTokenSource? toCancel = null;
         Target? detachedTarget = null;
-        bool wasRunning = false;
+        bool wasRunning;
 
         lock (_gate)
         {
-            if (!_active.TryGetValue(model, out var job) || job.Completed)
-            {
-                return false;
-            }
-
+            if (!_active.TryGetValue(model, out var job) || job.Completed) { return false; }
             wasRunning = job.Running || ReferenceEquals(_current, job);
             if (job.Targets.Count <= 1)
             {
                 job.CancelledByUser = true;
                 toCancel = job.Cts;
             }
-            else
+            else if (job.Targets.FindIndex(t => t.DeviceId == deviceId) is >= 0 and var index)
             {
-                var index = job.Targets.FindIndex(t => t.DeviceId == deviceId);
-                if (index >= 0)
-                {
-                    detachedTarget = job.Targets[index];
-                    job.Targets.RemoveAt(index);
-                }
+                detachedTarget = job.Targets[index];
+                job.Targets.RemoveAt(index);
             }
         }
 
-        if (toCancel is not null)
-        {
-            toCancel.Cancel();
-        }
-        else if (detachedTarget is not null)
-        {
-            _ = DeliverAsync([detachedTarget], new InstallProgress(model, InstallState.Cancelled, 0, 0, 0));
-        }
-
+        if (toCancel is not null) { toCancel.Cancel(); }
+        else if (detachedTarget is not null) { _ = DeliverAsync([detachedTarget], new InstallProgress(model, InstallState.Cancelled, 0, 0, 0)); }
         return wasRunning;
     }
 
-    // Called when a DeviceNeuron deactivates on host shutdown: detaches its target and stops the runtime
-    // without reporting Cancelled/Failed so the persisted queue survives and resumes on next activation.
     internal void DetachOnShutdown(NeuronId deviceId)
     {
         List<CancellationTokenSource>? toCancel = null;
@@ -209,27 +168,15 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
             foreach (var (model, job) in _active.ToArray())
             {
                 job.Targets.RemoveAll(t => t.DeviceId == deviceId);
-                if (job.Targets.Count == 0)
-                {
-                    job.CancelledByShutdown = true;
-                    _active.Remove(model);
-                    if (ReferenceEquals(_current, job))
-                    {
-                        _current = null;
-                    }
-                    toCancel ??= [];
-                    toCancel.Add(job.Cts);
-                }
+                if (job.Targets.Count > 0) { continue; }
+                job.CancelledByShutdown = true;
+                _active.Remove(model);
+                if (ReferenceEquals(_current, job)) { _current = null; }
+                (toCancel ??= []).Add(job.Cts);
             }
         }
 
-        if (toCancel is not null)
-        {
-            foreach (var cts in toCancel)
-            {
-                cts.Cancel();
-            }
-        }
+        if (toCancel is not null) { foreach (var cts in toCancel) { cts.Cancel(); } }
     }
 
     public void Dispose()
@@ -242,177 +189,4 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
             _shutdown.Dispose();
         }
     }
-
-    private void EnsureWorkerStarted()
-    {
-        lock (_gate)
-        {
-            EnsureWorkerStartedLocked();
-        }
-    }
-
-    private void EnsureWorkerStartedLocked()
-    {
-        _worker ??= Task.Run(RunLoopAsync, CancellationToken.None);
-    }
-
-    private async Task RunLoopAsync()
-    {
-        try
-        {
-            await foreach (var job in _channel.Reader.ReadAllAsync(_shutdown.Token).ConfigureAwait(false))
-            {
-                await ExecuteJobAsync(job).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
-        {
-        }
-        catch (Exception error)
-        {
-            _logger.LogSwallowed(error, "device installer worker loop terminated unexpectedly");
-        }
-    }
-
-    private async Task ExecuteJobAsync(Job job)
-    {
-        lock (_gate)
-        {
-            if (job.CancelledByShutdown)
-            {
-                job.Completed = true;
-                _active.Remove(job.Model);
-                if (ReferenceEquals(_current, job))
-                {
-                    _current = null;
-                }
-                return;
-            }
-
-            if (job.CancelledByUser)
-            {
-                job.Completed = true;
-                _active.Remove(job.Model);
-                if (ReferenceEquals(_current, job))
-                {
-                    _current = null;
-                }
-                var cancelledTargets = job.Targets.ToArray();
-                _ = DeliverAsync(cancelledTargets, new InstallProgress(job.Model, InstallState.Cancelled, 0, 0, 0));
-                return;
-            }
-
-            job.Running = true;
-            _current = job;
-        }
-
-        var initialProgress = new InstallProgress(job.Model, InstallState.Downloading, 0, 0, 0);
-        await BroadcastAsync(job, initialProgress).ConfigureAwait(false);
-
-        InstallProgress? terminal = null;
-        try
-        {
-            var progressReporter = new OrderedProgress(progress =>
-            {
-                if (job.CancelledByShutdown || _shutdown.IsCancellationRequested || terminal is not null)
-                {
-                    return Task.CompletedTask;
-                }
-
-                if (progress.State is InstallState.Ready or InstallState.Failed or InstallState.Cancelled)
-                {
-                    terminal = progress;
-                }
-
-                return BroadcastAsync(job, progress);
-            });
-
-            await job.Runtime.InstallAsync(job.Model, progressReporter, job.Cts.Token).ConfigureAwait(false);
-            await progressReporter.DrainAsync().ConfigureAwait(false);
-
-            if (terminal is null && !job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
-            {
-                var synthetic = job.CancelledByUser
-                    ? new InstallProgress(job.Model, InstallState.Cancelled, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0)
-                    : new InstallProgress(job.Model, InstallState.Failed, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0, "Install stream ended without reporting completion.");
-                await BroadcastAsync(job, synthetic).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (job.CancelledByShutdown || _shutdown.IsCancellationRequested)
-        {
-            // Host shutdown: leave persisted queue intact for resume on next activation.
-        }
-        catch (OperationCanceledException) when (job.CancelledByUser)
-        {
-            await BroadcastAsync(
-                job,
-                new InstallProgress(job.Model, InstallState.Cancelled, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0))
-                .ConfigureAwait(false);
-        }
-        catch (Exception error)
-        {
-            if (!job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
-            {
-                LogModelInstallFailed(_logger, error, job.Model.Value, job.Runtime.Id.Value);
-                await BroadcastAsync(
-                    job,
-                    new InstallProgress(job.Model, InstallState.Failed, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0, error.Message))
-                    .ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            lock (_gate)
-            {
-                job.Running = false;
-                job.Completed = true;
-                if (_active.TryGetValue(job.Model, out var current) && ReferenceEquals(current, job))
-                {
-                    _active.Remove(job.Model);
-                }
-                if (ReferenceEquals(_current, job))
-                {
-                    _current = null;
-                }
-            }
-            job.Cts.Dispose();
-        }
-    }
-
-    private Task BroadcastAsync(Job job, InstallProgress progress)
-    {
-        Target[] targets;
-        lock (_gate)
-        {
-            if (job.CancelledByShutdown)
-            {
-                return Task.CompletedTask;
-            }
-            job.LastProgress = progress;
-            targets = [.. job.Targets];
-        }
-        return DeliverAsync(targets, progress);
-    }
-
-    private async Task DeliverAsync(Target[] targets, InstallProgress progress)
-    {
-        foreach (var target in targets)
-        {
-            try
-            {
-                using var scope = edge?.Enter(edge.Module(DevicesModule.ManifestName, target.DeviceId.Brain));
-                await target.Reports.Report(progress).ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                LogProgressReportFailed(_logger, error, progress.Model.Value, target.DeviceId);
-            }
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure installing model '{ModelId}' on runtime '{RuntimeId}'")]
-    private static partial void LogModelInstallFailed(ILogger logger, Exception exception, string modelId, string runtimeId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reporting install progress for '{ModelId}' to '{DeviceId}'")]
-    private static partial void LogProgressReportFailed(ILogger logger, Exception exception, string modelId, NeuronId deviceId);
 }

@@ -1,29 +1,138 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
+using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Kernel;
+using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS;
+using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Apps.Signals;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Orleans.Runtime;
-using IntoChat.OS.Host.Configuration;
+using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// Loads the shipped catalog at boot (the feature.load spans), then follows the brain's lifecycle the way OsDefaults installs
-// on it: every activation (the plain brain neuron's Activated signal, heard on this silo through IClusterListeners, 06-08)
-// brings the brain's unedited features to the catalog's version once the catalog has loaded. Reconciling is fire-and-forget off
-// the listener, as the hub pump was: a failure never fails the silo or a brain's activation.
+[Neuron("apps.reconciler")]
+internal sealed class FeatureReconciler(
+    IKernel kernel,
+    FeatureCatalog catalog,
+    FeatureLoader loader,
+    ILogger<FeatureReconciler> logger,
+    ICapabilityBroker? directory = null,
+    IHostApplicationLifetime? lifetime = null,
+    IServiceProvider? services = null)
+    : DigitalBrain.Neurons.Neuron, IFeatureReconciler
+{
+    public async Task Reconcile(CancellationToken ct = default)
+    {
+        using var stop = lifetime is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.ApplicationStopping)
+            : null;
+        var token = stop?.Token ?? ct;
+        token.ThrowIfCancellationRequested();
+
+        var brainId = Id.Brain.Value;
+        if (directory is null || await (await directory.Identity(token)).KindOf(brainId, token) != BrainKind.Circle)
+        {
+            await InstallMissingAsync(brainId, token).ConfigureAwait(true);
+            await SeedDefaultBehaviorsAsync(brainId, token).ConfigureAwait(true);
+        }
+
+        await ReconcileExistingAppsAsync(brainId, token).ConfigureAwait(true);
+    }
+
+    private async Task InstallMissingAsync(string brainId, CancellationToken token)
+        => await ShippedInstall.Missing(
+            catalog,
+            loader,
+            brainId,
+            async name => await Get<IApp>(HostAppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token),
+            (error, app) => logger.LogWarning(error, "Default app {App} did not install in brain {Brain}.", app, brainId),
+            token,
+            logger).ConfigureAwait(true);
+
+    private async Task SeedDefaultBehaviorsAsync(string brainId, CancellationToken token)
+    {
+        if (GuestSurface.IsGuestPrincipal(brainId)
+            || Context.ClassOf("behavior.host") is null
+            || services?.GetService<IDefaultBehaviorSeeder>() is not { } seeder)
+        {
+            return;
+        }
+        try
+        {
+            using var kernelScope = services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain);
+            var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
+            Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+                ? skillId => Brain.Get<IntoChat.OS.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
+                : null;
+            await seeder.EnsureMountedAsync(host, token, skillResolver).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
+        {
+            logger.LogWarning(error, "Default shipped C# skills could not mount during feature reconciliation for brain {Brain}.", brainId);
+        }
+    }
+
+    private async Task ReconcileExistingAppsAsync(string brainId, CancellationToken token)
+    {
+        List<string> names = [];
+        await foreach (var instance in kernel.InstancesIn(brainId, kernel.TypeOf(typeof(IApp)), token))
+        {
+            if (HostAppRef.TryParse(Id.Brain, instance.Key, out var app)) { names.Add(app.Name); }
+        }
+        foreach (var name in names)
+        {
+            token.ThrowIfCancellationRequested();
+            await ReconcileSingleAppAsync(brainId, name, token).ConfigureAwait(true);
+        }
+    }
+
+    private async Task ReconcileSingleAppAsync(string brainId, string name, CancellationToken token)
+    {
+        AppSnapshot snapshot;
+        try { snapshot = await Get<IApp>(HostAppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token); }
+        catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
+        { logger.LogWarning(error, "Could not read {Brain}/{App} to reconcile it.", brainId, name); return; }
+
+        if (snapshot.Origin is not { Source: AppSource.Shipped } origin || snapshot.Edited) { return; }
+        AppBundle? bundle;
+        try { bundle = await catalog.Find(origin.Publisher, origin.Name); }
+        catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
+        { logger.LogWarning(error, "The features folder could not serve {Owner}/{Name}.", origin.Publisher, origin.Name); return; }
+
+        if (bundle is null)
+        { logger.LogWarning("{Brain}/{App} came from {Owner}/{Name}, which the features folder does not carry; it stays at {Version}.", brainId, name, origin.Publisher, origin.Name, origin.Version); return; }
+        if (AppVersions.Compare(bundle.Version, origin.Version) <= 0 && !AppInstaller.Unconfirmed(snapshot.Status)) { return; }
+        if (!AppConsent.IsEmpty(AppConsent.Added(origin.Consented ?? snapshot.Manifest.Requires, bundle.Manifest.Requires)))
+        {
+            logger.LogInformation("{Brain}/{App} {Version} asks for more than was accepted; it stays at {Installed} until the person consents.", brainId, name, bundle.Version, origin.Version);
+            return;
+        }
+        try { await loader.Load(brainId, name, bundle, origin, token); }
+        catch (Exception error) when (error is not OperationCanceledException && !token.IsCancellationRequested)
+        { logger.LogWarning(error, "Reconciling {Brain}/{App} to {Version} failed.", brainId, name, bundle.Version); return; }
+        await Publish(new AppReconciled(name, origin.Version, bundle.Version));
+    }
+}
+
 internal sealed class FeatureBoot(
-    IServiceProvider plain, FeatureCatalog catalog, DigitalBrain.Kernel.IClusterListeners listeners, ILogger<FeatureBoot> logger) : IStartupTask
+    IServiceProvider plain,
+    FeatureCatalog catalog,
+    IClusterListeners listeners,
+    ILogger<FeatureBoot> logger) : IStartupTask
 {
     private Task _loaded = Task.CompletedTask;
 
     public async Task Execute(CancellationToken stopping)
     {
-        // Registered before the load starts, so no activation during the load is missed; each waits for the load.
-        // The registration lives as long as the silo (idempotent by listener name), so its handle is not kept.
         _ = await listeners.Listen<Activated>(nameof(FeatureBoot), (publisher, _, _) =>
         {
             if (stopping.IsCancellationRequested) { return Task.CompletedTask; }
@@ -50,8 +159,6 @@ internal sealed class FeatureBoot(
     private async Task ReconcileAsync(string brainId, CancellationToken stopping)
     {
         if (stopping.IsCancellationRequested) { return; }
-        // The listener runs in the turn that published Activated, under that turn's caller; reconciling is the module's own act,
-        // so it enters the module caller below rather than clearing the turn's.
         var edge = plain.GetService<EdgeAuthority>();
         try
         {
@@ -59,15 +166,13 @@ internal sealed class FeatureBoot(
             await _loaded.WaitAsync(stopping);
             await SiloNeurons.Get<IFeatureReconciler>(plain, IFeatureReconciler.Key(brainId)).Reconcile(stopping);
         }
-        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
-        { }
+        catch (OperationCanceledException ex) when (stopping.IsCancellationRequested)
+        { logger.LogDebug(ex, "Feature reconciliation cancelled during shutdown for brain {Brain}.", brainId); }
         catch (Exception error) when (error is not OperationCanceledException && !stopping.IsCancellationRequested)
         { logger.LogWarning(error, "Reconciling features for brain {Brain} failed.", brainId); }
     }
 }
 
-// Runs FeatureBoot when the silo becomes active, as Orleans' AddStartupTask did (06-08: modules register services, not the silo).
-// Cancels in-flight background reconciliations on silo stop so shutdown never stalls retrying placement against a stopping silo.
 internal sealed class FeatureBootLifecycle(IServiceProvider services) : ILifecycleParticipant<ISiloLifecycle>, IDisposable
 {
     private CancellationTokenSource? _stopping;

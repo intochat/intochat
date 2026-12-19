@@ -47,7 +47,6 @@ public sealed class SampleCounterScreen : Screen<SampleCounterState>
     [On]
     public Task When(SetCaller signal) => Show(State with { LastBy = signal.By ?? "" });
 
-    // Expose protected methods for testing
     public Task TestShow(SampleCounterState next, params Signal[] facts) => Show(next, facts);
     public T TestGet<T>(string key) where T : class => Get<T>(key);
     public Task TestFollow<TSource, TSignal>(string key) where TSource : class where TSignal : Signal => Follow<TSource, TSignal>(key);
@@ -98,17 +97,22 @@ public sealed class ScreenFacts
     public async Task ScreenLifecycle_ActivationGenerationsClicksCallerStampingAndRefusals()
     {
         var (screen, context) = await Attached<SampleCounterScreen>();
+        await AssertGenerationsAndClicksAsync(screen);
+        await AssertCallerStampingAsync(screen, context);
+        await AssertClickAndActivationRefusalsAsync(screen);
+    }
+
+    private static async Task AssertGenerationsAndClicksAsync(SampleCounterScreen screen)
+    {
         var view1 = await screen.Read();
         Assert.NotNull(view1);
         Assert.Equal(("app.sample-counter", 1), (view1.Alias, view1.Generation));
         Assert.Contains("Count: 0", view1.View.GetRawText());
         Assert.Null(await screen.Read("wrong-alias"));
 
-        // Identical view preserves generation
         await screen.Request<Increment>(new Increment(0));
         Assert.Equal(1, (await screen.Read())!.Generation);
 
-        // Request and Click increment generation
         await screen.Request<Increment>(new Increment(5));
         Assert.Equal(2, (await screen.Read())!.Generation);
         Assert.Contains("Count: 5", (await screen.Read())!.View.GetRawText());
@@ -116,8 +120,10 @@ public sealed class ScreenFacts
         await screen.Click("btn-inc");
         Assert.Equal(3, (await screen.Read())!.Generation);
         Assert.Contains("Count: 6", (await screen.Read())!.View.GetRawText());
+    }
 
-        // Dispatch & Click by-stamping
+    private static async Task AssertCallerStampingAsync(SampleCounterScreen screen, RecordingContext context)
+    {
         context.Caller = DigitalBrain.Access.EdgeAuthority.CreateInternal().Person("alice-principal", "alice-account", new BrainId("alice"));
         await screen.Dispatch(new Command(".", "counter.set-caller", JsonSerializer.SerializeToElement(new { value = "hi", by = "mallory" })));
         var stampedText = (await screen.Read())!.View.GetRawText();
@@ -131,8 +137,10 @@ public sealed class ScreenFacts
         context.Caller = DigitalBrain.Access.EdgeAuthority.CreateInternal().Person("alice@company.com", "alice-account", new BrainId("alice"));
         await screen.Click("fld-input", "ignored");
         Assert.Contains("alice@company.com", (await screen.Read())!.View.GetRawText());
+    }
 
-        // Refusals and guardrails
+    private static async Task AssertClickAndActivationRefusalsAsync(SampleCounterScreen screen)
+    {
         Assert.Equal(ActivationRefusedException.UnknownNode, (await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Click("nonexistent-button"))).Reason);
         Assert.Equal(ActivationRefusedException.NoEmit, (await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Click("btn-no-emit"))).Reason);
         Assert.Equal(ActivationRefusedException.UnknownChild, (await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Click("btn-alien"))).Reason);
@@ -154,17 +162,19 @@ public sealed class ScreenFacts
         var (screen, context) = await Attached<SampleCounterScreen>();
         await screen.Request<Increment>(new Increment(7));
 
-        // Verify persisted state is SampleCounterState directly, NOT StoredState<SampleCounterState> with PublishedView JSON
-        var latestWrite = context.Writes[^1].State;
-        var savedState = Assert.IsType<SampleCounterState>(latestWrite);
+        var savedState = Assert.IsType<SampleCounterState>(context.Writes[^1].State);
         Assert.Equal(7, savedState.Count);
-
         var serializedBytes = JsonSerializer.SerializeToUtf8Bytes(savedState, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(SampleCounterState)));
         var serializedJson = System.Text.Encoding.UTF8.GetString(serializedBytes);
         Assert.DoesNotContain("Sample Counter", serializedJson);
         Assert.DoesNotContain("generation", serializedJson, StringComparison.OrdinalIgnoreCase);
 
-        // Reloading from raw TState UTF-8 bytes restores state and renders view in memory without extra journal writes
+        var reloadedView = await AssertDomainReloadedAsync(serializedBytes);
+        await AssertLegacyEnvelopeReloadAsync(reloadedView);
+    }
+
+    private static async Task<PublishedView> AssertDomainReloadedAsync(byte[] serializedBytes)
+    {
         var reloaded = new SampleCounterScreen();
         var reloadContext = new RecordingContext(new NeuronId(new BrainId("alice"), "app.sample-counter", "default"));
         reloadContext.Store(serializedBytes);
@@ -172,12 +182,14 @@ public sealed class ScreenFacts
         await NeuronAttachment.Activate(reloaded, CancellationToken.None);
 
         Assert.Empty(reloadContext.Writes);
-        var reloadedView = await reloaded.Read();
-        Assert.NotNull(reloadedView);
+        var reloadedView = (await reloaded.Read())!;
         Assert.Equal(1, reloadedView.Generation);
         Assert.Contains("Count: 7", reloadedView.View.GetRawText());
+        return reloadedView;
+    }
 
-        // Legacy StoredState<SampleCounterState> JSON bytes also load backward-compatibly
+    private static async Task AssertLegacyEnvelopeReloadAsync(PublishedView reloadedView)
+    {
         var legacyEnvelopeBytes = JsonSerializer.SerializeToUtf8Bytes(
             new StoredState<SampleCounterState>(new SampleCounterState { Count = 42, LastBy = "legacy" }, reloadedView),
             DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(StoredState<SampleCounterState>)));
@@ -187,11 +199,8 @@ public sealed class ScreenFacts
         NeuronAttachment.Attach(legacyScreen, legacyContext);
         await NeuronAttachment.Activate(legacyScreen, CancellationToken.None);
 
-        var legacyLoadedView = await legacyScreen.Read();
-        Assert.NotNull(legacyLoadedView);
+        Assert.NotNull(await legacyScreen.Read());
         await legacyScreen.Request<Increment>(new Increment(1));
-        var updatedAfterLegacy = await legacyScreen.Read();
-        Assert.NotNull(updatedAfterLegacy);
-        Assert.Contains("Count: 43", updatedAfterLegacy.View.GetRawText());
+        Assert.Contains("Count: 43", (await legacyScreen.Read())!.View.GetRawText());
     }
 }

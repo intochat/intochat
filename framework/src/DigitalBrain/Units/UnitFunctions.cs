@@ -58,86 +58,77 @@ internal sealed class BoundFunction
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(_budget);
         var token = budget.Token;
-
-        var arguments = new object?[_takes.Length];
-        for (var i = 0; i < _takes.Length; i++)
-        {
-            arguments[i] = _takes[i] switch
-            {
-                Take.State => state,
-                Take.Signal => call.Signal,
-                Take.Envelope => call.Envelope,
-                Take.Cancellation => token,
-                _ => null
-            };
-        }
-
-        if (Shape.PerAnswer && call.Signal is Answered answered)
-        {
-            return InvokePerAnswer(answered, state, arguments, token);
-        }
-
-        object? returned;
-        try
-        {
-            returned = Shape.Function.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null);
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-            throw;
-        }
-
+        var arguments = BuildArguments(call, state, token);
+        if (Shape.PerAnswer && call.Signal is Answered answered) { return InvokePerAnswer(answered, state, arguments, token); }
+        var returned = InvokeStatic(arguments);
         if (returned is not Task task) { return returned; }
         await task.WaitAsync(token).ConfigureAwait(true);
         return await TaskBoxing.ResultAsync(task, _awaited).ConfigureAwait(true);
     }
 
+    private object?[] BuildArguments(UnitCall call, object state, CancellationToken token)
+    {
+        var arguments = new object?[_takes.Length];
+        for (var i = 0; i < _takes.Length; i++)
+        {
+            arguments[i] = _takes[i] switch
+            {
+                Take.State => state, Take.Signal => call.Signal, Take.Envelope => call.Envelope, Take.Cancellation => token, _ => null
+            };
+        }
+        return arguments;
+    }
+
+    private object? InvokeStatic(object?[] arguments)
+    {
+        try { return Shape.Function.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null); }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+            throw;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> properties are preserved for compiled and collectible synapse units.")]
     private object? InvokePerAnswer(Answered answered, object state, object?[] arguments, CancellationToken token)
     {
         var current = state;
         var signals = new List<Signal>();
         var asks = new List<Ask>();
         var touched = false;
-
         foreach (var answer in answered.Answers)
         {
             token.ThrowIfCancellationRequested();
             arguments[_answerIndex] = answer;
             arguments[_stateIndex] = current;
-            object? step;
-            try
-            {
-                step = Shape.Function.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null);
-            }
-            catch (TargetInvocationException ex) when (ex.InnerException is not null)
-            {
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;
-            }
-
-            if (step is null) continue;
-            var stepType = step.GetType();
-            if (stepType.IsGenericType && stepType.GetGenericTypeDefinition() == typeof(Reaction<>))
-            {
-                var next = stepType.GetProperty("Next")!.GetValue(step)!;
-                var sigs = (IReadOnlyList<Signal>)stepType.GetProperty("Signals")!.GetValue(step)!;
-                var ak = (IReadOnlyList<Ask>)stepType.GetProperty("Asks")!.GetValue(step)!;
-                touched |= !ReferenceEquals(next, current) || sigs.Count > 0 || ak.Count > 0;
-                current = next;
-                signals.AddRange(sigs);
-                asks.AddRange(ak);
-            }
-            else
-            {
-                touched |= !ReferenceEquals(step, current);
-                current = step;
-            }
+            if (InvokeStatic(arguments) is not { } step) { continue; }
+            touched |= AccumulateAnswerStep(step, ref current, signals, asks);
         }
-
         return touched ? CreateReaction(current, signals, asks) : state;
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> properties are preserved for compiled and collectible synapse units.")]
+    private static bool AccumulateAnswerStep(object step, ref object current, List<Signal> signals, List<Ask> asks)
+    {
+        var stepType = step.GetType();
+        if (stepType.IsGenericType && stepType.GetGenericTypeDefinition() == typeof(Reaction<>))
+        {
+            var next = stepType.GetProperty("Next")!.GetValue(step)!;
+            var sigs = (IReadOnlyList<Signal>)stepType.GetProperty("Signals")!.GetValue(step)!;
+            var ak = (IReadOnlyList<Ask>)stepType.GetProperty("Asks")!.GetValue(step)!;
+            var changed = !ReferenceEquals(next, current) || sigs.Count > 0 || ak.Count > 0;
+            current = next;
+            signals.AddRange(sigs);
+            asks.AddRange(ak);
+            return changed;
+        }
+        var diff = !ReferenceEquals(step, current);
+        current = step;
+        return diff;
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reaction<T> constructors and properties are preserved for synapse units.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic synapse units execute inside JIT Sandbox or collectible contexts.")]
     private static object CreateReaction(object next, IReadOnlyList<Signal> signals, IReadOnlyList<Ask> asks)
     {
         var reactionType = typeof(Reaction<>).MakeGenericType(next.GetType());

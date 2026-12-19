@@ -1,10 +1,5 @@
 namespace IntoChat.OS.Modules.Devices;
 
-/// <summary>
-/// Live runtime consent store for this device's explicit <c>AllowClientCodeSandbox</c> toggle (RFC-2).
-/// Falls back to platform-aware <see cref="ComputeCapabilityOptions"/> defaults (Desktop: ON, Mobile: OFF)
-/// until explicitly toggled via Settings or <see cref="Link.IDeviceLink"/>.
-/// </summary>
 internal sealed class ClientCodeSandboxConsentStore : IClientCodeSandboxConsent, IClientResourceConsent, IClientEngineeringConsent
 {
     private readonly Lock _gate = new();
@@ -28,9 +23,7 @@ internal sealed class ClientCodeSandboxConsentStore : IClientCodeSandboxConsent,
     }
 
     public event Action<bool>? Changed;
-
     private event Action? ResourceChanged;
-
     private event Action<bool>? EngineeringChanged;
 
     event Action? IClientResourceConsent.Changed
@@ -45,67 +38,15 @@ internal sealed class ClientCodeSandboxConsentStore : IClientCodeSandboxConsent,
         remove => EngineeringChanged -= value;
     }
 
-    public bool AllowClientCodeSandbox
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _allowClientCodeSandbox;
-            }
-        }
-    }
-
-    public bool HasExplicitOverride
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _hasExplicitOverride;
-            }
-        }
-    }
-
-    public bool AllowWindowsFolderGateway
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _allowWindowsFolderGateway;
-            }
-        }
-    }
-
-    public bool AllowConsole
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _allowConsole;
-            }
-        }
-    }
-
-    public bool AllowConnectedEngineering
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _allowConnectedEngineering;
-            }
-        }
-    }
+    public bool AllowClientCodeSandbox { get { lock (_gate) { return _allowClientCodeSandbox; } } }
+    public bool HasExplicitOverride { get { lock (_gate) { return _hasExplicitOverride; } } }
+    public bool AllowWindowsFolderGateway { get { lock (_gate) { return _allowWindowsFolderGateway; } } }
+    public bool AllowConsole { get { lock (_gate) { return _allowConsole; } } }
+    public bool AllowConnectedEngineering { get { lock (_gate) { return _allowConnectedEngineering; } } }
 
     public bool Resolve(bool optionsDefault)
     {
-        lock (_gate)
-        {
-            return _hasExplicitOverride ? _allowClientCodeSandbox : optionsDefault;
-        }
+        lock (_gate) { return _hasExplicitOverride ? _allowClientCodeSandbox : optionsDefault; }
     }
 
     public void Set(bool allow)
@@ -134,10 +75,7 @@ internal sealed class ClientCodeSandboxConsentStore : IClientCodeSandboxConsent,
             _allowWindowsFolderGateway = allow;
         }
 
-        if (changed)
-        {
-            ResourceChanged?.Invoke();
-        }
+        if (changed) { ResourceChanged?.Invoke(); }
     }
 
     public void SetAllowConsole(bool allow)
@@ -149,10 +87,7 @@ internal sealed class ClientCodeSandboxConsentStore : IClientCodeSandboxConsent,
             _allowConsole = allow;
         }
 
-        if (changed)
-        {
-            ResourceChanged?.Invoke();
-        }
+        if (changed) { ResourceChanged?.Invoke(); }
     }
 
     public void SetAllowConnectedEngineering(bool allow)

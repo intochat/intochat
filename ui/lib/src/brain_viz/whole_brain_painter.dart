@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
-import '../theme/ui_tokens.dart';
-import '../theme/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
+import '../theme/mix/ui_theme.dart';
 import 'active_pulse_pool.dart';
 import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';
@@ -51,6 +51,7 @@ class WholeBrainRenderEngine {
   Float32List _dimEdgeLines = Float32List(1024 * 4);
   Float32List _activeEdgeLines = Float32List(1024 * 4);
   Float32List _highlightEdgeLines = Float32List(512 * 4);
+  Float32List _inhibitEdgeLines = Float32List(256 * 4);
 
   // Preallocated batched point buffers [x0, y0, ...].
   Float32List _dustPoints = Float32List(4096 * 2);
@@ -94,6 +95,10 @@ class WholeBrainRenderEngine {
   List<BrainVizEdge> _lastEdges = const [];
   Map<String, int> _lastIdToIndex = const {};
   ActivePulsePool? _lastPulsePool;
+
+  /// Normalized cyclic phase in `[0.0, 1.0)` advanced by `WholeBrainScene` ticks
+  /// for driving 60/120Hz `isStablePattern` harmonic pulse rings.
+  double pulsePhase = 0.0;
 
   void _ensureNodeBuffers(int count) {
     if (count <= _nodeCapacity) return;
@@ -361,6 +366,7 @@ class WholeBrainRenderEngine {
         tier: node.tier,
         isSelected: isSelected,
         isHovered: isHovered || inTrace,
+        isStablePattern: node.isStablePattern,
       );
 
       final shouldLabel =
@@ -495,6 +501,7 @@ class WholeBrainRenderEngine {
     var dimCount = 0;
     var activeCount = 0;
     var hlCount = 0;
+    var inhibitCount = 0;
 
     for (var i = 0; i < edges.length; i++) {
       final e = edges[i];
@@ -528,7 +535,20 @@ class WholeBrainRenderEngine {
           e.toId == hoveredElementId ||
           (traceNodeIds.contains(e.fromId) && traceNodeIds.contains(e.toId));
 
-      if (isHighlighted) {
+      if (e.kind == BrainVizEdgeKind.inhibits) {
+        if ((inhibitCount + 1) * 4 > _inhibitEdgeLines.length) {
+          _inhibitEdgeLines = _growFloat32(
+            _inhibitEdgeLines,
+            _inhibitEdgeLines.length * 2,
+          );
+        }
+        final b = inhibitCount * 4;
+        _inhibitEdgeLines[b] = x0;
+        _inhibitEdgeLines[b + 1] = y0;
+        _inhibitEdgeLines[b + 2] = x1;
+        _inhibitEdgeLines[b + 3] = y1;
+        inhibitCount++;
+      } else if (isHighlighted) {
         if ((hlCount + 1) * 4 > _highlightEdgeLines.length) {
           _highlightEdgeLines = _growFloat32(
             _highlightEdgeLines,
@@ -541,6 +561,14 @@ class WholeBrainRenderEngine {
         _highlightEdgeLines[b + 2] = x1;
         _highlightEdgeLines[b + 3] = y1;
         hlCount++;
+      } else if ((e.weight - 1.0).abs() > 0.05) {
+        final weightedColor = e.active
+            ? palette.colors.accent.withValues(alpha: 0.56)
+            : (traceNodeIds.isNotEmpty ? palette.edgeDimmed : palette.edgeWire);
+        _linePaint
+          ..color = weightedColor
+          ..strokeWidth = (0.9 + e.weight.clamp(0.05, 4.0) * 0.85);
+        canvas.drawLine(Offset(x0, y0), Offset(x1, y1), _linePaint);
       } else if (e.active) {
         if ((activeCount + 1) * 4 > _activeEdgeLines.length) {
           _activeEdgeLines = _growFloat32(
@@ -598,6 +626,17 @@ class WholeBrainRenderEngine {
       canvas.drawRawPoints(
         ui.PointMode.lines,
         Float32List.sublistView(_highlightEdgeLines, 0, hlCount * 4),
+        _linePaint,
+      );
+    }
+
+    if (inhibitCount > 0) {
+      _linePaint
+        ..color = palette.faultCrimson.withValues(alpha: 0.82)
+        ..strokeWidth = 1.9;
+      canvas.drawRawPoints(
+        ui.PointMode.lines,
+        Float32List.sublistView(_inhibitEdgeLines, 0, inhibitCount * 4),
         _linePaint,
       );
     }
@@ -874,23 +913,49 @@ class WholeBrainRenderEngine {
     required int tier,
     required bool isSelected,
     required bool isHovered,
+    required bool isStablePattern,
   }) {
+    final stableFlash = isStablePattern
+        ? 0.5 + 0.5 * math.sin(pulsePhase * math.pi * 2.0)
+        : 0.0;
+    final effectiveRadius = isStablePattern
+        ? radius * (1.0 + 0.14 * stableFlash)
+        : radius;
+
+    if (isStablePattern) {
+      final flashColor = Color.lerp(
+        toneColor,
+        palette.haloHighlight,
+        0.45 * stableFlash,
+      )!;
+      _ringPaint
+        ..color = flashColor.withValues(
+          alpha: (0.34 + 0.56 * stableFlash) * depthAlpha,
+        )
+        ..strokeWidth = 1.4 + stableFlash * 1.4;
+      canvas.drawCircle(
+        center,
+        effectiveRadius + 3.0 + stableFlash * 4.5,
+        _ringPaint,
+      );
+    }
+
     if (isSelected || isHovered || tier == 0) {
       _fillPaint.color = toneColor.withValues(
         alpha: (isSelected ? 0.28 : 0.14) * depthAlpha,
       );
       canvas.drawCircle(
         center,
-        radius * (isSelected ? 1.85 : 1.45),
+        effectiveRadius * (isSelected ? 1.85 : 1.45),
         _fillPaint,
       );
     }
 
     if (tier == 0 && shaderMode == IcBrainShaderMode.volumetricGlass) {
-      final rect = Rect.fromCircle(center: center, radius: radius);
+      final rect = Rect.fromCircle(center: center, radius: effectiveRadius);
       _fillPaint.shader = ui.Gradient.radial(
-        center - Offset(radius * 0.35, radius * 0.35),
-        radius * 1.15,
+        center - Offset(effectiveRadius * 0.35, effectiveRadius * 0.35),
+        effectiveRadius * 1.15,
         [
           Color.lerp(
             toneColor,
@@ -910,7 +975,7 @@ class WholeBrainRenderEngine {
       _fillPaint.shader = null;
     } else {
       _fillPaint.color = toneColor.withValues(alpha: 0.92 * depthAlpha);
-      canvas.drawCircle(center, radius, _fillPaint);
+      canvas.drawCircle(center, effectiveRadius, _fillPaint);
     }
 
     if (tier == 0 || isSelected || isHovered) {
@@ -918,7 +983,11 @@ class WholeBrainRenderEngine {
         ..color = (isSelected ? palette.colors.textStrong : toneColor)
             .withValues(alpha: (isSelected ? 0.95 : 0.58) * depthAlpha)
         ..strokeWidth = isSelected ? 2.2 : 1.2;
-      canvas.drawCircle(center, radius + (isSelected ? 2.5 : 0.5), _ringPaint);
+      canvas.drawCircle(
+        center,
+        effectiveRadius + (isSelected ? 2.5 : 0.5),
+        _ringPaint,
+      );
     }
   }
 

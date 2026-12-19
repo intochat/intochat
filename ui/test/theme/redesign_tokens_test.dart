@@ -29,8 +29,8 @@ void main() {
     expect(c.accentCopy, const Color(0xFFFBFAF7));
     expect(c.accentCopyHover, const Color(0xFFF0ECE4));
     expect(c.focus, const Color(0x734B7DFF));
-    expect(c.userBubble, const Color(0xFFFBFAF7));
-    expect(c.userText, const Color(0xFF17140F));
+    expect(c.userBubble, const Color(0xFF2A2A2C));
+    expect(c.userText, const Color(0xFFFFFFFF));
     expect(c.assistant, const Color(0xFF2A251E));
     expect(c.assistantText, const Color(0xFFF0ECE4));
     expect(c.assistantBorder, const Color(0xFF423B31));
@@ -46,8 +46,8 @@ void main() {
       UiColors.nordicTacticalDark,
     ]) {
       expect(c.accentCopy, c.accent);
-      expect(c.userBubble, c.strong);
-      expect(c.userText, c.page);
+      expect(c.userBubble, c.isDark ? const Color(0xFF2A2A2C) : c.strong);
+      expect(c.userText, c.isDark ? const Color(0xFFFFFFFF) : c.page);
       expect(c.assistant, c.surface);
       expect(c.assistantText, c.body);
       expect(c.assistantBorder, c.hairline);
@@ -76,7 +76,7 @@ void main() {
     expect(t.modalRadius, 20);
     expect(t.pill, 999);
     expect(t.controlRadius, 10);
-    expect(t.osBarHeight, 32);
+    expect(t.osBarHeight, 48);
     expect(t.rowHeight, 32);
     expect(t.fast, const Duration(milliseconds: 120));
     expect(t.base, const Duration(milliseconds: 200));
@@ -124,15 +124,15 @@ void main() {
         ),
       ),
     );
-    expect(t.control.fontSize, 13);
+    expect(t.control.fontSize, 14);
     expect(t.control.fontWeight, FontWeight.w600);
     expect(t.fieldLabel.fontWeight, FontWeight.w600);
     expect(t.menuItem.fontWeight, FontWeight.w500);
-    expect(t.menuLabel.fontSize, 11.5);
+    expect(t.menuLabel.fontSize, 11);
     expect(t.menuLabel.fontWeight, FontWeight.w700);
     expect(t.menuLabel.letterSpacing, closeTo(0.6, 0.001));
     expect(t.menuLabel.fontFamily, UiType.mono);
-    expect(t.toast.fontSize, 13);
+    expect(t.toast.fontSize, 14);
     expect(t.toast.fontWeight, FontWeight.w500);
   });
 }

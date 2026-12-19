@@ -19,47 +19,33 @@ public sealed class StagedUpdateSurvivesRestartFacts
         await using var os = OS.Local().Register<HsPayments>();
         var brain = Brain("staged-test");
 
-        // 1. Initial version deployed and approved
         var outcome1 = await os.Synapses.Deploy(brain, HsSource.Of(HsSource.Budget), new Dictionary<string, IReadOnlyDictionary<string, string>>(), Ct);
         Assert.Equal(DeployStatus.Deployed, outcome1.Status);
         await os.Confirmations.Approve(outcome1.Installs["hs.week"].Reason!);
         await os.Idle();
 
-        // 2. Propose update requiring schedule consent (WithDailySchedule)
         var outcome2 = await os.Synapses.Deploy(brain, HsSource.Of(HsSource.WithDailySchedule), new Dictionary<string, IReadOnlyDictionary<string, string>>(), Ct);
         Assert.Equal(DeployStatus.Staged, outcome2.Status);
         var planId = outcome2.Installs["hs.week"].Reason!;
         Assert.NotNull(planId);
 
-        // 3. Restart TestOS
         await os.Restart();
+        await AssertStagedAndPromoteAsync(os, brain, outcome1.Hash!, outcome2.Hash!, planId);
+    }
 
-        // 4. Verify staged state survived restart
+    private static async Task AssertStagedAndPromoteAsync(OS os, BrainId brain, string hash1, string hash2, string planId)
+    {
         var deployment = os.Get<IUnitDeployment>(NeuronId.Parse($"{brain}/synapse.deployment/{HsSource.Key}"));
-        var proposedRef = await deployment.Ref(UnitView.Proposed, Ct);
-        Assert.NotNull(proposedRef);
-        Assert.Equal(outcome2.Hash, proposedRef.Value.Hash);
-
+        Assert.Equal(hash2, (await deployment.Ref(UnitView.Proposed, Ct))!.Value.Hash);
         var listed = Assert.Single(await os.Synapses.List(brain, Ct));
-        Assert.Equal(DeployStatus.Staged, listed.Status);
-        Assert.Equal(outcome1.Hash, listed.Hash);
-        Assert.Equal(outcome2.Hash, listed.StagedHash);
+        Assert.Equal((DeployStatus.Staged, hash1, hash2), (listed.Status, listed.Hash, listed.StagedHash));
 
-        // 5. Approve confirmation plan
         await os.Confirmations.Approve(planId);
         await os.Idle();
 
-        // 6. Verify promotion to live
-        var liveRef = await deployment.Ref(UnitView.Live, Ct);
-        Assert.NotNull(liveRef);
-        Assert.Equal(outcome2.Hash, liveRef.Value.Hash);
-
-        var proposedAfter = await deployment.Ref(UnitView.Proposed, Ct);
-        Assert.Equal(outcome2.Hash, proposedAfter!.Value.Hash); // Staged is cleared, Ref(Proposed) falls back to Live
-
+        Assert.Equal(hash2, (await deployment.Ref(UnitView.Live, Ct))!.Value.Hash);
+        Assert.Equal(hash2, (await deployment.Ref(UnitView.Proposed, Ct))!.Value.Hash);
         var listedAfter = Assert.Single(await os.Synapses.List(brain, Ct));
-        Assert.Equal(DeployStatus.Deployed, listedAfter.Status);
-        Assert.Equal(outcome2.Hash, listedAfter.Hash);
-        Assert.Null(listedAfter.StagedHash);
+        Assert.Equal((DeployStatus.Deployed, hash2, (string?)null), (listedAfter.Status, listedAfter.Hash, listedAfter.StagedHash));
     }
 }

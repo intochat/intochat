@@ -3,11 +3,489 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  private static let deepLinkChannelName = "intochat.os/deep_links"
+  private static let hostShellChannelName = "intochat.os/host_shell"
+  private static let companionStateNotification = Notification.Name("io.intochat.os.companionState")
+  private static let consoleSummonNotification = Notification.Name("io.intochat.os.summonConsole")
+  private static let hostCommandNotification = Notification.Name("io.intochat.os.hostCommand")
+
+  private var menuBarController: MenuBarController?
+  private var deepLinkChannel: FlutterMethodChannel?
+  private var hostShellChannel: FlutterMethodChannel?
+  private var pendingDeepLinks: [String] = []
+  private var spawnedWindows: [String: Process] = [:]
+  private var orbProcess: Process?
+  private var consoleProcess: Process?
+  private var isTerminating = false
+
+  private var isConsoleWindow: Bool {
+    CommandLine.arguments.contains("--into-window-kind=console")
+  }
+
+  private var isSecondaryOrOrb: Bool {
+    let args = CommandLine.arguments
+    return args.contains("--into-window-kind=orb") ||
+      args.contains("--into-window-kind=console") ||
+      args.contains { $0.hasPrefix("--into-window-app=") }
+  }
+
+  override func applicationWillFinishLaunching(_ notification: Notification) {
+    KernelSupervisor.shared.bootstrapConcurrently()
+    super.applicationWillFinishLaunching(notification)
+  }
+
+  override func applicationDidFinishLaunching(_ notification: Notification) {
+    super.applicationDidFinishLaunching(notification)
+
+    if let window = mainFlutterWindow,
+       let controller = window.contentViewController as? FlutterViewController {
+      let deepChannel = FlutterMethodChannel(
+        name: Self.deepLinkChannelName,
+        binaryMessenger: controller.engine.binaryMessenger
+      )
+      self.deepLinkChannel = deepChannel
+      flushPendingDeepLinks()
+
+      let shellChannel = FlutterMethodChannel(
+        name: Self.hostShellChannelName,
+        binaryMessenger: controller.engine.binaryMessenger
+      )
+      shellChannel.setMethodCallHandler { [weak self] call, result in
+        self?.handleHostShellCall(call, result: result)
+      }
+      self.hostShellChannel = shellChannel
+    }
+
+    if !isSecondaryOrOrb {
+      let menuController = MenuBarController(
+        onOpenDeepLink: { [weak self] urlString in
+          self?.forwardDeepLink(urlString)
+        },
+        onHostCommand: { [weak self] command in
+          self?.sendHostCommand(command)
+        },
+        onSummonConsole: { [weak self] in
+          _ = self?.summonConsoleWindow()
+        },
+        onToggleCompanionOrb: { [weak self] in
+          guard let self = self else { return false }
+          let nextVisible = !(self.orbProcess?.isRunning ?? false)
+          _ = self.setCompanionOrbVisible(nextVisible)
+          return nextVisible
+        },
+        onExplicitQuit: { [weak self] in
+          self?.terminateChildProcesses()
+          NSApp.terminate(nil)
+        }
+      )
+      menuController.install()
+      self.menuBarController = menuController
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleHostCommandNotification(_:)),
+        name: Self.hostCommandNotification,
+        object: nil
+      )
+    }
+
+    if CommandLine.arguments.contains("--into-window-kind=orb") {
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleCompanionStateNotification(_:)),
+        name: Self.companionStateNotification,
+        object: nil
+      )
+    }
+
+    if isConsoleWindow {
+      DistributedNotificationCenter.default().addObserver(
+        self,
+        selector: #selector(handleConsoleSummonNotification(_:)),
+        name: Self.consoleSummonNotification,
+        object: nil
+      )
+    }
+
+    if CommandLine.arguments.contains("--background") && !isSecondaryOrOrb {
+      mainFlutterWindow?.orderOut(nil)
+    }
+  }
+
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    return isSecondaryOrOrb
+  }
+
+  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    if !flag {
+      menuBarController?.showAndActivateMainWindow()
+    }
     return true
+  }
+
+  override func application(_ application: NSApplication, open urls: [URL]) {
+    menuBarController?.showAndActivateMainWindow()
+    for url in urls where url.scheme?.caseInsensitiveCompare("intochat") == .orderedSame {
+      forwardDeepLink(url.absoluteString)
+    }
+    super.application(application, open: urls)
+  }
+
+  override func applicationWillTerminate(_ notification: Notification) {
+    guard !isTerminating else { return }
+    isTerminating = true
+    menuBarController?.unregisterGlobalHotkey()
+    DistributedNotificationCenter.default().removeObserver(self)
+    terminateChildProcesses()
+    if !isSecondaryOrOrb {
+      KernelSupervisor.shared.requestGracefulShutdownAndWait()
+    }
+    super.applicationWillTerminate(notification)
   }
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
+  }
+
+  // MARK: - intochat.os/host_shell MethodChannel
+
+  private func handleHostShellCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any]
+
+    switch call.method {
+    case "openNativeWindow":
+      guard let appId = args?["appId"] as? String, !appId.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required appId.", details: nil))
+        return
+      }
+      let title = (args?["title"] as? String) ?? "IntoChat"
+      let uri = args?["uri"] as? String
+      result(openOrFocusNativeWindow(appId: appId, title: title, uri: uri))
+
+    case "focusMainWindow":
+      if isSecondaryOrOrb {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: "focusMainWindow",
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      } else {
+        menuBarController?.showAndActivateMainWindow()
+      }
+      result(true)
+
+    case "openChat", "startVoiceRecord", "openSettings":
+      if isSecondaryOrOrb {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: call.method,
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      } else {
+        if call.method == "openChat" || call.method == "openSettings" {
+          menuBarController?.showAndActivateMainWindow()
+        }
+        sendHostCommand(call.method)
+      }
+      result(true)
+
+    case "sendHostCommand":
+      guard let command = args?["command"] as? String, !command.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required command.", details: nil))
+        return
+      }
+      if isSecondaryOrOrb {
+        DistributedNotificationCenter.default().postNotificationName(
+          Self.hostCommandNotification,
+          object: command,
+          userInfo: nil,
+          deliverImmediately: true
+        )
+      } else {
+        if command == "openChat" || command == "openSettings" {
+          menuBarController?.showAndActivateMainWindow()
+        }
+        sendHostCommand(command)
+      }
+      result(true)
+
+    case "setCompanionOrbVisible":
+      guard let visible = args?["visible"] as? Bool else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required visible bool.", details: nil))
+        return
+      }
+      let ok = setCompanionOrbVisible(visible)
+      menuBarController?.setCompanionOrbChecked(visible && ok)
+      result(ok)
+
+    case "updatePresenceState":
+      let state = (args?["state"] as? String) ?? "Ready"
+      let recording = (args?["recording"] as? Bool) ?? false
+      menuBarController?.updatePresenceState(state: state, recording: recording)
+      result(true)
+
+    case "setWindowTitle":
+      guard let title = args?["title"] as? String else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required title.", details: nil))
+        return
+      }
+      mainFlutterWindow?.title = title
+      result(true)
+
+    case "startOrbDrag":
+      if let event = NSApp.currentEvent {
+        mainFlutterWindow?.performDrag(with: event)
+      }
+      if let mainWin = mainFlutterWindow as? MainFlutterWindow {
+        mainWin.snapOrbToEdge()
+      }
+      result(true)
+
+    case "snapOrbToEdge":
+      if let mainWin = mainFlutterWindow as? MainFlutterWindow {
+        mainWin.snapOrbToEdge()
+      }
+      result(true)
+
+    case "setGlobalHotkey":
+      guard let combo = (args?["hotkey"] as? String) ?? (args?["combo"] as? String) else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing hotkey.", details: nil))
+        return
+      }
+      result(menuBarController?.setGlobalHotkey(combo: combo) ?? false)
+
+    case "pushCompanionState":
+      let persona = (args?["persona"] as? String) ?? "Ino"
+      let state = (args?["state"] as? String) ?? "idle"
+      let tool = (args?["activeToolLabel"] as? String) ?? ""
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.companionStateNotification,
+        object: "\(persona)|\(state)|\(tool)",
+        userInfo: nil,
+        deliverImmediately: true
+      )
+      result(true)
+
+    case "setMascot":
+      let mascot = (args?["mascot"] as? String) ?? "Ino"
+      menuBarController?.setActiveMascot(mascot)
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.companionStateNotification,
+        object: "\(mascot)|idle|",
+        userInfo: nil,
+        deliverImmediately: true
+      )
+      result(true)
+
+    case "setUpdateReady":
+      let ready = (args?["ready"] as? Bool) ?? false
+      menuBarController?.setUpdateReady(ready)
+      result(true)
+
+    case "hideConsoleWindow":
+      if isConsoleWindow {
+        mainFlutterWindow?.orderOut(nil)
+      }
+      result(true)
+
+    case "setStartAtLogin":
+      guard let enabled = args?["enabled"] as? Bool else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing required enabled bool.", details: nil))
+        return
+      }
+      result(menuBarController?.setStartAtLogin(enabled) ?? false)
+
+    case "getStartAtLogin":
+      result(menuBarController?.isStartAtLoginEnabled() ?? false)
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  @objc private func handleCompanionStateNotification(_ notification: Notification) {
+    guard let raw = notification.object as? String else { return }
+    let parts = raw.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+    let payload: [String: Any] = [
+      "persona": parts.count > 0 ? parts[0] : "Ino",
+      "state": parts.count > 1 ? parts[1] : "idle",
+      "activeToolLabel": parts.count > 2 ? parts[2] : ""
+    ]
+    hostShellChannel?.invokeMethod("onCompanionState", arguments: payload)
+  }
+
+  @objc private func handleConsoleSummonNotification(_ notification: Notification) {
+    guard isConsoleWindow, let window = mainFlutterWindow else { return }
+    if window.isVisible {
+      window.orderOut(nil)
+    } else {
+      if let mainWin = window as? MainFlutterWindow {
+        mainWin.centerOnCursorScreen()
+      }
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+      sendHostCommand("openConsole")
+    }
+  }
+
+  private func summonConsoleWindow() -> Bool {
+    if let existing = consoleProcess, existing.isRunning {
+      DistributedNotificationCenter.default().postNotificationName(
+        Self.consoleSummonNotification,
+        object: nil,
+        userInfo: nil,
+        deliverImmediately: true
+      )
+      return true
+    }
+    guard let executablePath = Bundle.main.executablePath else { return false }
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: executablePath)
+    proc.arguments = ["--into-window-kind=console"]
+    proc.environment = ProcessInfo.processInfo.environment
+    do {
+      try proc.run()
+      self.consoleProcess = proc
+      return true
+    } catch {
+      NSLog("[IntoChatOS] Failed to spawn floating console: %@", String(describing: error))
+      return false
+    }
+  }
+
+  private func sendHostCommand(_ command: String) {
+    hostShellChannel?.invokeMethod("onHostCommand", arguments: ["command": command])
+  }
+
+  private func openOrFocusNativeWindow(appId: String, title: String, uri: String?) -> Bool {
+    if let existing = spawnedWindows[appId] {
+      if existing.isRunning {
+        if let app = NSRunningApplication(processIdentifier: existing.processIdentifier) {
+          app.activate(options: .activateIgnoringOtherApps)
+          return true
+        }
+      } else {
+        spawnedWindows.removeValue(forKey: appId)
+      }
+    }
+
+    guard let executablePath = Bundle.main.executablePath else { return false }
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: executablePath)
+    var arguments = [
+      "--into-window-app=\(appId)",
+      "--into-window-title=\(title)"
+    ]
+    if let uri = uri, !uri.isEmpty {
+      arguments.append("--into-window-uri=\(uri)")
+    }
+    proc.arguments = arguments
+    proc.environment = ProcessInfo.processInfo.environment
+
+    do {
+      try proc.run()
+      spawnedWindows[appId] = proc
+      return true
+    } catch {
+      NSLog("[IntoChatOS] Failed to spawn native window %@: %@", appId, String(describing: error))
+      return false
+    }
+  }
+
+  private func setCompanionOrbVisible(_ visible: Bool) -> Bool {
+    if visible {
+      if let existing = orbProcess, existing.isRunning {
+        NSRunningApplication(processIdentifier: existing.processIdentifier)?
+          .activate(options: .activateIgnoringOtherApps)
+        return true
+      }
+      guard let executablePath = Bundle.main.executablePath else { return false }
+      let proc = Process()
+      proc.executableURL = URL(fileURLWithPath: executablePath)
+      proc.arguments = ["--into-window-kind=orb"]
+      proc.environment = ProcessInfo.processInfo.environment
+      do {
+        try proc.run()
+        self.orbProcess = proc
+        return true
+      } catch {
+        NSLog("[IntoChatOS] Failed to spawn companion orb: %@", String(describing: error))
+        return false
+      }
+    }
+
+    if let existing = orbProcess, existing.isRunning {
+      existing.terminate()
+    }
+    orbProcess = nil
+    return true
+  }
+
+  private func terminateChildProcesses() {
+    if let orb = orbProcess, orb.isRunning {
+      orb.terminate()
+    }
+    orbProcess = nil
+
+    if let console = consoleProcess, console.isRunning {
+      console.terminate()
+    }
+    consoleProcess = nil
+
+    for (_, proc) in spawnedWindows where proc.isRunning {
+      proc.terminate()
+    }
+    spawnedWindows.removeAll()
+  }
+
+  // MARK: - Deep Links
+
+  private func forwardDeepLink(_ rawUrl: String) {
+    if let channel = deepLinkChannel {
+      channel.invokeMethod("onDeepLink", arguments: rawUrl)
+    } else {
+      pendingDeepLinks.append(rawUrl)
+    }
+
+    // Forward custom intochat:// scheme activation to the local Kernel when reachable.
+    let token = KernelSupervisor.shared.presenceToken
+    guard !token.isEmpty else { return }
+    var components = URLComponents(
+      url: KernelSupervisor.shared.kernelBaseURL.appendingPathComponent("api/workspace/deep-link"),
+      resolvingAgainstBaseURL: false
+    )
+    components?.queryItems = [URLQueryItem(name: "uri", value: rawUrl)]
+    guard let endpoint = components?.url else { return }
+
+    var request = URLRequest(url: endpoint)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 2.0
+    request.setValue(token, forHTTPHeaderField: "X-IntoChat-Presence")
+    URLSession.shared.dataTask(with: request) { _, _, _ in }.resume()
+  }
+
+  @objc private func handleHostCommandNotification(_ notification: Notification) {
+    guard let command = notification.object as? String, !command.isEmpty else { return }
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      if command == "focusMainWindow" {
+        self.menuBarController?.showAndActivateMainWindow()
+      } else {
+        if command == "openChat" || command == "openSettings" {
+          self.menuBarController?.showAndActivateMainWindow()
+        }
+        self.sendHostCommand(command)
+      }
+    }
+  }
+
+  private func flushPendingDeepLinks() {
+    guard let channel = deepLinkChannel, !pendingDeepLinks.isEmpty else { return }
+    let queued = pendingDeepLinks
+    pendingDeepLinks.removeAll()
+    for link in queued {
+      channel.invokeMethod("onDeepLink", arguments: link)
+    }
   }
 }

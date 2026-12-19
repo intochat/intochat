@@ -1,11 +1,14 @@
 import 'dart:async';
 
-import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
-import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../onboarding/warm_paper_onboarding.dart';
 import 'credential_store.dart' as store;
 import 'login_screen.dart';
 import 'local_account.dart';
@@ -41,6 +44,8 @@ final class BrainSessionGate extends StatefulWidget {
     this.consumeWebPresenceToken = IntoChatOSHostEnv.consumeWebPresenceToken,
     this.isWebBrowser = kIsWeb,
     this.openRedirectUrl,
+    this.showOnboarding = false,
+    this.onOnboardingComplete,
   });
 
   final ShellBuilder builder;
@@ -57,6 +62,8 @@ final class BrainSessionGate extends StatefulWidget {
   final String? Function() consumeWebPresenceToken;
   final bool isWebBrowser;
   final Future<void> Function(Uri url)? openRedirectUrl;
+  final bool showOnboarding;
+  final ValueChanged<OnboardingResult>? onOnboardingComplete;
 
   @override
   State<BrainSessionGate> createState() => _BrainSessionGateState();
@@ -65,6 +72,7 @@ final class BrainSessionGate extends StatefulWidget {
 enum _Phase {
   probing,
   login,
+  onboarding,
   ready,
   logoutFailed,
   localFailed,
@@ -81,6 +89,7 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   String? _pendingWebPresenceToken;
   AuthCapabilities _caps = const AuthCapabilities();
   bool _claimingGuestBrain = false;
+  bool _onboardingCompleted = false;
   CloudAuthStepResult? _pendingCloudChallenge;
 
   @override
@@ -232,7 +241,9 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     setState(() {
       _claimingGuestBrain = false;
       _pendingCloudChallenge = null;
-      _phase = _Phase.ready;
+      _phase = (widget.showOnboarding && !_onboardingCompleted)
+          ? _Phase.onboarding
+          : _Phase.ready;
       _client = client;
       _statusMessage = statusMessage;
     });
@@ -249,6 +260,10 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   Future<void> _followRedirect(Uri target) async {
     if (widget.openRedirectUrl != null) {
       await widget.openRedirectUrl!(target);
+      return;
+    }
+    if (IntoChatOSHostEnv.isSovereignBareMetal()) {
+      await Clipboard.setData(ClipboardData(text: target.toString()));
       return;
     }
     await launchUrl(target, webOnlyWindowName: '_self');
@@ -468,6 +483,31 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_phase == _Phase.onboarding) {
+      return MaterialApp(
+        title: 'IntoChat',
+        debugShowCheckedModeBanner: false,
+        theme: UiTheme.light('intochat'),
+        home: WarmPaperOnboardingFlow(
+          onComplete: (result) {
+            widget.onOnboardingComplete?.call(result);
+            if (!mounted) return;
+            setState(() {
+              _onboardingCompleted = true;
+              _phase = _Phase.ready;
+            });
+          },
+          onSkipAll: () {
+            if (!mounted) return;
+            setState(() {
+              _onboardingCompleted = true;
+              _phase = _Phase.ready;
+            });
+          },
+        ),
+      );
+    }
+
     if (_phase == _Phase.ready) {
       if (widget.shellWithClaimBuilder != null) {
         return widget.shellWithClaimBuilder!(
@@ -489,46 +529,80 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       darkTheme: UiTheme.dark('intochat'),
       themeMode: UiTheme.modeFor('intochat'),
       home: _phase == _Phase.localFailed || _phase == _Phase.connectionFailed
-          ? Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _phase == _Phase.localFailed
-                          ? 'Could not open your local account.'
-                          : 'Unable to connect to your account.',
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _phase = _Phase.probing);
-                        unawaited(
-                          _attempt(
-                            store.readStoredCredentials(),
-                            fromStartup: true,
+          ? Builder(
+              builder: (ctx) {
+                final c = UiColors.of(ctx);
+                final message = _phase == _Phase.localFailed
+                    ? 'Could not open your local account.'
+                    : 'Unable to connect to your account.';
+                return Scaffold(
+                  backgroundColor: c.surfacePage,
+                  body: SafeArea(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SvgPicture.asset(
+                                'assets/illustrations/error_boundary_calm.svg',
+                                width: 168,
+                                height: 112,
+                                semanticsLabel:
+                                    'Connection paused illustration',
+                              ),
+                              const SizedBox(height: 16),
+                              UiErrorBoundaryCard(
+                                title: _phase == _Phase.localFailed
+                                    ? 'Local account unavailable'
+                                    : 'Brain connection paused',
+                                message: message,
+                                retryLabel: 'Retry',
+                                onRetry: () {
+                                  setState(() => _phase = _Phase.probing);
+                                  unawaited(
+                                    _attempt(
+                                      store.readStoredCredentials(),
+                                      fromStartup: true,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
-                        );
-                      },
-                      child: const Text('Retry'),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             )
           : _phase == _Phase.logoutFailed
-          ? Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Could not end the session.'),
-                    TextButton(
-                      onPressed: _switchAccount,
-                      child: const Text('Retry sign out'),
+          ? Builder(
+              builder: (ctx) {
+                final c = UiColors.of(ctx);
+                return Scaffold(
+                  backgroundColor: c.surfacePage,
+                  body: SafeArea(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: UiErrorBoundaryCard(
+                            title: 'Sign-out incomplete',
+                            message: 'Could not end the session.',
+                            retryLabel: 'Retry sign out',
+                            onRetry: _switchAccount,
+                          ),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             )
           : _phase == _Phase.login
           ? LoginScreen(
@@ -561,9 +635,36 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
               initialUsername: _lastUsername,
               errorMessage: _loginError,
             )
-          : ColoredBox(
-              color: UiColors.of(context).page,
-              child: const Center(child: CircularProgressIndicator()),
+          : Builder(
+              builder: (ctx) {
+                final c = UiColors.of(ctx);
+                return Scaffold(
+                  backgroundColor: c.surfacePage,
+                  body: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const UiLottie(
+                          asset: 'assets/lottie/loading_orbit.json',
+                          width: 64,
+                          height: 64,
+                          fallbackIcon: 'sparkles',
+                          semanticsLabel: 'Connecting to IntoChat Brain',
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Connecting to your brain…',
+                          style: UiType.textStyle(
+                            13.5,
+                            weight: FontWeight.w500,
+                            color: c.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
     );
   }

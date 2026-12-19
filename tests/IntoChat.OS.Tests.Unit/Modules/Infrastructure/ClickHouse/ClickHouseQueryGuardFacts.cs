@@ -1,3 +1,5 @@
+using IntoChat.OS.Modules.Infrastructure.Common;
+
 namespace IntoChat.OS.Modules.ClickHouse.Tests.Unit;
 
 public sealed class ClickHouseQueryGuardFacts
@@ -30,7 +32,14 @@ public sealed class ClickHouseQueryGuardFacts
     public void TextInsideLiteralsNeverTripsTheTokenChecks()
     {
         ClickHouseQueryGuard.Validate("SELECT 'DROP TABLE t', \"INSERT\" FROM t");
-        Assert.Equal("SELECT '?', \"?\" FROM t", ClickHouseQueryGuard.MaskQuoted("SELECT 'DROP TABLE t', \"INSERT\" FROM t"));
+        var options = new SqlMaskOptions(
+            AllowBacktick: true,
+            AllowBackslashEscapeInQuotes: true,
+            RejectHash: true,
+            RejectDollarExceptPositionalParam: true,
+            PreserveDoubleQuotedIdentifierText: false,
+            PreserveBacktickIdentifierText: false);
+        Assert.Equal("SELECT  ? ,  ?  FROM t", SqlReadOnlyGuard.MaskSqlSyntax("SELECT 'DROP TABLE t', \"INSERT\" FROM t", options, ClickHouseQueryGuard.Reason));
     }
 
     [Fact]

@@ -20,6 +20,19 @@ public sealed record ReplyHandle(
     [property: Id(2)] string AgentHandle,
     [property: Id(3)] long Revision);
 
+[GenerateSerializer, Alias("conversation.turn-slice")]
+public sealed record TurnSlice(
+    [property: Id(0)] ReplyHandle Reply,
+    [property: Id(1)] long PriorRevision,
+    [property: Id(2)] ThreadTrustPosture TrustPosture,
+    [property: Id(3)] string? Title,
+    [property: Id(4)] AgentDefinition? SeatedAgent,
+    [property: Id(5)] Said? CurrentSaid,
+    [property: Id(6)] string? LatestSummary,
+    [property: Id(7)] EntryId? SummaryUpTo,
+    [property: Id(8)] ConversationEntry[] PostSummaryEntries,
+    [property: Id(9)] bool AlreadyAnswered = false);
+
 public sealed record ConversationState(
     ConversationId Id,
     long Revision,

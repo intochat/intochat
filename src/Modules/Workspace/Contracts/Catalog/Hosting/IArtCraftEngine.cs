@@ -11,7 +11,6 @@ public interface IArtCraftEngine
         string executionMode);
 }
 
-// Id(7) is reserved: it carried the never-filled CLI invocation of the retired native-linux mode.
 [GenerateSerializer, Alias("apps.artcraft.result")]
 public sealed record ArtCraftEngineResult(
     [property: Id(0)] string App,

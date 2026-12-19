@@ -4,8 +4,6 @@ using DigitalBrain.Capabilities.Http;
 
 namespace DigitalBrain.Capabilities.Http.Tests.Unit;
 
-// The connect behind every vetted HTTP read: only a public address of the host is connected to,
-// an IP in an allow-listed read must be named explicitly, and GetPublic vets every redirect hop.
 public sealed class VettedConnectFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -77,7 +75,6 @@ public sealed class VettedConnectFacts
         Assert.Equal([IPAddress.Parse("93.184.216.34")], VettedConnect.Public("api.x.com", [IPAddress.Parse("127.0.0.1"), IPAddress.Parse("93.184.216.34")]));
     }
 
-    // An allowed name the fake resolver points at loopback never opens a socket: the read fails before the request is sent.
     [Fact]
     public async Task AnAllowedNameResolvingToLoopbackIsRefusedThroughTheRealHandler()
     {
@@ -103,7 +100,6 @@ public sealed class VettedConnectFacts
         Assert.Equal(1, handler.Count);
     }
 
-    // A redirect that loops names the host the unit asked for, not the one it was sent to.
     [Fact]
     public async Task ErrorsNameOnlyTheAskedHost()
     {

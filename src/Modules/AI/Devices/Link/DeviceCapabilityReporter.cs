@@ -1,16 +1,13 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
-// Encapsulates local model discovery, diffing, and compute-capability advertisement + heartbeats.
-internal sealed class DeviceCapabilityReporter
+internal sealed partial class DeviceCapabilityReporter
 {
     private readonly CloudClient _cloud;
     private readonly ILocalRuntime[] _runtimes;
@@ -24,7 +21,6 @@ internal sealed class DeviceCapabilityReporter
     private readonly IClientResourceConsent? _resourceConsent;
     private readonly ILocalPcResourceExecutor? _localResourceExecutor;
     private readonly IClientEngineeringConsent? _engineeringConsent;
-
     private readonly SemaphoreSlim _syncGate = new(1, 1);
 
     private volatile IReadOnlyDictionary<string, (ILocalRuntime Runtime, ModelCard Card)> _advertised =
@@ -84,18 +80,11 @@ internal sealed class DeviceCapabilityReporter
         => _options?.CurrentValue.Compute ?? new ComputeCapabilityOptions();
 
     public bool EffectiveAllowClientCodeSandbox(ComputeCapabilityOptions compute)
-        => _consentStore is not null
-            ? _consentStore.Resolve(compute.AllowClientCodeSandbox)
-            : compute.AllowClientCodeSandbox;
+        => _consentStore is not null ? _consentStore.Resolve(compute.AllowClientCodeSandbox) : compute.AllowClientCodeSandbox;
 
-    public bool EffectiveAllowWindowsFolderGateway()
-        => _resourceConsent?.AllowWindowsFolderGateway ?? false;
-
-    public bool EffectiveAllowConsole()
-        => _resourceConsent?.AllowConsole ?? false;
-
-    public bool EffectiveAllowConnectedEngineering()
-        => _engineeringConsent?.AllowConnectedEngineering ?? false;
+    public bool EffectiveAllowWindowsFolderGateway() => _resourceConsent?.AllowWindowsFolderGateway ?? false;
+    public bool EffectiveAllowConsole() => _resourceConsent?.AllowConsole ?? false;
+    public bool EffectiveAllowConnectedEngineering() => _engineeringConsent?.AllowConnectedEngineering ?? false;
 
     public ComputeCapabilityAdvertisement BuildComputeCapabilityAdvertisement(LinkSecrets secrets, string[]? consentedFolderLabels = null)
     {
@@ -105,7 +94,6 @@ internal sealed class DeviceCapabilityReporter
         var allowFolders = EffectiveAllowWindowsFolderGateway();
         var allowConsole = EffectiveAllowConsole();
         var allowEngineering = EffectiveAllowConnectedEngineering();
-        var safeFolderLabels = allowFolders ? consentedFolderLabels : null;
         return new ComputeCapabilityAdvertisement(
             MachineId: _thisMachine.Value,
             DeviceName: DeviceName(),
@@ -120,7 +108,7 @@ internal sealed class DeviceCapabilityReporter
             AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(sandboxReady, allowFolders, allowConsole, allowEngineering),
             AllowWindowsFolderGateway: allowFolders,
             AllowConsole: allowConsole,
-            ConsentedFolderLabels: safeFolderLabels,
+            ConsentedFolderLabels: allowFolders ? consentedFolderLabels : null,
             ConsoleRequiresPersonApproval: true,
             AllowConnectedEngineering: allowEngineering);
     }
@@ -133,10 +121,7 @@ internal sealed class DeviceCapabilityReporter
             await ReportReadyModelsIfNeededAsync(ct).ConfigureAwait(false);
             await ReportComputeCapabilityIfNeededAsync(secrets, ct).ConfigureAwait(false);
         }
-        finally
-        {
-            _syncGate.Release();
-        }
+        finally { _syncGate.Release(); }
     }
 
     public async Task ResetAsync(CancellationToken ct)
@@ -155,158 +140,22 @@ internal sealed class DeviceCapabilityReporter
             _lastAdvertisedAllowConnectedEngineering = false;
             _lastComputeHeartbeatAt = DateTimeOffset.MinValue;
         }
-        finally
-        {
-            _syncGate.Release();
-        }
-    }
-
-    private async Task ReportReadyModelsIfNeededAsync(CancellationToken ct)
-    {
-        var ready = await CollectReadyModelsAsync(ct).ConfigureAwait(false);
-        var current = _advertised;
-        var changed = !_reportedOnce || _modelsDirty || !SameModelKeys(ready, current);
-        if (!changed)
-        {
-            return;
-        }
-
-        var advertised = ready.Values
-            .Select(static entry => new AdvertisedModel(
-                entry.Card.Id.Value,
-                entry.Card.Name,
-                entry.Card.Family,
-                entry.Card.Can & ~Abilities.Tools))
-            .OrderBy(static m => m.Id, StringComparer.Ordinal)
-            .ToArray();
-
-        await _cloud.ReportModelsAsync(new ModelsReport(DeviceName(), advertised), ct).ConfigureAwait(false);
-
-        _advertised = ready;
-        _reportedOnce = true;
-        _modelsDirty = false;
-    }
-
-    private async Task ReportComputeCapabilityIfNeededAsync(LinkSecrets secrets, CancellationToken ct)
-    {
-        var compute = CurrentComputeOptions();
-        var now = _clock.GetUtcNow();
-        var interval = TimeSpan.FromSeconds(Math.Clamp(compute.HeartbeatIntervalSeconds, 1, 300));
-        var allowClientCodeSandbox = EffectiveAllowClientCodeSandbox(compute);
-        var sandboxReady = compute.IsClientCodeSandboxConsentedWith(allowClientCodeSandbox);
-        var allowFolders = EffectiveAllowWindowsFolderGateway();
-        var allowConsole = EffectiveAllowConsole();
-        var allowEngineering = EffectiveAllowConnectedEngineering();
-        var anyConsented = sandboxReady || allowFolders || allowConsole || allowEngineering;
-
-        var stateChanged = !_computeReportedOnce
-            || _lastAdvertisedSandboxReady != sandboxReady
-            || _lastAdvertisedConsentMode != compute.ConsentMode
-            || _lastAdvertisedAllowClientCodeSandbox != allowClientCodeSandbox
-            || _lastAdvertisedAllowFolders != allowFolders
-            || _lastAdvertisedAllowConsole != allowConsole
-            || _lastAdvertisedAllowConnectedEngineering != allowEngineering;
-        var heartbeatDue = now - _lastComputeHeartbeatAt >= interval;
-
-        if (!stateChanged && !heartbeatDue)
-        {
-            return;
-        }
-
-        // Only send periodic heartbeats while at least one capability is consented; when all are unconsented, send once on initial report or toggle revocation.
-        if (!anyConsented && !stateChanged)
-        {
-            _lastComputeHeartbeatAt = now;
-            return;
-        }
-
-        string[]? folderLabels = null;
-        if (allowFolders && _localResourceExecutor is not null)
-        {
-            try
-            {
-                folderLabels = await _localResourceExecutor.GetConsentedFolderLabelsAsync(ct).ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogDebug(error, "Could not enumerate consented folder labels for capability heartbeat.");
-            }
-        }
-
-        var advertisement = BuildComputeCapabilityAdvertisement(secrets, folderLabels);
-        await _cloud.ReportComputeCapabilityAsync(advertisement, ct).ConfigureAwait(false);
-
-        if (_computeRouter is not null)
-        {
-            var ownerBrain = new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
-            await _computeRouter.RecordHeartbeatAsync(ownerBrain, advertisement, ct).ConfigureAwait(false);
-            if (!anyConsented)
-            {
-                await _computeRouter.MarkOfflineAsync(ownerBrain, _thisMachine.Value, ct).ConfigureAwait(false);
-            }
-        }
-
-        _computeReportedOnce = true;
-        _lastAdvertisedSandboxReady = sandboxReady;
-        _lastAdvertisedAllowClientCodeSandbox = allowClientCodeSandbox;
-        _lastAdvertisedAllowFolders = allowFolders;
-        _lastAdvertisedAllowConsole = allowConsole;
-        _lastAdvertisedAllowConnectedEngineering = allowEngineering;
-        _lastAdvertisedConsentMode = compute.ConsentMode;
-        _lastComputeHeartbeatAt = now;
-    }
-
-    private async Task<Dictionary<string, (ILocalRuntime Runtime, ModelCard Card)>> CollectReadyModelsAsync(CancellationToken ct)
-    {
-        var ready = new Dictionary<string, (ILocalRuntime Runtime, ModelCard Card)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (runtime, _, installed) in await LocalRuntimeSurvey.ReadAsync(_runtimes, ct, _logger).ConfigureAwait(false))
-        {
-            foreach (var card in installed.Where(static card => card.Can.HasFlag(Abilities.Text)))
-            {
-                ready.TryAdd(card.Id.Value, (runtime, card));
-            }
-        }
-        return ready;
+        finally { _syncGate.Release(); }
     }
 
     private string DeviceName()
     {
         var custom = _deviceNameProvider?.Invoke();
-        if (!string.IsNullOrWhiteSpace(custom))
-        {
-            return custom.Trim();
-        }
-
-        return string.IsNullOrWhiteSpace(Environment.MachineName) ? _thisMachine.Value : Environment.MachineName;
+        return !string.IsNullOrWhiteSpace(custom)
+            ? custom.Trim()
+            : string.IsNullOrWhiteSpace(Environment.MachineName) ? _thisMachine.Value : Environment.MachineName;
     }
 
     private static string? ComputeKeyThumbprint(byte[]? pkcs8)
     {
-        if (pkcs8 is not { Length: > 0 })
-        {
-            return null;
-        }
-
+        if (pkcs8 is not { Length: > 0 }) { return null; }
         using var key = ECDsa.Create();
         key.ImportPkcs8PrivateKey(pkcs8, out _);
         return DeviceKeys.Thumbprint(key.ExportSubjectPublicKeyInfo());
-    }
-
-    private static bool SameModelKeys(
-        IReadOnlyDictionary<string, (ILocalRuntime Runtime, ModelCard Card)> a,
-        IReadOnlyDictionary<string, (ILocalRuntime Runtime, ModelCard Card)> b)
-    {
-        if (a.Count != b.Count)
-        {
-            return false;
-        }
-        foreach (var key in a.Keys)
-        {
-            if (!b.ContainsKey(key))
-            {
-                return false;
-            }
-        }
-        return true;
     }
 }

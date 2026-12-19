@@ -3,31 +3,19 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Time;
 
-/// <summary>How often a schedule fires.</summary>
 public enum ScheduleKind
 {
-    /// <summary>Every day at a UTC time.</summary>
     Daily,
 
-    /// <summary>Every week on a day at a UTC time.</summary>
     Weekly,
 
-    /// <summary>Every fixed number of minutes or hours.</summary>
     Interval,
 }
 
-/// <summary>A schedule: <c>HH:mm</c>, <c>Mon HH:mm</c>, <c>every Nm</c> or <c>every Nh</c>; all times are UTC.</summary>
-/// <param name="Text">The text it was parsed from.</param>
-/// <param name="Kind">Daily, weekly or interval.</param>
-/// <param name="Period">One day, seven days or the interval.</param>
-/// <param name="Day">The weekday, for weekly schedules; otherwise null.</param>
-/// <param name="At">The time of day, for daily and weekly schedules; otherwise null.</param>
 public sealed partial record Schedule(string Text, ScheduleKind Kind, TimeSpan Period, DayOfWeek? Day, TimeOnly? At)
 {
     private static readonly string[] Days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-    /// <summary>Parses one of the four forms.</summary>
-    /// <exception cref="FormatException">The text is not a schedule.</exception>
     public static Schedule Parse(string text)
     {
         if (text is not null)
@@ -56,7 +44,6 @@ public sealed partial record Schedule(string Text, ScheduleKind Kind, TimeSpan P
         throw new FormatException($"'{text}' is not a schedule (use HH:mm, Mon HH:mm, every 5m or every 2h).");
     }
 
-    /// <summary>The next occurrence strictly after <paramref name="now"/>, in UTC; for an interval, <paramref name="now"/> plus the period.</summary>
     public DateTimeOffset NextAfter(DateTimeOffset now)
     {
         if (Kind == ScheduleKind.Interval)

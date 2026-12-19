@@ -39,6 +39,7 @@ public interface ICodeIndex
     static string Key(string codeHash) => $"system/{codeHash}";
 }
 
+[Internal]
 public interface ICodeBook
 {
     Task<string> Bind(Code code, CodePurpose purpose, BrainId brain, string reference, DateTimeOffset expiresAt);

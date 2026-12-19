@@ -1,6 +1,7 @@
+using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
-using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Runtime.Http.Surface;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -10,46 +11,34 @@ using NetHeaders = Microsoft.Net.Http.Headers;
 
 namespace DigitalBrain.Runtime.Http.Storage;
 
-// The {storage} segment of a route is the connection key in one encoded form: the base64url (no padding) of its UTF-8
-// text. A connection key has slashes ("alice/local-cloud/main") and the segment is one path segment, so the raw key
-// never appears in a route. Item and folder ids follow in the catch-all, each '/'-separated part escaped on its own.
 public static class StorageContentEndpoints
 {
-    // The route segment that names the connection.
     public static string Segment(string connectionKey)
     {
         ArgumentException.ThrowIfNullOrEmpty(connectionKey);
-        return Convert.ToBase64String(Encoding.UTF8.GetBytes(connectionKey)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return Base64Url.EncodeToString(Encoding.UTF8.GetBytes(connectionKey));
     }
 
-    // The connection key a route segment names; false for a segment that is not the encoded form of one.
     public static bool TryKey(string? segment, [NotNullWhen(true)] out string? connectionKey)
     {
         connectionKey = null;
         if (string.IsNullOrEmpty(segment) || segment.Length > 2048 || segment.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))) { return false; }
-        var padded = segment.Replace('-', '+').Replace('_', '/');
-        padded = padded.PadRight(padded.Length + ((4 - (padded.Length % 4)) % 4), '=');
         try
         {
-            var key = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(padded));
+            var key = new UTF8Encoding(false, true).GetString(Base64Url.DecodeFromChars(segment));
             if (key.Length == 0 || Segment(key) != segment) { return false; }
             connectionKey = key;
             return true;
         }
-        catch (Exception error) when (error is FormatException or DecoderFallbackException)
-        {
-            return false;
-        }
+        catch (Exception error) when (error is FormatException or DecoderFallbackException) { return false; }
     }
 
-    // An id in a route: every '/'-separated part escaped on its own, so the slashes stay path separators the catch-all keeps.
     public static string Escape(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
         return string.Join('/', id.Split('/').Select(Uri.EscapeDataString));
     }
 
-    // The content route of a file: /brains/{brain}/storage/{segment}/items/{item}/content.
     public static string ContentPath(string brainId, string connectionKey, string item)
     {
         ArgumentException.ThrowIfNullOrEmpty(brainId);
@@ -69,17 +58,12 @@ public static class StorageContentEndpoints
     private static async Task<IResult> Get(HttpContext http, string brainId, string storage, string rest)
     {
         if (!TryKey(storage, out var key) || !TryItem(rest, out var item)) { return Results.Text("That file is not here.", statusCode: StatusCodes.Status404NotFound); }
-        var gateway = Gateway(http);
-        var download = await gateway.Open(http.Request, brainId, key, item, http.RequestAborted).ConfigureAwait(false);
+        var download = await Gateway(http).Open(http.Request, brainId, key, item, http.RequestAborted).ConfigureAwait(false);
         if (download.Error is not null) { return new Guarded(download.Error, null); }
         var disposition = Disposition(download.FileName, download.Inline);
-        if (download.Ranged is not null)
-        {
-            return new Guarded(new Ranged(download), disposition);
-        }
+        if (download.Ranged is not null) { return new Guarded(new Ranged(download), disposition); }
         NetHeaders.EntityTagHeaderValue? tag = null;
         if (download.ETag is not null && NetHeaders.EntityTagHeaderValue.TryParse(download.ETag, out var parsed)) { tag = parsed; }
-
         var streamed = Results.Stream(download.Content!, download.ContentType, download.Inline ? null : download.FileName, download.Modified, tag, enableRangeProcessing: download.Seekable);
         return new Guarded(streamed, disposition);
     }
@@ -100,10 +84,7 @@ public static class StorageContentEndpoints
             return Results.Text("That location is not available.", statusCode: StatusCodes.Status403Forbidden);
         }
         var name = http.Request.Query["name"].ToString();
-        if (!StorageContentGateway.SafeName(name))
-        {
-            return Results.Text("That location is not available.", statusCode: StatusCodes.Status403Forbidden);
-        }
+        if (!StorageContentGateway.SafeName(name)) { return Results.Text("That location is not available.", statusCode: StatusCodes.Status403Forbidden); }
         string? planId = http.Request.Query["planId"];
         if (string.IsNullOrEmpty(planId) && http.Request.ContentLength is > 0)
         {
@@ -113,8 +94,7 @@ public static class StorageContentEndpoints
         return await Gateway(http).Ticket(brainId, key, folder, name, planId, http.RequestAborted).ConfigureAwait(false);
     }
 
-    private static StorageContentGateway Gateway(HttpContext http)
-        => http.RequestServices.GetRequiredService<StorageContentGateway>();
+    private static StorageContentGateway Gateway(HttpContext http) => http.RequestServices.GetRequiredService<StorageContentGateway>();
 
     private static bool TryItem(string rest, out string item)
     {
@@ -172,7 +152,7 @@ public static class StorageContentEndpoints
             httpContext.Response.StatusCode = StatusCodes.Status206PartialContent;
             httpContext.Response.ContentType = download.ContentType;
             httpContext.Response.ContentLength = bytes.Length;
-            httpContext.Response.Headers.ContentRange = "bytes " + download.Start + "-" + download.End + "/" + (download.Total?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "*");
+            httpContext.Response.Headers.ContentRange = "bytes " + download.Start + "-" + download.End + "/" + (download.Total?.ToString(CultureInfo.InvariantCulture) ?? "*");
             await httpContext.Response.Body.WriteAsync(bytes, httpContext.RequestAborted).ConfigureAwait(false);
         }
     }

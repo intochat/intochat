@@ -9,19 +9,17 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Google.Auth;
 
-// Google sign-in shared by Gmail and Drive: the one google-oauth integration, its client secrets,
-// the token exchange and refresh operations and the metered Google HTTP client.
 [DigitalBrain.Modules.Module(ModuleName)]
 public sealed class GoogleAuthModule : DigitalBrain.Modules.Module
 {
     public const string ModuleName = "google-auth";
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],
-        Settings: [DigitalBrain.Modules.Setting.Of<GoogleAuthModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ModuleName))],
-        Secrets: [DigitalBrain.Modules.Secret.Named("client-id"), DigitalBrain.Modules.Secret.Named("client-secret")]);
+        Settings: [Setting.Of<GoogleAuthModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ModuleName))],
+        Secrets: [Secret.Named("client-id"), Secret.Named("client-secret")]);
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For(GoogleAuth.Integration, "Google OAuth")
         .RequiresSecret("ClientId")
@@ -36,7 +34,7 @@ public sealed class GoogleAuthModule : DigitalBrain.Modules.Module
             new ExternalOperationDescriptor(GoogleAuthOperations.Refresh, GoogleAuth.Integration, "request"),
         ]);
         services.TryAddSingleton<GoogleAuthRegistration>();
-        services.AddMeteredHttpClient(GoogleHttp.ClientName).ConfigureHttpClient(client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddMeteredHttpClient(GoogleHttp.ClientName).ConfigureHttpClient(static client => client.Timeout = Timeout.InfiniteTimeSpan);
     }
 }
 

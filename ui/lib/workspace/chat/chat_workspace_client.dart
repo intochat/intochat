@@ -822,6 +822,167 @@ final class ChatReactionDto {
   final List<String> accounts;
 }
 
+/// Per-turn GI observability receipt emitted by `ResonanceContextProvider`
+/// (mirrors C# `GiTurnReceipt`).
+final class GiTurnReceiptDto {
+  const GiTurnReceiptDto({
+    this.turnId = '',
+    this.timestampUtc,
+    this.usedSystemOneFastPath = false,
+    this.executionPath = 'system-2-assisted',
+    this.decisionGateMode = 'Abstain',
+    this.activeVennHeadId,
+    this.selectedRoute = 'none',
+    this.confidence = 0.0,
+    this.gateLatencyMs = 0.0,
+    this.wokenZettelCount = 0,
+    this.wokenZettelIds = const [],
+    this.storedEntityIds = const [],
+    this.estimatedTokensOffloaded = 0,
+    this.activeSkillIds = const [],
+    this.outcomeStatus = 'Pending',
+    this.triggeredRecompile = false,
+    this.autoCompileVersion = 0,
+  });
+
+  factory GiTurnReceiptDto.fromJson(Map<String, dynamic> json) {
+    final wokenIds = List<String>.unmodifiable(
+      jsonStringList(json, 'wokenZettelIds'),
+    );
+    return GiTurnReceiptDto(
+      turnId: jsonStr(json, 'turnId'),
+      timestampUtc: jsonDateOrNull(json, 'timestampUtc'),
+      usedSystemOneFastPath: jsonBool(json, 'usedSystemOneFastPath'),
+      executionPath:
+          jsonStrOrNull(json, 'executionPath') ?? 'system-2-assisted',
+      decisionGateMode: jsonStrOrNull(json, 'decisionGateMode') ?? 'Abstain',
+      activeVennHeadId: jsonStrOrNull(json, 'activeVennHeadId'),
+      selectedRoute: jsonStrOrNull(json, 'selectedRoute') ?? 'none',
+      confidence: jsonDouble(json, 'confidence'),
+      gateLatencyMs: jsonDouble(json, 'gateLatencyMs'),
+      wokenZettelCount: jsonInt(
+        json,
+        'wokenZettelCount',
+        fallback: wokenIds.length,
+      ),
+      wokenZettelIds: wokenIds,
+      storedEntityIds: List<String>.unmodifiable(
+        jsonStringList(json, 'storedEntityIds'),
+      ),
+      estimatedTokensOffloaded: jsonInt(json, 'estimatedTokensOffloaded'),
+      activeSkillIds: List<String>.unmodifiable(
+        jsonStringList(json, 'activeSkillIds'),
+      ),
+      outcomeStatus: jsonStrOrNull(json, 'outcomeStatus') ?? 'Pending',
+      triggeredRecompile: jsonBool(json, 'triggeredRecompile'),
+      autoCompileVersion: jsonInt(json, 'autoCompileVersion'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'turnId': turnId,
+    if (timestampUtc != null)
+      'timestampUtc': timestampUtc!.toUtc().toIso8601String(),
+    'usedSystemOneFastPath': usedSystemOneFastPath,
+    'executionPath': executionPath,
+    'decisionGateMode': decisionGateMode,
+    if (activeVennHeadId != null) 'activeVennHeadId': activeVennHeadId,
+    'selectedRoute': selectedRoute,
+    'confidence': confidence,
+    'gateLatencyMs': gateLatencyMs,
+    'wokenZettelCount': wokenZettelCount,
+    'wokenZettelIds': wokenZettelIds,
+    'storedEntityIds': storedEntityIds,
+    'estimatedTokensOffloaded': estimatedTokensOffloaded,
+    'activeSkillIds': activeSkillIds,
+    'outcomeStatus': outcomeStatus,
+    'triggeredRecompile': triggeredRecompile,
+    'autoCompileVersion': autoCompileVersion,
+  };
+
+  final String turnId;
+  final DateTime? timestampUtc;
+  final bool usedSystemOneFastPath;
+  final String executionPath;
+  final String decisionGateMode;
+  final String? activeVennHeadId;
+  final String selectedRoute;
+  final double confidence;
+  final double gateLatencyMs;
+  final int wokenZettelCount;
+  final List<String> wokenZettelIds;
+  final List<String> storedEntityIds;
+  final int estimatedTokensOffloaded;
+  final List<String> activeSkillIds;
+  final String outcomeStatus;
+  final bool triggeredRecompile;
+  final int autoCompileVersion;
+}
+
+/// Rich embed card attached to a message or feed post (mirrors C# `RichEmbedDto`).
+enum RichEmbedKind {
+  codePatch,
+  skillBundle,
+  ciRun,
+  casFile,
+  pinnedScreen,
+  poll;
+
+  static RichEmbedKind parse(Object? raw) {
+    if (raw is int) {
+      return switch (raw) {
+        1 => RichEmbedKind.skillBundle,
+        2 => RichEmbedKind.ciRun,
+        3 => RichEmbedKind.casFile,
+        4 => RichEmbedKind.pinnedScreen,
+        5 => RichEmbedKind.poll,
+        _ => RichEmbedKind.codePatch,
+      };
+    }
+    return switch ('${raw ?? ''}'.trim().toLowerCase().replaceAll('_', '')) {
+      'skillbundle' => RichEmbedKind.skillBundle,
+      'cirun' => RichEmbedKind.ciRun,
+      'casfile' => RichEmbedKind.casFile,
+      'pinnedscreen' => RichEmbedKind.pinnedScreen,
+      'poll' => RichEmbedKind.poll,
+      _ => RichEmbedKind.codePatch,
+    };
+  }
+}
+
+final class RichEmbedDto {
+  const RichEmbedDto({
+    required this.kind,
+    required this.title,
+    this.subtitle,
+    this.targetId,
+    this.casSha256,
+    this.payloadJson,
+    this.languageOrMime,
+    this.sizeBytes,
+  });
+
+  factory RichEmbedDto.fromJson(Map<String, dynamic> json) => RichEmbedDto(
+    kind: RichEmbedKind.parse(pickJson(json, 'kind')),
+    title: jsonStr(json, 'title'),
+    subtitle: jsonStrOrNull(json, 'subtitle'),
+    targetId: jsonStrOrNull(json, 'targetId'),
+    casSha256: jsonStrOrNull(json, 'casSha256'),
+    payloadJson: jsonStrOrNull(json, 'payloadJson'),
+    languageOrMime: jsonStrOrNull(json, 'languageOrMime'),
+    sizeBytes: jsonIntOrNull(json, 'sizeBytes'),
+  );
+
+  final RichEmbedKind kind;
+  final String title;
+  final String? subtitle;
+  final String? targetId;
+  final String? casSha256;
+  final String? payloadJson;
+  final String? languageOrMime;
+  final int? sizeBytes;
+}
+
 /// One timeline item inside a thread page (mirrors C# `ChatMessageDto`).
 final class ChatEntryDto {
   const ChatEntryDto({
@@ -841,10 +1002,14 @@ final class ChatEntryDto {
     this.modelLabel,
     this.roomOnly = false,
     this.replyToEntryId,
+    this.threadRootEntryId,
+    this.threadReplyCount = 0,
+    this.embeds = const [],
     this.attachments = const [],
     this.reactions = const [],
     this.toolNames = const [],
     this.callSummary,
+    this.giReceipt,
     this.errorText,
     this.failed = false,
     this.clientMessageId,
@@ -854,6 +1019,7 @@ final class ChatEntryDto {
   factory ChatEntryDto.fromJson(Map<String, dynamic> json, {String? viewerId}) {
     final role = (jsonStrOrNull(json, 'role') ?? 'assistant').toLowerCase();
     final rawSummary = pickJson(json, 'callSummary');
+    final rawGiReceipt = pickJson(json, 'giReceipt');
     final explicitKind = pickJson(json, 'kind');
     final ChatEntryKind kind;
     if (rawSummary is Map || role == 'call_summary') {
@@ -911,6 +1077,11 @@ final class ChatEntryDto {
       modelLabel: jsonStrOrNull(json, 'modelLabel'),
       roomOnly: jsonBool(json, 'roomOnly'),
       replyToEntryId: jsonStrOrNull(json, 'replyToEntryId'),
+      threadRootEntryId: jsonStrOrNull(json, 'threadRootEntryId'),
+      threadReplyCount: jsonInt(json, 'threadReplyCount'),
+      embeds: List.unmodifiable([
+        for (final e in jsonMapList(json, 'embeds')) RichEmbedDto.fromJson(e),
+      ]),
       attachments: List.unmodifiable([
         for (final a in jsonMapList(json, 'attachments'))
           ChatAttachmentDto.fromJson(a),
@@ -922,6 +1093,9 @@ final class ChatEntryDto {
       toolNames: List.unmodifiable(jsonStringList(json, 'toolNames')),
       callSummary: rawSummary is Map
           ? CallSummaryDto.fromJson(Map<String, dynamic>.from(rawSummary))
+          : null,
+      giReceipt: rawGiReceipt is Map
+          ? GiTurnReceiptDto.fromJson(Map<String, dynamic>.from(rawGiReceipt))
           : null,
       errorText: errorText,
       failed: jsonBool(json, 'failed') || errorText != null,
@@ -945,10 +1119,14 @@ final class ChatEntryDto {
   final String? modelLabel;
   final bool roomOnly;
   final String? replyToEntryId;
+  final String? threadRootEntryId;
+  final int threadReplyCount;
+  final List<RichEmbedDto> embeds;
   final List<ChatAttachmentDto> attachments;
   final List<ChatReactionDto> reactions;
   final List<String> toolNames;
   final CallSummaryDto? callSummary;
+  final GiTurnReceiptDto? giReceipt;
   final String? errorText;
   final bool failed;
   final String? clientMessageId;
@@ -1203,6 +1381,12 @@ abstract interface class ChatWorkspaceClient {
   });
   Future<void> setTyping(String threadId, bool isTyping);
   Future<void> heartbeatPresence(String threadId);
+  Future<void> reactMessage(
+    String threadId,
+    String entryId,
+    String emoji, {
+    bool remove = false,
+  }) => Future.value();
 
   Stream<Map<String, dynamic>> watchShelfChanges();
   Stream<Map<String, dynamic>> watchConversationChanged(String threadId);
@@ -1214,8 +1398,8 @@ abstract interface class ChatWorkspaceClient {
 final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   BrainChatWorkspaceClient({required this.session});
 
-  static const String neuronContract = 'chat.workspace';
-  static const String neuronKey = 'default';
+  static const String neuronContract = ChatWorkspaceRpc.contract;
+  static const String neuronKey = ChatWorkspaceRpc.key;
   static const String shelfChangedSignal = 'chat.shelf.changed';
 
   static const String conversationContract = 'conversation';
@@ -1236,17 +1420,14 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
 
   final BrainSessionController session;
 
-  Future<Map<String, dynamic>?> _call(
-    String method, [
-    List<Object?> args = const [],
-  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
+  late final ChatWorkspaceRpc _rpc = ChatWorkspaceRpc(session.callNeuron);
 
-  Future<void> _callVoid(String method, List<Object?> args) =>
-      _call(method, args).then((_) {});
+  Future<void> _callVoid(Future<Map<String, dynamic>?> call) =>
+      call.then((_) {});
 
   @override
   Future<ChatShelfDto> getShelf({bool includeArchived = false}) async {
-    final raw = await _call('GetShelf', [includeArchived]);
+    final raw = await _rpc.getShelf(includeArchived: includeArchived);
     return raw == null
         ? const ChatShelfDto()
         : ChatShelfDto.fromJson(unwrapJsonPayload(raw));
@@ -1258,7 +1439,7 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     int sinceRevision = 0,
   }) async {
     final clean = threadId.trim();
-    final raw = await _call('GetThread', [clean, sinceRevision]);
+    final raw = await _rpc.getThread(clean, sinceRevision: sinceRevision);
     if (raw == null) {
       return ChatThreadPageDto(
         thread: ChatShelfThreadDto(
@@ -1286,37 +1467,37 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     List<Map<String, dynamic>>? attachments,
     String? clientMessageId,
     String? replyToEntryId,
-  }) => _callVoid('SendMessage', [
-    threadId.trim(),
-    text,
-    model,
-    attachments,
-    clientMessageId,
-    replyToEntryId,
-  ]);
+  }) => _callVoid(
+    _rpc.sendMessage(
+      threadId.trim(),
+      text,
+      model: model,
+      attachments: attachments,
+      clientMessageId: clientMessageId,
+      replyToEntryId: replyToEntryId,
+    ),
+  );
 
   @override
   Future<void> stopRun(String threadId) =>
-      _callVoid('StopRun', [threadId.trim()]);
+      _callVoid(_rpc.stopRun(threadId.trim()));
 
   @override
   Future<void> regenerateReply(String threadId, String replyEntryId) =>
-      _callVoid('RegenerateReply', [threadId.trim(), replyEntryId.trim()]);
+      _callVoid(_rpc.regenerateReply(threadId.trim(), replyEntryId.trim()));
 
   @override
   Future<ChatShelfThreadDto> createInoSession({
     String? title,
     String? model,
   }) async => ChatShelfThreadDto.fromJson(
-    unwrapJsonPayload(await _call('CreateInoSession', [title, model])),
+    unwrapJsonPayload(await _rpc.createInoSession(title: title, model: model)),
   );
 
   @override
   Future<ChatShelfThreadDto> createDm(String peerAccountOrHandle) async =>
       ChatShelfThreadDto.fromJson(
-        unwrapJsonPayload(
-          await _call('CreateDm', [peerAccountOrHandle.trim()]),
-        ),
+        unwrapJsonPayload(await _rpc.createDm(peerAccountOrHandle.trim())),
       );
 
   @override
@@ -1326,75 +1507,99 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
     bool includeIno = true,
   }) async => ChatShelfThreadDto.fromJson(
     unwrapJsonPayload(
-      await _call('CreateRoom', [title.trim(), memberAccounts, includeIno]),
+      await _rpc.createRoom(
+        title.trim(),
+        memberAccounts,
+        includeAssistant: includeIno,
+      ),
     ),
   );
 
   @override
-  Future<void> addMembers(String threadId, List<String> accounts) =>
-      _callVoid('AddMembers', [
-        threadId.trim(),
-        [for (final account in accounts) account.trim()],
-      ]);
+  Future<void> addMembers(String threadId, List<String> accounts) => _callVoid(
+    _rpc.addMembers(threadId.trim(), [
+      for (final account in accounts) account.trim(),
+    ]),
+  );
 
   @override
   Future<void> removeMember(String threadId, String account) =>
-      _callVoid('RemoveMember', [threadId.trim(), account.trim()]);
+      _callVoid(_rpc.removeMember(threadId.trim(), account.trim()));
 
   @override
   Future<void> openThread(String threadId) =>
-      _callVoid('OpenThread', [threadId.trim()]);
+      _callVoid(_rpc.openThread(threadId.trim()));
 
   @override
   Future<void> renameThread(String threadId, String title) =>
-      _callVoid('RenameThread', [threadId.trim(), title.trim()]);
+      _callVoid(_rpc.renameThread(threadId.trim(), title.trim()));
 
   @override
   Future<void> archiveThread(String threadId) =>
-      _callVoid('ArchiveThread', [threadId.trim()]);
+      _callVoid(_rpc.archiveThread(threadId.trim()));
 
   @override
   Future<void> restoreThread(String threadId) =>
-      _callVoid('RestoreThread', [threadId.trim()]);
+      _callVoid(_rpc.restoreThread(threadId.trim()));
 
   @override
   Future<int> clearTodaySessions() async =>
-      unwrapJsonInt(await _call('ClearTodaySessions'));
+      unwrapJsonInt(await _rpc.clearTodaySessions());
 
   @override
   Future<void> setFavourite(String threadId, bool favourite) =>
-      _callVoid('SetFavourite', [threadId.trim(), favourite]);
+      _callVoid(_rpc.setFavourite(threadId.trim(), favourite));
 
   @override
   Future<void> setPinned(String threadId, bool pinned) =>
-      _callVoid('SetPinned', [threadId.trim(), pinned]);
+      _callVoid(_rpc.setPinned(threadId.trim(), pinned));
 
   @override
   Future<void> markRead(String threadId, int revision) =>
-      _callVoid('MarkRead', [threadId.trim(), revision]);
+      _callVoid(_rpc.markRead(threadId.trim(), revision));
 
   @override
   Future<void> leaveThread(String threadId) =>
-      _callVoid('LeaveThread', [threadId.trim()]);
+      _callVoid(_rpc.leaveThread(threadId.trim()));
 
   @override
   Future<void> selectModel(
     String threadId,
     String model, {
     bool makeDefault = false,
-  }) => _callVoid('SelectModel', [threadId.trim(), model.trim(), makeDefault]);
+  }) => _callVoid(
+    _rpc.selectModel(threadId.trim(), model.trim(), makeDefault: makeDefault),
+  );
 
   @override
   Future<void> setTyping(String threadId, bool isTyping) =>
-      _callVoid('SetTyping', [threadId.trim(), isTyping]);
+      _callVoid(_rpc.setTyping(threadId.trim(), isTyping));
 
   @override
   Future<void> heartbeatPresence(String threadId) =>
-      _callVoid('HeartbeatPresence', [threadId.trim()]);
+      _callVoid(_rpc.heartbeatPresence(threadId.trim()));
 
   @override
-  Stream<Map<String, dynamic>> watchShelfChanges() =>
-      session.watchSignal(neuronContract, neuronKey, shelfChangedSignal);
+  Future<void> reactMessage(
+    String threadId,
+    String entryId,
+    String emoji, {
+    bool remove = false,
+  }) => _callVoid(
+    _rpc.reactMessage(
+      threadId.trim(),
+      entryId.trim(),
+      emoji.trim(),
+      remove: remove,
+    ),
+  );
+
+  @override
+  Stream<Map<String, dynamic>> watchShelfChanges() => session.watchSignal(
+    ChatWorkspaceRpc.contract,
+    ChatWorkspaceRpc.key,
+    shelfChangedSignal,
+  );
 
   @override
   Stream<Map<String, dynamic>> watchConversationChanged(String threadId) =>

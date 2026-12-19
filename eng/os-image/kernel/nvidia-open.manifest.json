@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "architecture": "x86_64",
+  "kernel": {
+    "version": "6.12.23",
+    "tarballUrl": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.23.tar.xz",
+    "sha256": "843fc46ed9ac76eb60c4fb065bdab437a0b608ed0ba9e07f6a7d3be9662bc7d2",
+    "configFile": "linux-6.12-sovereign.x86_64.config"
+  },
+  "linuxFirmware": {
+    "version": "20250311",
+    "tarballUrl": "https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20250311.tar.xz",
+    "sha256": "b96231922e7fd8b3bd82d93bb1ef2f03c00bc0f8a00cf2bc27a939e469682f31"
+  },
+  "nvidiaOpen": {
+    "version": "570.133.07",
+    "tarballUrl": "https://github.com/NVIDIA/open-gpu-kernel-modules/archive/refs/tags/570.133.07.tar.gz",
+    "sha256": "a18c44f5c1a4d7b2a34e5e6c993c8256dc2ec2b21f43eb9d3330f3cb25483a71",
+    "kernelParameters": [
+      "nvidia-drm.modeset=1",
+      "nvidia-drm.fbdev=0",
+      "NVreg_DynamicPowerManagement=0x02"
+    ],
+    "signedModules": [
+      "nvidia.ko",
+      "nvidia-uvm.ko",
+      "nvidia-modeset.ko",
+      "nvidia-drm.ko"
+    ],
+    "moduleSigningPolicy": {
+      "algorithm": "sha512",
+      "ephemeralKeyGeneratedInBuildSandbox": true,
+      "destroyPrivateKeyBeforeUkiSealing": true
+    }
+  }
+}

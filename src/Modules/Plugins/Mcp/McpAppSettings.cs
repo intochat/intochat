@@ -3,10 +3,6 @@ using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.Mcp;
 
-// The rows an app with a remote MCP connection shows under Settings > Apps (Muncly CRM, Linear): every tool with its own switch,
-// and Ino's access. Each change lands on the app's connection/mcp/{name} neuron, which enforces it: a tool that is off is not
-// offered to Ino and cannot run, and "Ask before changes" makes every non-read-only call wait for the person's approval.
-// What the page remembers beyond the connection (the tool selection to restore when Ino is let back in) is the app's Access.
 internal static class McpAppSettings
 {
     public const string InoUseRow = "ino-use";
@@ -16,7 +12,6 @@ internal static class McpAppSettings
 
     internal sealed record Access(bool InoOff, string[]? RememberedAllowedTools);
 
-    // The connection and access after one tool or Ino row changed, or null when the row is not one of these.
     public static async Task<(McpServerState Server, Access Access)?> ApplyAsync(
         AppSettingChange change,
         McpServerState server,
@@ -27,32 +22,13 @@ internal static class McpAppSettings
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(configure);
         var row = change.RowId ?? "";
-        switch (row)
+        return row switch
         {
-            case InoUseRow when change.On is { } on:
-                if (on == !access.InoOff) { return (server, access); }
-                return on
-                    ? (await configure(access.RememberedAllowedTools, server.ConfirmationMode).ConfigureAwait(true), new Access(false, null))
-                    : (await configure([], server.ConfirmationMode).ConfigureAwait(true), new Access(true, server.AllowedTools?.ToArray()));
-
-            case AskChangesRow when change.On is { } ask:
-                return (await configure(server.AllowedTools, ask ? McpConfirmationMode.Changes : McpConfirmationMode.None).ConfigureAwait(true), access);
-
-            case AllToolsRow:
-                return access.InoOff
-                    ? (server, new Access(true, null))
-                    : (await configure(null, server.ConfirmationMode).ConfigureAwait(true), access);
-
-            default:
-                if (!row.StartsWith(ToolRowPrefix, StringComparison.Ordinal) || change.On is not { } toolOn) { return null; }
-                var tool = row[ToolRowPrefix.Length..];
-                var all = server.Tools.Select(static t => t.Name).ToArray();
-                if (!all.Contains(tool, StringComparer.Ordinal)) { return (server, access); }
-                var next = ToggleTool(all, access.InoOff ? access.RememberedAllowedTools : server.AllowedTools, tool, toolOn);
-                return access.InoOff
-                    ? (server, new Access(true, next))
-                    : (await configure(next, server.ConfirmationMode).ConfigureAwait(true), access);
-        }
+            InoUseRow when change.On is { } on => await ApplyInoUseAsync(on, server, access, configure).ConfigureAwait(true),
+            AskChangesRow when change.On is { } ask => (await configure(server.AllowedTools, ask ? McpConfirmationMode.Changes : McpConfirmationMode.None).ConfigureAwait(true), access),
+            AllToolsRow => access.InoOff ? (server, new Access(true, null)) : (await configure(null, server.ConfirmationMode).ConfigureAwait(true), access),
+            _ => await ApplyToolToggleAsync(row, change.On, server, access, configure).ConfigureAwait(true),
+        };
     }
 
     public static AppSettingsSection ToolsSection(McpServerState server, Access access, string emptyDescription)
@@ -73,7 +49,7 @@ internal static class McpAppSettings
                     Detail: ToolDetail(t),
                     On: McpClientSession.IsToolAllowed(t.Name, effective))),
         ];
-        return new AppSettingsSection("tools", $"MCP tools · {enabled} of {server.Tools.Length} on", rows, Searchable: true,
+        return new AppSettingsSection("tools", $"MCP tools \u00b7 {enabled} of {server.Tools.Length} on", rows, Searchable: true,
             Description: server.Tools.Length == 0 ? emptyDescription : null);
     }
 
@@ -89,7 +65,6 @@ internal static class McpAppSettings
     public static int EnabledCount(McpServerState server, Access access)
         => server.Tools.Count(t => McpClientSession.IsToolAllowed(t.Name, access.InoOff ? access.RememberedAllowedTools : server.AllowedTools));
 
-    // The allow list after one tool's switch: null when every tool is on, so a tool the server adds later is on by default.
     internal static string[]? ToggleTool(string[] all, string[]? allowed, string tool, bool on)
     {
         var set = new HashSet<string>(allowed ?? all, StringComparer.Ordinal);
@@ -97,13 +72,34 @@ internal static class McpAppSettings
         return all.All(set.Contains) ? null : [.. all.Where(set.Contains)];
     }
 
-    // "list_records" reads as "List records"; a server's own title wins when it has one.
     internal static string ToolLabel(ToolDescriptor tool)
     {
         var title = tool.Title?.Trim();
         if (!string.IsNullOrEmpty(title) && !string.Equals(title, tool.Name, StringComparison.Ordinal)) { return title; }
         var words = tool.Name.Replace('_', ' ').Replace('-', ' ').Trim();
         return words.Length == 0 ? tool.Name : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
+    private static async Task<(McpServerState, Access)> ApplyInoUseAsync(
+        bool on, McpServerState server, Access access, Func<string[]?, McpConfirmationMode, Task<McpServerState>> configure)
+    {
+        if (on == !access.InoOff) { return (server, access); }
+        return on
+            ? (await configure(access.RememberedAllowedTools, server.ConfirmationMode).ConfigureAwait(true), new Access(false, null))
+            : (await configure([], server.ConfirmationMode).ConfigureAwait(true), new Access(true, server.AllowedTools?.ToArray()));
+    }
+
+    private static async Task<(McpServerState, Access)?> ApplyToolToggleAsync(
+        string row, bool? on, McpServerState server, Access access, Func<string[]?, McpConfirmationMode, Task<McpServerState>> configure)
+    {
+        if (!row.StartsWith(ToolRowPrefix, StringComparison.Ordinal) || on is not { } toolOn) { return null; }
+        var tool = row[ToolRowPrefix.Length..];
+        var all = server.Tools.Select(static t => t.Name).ToArray();
+        if (!all.Contains(tool, StringComparer.Ordinal)) { return (server, access); }
+        var next = ToggleTool(all, access.InoOff ? access.RememberedAllowedTools : server.AllowedTools, tool, toolOn);
+        return access.InoOff
+            ? (server, new Access(true, next))
+            : (await configure(next, server.ConfirmationMode).ConfigureAwait(true), access);
     }
 
     private static string ToolDetail(ToolDescriptor tool)

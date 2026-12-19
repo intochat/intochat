@@ -7,7 +7,9 @@ namespace DigitalBrain.Analyzers.Tests.Unit.Contracts;
 public sealed class ShareableContractAnalyzerFacts
 {
     [Fact]
-    public Task Valid_shareable_contracts_screens_and_local_invocations_report_nothing() => Verify<ShareableContractAnalyzer>.Diagnostics("""
+    public Task Valid_shareable_contracts_screens_and_local_invocations_report_nothing() => Verify<ShareableContractAnalyzer>.Diagnostics(ValidContractSource);
+
+    private const string ValidContractSource = """
         using System;
         using System.Collections.Generic;
         using System.Collections.Immutable;
@@ -60,7 +62,7 @@ public sealed class ShareableContractAnalyzerFacts
         {
             public Task Invoke() => Get<ILocalService>("local-service").DoWork();
         }
-        """);
+        """;
 
     [Fact]
     public Task Invalid_shareable_targets_and_cross_brain_unshareable_calls_report_DB0031() => Verify<ShareableContractAnalyzer>.Diagnostics("""
@@ -82,7 +84,9 @@ public sealed class ShareableContractAnalyzerFacts
         """);
 
     [Fact]
-    public Task Unshareable_parameters_returns_and_modifiers_report_DB0031() => Verify<ShareableContractAnalyzer>.Diagnostics("""
+    public Task Unshareable_parameters_returns_and_modifiers_report_DB0031() => Verify<ShareableContractAnalyzer>.Diagnostics(UnshareableContractSource);
+
+    private const string UnshareableContractSource = """
         using System;
         using System.Collections.Generic;
         using System.IO;
@@ -118,5 +122,5 @@ public sealed class ShareableContractAnalyzerFacts
             Task {|DB0031:SendStruct|}(UnannotatedStruct? s);
             Task {|DB0031:PassService|}(IUnannotatedService service);
         }
-        """);
+        """;
 }

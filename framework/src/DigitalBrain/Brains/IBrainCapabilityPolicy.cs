@@ -1,8 +1,5 @@
 namespace DigitalBrain.Brains;
 
-/// <summary>
-/// Capabilities gated by a brain's <see cref="BrainResidency"/>.
-/// </summary>
 public enum BrainCapability
 {
     Desktop,
@@ -15,25 +12,15 @@ public enum BrainCapability
     DeviceEnrollment,
 }
 
-/// <summary>
-/// Declares the <see cref="BrainCapability"/> required to invoke a neuron contract (or all contracts in an assembly).
-/// Evaluated by <see cref="IBrainCapabilityPolicy"/> at the edge.
-/// </summary>
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Assembly)]
 public sealed class RequiresCapabilityAttribute(BrainCapability capability) : Attribute
 {
     public BrainCapability Capability { get; } = capability;
 }
 
-/// <summary>
-/// Marks a neuron contract as administrative and inaccessible to ephemeral guest sessions.
-/// </summary>
 [AttributeUsage(AttributeTargets.Interface)]
 public sealed class GuestDeniedAttribute : Attribute;
 
-/// <summary>
-/// Result of evaluating whether a brain may exercise a <see cref="BrainCapability"/> under its current residency.
-/// </summary>
 public sealed record CapabilityDecision(
     bool Allowed,
     bool RequiresClaim,
@@ -58,9 +45,6 @@ public sealed record CapabilityDecision(
         => new(false, true, code, message, capability, resource, remainingTurns);
 }
 
-/// <summary>
-/// Thrown when an ephemeral brain attempts an operation that requires claiming the brain into persistent storage.
-/// </summary>
 public sealed class ClaimRequiredException : InvalidOperationException
 {
     public CapabilityDecision Decision { get; }
@@ -72,9 +56,6 @@ public sealed class ClaimRequiredException : InvalidOperationException
     }
 }
 
-/// <summary>
-/// Evaluates what capabilities a brain may use based on its <see cref="BrainResidency"/>.
-/// </summary>
 public interface IBrainCapabilityPolicy
 {
     CapabilityDecision Evaluate(BrainResidency residency, BrainCapability capability, string? resource = null, int turnsUsed = 0);
@@ -82,9 +63,6 @@ public interface IBrainCapabilityPolicy
     ValueTask<CapabilityDecision> EvaluateAsync(string brainId, BrainCapability capability, string? resource = null, CancellationToken ct = default);
 }
 
-/// <summary>
-/// Tracks active ephemeral brains in RAM, enforces trial turn limits, and exposes residency snapshots.
-/// </summary>
 public interface IBrainResidencyRegistry
 {
     bool TryGetResidency(string brainId, out BrainResidency residency);
@@ -102,9 +80,6 @@ public interface IBrainResidencyRegistry
     void MarkPromoted(string brainId, string ownerPrincipalId);
 }
 
-/// <summary>
-/// Storage-level operations for promoting an ephemeral in-memory brain log into durable storage or evicting it from RAM.
-/// </summary>
 public interface IBrainResidencyStorage
 {
     Task PromoteAsync(string brainId, CancellationToken ct = default);
@@ -114,11 +89,6 @@ public interface IBrainResidencyStorage
     long GetMemoryUsedBytes(string brainId);
 }
 
-/// <summary>
-/// Default residency capability policy:
-/// Ephemeral brains get full Desktop, Gallery, built-in/mini-apps in RAM, and up to <see cref="BrainResidency.Ephemeral.MaxTrialTurns"/> assistant turns.
-/// External OAuth connectors, background automations/schedules, durable secrets, and device enrollment return a clean claim prompt.
-/// </summary>
 public sealed class DefaultBrainCapabilityPolicy : IBrainCapabilityPolicy
 {
     private readonly IBrainResidencyRegistry? registry;
@@ -139,32 +109,19 @@ public sealed class DefaultBrainCapabilityPolicy : IBrainCapabilityPolicy
         var ephemeral = (BrainResidency.Ephemeral)residency;
         return capability switch
         {
-            BrainCapability.Desktop => CapabilityDecision.Allow(capability, resource),
-            BrainCapability.Gallery => CapabilityDecision.Allow(capability, resource),
-            BrainCapability.BuiltInApp => CapabilityDecision.Allow(capability, resource),
+            BrainCapability.Desktop or BrainCapability.Gallery or BrainCapability.BuiltInApp => CapabilityDecision.Allow(capability, resource),
             BrainCapability.AssistantTurn => EvaluateAssistantTurn(ephemeral, resource, turnsUsed),
-            BrainCapability.ExternalConnector => CapabilityDecision.RequireClaim(
-                capability,
-                string.IsNullOrWhiteSpace(resource)
-                    ? "Sign in to claim your workspace and connect external OAuth accounts."
-                    : $"Sign in to claim your workspace and connect {resource}.",
-                resource),
+            BrainCapability.ExternalConnector => CapabilityDecision.RequireClaim(capability, string.IsNullOrWhiteSpace(resource)
+                ? "Sign in to claim your workspace and connect external OAuth accounts."
+                : $"Sign in to claim your workspace and connect {resource}.", resource),
             BrainCapability.BackgroundAutomation => CapabilityDecision.RequireClaim(
-                capability,
-                "Sign in to claim your workspace and run background schedules or automations.",
-                resource),
+                capability, "Sign in to claim your workspace and run background schedules or automations.", resource),
             BrainCapability.DurableSecrets => CapabilityDecision.RequireClaim(
-                capability,
-                "Sign in to claim your workspace and store durable secrets in your vault.",
-                resource),
+                capability, "Sign in to claim your workspace and store durable secrets in your vault.", resource),
             BrainCapability.DeviceEnrollment => CapabilityDecision.RequireClaim(
-                capability,
-                "Sign in to claim your workspace and link devices.",
-                resource),
+                capability, "Sign in to claim your workspace and link devices.", resource),
             _ => CapabilityDecision.RequireClaim(
-                capability,
-                "Sign in to claim your workspace to unlock this capability.",
-                resource),
+                capability, "Sign in to claim your workspace to unlock this capability.", resource),
         };
     }
 

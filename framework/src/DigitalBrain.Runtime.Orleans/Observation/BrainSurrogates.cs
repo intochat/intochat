@@ -4,7 +4,6 @@ using Orleans;
 
 namespace DigitalBrain.Runtime.Orleans;
 
-/// <summary>Orleans wire form of <see cref="BrainInstance"/>; the same field ids and alias as the directory row it replaces.</summary>
 [GenerateSerializer, Alias("kernel.instance")]
 internal struct BrainInstanceSurrogate
 {
@@ -24,7 +23,6 @@ internal sealed class BrainInstanceSurrogateConverter : IConverter<BrainInstance
         => new() { Type = value.Type, Key = value.Key, Created = value.Created, Creator = value.Creator };
 }
 
-/// <summary>Orleans wire form of <see cref="TypeKind"/>, alias <c>kernel.type-kind</c>.</summary>
 [GenerateSerializer, Alias("kernel.type-kind")]
 internal enum TypeKindSurrogate { Neuron, Signal, Connector }
 
@@ -36,7 +34,6 @@ internal sealed class TypeKindSurrogateConverter : IConverter<TypeKind, TypeKind
     public TypeKindSurrogate ConvertToSurrogate(in TypeKind value) => (TypeKindSurrogate)(int)value;
 }
 
-/// <summary>Orleans wire form of <see cref="BrainType"/>; the same field ids and alias as the type-table row it replaces.</summary>
 [GenerateSerializer, Alias("kernel.type-entry")]
 internal struct BrainTypeSurrogate
 {

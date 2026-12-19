@@ -1,13 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Storage;
-using CultureInfo = System.Globalization.CultureInfo;
-using DateTimeStyles = System.Globalization.DateTimeStyles;
-using NumberStyles = System.Globalization.NumberStyles;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 
-// The quota of a Google Drive (D-11, CAP-04) from about.get(storageQuota): a limit means Known, no limit means Unlimited, a
-// missing storageQuota or anything unparsable means Unknown. Drive's quota is pooled with Gmail and Photos, so Pooled is set.
 internal static class DriveQuota
 {
     public static Quota From(JsonElement about)
@@ -18,7 +14,6 @@ internal static class DriveQuota
         if (!quota.TryGetProperty("limit", out var limitElement) || limitElement.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         { return new Quota(QuotaState.Unlimited, usage, null, Pooled: true); }
         if (!TryLong(quota, "limit", out var limit) || limit <= 0) { return Quota.Unknown; }
-        // An account over its quota still reports a known, full quota.
         return Quota.Known(Math.Min(usage, limit), limit, pooled: true);
     }
 
@@ -32,7 +27,6 @@ internal static class DriveQuota
         catch (JsonException) { return Quota.Unknown; }
     }
 
-    // Drive sends int64 values as JSON strings.
     private static bool TryLong(JsonElement owner, string name, out long value)
     {
         value = 0;

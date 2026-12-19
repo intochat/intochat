@@ -10,9 +10,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Mcp;
 
-// McpToolConnection is the single connection neuron per MCP server ({brain}/connection/mcp/{name}), providing tool@1.
-[DigitalBrain.Modules.Module(ManifestName)]
-public sealed class McpModule : DigitalBrain.Modules.Module
+[Module(ManifestName)]
+public sealed class McpModule : Module
 {
     internal const string ManifestName = "mcp";
 
@@ -22,11 +21,11 @@ public sealed class McpModule : DigitalBrain.Modules.Module
         IsToolServer = true,
     };
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static ModuleManifest Manifest { get; } = new(
         Provides: [Capability.Tools.V1],
         Requires: [],
-        Needs: [DigitalBrain.Modules.Need.HttpClient("mcp", requestsPerMinute: 120)],
-        Settings: [DigitalBrain.Modules.Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        Needs: [Need.HttpClient("mcp", requestsPerMinute: 120)],
+        Settings: [Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Secrets: [])
     {
         Actions = [new("mcp.tool.run", "run an MCP tool", null)],
@@ -38,7 +37,6 @@ public sealed class McpModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        // Loopback is reachable only from a kernel on the person's own machine, never from a hosted one.
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(McpClientSession.HttpClientName, McpClientSession.Reach);
         services.TryAddSingleton<McpServersBootstrap>();

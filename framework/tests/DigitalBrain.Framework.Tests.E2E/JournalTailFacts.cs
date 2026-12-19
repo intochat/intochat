@@ -11,7 +11,6 @@ public sealed class JournalTailFixture : BothRuntimesFixture
     protected override IReadOnlyList<Type> Modules => [typeof(JournalTailModule)];
 }
 
-/// <summary><see cref="Spi.ISignalHistory.Watch"/> tails the brain journal by the same rule on TestOS and on the silo.</summary>
 public sealed class JournalTailFacts(JournalTailFixture fixture) : IClassFixture<JournalTailFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -52,7 +51,6 @@ public sealed record TailCount
     public int Value { get; init; }
 }
 
-/// <summary>A watched signal: its brain sequence and counted value.</summary>
 public sealed record Tailed(long Sequence, int Value);
 
 public interface ITailCounter
@@ -73,7 +71,6 @@ public sealed class TailCounterNeuron : Neuron<TailCount>, ITailCounter
     public Task Add(int value) => Save(State with { Value = value }, new TailCounted(value));
 }
 
-/// <summary>Tails the brain journal for the facts.</summary>
 [Neuron("tail.watcher"), StatelessNeuron]
 public sealed class TailWatcherNeuron(ISignalHistory history) : Neuron, ITailWatcher
 {

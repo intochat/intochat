@@ -2,9 +2,11 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_tokens.dart';
-import '../../theme/wire_node_values.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../wire/wire.dart';
+
+export '../../primitives/core/transition_primitives.dart' show UiMotion;
 
 /// Smooth 180ms ticker-driven transition (`fade-through`, `shared-axis-x`,
 /// `shared-axis-z`, `camera-fly-to`) that starts settled (`value: 1`) on mount,
@@ -101,7 +103,8 @@ class _UiViewTransitionState extends State<UiViewTransition>
         ),
       ),
       WireViewTransition.sharedAxisZ ||
-      WireViewTransition.cameraFlyTo => FadeTransition(
+      WireViewTransition.cameraFlyTo ||
+      WireViewTransition.heroMorph => FadeTransition(
         opacity: _curved,
         child: ScaleTransition(
           scale: Tween<double>(begin: 0.94, end: 1.0).animate(_curved),
@@ -110,62 +113,6 @@ class _UiViewTransitionState extends State<UiViewTransition>
       ),
     };
   }
-}
-
-// A mounted snapshot is already current; only a subsequent identity change moves.
-class UiMotion extends StatefulWidget {
-  const UiMotion({
-    super.key,
-    required this.contentKey,
-    required this.child,
-    this.animate = true,
-  });
-  final Object contentKey;
-  final Widget child;
-  final bool animate;
-  @override
-  State<UiMotion> createState() => _UiMotionState();
-}
-
-class _UiMotionState extends State<UiMotion>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    value: 1,
-  );
-  late final Animation<double> _opacity = _controller.drive(
-    CurveTween(curve: Curves.easeOutCubic),
-  );
-  bool get _enabled =>
-      widget.animate && !MediaQuery.disableAnimationsOf(context);
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _controller.duration = UiTokens.of(context).standard;
-    if (!_enabled) _controller.value = 1;
-  }
-
-  @override
-  void didUpdateWidget(UiMotion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_enabled) {
-      _controller.value = 1;
-    } else if (widget.contentKey != oldWidget.contentKey) {
-      _controller.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _opacity,
-    child: KeyedSubtree(key: ValueKey(widget.contentKey), child: widget.child),
-  );
 }
 
 class UiSurface extends StatelessWidget {

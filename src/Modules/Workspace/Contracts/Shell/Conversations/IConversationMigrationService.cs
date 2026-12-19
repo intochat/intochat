@@ -5,9 +5,6 @@ using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
-/// <summary>
-/// Outcome of attempting to migrate legacy conversation state into an <see cref="IConversation"/>.
-/// </summary>
 public enum ConversationMigrationStatus
 {
     NothingToMigrate,
@@ -15,9 +12,6 @@ public enum ConversationMigrationStatus
     Failed,
 }
 
-/// <summary>
-/// Normalized payload produced by <see cref="IConversationMigrationService"/> from legacy state.
-/// </summary>
 public sealed record ConversationMigrationResult(
     ConversationMigrationStatus Status,
     string? DefaultAgentId = null,
@@ -31,14 +25,8 @@ public sealed record ConversationMigrationResult(
     public static ConversationMigrationResult Failed { get; } = new(ConversationMigrationStatus.Failed);
 }
 
-/// <summary>
-/// Application-layer service that builds migration payloads for import into <see cref="IConversation"/>.
-/// </summary>
 public interface IConversationMigrationService
 {
-    /// <summary>
-    /// Checks whether legacy history exists for <paramref name="conversationId"/> and builds a migration payload.
-    /// </summary>
     Task<ConversationMigrationResult> MigrateLegacyAgentAsync(
         NeuronId conversationId,
         AccountId ownerAccount,

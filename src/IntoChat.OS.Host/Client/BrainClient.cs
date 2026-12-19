@@ -9,8 +9,6 @@ using IntoChat.OS.Host.Brains;
 
 namespace IntoChat.OS.Host.Client;
 
-// The cluster as a whole: opens brains, resolves neurons for hosts and harnesses, and owns every subscription it handed out
-// through their streams. Neurons are DigitalBrain plain neurons, reached through the silo's host grains.
 internal sealed class BrainClient(ILogger<BrainClient> logger, IServiceProvider services, IBrainObserver? kernel = null)
     : IIntoChatOSBrains, IAsyncDisposable
 {
@@ -23,7 +21,6 @@ internal sealed class BrainClient(ILogger<BrainClient> logger, IServiceProvider 
         return new OrleansBrain(this, brainId);
     }
 
-    // The kernel view the silo registered; the kernel composition owns it.
     public IBrainObserver Kernel => kernel ?? throw new InvalidOperationException("No kernel view is registered: the silo registers it.");
 
     public object Get(Type contract, string key)

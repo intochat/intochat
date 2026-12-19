@@ -5,10 +5,6 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
-      rollback_tag:
-        description: 'Tag of the prior release to roll back to (e.g. v0.14.1)'
-        required: false
-        type: string
       release_tag:
         description: 'Existing release tag whose container/package jobs failed, to re-run from that tag''s source (e.g. v0.25.3); client builds skip'
         required: false
@@ -29,8 +25,7 @@ permissions:
 jobs:
   gate:
     name: release-gate
-    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       version: ${{ steps.gate.outputs.version }}
@@ -78,10 +73,93 @@ jobs:
       commit: ${{ needs.gate.outputs.commit }}
     secrets: inherit
 
+  build-and-verify-sovereign-os:
+    name: build-and-verify-sovereign-os
+    needs: [gate]
+    if: ${{ !inputs.release_tag && !inputs.skip_clients }}
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image_sha256: ${{ steps.pkg.outputs.image_sha256 }}
+      verity_roothash: ${{ steps.pkg.outputs.verity_roothash }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          dotnet-cache: 'false'
+
+      - name: Verify 8/8 Unbreakable Security Invariants Before Signing Release Manifest
+        run: |
+          dotnet run intochat.cs verify-os-iso --require-all-invariants
+          test -s artifacts/sovereign/unbreakable-verification-receipt.json
+          dotnet build tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj -c Release -p:CodeGraphRefresh=false -p:TreatWarningsAsErrors=true
+          dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj -- --filter-namespace "IntoChat.OS.Tests.E2E.Sovereign"
+
+      - name: Package Deterministic Sovereign OS (.img.zst + .iso + CycloneDX SBOM + SLSA Provenance)
+        id: pkg
+        env:
+          RELEASE_VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          dotnet run intochat.cs package-os --platform x86_64 --version "${RELEASE_VERSION}" --output artifacts/sovereign-release
+          cp artifacts/sovereign/unbreakable-verification-receipt.json artifacts/sovereign-release/
+          img_sha="$(sha256sum artifacts/sovereign-release/intochat-os-x86_64.img.zst | awk '{print $1}')"
+          echo "image_sha256=${img_sha}" >> "${GITHUB_OUTPUT}"
+          (cd artifacts/sovereign-release && sha256sum intochat-os-x86_64.* unbreakable-verification-receipt.json > SHA256SUMS.sovereign-os)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sovereign-os-verified-release
+          path: artifacts/sovereign-release
+          compression-level: 0
+          retention-days: 30
+
+  publish-sovereign-os:
+    name: publish-sovereign-os
+    needs: [gate, build-and-verify-sovereign-os]
+    if: ${{ !inputs.release_tag && !inputs.skip_clients && needs.gate.outputs.tag != '' }}
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sovereign-os-verified-release
+          path: sovereign-release
+
+      - name: Verify Receipt Matches Built Sovereign OS Image & Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA256: ${{ needs.build-and-verify-sovereign-os.outputs.image_sha256 }}
+          RELEASE_TAG: ${{ needs.gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          test -s sovereign-release/unbreakable-verification-receipt.json
+          grep -q '"AllPassed": true' sovereign-release/unbreakable-verification-receipt.json || grep -q '"TamperedUkiRejectedByUefiFirmware": true' sovereign-release/unbreakable-verification-receipt.json
+          actual_sha="$(sha256sum sovereign-release/intochat-os-x86_64.img.zst | awk '{print $1}')"
+          if [ "${actual_sha}" != "${EXPECTED_SHA256}" ]; then
+            echo "::error::Sovereign OS image SHA-256 mismatch against verified build job output!"
+            exit 1
+          fi
+          gh release upload "${RELEASE_TAG}" \
+            sovereign-release/intochat-os-x86_64.img.zst \
+            sovereign-release/intochat-os-x86_64.iso \
+            sovereign-release/intochat-os-x86_64.manifest.json \
+            sovereign-release/intochat-os-x86_64.sbom.cdx.json \
+            sovereign-release/intochat-os-x86_64.slsa.intoto.jsonl \
+            sovereign-release/unbreakable-verification-receipt.json \
+            sovereign-release/SHA256SUMS.sovereign-os \
+            --repo "${{ github.repository }}" --clobber
+
   deploy-cloud:
     name: trigger-cloud-release
     needs: [gate, containers, packages]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Publish matching intochat/cloud release (1:1 version lockstep)

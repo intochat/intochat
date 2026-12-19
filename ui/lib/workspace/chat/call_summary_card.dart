@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/primitives/button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'chat_workspace_client.dart';
 
 /// Structured Warm Ink & Paper call summary card (`DESIGN.md §13.5`).
@@ -121,6 +121,21 @@ class _CallSummaryCardState extends State<CallSummaryCard> {
                 style: UiType.textStyle(13.5, color: c.textBody, height: 1.45),
               ),
             ],
+            if (summary.toolsUsed.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final tool in summary.toolsUsed)
+                    TagPill(
+                      label: tool,
+                      tone: TagTone.done,
+                      icon: LucideIcons.check,
+                    ),
+                ],
+              ),
+            ],
             if (lineCount > 0) ...[
               const SizedBox(height: 10),
               Container(height: 1, color: c.borderHairline),
@@ -161,28 +176,41 @@ class _CallSummaryCardState extends State<CallSummaryCard> {
                   ),
                 ),
               ),
-              if (_expanded) ...[
-                const SizedBox(height: 6),
-                Container(
-                  key: ValueKey('call-transcript-body:${summary.callId}'),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: c.surfaceSunk,
-                    borderRadius: BorderRadius.circular(UiRadius.sm),
-                    border: Border.all(color: c.borderHairline),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < summary.transcript.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 6),
-                        _TranscriptLineRow(line: summary.transcript[i]),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+              AnimatedSize(
+                duration: UiMotion.effectiveDuration(context, tokens.base),
+                curve: tokens.ease,
+                alignment: Alignment.topCenter,
+                child: _expanded
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Container(
+                          key: ValueKey(
+                            'call-transcript-body:${summary.callId}',
+                          ),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: c.surfaceSunk,
+                            borderRadius: BorderRadius.circular(UiRadius.sm),
+                            border: Border.all(color: c.borderHairline),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (
+                                var i = 0;
+                                i < summary.transcript.length;
+                                i++
+                              ) ...[
+                                if (i > 0) const SizedBox(height: 6),
+                                _TranscriptLineRow(line: summary.transcript[i]),
+                              ],
+                            ],
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
             ],
           ],
         ),

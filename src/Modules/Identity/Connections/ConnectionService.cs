@@ -9,8 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Identity.Connections;
 
-// The one application service behind Settings > Connections, /connections and the shell's
-// connection window. It dispatches an auth method and never returns a token.
 internal sealed class ConnectionService(
     AuthorityNeurons neurons,
     IConnectionSecretBinder binder,
@@ -27,30 +25,40 @@ internal sealed class ConnectionService(
         var connector = Connector(account.ConnectorId, account.AuthMethodId);
         var key = ConnectionKeys.For(account.Brain.Value, account.ConnectorId, account.ConnectionId);
 
-        if (connector.DeviceMethods.FirstOrDefault(method => string.Equals(method.Id, account.AuthMethodId, StringComparison.Ordinal)) is { } device)
+        if (connector.DeviceMethods.Any(m => string.Equals(m.Id, account.AuthMethodId, StringComparison.Ordinal)))
         {
-            if (deviceFlow is null) { return new(null, null, "OAuth Device Flow is unavailable in this host."); }
-            var started = await deviceFlow.StartAsync(account.Brain, key, account.AuthMethodId, account.Target, ct).ConfigureAwait(false);
-            var verify = !string.IsNullOrWhiteSpace(started.VerificationUriComplete) ? started.VerificationUriComplete : started.VerificationUri;
-            return new(null, new AuthorizationChallenge(
-                AuthorizationChallengeKind.DeviceCode,
-                started.FlowId,
-                started.UserCode,
-                Uri.TryCreate(verify, UriKind.Absolute, out var uri) ? uri : null,
-                $"Enter code {started.UserCode}, then complete sign-in."), $"Device Flow started · Code: {started.UserCode}");
+            return await StartDeviceConnectAsync(account, key, ct).ConfigureAwait(false);
         }
 
-        if (connector.OAuthMethods.Any(method => string.Equals(method.Id, account.AuthMethodId, StringComparison.Ordinal)))
+        if (connector.OAuthMethods.Any(m => string.Equals(m.Id, account.AuthMethodId, StringComparison.Ordinal)))
         {
-            if (services is null) { return new(null, null, "Browser sign-in is unavailable in this host."); }
-            var start = await ConnectionLogin.StartAsync(services, account.Brain.Value, account.ConnectionId, account.ConnectorId, account.AuthMethodId, account.Target, ct).ConfigureAwait(false);
-            return start.Url is { } url
-                ? new(null, new AuthorizationChallenge(AuthorizationChallengeKind.BrowserLogin, null, null, url, null), "Complete sign-in in your browser.")
-                : new(null, null, start.Error ?? "Sign-in could not start.");
+            return await StartOAuthConnectAsync(account, ct).ConfigureAwait(false);
         }
 
         var view = await BindAsync(account, key, connector, ct).ConfigureAwait(false);
         return new(view, null, $"Connected {account.ConnectorId}/{account.ConnectionId}.");
+    }
+
+    private async Task<ConnectResult> StartDeviceConnectAsync(ConnectAccount account, string key, CancellationToken ct)
+    {
+        if (deviceFlow is null) { return new(null, null, "OAuth Device Flow is unavailable in this host."); }
+        var started = await deviceFlow.StartAsync(account.Brain, key, account.AuthMethodId, account.Target, ct).ConfigureAwait(false);
+        var verify = !string.IsNullOrWhiteSpace(started.VerificationUriComplete) ? started.VerificationUriComplete : started.VerificationUri;
+        return new(null, new AuthorizationChallenge(
+            AuthorizationChallengeKind.DeviceCode,
+            started.FlowId,
+            started.UserCode,
+            Uri.TryCreate(verify, UriKind.Absolute, out var uri) ? uri : null,
+            $"Enter code {started.UserCode}, then complete sign-in."), $"Device Flow started · Code: {started.UserCode}");
+    }
+
+    private async Task<ConnectResult> StartOAuthConnectAsync(ConnectAccount account, CancellationToken ct)
+    {
+        if (services is null) { return new(null, null, "Browser sign-in is unavailable in this host."); }
+        var start = await ConnectionLogin.StartAsync(services, account.Brain.Value, account.ConnectionId, account.ConnectorId, account.AuthMethodId, account.Target, ct).ConfigureAwait(false);
+        return start.Url is { } url
+            ? new(null, new AuthorizationChallenge(AuthorizationChallengeKind.BrowserLogin, null, null, url, null), "Complete sign-in in your browser.")
+            : new(null, null, start.Error ?? "Sign-in could not start.");
     }
 
     public async Task<ConnectResult> CompleteAsync(BrainId brain, string connectorId, string? connectionId, string flowId, CancellationToken ct = default)
@@ -80,47 +88,22 @@ internal sealed class ConnectionService(
         }
     }
 
-    public async Task DisconnectAsync(BrainId brain, string connectorId, string connectionId, CancellationToken ct = default)
-    {
-        var key = ConnectionKeys.For(brain.Value, connectorId, connectionId);
-        await Neuron(key).Disconnect().WaitAsync(ct).ConfigureAwait(false);
-    }
+    public Task DisconnectAsync(BrainId brain, string connectorId, string connectionId, CancellationToken ct = default)
+        => Neuron(ConnectionKeys.For(brain.Value, connectorId, connectionId)).Disconnect().WaitAsync(ct);
 
     public Task ReorderAsync(BrainId brain, string[] keys, CancellationToken ct = default)
         => neurons.ConnectionRequests(brain.Value).Reorder(keys).WaitAsync(ct);
 
-    private async Task<ConnectionView> BindAsync(ConnectAccount account, string key, ConnectorDefinition connector, CancellationToken ct)
+    private Task<ConnectionView> BindAsync(ConnectAccount account, string key, ConnectorDefinition connector, CancellationToken ct)
     {
-        if (string.Equals(connector.Id, "github", StringComparison.Ordinal)
-            && string.Equals(account.AuthMethodId, "pat", StringComparison.Ordinal))
+        if (string.Equals(connector.Id, "github", StringComparison.Ordinal) && string.Equals(account.AuthMethodId, "pat", StringComparison.Ordinal))
         {
-            if (string.IsNullOrWhiteSpace(account.SecretRef)) { throw new InvalidOperationException("The Personal Access Token is required."); }
-            var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["auth_kind"] = "pat",
-                ["repository"] = account.Target ?? "",
-            };
-            return await binder.BindGrantAsync(
-                account.Brain, connector.Id, key, account.AuthMethodId, account.SecretRef, account.Target,
-                "issues:write,pull_requests:write,contents:write,metadata:read", metadata, probe: false, ct).ConfigureAwait(false);
+            return BindGithubPatAsync(account, connector.Id, key, ct);
         }
 
         if (string.Equals(connector.Id, "mcp", StringComparison.Ordinal))
         {
-            var url = account.Target ?? throw new InvalidOperationException("A Streamable HTTP MCP server URL is required.");
-            var title = string.Equals(account.ConnectionId, "muncly-crm", StringComparison.OrdinalIgnoreCase) ? "Muncly CRM" : account.ConnectionId;
-            if (!string.IsNullOrWhiteSpace(account.SecretRef))
-            {
-                return await binder.BindBearerEndpointAsync(
-                    account.Brain, connector.Id, key, url, title, account.SecretRef, probe: true, ct).ConfigureAwait(false);
-            }
-
-            var config = JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["url"] = url,
-                ["title"] = title,
-            }, IdentityJsonContext.Default.DictionaryStringString);
-            return await Neuron(key).Connect(account.AuthMethodId, config).WaitAsync(ct).ConfigureAwait(false);
+            return BindMcpAsync(account, connector.Id, key, ct);
         }
 
         if (!string.IsNullOrWhiteSpace(account.SecretRef))
@@ -128,17 +111,36 @@ internal sealed class ConnectionService(
             var formatted = string.Equals(account.AuthMethodId, BearerToken, StringComparison.Ordinal) && account.Target is { Length: > 0 } target
                 ? token => FormatBearerEndpointJson(target, connector.DisplayName, token)
                 : (Func<string, string>?)null;
-            return await binder.BindAsync(account.Brain, connector.Id, key, account.AuthMethodId, account.SecretRef, formatted, probe: true, ct).ConfigureAwait(false);
+            return binder.BindAsync(account.Brain, connector.Id, key, account.AuthMethodId, account.SecretRef, formatted, probe: true, ct);
         }
 
         if (string.IsNullOrWhiteSpace(account.Plaintext)) { throw new InvalidOperationException("A credential value is required."); }
-        return await Neuron(key).Connect(account.AuthMethodId, account.Plaintext).WaitAsync(ct).ConfigureAwait(false);
+        return Neuron(key).Connect(account.AuthMethodId, account.Plaintext).WaitAsync(ct);
     }
 
-    private IConnection Neuron(string key)
-        => services is not null
-            ? neurons.CallerConnection<IConnection>(services, key)
-            : neurons.Connection(key);
+    private Task<ConnectionView> BindGithubPatAsync(ConnectAccount account, string connectorId, string key, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(account.SecretRef)) { throw new InvalidOperationException("The Personal Access Token is required."); }
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal) { ["auth_kind"] = "pat", ["repository"] = account.Target ?? "" };
+        return binder.BindGrantAsync(account.Brain, connectorId, key, account.AuthMethodId, account.SecretRef, account.Target,
+            "issues:write,pull_requests:write,contents:write,metadata:read", metadata, probe: false, ct);
+    }
+
+    private Task<ConnectionView> BindMcpAsync(ConnectAccount account, string connectorId, string key, CancellationToken ct)
+    {
+        var url = account.Target ?? throw new InvalidOperationException("A Streamable HTTP MCP server URL is required.");
+        var title = string.Equals(account.ConnectionId, "muncly-crm", StringComparison.OrdinalIgnoreCase) ? "Muncly CRM" : account.ConnectionId;
+        if (!string.IsNullOrWhiteSpace(account.SecretRef))
+        {
+            return binder.BindBearerEndpointAsync(account.Brain, connectorId, key, url, title, account.SecretRef, probe: true, ct);
+        }
+
+        var config = JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = url, ["title"] = title },
+            IdentityJsonContext.Default.DictionaryStringString);
+        return Neuron(key).Connect(account.AuthMethodId, config).WaitAsync(ct);
+    }
+
+    private IConnection Neuron(string key) => services is not null ? neurons.CallerConnection<IConnection>(services, key) : neurons.Connection(key);
 
     private ConnectorDefinition Connector(string connectorId, string authMethodId)
     {
@@ -153,10 +155,6 @@ internal sealed class ConnectionService(
     }
 
     private static string FormatBearerEndpointJson(string url, string title, string token)
-        => JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["url"] = url,
-            ["title"] = title,
-            ["token"] = token,
-        }, IdentityJsonContext.Default.DictionaryStringString);
+        => JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = url, ["title"] = title, ["token"] = token },
+            IdentityJsonContext.Default.DictionaryStringString);
 }

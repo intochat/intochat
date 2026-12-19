@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-// IModelRoleClients over this host's model catalog, falling back to a registered IModelInference when the host runs without one.
 internal sealed class ModelRoleClients(
     IServiceProvider services,
     ILogger<ModelCatalog>? logger = null,

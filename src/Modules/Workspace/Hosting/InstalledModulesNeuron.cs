@@ -1,69 +1,42 @@
-using System.Reflection;
+using System.Text;
+using DigitalBrain.Components;
+using DigitalBrain.Invocation;
+using DigitalBrain.Modules;
+using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.Workspace.DevBox;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// Admission is the grant filter's: Settings reaches this neuron through its shipped Run grant on apps.installed-modules/{brain}/*.
-[DigitalBrain.Neurons.Neuron("apps.installed-modules")]
-internal sealed partial class InstalledModulesNeuron(ILogger<InstalledModulesNeuron> logger) : DigitalBrain.Neurons.Neuron, IInstalledModules
+[Neuron("apps.installed-modules")]
+internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IInstalledModules
 {
-    public Task<InstalledModule[]> List() => Task.FromResult(ListModules(logger));
+    public Task<InstalledModule[]> List() => Task.FromResult(ListModules());
 
-    internal static InstalledModule[] ListModules(ILogger? logger = null)
+    internal static InstalledModule[] ListModules(ILogger? _ = null)
     {
-        var log = logger ?? NullLogger<InstalledModulesNeuron>.Instance;
-        var rows = new List<InstalledModule>();
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        var rows = new Dictionary<string, InstalledModule>(StringComparer.Ordinal);
+        AddKnownModule(rows, AppsModule.ManifestName, nameof(AppsModule), AppsModule.Manifest);
+        AddKnownModule(rows, DevBoxModule.ManifestName, nameof(DevBoxModule), DevBoxModule.Manifest);
+        foreach (var component in ComponentManifests.All)
         {
-            if (assembly.IsDynamic)
+            var id = component.Id.Value;
+            if (!rows.ContainsKey(id))
             {
-                continue;
-            }
-
-            Type[] types;
-            try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException error) { types = [.. error.Types.Where(type => type is not null)!]; }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                LogAssemblyTypesFailed(log, error, assembly.FullName ?? assembly.GetName().Name ?? string.Empty);
-                continue;
-            }
-            foreach (var type in types)
-            {
-                if (type is not { IsClass: true, IsAbstract: false } || type.ContainsGenericParameters) { continue; }
-                try
-                {
-                    if (type.GetCustomAttribute<DigitalBrain.Modules.ModuleAttribute>(inherit: false) is null) { continue; }
-                }
-                catch (FileLoadException error)
-                {
-                    LogModuleAttributeFailed(log, error, type.FullName ?? type.Name);
-                    continue;
-                }
-                if (!typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type)) { continue; }
-                DigitalBrain.Modules.ModuleManifest manifest;
-                try { manifest = DigitalBrain.Modules.ModuleManifest.Of(type); }
-                catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
-                {
-                    LogModuleManifestFailed(log, error, type.FullName ?? type.Name);
-                    continue;
-                }
-                var capabilities = string.Join(", ", manifest.Provides.Select(id => id.ToString()).Order(StringComparer.Ordinal));
-                rows.Add(new(manifest.Id ?? type.Name, type.Name, capabilities));
+                var caps = string.Join(", ", component.Provides.Select(static p => p.ToString()).Order(StringComparer.Ordinal));
+                var title = string.IsNullOrWhiteSpace(component.Face?.Title) ? id : component.Face.Title;
+                rows[id] = new(id, title, caps);
             }
         }
-        return [.. rows.OrderBy(row => row.Id, StringComparer.Ordinal).ThenBy(row => row.Name, StringComparer.Ordinal)];
+        return [.. rows.Values.OrderBy(static r => r.Id, StringComparer.Ordinal).ThenBy(static r => r.Name, StringComparer.Ordinal)];
     }
 
-    internal static string Json() => System.Text.Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(ListModules(), typeof(InstalledModule[])));
+    internal static string Json()
+        => Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(ListModules(), typeof(InstalledModule[])));
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed enumerating types in assembly '{AssemblyName}'.")]
-    private static partial void LogAssemblyTypesFailed(ILogger logger, Exception error, string assemblyName);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not inspect ModuleAttribute on '{TypeName}'.")]
-    private static partial void LogModuleAttributeFailed(ILogger logger, Exception error, string typeName);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read ModuleManifest for '{TypeName}'.")]
-    private static partial void LogModuleManifestFailed(ILogger logger, Exception error, string typeName);
+    private static void AddKnownModule(Dictionary<string, InstalledModule> rows, string id, string name, ModuleManifest manifest)
+    {
+        var capabilities = string.Join(", ", manifest.Provides.Select(static p => p.ToString()).Order(StringComparer.Ordinal));
+        rows[id] = new(manifest.Id ?? id, name, capabilities);
+    }
 }

@@ -35,7 +35,7 @@ public sealed class ConnectionStateFacts
         Assert.Equal("alice@example.com", connected.Account);
         Assert.Equal("token", connected.AuthMethodId);
         Assert.True(connected.IsConfigured);
-        Assert.Equal(ConnectionStatus.Disconnected, initial.Status); // Initial remains untouched!
+        Assert.Equal(ConnectionStatus.Disconnected, initial.Status);
 
         var connFact = Assert.IsType<ConnectionConnected>(factConnected);
         Assert.Equal("connector-1", connFact.ConnectorId);

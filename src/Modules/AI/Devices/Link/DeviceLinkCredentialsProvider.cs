@@ -2,8 +2,6 @@ using System.Security.Cryptography;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
-// Exposes non-secret relay server discovery and header-only request/WebSocket signing backed by link.bin.
-// Raw PKCS#8 private keys and refresh tokens stay encapsulated inside DeviceCredentials/CloudClient.
 internal sealed class DeviceLinkCredentialsProvider(
     DeviceCredentials credentials,
     CloudClient cloud,
@@ -35,16 +33,10 @@ internal sealed class DeviceLinkCredentialsProvider(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(httpStreamUri);
-        if (!HasMatchingOrigin(httpStreamUri, credentials.TryReadServerUri()))
-        {
-            return null;
-        }
+        if (!HasMatchingOrigin(httpStreamUri, credentials.TryReadServerUri())) { return null; }
 
         var secrets = await cloud.TryGetFreshSecretsAsync(forceRefresh, ct).ConfigureAwait(false);
-        if (secrets is null || !HasMatchingOrigin(httpStreamUri, secrets.Server))
-        {
-            return null;
-        }
+        if (secrets is null || !HasMatchingOrigin(httpStreamUri, secrets.Server)) { return null; }
 
         using var key = ECDsa.Create();
         key.ImportPkcs8PrivateKey(secrets.PrivateKeyPkcs8, out _);
@@ -53,15 +45,12 @@ internal sealed class DeviceLinkCredentialsProvider(
     }
 
     internal static bool HasMatchingOrigin(Uri? targetUri, Uri? serverUri)
-    {
-        if (targetUri is null || serverUri is null || !targetUri.IsAbsoluteUri || !serverUri.IsAbsoluteUri)
-        {
-            return false;
-        }
-
-        return targetUri.Port > 0
+        => targetUri is not null
+            && serverUri is not null
+            && targetUri.IsAbsoluteUri
+            && serverUri.IsAbsoluteUri
+            && targetUri.Port > 0
             && string.Equals(targetUri.Scheme, serverUri.Scheme, StringComparison.OrdinalIgnoreCase)
             && string.Equals(targetUri.IdnHost, serverUri.IdnHost, StringComparison.OrdinalIgnoreCase)
             && targetUri.Port == serverUri.Port;
-    }
 }

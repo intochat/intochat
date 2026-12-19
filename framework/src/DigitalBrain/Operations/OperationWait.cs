@@ -1,13 +1,10 @@
 namespace DigitalBrain.Operations;
 
-/// <summary>Helpers for awaiting operations.</summary>
 public static class OperationWait
 {
-    /// <summary>Polls until the operation is complete and returns the terminal <see cref="OperationView"/>.</summary>
     public static Task<OperationView> For(IOperationsQuery query, OperationId id, CancellationToken ct = default)
         => For(query, id, TimeProvider.System, ct);
 
-    /// <summary>Polls until the operation is complete using <paramref name="time"/> and returns the terminal <see cref="OperationView"/>.</summary>
     public static async Task<OperationView> For(IOperationsQuery query, OperationId id, TimeProvider time, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);

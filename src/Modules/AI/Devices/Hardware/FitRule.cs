@@ -7,11 +7,10 @@ internal static class FitRule
     private const double WeightOverheadFactor = 1.2;
     private const double RuntimeOverheadBytes = 512d * 1024d * 1024d;
     private const double MetalGpuShare = 0.75;
-    private const double RamReserveBytes = 4d * 1024d * 1024d * 1024d;
+    private const double DesktopRamReserveBytes = 4d * 1024d * 1024d * 1024d;
+    private const double ConstrainedPhoneRamReserveBytes = 3d * 1024d * 1024d * 1024d;
+    private const long ConstrainedPhoneRamThresholdBytes = 16L * 1024L * 1024L * 1024L;
     private const double CpuOffloadShare = 0.8;
-
-    // Sparse MoE models with CPU expert / mmap PLE offload (e.g. Qwen4-35B-A3B, MiniCPM5-15B-A2.5B)
-    // pin attention + KV cache + router (~35% of weights) on GPU while keeping routed experts in DDR5 RAM.
     private const double SparseMoeActiveGpuRatio = 0.35;
 
     public static Fit Of(ModelCard card, Hardware hardware)
@@ -36,7 +35,7 @@ internal static class FitRule
 
         var activeGpuNeed = (modelBytes * SparseMoeActiveGpuRatio) + RuntimeOverheadBytes;
         var totalRamNeed = (modelBytes * 1.05) + RuntimeOverheadBytes;
-        var usableRam = Math.Max(0d, hardware.RamBytes - RamReserveBytes) * CpuOffloadShare;
+        var usableRam = Math.Max(0d, hardware.RamBytes - DesktopRamReserveBytes) * CpuOffloadShare;
         return activeGpuNeed <= hardware.VramBytes && totalRamNeed <= hardware.VramBytes + usableRam
             ? Fit.Good
             : fit;
@@ -45,29 +44,48 @@ internal static class FitRule
     public static Fit Of(long? bytes, Hardware hardware)
     {
         ArgumentNullException.ThrowIfNull(hardware);
-        if (bytes is not { } modelBytes || modelBytes <= 0)
-        {
-            return Fit.Slow;
-        }
+        if (bytes is not { } modelBytes || modelBytes <= 0) { return Fit.Slow; }
 
         var need = (modelBytes * WeightOverheadFactor) + RuntimeOverheadBytes;
         var accelerators = hardware.Accelerators ?? [];
+        if (IsUnifiedMemoryArm64PhoneProfile(hardware))
+        {
+            return EvaluateArm64PhoneFit(need, hardware, accelerators);
+        }
+
+        var gpu = ResolveGpuBudget(accelerators, hardware);
+        if (need <= gpu) { return Fit.Good; }
+
+        var usableRam = Math.Max(0d, hardware.RamBytes - DesktopRamReserveBytes) * CpuOffloadShare;
+        return need <= gpu + usableRam ? Fit.Slow : Fit.WontFit;
+    }
+
+    private static Fit EvaluateArm64PhoneFit(double need, Hardware hardware, IReadOnlyList<Accelerator> accelerators)
+    {
+        var maxSafeMobileModelPool = Math.Max(0d, hardware.RamBytes - ConstrainedPhoneRamReserveBytes);
+        if (need > maxSafeMobileModelPool) { return Fit.WontFit; }
+        return accelerators.Contains(Accelerator.Vulkan) || accelerators.Contains(Accelerator.Npu) ? Fit.Good : Fit.Slow;
+    }
+
+    private static double ResolveGpuBudget(IReadOnlyList<Accelerator> accelerators, Hardware hardware)
+    {
         var hasMetal = accelerators.Contains(Accelerator.Metal);
         var hasDiscreteGpu = accelerators.Contains(Accelerator.Cuda)
             || accelerators.Contains(Accelerator.DirectML)
-            || hardware.VramBytes >= 1024L * 1024L * 1024L;
+            || (!hasMetal && !IsUnifiedMemoryArm64PhoneProfile(hardware) && hardware.VramBytes >= 1024L * 1024L * 1024L);
+        return hasMetal ? hardware.RamBytes * MetalGpuShare : hasDiscreteGpu ? hardware.VramBytes : 0d;
+    }
 
-        var gpu = hasMetal
-            ? hardware.RamBytes * MetalGpuShare
-            : hasDiscreteGpu ? hardware.VramBytes : 0d;
-
-        if (need <= gpu)
-        {
-            return Fit.Good;
-        }
-
-        var usableRam = Math.Max(0d, hardware.RamBytes - RamReserveBytes) * CpuOffloadShare;
-        return need <= gpu + usableRam ? Fit.Slow : Fit.WontFit;
+    internal static bool IsUnifiedMemoryArm64PhoneProfile(Hardware hardware)
+    {
+        var accs = hardware.Accelerators ?? [];
+        var noDesktopDiscrete = !accs.Contains(Accelerator.Cuda)
+            && !accs.Contains(Accelerator.DirectML)
+            && !accs.Contains(Accelerator.Metal);
+        var isUnified75 = hardware.RamBytes > 0
+            && hardware.RamBytes <= ConstrainedPhoneRamThresholdBytes
+            && Math.Abs(hardware.VramBytes - (hardware.RamBytes * 3 / 4)) <= 64L * 1024 * 1024;
+        return noDesktopDiscrete && isUnified75;
     }
 
     internal static bool IsSparseMoeModel(string modelId)

@@ -8,7 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Signalling;
 
-// The listener pump is not the publishing call, so the stamp has to be captured when the signal is offered.
 public sealed class ClusterListenerCallerFacts
 {
     [Fact]

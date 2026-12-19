@@ -3,8 +3,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <PackageId>IntoChat.OS.Modules.Infrastructure.Contracts</PackageId>
     <Description>The Infrastructure context's published contracts: RelateDB graph contracts and wire records.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>

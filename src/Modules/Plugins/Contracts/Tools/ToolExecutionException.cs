@@ -1,6 +1,6 @@
 namespace IntoChat.OS.Modules.Tools;
 
-public class ToolExecutionException : Exception
+public sealed class ToolExecutionException : Exception
 {
     public string ToolName { get; }
     public bool IsNotFound { get; }

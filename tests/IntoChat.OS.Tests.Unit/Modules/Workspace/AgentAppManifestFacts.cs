@@ -18,9 +18,7 @@ public sealed class AgentAppManifestFacts
             Slots: slots ?? [new AppSlot("treg", Connector: "mcp", Required: true)],
             Requires: requires,
             Agent: agent ?? new AppAgent(
-                Instructions: "You help manage treg issues.",
-                Starters: ["List open tasks"],
-                Tools: ["treg"]));
+                Instructions: "You help manage treg issues."));
 
     [Fact]
     public void ValidAgentManifestPassesValidationAndAutoMergesRequiredSlotRequirements()
@@ -32,14 +30,10 @@ public sealed class AgentAppManifestFacts
                 new AppSlot("files", Capability: "storage@1", Required: true),
             ],
             agent: new AppAgent(
-                Instructions: "You help manage treg issues.",
-                Starters: ["List open tasks"],
-                Tools: ["treg"])).Validated();
+                Instructions: "You help manage treg issues.")).Validated();
 
         Assert.NotNull(validated.Agent);
         Assert.Equal("You help manage treg issues.", validated.Agent.Instructions);
-        Assert.Equal(["List open tasks"], validated.Agent.Starters ?? []);
-        Assert.Equal(["treg"], validated.Agent.Tools ?? []);
         Assert.NotNull(validated.Requires);
         Assert.Contains("mcp", validated.Requires.Connectors ?? []);
         Assert.Contains("storage@1", validated.Requires.Capabilities ?? []);
@@ -54,7 +48,7 @@ public sealed class AgentAppManifestFacts
                 new AppSlot("gh", Connector: "github", Required: true),
                 new AppSlot("optional_storage", Capability: "storage@1", Required: false),
             ],
-            agent: new AppAgent("Help with GitHub.", Tools: ["gh"]),
+            agent: new AppAgent("Help with GitHub."),
             requires: new AppRequirements(Connectors: ["github"]));
 
         var validated = manifest.Validated();
@@ -79,27 +73,9 @@ public sealed class AgentAppManifestFacts
     }
 
     [Fact]
-    public void BlankStarterEntryIsRejected()
+    public void UndefinedMemoryScopeIsRejected()
     {
-        var manifest = ValidAgentManifest(agent: new AppAgent("Help", Starters: ["Good", "   "]));
-        Assert.Throws<InvalidDataException>(manifest.Validated);
-    }
-
-    [Fact]
-    public void AgentToolReferencingUndeclaredSlotIsRejected()
-    {
-        var manifest = ValidAgentManifest(
-            slots: [new AppSlot("treg", Connector: "mcp", Required: true)],
-            agent: new AppAgent("Help", Tools: ["missing_slot"]));
-        Assert.Throws<InvalidDataException>(manifest.Validated);
-    }
-
-    [Fact]
-    public void DuplicateSlotInAgentToolsIsRejected()
-    {
-        var manifest = ValidAgentManifest(
-            slots: [new AppSlot("treg", Connector: "mcp", Required: true)],
-            agent: new AppAgent("Help", Tools: ["treg", "treg"]));
+        var manifest = ValidAgentManifest(agent: new AppAgent("Help", MemoryScope: (MemoryScope)99));
         Assert.Throws<InvalidDataException>(manifest.Validated);
     }
 
@@ -130,6 +106,36 @@ public sealed class AgentAppManifestFacts
     }
 
     [Fact]
+    public void AgentJsonOmitsRemovedFieldsAndToleratesLegacyPayloads()
+    {
+        var agent = new AppAgent(
+            Instructions: "Help.",
+            Handle: "@helper",
+            ToolSources: ["b1/connection/mcp/github"],
+            MemoryScope: MemoryScope.IsolatedBotScope);
+        var json = RuntimeProtocol.SerializeToElement(agent, typeof(AppAgent)).GetRawText();
+
+        Assert.DoesNotContain("\"starters\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"tools\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"allowedContracts\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"handle\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"toolSources\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"memoryScope\"", json, StringComparison.Ordinal);
+
+        // Persisted manifests from before the shrink carry the removed properties; they must deserialize without failing.
+        var legacy = """{"instructions":"Legacy.","starters":["Hi"],"tools":["treg"],"allowedContracts":["IntoChat.OS.Modules.Apps.IData"],"handle":"@legacy","toolSources":["b1/connection/mcp/github"],"memoryScope":1}""";
+        var parsed = RuntimeProtocol.Deserialize(
+            System.Text.Json.JsonDocument.Parse(legacy).RootElement,
+            typeof(AppAgent)) as AppAgent;
+
+        Assert.NotNull(parsed);
+        Assert.Equal("Legacy.", parsed.Instructions);
+        Assert.Equal("@legacy", parsed.Handle);
+        Assert.Equal(["b1/connection/mcp/github"], parsed.ToolSources ?? []);
+        Assert.Equal(MemoryScope.IsolatedBotScope, parsed.MemoryScope);
+    }
+
+    [Fact]
     public void SpecialistAgentFieldsNormalizeValidateAndRoundTripAsConcreteArrays()
     {
         var manifest = new AppManifest(
@@ -141,12 +147,10 @@ public sealed class AgentAppManifestFacts
             Agent: new AppAgent(
                 Instructions: "Review diffs carefully.",
                 Handle: " Reviewer ",
-                AllowedContracts: ["IntoChat.OS.Modules.Microsoft.GitHub.IGitHubRepo"],
                 ToolSources: ["b1/connection/mcp/github"],
                 MemoryScope: MemoryScope.IsolatedBotScope)).Validated();
 
         Assert.Equal("@reviewer", manifest.Agent!.Handle);
-        Assert.Equal(["IntoChat.OS.Modules.Microsoft.GitHub.IGitHubRepo"], manifest.Agent.AllowedContracts ?? []);
         Assert.Equal(["b1/connection/mcp/github"], manifest.Agent.ToolSources ?? []);
         Assert.Equal(MemoryScope.IsolatedBotScope, manifest.Agent.MemoryScope);
 
@@ -161,16 +165,10 @@ public sealed class AgentAppManifestFacts
     }
 
     [Fact]
-    public void ManifestValidationRejectsReservedHandleAndDisallowedContracts()
+    public void ManifestValidationRejectsReservedHandleAndMalformedToolSources()
     {
         var reserved = ValidAgentManifest(agent: new AppAgent("Help", Handle: "@ino"));
         Assert.Throws<InvalidDataException>(reserved.Validated);
-
-        var disallowed = ValidAgentManifest(agent: new AppAgent(
-            "Help",
-            Handle: "@helper",
-            AllowedContracts: ["DigitalBrain.Capabilities.Secrets.ISecretVault"]));
-        Assert.Throws<InvalidDataException>(disallowed.Validated);
 
         var malformedToolSource = ValidAgentManifest(agent: new AppAgent(
             "Help",
@@ -183,5 +181,17 @@ public sealed class AgentAppManifestFacts
             Handle: "@helper",
             ToolSources: ["b1/connection/mcp/../secret"]));
         Assert.Throws<InvalidDataException>(traversalToolSource.Validated);
+
+        var duplicateToolSource = ValidAgentManifest(agent: new AppAgent(
+            "Help",
+            Handle: "@helper",
+            ToolSources: ["b1/connection/mcp/a", " b1/connection/mcp/a "]));
+        Assert.Throws<InvalidDataException>(duplicateToolSource.Validated);
+
+        var tooManyToolSources = ValidAgentManifest(agent: new AppAgent(
+            "Help",
+            Handle: "@helper",
+            ToolSources: [.. Enumerable.Range(0, 65).Select(static i => $"b1/connection/mcp/t{i}")]));
+        Assert.Throws<InvalidDataException>(tooManyToolSources.Validated);
     }
 }

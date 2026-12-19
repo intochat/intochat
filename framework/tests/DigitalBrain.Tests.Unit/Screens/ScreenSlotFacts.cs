@@ -1,9 +1,7 @@
-using System.Text.Json;
 using DigitalBrain.Neurons;
 using DigitalBrain.Tests.Unit.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using Xunit;
 
 namespace DigitalBrain.Tests.Unit.Screens;
 
@@ -55,24 +53,23 @@ public sealed class SlotParentScreen : Screen<SlotParentState>
 
 public sealed class ScreenSlotFacts
 {
-    private static readonly NeuronId ParentId = new(new BrainId("alice"), "app.slot-parent", "main");
-    private static readonly NeuronId ChildId = new(new BrainId("alice"), "app.slot-child", ScreenExtensions.ChildAddress(ParentId, "editor"));
+    internal static readonly NeuronId ParentId = new(new BrainId("alice"), "app.slot-parent", "main");
+    internal static readonly NeuronId ChildId = new(new BrainId("alice"), "app.slot-child", ScreenExtensions.ChildAddress(ParentId, "editor"));
 
-    private static async Task<(SlotParentScreen Parent, RecordingContext Context)> Attached()
+    internal static async Task<(SlotParentScreen Parent, RecordingContext Context)> Attached()
     {
         var parent = new SlotParentScreen();
         var context = new RecordingContext(ParentId);
         NeuronAttachment.Attach(parent, context);
-        await NeuronAttachment.Activate(parent, CancellationToken.None);
+        await NeuronAttachment.Activate(parent, TestContext.Current.CancellationToken);
         return (parent, context);
     }
 
-    private static async Task<SlotChildScreen> Child(RecordingContext context)
+    internal static async Task<SlotChildScreen> Child(RecordingContext context)
     {
         var child = new SlotChildScreen();
-        // The runtime stamps the hop: the child is called from inside the cluster, through its parent's proxy.
         NeuronAttachment.Attach(child, new RecordingContext(ChildId) { Caller = DigitalBrain.Access.Caller.OfKernel(ChildId.Brain, via: ParentId) });
-        await NeuronAttachment.Activate(child, CancellationToken.None);
+        await NeuronAttachment.Activate(child, TestContext.Current.CancellationToken);
         context.Neurons[ChildId] = child;
         return child;
     }
@@ -134,19 +131,7 @@ public sealed class ScreenSlotFacts
         var grandId = new NeuronId(new BrainId("alice"), "app.slot-grandparent", "main");
         var midId = new NeuronId(new BrainId("alice"), "app.slot-parent", ScreenExtensions.ChildAddress(grandId, "mid"));
         var leafId = new NeuronId(new BrainId("alice"), "app.slot-child", ScreenExtensions.ChildAddress(midId, "editor"));
-        var grand = new SlotGrandparentScreen();
-        var grandContext = new RecordingContext(grandId);
-        NeuronAttachment.Attach(grand, grandContext);
-        await NeuronAttachment.Activate(grand, CancellationToken.None);
-        var mid = new SlotParentScreen();
-        var midContext = new RecordingContext(midId) { Caller = DigitalBrain.Access.Caller.OfKernel(midId.Brain, via: grandId) };
-        NeuronAttachment.Attach(mid, midContext);
-        await NeuronAttachment.Activate(mid, CancellationToken.None);
-        grandContext.Neurons[midId] = mid;
-        var leaf = new SlotChildScreen();
-        NeuronAttachment.Attach(leaf, new RecordingContext(leafId) { Caller = DigitalBrain.Access.Caller.OfKernel(leafId.Brain, via: midId) });
-        await NeuronAttachment.Activate(leaf, CancellationToken.None);
-        midContext.Neurons[leafId] = leaf;
+        var (grand, grandContext, midContext, leaf) = await AttachChainAsync(grandId, midId, leafId);
 
         await grand.Dispatch(new Command("mid/editor", "slot.ping"));
         Assert.Equal(1, leaf.Current.Count);
@@ -159,102 +144,23 @@ public sealed class ScreenSlotFacts
         Assert.Equal([leafId], midContext.Gets);
     }
 
-    [Fact]
-    public async Task A_child_refuses_a_command_or_request_whose_caller_is_not_its_parent()
+    private static async Task<(SlotGrandparentScreen, RecordingContext, RecordingContext, SlotChildScreen)> AttachChainAsync(
+        NeuronId grandId, NeuronId midId, NeuronId leafId)
     {
-        var stranger = new NeuronId(new BrainId("alice"), "app.slot-parent", "other");
-        foreach (var caller in new DigitalBrain.Access.Caller?[] { null, DigitalBrain.Access.Caller.OfKernel(ChildId.Brain), DigitalBrain.Access.Caller.OfKernel(ChildId.Brain, via: stranger) })
-        {
-            var child = new SlotChildScreen();
-            NeuronAttachment.Attach(child, new RecordingContext(ChildId) { Caller = caller });
-            await NeuronAttachment.Activate(child, CancellationToken.None);
-
-            var dispatched = await Assert.ThrowsAsync<ActivationRefusedException>(() => child.Dispatch(new Command(".", "slot.ping")));
-            var requested = await Assert.ThrowsAsync<ActivationRefusedException>(() => child.Request("slot.ping"));
-
-            Assert.Equal((ControlProps.NotFromParent, ControlProps.NotFromParent), (dispatched.Reason, requested.Reason));
-            Assert.Equal(0, child.Current.Count);
-        }
-    }
-
-    [Fact]
-    public async Task Dispatch_awaits_the_child_so_its_failure_reaches_the_caller()
-    {
-        var (parent, context) = await Attached();
-        _ = await Child(context);
-
-        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => parent.Dispatch(new Command("editor", "slot.boom")));
-
-        Assert.Contains("could not toggle", failed.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Send_to_unknown_child_is_refused_and_creates_nothing()
-    {
-        var (parent, context) = await Attached();
-
-        var pending = parent.TestSend(new Command("ghost", "slot.ping"));
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => pending);
-
-        Assert.Equal(ActivationRefusedException.UnknownChild, refused.Reason);
-        Assert.Empty(context.Gets);
-
-        await parent.TestShow(parent.Current with { Keys = [] });
-        refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => parent.TestSend(new Command("editor", "slot.ping")));
-        Assert.Equal(ActivationRefusedException.UnknownChild, refused.Reason);
-        Assert.Empty(context.Gets);
-    }
-
-    [Fact]
-    public async Task Duplicate_slot_keys_in_one_view_throw_at_render()
-    {
-        var (parent, _) = await Attached();
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => parent.TestShow(parent.Current with { Keys = ["a", "a"] }));
-
-        Assert.Contains("'a'", error.Message, StringComparison.Ordinal);
-        Assert.Equal(1, (await parent.Read())!.Generation);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData(".")]
-    [InlineData("..")]
-    [InlineData("a/b")]
-    [InlineData("/")]
-    public async Task Bad_slot_keys_are_rejected_at_render(string key)
-    {
-        var (parent, _) = await Attached();
-
-        var error = await Assert.ThrowsAsync<ArgumentException>(() => parent.TestShow(parent.Current with { Keys = [key] }));
-
-        Assert.Contains($"'{key}'", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("editor//b")]
-    [InlineData("./editor/../b")]
-    [InlineData("..")]
-    [InlineData("./.")]
-    [InlineData("./")]
-    public async Task Bad_send_targets_are_rejected_without_a_get(string target)
-    {
-        var (parent, context) = await Attached();
-
-        var pending = parent.TestSend(new Command(target, "slot.ping"));
-
-        await Assert.ThrowsAsync<ArgumentException>(() => pending);
-        Assert.Empty(context.Gets);
-    }
-
-    [Fact]
-    public void Child_addresses_cannot_collide_across_parents()
-    {
-        var brain = new BrainId("alice");
-        var outer = new NeuronId(brain, "app.slot-parent", "main");
-        var inner = new NeuronId(brain, "app.slot-parent", "main/a");
-
-        Assert.Throws<ArgumentException>(() => ScreenExtensions.ChildAddress(outer, "a/b"));
-        Assert.Equal("alice/app.slot-parent/main/a/b", ScreenExtensions.ChildAddress(inner, "b"));
+        var ct = TestContext.Current.CancellationToken;
+        var grand = new SlotGrandparentScreen();
+        var grandContext = new RecordingContext(grandId);
+        NeuronAttachment.Attach(grand, grandContext);
+        await NeuronAttachment.Activate(grand, ct);
+        var mid = new SlotParentScreen();
+        var midContext = new RecordingContext(midId) { Caller = DigitalBrain.Access.Caller.OfKernel(midId.Brain, via: grandId) };
+        NeuronAttachment.Attach(mid, midContext);
+        await NeuronAttachment.Activate(mid, ct);
+        grandContext.Neurons[midId] = mid;
+        var leaf = new SlotChildScreen();
+        NeuronAttachment.Attach(leaf, new RecordingContext(leafId) { Caller = DigitalBrain.Access.Caller.OfKernel(leafId.Brain, via: midId) });
+        await NeuronAttachment.Activate(leaf, ct);
+        midContext.Neurons[leafId] = leaf;
+        return (grand, grandContext, midContext, leaf);
     }
 }

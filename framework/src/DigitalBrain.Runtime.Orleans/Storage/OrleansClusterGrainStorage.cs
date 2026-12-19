@@ -5,11 +5,6 @@ using Orleans.Storage;
 
 namespace DigitalBrain.Runtime.Orleans;
 
-/// <summary>
-/// Official Orleans <see cref="IGrainStorage"/> adapter for the <c>cluster</c> store, forwarding JSON-encoded grain state
-/// to the configured platform <see cref="IGrainStorage"/> (Azure Blob / Azurite, AdoNet PostgreSQL, or LocalFile/Memory)
-/// via <see cref="OrleansBrainCoordinator"/> without any custom binary <c>BrainLog</c> segment files.
-/// </summary>
 internal sealed class OrleansClusterGrainStorage(OrleansBrainCoordinator coordinator, string? fixedBrainScope = null) : IGrainStorage
 {
     public async Task ReadStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
@@ -53,6 +48,7 @@ internal sealed class OrleansClusterGrainStorage(OrleansBrainCoordinator coordin
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Grain state types and their parameterless constructors are preserved by AotPreservationGenerator and Orleans serializers.")]
     public async Task ClearStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
         ArgumentNullException.ThrowIfNull(grainState);

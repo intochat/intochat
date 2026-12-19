@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -22,93 +21,34 @@ internal sealed record ProposedBehaviorDraft(
     [property: Id(8)] string[] ScopedContracts);
 
 [GenerateSerializer, Alias("workspace.behavior-authoring-state")]
-internal sealed record BehaviorAuthoringState(
-    [property: Id(0)] ProposedBehaviorDraft[] PendingPlans)
+internal sealed record BehaviorAuthoringState([property: Id(0)] ProposedBehaviorDraft[] PendingPlans)
 {
     public BehaviorAuthoringState() : this([]) { }
 }
 
-/// <summary>
-/// Agent-safe C# self-programming proposal neuron (<c>behavior.authoring</c>).
-/// Compiles proposed C# source with the real Roslyn <see cref="AppPackageCompiler"/>,
-/// persists pending approval plans in durable neuron state, emits a consent card to
-/// <see cref="IConversation"/> when a conversation key is supplied, and mounts into
-/// <see cref="IBehaviorHost"/> only upon owner confirmation.
-/// </summary>
 [Neuron("behavior.authoring")]
-internal sealed class BehaviorAuthoringNeuron(ILogger<BehaviorAuthoringNeuron> logger, EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
+internal sealed partial class BehaviorAuthoringNeuron(
+    ILogger<BehaviorAuthoringNeuron> logger,
+    IServiceProvider? services = null,
+    IBehaviorScriptCompiler? compiler = null,
+    EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
 {
-    private static readonly AppPackageCompiler Compiler = new();
-
     public async Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (string.IsNullOrWhiteSpace(proposal.ScriptId) || string.IsNullOrWhiteSpace(proposal.CSharpSource))
         {
-            var errs = new List<string>();
-            if (string.IsNullOrWhiteSpace(proposal.ScriptId)) { errs.Add("ScriptId is required."); }
-            if (string.IsNullOrWhiteSpace(proposal.CSharpSource)) { errs.Add("CSharpSource is required."); }
-            return new BehaviorProposalOutcome(false, null, null, [], [], [.. errs]);
+            return MissingProposalFields(proposal);
         }
-
+        var scriptCompiler = compiler ?? services?.GetService(typeof(IBehaviorScriptCompiler)) as IBehaviorScriptCompiler
+            ?? IBehaviorScriptCompiler.TestDefault ?? throw new InvalidOperationException($"{nameof(IBehaviorScriptCompiler)} is not registered.");
         var scriptId = proposal.ScriptId.Trim();
-        var compilation = Compiler.CompileBehaviorScript(scriptId, proposal.CSharpSource);
-        var capabilities = compilation.Capabilities;
-        if (!compilation.Succeeded || !capabilities.IsValid)
+        var compilation = await scriptCompiler.CompileBehaviorScriptAsync(scriptId, proposal.CSharpSource, ct).ConfigureAwait(true);
+        if (!compilation.Succeeded || !compilation.Capabilities.IsValid)
         {
-            return new BehaviorProposalOutcome(
-                Compiled: false,
-                Sha256: capabilities.Sha256,
-                PendingPlanId: null,
-                SubscribedSignals: [.. capabilities.SubscribedSignals],
-                ScopedContracts: [.. capabilities.ScopedContracts],
-                Diagnostics: [.. compilation.Errors.Concat(capabilities.ValidationErrors).Distinct(StringComparer.Ordinal)]);
+            return FailedCompilation(compilation);
         }
-
-        var planId = $"plan-{capabilities.Sha256[..12]}";
-        var draft = new ProposedBehaviorDraft(
-            PlanId: planId,
-            ScriptId: scriptId,
-            Title: string.IsNullOrWhiteSpace(proposal.Title) ? scriptId : proposal.Title.Trim(),
-            WhatItDoes: proposal.WhatItDoes?.Trim() ?? string.Empty,
-            TriggerSummary: proposal.TriggerSummary?.Trim() ?? string.Empty,
-            CSharpSource: proposal.CSharpSource,
-            Sha256: capabilities.Sha256,
-            SubscribedSignals: [.. capabilities.SubscribedSignals],
-            ScopedContracts: [.. capabilities.ScopedContracts]);
-
-        var nextPlans = State.PendingPlans
-            .Where(p => !string.Equals(p.PlanId, planId, StringComparison.Ordinal))
-            .Append(draft)
-            .ToArray();
-        await Store(State with { PendingPlans = nextPlans });
-
-        if (!string.IsNullOrWhiteSpace(proposal.ConversationKey))
-        {
-            try
-            {
-                var convKey = proposal.ConversationKey.Contains('/', StringComparison.Ordinal)
-                    ? proposal.ConversationKey.Trim()
-                    : new NeuronId(Id.Brain, "conversation", proposal.ConversationKey.Trim()).FullKey();
-                await Brain.Get<IConversation>(convKey).PostReply(
-                    "ino",
-                    $"Proposed live behavior `{draft.ScriptId}` ({draft.Title}) — awaiting owner approval (`{planId}`).",
-                    cards: null,
-                    ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogInformation(ex, "behavior.authoring consent card skipped.");
-            }
-        }
-
-        return new BehaviorProposalOutcome(
-            Compiled: true,
-            Sha256: capabilities.Sha256,
-            PendingPlanId: planId,
-            SubscribedSignals: draft.SubscribedSignals,
-            ScopedContracts: draft.ScopedContracts,
-            Diagnostics: []);
+        return await StageDraftAsync(proposal, scriptId, compilation, ct).ConfigureAwait(true);
     }
 
     public async Task<bool> ApprovePlan(string planId, CancellationToken ct = default)
@@ -118,28 +58,16 @@ internal sealed class BehaviorAuthoringNeuron(ILogger<BehaviorAuthoringNeuron> l
         {
             throw new UnauthorizedAccessException("Only the owner may approve and mount a proposed behavior script.");
         }
-
         var trimmedPlanId = planId.Trim();
         var draft = State.PendingPlans.FirstOrDefault(p => string.Equals(p.PlanId, trimmedPlanId, StringComparison.Ordinal));
-        if (draft is null)
-        {
-            return false;
-        }
-
+        if (draft is null) { return false; }
         BehaviorMountResult result;
         using (edge?.Enter(edge.Kernel(Id.Brain)))
         {
-            result = await Brain.Get<IBehaviorHost>().Mount(draft.ScriptId, draft.CSharpSource, draft.Sha256, ct: ct);
+            result = await Brain.Get<IBehaviorHost>().Mount(draft.ScriptId, draft.CSharpSource, draft.Sha256, ct: ct).ConfigureAwait(true);
         }
-        if (!result.Succeeded)
-        {
-            return false;
-        }
-
-        var nextPlans = State.PendingPlans
-            .Where(p => !string.Equals(p.PlanId, trimmedPlanId, StringComparison.Ordinal))
-            .ToArray();
-        await Store(State with { PendingPlans = nextPlans });
+        if (!result.Succeeded) { return false; }
+        await Store(State with { PendingPlans = [.. State.PendingPlans.Where(p => !string.Equals(p.PlanId, trimmedPlanId, StringComparison.Ordinal))] }).ConfigureAwait(true);
         return true;
     }
 
@@ -151,70 +79,89 @@ internal sealed class BehaviorAuthoringNeuron(ILogger<BehaviorAuthoringNeuron> l
         {
             return new PackagedSkillOutcome(false, string.Empty, string.Empty, string.Empty, string.Empty, request.Audience, [], [], "HandleSlug and at least one ScriptId are required.");
         }
-
-        var owner = Id.Brain.Value;
-        var experienceId = $"{owner}/{slug}";
-        var mounted = await Brain.Get<IBehaviorHost>().ListMounted(ct);
-
-        var requiredContracts = new HashSet<string>(StringComparer.Ordinal);
-        var subscribedSignals = new HashSet<string>(StringComparer.Ordinal);
-        var hashInput = new System.Text.StringBuilder();
-        hashInput.Append(experienceId).Append('|').Append(request.Title).Append('|');
-
-        var matchedCount = 0;
-        foreach (var scriptId in request.ScriptIds)
-        {
-            var entry = mounted.FirstOrDefault(m => string.Equals(m.ScriptId, scriptId, StringComparison.OrdinalIgnoreCase));
-            if (entry is not null)
-            {
-                matchedCount++;
-                hashInput.Append(entry.ScriptId).Append(':').Append(entry.Sha256).Append(';');
-                foreach (var c in entry.ScopedContracts) { requiredContracts.Add(c); }
-                foreach (var s in entry.SubscribedSignals) { subscribedSignals.Add(s); }
-            }
-            else if (State.PendingPlans.FirstOrDefault(p => string.Equals(p.ScriptId, scriptId, StringComparison.OrdinalIgnoreCase)) is { } draft)
-            {
-                matchedCount++;
-                hashInput.Append(draft.ScriptId).Append(':').Append(draft.Sha256).Append(';');
-                foreach (var c in draft.ScopedContracts) { requiredContracts.Add(c); }
-                foreach (var s in draft.SubscribedSignals) { subscribedSignals.Add(s); }
-            }
-        }
-
+        var experienceId = $"{Id.Brain.Value}/{slug}";
+        var mounted = await Brain.Get<IBehaviorHost>().ListMounted(ct).ConfigureAwait(true);
+        var (matchedCount, sha256, requiredContracts, subscribedSignals) = CollectPackagedMetadata(experienceId, request, mounted);
         if (matchedCount == 0)
         {
             return new PackagedSkillOutcome(false, experienceId, string.Empty, string.Empty, string.Empty, request.Audience, [], [], "None of the requested ScriptIds are mounted or staged in this brain.");
         }
-
-        var sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(hashInput.ToString()))).ToLowerInvariant();
-        var shareUri = $"intochat://a/{experienceId}";
-        var webShareUrl = $"https://intochat.io/a/{experienceId}";
         var audience = string.IsNullOrWhiteSpace(request.Audience) ? "Friends" : request.Audience.Trim();
+        var shareUri = $"intochat://a/{experienceId}";
+        await TryPostConversationAsync(request.ShareConversationKey,
+            $"**Shared Skill: {request.Title}** (`{experienceId}`)\n{request.Summary}\n- Audience: `{audience}`\n- SHA-256: `{sha256[..12]}…`\n- Install: `{shareUri}`", ct).ConfigureAwait(true);
+        return new PackagedSkillOutcome(true, experienceId, sha256, shareUri, $"https://intochat.io/a/{experienceId}", audience, requiredContracts, subscribedSignals);
+    }
 
-        if (!string.IsNullOrWhiteSpace(request.ShareConversationKey))
+    private async Task<BehaviorProposalOutcome> StageDraftAsync(BehaviorScriptProposal proposal, string scriptId, BehaviorScriptCompilation compilation, CancellationToken ct)
+    {
+        var capabilities = compilation.Capabilities;
+        var planId = $"plan-{capabilities.Sha256[..12]}";
+        var draft = new ProposedBehaviorDraft(
+            planId, scriptId, string.IsNullOrWhiteSpace(proposal.Title) ? scriptId : proposal.Title.Trim(),
+            proposal.WhatItDoes?.Trim() ?? string.Empty, proposal.TriggerSummary?.Trim() ?? string.Empty,
+            proposal.CSharpSource, capabilities.Sha256, [.. capabilities.SubscribedSignals], [.. capabilities.ScopedContracts]);
+        await Store(State with { PendingPlans = [.. State.PendingPlans.Where(p => !string.Equals(p.PlanId, planId, StringComparison.Ordinal)), draft] }).ConfigureAwait(true);
+        await TryPostConversationAsync(proposal.ConversationKey, $"Proposed live behavior `{draft.ScriptId}` ({draft.Title}) — awaiting owner approval (`{planId}`).", ct).ConfigureAwait(true);
+        return new BehaviorProposalOutcome(true, capabilities.Sha256, planId, draft.SubscribedSignals, draft.ScopedContracts, []);
+    }
+
+    private (int Count, string Sha256, string[] Contracts, string[] Signals) CollectPackagedMetadata(
+        string experienceId, PackageSkillRequest request, BehaviorScriptManifest[] mounted)
+    {
+        var required = new HashSet<string>(StringComparer.Ordinal);
+        var signals = new HashSet<string>(StringComparer.Ordinal);
+        var hashInput = new System.Text.StringBuilder().Append(experienceId).Append('|').Append(request.Title).Append('|');
+        var count = 0;
+        foreach (var scriptId in request.ScriptIds!)
         {
-            try
+            var entry = mounted.FirstOrDefault(m => string.Equals(m.ScriptId, scriptId, StringComparison.OrdinalIgnoreCase));
+            if (entry is not null)
             {
-                var convKey = request.ShareConversationKey.Contains('/', StringComparison.Ordinal)
-                    ? request.ShareConversationKey.Trim()
-                    : new NeuronId(Id.Brain, "conversation", request.ShareConversationKey.Trim()).FullKey();
-                var cardMarkdown = $"📦 **Shared Skill: {request.Title}** (`{experienceId}`)\n{request.Summary}\n- Audience: `{audience}`\n- SHA-256: `{sha256[..12]}…`\n- Install: `{shareUri}`";
-                await Brain.Get<IConversation>(convKey).PostReply("ino", cardMarkdown, cards: null, ct);
+                count++;
+                hashInput.Append(entry.ScriptId).Append(':').Append(entry.Sha256).Append(';');
+                required.UnionWith(entry.ScopedContracts);
+                signals.UnionWith(entry.SubscribedSignals);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            else if (State.PendingPlans.FirstOrDefault(p => string.Equals(p.ScriptId, scriptId, StringComparison.OrdinalIgnoreCase)) is { } draft)
             {
-                logger.LogInformation(ex, "behavior.authoring share card skipped.");
+                count++;
+                hashInput.Append(draft.ScriptId).Append(':').Append(draft.Sha256).Append(';');
+                required.UnionWith(draft.ScopedContracts);
+                signals.UnionWith(draft.SubscribedSignals);
             }
         }
-
-        return new PackagedSkillOutcome(
-            Succeeded: true,
-            ExperienceId: experienceId,
-            Sha256: sha256,
-            ShareUri: shareUri,
-            WebShareUrl: webShareUrl,
-            Audience: audience,
-            RequiredContracts: [.. requiredContracts],
-            SubscribedSignals: [.. subscribedSignals]);
+        return (count, CanonicalSha256.Hex(hashInput.ToString()), [.. required], [.. signals]);
     }
+
+    private async Task TryPostConversationAsync(string? conversationKey, string text, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(conversationKey)) { return; }
+        try
+        {
+            var convKey = conversationKey.Contains('/', StringComparison.Ordinal)
+                ? conversationKey.Trim()
+                : new NeuronId(Id.Brain, "conversation", conversationKey.Trim()).FullKey();
+            await Brain.Get<IConversation>(convKey).PostReply("ino", text, cards: null, ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogCardSkipped(logger, ex);
+        }
+    }
+
+    private static BehaviorProposalOutcome MissingProposalFields(BehaviorScriptProposal proposal)
+    {
+        var errs = new List<string>();
+        if (string.IsNullOrWhiteSpace(proposal.ScriptId)) { errs.Add("ScriptId is required."); }
+        if (string.IsNullOrWhiteSpace(proposal.CSharpSource)) { errs.Add("CSharpSource is required."); }
+        return new BehaviorProposalOutcome(false, null, null, [], [], [.. errs]);
+    }
+
+    private static BehaviorProposalOutcome FailedCompilation(BehaviorScriptCompilation compilation)
+        => new(false, compilation.Capabilities.Sha256, null, [.. compilation.Capabilities.SubscribedSignals],
+            [.. compilation.Capabilities.ScopedContracts], [.. compilation.Errors.Concat(compilation.Capabilities.ValidationErrors).Distinct(StringComparer.Ordinal)]);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "behavior.authoring card skipped.")]
+    private static partial void LogCardSkipped(ILogger logger, Exception error);
 }

@@ -3,26 +3,20 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.OS.Host.Surface;
+using IntoChat.OS.Kernel.Mcp;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-/// <summary>Verified identity stamped onto requests from an executing sandboxed app.</summary>
 internal sealed record VerifiedAppToken(
     string BrainId,
     string AppKey,
     DateTimeOffset ExpiresUtc,
     string[]? AllowedContracts = null)
 {
-    /// <summary>True when the token is restricted strictly to <see cref="AllowedContracts"/>.</summary>
     public bool IsScoped => AllowedContracts is not null;
 }
 
-/// <summary>
-/// Mints and validates HMAC-SHA256 tokens binding every sandboxed app deployment to its exact
-/// <c>(BrainId, AppKey)</c> identity and optional least-privilege <c>AllowedContracts</c> scope so
-/// code running in the sandbox can never forge a caller identity or widen its granted contract scope.
-/// </summary>
 internal sealed class AppTokenService
 {
     private readonly byte[] _secretBytes;
@@ -43,24 +37,14 @@ internal sealed class AppTokenService
     public string Issue(string brainId, string appKey)
         => IssueCore(ParseBrain(brainId), appKey, allowedContracts: null, ttl: null);
 
-    /// <summary>
-    /// Mints a least-privilege token restricted strictly to the specified <paramref name="allowedContracts"/>
-    /// (for example <c>["github", "notifications"]</c>). Passing an empty collection issues a zero-contract token
-    /// that rejects every <c>/edge/sandbox/invoke</c> call.
-    /// </summary>
-    public string IssueScoped(
-        BrainId brainId,
-        string appKey,
-        IEnumerable<string> allowedContracts,
-        TimeSpan? ttl = null)
+    public string IssueScoped(BrainId brainId, string appKey, IEnumerable<string> allowedContracts, TimeSpan? ttl = null)
     {
         ArgumentNullException.ThrowIfNull(allowedContracts);
         var normalized = NeuronContractDiscovery.NormalizeScopeList(allowedContracts);
         var forbidden = normalized.Where(NeuronContractDiscovery.IsAuthorityContract).ToArray();
         if (forbidden.Length > 0)
         {
-            throw new UnauthorizedAccessException(
-                $"Cannot mint a scoped AppToken granting authority contract(s): {string.Join(", ", forbidden)}.");
+            throw new UnauthorizedAccessException($"Cannot mint a scoped AppToken granting authority contract(s): {string.Join(", ", forbidden)}.");
         }
 
         return IssueCore(brainId, appKey, normalized, ttl);
@@ -70,17 +54,10 @@ internal sealed class AppTokenService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
         ArgumentException.ThrowIfNullOrWhiteSpace(appKey);
-        var effectiveTtl = ttl.HasValue
-            ? TimeSpan.FromTicks(Math.Clamp(ttl.Value.Ticks, TimeSpan.FromSeconds(1).Ticks, _ttl.Ticks))
-            : _ttl;
-        var payload = new TokenPayload(
-            brainId.Value,
-            appKey,
-            _time.GetUtcNow().Add(effectiveTtl).ToUnixTimeSeconds(),
-            allowedContracts);
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
-        var signature = ComputeHmac(payloadBytes);
-        return $"{Base64UrlEncode(payloadBytes)}.{Base64UrlEncode(signature)}";
+        var effectiveTtl = ttl.HasValue ? TimeSpan.FromTicks(Math.Clamp(ttl.Value.Ticks, TimeSpan.FromSeconds(1).Ticks, _ttl.Ticks)) : _ttl;
+        var payload = new TokenPayload(brainId.Value, appKey, _time.GetUtcNow().Add(effectiveTtl).ToUnixTimeSeconds(), allowedContracts);
+        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload, KernelMcpJsonContext.Default.TokenPayload);
+        return $"{Base64UrlEncode(payloadBytes)}.{Base64UrlEncode(ComputeHmac(payloadBytes))}";
     }
 
     private static BrainId ParseBrain(string value)
@@ -92,58 +69,33 @@ internal sealed class AppTokenService
     public bool TryVerify(string? token, out VerifiedAppToken? verified)
     {
         verified = null;
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return false;
-        }
-
-        var dot = token.IndexOf('.', StringComparison.Ordinal);
-        if (dot <= 0 || dot >= token.Length - 1)
-        {
-            return false;
-        }
-
-        if (!TryBase64UrlDecode(token[..dot], out var payloadBytes)
-            || !TryBase64UrlDecode(token[(dot + 1)..], out var signature))
-        {
-            return false;
-        }
-
-        var expected = ComputeHmac(payloadBytes);
-        if (!CryptographicOperations.FixedTimeEquals(signature, expected))
-        {
-            return false;
-        }
-
-        TokenPayload? payload;
-        try
-        {
-            payload = JsonSerializer.Deserialize<TokenPayload>(payloadBytes);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-
-        if (payload is null
-            || string.IsNullOrWhiteSpace(payload.BrainId)
-            || string.IsNullOrWhiteSpace(payload.AppKey))
-        {
-            return false;
-        }
-
+        if (!TryExtractSignedSegments(token, out var payloadBytes, out var signature)) { return false; }
+        if (!CryptographicOperations.FixedTimeEquals(signature, ComputeHmac(payloadBytes))) { return false; }
+        var payload = TryDeserializePayload(payloadBytes);
+        if (payload is null || string.IsNullOrWhiteSpace(payload.BrainId) || string.IsNullOrWhiteSpace(payload.AppKey)) { return false; }
         var expires = DateTimeOffset.FromUnixTimeSeconds(payload.ExpiresUnix);
-        if (expires <= _time.GetUtcNow())
-        {
-            return false;
-        }
-
-        var scopes = payload.AllowedContracts is null
-            ? null
-            : NeuronContractDiscovery.NormalizeScopeList(payload.AllowedContracts);
-
+        if (expires <= _time.GetUtcNow()) { return false; }
+        var scopes = payload.AllowedContracts is null ? null : NeuronContractDiscovery.NormalizeScopeList(payload.AllowedContracts);
         verified = new VerifiedAppToken(payload.BrainId, payload.AppKey, expires, scopes);
         return true;
+    }
+
+    private static bool TryExtractSignedSegments(string? token, out byte[] payloadBytes, out byte[] signature)
+    {
+        payloadBytes = [];
+        signature = [];
+        if (string.IsNullOrWhiteSpace(token)) { return false; }
+        var dot = token.IndexOf('.', StringComparison.Ordinal);
+        return dot > 0
+            && dot < token.Length - 1
+            && TryBase64UrlDecode(token[..dot], out payloadBytes)
+            && TryBase64UrlDecode(token[(dot + 1)..], out signature);
+    }
+
+    private static TokenPayload? TryDeserializePayload(byte[] payloadBytes)
+    {
+        try { return JsonSerializer.Deserialize(payloadBytes, KernelMcpJsonContext.Default.TokenPayload); }
+        catch (JsonException) { return null; }
     }
 
     private byte[] ComputeHmac(byte[] data)
@@ -179,9 +131,5 @@ internal sealed class AppTokenService
         }
     }
 
-    private sealed record TokenPayload(
-        string BrainId,
-        string AppKey,
-        long ExpiresUnix,
-        string[]? AllowedContracts = null);
+    internal sealed record TokenPayload(string BrainId, string AppKey, long ExpiresUnix, string[]? AllowedContracts = null);
 }

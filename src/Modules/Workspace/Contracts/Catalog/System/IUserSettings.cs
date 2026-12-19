@@ -8,12 +8,8 @@ public sealed record UserVariableEntry(string Key, string Value);
 
 public sealed record RoleChoice(ModelRole Role, ModelId Model);
 
-// A notification switch an earlier release stored on the settings. Nothing writes or reads it: the Settings app keeps its switches
-// as settings.toggle.* variables. It and NewTabApp stay so stored settings keep deserializing.
 public sealed record NotificationSetting(string Key, bool On);
 
-// Theme is a read-compatible projection slot kept so brains written by older releases still deserialize. ThemeMode is
-// the only writer now (UserSettingsNeuron derives Theme from it on every save); Settings and the shell never write Theme.
 public sealed record UserSettingsState(
     string DisplayName,
     string Theme,
@@ -31,7 +27,25 @@ public sealed record UserSettingsState(
     NotificationSetting[]? Notifications = null,
     string? NewTabApp = null)
 {
+    public const string ComposerSubmitLabelVariableKey = "ui.composer.submit-label";
+
     public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null) { }
+
+    public string? ComposerSubmitLabel
+    {
+        get
+        {
+            var explicitLabel = (Variables ?? [])
+                .FirstOrDefault(static v => string.Equals(v.Key, ComposerSubmitLabelVariableKey, StringComparison.OrdinalIgnoreCase))
+                ?.Value?.Trim();
+            if (!string.IsNullOrEmpty(explicitLabel))
+            {
+                return explicitLabel;
+            }
+
+            return null;
+        }
+    }
 
     public ModelId? RoleOf(ModelRole role)
     {
@@ -88,7 +102,6 @@ public interface IUserSettings
 
     Task<UserSettingsState> SetUiIdentity(string stylePreset, string barLayout);
 
-    /// <summary>Changes the dock layout alone; the style preset is left untouched.</summary>
     Task<UserSettingsState> SetBarLayout(string barLayout);
 
     Task<UserSettingsState> SetPreferences(
@@ -102,4 +115,6 @@ public interface IUserSettings
     Task<UserSettingsState> SetVariable(string key, string value);
 
     Task<UserSettingsState> SetRole(ModelRole role, ModelId model);
+
+    Task<UserSettingsState> Patch(PreferencesPatch patch);
 }

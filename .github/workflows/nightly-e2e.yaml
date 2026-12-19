@@ -24,9 +24,26 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
 
 jobs:
+  changes:
+    name: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.filter.outputs.browser }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            browser:
+              - 'tests/IntoChat.OS.Tests.Browser/**'
+
   item-350-browser-e2e:
     name: Item #350 Playwright E2E Journeys
-    runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.browser == 'true') }}
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "mega"]' || '"ubuntu-latest"') }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -46,3 +63,9 @@ jobs:
       - name: Run Playwright Browser E2E Suites (MTP)
         # Executes the full browser test assembly (including Item350UnifiedProductResetBrowserFacts, MasterPlanBrowserGauntletFacts, FirstReleaseAdversarialGauntletFacts, and WeatherNewsZeroTouchMcpBenchmarkFacts) so no *Facts suite is orphaned.
         run: dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj
+
+  sovereign-os-nightly:
+    name: Sovereign OS Headless KVM & Two-VM NAT Mesh E2E
+    uses: ./.github/workflows/_ci-sovereign-os.yaml
+    with:
+      run-mesh-vms: true

@@ -3,10 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain.Capabilities.Mesh;
 
-/// <summary>
-/// Content-addressed identifier (<c>SHA-256</c> lowercase hex, 64 characters) of an encrypted Mesh shard.
-/// Strictly validated so it can never carry path separators or traversal sequences.
-/// </summary>
 public readonly record struct ShardCid
 {
     public const int HexLength = 64;
@@ -68,9 +64,6 @@ public readonly record struct ShardCid
     public override string ToString() => Value ?? string.Empty;
 }
 
-/// <summary>
-/// Capability scopes granted by a brain owner to a Mesh peer (Friend's PC, NAS, or Cloud replica).
-/// </summary>
 public static class MeshScopes
 {
     public const string ShardReadWrite = "mesh.shard.rw";
@@ -78,12 +71,9 @@ public static class MeshScopes
     public const string EnvelopeRelay = "mesh.envelope.relay";
     public const string ComputeEmbed = "mesh.compute.embed";
     public const string ComputeLlm = "mesh.compute.llm";
+    public const string OwnerEdgeTunnel = "mesh.owner.edge";
 }
 
-/// <summary>
-/// Stateless NIST P-256 ECDSA signed capability token binding a specific peer's mTLS SPKI public key
-/// to bounded scopes, byte quota, request rate, expiry, and revocation epoch.
-/// </summary>
 public sealed record PeerCapabilityGrant(
     string GrantId,
     string IssuerBrainId,
@@ -98,10 +88,6 @@ public sealed record PeerCapabilityGrant(
     long RevocationEpoch,
     byte[] IssuerSignature);
 
-/// <summary>
-/// Owner-signed replication manifest ordering encrypted <see cref="ShardCid"/> chunks for a brain.
-/// Contains zero plaintext metadata beyond shard hashes and monotonic sequence number.
-/// </summary>
 public sealed record EncryptedBrainManifest(
     string BrainId,
     long Sequence,
@@ -111,9 +97,6 @@ public sealed record EncryptedBrainManifest(
     byte[] OwnerPublicKeySpki,
     byte[] OwnerSignature);
 
-/// <summary>
-/// Opt-in sandboxed compute request sent over the Mesh when explicitly granted <c>mesh.compute.*</c>.
-/// </summary>
 public sealed record MeshComputeRequest(
     string RequestId,
     string Scope,
@@ -121,18 +104,47 @@ public sealed record MeshComputeRequest(
     string[] Inputs,
     int MaxTokens = 512);
 
-/// <summary>
-/// Result returned from a sandboxed Mesh compute peer.
-/// </summary>
 public sealed record MeshComputeResponse(
     string RequestId,
     string OutputText,
     float[][]? Embeddings,
-    int TokensUsed);
+    int TokensUsed,
+    int? PromptTokens = null,
+    int? CompletionTokens = null);
+
+public sealed record MeshComputeStreamDelta(
+    string RequestId,
+    string? TextDelta,
+    bool Done,
+    int? PromptTokens = null,
+    int? CompletionTokens = null,
+    bool PreemptedByOwner = false);
+
+public sealed record ConfidentialAttestationChallenge(byte[] Nonce32);
+
+public sealed record ConfidentialEnclaveQuoteBundle(
+    string CpuTeeKind,
+    byte[] CpuAttestationReport,
+    byte[][] CpuCertChainDer,
+    string GpuTeeKind,
+    byte[] GpuSpdmMeasurementQuote,
+    byte[][] GpuCertChainDer,
+    string ExpectedDmVerityRootHash,
+    byte[] BoundServerMtlsSpki);
+
+public interface IMeshQuoteCollector
+{
+    Task<ConfidentialEnclaveQuoteBundle> CollectQuoteAsync(
+        ConfidentialAttestationChallenge challenge,
+        CancellationToken ct = default);
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PeerCapabilityGrant))]
 [JsonSerializable(typeof(EncryptedBrainManifest))]
 [JsonSerializable(typeof(MeshComputeRequest))]
 [JsonSerializable(typeof(MeshComputeResponse))]
+[JsonSerializable(typeof(MeshComputeStreamDelta))]
+[JsonSerializable(typeof(ConfidentialAttestationChallenge))]
+[JsonSerializable(typeof(ConfidentialEnclaveQuoteBundle))]
 public sealed partial class MeshJsonContext : JsonSerializerContext;

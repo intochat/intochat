@@ -3,6 +3,6 @@
     "path": "src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj"
   },
   "sdk": {
-    "version": "17.1.0-preview.1.26569.1"
+    "version": "17.1.0-preview.1.26605.1"
   }
 }

@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using IntoChat.OS.Modules.AI.Inference;
@@ -7,8 +9,6 @@ namespace IntoChat.OS.Modules.AI.Models;
 
 internal static class InferenceMapping
 {
-    // Reasoning and MaxOutputTokens belong to the model selection; the options handed on never carry Reasoning.
-    // Later overrides win per field. Persona is not an inference setting and is read by the caller.
     public static (ModelSelection? Selection, InferenceOptions? Settings) Merge(
         ModelSelection? baseSelection, InferenceOptions? baseOptions, params InferenceOverride?[] overrides)
     {
@@ -22,17 +22,10 @@ internal static class InferenceMapping
         var selection = baseSelection;
         if (model is not null || reasoning is not null || maximum is not null)
         {
-            selection = (selection ?? new()) with
-            {
-                Model = model ?? selection?.Model,
-                Reasoning = reasoning ?? selection?.Reasoning,
-                MaxOutputTokens = maximum ?? selection?.MaxOutputTokens,
-            };
+            selection = (selection ?? new()) with { Model = model ?? selection?.Model, Reasoning = reasoning ?? selection?.Reasoning, MaxOutputTokens = maximum ?? selection?.MaxOutputTokens };
         }
         var overridden = applied.Any(o => o.Temperature is not null || o.TopP is not null || o.MaxOutputTokens is not null);
-        var settings = baseOptions is null && !overridden
-            ? null
-            : (baseOptions ?? new()) with { Temperature = temperature, TopP = topP, MaxOutputTokens = maximum, Reasoning = null };
+        var settings = baseOptions is null && !overridden ? null : (baseOptions ?? new()) with { Temperature = temperature, TopP = topP, MaxOutputTokens = maximum, Reasoning = null };
         return (selection, settings);
     }
 
@@ -40,7 +33,10 @@ internal static class InferenceMapping
     {
         ArgumentNullException.ThrowIfNull(message);
         if (message.Role is not ("system" or "developer" or "user" or "assistant" or "tool"))
-        { throw new ArgumentException($"Unknown message role '{message.Role}'.", nameof(message)); }
+        {
+            throw new ArgumentException($"Unknown message role '{message.Role}'.", nameof(message));
+        }
+
         var chatMessage = new ChatMessage(new ChatRole(message.Role), message.Content.Select(ToContent).ToList());
         if (message.Sender is { } sender)
         {
@@ -66,6 +62,56 @@ internal static class InferenceMapping
         _ => throw new NotSupportedException($"Unsupported inference content {content.GetType().Name}."),
     };
 
+    internal static AiContent FromContent(AIContent content) => content switch
+    {
+        TextContent text => new AiText(text.Text),
+        TextReasoningContent reasoning => new AiReasoning(reasoning.Text ?? string.Empty),
+        UriContent uri when uri.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) => new AiImage(uri.Uri.ToString(), uri.MediaType),
+        UriContent uri when uri.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => new AiAudio(uri.Uri.ToString(), uri.MediaType),
+        DataContent data when data.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) => new AiImage(data.Uri, data.MediaType),
+        DataContent data when data.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => new AiAudio(data.Uri, data.MediaType),
+        DataContent data => new AiBinary(data.Data, data.MediaType),
+        FunctionCallContent call => new AiToolCall(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)),
+        FunctionResultContent result => new AiToolResult(result.CallId, ToolJson.Serialize(result.Result)),
+        _ => throw new NotSupportedException($"Unsupported provider content {content.GetType().Name}; it cannot be silently dropped."),
+    };
+
+    internal static void ValidateRequest(InferenceRequest request, ModelDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (request.Messages is not { Count: > 0 }) { throw new ArgumentException("At least one message is required.", nameof(request)); }
+        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiImage || (c is AiBinary b && b.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
+            && descriptor.Vision != CapabilitySupport.Supported)
+        { throw new ArgumentException("The model does not declare vision support.", nameof(request)); }
+        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiAudio || (c is AiBinary b && b.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))))
+        { throw new ArgumentException("These chat adapters do not declare audio input support; use transcription first.", nameof(request)); }
+        if (request.Tools is { Count: > 0 } && descriptor.Tools != CapabilitySupport.Supported)
+        { throw new ArgumentException("The model does not declare tool support.", nameof(request)); }
+        ValidateOptions(request.Options, descriptor);
+    }
+
+    internal static ChatOptions CreateOptions(ResolvedModel model, InferenceOptions? settings, ModelDescriptor? descriptor = null)
+    {
+        settings ??= new();
+        ValidateOptions(settings, descriptor);
+        ValidateNumericLimits(model, settings, descriptor);
+
+        var options = ModelCatalog.CreateOptions(model);
+        ApplyThinkingAndSchema(options, model, settings);
+        ApplyProviderAndExtensionSettings(options, model, settings, descriptor);
+
+        options.Temperature = settings.Temperature;
+        options.TopP = settings.TopP;
+        options.MaxOutputTokens = settings.MaxOutputTokens ?? options.MaxOutputTokens;
+        if (settings.Reasoning is not null)
+        { throw new ArgumentException("Select reasoning through InferenceRequest.Model.Reasoning so provider validation applies.", nameof(settings)); }
+        return options;
+    }
+
+    internal static InferenceUsage? Usage(UsageDetails? usage)
+        => usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount);
+
     private static JsonElement ParseToolResultJsonOrText(string? raw)
     {
         if (string.IsNullOrEmpty(raw))
@@ -83,20 +129,6 @@ internal static class InferenceMapping
             return JsonSerializer.SerializeToElement(raw, AiInferenceJson.Default.String);
         }
     }
-
-    internal static AiContent FromContent(AIContent content) => content switch
-    {
-        TextContent text => new AiText(text.Text),
-        TextReasoningContent reasoning => new AiReasoning(reasoning.Text ?? string.Empty),
-        UriContent uri when uri.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) => new AiImage(uri.Uri.ToString(), uri.MediaType),
-        UriContent uri when uri.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => new AiAudio(uri.Uri.ToString(), uri.MediaType),
-        DataContent data when data.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) => new AiImage(data.Uri, data.MediaType),
-        DataContent data when data.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => new AiAudio(data.Uri, data.MediaType),
-        DataContent data => new AiBinary(data.Data, data.MediaType),
-        FunctionCallContent call => new AiToolCall(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)),
-        FunctionResultContent result => new AiToolResult(result.CallId, ToolJson.Serialize(result.Result)),
-        _ => throw new NotSupportedException($"Unsupported provider content {content.GetType().Name}; it cannot be silently dropped."),
-    };
 
     private static AIContent Media(string uri, string? mediaType, string prefix)
     {
@@ -120,30 +152,9 @@ internal static class InferenceMapping
     private static DataContent Binary(ReadOnlyMemory<byte> data, string mediaType)
     {
         const int maximumBytes = 25 * 1024 * 1024;
-        if (data.Length is 0 or > maximumBytes)
-        {
-            throw new ArgumentException("Binary media must contain between 1 byte and 25 MiB.", nameof(data));
-        }
-        if (string.IsNullOrWhiteSpace(mediaType))
-        {
-            throw new ArgumentException("Binary media requires a valid media type.", nameof(mediaType));
-        }
+        if (data.Length is 0 or > maximumBytes) { throw new ArgumentException("Binary media must contain between 1 byte and 25 MiB.", nameof(data)); }
+        if (string.IsNullOrWhiteSpace(mediaType)) { throw new ArgumentException("Binary media requires a valid media type.", nameof(mediaType)); }
         return new DataContent(data, mediaType);
-    }
-
-    internal static void ValidateRequest(InferenceRequest request, ModelDescriptor descriptor)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(descriptor);
-        if (request.Messages is not { Count: > 0 }) { throw new ArgumentException("At least one message is required.", nameof(request)); }
-        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiImage || (c is AiBinary b && b.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
-            && descriptor.Vision != CapabilitySupport.Supported)
-        { throw new ArgumentException("The model does not declare vision support.", nameof(request)); }
-        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiAudio || (c is AiBinary b && b.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))))
-        { throw new ArgumentException("These chat adapters do not declare audio input support; use transcription first.", nameof(request)); }
-        if (request.Tools is { Count: > 0 } && descriptor.Tools != CapabilitySupport.Supported)
-        { throw new ArgumentException("The model does not declare tool support.", nameof(request)); }
-        ValidateOptions(request.Options, descriptor);
     }
 
     private static void ValidateOptions(InferenceOptions? options, ModelDescriptor? descriptor)
@@ -160,12 +171,9 @@ internal static class InferenceMapping
         { throw new ArgumentException("The model does not declare structured output support.", nameof(options)); }
     }
 
-    internal static ChatOptions CreateOptions(ResolvedModel model, InferenceOptions? settings, ModelDescriptor? descriptor = null)
+    private static void ValidateNumericLimits(ResolvedModel model, InferenceOptions settings, ModelDescriptor? descriptor)
     {
-        settings ??= new();
-        ValidateOptions(settings, descriptor);
-        if (model.Reasoning is not null && descriptor?.AllowedReasoning is { } allowed
-            && !allowed.Contains(model.Reasoning, StringComparer.OrdinalIgnoreCase))
+        if (model.Reasoning is not null && descriptor?.AllowedReasoning is { } allowed && !allowed.Contains(model.Reasoning, StringComparer.OrdinalIgnoreCase))
         { throw new ArgumentException("The resolved reasoning value is not allowed by the model profile.", nameof(model)); }
         if (model.MaxOutputTokens is { } configuredMaximum && descriptor?.MaximumOutputTokens is { } modelMaximum && configuredMaximum > modelMaximum)
         { throw new ArgumentException("The resolved maximum output tokens exceed the model's declared output limit.", nameof(model)); }
@@ -174,7 +182,10 @@ internal static class InferenceMapping
         if (settings.TopP is { } topP && (!float.IsFinite(topP) || topP < 0 || topP > 1))
         { throw new ArgumentOutOfRangeException(nameof(settings), "TopP must be finite and between 0 and 1."); }
         if (settings.MaxOutputTokens is <= 0) { throw new ArgumentOutOfRangeException(nameof(settings), "MaxOutputTokens must be positive."); }
-        var options = ModelCatalog.CreateOptions(model);
+    }
+
+    private static void ApplyThinkingAndSchema(ChatOptions options, ResolvedModel model, InferenceOptions settings)
+    {
         if (model.Provider == AiProvider.Ollama && model.Reasoning is { } effort)
         {
             options.AdditionalProperties ??= [];
@@ -190,8 +201,13 @@ internal static class InferenceMapping
             using var schemaDoc = JsonDocument.Parse(settings.ResponseSchemaJson);
             options.ResponseFormat = ChatResponseFormat.ForJsonSchema(schemaDoc.RootElement.Clone());
         }
+    }
+
+    private static void ApplyProviderAndExtensionSettings(ChatOptions options, ResolvedModel model, InferenceOptions settings, ModelDescriptor? descriptor)
+    {
         if (settings.Provider is not null && settings.ProviderOptions is { Count: > 0 })
         { throw new ArgumentException("Select typed provider settings or extension properties, not both.", nameof(settings)); }
+
         switch (settings.Provider)
         {
             case null: break;
@@ -199,64 +215,31 @@ internal static class InferenceMapping
                 options.AllowMultipleToolCalls = openai.ParallelToolCalls;
                 break;
             case Ollama.OllamaInferenceOptions ollama when model.Provider == AiProvider.Ollama:
-                options.AdditionalProperties ??= [];
-                if (ollama.ContextWindowTokens is { } context)
-                {
-                    if (context <= 0 || descriptor?.ContextWindowTokens is not { } maximum || context > maximum)
-                    { throw new ArgumentException("Ollama context window must be positive and within a declared model context limit.", nameof(settings)); }
-                    options.AdditionalProperties["num_ctx"] = context;
-                }
-                if (ollama.Think is { } think)
-                {
-                    if (model.Reasoning is not null) { throw new ArgumentException("Select Ollama Think or reasoning effort, not both.", nameof(settings)); }
-                    options.AdditionalProperties["think"] = think;
-                }
+                ApplyOllamaOptions(options, model, ollama, descriptor);
                 break;
             default: throw new ArgumentException("The provider settings do not match the selected provider.", nameof(settings));
         }
-        // Only explicitly mapped extensions are accepted; arbitrary SDK objects never cross the contract.
+
         foreach (var option in settings.ProviderOptions ?? new Dictionary<string, string>())
         {
             options.AllowMultipleToolCalls = model.Provider == AiProvider.OpenAI && option.Key == "parallel_tool_calls" && bool.TryParse(option.Value, out var parallel)
                 ? parallel : throw new ArgumentException($"Unsupported {model.Provider} option '{option.Key}' or invalid value.", nameof(settings));
         }
-        options.Temperature = settings.Temperature;
-        options.TopP = settings.TopP;
-        options.MaxOutputTokens = settings.MaxOutputTokens ?? options.MaxOutputTokens;
-        if (settings.Reasoning is not null)
-        { throw new ArgumentException("Select reasoning through InferenceRequest.Model.Reasoning so provider validation applies.", nameof(settings)); }
-        return options;
     }
 
-    internal static InferenceUsage? Usage(UsageDetails? usage)
-        => usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount);
-}
-
-// A per-turn override read from a context entry; every field is optional and only set fields apply.
-internal sealed record InferenceOverride(string? Model, float? Temperature, float? TopP, string? Reasoning, int? MaxOutputTokens, string? Persona)
-{
-    public static InferenceOverride? Parse(string json)
+    private static void ApplyOllamaOptions(ChatOptions options, ResolvedModel model, Ollama.OllamaInferenceOptions ollama, ModelDescriptor? descriptor)
     {
-        try { return JsonSerializer.Deserialize(json, AiInferenceJson.Default.InferenceOverride); }
-        catch (JsonException) { return null; }
-    }
-}
-
-// One serializer for tool arguments, results and usage: MEAI's source-generated contracts, so no reflection path
-// (AOT/trim safe). MEAI's own options write indented JSON; tool strings stay compact. Values go through the object
-// contract, which resolves the runtime type against the same options and writes null as "null".
-internal static class ToolJson
-{
-    private static readonly JsonSerializerOptions Options = Compact();
-
-    public static JsonTypeInfo Type<T>() => Options.GetTypeInfo(typeof(T));
-
-    public static string Serialize(object? value) => JsonSerializer.Serialize(value, Type<object>());
-
-    private static JsonSerializerOptions Compact()
-    {
-        var options = new JsonSerializerOptions(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
-        options.MakeReadOnly();
-        return options;
+        options.AdditionalProperties ??= [];
+        if (ollama.ContextWindowTokens is { } context)
+        {
+            if (context <= 0 || descriptor?.ContextWindowTokens is not { } maximum || context > maximum)
+            { throw new ArgumentException("Ollama context window must be positive and within a declared model context limit.", nameof(ollama)); }
+            options.AdditionalProperties["num_ctx"] = context;
+        }
+        if (ollama.Think is { } think)
+        {
+            if (model.Reasoning is not null) { throw new ArgumentException("Select Ollama Think or reasoning effort, not both.", nameof(ollama)); }
+            options.AdditionalProperties["think"] = think;
+        }
     }
 }

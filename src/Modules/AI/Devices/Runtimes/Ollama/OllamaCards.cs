@@ -19,12 +19,9 @@ internal static class OllamaCards
         }
 
         const string latestSuffix = ":latest";
-        if (tagName.EndsWith(latestSuffix, StringComparison.OrdinalIgnoreCase))
-        {
-            return KnownModels.Find(tagName[..^latestSuffix.Length]);
-        }
-
-        return null;
+        return tagName.EndsWith(latestSuffix, StringComparison.OrdinalIgnoreCase)
+            ? KnownModels.Find(tagName[..^latestSuffix.Length])
+            : null;
     }
 
     internal static ModelCard FromTag(Model tag, ShowModelResponse? show)
@@ -38,9 +35,7 @@ internal static class OllamaCards
         }
 
         var details = show?.Details ?? tag.Details;
-        var rawFamily = !string.IsNullOrWhiteSpace(details?.Family)
-            ? details.Family
-            : BaseName(tag.Name);
+        var rawFamily = !string.IsNullOrWhiteSpace(details?.Family) ? details.Family : BaseName(tag.Name);
         var family = TitleCase(rawFamily);
         var paramSize = details?.ParameterSize?.Trim();
         var displayName = string.IsNullOrWhiteSpace(paramSize) ? family : $"{family} {paramSize}";
@@ -89,38 +84,19 @@ internal static class OllamaCards
         }
 
         var text = parameterSize.Trim().ToUpperInvariant();
-        double multiplier;
-        string digits;
-        if (text.EndsWith('B'))
-        {
-            multiplier = 1d;
-            digits = text[..^1];
-        }
-        else if (text.EndsWith('M'))
-        {
-            multiplier = 0.001d;
-            digits = text[..^1];
-        }
-        else
-        {
-            return Tier.Balanced;
-        }
+        var (multiplier, digits) = text.EndsWith('B')
+            ? (1d, text[..^1])
+            : text.EndsWith('M')
+                ? (0.001d, text[..^1])
+                : (0d, string.Empty);
 
-        if (!double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || number <= 0)
+        if (multiplier <= 0 || !double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || number <= 0)
         {
             return Tier.Balanced;
         }
 
         var billions = number * multiplier;
-        if (billions < 8d)
-        {
-            return Tier.Fast;
-        }
-        if (billions < 30d)
-        {
-            return Tier.Balanced;
-        }
-        return Tier.Deep;
+        return billions < 8d ? Tier.Fast : billions < 30d ? Tier.Balanced : Tier.Deep;
     }
 
     private static string BaseName(string tagName)
@@ -135,6 +111,7 @@ internal static class OllamaCards
         {
             return "Ollama";
         }
+
         var trimmed = value.Trim();
         return char.ToUpperInvariant(trimmed[0]) + trimmed[1..];
     }

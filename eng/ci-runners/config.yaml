@@ -1,0 +1,54 @@
+# IntoChat OS dogfood configuration for hanzhad/self-hosted-ci-runners (v1.1.0+)
+#
+# Usage:
+#   1. Ensure companion binaries are staged:
+#        dotnet run intochat.cs ensure-companions --install-user-bin
+#   2. Start the isolated runner stack on any IntoChat machine or Sovereign OS node:
+#        docker compose -f eng/ci-runners/docker-compose.intochat.yml up -d
+#   3. Provision & unlock your fine-grained GitHub PAT into tmpfs RAM (/run/ci-runners/pat.d) via pin-vault:
+#        pin-vault add ci-intochat --stdin \
+#          --receiver-cmd ci-runners \
+#          --receiver-arg unlock --receiver-arg --owner --receiver-arg intochat --receiver-arg --stdin \
+#          --kind github-pat --tag ci-runners --tag owner:intochat \
+#          --expects github-token --receiver-target ci-runners:intochat
+#        pin-vault unlock --gui ci-intochat
+#   4. Set repository variable INTOCHAT_SELF_HOSTED_CI=true (or trigger workflow_dispatch with use_self_hosted=true).
+
+host_tag: intochat-node
+runtime_profile: kata-dragonball
+egress_mode: allowlist
+cache_max_gb: 24
+
+repos:
+  - intochat/intochat
+
+memory_floor_mib: 2048
+mega_drain_warn_seconds: 1800
+claim_delay_seconds: 0
+poll_interval_seconds: 5
+idle_poll_interval_seconds: 15
+control_addr: 0.0.0.0:47291
+control_socket: /run/ci-runners/api.sock
+
+slots:
+  little:
+    count: 2
+    cpus: 4
+    memory_mib: 4096
+    max_busy_seconds: 2700
+  big:
+    count: 2
+    cpus: 4
+    memory_mib: 8192
+    max_busy_seconds: 2700
+    steal_after_seconds: 30
+  mega:
+    count: 1
+    cpus: 12
+    memory_mib: 16384
+    max_busy_seconds: 21600
+
+label_aliases:
+  dotnet-lint: little
+  dotnet-build: big
+  sovereign-kvm: mega

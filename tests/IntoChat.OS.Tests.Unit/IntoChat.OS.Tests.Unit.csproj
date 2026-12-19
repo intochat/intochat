@@ -3,49 +3,25 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../framework/src/DigitalBrain.Deployment.Pulumi/DigitalBrain.Deployment.Pulumi.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-    <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
-    <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopKeyBackup.cs" Link="Desktop/DesktopKeyBackup.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopMasterKey.cs" Link="Desktop/DesktopMasterKey.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopBootstrap.cs" Link="Desktop/DesktopBootstrap.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopKernelStatus.cs" Link="Desktop/DesktopKernelStatus.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopEnrollment.cs" Link="Desktop/DesktopEnrollment.cs" />
-    <Compile Include="../../src/IntoChat.OS.Desktop/DesktopShutdownCoordinator.cs" Link="Desktop/DesktopShutdownCoordinator.cs" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="LocalSetup/fixtures/*.json" CopyToOutputDirectory="PreserveNewest" Link="fixtures/%(Filename)%(Extension)" />
-    <Content Include="../../tests/fixtures/wire/*.json" Link="wire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Modules/Infrastructure/Windows/hostile-paths.json" Link="hostile-paths.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="AspireHosting/Snapshots/*.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Components/Aspire/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="AspireGolden/%(Filename)%(Extension)" />
-    <None Include="Modules/Workspace/Friends/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="FriendsGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
+    <ProjectReference Include="../../src/IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
-    <ProjectReference Include="../../src/Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
-    <ProjectReference Include="../../src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
     <ProjectReference Include="../../src/Modules/AI/Generators/IntoChat.OS.Modules.AI.Generators.csproj" ReferenceOutputAssembly="true" />
-    <ProjectReference Include="../../src/Modules/AI/IntoChat.OS.Modules.AI.csproj" />
-    <ProjectReference Include="../../src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
-    <ProjectReference Include="../../src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
-    <ProjectReference Include="../../src/Components/Aspire/IntoChat.Aspire.csproj" />
-    <ProjectReference Include="../../src/Components/Mesh/IntoChat.Mesh.csproj" />
-    <ProjectReference Include="../../src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
-    <ProjectReference Include="../../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
+    <ProjectReference Include="../../src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS.Tests.Support/IntoChat.OS.Tests.Support.csproj" />
   </ItemGroup>

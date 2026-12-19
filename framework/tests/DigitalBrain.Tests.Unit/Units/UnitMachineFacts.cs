@@ -140,7 +140,6 @@ public sealed class UnitMachineFacts
         var command = published.CommandAt("btn");
         Assert.Equal((".", "test.bump"), (command.Target, command.Signal));
         Assert.Equal(5, command.Args!.Value.GetProperty("amount").GetInt32());
-        // Only the screen that handles the command names who acted.
         Assert.False(command.Args.Value.TryGetProperty("by", out _));
     }
 }

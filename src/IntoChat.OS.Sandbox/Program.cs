@@ -1,47 +1,19 @@
-using System.Security.Cryptography;
 using System.Text;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Sandbox;
+using IntoChat.OS.Sandbox.Compiler;
+using IntoChat.OS.Sandbox.DevBox;
+using IntoChat.OS.Sandbox.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
 
 var builder = WebApplication.CreateBuilder(args);
-
-var configuredUrls = builder.Configuration[WebHostDefaults.ServerUrlsKey]
-    ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
-if (string.IsNullOrWhiteSpace(configuredUrls))
-{
-    var port = Environment.GetEnvironmentVariable("PORT");
-    var listenUrl = int.TryParse(port, out var portNumber) && portNumber > 0
-        ? $"http://0.0.0.0:{portNumber}"
-        : "http://0.0.0.0:8080";
-    builder.WebHost.UseUrls(listenUrl);
-}
-
-var kernelUrl = builder.Configuration["SANDBOX_KERNEL_URL"];
-builder.Services.AddHttpClient("SandboxKernel", client =>
-{
-    if (!string.IsNullOrWhiteSpace(kernelUrl)
-        && Uri.TryCreate(kernelUrl, UriKind.Absolute, out var baseUri))
-    {
-        client.BaseAddress = baseUri;
-    }
-});
-
-builder.Services.AddSingleton(sp =>
-{
-    var factory = sp.GetRequiredService<IHttpClientFactory>();
-    var config = sp.GetRequiredService<IConfiguration>();
-    var logger = sp.GetRequiredService<ILogger<AppSandboxHost>>();
-    return new AppSandboxHost(factory.CreateClient("SandboxKernel"), config, logger);
-});
-
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default));
+var normalizedUnixSocketPath = SandboxHostSetup.ConfigureTransport(builder);
+SandboxHostSetup.RegisterServices(builder);
 
 var app = builder.Build();
 
 static IResult HealthStatus(AppSandboxHost host)
-    => Results.Ok(new { status = "ok", loadedApps = host.LoadedAppCount });
+    => Results.Json(new SandboxStatusResponse("ok", host.LoadedAppCount), SandboxHostJsonContext.Default.SandboxStatusResponse);
 
 app.MapGet("/health", HealthStatus);
 app.MapGet("/alive", HealthStatus);
@@ -51,96 +23,39 @@ var enrollKey = app.Configuration["SANDBOX_ENROLL_KEY"];
 var enrollKeyBytes = string.IsNullOrEmpty(enrollKey) ? null : Encoding.UTF8.GetBytes(enrollKey);
 
 var apps = app.MapGroup("/apps");
-if (enrollKeyBytes is not null)
-{
-    apps.AddEndpointFilter(async (context, next) =>
-    {
-        if (!context.HttpContext.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var provided)
-            || provided.Count != 1)
-        {
-            return Results.Unauthorized();
-        }
+SandboxHostSetup.RequireSharedSecret(apps, enrollKeyBytes, allowDevBoxHeaders: false);
+SandboxHostSetup.MapAppRoutes(apps);
 
-        var providedBytes = Encoding.UTF8.GetBytes(provided[0] ?? string.Empty);
-        if (providedBytes.Length != enrollKeyBytes.Length
-            || !CryptographicOperations.FixedTimeEquals(providedBytes, enrollKeyBytes))
-        {
-            return Results.Unauthorized();
-        }
+var compiler = app.MapGroup("/compiler");
+SandboxHostSetup.RequireSharedSecret(compiler, enrollKeyBytes, allowDevBoxHeaders: false);
+compiler.MapPost("/compile", (CompileScriptWireRequest request, SandboxScriptCompiler svc) =>
+    Results.Json(svc.Compile(request), SandboxWireJsonContext.Default.CompileScriptWireResponse));
 
-        return await next(context).ConfigureAwait(false);
-    });
-}
+var rules = app.MapGroup("/rules");
+SandboxHostSetup.RequireSharedSecret(rules, enrollKeyBytes, allowDevBoxHeaders: false);
+rules.MapPost("/evaluate", async (EvaluateRuleWireRequest request, SandboxRuleExecutor executor, CancellationToken ct) =>
+    Results.Json(await executor.EvaluateAsync(request, ct).ConfigureAwait(false), SandboxWireJsonContext.Default.EvaluateRuleWireResponse));
 
-apps.MapPost("/deploy", async (DeployAppRequest request, AppSandboxHost host, CancellationToken cancellationToken) =>
-{
-    if (string.IsNullOrWhiteSpace(request.BrainId)
-        || string.IsNullOrWhiteSpace(request.AppKey)
-        || string.IsNullOrWhiteSpace(request.AssemblyBase64))
-    {
-        return Results.BadRequest(new { error = "BrainId, AppKey, and AssemblyBase64 are required." });
-    }
+var roslyn = app.MapGroup("/roslyn");
+SandboxHostSetup.RequireSharedSecret(roslyn, enrollKeyBytes, allowDevBoxHeaders: false);
+SandboxRoslynRoutes.MapEndpoints(roslyn);
 
-    try
-    {
-        var response = await host.DeployAsync(request, cancellationToken).ConfigureAwait(false);
-        return Results.Ok(response);
-    }
-    catch (FileLoadException error)
-    {
-        return Results.UnprocessableEntity(new { error = error.Message, kind = "DisallowedAssembly", fileName = error.FileName });
-    }
-    catch (Exception error) when (error is BadImageFormatException or InvalidOperationException or ArgumentException)
-    {
-        return Results.BadRequest(new { error = error.Message, kind = error.GetType().Name });
-    }
-});
+var devBoxToken = app.Configuration["DEVBOX_AGENT_TOKEN"];
+var devBoxTokenBytes = !string.IsNullOrWhiteSpace(devBoxToken) ? Encoding.UTF8.GetBytes(devBoxToken) : enrollKeyBytes;
 
-apps.MapPost("/dispatch", async (DispatchAppRequest request, AppSandboxHost host, CancellationToken cancellationToken) =>
-{
-    if (string.IsNullOrWhiteSpace(request.BrainId)
-        || string.IsNullOrWhiteSpace(request.AppKey)
-        || string.IsNullOrWhiteSpace(request.Kind))
-    {
-        return Results.BadRequest(new { error = "BrainId, AppKey, and Kind are required." });
-    }
+var devboxApi = app.MapGroup("/devbox/v1");
+SandboxHostSetup.RequireSharedSecret(devboxApi, devBoxTokenBytes, allowDevBoxHeaders: true);
+devboxApi.MapPost("/execute", async (DevBoxAgentRequest request, DevBoxWorkspaceEngine engine, CancellationToken ct) =>
+    Results.Ok(await engine.ExecuteAsync(request, ct).ConfigureAwait(false)));
 
-    try
-    {
-        var response = await host.DispatchAsync(request, cancellationToken).ConfigureAwait(false);
-        return Results.Ok(response);
-    }
-    catch (KeyNotFoundException ex)
-    {
-        return Results.NotFound(new { error = ex.Message });
-    }
-});
+var devboxPreview = app.Map("/preview/{sessionKey}/{resource}/{**restPath}", (
+    HttpContext http,
+    string sessionKey,
+    string resource,
+    string? restPath,
+    DevBoxAspireSupervisor supervisor,
+    CancellationToken ct) => supervisor.ProxyPreviewAsync(http, sessionKey, resource, restPath, ct));
+SandboxHostSetup.RequireSharedSecret(devboxPreview, devBoxTokenBytes, allowDevBoxHeaders: true);
 
-apps.MapPost("/unload", async (UnloadAppRequest request, AppSandboxHost host, CancellationToken cancellationToken) =>
-{
-    if (string.IsNullOrWhiteSpace(request.BrainId) || string.IsNullOrWhiteSpace(request.AppKey))
-    {
-        return Results.BadRequest(new { error = "BrainId and AppKey are required." });
-    }
-
-    var response = await host.UnloadAsync(request.BrainId, request.AppKey, cancellationToken).ConfigureAwait(false);
-    return Results.Ok(response);
-});
-
-app.Lifetime.ApplicationStarted.Register(() =>
-{
-    var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
-    if (addresses is null)
-    {
-        return;
-    }
-
-    foreach (var address in addresses)
-    {
-        Console.WriteLine($"SANDBOX_LISTENING={address}");
-    }
-
-    Console.Out.Flush();
-});
-
+SandboxHostSetup.RegisterStartupBanner(app, normalizedUnixSocketPath);
 await app.RunAsync().ConfigureAwait(false);

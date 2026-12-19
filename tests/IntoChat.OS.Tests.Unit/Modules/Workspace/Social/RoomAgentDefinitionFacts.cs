@@ -14,28 +14,26 @@ public sealed class RoomAgentDefinitionFacts
         Assert.Equal(SharedRoomAgentPolicy.DefaultRoomDisplayName, definition.DisplayName);
         Assert.Empty(definition.Contexts);
         Assert.False(definition.IncludeComponentOperations);
-        Assert.Null(definition.OperationApps);
         Assert.Null(definition.ToolSources);
-        Assert.Equal([typeof(IConversation).FullName!], definition.Contracts);
-        Assert.DoesNotContain(definition.Contracts, c => c.Contains("IFiles", StringComparison.Ordinal));
-        Assert.DoesNotContain(definition.Contracts, c => c.Contains("IMemory", StringComparison.Ordinal));
-        Assert.DoesNotContain(definition.Contracts, c => c.Contains("IUserSettings", StringComparison.Ordinal));
-        Assert.DoesNotContain(definition.Contracts, c => c.Contains("IStudio", StringComparison.Ordinal));
+        Assert.Null(definition.MemoryScopeKey);
         Assert.Equal(SenderKind.Agent, SharedRoomAgentPolicy.RoomAgentSender.Kind);
+
+        // The room filter keeps only [RoomSafe] contracts on the caller-derived surface; the room seat reads IConversation.
+        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(DigitalBrain.IScreen)));
     }
 
     [Fact]
-    public void ConfineStripsPrivateContractsContextsAndComponentOperations()
+    public void ConfineStripsPrivateContextsComponentOperationsToolSourcesAndMemoryScope()
     {
         var privileged = new AgentDefinition
         {
             DisplayName = "Custom Bot",
             Instructions = "Be helpful.",
-            Contracts = ["IntoChat.OS.Modules.Apps.IFiles", "IntoChat.OS.Modules.AI.Memory.IMemory", typeof(IConversation).FullName!],
             Contexts = ["context/profile", "context/private"],
             IncludeComponentOperations = true,
-            OperationApps = ["files", "settings"],
             ToolSources = ["mcp-private"],
+            MemoryScopeKey = "memory/bots/custom",
         };
 
         var confined = SharedRoomAgentPolicy.Confine(privileged, "Shared Room");
@@ -43,9 +41,14 @@ public sealed class RoomAgentDefinitionFacts
 
         Assert.Empty(confined.Contexts);
         Assert.False(confined.IncludeComponentOperations);
-        Assert.Null(confined.OperationApps);
         Assert.Null(confined.ToolSources);
-        Assert.Equal([typeof(IConversation).FullName!], confined.Contracts);
+        Assert.Null(confined.MemoryScopeKey);
+        Assert.Contains("zero access to any participant's private brain", confined.Instructions, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { IncludeComponentOperations = true }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { MemoryScopeKey = "memory/bots/custom" }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { ToolSources = ["mcp-private"] }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { Contexts = ["context/profile"] }));
     }
 
     [Theory]

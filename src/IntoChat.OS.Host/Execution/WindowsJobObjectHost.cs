@@ -1,4 +1,3 @@
-// os-only: Win32 Job Object + IOCP lifecycle, limit enforcement, and Paper 19 terminate-and-drain host.
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -12,10 +11,6 @@ internal readonly record struct WindowsJobLimitSummary(
     ulong JobMemoryLimitBytes,
     uint UiRestrictionFlags);
 
-/// <summary>
-/// Owns a configured Win32 Job Object (<c>KILL_ON_JOB_CLOSE</c>, active process cap, memory cap, <c>0xFF</c> UI
-/// restrictions) and its associated I/O Completion Port for deterministic Paper 19 terminate-and-drain teardown.
-/// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsJobObjectHost : IDisposable
 {
@@ -63,48 +58,14 @@ internal sealed class WindowsJobObjectHost : IDisposable
     public static WindowsJobObjectHost Create(ConfinementSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
-
         var job = Native.CreateJobObjectW(IntPtr.Zero, null);
-        if (job == IntPtr.Zero)
-        {
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObjectW failed.");
-        }
-
-        var iocp = IntPtr.Zero;
-        var computed = ComputeLimits(spec);
-        var limitSize = Marshal.SizeOf<Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
+        if (job == IntPtr.Zero) { throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObjectW failed."); }
+        var (iocp, computed, limitSize) = (IntPtr.Zero, ComputeLimits(spec), Marshal.SizeOf<Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>());
         var buffer = Marshal.AllocHGlobal(limitSize);
         try
         {
-            var limits = new Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            limits.BasicLimitInformation.LimitFlags = computed.LimitFlags;
-            limits.BasicLimitInformation.ActiveProcessLimit = computed.ActiveProcessLimit;
-            limits.JobMemoryLimit = (UIntPtr)computed.JobMemoryLimitBytes;
-
-            Marshal.StructureToPtr(limits, buffer, fDeleteOld: false);
-            Native.CheckWin32(
-                Native.SetInformationJobObject(job, Native.JobObjectExtendedLimitInformation, buffer, limitSize),
-                "SetInformationJobObject(ExtendedLimits)");
-
-            // 0xFF = all JOB_OBJECT_UILIMIT_* flags (clipboard read/write, handles, desktop, display, system params, atoms, exit windows).
-            Marshal.WriteInt32(buffer, unchecked((int)computed.UiRestrictionFlags));
-            Native.CheckWin32(
-                Native.SetInformationJobObject(job, Native.JobObjectBasicUIRestrictions, buffer, sizeof(int)),
-                "SetInformationJobObject(BasicUIRestrictions)");
-
-            iocp = Native.CreateIoCompletionPort(new IntPtr(-1), IntPtr.Zero, UIntPtr.Zero, 1);
-            if (iocp != IntPtr.Zero)
-            {
-                var assoc = new Native.JOBOBJECT_ASSOCIATE_COMPLETION_PORT
-                {
-                    CompletionKey = job,
-                    CompletionPort = iocp,
-                };
-                var assocSize = Marshal.SizeOf<Native.JOBOBJECT_ASSOCIATE_COMPLETION_PORT>();
-                Marshal.StructureToPtr(assoc, buffer, fDeleteOld: false);
-                _ = Native.SetInformationJobObject(job, Native.JobObjectAssociateCompletionPortInformation, buffer, assocSize);
-            }
-
+            ApplyLimits(job, buffer, limitSize, computed);
+            iocp = AssociateCompletionPort(job, buffer);
             return new WindowsJobObjectHost(job, iocp);
         }
         catch
@@ -113,10 +74,7 @@ internal sealed class WindowsJobObjectHost : IDisposable
             _ = Native.CloseHandle(job);
             throw;
         }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
 
     public WindowsJobLimitSummary QueryLimits()
@@ -184,9 +142,53 @@ internal sealed class WindowsJobObjectHost : IDisposable
             _iocp = IntPtr.Zero;
 
             TerminateAndDrainJob(job, iocp);
-            if (job != IntPtr.Zero) { _ = Native.CloseHandle(job); }
-            if (iocp != IntPtr.Zero) { _ = Native.CloseHandle(iocp); }
+            if (job != IntPtr.Zero)
+            {
+                _ = Native.CloseHandle(job);
+            }
+
+            if (iocp != IntPtr.Zero)
+            {
+                _ = Native.CloseHandle(iocp);
+            }
         }
+    }
+
+    private static void ApplyLimits(IntPtr job, IntPtr buffer, int limitSize, WindowsJobLimitSummary computed)
+    {
+        var limits = new Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+        limits.BasicLimitInformation.LimitFlags = computed.LimitFlags;
+        limits.BasicLimitInformation.ActiveProcessLimit = computed.ActiveProcessLimit;
+        limits.JobMemoryLimit = (UIntPtr)computed.JobMemoryLimitBytes;
+
+        Marshal.StructureToPtr(limits, buffer, fDeleteOld: false);
+        Native.CheckWin32(
+            Native.SetInformationJobObject(job, Native.JobObjectExtendedLimitInformation, buffer, limitSize),
+            "SetInformationJobObject(ExtendedLimits)");
+
+        Marshal.WriteInt32(buffer, unchecked((int)computed.UiRestrictionFlags));
+        Native.CheckWin32(
+            Native.SetInformationJobObject(job, Native.JobObjectBasicUIRestrictions, buffer, sizeof(int)),
+            "SetInformationJobObject(BasicUIRestrictions)");
+    }
+
+    private static IntPtr AssociateCompletionPort(IntPtr job, IntPtr buffer)
+    {
+        var iocp = Native.CreateIoCompletionPort(new IntPtr(-1), IntPtr.Zero, UIntPtr.Zero, 1);
+        if (iocp == IntPtr.Zero)
+        {
+            return IntPtr.Zero;
+        }
+
+        var assoc = new Native.JOBOBJECT_ASSOCIATE_COMPLETION_PORT
+        {
+            CompletionKey = job,
+            CompletionPort = iocp,
+        };
+        var assocSize = Marshal.SizeOf<Native.JOBOBJECT_ASSOCIATE_COMPLETION_PORT>();
+        Marshal.StructureToPtr(assoc, buffer, fDeleteOld: false);
+        _ = Native.SetInformationJobObject(job, Native.JobObjectAssociateCompletionPortInformation, buffer, assocSize);
+        return iocp;
     }
 
     private static void TerminateAndDrainJob(IntPtr job, IntPtr iocp)
@@ -197,7 +199,6 @@ internal sealed class WindowsJobObjectHost : IDisposable
         }
 
         _ = Native.TerminateJobObject(job, 1);
-
         if (iocp == IntPtr.Zero)
         {
             return;

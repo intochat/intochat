@@ -20,7 +20,7 @@ The class is marked `[Neuron("app.<id>")]`. The neuron type is also the alias th
 
 A client reads the view through `IScreen`: `Open()` and `Read()` return the `PublishedView` (alias, generation, view JSON).
 A screen takes commands only through `Dispatch(command)`; a command carries no generation and is judged by the screen's state when its turn runs. A caller that picks a node by key (an agent, a test) takes that node's command with `view.CommandAt(key, value)` and sends it through the top-level screen's `Dispatch`, so a child is reached through its parent; `ScreenClicks.Click(key, value)` in `DigitalBrain.Testing` does both.
-A node carries a `Command` built with `Sends(signal)` (`ScreenCommands.Sends` outside a screen): sending it brings that typed signal back to the screen's own `[On]` reaction. A data node whose pick carries an item (`Chart`, `DataTable`, `BrainSceneNode`) has its own `Select` command, sent with the picked item as `value`. A view stored before every action was a command may still hold an `emit`; the host reads it as the command to `"."` it means when it loads the view (`LegacyViewJson`).
+A node carries a `Command` built with `Sends(signal)` (`ScreenCommands.Sends` outside a screen): sending it brings that typed signal back to the screen's own `[On]` reaction. A data node whose pick carries an item (`Chart`, `DataTable`, `BrainSceneNode`) has its own `Select` command, sent with the picked item as `value`.
 `Follow<TSource, TSignal>(key)` makes a signal of another neuron reach the screen.
 
 ## Controls and child screens
@@ -31,7 +31,7 @@ A child ref names its child by key, never by id. A command to a child goes throu
 
 `FollowChild<TChild, TSignal>(key)` makes a signal of a child reach the parent's `[On]` reaction, where `SignalChild` names the key it came from. A reaction is never the person in person, so a change that an owner-only gate must see as the owner's own press carries the parent's command instead. `RenderDetached(state)` draws a preview without saving anything.
 
-On the OS edge, a screen's commands go to `POST /brains/{id}/act` and its child views to `GET /brains/{id}/apps/{name}/children/{path}` (a child is a `neuronRef` of `refKind` `"child"`, `NeuronRef.ChildKind`; a view stored with the earlier `"slot"` is read as `"child"` by `LegacyViewJson`). The host marks a screen's view with `"acts": "act"` (`View.ActRoute`) when it serves it; a view has no such property, so an app cannot set the mark. A request may carry a field's text as `value`, which joins the command's args as `value`. Only the kernel names who acted: the route refuses args that name `by`, and the screen that handles a command (itself, or a child after the parent's hop) finds the caller's person principal under `by`. The act route answers 400 for a malformed request (args naming `by` or a `value` the args already declare included), 409 with a reason for a refusal, and 422 `HandlerFailed` when the handler throws.
+On the OS edge, a screen's commands go to `POST /brains/{id}/act` and its child views to `GET /brains/{id}/apps/{name}/children/{path}` (a child is a `neuronRef` of `refKind` `"child"`, `NeuronRef.ChildKind`). The host marks a screen's view with `"acts": "act"` (`View.ActRoute`) when it serves it; a view has no such property, so an app cannot set the mark. A request may carry a field's text as `value`, which joins the command's args as `value`. Only the kernel names who acted: the route refuses args that name `by`, and the screen that handles a command (itself, or a child after the parent's hop) finds the caller's person principal under `by`. The act route answers 400 for a malformed request (args naming `by` or a `value` the args already declare included), 409 with a reason for a refusal, and 422 `HandlerFailed` when the handler throws.
 
 ## Example
 
@@ -62,7 +62,7 @@ Trimmed from `examples/Calculator/CalculatorScreen.cs`. The rule is `examples/Ca
 
 ## The spec and the tests
 
-The spec is a comment at the top of the app file, or an `.spec.md` file beside it. It names `Role`, `Shipped` and `Operations`.
+The spec is a `<ScreenName>.spec.md` file beside the app file, included via `<AdditionalFiles Include="*.spec.md" />`. It names `Role`, `Shipped` and `Operations`.
 `ScreenBaseline.Cases(typeof(CalculatorScreen))` produces one test case per operation and `ScreenBaseline.RunAsync` runs it on `TestOS.Local()`.
 See `examples/Calculator.Tests.Unit/CalculatorFacts.cs`.
 

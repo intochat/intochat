@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Orleans;
@@ -58,7 +59,11 @@ public sealed record Said(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MessageReaction[]? Reactions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? EditedAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Deleted = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null) : ConversationEntry(Id, By, At, Visible);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null) : ConversationEntry(Id, By, At, Visible)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GiTurnReceipt? GiReceipt { get; init; }
+}
 
 public sealed record Called(
     EntryId Id,
@@ -94,7 +99,6 @@ public sealed record UiCardPayload(
     [property: Id(3)] string? ScreenType = null,
     [property: Id(4)] string? ScreenKey = null);
 
-// Entry ids are derived from the run, so a call pairs with its result and a run finds its entries without extra members.
 public static class EntryIds
 {
     private const string PostPrefix = "post/";

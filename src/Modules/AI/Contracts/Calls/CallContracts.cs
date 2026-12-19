@@ -1,10 +1,8 @@
+using DigitalBrain;
+
 namespace IntoChat.OS.Modules.AI.Calls;
 
-public enum CallMediaKind
-{
-    Audio = 0,
-    Video = 1,
-}
+public enum CallMediaKind { Audio = 0, Video = 1 }
 
 public sealed record CallRoomParticipant(string Id, string DisplayName, bool IsHuman);
 
@@ -25,15 +23,8 @@ public sealed record CallRoomSnapshot(
     public int HumanCount => Participants.Count(static p => p.IsHuman);
 }
 
-public sealed record CallRoomJoinResult(
-    CallRoomSnapshot Snapshot,
-    bool WasEmpty);
+public sealed record CallRoomJoinResult(CallRoomSnapshot Snapshot, bool WasEmpty);
 
-/// <summary>
-/// One line of a call transcript. <paramref name="TurnId"/> is the identity that replaces an interim
-/// line with its final version, <paramref name="SpeakerId"/> is the stable speaker (a brain id, or
-/// <c>assistant</c>), and <paramref name="Speaker"/> is only the display label.
-/// </summary>
 public sealed record CallTranscriptLine(
     string TurnId,
     string SpeakerId,
@@ -41,3 +32,10 @@ public sealed record CallTranscriptLine(
     string Text,
     DateTimeOffset At,
     bool IsFinal = true);
+
+public sealed record CallRoomStateChanged(
+    string RoomId,
+    string ConversationId,
+    bool Active,
+    bool VideoEnabled,
+    string? InitiatorName = null) : Signal;

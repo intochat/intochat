@@ -1,9 +1,9 @@
 using DigitalBrain.Capabilities.Identity;
 using Orleans;
+using IdentityBrainEntry = DigitalBrain.Capabilities.Identity.BrainEntry;
 
 namespace DigitalBrain.Runtime.Orleans.Serialization;
 
-/// <summary>Orleans wire form of <see cref="Account"/>.</summary>
 [GenerateSerializer, Alias("identity.account")]
 internal struct AccountSurrogate
 {
@@ -33,7 +33,6 @@ internal sealed class AccountSurrogateConverter : IConverter<Account, AccountSur
     };
 }
 
-/// <summary>Orleans wire form of <see cref="Member"/>.</summary>
 [GenerateSerializer, Alias("identity.member")]
 internal struct MemberSurrogate
 {
@@ -69,7 +68,6 @@ internal sealed class MemberSurrogateConverter : IConverter<Member, MemberSurrog
     };
 }
 
-/// <summary>Orleans wire form of <see cref="DigitalBrain.Capabilities.Identity.BrainEntry"/>.</summary>
 [GenerateSerializer, Alias("identity.brain-entry")]
 internal struct BrainEntrySurrogate
 {
@@ -78,19 +76,18 @@ internal struct BrainEntrySurrogate
 }
 
 [RegisterConverter]
-internal sealed class BrainEntrySurrogateConverter : IConverter<DigitalBrain.Capabilities.Identity.BrainEntry, BrainEntrySurrogate>
+internal sealed class BrainEntrySurrogateConverter : IConverter<IdentityBrainEntry, BrainEntrySurrogate>
 {
-    public DigitalBrain.Capabilities.Identity.BrainEntry ConvertFromSurrogate(in BrainEntrySurrogate surrogate)
+    public IdentityBrainEntry ConvertFromSurrogate(in BrainEntrySurrogate surrogate)
         => new(surrogate.Id ?? "", surrogate.Kind);
 
-    public BrainEntrySurrogate ConvertToSurrogate(in DigitalBrain.Capabilities.Identity.BrainEntry value) => new()
+    public BrainEntrySurrogate ConvertToSurrogate(in IdentityBrainEntry value) => new()
     {
         Id = value.Id,
         Kind = value.Kind,
     };
 }
 
-/// <summary>Orleans wire form of <see cref="BrainProvision"/>.</summary>
 [GenerateSerializer, Alias("identity.brain-provision")]
 internal struct BrainProvisionSurrogate
 {
@@ -111,7 +108,6 @@ internal sealed class BrainProvisionSurrogateConverter : IConverter<BrainProvisi
     };
 }
 
-/// <summary>Orleans wire form of <see cref="CallDecision"/>.</summary>
 [GenerateSerializer, Alias("enforcement.call-decision")]
 internal struct CallDecisionSurrogate
 {
@@ -141,7 +137,6 @@ internal sealed class CallDecisionSurrogateConverter : IConverter<CallDecision, 
     };
 }
 
-/// <summary>Orleans wire form of <see cref="Grant"/>.</summary>
 [GenerateSerializer, Alias("identity.grant")]
 internal struct GrantSurrogate
 {

@@ -1,20 +1,11 @@
-using System.Net.Http.Json;
-using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-/// <summary>
-/// Proxies stdio pipe callbacks emitted by a confined <c>IntoChat.OS.Sandbox --unit-host</c> child process
-/// either to the local <see cref="SandboxEdgeEndpoints"/> pipeline or to an SSRF-vetted remote Kernel edge
-/// origin registered for an active connected-compute job.
-/// </summary>
-internal sealed class SandboxCallbackProxy(
+internal sealed partial class SandboxCallbackProxy(
     IOptions<SandboxOptions> options,
     AppTokenService tokens,
     IServiceProvider services,
@@ -53,14 +44,8 @@ internal sealed class SandboxCallbackProxy(
 
         logger.LogWarning(
             "Rejected remote KernelCallbackUrl for connected sandbox job '{JobId}' ({BrainId}/{AppKey}): {Reason}",
-            jobId,
-            brainId,
-            appKey,
-            rejectionReason);
-        return RegisterRemoteCallback(
-            deploymentKey,
-            canonicalOrigin: null,
-            rejectionReason: rejectionReason ?? "Rejected KernelCallbackUrl.");
+            jobId, brainId, appKey, rejectionReason);
+        return RegisterRemoteCallback(deploymentKey, canonicalOrigin: null, rejectionReason ?? "Rejected KernelCallbackUrl.");
     }
 
     internal Guid RegisterRemoteCallback(string deploymentKey, string? canonicalOrigin, string? rejectionReason)
@@ -125,99 +110,18 @@ internal sealed class SandboxCallbackProxy(
     internal async Task<UnitHostFrameRequest> HandlePipeCallbackAsync(UnitHostFrameResponse frame, CancellationToken cancellationToken)
     {
         var kind = frame.CallbackKind ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(frame.BrainId)
-            && !string.IsNullOrWhiteSpace(frame.AppKey)
-            && TryGetActiveRemoteCallback(deploymentKeyFactory(frame.BrainId, frame.AppKey), out var registration))
+        if (TryGetRegisteredRemote(frame, out var registration))
         {
-            if (string.IsNullOrWhiteSpace(registration.CanonicalOrigin))
-            {
-                var reason = registration.RejectionReason ?? "Remote KernelCallbackUrl was rejected by SSRF policy.";
-                logger.LogWarning(
-                    "Blocked sandbox callback '{CallbackKind}' for '{BrainId}/{AppKey}': {Reason}",
-                    kind,
-                    frame.BrainId,
-                    frame.AppKey,
-                    reason);
-                return new UnitHostFrameRequest(
-                    frame.Id,
-                    "callback-reply",
-                    Ok: false,
-                    StatusCode: StatusCodes.Status403Forbidden,
-                    InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase)
-                        ? new SandboxInvokeResponse(null, reason)
-                        : null,
-                    Error: reason);
-            }
-
-            return await ForwardPipeCallbackToRemoteEdgeAsync(registration.CanonicalOrigin, kind, frame, cancellationToken).ConfigureAwait(false);
+            return await HandleRegisteredRemoteCallbackAsync(registration, kind, frame, cancellationToken).ConfigureAwait(false);
         }
 
-        if (string.Equals(kind, "log", StringComparison.OrdinalIgnoreCase))
+        return kind.ToUpperInvariant() switch
         {
-            if (SandboxEdgeEndpoints.TryAuthenticateToken(frame.AppToken, frame.BrainId, frame.AppKey, tokens, out var logIdentity)
-                && frame.Log is { } logEntry)
-            {
-                logger.LogInformation(
-                    "[{BrainId}/{AppKey}] ({TimestampUtc}) {Message}",
-                    logIdentity.BrainId,
-                    logIdentity.AppKey,
-                    logEntry.TimestampUtc,
-                    logEntry.Message);
-                return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: true, StatusCode: StatusCodes.Status200OK);
-            }
-
-            return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status401Unauthorized, Error: "Unauthorized.");
-        }
-
-        if (string.Equals(kind, "signal", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!SandboxEdgeEndpoints.TryAuthenticateToken(frame.AppToken, frame.BrainId, frame.AppKey, tokens, out var signalIdentity)
-                || frame.Signal is null)
-            {
-                return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status401Unauthorized, Error: "Unauthorized.");
-            }
-
-            await forwardSignalAsync(signalIdentity.BrainId, frame.Signal.SignalName, frame.Signal.PayloadJson, cancellationToken)
-                .ConfigureAwait(false);
-            return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: true, StatusCode: StatusCodes.Status200OK);
-        }
-
-        if (string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!SandboxEdgeEndpoints.TryAuthenticateToken(frame.AppToken, frame.BrainId, frame.AppKey, tokens, out var identity))
-            {
-                return new UnitHostFrameRequest(
-                    frame.Id,
-                    "callback-reply",
-                    Ok: false,
-                    StatusCode: StatusCodes.Status401Unauthorized,
-                    InvokeResult: new SandboxInvokeResponse(null, "Unauthorized."),
-                    Error: "Unauthorized.");
-            }
-
-            if (frame.Invoke is null)
-            {
-                return new UnitHostFrameRequest(
-                    frame.Id,
-                    "callback-reply",
-                    Ok: false,
-                    StatusCode: StatusCodes.Status422UnprocessableEntity,
-                    InvokeResult: new SandboxInvokeResponse(null, "Invoke payload is required."),
-                    Error: "Invoke payload is required.");
-            }
-
-            var outcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(identity, frame.Invoke, services, cancellationToken)
-                .ConfigureAwait(false);
-            return new UnitHostFrameRequest(
-                frame.Id,
-                "callback-reply",
-                Ok: outcome.StatusCode == StatusCodes.Status200OK,
-                StatusCode: outcome.StatusCode,
-                InvokeResult: outcome.Response,
-                Error: outcome.Response.Error);
-        }
-
-        return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status404NotFound, Error: $"Unsupported callback '{kind}'.");
+            "LOG" => HandleLocalLogCallback(frame),
+            "SIGNAL" => await HandleLocalSignalCallbackAsync(frame, cancellationToken).ConfigureAwait(false),
+            "INVOKE" => await HandleLocalInvokeCallbackAsync(frame, cancellationToken).ConfigureAwait(false),
+            _ => new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status404NotFound, Error: $"Unsupported callback '{kind}'."),
+        };
     }
 
     public void Dispose()
@@ -226,190 +130,81 @@ internal sealed class SandboxCallbackProxy(
         callbackClient?.Dispose();
     }
 
-    private HttpClient GetOrCreateRemoteCallbackClient()
+    private bool TryGetRegisteredRemote(UnitHostFrameResponse frame, out (string? CanonicalOrigin, string? RejectionReason) registration)
     {
-        var existing = Volatile.Read(ref _remoteCallbackClient);
-        if (existing is not null)
+        if (!string.IsNullOrWhiteSpace(frame.BrainId) && !string.IsNullOrWhiteSpace(frame.AppKey))
         {
-            return existing;
+            return TryGetActiveRemoteCallback(deploymentKeyFactory(frame.BrainId, frame.AppKey), out registration);
         }
 
-        var created = remoteCallbackClientFactory is not null
-            ? remoteCallbackClientFactory()
-            : Egress.OwnedClient(
-                SandboxCallbackUrlPolicy.Reach(options.Value.AllowLoopbackKernelCallback),
-                services.GetService<EgressHost>() ?? EgressHost.Hosted);
-        var prior = Interlocked.CompareExchange(ref _remoteCallbackClient, created, null);
-        if (prior is not null)
-        {
-            created.Dispose();
-            return prior;
-        }
-
-        return created;
+        registration = default;
+        return false;
     }
 
-    private async Task<UnitHostFrameRequest> ForwardPipeCallbackToRemoteEdgeAsync(
-        string remoteCanonicalOrigin,
+    private Task<UnitHostFrameRequest> HandleRegisteredRemoteCallbackAsync(
+        (string? CanonicalOrigin, string? RejectionReason) registration,
         string kind,
         UnitHostFrameResponse frame,
         CancellationToken cancellationToken)
     {
-        string path;
-        HttpContent? content;
-        if (string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(registration.CanonicalOrigin))
         {
-            path = "/edge/sandbox/invoke";
-            content = frame.Invoke is not null
-                ? JsonContent.Create(frame.Invoke, SandboxWireJsonContext.Default.SandboxInvokeRequest)
-                : null;
-        }
-        else if (string.Equals(kind, "signal", StringComparison.OrdinalIgnoreCase))
-        {
-            path = "/edge/sandbox/signals";
-            content = frame.Signal is not null
-                ? JsonContent.Create(frame.Signal, SandboxWireJsonContext.Default.SandboxSignalRequest)
-                : null;
-        }
-        else if (string.Equals(kind, "log", StringComparison.OrdinalIgnoreCase))
-        {
-            path = "/edge/sandbox/logs";
-            content = frame.Log is not null
-                ? JsonContent.Create(frame.Log, SandboxWireJsonContext.Default.SandboxLogRequest)
-                : null;
-        }
-        else
-        {
-            return new UnitHostFrameRequest(
-                frame.Id,
-                "callback-reply",
-                Ok: false,
-                StatusCode: StatusCodes.Status404NotFound,
-                Error: $"Unsupported callback '{kind}'.");
+            var reason = registration.RejectionReason ?? "Remote KernelCallbackUrl was rejected by SSRF policy.";
+            logger.LogWarning("Blocked sandbox callback '{CallbackKind}' for '{BrainId}/{AppKey}': {Reason}", kind, frame.BrainId, frame.AppKey, reason);
+            return Task.FromResult(CreateBlockedReply(frame.Id, kind, StatusCodes.Status403Forbidden, reason));
         }
 
-        if (content is null)
-        {
-            return new UnitHostFrameRequest(
-                frame.Id,
-                "callback-reply",
-                Ok: false,
-                StatusCode: StatusCodes.Status422UnprocessableEntity,
-                Error: $"Callback '{kind}' payload is required.");
-        }
-
-        if (!SandboxCallbackUrlPolicy.TryValidateAndNormalize(
-            remoteCanonicalOrigin,
-            options.Value.AllowLoopbackKernelCallback,
-            out var verifiedOrigin,
-            out var rejectionReason))
-        {
-            content.Dispose();
-            var reason = rejectionReason ?? "Remote KernelCallbackUrl rejected by SSRF policy.";
-            logger.LogWarning(
-                "Blocked sandbox callback '{CallbackKind}' for '{BrainId}/{AppKey}': {Reason}",
-                kind,
-                frame.BrainId,
-                frame.AppKey,
-                reason);
-            return new UnitHostFrameRequest(
-                frame.Id,
-                "callback-reply",
-                Ok: false,
-                StatusCode: StatusCodes.Status403Forbidden,
-                InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase)
-                    ? new SandboxInvokeResponse(null, reason)
-                    : null,
-                Error: reason);
-        }
-
-        var endpoint = new Uri(verifiedOrigin + path, UriKind.Absolute);
-        var client = GetOrCreateRemoteCallbackClient();
-        using var message = new HttpRequestMessage(HttpMethod.Post, endpoint)
-        {
-            Content = content,
-        };
-        if (!string.IsNullOrWhiteSpace(frame.AppToken))
-        {
-            message.Headers.TryAddWithoutValidation("X-App-Token", frame.AppToken);
-        }
-
-        if (!string.IsNullOrWhiteSpace(frame.BrainId))
-        {
-            message.Headers.TryAddWithoutValidation("X-Brain-Id", frame.BrainId);
-        }
-
-        if (!string.IsNullOrWhiteSpace(frame.AppKey))
-        {
-            message.Headers.TryAddWithoutValidation("X-App-Key", frame.AppKey);
-        }
-
-        HttpResponseMessage response;
-        try
-        {
-            response = await client.SendAsync(message, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is DigitalBrain.Capabilities.Http.HostNotAllowedException
-            || ex is HttpRequestException { InnerException: DigitalBrain.Capabilities.Http.HostNotAllowedException })
-        {
-            var blocked = ex as DigitalBrain.Capabilities.Http.HostNotAllowedException
-                ?? (DigitalBrain.Capabilities.Http.HostNotAllowedException)ex.InnerException!;
-            logger.LogWarning(
-                blocked,
-                "Blocked sandbox callback '{CallbackKind}' for '{BrainId}/{AppKey}' at DNS/connect vetting.",
-                kind,
-                frame.BrainId,
-                frame.AppKey);
-            return new UnitHostFrameRequest(
-                frame.Id,
-                "callback-reply",
-                Ok: false,
-                StatusCode: StatusCodes.Status403Forbidden,
-                InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase)
-                    ? new SandboxInvokeResponse(null, blocked.Message)
-                    : null,
-                Error: blocked.Message);
-        }
-
-        using (response)
-        {
-            var statusCode = (int)response.StatusCode;
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-
-            if (string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase))
-            {
-                SandboxInvokeResponse? invokeResult = null;
-                if (!string.IsNullOrWhiteSpace(body))
-                {
-                    try
-                    {
-                        invokeResult = JsonSerializer.Deserialize(body, SandboxWireJsonContext.Default.SandboxInvokeResponse);
-                    }
-                    catch (JsonException)
-                    {
-                        invokeResult = new SandboxInvokeResponse(null, body);
-                    }
-                }
-
-                invokeResult ??= new SandboxInvokeResponse(
-                    null,
-                    response.IsSuccessStatusCode ? null : $"Remote edge returned HTTP {statusCode}.");
-
-                return new UnitHostFrameRequest(
-                    frame.Id,
-                    "callback-reply",
-                    Ok: response.IsSuccessStatusCode,
-                    StatusCode: statusCode,
-                    InvokeResult: invokeResult,
-                    Error: response.IsSuccessStatusCode ? null : invokeResult.Error);
-            }
-
-            return new UnitHostFrameRequest(
-                frame.Id,
-                "callback-reply",
-                Ok: response.IsSuccessStatusCode,
-                StatusCode: statusCode,
-                Error: response.IsSuccessStatusCode ? null : (string.IsNullOrWhiteSpace(body) ? $"Remote edge returned HTTP {statusCode}." : body));
-        }
+        return ForwardPipeCallbackToRemoteEdgeAsync(registration.CanonicalOrigin, kind, frame, cancellationToken);
     }
+
+    private UnitHostFrameRequest HandleLocalLogCallback(UnitHostFrameResponse frame)
+    {
+        if (SandboxEdgeEndpoints.TryAuthenticateToken(frame.AppToken, frame.BrainId, frame.AppKey, tokens, out var logIdentity)
+            && frame.Log is { } logEntry)
+        {
+            logger.LogInformation("[{BrainId}/{AppKey}] ({TimestampUtc}) {Message}", logIdentity.BrainId, logIdentity.AppKey, logEntry.TimestampUtc, logEntry.Message);
+            return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: true, StatusCode: StatusCodes.Status200OK);
+        }
+
+        return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status401Unauthorized, Error: "Unauthorized.");
+    }
+
+    private async Task<UnitHostFrameRequest> HandleLocalSignalCallbackAsync(UnitHostFrameResponse frame, CancellationToken cancellationToken)
+    {
+        if (!SandboxEdgeEndpoints.TryAuthenticateToken(frame.AppToken, frame.BrainId, frame.AppKey, tokens, out var signalIdentity)
+            || frame.Signal is null)
+        {
+            return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: false, StatusCode: StatusCodes.Status401Unauthorized, Error: "Unauthorized.");
+        }
+
+        await forwardSignalAsync(signalIdentity.BrainId, frame.Signal.SignalName, frame.Signal.PayloadJson, cancellationToken).ConfigureAwait(false);
+        return new UnitHostFrameRequest(frame.Id, "callback-reply", Ok: true, StatusCode: StatusCodes.Status200OK);
+    }
+
+    private async Task<UnitHostFrameRequest> HandleLocalInvokeCallbackAsync(UnitHostFrameResponse frame, CancellationToken cancellationToken)
+    {
+        if (!SandboxEdgeEndpoints.TryAuthenticateToken(frame.AppToken, frame.BrainId, frame.AppKey, tokens, out var identity))
+        {
+            return CreateBlockedReply(frame.Id, "invoke", StatusCodes.Status401Unauthorized, "Unauthorized.");
+        }
+
+        if (frame.Invoke is null)
+        {
+            return CreateBlockedReply(frame.Id, "invoke", StatusCodes.Status422UnprocessableEntity, "Invoke payload is required.");
+        }
+
+        var outcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(identity, frame.Invoke, services, cancellationToken).ConfigureAwait(false);
+        return new UnitHostFrameRequest(
+            frame.Id, "callback-reply", Ok: outcome.StatusCode == StatusCodes.Status200OK,
+            StatusCode: outcome.StatusCode, InvokeResult: outcome.Response, Error: outcome.Response.Error);
+    }
+
+    private static UnitHostFrameRequest CreateBlockedReply(string frameId, string kind, int statusCode, string reason)
+        => new(
+            frameId,
+            "callback-reply",
+            Ok: false,
+            StatusCode: statusCode,
+            InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase) ? new SandboxInvokeResponse(null, reason) : null,
+            Error: reason);
 }

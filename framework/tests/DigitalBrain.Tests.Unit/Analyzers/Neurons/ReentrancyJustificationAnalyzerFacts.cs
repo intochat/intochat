@@ -7,22 +7,31 @@ namespace DigitalBrain.Analyzers.Tests.Unit.Neurons;
 public sealed class ReentrancyJustificationAnalyzerFacts
 {
     [Fact]
-    public Task Reentrant_with_justification_comment_reports_nothing() => Verify<ReentrancyJustificationAnalyzer>.Diagnostics("""
+    public Task Reentrant_with_justification_reports_nothing() => Verify<ReentrancyJustificationAnalyzer>.Diagnostics("""
         using DigitalBrain;
-        // Justification: idempotent read cache allows concurrent interleaving safely.
-        [Reentrant]
+        [Reentrant(Justification = "Idempotent read cache allows concurrent interleaving safely.")]
         public sealed class SafeCacheNeuron : Neuron { }
         """);
 
     [Fact]
-    public Task Reentrant_without_justification_comment_reports_DB0032() => Verify<ReentrancyJustificationAnalyzer>.Diagnostics("""
+    public Task Reentrant_without_justification_reports_DB0032() => Verify<ReentrancyJustificationAnalyzer>.Diagnostics("""
         using DigitalBrain;
         [Reentrant]
         public sealed class {|DB0032:UnsafeNeuron|} : Neuron { }
         """);
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   short   ")]
+    [InlineData("too short")]
+    public Task Reentrant_with_short_justification_reports_DB0032(string justification) => Verify<ReentrancyJustificationAnalyzer>.Diagnostics($$"""
+        using DigitalBrain;
+        [Reentrant(Justification = "{{justification}}")]
+        public sealed class {|DB0032:ShortNeuron|} : Neuron { }
+        """);
+
     [Fact]
-    public Task Reentrant_without_comment_in_test_project_is_excluded()
+    public Task Reentrant_without_justification_in_test_project_is_excluded()
     {
         var test = Verify<ReentrancyJustificationAnalyzer>.Create("""
             using DigitalBrain;

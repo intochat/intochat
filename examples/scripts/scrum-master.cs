@@ -1,6 +1,6 @@
 #:project ../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj
 #:project ../../src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj
-#:project ../../src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj
+#:project ../../src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj
 #:property PublishAot=false
 using System.Text;
 using IntoChat.OS.Client;
@@ -15,13 +15,13 @@ var model = Environment.GetEnvironmentVariable("SCRUM_MODEL"); // null = brain's
 using var brain = new Brain("scrum-master");
 var graph = brain.Get<IRelateGraph>();
 
-await foreach (var e in brain.On(typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(ReplyRequested)))
+await foreach (var e in brain.On(typeof(LinearIssueCreated), typeof(LinearIssueUpdated), typeof(LinearCommentAdded), typeof(ReplyRequested)))
 {
     switch (e.Signal)
     {
-        case LinearIssueChanged issue:
+        case LinearIssueCreated issue:
             await SyncIssueAsync(graph, issue);
-            Console.WriteLine($"synced issue {issue.Identifier} ({issue.Action})");
+            Console.WriteLine($"synced issue {issue.Identifier}");
             break;
 
         case LinearCommentAdded comment:
@@ -45,19 +45,11 @@ await foreach (var e in brain.On(typeof(LinearIssueChanged), typeof(LinearCommen
     }
 }
 
-static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueChanged issue)
+static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueCreated issue)
 {
     if (string.IsNullOrWhiteSpace(issue.Identifier)) { return; }
 
-    if (string.Equals(issue.Action, "remove", StringComparison.OrdinalIgnoreCase))
-    {
-        await graph.QueryAsync(
-            "MATCH (i:Issue {identifier: $identifier}) DETACH DELETE i",
-            new Dictionary<string, object?> { ["identifier"] = issue.Identifier });
-        return;
-    }
-
-    await graph.QueryAsync(
+    await graph.Mutate(
         """
         MERGE (i:Issue {identifier: $identifier})
         SET i.issueId = $issueId,
@@ -74,7 +66,7 @@ static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueChanged issue)
             ["identifier"] = issue.Identifier,
             ["issueId"] = issue.IssueId,
             ["title"] = issue.Title ?? "",
-            ["state"] = issue.State ?? "",
+            ["state"] = issue.Status ?? "",
             ["assignee"] = issue.Assignee ?? "",
             ["team"] = issue.Team ?? "",
             ["url"] = issue.Url ?? "",
@@ -86,7 +78,7 @@ static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueChanged issue)
         foreach (var blocked in issue.Blocks)
         {
             if (string.IsNullOrWhiteSpace(blocked)) { continue; }
-            await graph.QueryAsync(
+            await graph.Mutate(
                 """
                 MERGE (a:Issue {identifier: $from})
                 MERGE (b:Issue {identifier: $to})
@@ -102,7 +94,7 @@ static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueChanged issue)
         foreach (var blocker in issue.BlockedBy)
         {
             if (string.IsNullOrWhiteSpace(blocker)) { continue; }
-            await graph.QueryAsync(
+            await graph.Mutate(
                 """
                 MERGE (a:Issue {identifier: $from})
                 MERGE (b:Issue {identifier: $to})
@@ -118,7 +110,7 @@ static async Task SyncCommentAsync(IRelateGraph graph, LinearCommentAdded commen
 {
     if (string.IsNullOrWhiteSpace(comment.Identifier)) { return; }
 
-    await graph.QueryAsync(
+    await graph.Mutate(
         """
         MERGE (i:Issue {identifier: $identifier})
         SET i.lastCommentId = $commentId,
@@ -138,7 +130,7 @@ static async Task SyncCommentAsync(IRelateGraph graph, LinearCommentAdded commen
 static async Task<string> BuildGraphContextAsync(IRelateGraph graph)
 {
     var sb = new StringBuilder();
-    var blockers = await graph.QueryAsync(
+    var blockers = await graph.QueryRead(
         """
         MATCH (blocker:Issue)-[:BLOCKS]->(blocked:Issue)
         RETURN blocker.identifier AS blocker,
@@ -162,7 +154,7 @@ static async Task<string> BuildGraphContextAsync(IRelateGraph graph)
         sb.AppendLine("- None recorded.");
     }
 
-    var issues = await graph.QueryAsync(
+    var issues = await graph.QueryRead(
         """
         MATCH (i:Issue)
         RETURN i.identifier AS identifier,

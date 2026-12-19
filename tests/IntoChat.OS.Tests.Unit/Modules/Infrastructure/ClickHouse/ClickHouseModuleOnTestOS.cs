@@ -11,7 +11,7 @@ public sealed class ClickHouseModuleOnTestOS : ModuleOnTestOSFacts<ClickHouseMod
     public async Task InitializeAsyncAndHealthCheckSucceedWhenClickHouseIntegrationIsUnconfigured()
     {
         var integrations = new FakeClickHouseIntegrations(IntegrationStatus.Unconfigured);
-        var provider = new IntegrationClickHouseProvider(integrations, new StubHttpClientFactory());
+        var provider = new IntegrationClickHouseProvider(integrations, new StubHttpClientFactory(), global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ClickHouseDriverProvider>.Instance);
         var ct = TestContext.Current.CancellationToken;
 
         await provider.InitializeAsync(ct);
@@ -25,7 +25,7 @@ public sealed class ClickHouseModuleOnTestOS : ModuleOnTestOSFacts<ClickHouseMod
     public async Task InitializeAsyncSkipsMaterializeAndHealthCheckDegradesWhenClickHouseIntegrationIsPartial()
     {
         var integrations = new FakeClickHouseIntegrations(IntegrationStatus.Partial);
-        var provider = new IntegrationClickHouseProvider(integrations, new StubHttpClientFactory());
+        var provider = new IntegrationClickHouseProvider(integrations, new StubHttpClientFactory(), global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ClickHouseDriverProvider>.Instance);
         var ct = TestContext.Current.CancellationToken;
 
         await provider.InitializeAsync(ct);

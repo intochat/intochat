@@ -35,11 +35,7 @@ internal interface IMemoryArchiveSource
             ct.ThrowIfCancellationRequested();
             var page = await ReadPageAsync(sql, schema, graph, cursor, ct).ConfigureAwait(false);
             yield return page;
-            if (page.RowCount <= 0 || !page.HasMore)
-            {
-                yield break;
-            }
-
+            if (page.RowCount <= 0 || !page.HasMore) { yield break; }
             cursor = page.NextCursor;
         }
     }

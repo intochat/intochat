@@ -5,22 +5,15 @@ using DigitalBrain.State;
 
 namespace DigitalBrain.Operations;
 
-/// <summary>Where an operation is in its lifecycle.</summary>
 public enum OperationPhase
 {
-    /// <summary>Started and actively executing.</summary>
     Running = 0,
 
-    /// <summary>Ended with a terminal result.</summary>
     Done = 1,
 
-    /// <summary>Waiting for approval before proceeding.</summary>
     AwaitingApproval = 2,
 }
 
-/// <summary>
-/// The persisted state of one operation neuron (runtime.operation/id).
-/// </summary>
 [ExportableState]
 public sealed record OperationState(
     string Id,
@@ -43,13 +36,10 @@ public sealed record OperationState(
     string? Guard = null,
     DateTimeOffset? Resumed = null)
 {
-    /// <summary>The largest inline payload kept in state so an approved operation can still run after a restart.</summary>
     public const int MaxPersistedPayloadBytes = 256 * 1024;
 
-    /// <summary>The inline payload while the operation is not done, when it fits <see cref="MaxPersistedPayloadBytes"/>; null otherwise.</summary>
     public byte[]? Payload { get; init; }
 
-    // After a restart the in-memory plan is gone; the kept payload is put back only when it is exactly the one that was planned.
     internal OperationPlan Restore(OperationPlan persisted)
     {
         if (Payload is not { Length: > 0 } payload || InlineHash is not { } expected) { return persisted; }
@@ -57,21 +47,17 @@ public sealed record OperationState(
         return string.Equals(actual, expected, StringComparison.Ordinal) ? persisted.WithPayload(payload) : persisted;
     }
 
-    /// <summary>Creates an empty, uninitialized operation state.</summary>
     public OperationState()
         : this(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, null, null, OperationPhase.Running, false, 0d, null, default, default)
     {
     }
 
-    /// <summary>True when this operation has an id.</summary>
     [JsonIgnore]
     public bool Exists => !string.IsNullOrEmpty(Id);
 
-    /// <summary>The typed operation id key.</summary>
     [JsonIgnore]
     public OperationId Key => new(Id);
 
-    /// <summary>Where the operation is, read from the stored fields.</summary>
     [JsonIgnore]
     public OperationStage Stage => (Exists, Phase, CancelRequested) switch
     {
@@ -82,7 +68,6 @@ public sealed record OperationState(
         _ => new OperationStages.Running(ApprovalPlanId is not null),
     };
 
-    /// <summary>Places a running operation that was never approved into awaiting approval of <paramref name="planId"/>.</summary>
     public Outcome<OperationState> AwaitApproval(string planId, string? guard, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(planId);
@@ -98,7 +83,6 @@ public sealed record OperationState(
         };
     }
 
-    /// <summary>Answers the pending approval: an approval runs the operation, anything else ends it as failed.</summary>
     public Outcome<OperationState> Answer(ConfirmationResult answer, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(answer);
@@ -122,7 +106,6 @@ public sealed record OperationState(
         return Complete(new OperationResult.Failed(code, reason), now);
     }
 
-    /// <summary>Requests cancellation: a running handler is asked to stop; otherwise the operation ends as cancelled.</summary>
     public Outcome<OperationState> RequestCancel(bool handlerRuns, DateTimeOffset now) => Stage switch
     {
         OperationStages.Done => new OperationRefusals.AlreadyDone(),
@@ -131,7 +114,6 @@ public sealed record OperationState(
         _ => Complete(new OperationResult.Cancelled(), now),
     };
 
-    /// <summary>Ends the operation with <paramref name="result"/>.</summary>
     public Outcome<OperationState> Complete(OperationResult result, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -152,7 +134,6 @@ public sealed record OperationState(
         };
     }
 
-    /// <summary>Records progress of a running operation, clamped to [0, 1].</summary>
     public Outcome<OperationState> Progress(double fraction, DateTimeOffset now)
     {
         var clamped = Math.Clamp(fraction, 0d, 1d);

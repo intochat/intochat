@@ -1,6 +1,4 @@
 using System.Reflection;
-using DigitalBrain.Log;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
@@ -8,32 +6,22 @@ using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
+using DigitalBrain.UI;
 using DigitalBrain.Units;
+using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
-// One typed AIFunction per [On] operation declared on an installed app component.
-// Invoking the tool dispatches the operation's signal to the app's default screen neuron
-// under the agent caller stamp and returns the screen's status/view summary to the model.
-internal sealed class OperationTool : AIFunction
+internal sealed partial class OperationTool : AIFunction
 {
-    private const int MaxToolNameLength = 64;
     private const int MaxSummaryLength = 2_000;
 
     private static readonly HashSet<string> TextProperties = new(StringComparer.OrdinalIgnoreCase)
     {
-        "message",
-        "text",
-        "body",
-        "title",
-        "label",
-        "value",
-        "subtitle",
-        "description",
-        "content",
+        "message", "text", "body", "title", "label", "value", "subtitle", "description", "content",
     };
 
     private readonly ComponentId _componentId;
@@ -62,20 +50,14 @@ internal sealed class OperationTool : AIFunction
         _proxies = proxies;
         _conversation = conversation;
         _name = BuildToolName(componentId.Value, operation.Name);
-        _description = string.IsNullOrWhiteSpace(operation.Description)
-            ? $"Run {operation.Name} on {componentTitle ?? componentId.Value}."
-            : operation.Description.Trim();
+        _description = string.IsNullOrWhiteSpace(operation.Description) ? $"Run {operation.Name} on {componentTitle ?? componentId.Value}." : operation.Description.Trim();
         _jsonSchema = ParseSchema(operation.ParametersJson, logger);
     }
 
     public ComponentId ComponentId => _componentId;
-
     public OperationSpec Operation => _operation;
-
     public override string Name => _name;
-
     public override string Description => _description;
-
     public override JsonElement JsonSchema => _jsonSchema;
 
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
@@ -90,67 +72,24 @@ internal sealed class OperationTool : AIFunction
         }
 
         var argsJson = ContractTool.SerializeArguments(payload);
-
         return await AgentTools.Marked(_edge, _conversation, async () =>
         {
             var signalAlias = ResolveSignalAlias(_operation);
             var signalPayload = BuildSignalPayload(_operation, argsJson);
-
-            var brain = _edge!.Current!.Brain;
-            var screenId = new NeuronId(brain, _componentId.Value, "default");
-            var screen = _proxies.Get<IScreen>(screenId);
-
-            await screen.Dispatch(new DigitalBrain.UI.Command(".", signalAlias, signalPayload)).ConfigureAwait(false);
-            var view = await screen.Read().ConfigureAwait(false);
-            var summary = SummarizeView(view);
-            if (string.IsNullOrWhiteSpace(summary))
-            {
-                return new { ok = true };
-            }
-            return new { ok = true, message = summary };
+            var screen = _proxies.Get<IScreen>(new NeuronId(_edge!.Current!.Brain, _componentId.Value, "default"));
+            await screen.Dispatch(new Command(".", signalAlias, signalPayload)).ConfigureAwait(false);
+            var summary = SummarizeView(await screen.Read().ConfigureAwait(false));
+            return string.IsNullOrWhiteSpace(summary) ? new { ok = true } : new { ok = true, message = summary };
         }).ConfigureAwait(false);
     }
 
     internal static string BuildToolName(string componentId, string operationName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(componentId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(operationName);
-
-        var rawApp = componentId.StartsWith("app.", StringComparison.Ordinal)
-            ? componentId["app.".Length..]
-            : componentId;
-        var appSnake = ToSnakeCase(rawApp);
-        var opSnake = ToSnakeCase(operationName);
-        var combined = appSnake.Length == 0
-            ? opSnake
-            : opSnake.Length == 0
-                ? appSnake
-                : appSnake + "_" + opSnake;
-
-        if (combined.Length <= MaxToolNameLength)
-        {
-            return combined;
-        }
-
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(combined));
-        var suffix = Convert.ToHexStringLower(hash.AsSpan(0, 3));
-        return combined[..57] + "_" + suffix;
-    }
+        => AppToolName.For(componentId, operationName);
 
     private static string ResolveSignalAlias(OperationSpec operation)
-    {
-        if (!string.IsNullOrWhiteSpace(operation.SignalAlias))
-        {
-            return operation.SignalAlias;
-        }
-
-        if (operation.Input is not null)
-        {
-            return operation.Input.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? operation.Input.Name;
-        }
-
-        return operation.Name;
-    }
+        => !string.IsNullOrWhiteSpace(operation.SignalAlias) ? operation.SignalAlias
+            : operation.Input is not null ? operation.Input.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? operation.Input.Name
+            : operation.Name;
 
     private static JsonElement BuildSignalPayload(OperationSpec operation, string argsJson)
     {
@@ -186,63 +125,38 @@ internal sealed class OperationTool : AIFunction
 
         var parts = new List<string>();
         CollectText(view.View, parts);
-        if (parts.Count == 0)
-        {
-            return null;
-        }
-
-        return Clip(string.Join(" | ", parts));
+        return parts.Count == 0 ? null : Clip(string.Join(" | ", parts));
     }
 
-    private static string? FindBannerMessage(JsonElement element)
+    private static string? FindBannerMessage(JsonElement element) => element.ValueKind switch
     {
-        switch (element.ValueKind)
+        JsonValueKind.Object => FindBannerInObject(element),
+        JsonValueKind.Array => element.EnumerateArray().Select(FindBannerMessage).FirstOrDefault(static m => m is { Length: > 0 }),
+        _ => null,
+    };
+
+    private static string? FindBannerInObject(JsonElement obj)
+    {
+        if (IsBannerObject(obj))
         {
-            case JsonValueKind.Object:
-                var isStatusBanner = element.TryGetProperty("key", out var keyProp)
-                    && keyProp.ValueKind == JsonValueKind.String
-                    && string.Equals(keyProp.GetString(), "banner:status", StringComparison.OrdinalIgnoreCase);
-                var isBanner = isStatusBanner
-                    || (element.TryGetProperty("kind", out var kindProp)
-                        && kindProp.ValueKind == JsonValueKind.String
-                        && string.Equals(kindProp.GetString(), "banner", StringComparison.OrdinalIgnoreCase));
-
-                if (isBanner)
+            foreach (var propName in new[] { "message", "body", "text", "description" })
+            {
+                if (obj.TryGetProperty(propName, out var msgProp) && msgProp.ValueKind == JsonValueKind.String && msgProp.GetString() is { Length: > 0 } msg)
                 {
-                    foreach (var propName in new[] { "message", "body", "text", "description" })
-                    {
-                        if (element.TryGetProperty(propName, out var msgProp)
-                            && msgProp.ValueKind == JsonValueKind.String
-                            && msgProp.GetString() is { Length: > 0 } msg)
-                        {
-                            return msg;
-                        }
-                    }
+                    return msg;
                 }
-
-                foreach (var prop in element.EnumerateObject())
-                {
-                    if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array
-                        && FindBannerMessage(prop.Value) is { Length: > 0 } found)
-                    {
-                        return found;
-                    }
-                }
-                break;
-
-            case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray())
-                {
-                    if (FindBannerMessage(item) is { Length: > 0 } found)
-                    {
-                        return found;
-                    }
-                }
-                break;
+            }
         }
 
-        return null;
+        return obj.EnumerateObject()
+            .Where(static p => p.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+            .Select(static p => FindBannerMessage(p.Value))
+            .FirstOrDefault(static m => m is { Length: > 0 });
     }
+
+    private static bool IsBannerObject(JsonElement obj)
+        => (obj.TryGetProperty("key", out var keyProp) && keyProp.ValueKind == JsonValueKind.String && string.Equals(keyProp.GetString(), "banner:status", StringComparison.OrdinalIgnoreCase))
+            || (obj.TryGetProperty("kind", out var kindProp) && kindProp.ValueKind == JsonValueKind.String && string.Equals(kindProp.GetString(), "banner", StringComparison.OrdinalIgnoreCase));
 
     private static void CollectText(JsonElement element, List<string> parts)
     {
@@ -251,80 +165,39 @@ internal sealed class OperationTool : AIFunction
             return;
         }
 
-        switch (element.ValueKind)
+        if (element.ValueKind == JsonValueKind.Object)
         {
-            case JsonValueKind.Object:
-                foreach (var prop in element.EnumerateObject())
-                {
-                    if (prop.Value.ValueKind == JsonValueKind.String && TextProperties.Contains(prop.Name))
-                    {
-                        var text = prop.Value.GetString();
-                        if (!string.IsNullOrWhiteSpace(text))
-                        {
-                            parts.Add(text.Trim());
-                        }
-                    }
-                    else if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
-                    {
-                        CollectText(prop.Value, parts);
-                    }
-                }
-                break;
-
-            case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray())
-                {
-                    CollectText(item, parts);
-                }
-                break;
+            CollectObjectText(element, parts);
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectText(item, parts);
+            }
         }
     }
 
-    private static string Clip(string text)
-        => text.Length <= MaxSummaryLength ? text : text[..MaxSummaryLength];
-
-    private static string ToSnakeCase(string raw)
+    private static void CollectObjectText(JsonElement element, List<string> parts)
     {
-        var sb = new StringBuilder(raw.Length + 4);
-        var prevUnderscore = true;
-        for (var i = 0; i < raw.Length; i++)
+        foreach (var prop in element.EnumerateObject())
         {
-            var c = raw[i];
-            if (char.IsAsciiLetterOrDigit(c))
+            if (prop.Value.ValueKind == JsonValueKind.String && TextProperties.Contains(prop.Name))
             {
-                if (char.IsAsciiLetterUpper(c))
+                var text = prop.Value.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
                 {
-                    var prevIsLowerOrDigit = i > 0 && (char.IsAsciiLetterLower(raw[i - 1]) || char.IsAsciiDigit(raw[i - 1]));
-                    var nextIsLower = i + 1 < raw.Length && char.IsAsciiLetterLower(raw[i + 1]);
-                    var prevIsUpper = i > 0 && char.IsAsciiLetterUpper(raw[i - 1]);
-                    if (!prevUnderscore && (prevIsLowerOrDigit || (prevIsUpper && nextIsLower)))
-                    {
-                        sb.Append('_');
-                    }
-
-                    sb.Append(char.ToLowerInvariant(c));
+                    parts.Add(text.Trim());
                 }
-                else
-                {
-                    sb.Append(c);
-                }
-
-                prevUnderscore = false;
             }
-            else if (!prevUnderscore)
+            else if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
             {
-                sb.Append('_');
-                prevUnderscore = true;
+                CollectText(prop.Value, parts);
             }
         }
-
-        while (sb.Length > 0 && sb[^1] == '_')
-        {
-            sb.Length--;
-        }
-
-        return sb.ToString();
     }
+
+    private static string Clip(string text) => text.Length <= MaxSummaryLength ? text : text[..MaxSummaryLength];
 
     private static JsonElement ParseSchema(string? parametersJson, ILogger? logger = null)
     {
@@ -341,11 +214,14 @@ internal sealed class OperationTool : AIFunction
             }
             catch (JsonException error)
             {
-                log.LogSwallowed(error, "operation tool parameter schema is not JSON");
+                WarnInvalidParameterSchema(log, error);
             }
         }
 
         using var fallback = JsonDocument.Parse("""{"type":"object","properties":{}}""");
         return fallback.RootElement.Clone();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "operation tool parameter schema is not JSON")]
+    private static partial void WarnInvalidParameterSchema(ILogger logger, Exception exception);
 }

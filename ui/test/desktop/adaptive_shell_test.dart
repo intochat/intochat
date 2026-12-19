@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
-import 'package:intochat_os_flutter_shell/desktop/os_bar.dart';
-import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/live_desktop_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/bar/os_bar.dart';
+import 'package:intochat_os_flutter_shell/desktop/windowing/window_frame.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 

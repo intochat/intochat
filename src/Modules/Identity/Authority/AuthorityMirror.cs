@@ -6,7 +6,11 @@ using DigitalBrain.Identity.Local.Directory;
 
 namespace IntoChat.OS.Modules.Identity.Authority;
 
-// Last authority state whose write succeeded in this process. A miss falls back to DirectoryNeuron.
+internal static class DefaultOwner
+{
+    public const string Login = "owner";
+}
+
 internal sealed class AuthorityMirror : IDirectoryChangeObserver
 {
     private readonly ConcurrentDictionary<string, DirectoryBrainSnapshot> _states = new(StringComparer.Ordinal);
@@ -35,31 +39,36 @@ internal sealed class AuthorityMirror : IDirectoryChangeObserver
 
     public void Remove(string brainScopeId)
     {
-        if (string.IsNullOrWhiteSpace(brainScopeId)) { return; }
-        _states.TryRemove(brainScopeId, out _);
+        if (!string.IsNullOrWhiteSpace(brainScopeId))
+        {
+            _states.TryRemove(brainScopeId, out _);
+        }
     }
 
     public (bool Decided, CallDecision? Decision) TryDecide(Caller? caller, CallRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (caller is null) { return (false, null); }
-        var brainId = caller.Brain.Value;
-        if (string.IsNullOrWhiteSpace(brainId)) { return (false, null); }
-        if (!_states.TryGetValue(brainId, out var state))
-        {
-            var accountId = caller.For?.Account;
-            if (string.IsNullOrWhiteSpace(accountId)) { return (false, null); }
-            var scope = BrainScope.Create(accountId, brainId).Id;
-            if (!_states.TryGetValue(scope, out state)) { return (false, null); }
-        }
+        if (caller is null || string.IsNullOrWhiteSpace(caller.Brain.Value)) { return (false, null); }
+        if (!TryResolveState(caller, out var state)) { return (false, null); }
 
         var grantsBrain = BrainAuthorityDecisions.GrantsBrainOf(caller, request);
-        if (!string.Equals(grantsBrain, state.BrainId, StringComparison.Ordinal))
+        if (!string.Equals(grantsBrain, state!.BrainId, StringComparison.Ordinal))
         {
             if (!_states.TryGetValue(grantsBrain, out var grantsState)) { return (false, null); }
             state = state with { Grants = grantsState.Grants };
         }
 
         return (true, BrainAuthorityDecisions.Decide(state, caller, request));
+    }
+
+    private bool TryResolveState(Caller caller, out DirectoryBrainSnapshot? state)
+    {
+        var brainId = caller.Brain.Value;
+        if (_states.TryGetValue(brainId, out state)) { return true; }
+
+        var accountId = caller.For?.Account;
+        if (string.IsNullOrWhiteSpace(accountId)) { return false; }
+
+        return _states.TryGetValue(BrainScope.Create(accountId, brainId).Id, out state);
     }
 }

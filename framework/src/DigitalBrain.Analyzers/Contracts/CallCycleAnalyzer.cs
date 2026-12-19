@@ -7,153 +7,137 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Contracts;
 
-/// <summary>
-/// DB0033: Detects synchronous contract call cycles between neurons that will deadlock actor turns.
-/// Differentiates synchronous blocking calls from asynchronous [OneWayCall] notifications and signal publishing.
-/// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CallCycleAnalyzer : DiagnosticAnalyzer
 {
     private const string ContractsOneWayCallAttribute = "DigitalBrain.Contracts.OneWayCallAttribute";
     private const string RootOneWayCallAttribute = "DigitalBrain.OneWayCallAttribute";
 
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.CallCycle);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(compilationContext =>
+        context.RegisterCompilationStartAction(static compilationContext =>
         {
-            var edges = new List<CallEdge>();
-            var neuronTypes = new List<INamedTypeSymbol>();
-            var interfaceToNeuron = new Dictionary<INamedTypeSymbol, List<INamedTypeSymbol>>(SymbolEqualityComparer.Default);
-            var collected = false;
-
-            compilationContext.RegisterSemanticModelAction(smContext =>
-            {
-                lock (edges)
-                {
-                    if (!collected)
-                    {
-                        CollectNeuronTypes(smContext.SemanticModel.Compilation.GlobalNamespace, neuronTypes);
-                        foreach (var neuron in neuronTypes)
-                        {
-                            foreach (var iface in neuron.AllInterfaces)
-                            {
-                                if (!interfaceToNeuron.TryGetValue(iface, out var list))
-                                {
-                                    list = new List<INamedTypeSymbol>();
-                                    interfaceToNeuron[iface] = list;
-                                }
-                                list.Add(neuron);
-                            }
-                        }
-
-                        collected = true;
-                    }
-
-                    var root = smContext.SemanticModel.SyntaxTree.GetRoot(smContext.CancellationToken);
-                    var awaitExpressions = root.DescendantNodes().OfType<AwaitExpressionSyntax>();
-                    foreach (var awaitExpr in awaitExpressions)
-                    {
-                        var enclosingClass = awaitExpr.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-                        if (enclosingClass == null)
-                        {
-                            continue;
-                        }
-
-                        if (smContext.SemanticModel.GetDeclaredSymbol(enclosingClass, smContext.CancellationToken) is not INamedTypeSymbol neuron)
-                        {
-                            continue;
-                        }
-
-                        if (!neuronTypes.Contains(neuron, SymbolEqualityComparer.Default))
-                        {
-                            continue;
-                        }
-
-                        var invocations = awaitExpr.DescendantNodes().OfType<InvocationExpressionSyntax>();
-                        foreach (var inv in invocations)
-                        {
-                            if (smContext.SemanticModel.GetSymbolInfo(inv, smContext.CancellationToken).Symbol is not IMethodSymbol targetMethod)
-                            {
-                                continue;
-                            }
-
-                            if (targetMethod.Name == "Publish" || targetMethod.Name == "Save")
-                            {
-                                continue;
-                            }
-
-                            if (Rules.Has(targetMethod, ContractsOneWayCallAttribute) || Rules.Has(targetMethod, RootOneWayCallAttribute))
-                            {
-                                continue;
-                            }
-
-                            var targetType = targetMethod.ContainingType;
-                            if (targetType == null)
-                            {
-                                continue;
-                            }
-
-                            if (targetType.TypeKind == TypeKind.Interface && interfaceToNeuron.TryGetValue(targetType, out var targets))
-                            {
-                                foreach (var target in targets)
-                                {
-                                    if (!SymbolEqualityComparer.Default.Equals(neuron, target))
-                                    {
-                                        edges.Add(new CallEdge
-                                        {
-                                            From = neuron,
-                                            To = target,
-                                            CallLocation = inv.GetLocation()
-                                        });
-                                    }
-                                }
-                            }
-                            else if (neuronTypes.Contains(targetType, SymbolEqualityComparer.Default) &&
-                                     !SymbolEqualityComparer.Default.Equals(neuron, targetType))
-                            {
-                                edges.Add(new CallEdge
-                                {
-                                    From = neuron,
-                                    To = targetType,
-                                    CallLocation = inv.GetLocation()
-                                });
-                            }
-                        }
-                    }
-                }
-            });
-
-            compilationContext.RegisterCompilationEndAction(endContext =>
-            {
-                lock (edges)
-                {
-                    foreach (var edge in edges)
-                    {
-                        var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-                        var path = new List<INamedTypeSymbol> { edge.From };
-
-                        if (HasPath(edge.To, edge.From, edges, visited, path))
-                        {
-                            var cycleStr = string.Join(" -> ", path.Select(p => p.Name).Concat(new[] { edge.From.Name }).ToArray());
-                            endContext.ReportDiagnostic(Diagnostic.Create(Rules.CallCycle, edge.CallLocation, cycleStr));
-                        }
-                    }
-                }
-            });
+            var state = new Tracker();
+            compilationContext.RegisterSemanticModelAction(sm => AnalyzeSemanticModel(sm, state));
+            compilationContext.RegisterCompilationEndAction(end => ReportCycles(end, state));
         });
     }
 
-    private sealed class CallEdge
+    private sealed class Tracker
     {
-        public INamedTypeSymbol From { get; set; } = null!;
-        public INamedTypeSymbol To { get; set; } = null!;
-        public Location CallLocation { get; set; } = null!;
+        public readonly List<CallEdge> Edges = new();
+        public readonly List<INamedTypeSymbol> NeuronTypes = new();
+        public readonly Dictionary<INamedTypeSymbol, List<INamedTypeSymbol>> InterfaceToNeuron = new(SymbolEqualityComparer.Default);
+        public bool Collected;
+    }
+
+    private sealed class CallEdge(INamedTypeSymbol from, INamedTypeSymbol to, Location callLocation)
+    {
+        public INamedTypeSymbol From { get; } = from;
+        public INamedTypeSymbol To { get; } = to;
+        public Location CallLocation { get; } = callLocation;
+    }
+
+    private static void EnsureCollected(Compilation compilation, Tracker state)
+    {
+        if (state.Collected)
+        {
+            return;
+        }
+
+        CollectNeuronTypes(compilation.GlobalNamespace, state.NeuronTypes);
+        foreach (var neuron in state.NeuronTypes)
+        {
+            foreach (var iface in neuron.AllInterfaces)
+            {
+                if (!state.InterfaceToNeuron.TryGetValue(iface, out var list))
+                {
+                    list = new List<INamedTypeSymbol>();
+                    state.InterfaceToNeuron[iface] = list;
+                }
+
+                list.Add(neuron);
+            }
+        }
+
+        state.Collected = true;
+    }
+
+    private static void AnalyzeSemanticModel(SemanticModelAnalysisContext context, Tracker state)
+    {
+        lock (state.Edges)
+        {
+            EnsureCollected(context.SemanticModel.Compilation, state);
+            var root = context.SemanticModel.SyntaxTree.GetRoot(context.CancellationToken);
+            foreach (var awaitExpr in root.DescendantNodes().OfType<AwaitExpressionSyntax>())
+            {
+                AnalyzeAwaitExpression(context, state, awaitExpr);
+            }
+        }
+    }
+
+    private static void AnalyzeAwaitExpression(SemanticModelAnalysisContext context, Tracker state, AwaitExpressionSyntax awaitExpr)
+    {
+        var enclosingClass = awaitExpr.Ancestors().OfType<ClassDeclarationSyntax>().FirstOrDefault();
+        if (enclosingClass is null
+            || context.SemanticModel.GetDeclaredSymbol(enclosingClass, context.CancellationToken) is not INamedTypeSymbol neuron
+            || !state.NeuronTypes.Contains(neuron, SymbolEqualityComparer.Default))
+        {
+            return;
+        }
+
+        foreach (var inv in awaitExpr.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            RecordInvocationEdge(context, state, neuron, inv);
+        }
+    }
+
+    private static void RecordInvocationEdge(SemanticModelAnalysisContext context, Tracker state, INamedTypeSymbol neuron, InvocationExpressionSyntax inv)
+    {
+        if (context.SemanticModel.GetSymbolInfo(inv, context.CancellationToken).Symbol is not IMethodSymbol targetMethod
+            || targetMethod.Name is "Publish" or "Save"
+            || Rules.Has(targetMethod, ContractsOneWayCallAttribute)
+            || Rules.Has(targetMethod, RootOneWayCallAttribute)
+            || targetMethod.ContainingType is not { } targetType)
+        {
+            return;
+        }
+
+        if (targetType.TypeKind == TypeKind.Interface && state.InterfaceToNeuron.TryGetValue(targetType, out var targets))
+        {
+            foreach (var target in targets)
+            {
+                if (!SymbolEqualityComparer.Default.Equals(neuron, target))
+                {
+                    state.Edges.Add(new CallEdge(neuron, target, inv.GetLocation()));
+                }
+            }
+        }
+        else if (state.NeuronTypes.Contains(targetType, SymbolEqualityComparer.Default) && !SymbolEqualityComparer.Default.Equals(neuron, targetType))
+        {
+            state.Edges.Add(new CallEdge(neuron, targetType, inv.GetLocation()));
+        }
+    }
+
+    private static void ReportCycles(CompilationAnalysisContext endContext, Tracker state)
+    {
+        lock (state.Edges)
+        {
+            foreach (var edge in state.Edges)
+            {
+                var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+                var path = new List<INamedTypeSymbol> { edge.From };
+                if (HasPath(edge.To, edge.From, state.Edges, visited, path))
+                {
+                    var cycleStr = string.Join(" -> ", path.Select(static p => p.Name).Concat([edge.From.Name]));
+                    endContext.ReportDiagnostic(Diagnostic.Create(Rules.CallCycle, edge.CallLocation, cycleStr));
+                }
+            }
+        }
     }
 
     private static bool HasPath(
@@ -174,15 +158,11 @@ public sealed class CallCycleAnalyzer : DiagnosticAnalyzer
         }
 
         path.Add(current);
-
         foreach (var edge in edges)
         {
-            if (SymbolEqualityComparer.Default.Equals(edge.From, current))
+            if (SymbolEqualityComparer.Default.Equals(edge.From, current) && HasPath(edge.To, target, edges, visited, path))
             {
-                if (HasPath(edge.To, target, edges, visited, path))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
@@ -200,11 +180,11 @@ public sealed class CallCycleAnalyzer : DiagnosticAnalyzer
             }
             else if (member is INamedTypeSymbol type)
             {
-                if (type.TypeKind == TypeKind.Class &&
-                    (Rules.DerivesFrom(type, Rules.NeuronType) || Rules.Has(type, "DigitalBrain.NeuronAttribute")))
+                if (type.TypeKind == TypeKind.Class && (Rules.DerivesFrom(type, Rules.NeuronType) || Rules.Has(type, "DigitalBrain.NeuronAttribute")))
                 {
                     neuronTypes.Add(type);
                 }
+
                 CollectNeuronTypes(type, neuronTypes);
             }
         }

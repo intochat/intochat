@@ -1,0 +1,37 @@
+using System.Text.Json.Serialization;
+using IntoChat.OS.Modules.Linear;
+
+namespace IntoChat.OS.Modules.Plugins;
+
+[JsonSerializable(typeof(GraphQlRequest<EmptyVars>))]
+[JsonSerializable(typeof(GraphQlRequest<SinceAfterVars>))]
+[JsonSerializable(typeof(GraphQlRequest<KeyVars>))]
+[JsonSerializable(typeof(GraphQlRequest<IdVars>))]
+[JsonSerializable(typeof(GraphQlRequest<InputVars<IssueCreateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<IdInputVars<IssueStateUpdateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<IdInputVars<IssueSpecUpdateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<IdInputVars<IssueAssigneeInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<InputVars<IssueRelationCreateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<InputVars<CommentCreateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<InputVars<MilestoneCreateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<InputVars<WebhookCreateInput>>))]
+[JsonSerializable(typeof(GraphQlRequest<IdInputVars<WebhookUpdateInput>>))]
+[JsonSerializable(typeof(GraphQlResponse<IdentityData>))]
+[JsonSerializable(typeof(GraphQlResponse<IssuesData>))]
+[JsonSerializable(typeof(GraphQlResponse<CommentsData>))]
+[JsonSerializable(typeof(GraphQlResponse<TeamsData>))]
+[JsonSerializable(typeof(GraphQlResponse<IssueByIdData>))]
+[JsonSerializable(typeof(GraphQlResponse<ProjectsData>))]
+[JsonSerializable(typeof(GraphQlResponse<LabelsData>))]
+[JsonSerializable(typeof(GraphQlResponse<UsersData>))]
+[JsonSerializable(typeof(GraphQlResponse<IssueCreateData>))]
+[JsonSerializable(typeof(GraphQlResponse<IssueUpdateData>))]
+[JsonSerializable(typeof(GraphQlResponse<IssueRelationCreateData>))]
+[JsonSerializable(typeof(GraphQlResponse<CommentCreateData>))]
+[JsonSerializable(typeof(GraphQlResponse<MilestoneCreateData>))]
+[JsonSerializable(typeof(GraphQlResponse<WebhookCreateData>))]
+[JsonSerializable(typeof(GraphQlResponse<WebhookUpdateData>))]
+[JsonSerializable(typeof(GraphQlResponse<WebhookDeleteData>))]
+[JsonSerializable(typeof(LinearTwinOp))]
+[JsonSerializable(typeof(LinearTwinResult))]
+internal sealed partial class PluginsCamelJsonContext : JsonSerializerContext;

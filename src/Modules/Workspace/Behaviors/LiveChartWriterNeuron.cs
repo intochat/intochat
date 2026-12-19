@@ -8,11 +8,6 @@ using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Modules.Apps.Behaviors;
 
-/// <summary>
-/// Reactive live chart writer neuron (<c>chart.live</c>) allowing C# behavior scripts
-/// (such as an Elon X tracker) to append chart points into persisted <c>control.liveChart</c> state
-/// at 0 LLM tokens per event.
-/// </summary>
 [Neuron("chart.live")]
 internal sealed class LiveChartWriterNeuron : DigitalBrain.Neurons.Neuron, ILiveChartWriter
 {
@@ -20,10 +15,9 @@ internal sealed class LiveChartWriterNeuron : DigitalBrain.Neurons.Neuron, ILive
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(series);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-
         var chartId = new NeuronId(Id.Brain, "control.liveChart", series.Trim());
         var point = new LivePoint(annotation ?? Guid.NewGuid().ToString("N"), label.Trim(), value);
-        var payload = System.Text.Json.JsonSerializer.SerializeToElement(new Append(point));
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(new Append(point), WorkspacePascalJsonContext.Default.Append);
         return Brain.Get<IScreen>(chartId).Dispatch(new Command(".", "control.append", payload));
     }
 }

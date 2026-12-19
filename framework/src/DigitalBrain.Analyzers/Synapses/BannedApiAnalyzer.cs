@@ -7,19 +7,16 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace DigitalBrain.Analyzers.Synapses;
 
-/// <summary>DB0045: a synapse assembly (one that declares a <c>[State]</c> record) uses an API from <see cref="BannedApis"/>.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
 {
-    /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rules.BannedApi);
 
-    /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterCompilationStartAction(start =>
+        context.RegisterCompilationStartAction(static start =>
         {
             if (!NoOnInSynapseAssemblyAnalyzer.DeclaresState(start.Compilation.Assembly.GlobalNamespace)) { return; }
             start.RegisterOperationAction(AnalyzeOperation,
@@ -50,7 +47,6 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // dynamic binds at run time through Microsoft.CSharp.RuntimeBinder, which reaches any member: it is banned as a whole.
     private static void AnalyzeDynamic(OperationAnalysisContext context) =>
         context.ReportDiagnostic(Diagnostic.Create(Rules.BannedApi, context.Operation.Syntax.GetLocation(), "dynamic"));
 
@@ -67,7 +63,6 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    // Namespace plus containing types, generic arity dropped: the same shape the host reads from metadata.
     private static string TypeName(INamedTypeSymbol type)
     {
         type = type.OriginalDefinition;

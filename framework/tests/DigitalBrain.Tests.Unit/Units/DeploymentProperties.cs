@@ -41,36 +41,35 @@ public sealed class DeploymentProperties
     private static readonly Type[] Declared = typeof(DeploymentRefusals).GetNestedTypes();
 
     [Fact]
-    public void ApprovalsOnlyEverClearTheirOwnAliasAndPromotionPublishesTheStagedBuild() =>
-        Lifecycle.Holds<DeploymentState, Step>(new DeploymentState(), Steps, static (state, step) => Apply(state, step), static (before, step, outcome) =>
+    public void ApprovalsOnlyEverClearTheirOwnAliasAndPromotionPublishesTheStagedBuild()
+        => Lifecycle.Holds<DeploymentState, Step>(new DeploymentState(), Steps, static (state, step) => Apply(state, step), CheckStepOutcome, longest: 40);
+
+    private static void CheckStepOutcome(DeploymentState before, Step step, DigitalBrain.Rules.Outcome<DeploymentState> outcome)
+    {
+        switch (outcome)
         {
-            switch (outcome)
-            {
-                case DeployMove moved when step.Action == 2:
-                    var alias = Aliases[step.Alias];
-                    Assert.Equal(before.Staged!.Waiting.Keys.Where(a => a != alias).Order(), moved.Next.Staged!.Waiting.Keys.Order());
-                    break;
-                case DeployMove moved when step.Action == 3:
-                    Assert.Null(moved.Next.Staged);
-                    Assert.Equal(before.Live, moved.Next.Live);
-                    break;
-                case DeployMove moved when (step.Action == 4 || (step.Action == 7 && before.ReadyToPromote)) && before.Staged is { } staged:
-                    Assert.Null(moved.Next.Staged);
-                    Assert.Equal(staged.Build.Ref, moved.Next.Live!.Ref);
-                    break;
-                case DeployMove moved:
-                    Assert.Equal(moved.Next.Staged is { Waiting.Count: 0 }, moved.Next.ReadyToPromote);
-                    break;
-                case Refusal refusal:
-                    Assert.Contains(refusal.GetType(), Declared);
-                    if (step.Action == 2 && step.Right && before.Staged?.Waiting.ContainsKey(Aliases[step.Alias]) == true)
-                    {
-                        Assert.Fail($"A right approval of a waiting alias was refused: {refusal.Code}.");
-                    }
-                    break;
-                default:
-                    Assert.Fail("An outcome with no case.");
-                    break;
-            }
-        }, longest: 40);
+            case DeployMove moved when step.Action == 2:
+                var alias = Aliases[step.Alias];
+                Assert.Equal(before.Staged!.Waiting.Keys.Where(a => a != alias).Order(), moved.Next.Staged!.Waiting.Keys.Order());
+                break;
+            case DeployMove moved when step.Action == 3:
+                Assert.Null(moved.Next.Staged);
+                Assert.Equal(before.Live, moved.Next.Live);
+                break;
+            case DeployMove moved when (step.Action == 4 || (step.Action == 7 && before.ReadyToPromote)) && before.Staged is { } staged:
+                Assert.Null(moved.Next.Staged);
+                Assert.Equal(staged.Build.Ref, moved.Next.Live!.Ref);
+                break;
+            case DeployMove moved:
+                Assert.Equal(moved.Next.Staged is { Waiting.Count: 0 }, moved.Next.ReadyToPromote);
+                break;
+            case Refusal refusal:
+                Assert.Contains(refusal.GetType(), Declared);
+                if (step.Action == 2 && step.Right && before.Staged?.Waiting.ContainsKey(Aliases[step.Alias]) == true) { Assert.Fail($"A right approval of a waiting alias was refused: {refusal.Code}."); }
+                break;
+            default:
+                Assert.Fail("An outcome with no case.");
+                break;
+        }
+    }
 }

@@ -1,20 +1,17 @@
-using Microsoft.Extensions.DependencyInjection;
-using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Runtime.Orleans.Capabilities;
+using DigitalBrain.Identity.Local.Machine;
+using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Runtime.Http;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
@@ -27,6 +24,14 @@ internal sealed record WindowsFolderGrantInput(
     FolderAccess Access = FolderAccess.Read,
     bool Enabled = true);
 
+internal sealed record WindowsDeviceResponse(string MachineId, string MachineName);
+
+internal sealed record WindowsThisPcInfo(bool Supported, string? MachineId, string? MachineName, bool Connected);
+
+internal sealed record WindowsFoldersResponse(WindowsFolderGrant[] Grants, WindowsThisPcInfo ThisPc, string? DefaultDownloadsPath);
+
+internal sealed record WindowsErrorResponse(string Error);
+
 internal static class WindowsEndpoints
 {
     internal static void Map(IEndpointRouteBuilder endpoints)
@@ -34,14 +39,14 @@ internal static class WindowsEndpoints
         var group = BrainRouteGroups.Brain(endpoints, "/windows").WithMetadata(BrainRouteGroups.GuestClosed.Instance);
         group.MapGet("/device", ([FromServices] MachineId thisMachine) =>
             OperatingSystem.IsWindows()
-                ? Results.Ok(new { machineId = thisMachine.Value, machineName = Environment.MachineName })
+                ? Results.Ok(new WindowsDeviceResponse(thisMachine.Value, Environment.MachineName))
                 : Results.NotFound());
         group.MapGet("/{machineId}/roots", (string machineId, [FromServices] MachineId thisMachine, [FromServices] IServiceProvider grains) =>
-            WithMachine(machineId, thisMachine, grains, async machine => Results.Ok(await machine.Roots())));
+            WithMachine(machineId, thisMachine, grains, async machine => Results.Ok(await machine.Roots().ConfigureAwait(false))));
         group.MapPost("/{machineId}/roots/allow", (string machineId, WindowsRootInput input, [FromServices] MachineId thisMachine, [FromServices] IServiceProvider grains) =>
-            ChangeRoot(machineId, input, thisMachine, grains, true));
+            ChangeRootAsync(machineId, input, thisMachine, grains, allow: true));
         group.MapPost("/{machineId}/roots/revoke", (string machineId, WindowsRootInput input, [FromServices] MachineId thisMachine, [FromServices] IServiceProvider grains) =>
-            ChangeRoot(machineId, input, thisMachine, grains, false));
+            ChangeRootAsync(machineId, input, thisMachine, grains, allow: false));
         group.MapGet("/folders", GetFoldersAsync);
         group.MapPost("/folders/grants", GrantFolderAsync);
         group.MapDelete("/folders/grants/{appKey}", RevokeFolderGrantsAsync);
@@ -59,30 +64,16 @@ internal static class WindowsEndpoints
         {
             await bootstrap.EnsureEnrolledAsync(brainId, cancellationToken).ConfigureAwait(false);
         }
-
-        var gateway = SiloNeurons.Get<IWindowsFolderGateway>(grains, IWindowsFolderGateway.Key(brainId));
-        var grants = await gateway.ListGrantsAsync(cancellationToken).ConfigureAwait(false);
-
-        var connected = false;
-        if (OperatingSystem.IsWindows())
-        {
-            var key = ConnectionKeys.For(brainId, WindowsModule.ManifestName, thisMachine.Value);
-            var view = await SiloNeurons.Get<IConnection>(grains, ConnectionKeys.IdFor(key)).Read().ConfigureAwait(false);
-            connected = view.Status == ConnectionStatus.Connected;
-        }
-
-        return Results.Ok(new
-        {
-            grants,
-            thisPc = new
-            {
-                supported = OperatingSystem.IsWindows(),
-                machineId = OperatingSystem.IsWindows() ? thisMachine.Value : null,
-                machineName = OperatingSystem.IsWindows() ? Environment.MachineName : null,
-                connected,
-            },
-            defaultDownloadsPath = OperatingSystem.IsWindows() ? options.Value.ResolveDefaultDownloadsPath() : null,
-        });
+        var grants = await SiloNeurons.Get<IWindowsFolderGateway>(grains, IWindowsFolderGateway.Key(brainId))
+            .ListGrantsAsync(cancellationToken).ConfigureAwait(false);
+        var connected = OperatingSystem.IsWindows() && (await SiloNeurons.Get<IConnection>(grains,
+            ConnectionKeys.IdFor(ConnectionKeys.For(brainId, WindowsModule.ManifestName, thisMachine.Value))).Read().ConfigureAwait(false)).Status == ConnectionStatus.Connected;
+        var pc = new WindowsThisPcInfo(
+            OperatingSystem.IsWindows(),
+            OperatingSystem.IsWindows() ? thisMachine.Value : null,
+            OperatingSystem.IsWindows() ? Environment.MachineName : null,
+            connected);
+        return Results.Ok(new WindowsFoldersResponse(grants, pc, OperatingSystem.IsWindows() ? options.Value.ResolveDefaultDownloadsPath() : null));
     }
 
     private static async Task<IResult> GrantFolderAsync(
@@ -91,11 +82,9 @@ internal static class WindowsEndpoints
         [FromServices] IIdentityClient? identityClient = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(input.AppKey) ||
-            string.IsNullOrWhiteSpace(input.Slot) ||
-            string.IsNullOrWhiteSpace(input.HostPath))
+        if (string.IsNullOrWhiteSpace(input.AppKey) || string.IsNullOrWhiteSpace(input.Slot) || string.IsNullOrWhiteSpace(input.HostPath))
         {
-            return Results.BadRequest(new { error = "AppKey, Slot, and HostPath are required." });
+            return Results.BadRequest(new WindowsErrorResponse("AppKey, Slot, and HostPath are required."));
         }
 
         var brainId = BrainScope.CurrentId();
@@ -105,30 +94,30 @@ internal static class WindowsEndpoints
             var grant = new WindowsFolderGrant(input.AppKey.Trim(), input.Slot.Trim(), input.HostPath.Trim(), input.Access, input.Enabled);
             await gateway.GrantSlotAsync(grant, cancellationToken).ConfigureAwait(false);
             var grants = await gateway.ListGrantsAsync(cancellationToken).ConfigureAwait(false);
-            var hasEnabledGrant = Array.Exists(
-                grants,
-                entry => entry.Enabled && string.Equals(entry.AppKey, grant.AppKey, StringComparison.OrdinalIgnoreCase));
-            if (identityClient is not null)
-            {
-                if (hasEnabledGrant)
-                {
-                    var tuple = Grant.Tuple($"brain:{brainId}", $"app:{grant.AppKey}", FolderTarget(brainId), GrantRelations.Run) with
-                    {
-                        Id = FolderAuthorityGrantId(brainId, grant.AppKey),
-                    };
-                    await identityClient.GrantAsOwner(brainId, tuple).WaitAsync(cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    await identityClient.RevokeAsOwner(brainId, FolderAuthorityGrantId(brainId, grant.AppKey)).WaitAsync(cancellationToken).ConfigureAwait(false);
-                }
-            }
+            await SyncAuthorityGrantAsync(brainId, grant.AppKey, grants, identityClient, cancellationToken).ConfigureAwait(false);
             return Results.Ok(grants);
         }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            return Results.BadRequest(new { error = error.Message });
+            return Results.BadRequest(new WindowsErrorResponse(error.Message));
         }
+    }
+
+    private static async Task SyncAuthorityGrantAsync(
+        string brainId, string appKey, WindowsFolderGrant[] grants, IIdentityClient? identityClient, CancellationToken ct)
+    {
+        if (identityClient is null) { return; }
+        var hasEnabled = Array.Exists(grants, e => e.Enabled && string.Equals(e.AppKey, appKey, StringComparison.OrdinalIgnoreCase));
+        if (hasEnabled)
+        {
+            var tuple = Grant.Tuple($"brain:{brainId}", $"app:{appKey}", FolderTarget(brainId), GrantRelations.Run) with
+            {
+                Id = FolderAuthorityGrantId(brainId, appKey),
+            };
+            await identityClient.GrantAsOwner(brainId, tuple).WaitAsync(ct).ConfigureAwait(false);
+            return;
+        }
+        await identityClient.RevokeAsOwner(brainId, FolderAuthorityGrantId(brainId, appKey)).WaitAsync(ct).ConfigureAwait(false);
     }
 
     private static async Task<IResult> RevokeFolderGrantsAsync(
@@ -137,11 +126,7 @@ internal static class WindowsEndpoints
         [FromServices] IIdentityClient? identityClient = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(appKey))
-        {
-            return Results.BadRequest(new { error = "AppKey is required." });
-        }
-
+        if (string.IsNullOrWhiteSpace(appKey)) { return Results.BadRequest(new WindowsErrorResponse("AppKey is required.")); }
         var brainId = BrainScope.CurrentId();
         var gateway = SiloNeurons.Get<IWindowsFolderGateway>(grains, IWindowsFolderGateway.Key(brainId));
         await gateway.RevokeAppAsync(appKey, cancellationToken).ConfigureAwait(false);
@@ -158,27 +143,33 @@ internal static class WindowsEndpoints
     private static string FolderTarget(string brainId)
         => $"{IWindowsFolderGateway.TypeName}/{brainId}/{IWindowsFolderGateway.DefaultKey}";
 
-    private static Task<IResult> ChangeRoot(string machineId, WindowsRootInput input, MachineId thisMachine, [FromServices] IServiceProvider grains, bool allow)
+    private static Task<IResult> ChangeRootAsync(string machineId, WindowsRootInput input, MachineId thisMachine, IServiceProvider grains, bool allow)
         => WithMachine(machineId, thisMachine, grains, async machine =>
         {
             if (string.IsNullOrWhiteSpace(input.Path) || !Path.IsPathFullyQualified(input.Path))
-            { return Results.BadRequest(new { error = "Enter a full folder path on the connected Windows computer." }); }
+            {
+                return Results.BadRequest(new WindowsErrorResponse("Enter a full folder path on the connected Windows computer."));
+            }
             try
             {
-                if (allow) { await machine.AllowRoot(input.Path); }
-                else { await machine.RevokeRoot(input.Path); }
-                return Results.Ok(await machine.Roots());
+                if (allow) { await machine.AllowRoot(input.Path).ConfigureAwait(false); }
+                else { await machine.RevokeRoot(input.Path).ConfigureAwait(false); }
+                return Results.Ok(await machine.Roots().ConfigureAwait(false));
             }
             catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
-            { return Results.BadRequest(new { error = "The folder is unavailable on the connected Windows computer." }); }
+            {
+                return Results.BadRequest(new WindowsErrorResponse("The folder is unavailable on the connected Windows computer."));
+            }
         });
 
-    private static async Task<IResult> WithMachine(string machineId, MachineId thisMachine, [FromServices] IServiceProvider grains, Func<IWindows, Task<IResult>> action)
+    private static async Task<IResult> WithMachine(string machineId, MachineId thisMachine, IServiceProvider grains, Func<IWindows, Task<IResult>> action)
     {
         if (!OperatingSystem.IsWindows() || machineId != thisMachine.Value) { return Results.NotFound(); }
         var key = ConnectionKeys.For(BrainScope.CurrentId(), "windows", machineId);
-        if ((await SiloNeurons.Get<IConnection>(grains, ConnectionKeys.IdFor(key)).Read()).Status != ConnectionStatus.Connected)
-        { return Results.Conflict(new { error = "Connect this Windows computer before choosing allowed folders." }); }
-        return await action(SiloNeurons.Get<IWindows>(grains, key));
+        if ((await SiloNeurons.Get<IConnection>(grains, ConnectionKeys.IdFor(key)).Read().ConfigureAwait(false)).Status != ConnectionStatus.Connected)
+        {
+            return Results.Conflict(new WindowsErrorResponse("Connect this Windows computer before choosing allowed folders."));
+        }
+        return await action(SiloNeurons.Get<IWindows>(grains, key)).ConfigureAwait(false);
     }
 }

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/ui_tokens.dart';
+import '../theme/tokens/ui_tokens.dart';
 
 /// Hosts that stream tokens expose current text through this scope.
 final class UiStreamCopy extends InheritedNotifier<ChangeNotifier> {

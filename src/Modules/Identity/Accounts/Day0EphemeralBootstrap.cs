@@ -1,7 +1,10 @@
 using System.Globalization;
+using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -14,12 +17,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-/// <summary>
-/// Day-0 instant boot middleware: when <see cref="AuthOptions.Day0EphemeralTry"/> is enabled, an unauthenticated
-/// browser visitor opening <c>GET /</c> (or <c>/auth/check</c>, <c>/identity/session</c>, <c>/identity/residency</c>)
-/// automatically receives an <c>HttpOnly</c>, <c>SameSite=Lax</c> (and <c>Secure</c> on HTTPS) ephemeral session cookie
-/// bound to a fresh in-memory <c>Ephemeral</c> brain, landing directly in the OS desktop with zero login wall.
-/// </summary>
 public static class Day0EphemeralBootstrap
 {
     public const string AmrValue = "ephemeral";
@@ -43,24 +40,21 @@ public static class Day0EphemeralBootstrap
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Day0EphemeralBootstrap));
         app.Use(async (context, next) =>
         {
-            if (ShouldBootstrap(context.Request))
-            {
-                var continuePipeline = await TryMintIfUnauthenticatedAsync(context, logger).ConfigureAwait(false);
-                if (!continuePipeline) { return; }
-            }
+            if (ShouldBootstrap(context.Request) && !await TryMintIfUnauthenticatedAsync(context, logger).ConfigureAwait(false)) { return; }
             await next(context).ConfigureAwait(false);
         });
-
         return app;
     }
 
     internal static bool ShouldBootstrap(HttpRequest request)
     {
-        if (!HttpMethods.IsGet(request.Method)) { return false; }
-
-        // Never hijack explicit Authorization (Basic/Bearer) or Open-posture local presence callers.
-        if (request.Headers.Authorization.Count > 0) { return false; }
-        if (request.Headers.ContainsKey(PresenceProof.HeaderName) || request.Cookies.ContainsKey(PresenceProof.CookieName)) { return false; }
+        if (!HttpMethods.IsGet(request.Method)
+            || request.Headers.Authorization.Count > 0
+            || request.Headers.ContainsKey(PresenceProof.HeaderName)
+            || request.Cookies.ContainsKey(PresenceProof.CookieName))
+        {
+            return false;
+        }
 
         var path = request.Path.Value;
         if (string.Equals(path, "/", StringComparison.Ordinal)
@@ -77,18 +71,13 @@ public static class Day0EphemeralBootstrap
 
     internal static bool IsShareableJoinPath(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith("/join/", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
+        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith("/join/", StringComparison.OrdinalIgnoreCase)) { return false; }
         var code = path["/join/".Length..].Trim('/');
         return code.Length is >= 3 and <= 200 && !code.Contains('/', StringComparison.Ordinal);
     }
 
     private static bool IsBrowserNavigation(HttpRequest request)
     {
-        // Reject explicit non-navigation Fetch Metadata (e.g. fetch/XHR/subresource) even if Accept mentions text/html.
         if (request.Headers.TryGetValue("Sec-Fetch-Mode", out var fetchMode)
             && !string.IsNullOrWhiteSpace(fetchMode)
             && !string.Equals(fetchMode.ToString(), "navigate", StringComparison.OrdinalIgnoreCase))
@@ -96,19 +85,9 @@ public static class Day0EphemeralBootstrap
             return false;
         }
 
-        // Browsers navigating to / or /index.html explicitly advertise text/html in Accept;
-        // stateless probes/crawlers typically send no Accept header, Accept: */*, or Accept: application/json.
         var accept = request.GetTypedHeaders().Accept;
-        if (accept is null || accept.Count == 0) { return false; }
-        foreach (var mediaType in accept)
-        {
-            if (mediaType.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)
-                && mediaType.Quality is not 0.0)
-            {
-                return true;
-            }
-        }
-        return false;
+        return accept is { Count: > 0 }
+            && accept.Any(mt => mt.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase) && mt.Quality is not 0.0);
     }
 
     internal static async Task<bool> TryMintIfUnauthenticatedAsync(HttpContext context, ILogger? logger = null)
@@ -119,84 +98,66 @@ public static class Day0EphemeralBootstrap
         var issuer = services.GetService<ISessionIssuer>();
         if (ephemeral is null || births is null || issuer is null) { return true; }
 
-        // Authenticate cookie explicitly because this middleware runs before UseStaticWebShell & UseAuthentication.
+        if (await HasLiveAuthenticatedSessionAsync(context, services, ephemeral).ConfigureAwait(false)) { return true; }
+        if (!await AllowMintRateAsync(context, services).ConfigureAwait(false)) { return false; }
+
+        await MintAndIssueGuestSessionAsync(context, services, ephemeral, births, issuer, logger).ConfigureAwait(false);
+        return true;
+    }
+
+    private static async Task<bool> HasLiveAuthenticatedSessionAsync(HttpContext context, IServiceProvider services, EphemeralBrainRegistry ephemeral)
+    {
         var user = context.User;
         if (user.Identity?.IsAuthenticated != true)
         {
             var result = await context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
-            if (result.Succeeded && result.Principal is not null)
-            {
-                user = result.Principal;
-                context.User = user;
-            }
+            if (result.Succeeded && result.Principal is not null) { user = context.User = result.Principal; }
         }
 
-        if (user.Identity?.IsAuthenticated == true)
-        {
-            var existingPrincipal = SessionPrincipal.PrincipalId(user);
-            var existingBrain = user.FindFirst(SessionClaims.Brain)?.Value ?? existingPrincipal;
-            if (!string.IsNullOrWhiteSpace(existingPrincipal))
-            {
-                // Keep any durable session or still-live ephemeral session untouched.
-                if (!GuestSurface.IsGuestPrincipal(existingPrincipal))
-                {
-                    return true;
-                }
-                if (!string.IsNullOrWhiteSpace(existingBrain) && ephemeral.Contains(existingBrain))
-                {
-                    ephemeral.Touch(existingBrain);
-                    return true;
-                }
-                // Check if this try-* brain was promoted or persisted externally.
-                var identity = services.GetService<IIdentityClient>();
-                if (identity is not null && !string.IsNullOrWhiteSpace(existingBrain)
-                    && await identity.BrainExists(existingBrain).WaitAsync(context.RequestAborted).ConfigureAwait(false))
-                {
-                    return true;
-                }
-                // Otherwise the ephemeral brain expired/evicted — seamlessly mint a fresh one below.
-            }
-        }
+        if (user.Identity?.IsAuthenticated != true) { return false; }
+        var existingPrincipal = SessionPrincipal.PrincipalId(user);
+        var existingBrain = user.FindFirst(SessionClaims.Brain)?.Value ?? existingPrincipal;
+        if (string.IsNullOrWhiteSpace(existingPrincipal)) { return false; }
+        if (!GuestSurface.IsGuestPrincipal(existingPrincipal)) { return true; }
+        if (!string.IsNullOrWhiteSpace(existingBrain) && ephemeral.Contains(existingBrain)) { ephemeral.Touch(existingBrain); return true; }
 
-        // Rate-limit ephemeral mints per IP prefix (/24 IPv4 or /64 IPv6).
+        var identity = services.GetService<IIdentityClient>();
+        return identity is not null && !string.IsNullOrWhiteSpace(existingBrain)
+            && await identity.BrainExists(existingBrain).WaitAsync(context.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> AllowMintRateAsync(HttpContext context, IServiceProvider services)
+    {
         var throttle = services.GetService<MintThrottle>();
-        if (throttle is not null && !await throttle.AllowAsync("ephemeral:" + IpPrefix.Truncate(context.Connection.RemoteIpAddress?.ToString()), context.RequestAborted).ConfigureAwait(false))
+        if (throttle is null || await throttle.AllowAsync("ephemeral:" + IpPrefix.Truncate(context.Connection.RemoteIpAddress?.ToString()), context.RequestAborted).ConfigureAwait(false))
         {
-            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            return false;
+            return true;
         }
 
+        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        return false;
+    }
+
+    private static async Task MintAndIssueGuestSessionAsync(
+        HttpContext context, IServiceProvider services, EphemeralBrainRegistry ephemeral, IBrainBirths births, ISessionIssuer issuer, ILogger? logger)
+    {
         var record = ephemeral.Mint();
         await births.BornEphemeral(record.Owner, record.Residency).WaitAsync(context.RequestAborted).ConfigureAwait(false);
-
-        var clock = services.GetService<TimeProvider>() ?? TimeProvider.System;
-        var now = clock.GetUtcNow();
+        var now = (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
         var request = new SessionRequest
         {
             Member = record.Owner,
-            Claims = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["amr"] = AmrValue,
-                ["auth_time"] = now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            },
+            Claims = new Dictionary<string, string>(StringComparer.Ordinal) { ["amr"] = AmrValue, ["auth_time"] = now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) },
             Lifetime = record.Residency.IdleTtl,
         };
         context.Response.Headers.CacheControl = "no-store";
-        context.Response.OnStarting(static state =>
-        {
-            ((HttpContext)state).Response.Headers.CacheControl = "no-store";
-            return Task.CompletedTask;
-        }, context);
+        context.Response.OnStarting(static state => { ((HttpContext)state).Response.Headers.CacheControl = "no-store"; return Task.CompletedTask; }, context);
         await issuer.IssueAsync(context, request, context.RequestAborted).ConfigureAwait(false);
 
-        // Stamp context.User and stash in Items so UseAuthentication cannot overwrite it with a stale evicted cookie.
-        var mintedUser = AccountSession.SessionUser(
-            services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>()
-                .Guest(record.Owner.PrincipalId, record.Owner.AccountId, new DigitalBrain.BrainId(record.BrainId)));
+        var mintedUser = AccountSession.SessionUser(services.GetRequiredService<EdgeAuthority>()
+            .Guest(record.Owner.PrincipalId, record.Owner.AccountId, new BrainId(record.BrainId)));
         context.User = mintedUser;
         context.Items[MintedPrincipalItemKey] = mintedUser;
-
         (logger ?? NullLogger.Instance).LogInformation("Day-0 ephemeral brain {BrainId} minted in RAM", record.BrainId);
-        return true;
     }
 }

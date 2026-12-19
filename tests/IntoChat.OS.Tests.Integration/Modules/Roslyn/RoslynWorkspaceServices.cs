@@ -1,4 +1,6 @@
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Sandbox.Roslyn;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -12,11 +14,10 @@ internal static class RoslynWorkspaceServices
         services.AddLogging();
         services.AddOptions<RoslynModuleOptions>();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<SolutionWorkspace>();
-        services.TryAddSingleton<CodeGraphService>();
-        services.TryAddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
-        services.TryAddSingleton<CodeFixCatalog>();
-        services.TryAddSingleton<ChangeSetEditor>();
+        services.TryAddSingleton<IRoslynSandboxBridge>(static sp => new SandboxRoslynHost(
+            options: sp.GetService<Microsoft.Extensions.Options.IOptions<RoslynModuleOptions>>(),
+            clock: sp.GetService<TimeProvider>(),
+            loggerFactory: sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()));
         return services;
     }
 }

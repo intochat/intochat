@@ -11,10 +11,7 @@ updates:
           - '*'
 
   - package-ecosystem: pub
-    directories:
-      - /src/IntoChat.OS.Modules/Google/Flutter/app/core
-      - /src/IntoChat.OS.Modules/Google/Flutter/app/ui
-      - /src/IntoChat.OS.Modules/Google/Flutter/app/shell
+    directory: /ui
     schedule:
       interval: weekly
     open-pull-requests-limit: 10

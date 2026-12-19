@@ -24,37 +24,30 @@ public sealed class AgentDefinitionRulesFacts
     [Fact]
     public void ValidateRejectsInvalidCollections()
     {
-        Assert.Throws<ArgumentException>(() => AgentDefinitionRules.Validate(new AgentDefinition { Contracts = ["dup", "dup"] }));
         Assert.Throws<ArgumentException>(() => AgentDefinitionRules.Validate(new AgentDefinition { Contexts = [" "] }));
-        Assert.Throws<ArgumentException>(() => AgentDefinitionRules.Validate(new AgentDefinition { OperationApps = ["app", "APP"] }));
         Assert.Throws<ArgumentException>(() => AgentDefinitionRules.Validate(new AgentDefinition { ToolSources = ["source-a", "source-a"] }));
+        Assert.Throws<ArgumentException>(() => AgentDefinitionRules.Validate(new AgentDefinition { MemoryScopeKey = "memory/squads/room-1" }));
+        Assert.Throws<ArgumentException>(() => AgentDefinitionRules.Validate(new AgentDefinition { MemoryScopeKey = "memory/bots/../escape" }));
     }
 
     [Fact]
     public void NormalizeCopiesArraysDefensivelyAndPreservesEquality()
     {
-        string[] contracts = ["c1"];
         string[] contexts = ["context/a"];
-        string[] operationApps = ["app.a"];
         string[] toolSources = ["tool.a"];
         var original = new AgentDefinition
         {
             DisplayName = "Agent",
             Instructions = "Be helpful.",
-            Contracts = contracts,
             Contexts = contexts,
-            OperationApps = operationApps,
             ToolSources = toolSources,
         };
 
         var normalized = AgentDefinitionRules.Normalize(original);
         Assert.True(AgentDefinitionRules.AreEqual(original, normalized));
 
-        contracts[0] = "mutated";
-        operationApps[0] = "mutated";
-        Assert.Equal(["c1"], normalized.Contracts);
-        Assert.NotNull(normalized.OperationApps);
-        Assert.Equal(["app.a"], normalized.OperationApps);
+        toolSources[0] = "mutated";
+        Assert.Equal(["tool.a"], normalized.ToolSources!);
         Assert.False(AgentDefinitionRules.AreEqual(original, normalized));
     }
 }

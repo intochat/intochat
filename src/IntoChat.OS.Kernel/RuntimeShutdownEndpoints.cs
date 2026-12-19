@@ -1,76 +1,23 @@
 using System.Net;
-using Microsoft.AspNetCore.Builder;
+using IntoChat.OS.Boot.Contracts;
+using IntoChat.OS.Host.Boot;
+using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Kernel;
 
-/// <summary>
-/// Loopback-only lifecycle control endpoints authenticated by the host's <see cref="IPresenceProof"/>
-/// so <c>intochat --quit</c> can trigger a clean, journal-flushed shutdown without duplicating
-/// presence-token readers or reading plaintext tokens from environment variables.
-/// </summary>
 public static class RuntimeShutdownEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-
         var group = endpoints.MapGroup("/runtime").AllowAnonymous();
-
-        group.MapGet("/status", (HttpContext http) =>
-        {
-            if (!IsLoopbackRequest(http))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            var proof = http.RequestServices.GetService<IPresenceProof>();
-            if (!HasValidPresenceProof(http.Request, proof))
-            {
-                return Results.Unauthorized();
-            }
-
-            return Results.Ok(new
-            {
-                status = "running",
-                pid = Environment.ProcessId,
-                uptimeMs = Environment.TickCount64,
-            });
-        });
-
-        group.MapPost("/shutdown", (
-            HttpContext http,
-            [FromServices] IHostApplicationLifetime lifetime,
-            [FromServices] ILoggerFactory loggers) =>
-        {
-            if (!IsLoopbackRequest(http))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
-            var proof = http.RequestServices.GetService<IPresenceProof>();
-            if (!HasValidPresenceProof(http.Request, proof))
-            {
-                return Results.Unauthorized();
-            }
-
-            var logger = loggers.CreateLogger("IntoChat.OS.Kernel.Lifecycle");
-            logger.LogInformation("Graceful kernel shutdown requested via authenticated loopback presence proof (PID {Pid}).", Environment.ProcessId);
-            lifetime.StopApplication();
-
-            return Results.Ok(new
-            {
-                stopping = true,
-                pid = Environment.ProcessId,
-            });
-        });
+        _ = group.MapGet("/status", HandleStatus);
+        _ = group.MapPost("/shutdown", HandleShutdown);
+        _ = endpoints.MapPost("/system/v1/power", HandlePower).AllowAnonymous();
     }
 
     public static bool IsLoopbackRequest(HttpContext http)
@@ -83,49 +30,77 @@ public static class RuntimeShutdownEndpoints
     public static bool HasValidPresenceProof(HttpRequest request, IPresenceProof? proof)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (proof is null)
-        {
-            return false;
-        }
-
+        if (proof is null) { return false; }
         var candidate = ExtractCandidateToken(request);
         return !string.IsNullOrEmpty(candidate) && proof.MatchesHeader(candidate);
     }
 
-    private static string? ExtractCandidateToken(HttpRequest request)
+    private static IResult HandleStatus(HttpContext http)
     {
-        if (request.Headers.TryGetValue(PresenceProof.LegacyHeaderName, out var direct) && direct.Count == 1)
-        {
-            var token = direct[0]?.Trim();
-            if (!string.IsNullOrEmpty(token))
-            {
-                return token;
-            }
-        }
+        if (!IsLoopbackRequest(http)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (!HasValidPresenceProof(http.Request, http.RequestServices.GetService<IPresenceProof>())) { return Results.Unauthorized(); }
+        return Results.Ok(new RuntimeStatusPayload("running", Environment.ProcessId, Environment.TickCount64));
+    }
 
-        if (request.Headers.TryGetValue(PresenceProof.HeaderName, out var canonical) && canonical.Count == 1)
-        {
-            var token = canonical[0]?.Trim();
-            if (!string.IsNullOrEmpty(token))
-            {
-                return token;
-            }
-        }
+    private static IResult HandleShutdown(
+        HttpContext http,
+        [FromServices] IHostApplicationLifetime lifetime,
+        [FromServices] ILoggerFactory loggers)
+    {
+        if (!IsLoopbackRequest(http)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (!HasValidPresenceProof(http.Request, http.RequestServices.GetService<IPresenceProof>())) { return Results.Unauthorized(); }
+        loggers.CreateLogger("IntoChat.OS.Kernel.Lifecycle").LogInformation(
+            "Graceful kernel shutdown requested via authenticated loopback presence proof (PID {Pid}).", Environment.ProcessId);
+        lifetime.StopApplication();
+        return Results.Ok(new RuntimeShutdownPayload(Stopping: true, Pid: Environment.ProcessId));
+    }
 
-        if (request.Headers.TryGetValue("Authorization", out var authHeader) && authHeader.Count == 1)
+    private static IResult HandlePower(
+        HttpContext http,
+        RuntimePowerActionRequest body,
+        [FromServices] IHostApplicationLifetime lifetime,
+        [FromServices] ILoggerFactory loggers)
+    {
+        if (!IsLoopbackRequest(http)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        var action = (body.Action ?? "poweroff").Trim().ToLowerInvariant();
+        if (action is not ("poweroff" or "reboot" or "reboot-update")) { return Results.BadRequest(); }
+        var intent = action switch { "reboot" => "Reboot", "reboot-update" => "RebootIntoUpdatedSlot", _ => "PowerOff" };
+        loggers.CreateLogger("IntoChat.OS.Kernel.Lifecycle").LogInformation(
+            "Sovereign OS power transition '{Action}' ({Intent}) initiated; draining Orleans & RelateDB.", action, intent);
+        lifetime.StopApplication();
+        return Results.Ok(new RuntimePowerActionResponse(Accepted: true, Intent: intent));
+    }
+
+    private static string? ExtractCandidateToken(HttpRequest request)
+        => TrySingleHeader(request, PresenceProof.LegacyHeaderName)
+            ?? TrySingleHeader(request, PresenceProof.HeaderName)
+            ?? TryBearerToken(request);
+
+    private static string? TrySingleHeader(HttpRequest request, string headerName)
+    {
+        if (request.Headers.TryGetValue(headerName, out var values) && values.Count == 1)
         {
-            var raw = authHeader[0]?.Trim();
-            const string BearerPrefix = "Bearer ";
-            if (raw is not null && raw.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                var bearer = raw[BearerPrefix.Length..].Trim();
-                if (!string.IsNullOrEmpty(bearer))
-                {
-                    return bearer;
-                }
-            }
+            var token = values[0]?.Trim();
+            if (!string.IsNullOrEmpty(token)) { return token; }
         }
 
         return null;
     }
+
+    private static string? TryBearerToken(HttpRequest request)
+    {
+        const string BearerPrefix = "Bearer ";
+        if (TrySingleHeader(request, "Authorization") is { } raw && raw.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var bearer = raw[BearerPrefix.Length..].Trim();
+            if (!string.IsNullOrEmpty(bearer)) { return bearer; }
+        }
+
+        return null;
+    }
+
+    public sealed record RuntimeStatusPayload(string Status, int Pid, long UptimeMs);
+    public sealed record RuntimeShutdownPayload(bool Stopping, int Pid);
+    public sealed record RuntimePowerActionRequest(string? Action);
+    public sealed record RuntimePowerActionResponse(bool Accepted, string Intent);
 }

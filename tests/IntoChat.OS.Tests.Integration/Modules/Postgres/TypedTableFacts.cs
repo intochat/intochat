@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Postgres.Tables;
@@ -6,6 +7,9 @@ using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.OS.Tests.Support.Fakes.Postgres;
 
 namespace IntoChat.OS.Tests.Integration.Modules.Postgres;
+
+[JsonSerializable(typeof(TypedTableFacts.CustomerProfile))]
+internal sealed partial class TypedTableFactsJsonContext : JsonSerializerContext;
 
 public sealed class TypedTableFacts
 {
@@ -28,7 +32,7 @@ public sealed class TypedTableFacts
 
         using (ada.EnterAsApp("customer-researcher"))
         {
-            ITable<CustomerProfile> table = ada.Get<ITable>(id).Typed<CustomerProfile>();
+            ITable<CustomerProfile> table = ada.Get<ITable>(id).Typed(TypedTableFactsJsonContext.Default.CustomerProfile);
             var accepted = await table.Define();
 
             var t1 = new DateTimeOffset(2026, 11, 22, 10, 0, 0, TimeSpan.Zero);

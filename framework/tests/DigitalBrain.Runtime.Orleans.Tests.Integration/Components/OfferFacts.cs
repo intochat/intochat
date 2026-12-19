@@ -56,7 +56,14 @@ public sealed class OfferFacts
         var adasNote = new NeuronId(ada.Brain, "facts.offered.note", "n1");
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Offers.Offer(bobsNote, bob.Account, Role.Viewer, ct));
+        await AssertViewerAndEditorGrantAsync(ada, bob, adasNote, ct);
+        await ada.Offers.Revoke(adasNote, bob.Account, ct);
+        var revoked = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IOfferedNote>(adasNote).Read());
+        Assert.Contains("offer.none", revoked.Message, StringComparison.Ordinal);
+    }
 
+    private static async Task AssertViewerAndEditorGrantAsync(DigitalBrain.Testing.Person ada, DigitalBrain.Testing.Person bob, NeuronId adasNote, CancellationToken ct)
+    {
         await ada.Get<IOfferedNote>(adasNote).Write("hello");
         var noOffer = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IOfferedNote>(adasNote).Read());
         Assert.Contains("offer.none", noOffer.Message, StringComparison.Ordinal);
@@ -70,9 +77,5 @@ public sealed class OfferFacts
         await ada.Offers.Offer(adasNote, bob.Account, Role.Editor, ct);
         await bob.Get<IOfferedNote>(adasNote).Write("v2");
         Assert.Equal("v2", await ada.Get<IOfferedNote>(adasNote).Read());
-
-        await ada.Offers.Revoke(adasNote, bob.Account, ct);
-        var revoked = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IOfferedNote>(adasNote).Read());
-        Assert.Contains("offer.none", revoked.Message, StringComparison.Ordinal);
     }
 }

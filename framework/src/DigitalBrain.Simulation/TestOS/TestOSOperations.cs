@@ -5,8 +5,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 
 namespace DigitalBrain.Testing;
 
-// The runtime's operation semantics in TestOS (05-11): the shared StorageWriteRunner over the storage connections bound to the
-// TestOS, owner by Stat (first connection that knows the id), and results from the in-memory connections' own operations.
 internal static class TestOSOperations
 {
     public static StorageWriteRunner Runner(IServiceProvider services, BrainId brain)
@@ -27,7 +25,7 @@ internal static class TestOSOperations
             }
             catch (StorageException error) when (error is NotFound or Denied or Unsupported)
             {
-                // Not this connection's id.
+                _ = error;
             }
         }
         throw new NotFound(item);

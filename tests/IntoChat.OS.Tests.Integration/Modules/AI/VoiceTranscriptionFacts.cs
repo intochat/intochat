@@ -12,6 +12,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 

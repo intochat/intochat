@@ -2,8 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.OS.Modules.Roslyn.Contracts</PackageId>
     <Description>The Roslyn context's published contracts: the code workspace, edits, work trees and the code graph.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>

@@ -12,14 +12,7 @@ internal readonly record struct StorageConnectionKey
     private StorageConnectionKey(string value) => Value = value;
 
     public static StorageConnectionKey Parse(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            throw new ArgumentException("A storage connection key is required.", nameof(raw));
-        }
-
-        return new StorageConnectionKey(raw.Trim());
-    }
+        => string.IsNullOrWhiteSpace(raw) ? throw new ArgumentException("A storage connection key is required.", nameof(raw)) : new StorageConnectionKey(raw.Trim());
 
     public override string ToString() => Value;
 }
@@ -27,15 +20,9 @@ internal readonly record struct StorageConnectionKey
 internal readonly record struct StorageItemRef(StorageConnectionKey Connection, ItemId ItemId)
 {
     public static StorageItemRef Parse(string? connection, string? itemId)
-    {
-        var conn = StorageConnectionKey.Parse(connection);
-        if (string.IsNullOrWhiteSpace(itemId))
-        {
-            throw new ArgumentException("A storage item id is required.", nameof(itemId));
-        }
-
-        return new StorageItemRef(conn, new ItemId(itemId.Trim()));
-    }
+        => string.IsNullOrWhiteSpace(itemId)
+            ? throw new ArgumentException("A storage item id is required.", nameof(itemId))
+            : new StorageItemRef(StorageConnectionKey.Parse(connection), new ItemId(itemId.Trim()));
 }
 
 internal readonly record struct ValidFileName
@@ -45,14 +32,7 @@ internal readonly record struct ValidFileName
     private ValidFileName(string value) => Value = value;
 
     public static ValidFileName Parse(string? raw)
-    {
-        if (!TryParse(raw, out var parsed, out var error))
-        {
-            throw new ArgumentException(error, nameof(raw));
-        }
-
-        return parsed;
-    }
+        => TryParse(raw, out var parsed, out var error) ? parsed : throw new ArgumentException(error, nameof(raw));
 
     public static bool TryParse(string? raw, out ValidFileName valid, out string error)
     {
@@ -64,8 +44,7 @@ internal readonly record struct ValidFileName
         }
 
         var trimmed = raw.Trim();
-        if (!SafeRelativePath.TryParse(trimmed, out var safe)
-            || safe.Value.Contains('/', StringComparison.Ordinal))
+        if (!SafeRelativePath.TryParse(trimmed, out var safe) || safe.Value.Contains('/', StringComparison.Ordinal))
         {
             valid = default;
             error = "A valid single-segment file or folder name is required.";
@@ -83,25 +62,18 @@ internal readonly record struct ValidFileName
 internal readonly record struct InlineTextContent
 {
     public const int MaxBytes = 256 * 1024;
-
     public string Text { get; }
     public byte[] Utf8Bytes { get; }
 
-    private InlineTextContent(string text, byte[] utf8Bytes)
-    {
-        Text = text;
-        Utf8Bytes = utf8Bytes;
-    }
+    private InlineTextContent(string text, byte[] utf8Bytes) { Text = text; Utf8Bytes = utf8Bytes; }
 
     public static InlineTextContent Parse(string? content)
     {
         var text = content ?? string.Empty;
-        var byteCount = Encoding.UTF8.GetByteCount(text);
-        if (byteCount > MaxBytes)
+        if (Encoding.UTF8.GetByteCount(text) > MaxBytes)
         {
             throw new InvalidOperationException("Text files entered here are limited to 256 KiB.");
         }
-
         return new InlineTextContent(text, Encoding.UTF8.GetBytes(text));
     }
 }
@@ -114,23 +86,20 @@ internal sealed record FileEntry(
     DateTimeOffset? ModifiedAt,
     ItemFlags Flags,
     string? ContentUrl,
-    string NeuronUri)
+    string NeuronUri,
+    string? DisplayPath = null)
 {
     public DirectoryEntryDto ToDto() => new(
-        Connection: Ref.Connection.Value,
-        ItemId: Ref.ItemId.Value,
-        Name: Name,
-        Kind: Kind switch
-        {
-            ItemKind.Folder => "folder",
-            ItemKind.Link => "link",
-            _ => "file",
-        },
-        SizeBytes: Kind == ItemKind.Folder ? null : SizeBytes,
-        ModifiedAt: ModifiedAt,
-        Flags: FilesContentClassification.FormatFlags(Flags),
-        ContentUrl: ContentUrl,
-        NeuronUri: NeuronUri);
+        Ref.Connection.Value,
+        Ref.ItemId.Value,
+        Name,
+        Kind switch { ItemKind.Folder => "folder", ItemKind.Link => "link", _ => "file" },
+        Kind == ItemKind.Folder ? null : SizeBytes,
+        ModifiedAt,
+        FilesContentClassification.FormatFlags(Flags),
+        ContentUrl,
+        NeuronUri,
+        DisplayPath);
 }
 
 internal sealed record FolderListing(
@@ -143,13 +112,13 @@ internal sealed record FolderListing(
     string? Error)
 {
     public DirectoryPageDto ToDto() => new(
-        Connection: Connection.Value,
-        FolderId: FolderId?.Value,
-        Breadcrumbs: Breadcrumbs,
-        Items: [.. Items.Select(static e => e.ToDto())],
-        NextCursor: NextCursor,
-        UploadTicketBaseUrl: UploadTicketBaseUrl,
-        Error: Error);
+        Connection.Value,
+        FolderId?.Value,
+        Breadcrumbs,
+        [.. Items.Select(static e => e.ToDto())],
+        NextCursor,
+        UploadTicketBaseUrl,
+        Error);
 }
 
 internal static class FilesContentClassification
@@ -173,11 +142,7 @@ internal static class FilesContentClassification
 
     public static string FormatStorageLabel(string? rawLabel, string? kind)
     {
-        if (string.IsNullOrWhiteSpace(rawLabel))
-        {
-            return FormatStorageKindLabel(kind);
-        }
-
+        if (string.IsNullOrWhiteSpace(rawLabel)) { return FormatStorageKindLabel(kind); }
         var trimmed = rawLabel.Trim();
         return IsOpaqueHexOrGuid(trimmed) ? FormatStorageKindLabel(kind) : trimmed;
     }
@@ -195,11 +160,7 @@ internal static class FilesContentClassification
 
     public static string NeuronUriOf(BrainId brain, string connection, Item item, IReadOnlyList<Item>? ancestors = null)
     {
-        var segments = (ancestors ?? [])
-            .Skip(1)
-            .Select(static folder => SlugSegment(folder.Name))
-            .Append(SlugSegment(item.Name))
-            .Where(static segment => segment.Length > 0);
+        var segments = (ancestors ?? []).Skip(1).Select(static folder => SlugSegment(folder.Name)).Append(SlugSegment(item.Name)).Where(static s => s.Length > 0);
         return $"neuron://{brain.Value}/{SlugSegment(connection)}.files/{string.Join("/", segments)}";
     }
 
@@ -211,7 +172,6 @@ internal static class FilesContentClassification
             if (char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_') { builder.Append(ch); }
             else if (char.IsWhiteSpace(ch) || ch is '/' or '\\') { builder.Append('-'); }
         }
-
         return builder.ToString().Trim('-');
     }
 
@@ -230,9 +190,5 @@ internal static class FilesContentClassification
     }
 
     private static bool IsOpaqueHexOrGuid(string value)
-    {
-        if (value.Length == 32 && value.All(Uri.IsHexDigit)) { return true; }
-        if (value.Length == 36 && Guid.TryParse(value, out _)) { return true; }
-        return false;
-    }
+        => (value.Length == 32 && value.All(Uri.IsHexDigit)) || (value.Length == 36 && Guid.TryParse(value, out _));
 }

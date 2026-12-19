@@ -365,6 +365,46 @@ public sealed class SandboxEndToEndIntegrationFacts
         Assert.True((int)missingVersionResponse.StatusCode is >= 400 and < 500, $"Expected 4xx for missing version, got {missingVersionResponse.StatusCode}");
     }
 
+    [Fact]
+    public void LinuxLocalSandboxConfinementSpecEnforcesZeroNetworkBubblewrapUnshareNetAndZeroTcpListeners()
+    {
+        var tempAssemblyDir = Directory.CreateTempSubdirectory("intochat-sbx-it-asm-");
+        var tempWorkDir = Directory.CreateTempSubdirectory("intochat-sbx-it-work-");
+        try
+        {
+            var fakeAssembly = Path.Combine(tempAssemblyDir.FullName, "IntoChat.OS.Sandbox.dll");
+            File.WriteAllText(fakeAssembly, string.Empty);
+
+            var posixLaunch = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(fakeAssembly, tempAssemblyDir.FullName, isWindows: false);
+            Assert.DoesNotContain("--urls", posixLaunch.Arguments);
+            Assert.DoesNotContain("http://127.0.0.1:0", posixLaunch.Arguments);
+
+            var edgeUds = IntoChat.OS.Host.Http.UnixSocketReadinessProbe.ToUnixUri(Path.Combine(tempWorkDir.FullName, "edge", "edge.sock"));
+            var posixSpec = HttpSandboxRuntimeBridge.BuildLocalConfinementSpec(
+                posixLaunch,
+                fakeAssembly,
+                tempAssemblyDir.FullName,
+                tempWorkDir.FullName,
+                enrollKey: "it-enroll",
+                kernelCallbackUrl: edgeUds,
+                sandboxId: "sandbox-zero-net-it",
+                isWindows: false);
+
+            Assert.Equal(IntoChat.OS.Host.Execution.NetworkPolicy.None, posixSpec.Network);
+            Assert.False(posixSpec.CleanEnvironment.ContainsKey("ASPNETCORE_URLS"));
+            Assert.True(posixSpec.CleanEnvironment.ContainsKey("SANDBOX_UNIX_SOCKET"));
+
+            var bwrapArgs = IntoChat.OS.Host.Execution.PosixSandboxCommandBuilder.BuildBubblewrapArguments(posixSpec);
+            Assert.Contains("--unshare-net", bwrapArgs);
+            Assert.DoesNotContain("/etc/resolv.conf", bwrapArgs);
+        }
+        finally
+        {
+            TempDirectory.DeleteIfPresent(tempAssemblyDir.FullName);
+            TempDirectory.DeleteIfPresent(tempWorkDir.FullName);
+        }
+    }
+
     private sealed class DualServerHarness : IAsyncDisposable
     {
         private readonly WebApplication? _sandboxApp;
@@ -452,7 +492,7 @@ public sealed class SandboxEndToEndIntegrationFacts
 
                 kernelClient = new HttpClient { BaseAddress = new Uri(kernelUrl, UriKind.Absolute) };
                 var presence = kernelApp.Services.GetRequiredService<IPresenceProof>();
-                kernelClient.DefaultRequestHeaders.Add(IntoChat.OS.Modules.Identity.Contracts.Accounts.PresenceProof.HeaderName, presence.Token);
+                kernelClient.DefaultRequestHeaders.Add(IntoChat.OS.Boot.Contracts.PresenceProof.HeaderName, presence.Token);
                 var scope = DigitalBrain.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
                 await AsyncWait.EventuallyAsync(

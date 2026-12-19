@@ -4,16 +4,13 @@ using System.Text.Json;
 using DigitalBrain.Operations;
 using DigitalBrain.Identity.Local.Machine;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 
-// Local process evidence is independent of Aspire's allocated Orleans ports. The installation identity must match
-// before probing a PID; a PID namespace we cannot identify contributes no evidence to recovery.
 internal sealed class LocalOperationDriverLifetime(MachineId? machine, ILocalProcessProbe processes,
-    ILogger<LocalOperationDriverLifetime>? logger = null) : IOperationDriverLifetime
+    ILogger<LocalOperationDriverLifetime> logger) : IOperationDriverLifetime
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LocalOperationDriverLifetime>.Instance;
+    private readonly ILogger _logger = logger;
 
     public string? Capture()
     {

@@ -7,11 +7,6 @@ using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 
-/// <summary>
-/// Provisions the unified ArtCraft MCP suite container (<c>os-artcraft-mcp</c>) hosting all 15 headless ArtCraft CLIs
-/// behind <c>mcp-proxy --named-server-config</c> on port <c>8000</c> (<c>/servers/{studio}/mcp</c>).
-/// WASM web studios are served directly by the OS Kernel under <c>/artcraft/{studio}/*</c> with zero web containers.
-/// </summary>
 public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
 {
     public const string ModuleName = "artcraft";
@@ -24,7 +19,10 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
     {
         ArgumentNullException.ThrowIfNull(brain);
         var options = brain.GetModuleConfiguration(ModuleName).GetModuleOptions<ArtCraftModuleOptions>(ModuleName);
-        if (!options.Host) { return; }
+        if (!options.Host)
+        {
+            return;
+        }
 
         var name = brain.ShowsShortNames
             ? brain.ChildName(ModuleName, "mcp", LegacyResourceName)
@@ -34,10 +32,32 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
             .WithHttpHealthCheck("/status", endpointName: "mcp")
             .WithLifetime(ContainerLifetime.Persistent)
             .WithParentRelationship(brain.GetOrAddModuleNode(ModuleName));
+        ConfigureMountAndStartup(brain, options, mcp);
+        brain.AddProjection(new ArtCraftKernelProjection(mcp));
+    }
 
+    public static string ResolveDockerContext(string appHostDirectory)
+    {
+        if (RepositoryRoot.Find() is { } repoRoot)
+        {
+            var inRepo = Path.Combine(repoRoot, "src", "IntoChat.OS.AppHost", "Hosting", "Modules", "ArtCraft", "docker");
+            if (Directory.Exists(inRepo))
+            {
+                return inRepo;
+            }
+        }
+
+        var shipped = Path.Combine(AppContext.BaseDirectory, "Hosting", "Modules", "ArtCraft", "docker");
+        return Directory.Exists(shipped)
+            ? shipped
+            : Path.GetFullPath(Path.Combine(appHostDirectory, "Hosting", "Modules", "ArtCraft", "docker"));
+    }
+
+    private static void ConfigureMountAndStartup(IntoChatOSBuilder brain, ArtCraftModuleOptions options, IResourceBuilder<ContainerResource> mcp)
+    {
         if (brain.Profile is { } profile && !string.IsNullOrWhiteSpace(profile.Home))
         {
-            var hostHome = OperatingSystemHosting.KernelHome(brain, profile);
+            var hostHome = KernelExecutableHosting.KernelHome(brain, profile);
             Directory.CreateDirectory(hostHome);
             mcp.WithBindMount(hostHome, ArtCraftWorkspaceMount.DefaultMountRoot);
         }
@@ -50,22 +70,6 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
         {
             mcp.WithExplicitStart();
         }
-
-        brain.AddProjection(new ArtCraftKernelProjection(mcp));
-    }
-
-    public static string ResolveDockerContext(string appHostDirectory)
-    {
-        if (RepositoryRoot.Find() is { } repoRoot)
-        {
-            var inRepo = Path.Combine(repoRoot, "src", "IntoChat.OS.AppHost", "Hosting", "Modules", "ArtCraft", "docker");
-            if (Directory.Exists(inRepo)) { return inRepo; }
-        }
-
-        var shipped = Path.Combine(AppContext.BaseDirectory, "Hosting", "Modules", "ArtCraft", "docker");
-        return Directory.Exists(shipped)
-            ? shipped
-            : Path.GetFullPath(Path.Combine(appHostDirectory, "Hosting", "Modules", "ArtCraft", "docker"));
     }
 
     private static IResourceBuilder<ContainerResource> CreateContainer(IntoChatOSBuilder brain, ArtCraftModuleOptions options, string name)

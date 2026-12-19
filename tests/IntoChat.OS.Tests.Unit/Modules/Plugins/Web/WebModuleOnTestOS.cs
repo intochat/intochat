@@ -32,6 +32,15 @@ public sealed class WebModuleOnTestOS : ModuleOnTestOSFacts<WebModule>
     }
 
     [Fact]
+    public void DefaultOptionsUseFreeProviderAndValidateOutOfTheBox()
+    {
+        var defaults = new WebModuleOptions();
+        Assert.Equal(SearchProvider.Free, defaults.Provider);
+        Assert.Null(defaults.SearxngUrl);
+        defaults.Validate();
+    }
+
+    [Fact]
     public void ValidateRefusesSearxngWithoutValidUrl()
     {
         var missing = new WebModuleOptions { Provider = SearchProvider.Searxng, SearxngUrl = null };

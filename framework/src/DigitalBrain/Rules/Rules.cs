@@ -1,11 +1,7 @@
 namespace DigitalBrain.Rules;
 
-/// <summary>Evaluates rules.</summary>
 public static class Rules
 {
-    /// <summary>Evaluates every rule in order; null when none is broken.</summary>
-    /// <param name="operation">The operation being judged.</param>
-    /// <param name="rules">The rules to evaluate.</param>
     public static Rejected? Judge(string operation, params ReadOnlySpan<Rule> rules)
     {
         List<string> names = [];

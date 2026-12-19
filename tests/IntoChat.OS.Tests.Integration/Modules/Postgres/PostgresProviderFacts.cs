@@ -16,7 +16,7 @@ public sealed class PostgresProviderFacts
         await using var source = NpgsqlDataSource.Create(PostgresConnectionSettings.Parse(connectionString).ConnectionString);
         await using var databaseCommand = source.CreateCommand("SELECT current_database()");
         var expectedDatabase = Assert.IsType<string>(await databaseCommand.ExecuteScalarAsync(ct));
-        var provider = new PostgresProvider(source);
+        var provider = new PostgresProvider(source, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgresProvider>.Instance);
 
         var connection = await provider.PingAsync(ct);
         Assert.True(connection.Connected);

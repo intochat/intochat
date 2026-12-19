@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Web;
 
-[DigitalBrain.Modules.Module(ManifestName)]
+[Module(ManifestName)]
 public sealed class WebModule : DigitalBrain.Modules.Module
 {
     internal const string ManifestName = "webtools";
@@ -39,11 +39,12 @@ public sealed class WebModule : DigitalBrain.Modules.Module
             client.Timeout = HostBoundHttp.Timeout;
             client.DefaultRequestHeaders.UserAgent.ParseAdd("IntoChatOS-WebRead/1.0");
         });
-        services.AddHttpClient(SearchHttpClientName, static client =>
+        services.AddEgressClient(SearchHttpClientName, EgressPolicy.LoopbackAllowed).ConfigureHttpClient(static client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("IntoChatOS-WebSearch/1.0");
         });
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, FreeWebSearchRegistration>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, SearxngSearchRegistration>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, BraveSearchRegistration>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<SearchAdapterRegistration, TavilySearchRegistration>());

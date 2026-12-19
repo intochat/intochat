@@ -6,15 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace DigitalBrain.Capabilities.Identity;
 
-/// <summary>What a trusted issuer asserts about one HTTP request it makes to an install.</summary>
-/// <param name="Issuer">The issuer name (header <c>kid</c>, payload <c>iss</c>).</param>
-/// <param name="Audience">The install origin the request is for.</param>
-/// <param name="Operation">The one operation the assertion admits, for example <c>devices.enrollment.redeem</c>.</param>
-/// <param name="Request">The binding of the exact request, <see cref="ServiceAssertion.Request"/>.</param>
-/// <param name="Jti">The assertion id; the verifier owns replay.</param>
-/// <param name="ExpiresAt">At most 60 seconds after signing.</param>
-/// <param name="Subject">Optional subject identifier (payload <c>sub</c>), for example a brain id.</param>
-/// <param name="Purpose">Optional purpose tag (payload <c>purpose</c>).</param>
 public sealed record ServiceAssertionClaims(
     string Issuer,
     string Audience,
@@ -25,31 +16,16 @@ public sealed record ServiceAssertionClaims(
     string? Subject = null,
     string? Purpose = null);
 
-/// <summary>
-/// A service assertion: a compact JWS (ES256, P-256, IEEE P1363 signature) a trusted issuer sends as
-/// <c>Authorization: Service &lt;token&gt;</c> when it calls an install's edge on its own behalf. Header
-/// {"alg":"ES256","typ":"service","kid":&lt;issuer&gt;}; payload {"iss","aud","exp","jti","op","req"}. The <c>typ</c> keeps it apart
-/// from a sign-in ticket in both directions. It lives at most 60 seconds, names one operation, binds the request's method, path,
-/// query and body, and is accepted once; the verifier owns replay.
-/// </summary>
 public static partial class ServiceAssertion
 {
-    /// <summary>The Authorization scheme that carries an assertion.</summary>
     public const string Scheme = "Service";
 
-    /// <summary>The header <c>typ</c> of an assertion.</summary>
     public const string Type = "service";
 
-    /// <summary>The longest assertion lifetime in seconds.</summary>
     public const int LifetimeSeconds = 60;
 
-    /// <summary>The longest assertion accepted, in characters.</summary>
     public const int MaxTokenLength = 4096;
 
-    /// <summary>
-    /// The binding of one request: base64url SHA-256 over the upper-case method, the path with its query, and the SHA-256 of the
-    /// body, separated by line feeds.
-    /// </summary>
     public static string Request(string method, string pathAndQuery, ReadOnlySpan<byte> body)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(method);
@@ -58,7 +34,6 @@ public static partial class ServiceAssertion
         return CompactJws.Encode(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 
-    /// <summary>Signs <paramref name="claims"/>; throws <see cref="ArgumentException"/> for claims a verifier would refuse.</summary>
     public static string Sign(ServiceAssertionClaims claims, ECDsa privateKey, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(claims);
@@ -73,11 +48,6 @@ public static partial class ServiceAssertion
             privateKey);
     }
 
-    /// <summary>
-    /// The claims of an assertion a trusted issuer signed for this audience, still within its lifetime; null for anything else.
-    /// <paramref name="keyOf"/> answers the issuer's key and expected audience by issuer name, or null for an unknown issuer. The
-    /// caller still checks the operation, the request binding and replay.
-    /// </summary>
     public static ServiceAssertionClaims? Verify(string? token, Func<string, (ECDsa Key, string Audience)?> keyOf, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(keyOf);

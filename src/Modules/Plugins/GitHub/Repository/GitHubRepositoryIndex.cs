@@ -4,13 +4,12 @@ using IntoChat.OS.Modules.Hooks;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-// The connection keys a webhook for one installation reaches, across every brain, plus per-brain repo-owner index.
 [NeuronAlias("github.repository-index"), DefaultNeuronType(GitHubRepositoryIndex.Type)]
 internal interface IGitHubRepositoryIndex
 {
     Task Add(string connectionKey);
     Task Remove(string connectionKey);
-    [DigitalBrain.Contracts.ReadOnlyCall] Task<string[]> Read();
+    [ReadOnlyCall] Task<string[]> Read();
 
     static string Key(long installationId) => $"{SystemBrain}/installation/{installationId}";
 

@@ -72,8 +72,7 @@ public sealed class LocalDiskHardeningFacts
     [Fact]
     public async Task TheQuotaCountsEveryVolumeTheRootsAreOn()
     {
-        var volumes = new TwoVolumes();
-        var storage = new ConfinedDiskStorage([new LocalRoot("c", @"C:\work"), new LocalRoot("d", @"D:\data")], volumes: volumes);
+        var storage = new ConfinedDiskStorage([new LocalRoot("c", @"C:\work"), new LocalRoot("d", @"D:\data")], forPath: TwoVolumes.ForPath);
 
         var described = await storage.Describe(Ct);
 
@@ -85,7 +84,7 @@ public sealed class LocalDiskHardeningFacts
     [Fact]
     public async Task TwoRootsOnOneVolumeCountItOnce()
     {
-        var storage = new ConfinedDiskStorage([new LocalRoot("c", @"C:\work"), new LocalRoot("c2", @"C:\other")], volumes: new TwoVolumes());
+        var storage = new ConfinedDiskStorage([new LocalRoot("c", @"C:\work"), new LocalRoot("c2", @"C:\other")], forPath: TwoVolumes.ForPath);
 
         var described = await storage.Describe(Ct);
 
@@ -158,11 +157,10 @@ public sealed class LocalDiskHardeningFacts
         catch (IOException) { }
     }
 
-    private sealed class TwoVolumes : IVolumeSource
+    private static class TwoVolumes
     {
         private static readonly VolumeRow C = new(@"C:\", "NTFS", true, DriveType.Fixed, 30, 100);
         private static readonly VolumeRow D = new(@"D:\", "NTFS", true, DriveType.Fixed, 800, 1000);
-        public IReadOnlyList<VolumeRow> Drives() => [C, D];
-        public VolumeRow? ForPath(string path) => path.StartsWith('D') ? D : C;
+        public static VolumeRow? ForPath(string path) => path.StartsWith('D') ? D : C;
     }
 }

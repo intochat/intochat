@@ -2,7 +2,6 @@ using System.Reflection;
 
 namespace DigitalBrain.Units;
 
-/// <summary>The state records and synapse functions found in a set of assemblies.</summary>
 public sealed class SynapseCatalog
 {
     private const BindingFlags AllMethods = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
@@ -13,37 +12,22 @@ public sealed class SynapseCatalog
         Synapses = synapses;
     }
 
-    /// <summary>State alias to state record type.</summary>
     public IReadOnlyDictionary<string, Type> States { get; }
 
-    /// <summary>Every synapse, in registration order.</summary>
     public IReadOnlyList<SynapseDescriptor> Synapses { get; }
 
-    /// <summary>Collects every <c>[State]</c> record and <c>[Synapse]</c> function of <paramref name="assemblies"/>.</summary>
-    /// <param name="assemblies">The assemblies to read.</param>
-    /// <returns>The catalog.</returns>
-    /// <exception cref="SynapseShapeException">A duplicate alias, a function of unsupported shape, or a state a synapse uses that cannot be created empty.</exception>
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Synapse state records and [Synapse] methods are preserved at compile time by AotPreservationGenerator.")]
     public static SynapseCatalog Scan(params Assembly[] assemblies)
     {
         ArgumentNullException.ThrowIfNull(assemblies);
         return Build(assemblies.SelectMany(a => a.GetTypes()), strictStates: false);
     }
 
-    /// <summary>Reads an explicit list of types; every <c>[State]</c> among them must be creatable empty.</summary>
-    /// <param name="candidates">The types to read.</param>
-    /// <returns>The catalog.</returns>
     internal static SynapseCatalog Scan(IEnumerable<Type> candidates) => Build(candidates, strictStates: true);
 
-    /// <summary>The synapses addressing the state <paramref name="stateAlias"/>, in registration order.</summary>
-    /// <param name="stateAlias">The state alias.</param>
-    /// <returns>The synapses.</returns>
     public IReadOnlyList<SynapseDescriptor> For(string stateAlias) =>
         [.. Synapses.Where(d => string.Equals(d.StateAlias, stateAlias, StringComparison.Ordinal))];
 
-    /// <summary>What the app with state alias <paramref name="alias"/> asks for at install time.</summary>
-    /// <param name="alias">The state alias.</param>
-    /// <returns>The needs, derived from every synapse of the alias.</returns>
-    /// <exception cref="SynapseShapeException">The alias is not a state of this catalog.</exception>
     public SynapseNeeds NeedsOf(string alias)
     {
         ArgumentNullException.ThrowIfNull(alias);
@@ -60,10 +44,6 @@ public sealed class SynapseCatalog
         return new SynapseNeeds(alias, schedules, reactions, own.Any(d => d.Kind == SynapseKind.View));
     }
 
-    /// <summary>A new catalog holding both sets.</summary>
-    /// <param name="other">The catalog to add.</param>
-    /// <returns>The merged catalog.</returns>
-    /// <exception cref="SynapseShapeException">A state alias is in both catalogs.</exception>
     public SynapseCatalog Merge(SynapseCatalog other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -79,9 +59,6 @@ public sealed class SynapseCatalog
         return new SynapseCatalog(states, [.. Synapses, .. other.Synapses]);
     }
 
-    /// <summary>A new catalog without the state <paramref name="alias"/> and every synapse addressing it.</summary>
-    /// <param name="alias">The state alias to drop; an alias not in the catalog drops nothing.</param>
-    /// <returns>The catalog without the alias.</returns>
     public SynapseCatalog Without(string alias)
     {
         ArgumentNullException.ThrowIfNull(alias);
@@ -90,9 +67,6 @@ public sealed class SynapseCatalog
         return new SynapseCatalog(states, [.. Synapses.Where(d => !string.Equals(d.StateAlias, alias, StringComparison.Ordinal))]);
     }
 
-    /// <summary>A new catalog where every state of <paramref name="other"/> replaces the state of the same alias: <see cref="Without"/> each, then <see cref="Merge"/>.</summary>
-    /// <param name="other">The catalog whose states and synapses replace those of the same aliases.</param>
-    /// <returns>The catalog.</returns>
     public SynapseCatalog Replace(SynapseCatalog other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -105,6 +79,7 @@ public sealed class SynapseCatalog
         return kept.Merge(other);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Synapse state records and [Synapse] methods are preserved at compile time by AotPreservationGenerator.")]
     private static SynapseCatalog Build(IEnumerable<Type> types, bool strictStates)
     {
         var all = types.ToList();
@@ -134,6 +109,7 @@ public sealed class SynapseCatalog
         return new SynapseCatalog(states, synapses);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Synapse state records and their parameterless constructors are preserved by AotPreservationGenerator.")]
     private static bool CreatableEmpty(Type type) =>
         type.GetConstructor(Type.EmptyTypes) is not null;
 

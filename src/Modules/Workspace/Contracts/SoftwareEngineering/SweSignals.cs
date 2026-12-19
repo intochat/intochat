@@ -4,7 +4,6 @@ using DigitalBrain;
 
 namespace IntoChat.SoftwareEngineering.Contracts;
 
-/// <summary>Canonical constants for the <c>into-chat/software-engineering</c> Experience Pack.</summary>
 public static class SweExperienceDefaults
 {
     public const string ExperienceId = "into-chat/software-engineering";
@@ -25,14 +24,12 @@ public static class SweExperienceDefaults
     public const string StandaloneDiffKey = "swe-dev-diff";
 }
 
-/// <summary>Published by <c>swe/intake.cs</c> when a small (&lt;=2 files), unambiguous change can bypass planning ceremony.</summary>
 [Signal("swe.instant-delivery-requested")]
 public sealed record InstantDeliveryRequested(
     string ConversationId,
     string DevBoxId,
     string Goal) : Signal;
 
-/// <summary>Published by <c>swe/intake.cs</c> when a planned story is ready for <c>@architect</c> 5-Pillar refinement.</summary>
 [Signal("swe.story-refinement-requested")]
 public sealed record StoryRefinementRequested(
     string LinearIssueId,
@@ -42,7 +39,6 @@ public sealed record StoryRefinementRequested(
     string? ProjectSlug = null,
     string? ConversationId = null) : Signal;
 
-/// <summary>Published by <c>swe/architect.cs</c> once 5 Pillars, Markdraw diagram, disjoint <see cref="OwnedPaths"/>, and RelateDB graph edges are written.</summary>
 [Signal("swe.issue-refined")]
 public sealed record IssueRefined(
     string LinearIssueId,
@@ -54,7 +50,6 @@ public sealed record IssueRefined(
     string? SpecMarkdown = null,
     string? FeatureSkeleton = null) : Signal;
 
-/// <summary>Published by <c>swe/scrum-master.cs</c> when an unblocked, zero-overlap story is assigned to a parallel developer worker lane.</summary>
 [Signal("swe.issue-dispatched-to-dev")]
 public sealed record IssueDispatchedToDev(
     string LinearIssueId,
@@ -65,7 +60,6 @@ public sealed record IssueDispatchedToDev(
     string? MilestoneSlug = null,
     string? SpecSummary = null) : Signal;
 
-/// <summary>Published by <c>swe/developer.cs</c> when a worker lane passes Build + Review (&lt;=3 loops) and opens/lands a story branch.</summary>
 [Signal("swe.story-pr-opened")]
 public sealed record StoryPrOpened(
     string LinearIssueId,
@@ -76,7 +70,6 @@ public sealed record StoryPrOpened(
     int ReviewRound = 1,
     string? DiffSummary = null) : Signal;
 
-/// <summary>Published by <c>swe/scrum-master.cs</c> when all stories in a milestone have merged into <c>milestone/{slug}</c>.</summary>
 [Signal("swe.milestone-ready-for-release")]
 public sealed record MilestoneReadyForRelease(
     string MilestoneSlug,
@@ -85,7 +78,6 @@ public sealed record MilestoneReadyForRelease(
     string[] IssueIds,
     string? ConversationId = null) : Signal;
 
-/// <summary>Published by <c>swe/qa-release.cs</c> after live Aspire OTel + Reqnroll verification succeeds with 0 error spans.</summary>
 [Signal("swe.release-sign-off-requested")]
 public sealed record ReleaseSignOffRequested(
     string MilestoneSlug,
@@ -96,7 +88,6 @@ public sealed record ReleaseSignOffRequested(
     string? ReleaseCommitSha = null,
     string? ConversationId = null) : Signal;
 
-/// <summary>Published when the owner approves merging <c>release/{slug}</c> to <c>main</c>.</summary>
 [Signal("swe.release-approved")]
 public sealed record ReleaseApproved(
     string MilestoneSlug,
@@ -105,7 +96,6 @@ public sealed record ReleaseApproved(
     string? ReleaseCommitSha = null,
     string TargetBranch = "main") : Signal;
 
-/// <summary>Published by thin SWE role workbench screens when a user submits a 1:1 prompt to a role agent.</summary>
 [Signal("swe.role-prompt-requested")]
 public sealed record SweRolePromptRequested(
     string Role,

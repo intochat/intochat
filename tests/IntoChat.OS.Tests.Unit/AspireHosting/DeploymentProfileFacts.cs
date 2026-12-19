@@ -8,11 +8,33 @@ public sealed class DeploymentProfileFacts
     [Theory]
     [InlineData(null, "local")]
     [InlineData(" Local ", "local")]
-    [InlineData("local-cloud", "local+cloud")]
+    [InlineData("local+cloud", "local+cloud")]
+    [InlineData("local-cloud", null)]
     [InlineData("CLOUD", "cloud")]
+    [InlineData("sovereign", "sovereign")]
+    [InlineData(" SOVEREIGN ", "sovereign")]
     [InlineData("mars", null)]
     public void TopologyHasOneCanonicalSpelling(string? value, string? canonical)
         => Assert.Equal(canonical, IntoChatOSNames.CanonicalTopology(value));
+
+    [Fact]
+    public void SovereignTopologyUsesLocalModuleDefaultsWhileKeepingRelateAndMeshEnabled()
+    {
+        Assert.True(IntoChatOSNames.IsSovereignTopology("sovereign"));
+        Assert.True(IntoChatOSNames.IsSovereignTopology(" SOVEREIGN "));
+        Assert.False(IntoChatOSNames.IsSovereignTopology("local"));
+        Assert.True(IntoChatOSNames.UsesLocalModuleDefaults(IntoChatOSNames.TopologySovereign));
+
+        var configuration = new ConfigurationManager();
+        configuration.AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign });
+        LocalRunDefaults.Apply(configuration);
+
+        Assert.False(LocalRunDefaults.IsEnabled(configuration, "postgres"));
+        Assert.False(LocalRunDefaults.IsEnabled(configuration, "clickhouse"));
+        Assert.True(LocalRunDefaults.IsEnabled(configuration, "relate"));
+        Assert.True(LocalRunDefaults.IsEnabled(configuration, "mesh"));
+        Assert.True(LocalRunDefaults.IsEnabled(configuration, "compute-fabric"));
+    }
 
     [Fact]
     public void AnExplicitEnabledBeatsTheLocalDefault()

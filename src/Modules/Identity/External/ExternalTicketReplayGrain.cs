@@ -4,8 +4,6 @@ using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.Identity.External;
 
-// Single use for external sign-in tickets: a jti is accepted once until its ticket expires. Keyed by issuer and a
-// two-hex-digit shard of the jti, so one grain never holds more than its shard's live minute of tickets.
 [Alias("identity.external-ticket-replay-grain")]
 internal interface IExternalTicketReplay : IGrainWithStringKey
 {
@@ -25,7 +23,10 @@ internal sealed class ExternalTicketReplayGrain(
         var now = clock.GetUtcNow();
         if (string.IsNullOrWhiteSpace(jti) || jti.Length > 128 || expiresAt <= now ||
             expiresAt > now.AddSeconds(DigitalBrain.Capabilities.Identity.ExternalSignInTicket.LifetimeSeconds))
-        { return false; }
+        {
+            return false;
+        }
+
         var live = store.State.Used.Where(entry => entry.ExpiresAt > now).ToArray();
         if (live.Any(entry => entry.Jti == jti)) { return false; }
         store.State.Used = [.. live, new ExternalTicketUse { Jti = jti, ExpiresAt = expiresAt }];
@@ -34,7 +35,6 @@ internal sealed class ExternalTicketReplayGrain(
     }
 }
 
-// Short-lived replay protection; never exported with a brain.
 [GenerateSerializer, Alias("identity.external-ticket-replay-state")]
 internal sealed class ExternalTicketReplayState
 {

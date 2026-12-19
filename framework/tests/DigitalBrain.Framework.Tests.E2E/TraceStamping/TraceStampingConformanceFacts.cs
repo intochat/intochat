@@ -12,7 +12,6 @@ public sealed class TraceStampingFixture : BothRuntimesFixture
     protected override IReadOnlyList<Type> Modules => [typeof(TraceStampingModule)];
 }
 
-/// <summary>Trace and causation ids are stamped by the same rule on TestOS and on the silo.</summary>
 public sealed class TraceStampingConformanceFacts(TraceStampingFixture fixture) : IClassFixture<TraceStampingFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -20,14 +19,15 @@ public sealed class TraceStampingConformanceFacts(TraceStampingFixture fixture) 
     private static async Task<Stamp[]> Journal(INeuronRuntime runtime, NeuronId publisher, int atLeast)
     {
         var reader = runtime.Get<ITraceReader>(runtime.Id("trace.reader", "r"));
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (true)
-        {
-            await runtime.Idle();
-            var held = await reader.Journal(publisher.ToString());
-            if (held.Length >= atLeast || DateTime.UtcNow > deadline) { return held; }
-            await Task.Delay(50, Ct);
-        }
+        return await AsyncWait.ForValueAsync(
+            async () =>
+            {
+                await runtime.Idle();
+                return await reader.Journal(publisher.ToString());
+            },
+            held => held.Length >= atLeast,
+            TimeSpan.FromSeconds(20),
+            ct: Ct);
     }
 
     [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
@@ -128,7 +128,6 @@ public sealed record TraceCount
     public int Value { get; init; }
 }
 
-/// <summary>A journaled signal's ids and value, as the reader hands them back.</summary>
 public sealed record Stamp(string? TraceId, string? CausationId, int Value);
 
 public interface ITraceCounter
@@ -154,7 +153,6 @@ public sealed class TraceCounterNeuron : Neuron<TraceCount>, ITraceCounter
     public Task Add(int by) => Save(State with { Value = State.Value + by }, new TraceCounted(State.Value + by));
 }
 
-/// <summary>Reacts to each count by saving one of its own.</summary>
 [Neuron("trace.relay", State = "trace-count")]
 public sealed class TraceRelayNeuron : Neuron<TraceCount>, ITraceFollower
 {
@@ -164,7 +162,6 @@ public sealed class TraceRelayNeuron : Neuron<TraceCount>, ITraceFollower
     public Task On(TraceCounted signal) => Save(State with { Value = signal.Value }, new TraceRelayed(signal.Value));
 }
 
-/// <summary>Reacts to each count by calling the counter keyed with its own key plus "-called".</summary>
 [Neuron("trace.caller")]
 public sealed class TraceCallerNeuron : Neuron, ITraceFollower
 {
@@ -174,7 +171,6 @@ public sealed class TraceCallerNeuron : Neuron, ITraceFollower
     public Task On(TraceCounted signal) => Get<ITraceCounter>(new NeuronId(Id.Brain, "trace.counter", Id.Key + "-called")).Add(signal.Value);
 }
 
-/// <summary>Reads the journal of the brain for the facts.</summary>
 [Neuron("trace.reader"), StatelessNeuron]
 public sealed class TraceReaderNeuron(ISignalHistory history) : Neuron, ITraceReader
 {

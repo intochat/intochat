@@ -8,7 +8,6 @@ public sealed class InterleavingFacts(HostedSilo silo) : IClassFixture<HostedSil
 {
     private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(700);
 
-    /// <summary>Holds a turn on <paramref name="id"/>, runs <paramref name="other"/> and reports whether it finished while the turn was held.</summary>
     private async Task<bool> RunsDuringHold(string id, Func<ITurnProbe, Task> other)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -17,7 +16,7 @@ public sealed class InterleavingFacts(HostedSilo silo) : IClassFixture<HostedSil
         var hold = probe.Hold(gate);
         await ProbeLog.Until(() => TurnLog.Held.ContainsKey(gate), ct);
         var call = other(probe);
-        var during = await Task.WhenAny(call, Task.Delay(Window, ct)) == call;
+        var during = await Task.WhenAny(call, ProbeLog.WaitWindowAsync(Window, ct)) == call;
         ProbeLog.Gate(gate).SetResult();
         await hold;
         await call;
@@ -31,18 +30,16 @@ public sealed class InterleavingFacts(HostedSilo silo) : IClassFixture<HostedSil
         var ct = TestContext.Current.CancellationToken;
         var id = "b1/turn/first-interleaved-" + Guid.NewGuid().ToString("N");
         var probe = silo.Get<ITurnProbe>(id);
-        var interleavedGate = id + "#interleaved";
-        var ordinaryGate = id + "#ordinary";
+        string interleavedGate = id + "#interleaved", ordinaryGate = id + "#ordinary";
         var interleaved = probe.HoldNow(interleavedGate);
-        Task ordinary = Task.CompletedTask;
-        Task plain = Task.CompletedTask;
+        Task ordinary = Task.CompletedTask, plain = Task.CompletedTask;
         try
         {
             await ProbeLog.Until(() => TurnLog.Held.ContainsKey(interleavedGate), ct);
             ordinary = probe.Hold(ordinaryGate);
             await ProbeLog.Until(() => TurnLog.Held.ContainsKey(ordinaryGate), ct);
             plain = probe.Plain();
-            Assert.NotSame(plain, await Task.WhenAny(plain, Task.Delay(Window, ct)));
+            Assert.NotSame(plain, await Task.WhenAny(plain, ProbeLog.WaitWindowAsync(Window, ct)));
             ProbeLog.Gate(ordinaryGate).TrySetResult();
             await ordinary;
             await plain.WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -77,10 +74,8 @@ public sealed class InterleavingFacts(HostedSilo silo) : IClassFixture<HostedSil
     public async Task An_inherited_predicate_applies_and_a_redeclared_attribute_uses_its_own()
     {
         using var platform = TestStamp.Kernel();
-        // TurnProbe inherits BaseRule from its abstract base.
         Assert.True(await RunsDuringHold("b1/turn/inherited", probe => probe.Flagged(true)));
         Assert.False(await RunsDuringHold("b1/turn/inherited", probe => probe.Plain()));
-        // OwnRuleTurnProbe redeclares: Plain interleaves, Flagged(true) no longer does.
         Assert.True(await RunsDuringHold("b1/turn.own/x", probe => probe.Plain()));
         Assert.False(await RunsDuringHold("b1/turn.own/x", probe => probe.Flagged(true)));
     }
@@ -113,7 +108,6 @@ public sealed class InterleavingFacts(HostedSilo silo) : IClassFixture<HostedSil
             await ProbeLog.Until(() => TurnLog.Noted.ContainsKey("later"), ct);
         }));
         Assert.True(await RunsDuringHold("b1/turn/stream", async probe => Assert.Equal([6], await probe.ItemsNow().ToListAsync(ct))));
-        // Orleans enumerates a stream through its grain extension, outside the turn: like TestOS, every stream interleaves.
         Assert.True(await RunsDuringHold("b1/turn/stream", async probe => Assert.Equal([6], await probe.Items().ToListAsync(ct))));
     }
 }

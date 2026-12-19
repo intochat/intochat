@@ -3,23 +3,16 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
-// POST /hooks/github/{hook}. A connection's hook is opaque and random; the delivery is either signed with that connection's own
-// secret (a repository webhook it created) or forwarded by IntoChat Cloud for the shared GitHub App, with a service assertion for
-// this brain, the hook URL's origin and this exact body; a forward reaches every connection of the brain on the payload's
-// repository. The reserved hook "app" is a registered App's own webhook, signed with the App's secret and routed by
-// installation and repository, as before.
-internal sealed class GitHubHookReceiver(
+internal sealed partial class GitHubHookReceiver(
     GitHubAppRegistration registration,
     IServiceProvider plain,
     ILogger<GitHubHookReceiver>? logger = null) : IWebhookReceiver
@@ -43,7 +36,7 @@ internal sealed class GitHubHookReceiver(
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
         {
-            _logger.LogSwallowed(error, "parsing a GitHub webhook payload");
+            WarnWebhookPayloadParseFailed(_logger, error);
             return WebhookOutcome.BadRequest;
         }
     }
@@ -59,10 +52,8 @@ internal sealed class GitHubHookReceiver(
             return await DeliverAsync(brain, [owner], signed, ct).ConfigureAwait(false);
         }
 
-        // A forward is decided on its assertion alone; it never falls back to a signature header. Without a public URL, or for an
-        // assertion made for an older origin (a quick tunnel that restarted), this kernel cannot judge it yet: 503, so the cloud
-        // retries and catch-up recovers it. Nothing is spent before the gate admits it.
-        if (plain.GetService<IPublicIngress>()?.BaseUrl is not { } baseUrl || plain.GetService<IServiceAssertions>() is not { } assertions)
+        if (plain.GetService(typeof(IPublicIngress)) is not IPublicIngress { BaseUrl: { } baseUrl }
+            || plain.GetService(typeof(IServiceAssertions)) is not IServiceAssertions assertions)
         {
             return WebhookOutcome.Unavailable;
         }
@@ -78,14 +69,16 @@ internal sealed class GitHubHookReceiver(
             return WebhookOutcome.Refused;
         }
 
-        // The body is the one the cloud sent and signed, which for an installation lifecycle event is narrowed to this brain's
-        // repositories: it is never compared with GitHub's original or an X-Hub-Signature.
+        return await DispatchForwardedConnectionAsync(delivery, deliveryId, eventName, brain, ct).ConfigureAwait(false);
+    }
+
+    private async Task<WebhookOutcome> DispatchForwardedConnectionAsync(WebhookDelivery delivery, string deliveryId, string eventName, string brain, CancellationToken ct)
+    {
         using var document = JsonDocument.Parse(delivery.Body, new JsonDocumentOptions { MaxDepth = 32 });
         var forwarded = new GitHubHookDelivery(delivery.Hook, deliveryId, eventName, delivery.Body, null, Forwarded: true);
         if (GitHubWebhookHandler.Number(document.RootElement, "repository", "id") is not { } repository || repository <= 0)
         {
             if (eventName != "installation") { return WebhookOutcome.Ignored; }
-            // deleted / suspend / unsuspend: every hooked connection of this brain decides whether it runs under that installation.
             var hooked = await ConnectionsOfAsync(IGitHubRepositoryIndex.HooksKey, brain).ConfigureAwait(false);
             return hooked.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(brain, hooked, forwarded, ct).ConfigureAwait(false);
         }
@@ -94,7 +87,6 @@ internal sealed class GitHubHookReceiver(
         return targets.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(brain, targets, forwarded, ct).ConfigureAwait(false);
     }
 
-    // The connections of one brain on an index list.
     private async Task<NeuronId[]> ConnectionsOfAsync(string key, string brain)
         => [.. (await Owners.ReadAsync(plain, key).ConfigureAwait(false))
             .Where(connection => connection.StartsWith(brain + "/", StringComparison.Ordinal))
@@ -107,9 +99,7 @@ internal sealed class GitHubHookReceiver(
         {
             using var asModule = Owners.AsModule(plain, brain);
             using var activity = GitHubTelemetry.Source.StartActivity("github.webhook.accept", ActivityKind.Consumer);
-            activity?.SetTag("github.delivery", delivery.DeliveryId);
-            activity?.SetTag("github.event", delivery.Event);
-            activity?.SetTag("github.forwarded", delivery.Forwarded);
+            activity?.SetTag("github.delivery", delivery.DeliveryId).SetTag("github.event", delivery.Event).SetTag("github.forwarded", delivery.Forwarded);
             try
             {
                 var outcome = await Inbound(connection).AcceptHook(delivery, ct).ConfigureAwait(false);
@@ -118,7 +108,7 @@ internal sealed class GitHubHookReceiver(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "delivering a GitHub webhook to its connection");
+                WarnWebhookConnectionDeliveryFailed(_logger, error);
                 GitHubTelemetry.Failed(activity, error);
                 results.Add(WebhookOutcome.Unavailable);
             }
@@ -127,7 +117,6 @@ internal sealed class GitHubHookReceiver(
         return Fold(results);
     }
 
-    // A registered App's own webhook: the App's secret proves the delivery, then the installation and repository indexes route it.
     private async Task<WebhookOutcome> ReceiveAppAsync(WebhookDelivery delivery, string deliveryId, string eventName, CancellationToken ct)
     {
         var secret = await registration.ReadOptionalSecretAsync("WebhookSecret", ct).ConfigureAwait(false);
@@ -145,57 +134,62 @@ internal sealed class GitHubHookReceiver(
         var app = GitHubWebhookHandler.Number(payload, "hook", "app_id");
         if (installation is null && repository is not > 0)
         {
-            // An App-level ping proves the signed delivery path; no connection is addressed.
             if (eventName != "ping") { return WebhookOutcome.Ignored; }
             return app is null || app == await registration.ReadAppIdAsync(ct).ConfigureAwait(false) ? WebhookOutcome.Accepted : WebhookOutcome.Refused;
         }
 
         if (RejectCheckPayloadWithInvalidHeadSha(payload, eventName)) { return WebhookOutcome.BadRequest; }
-        var hash = Convert.ToHexStringLower(SHA256.HashData(delivery.Body));
+        return await DeliverAppEventAsync(deliveryId, eventName, payload, Convert.ToHexStringLower(SHA256.HashData(delivery.Body)), installation, repository, app, ct).ConfigureAwait(false);
+    }
+
+    private async Task<WebhookOutcome> DeliverAppEventAsync(
+        string deliveryId, string eventName, JsonElement payload, string hash, long? installation, long? repository, long? app, CancellationToken ct)
+    {
         var byInstallation = installation is { } installationId ? await Owners.ReadAsync(plain, IGitHubRepositoryIndex.Key(installationId)).ConfigureAwait(false) : [];
         var byRepository = repository is > 0 ? await Owners.ReadAsync(plain, IGitHubRepositoryIndex.RepositoryKey(repository.Value)).ConfigureAwait(false) : [];
         HashSet<string> installationKeys = [.. byInstallation];
         string[] keys = [.. byInstallation.Concat(byRepository).Distinct(StringComparer.Ordinal)];
-
         var results = new List<WebhookOutcome>();
         foreach (var key in keys)
         {
-            var connection = Owners.ConnectionOf(key);
-            using var asModule = Owners.AsModule(plain, connection.Brain.Value);
-            using var activity = GitHubTelemetry.Source.StartActivity("github.webhook.accept", ActivityKind.Producer);
-            try
-            {
-                var target = Inbound(connection);
-                if (await target.Coordinates().ConfigureAwait(false) is not { } coordinates
-                    || repository is not null && coordinates.RepositoryId != repository
-                    || !installationKeys.Contains(key) && !coordinates.IsDirectToken)
-                {
-                    continue;
-                }
-
-                var classification = GitHubWebhookHandler.Classify(coordinates, payload, eventName);
-                if (classification.Failure is { } failure)
-                {
-                    results.Add(failure);
-                    continue;
-                }
-
-                GitHubTelemetry.TagReceipt(activity, coordinates, deliveryId, classification.Number);
-                var fact = GitHubWebhookHandler.ToEvent(deliveryId, classification, payload, hash, installation, repository, app);
-                results.Add(await target.AcceptRepositoryEvent(fact, ct).ConfigureAwait(false) ? WebhookOutcome.Accepted : WebhookOutcome.Duplicate);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "delivering a GitHub App webhook event");
-                GitHubTelemetry.Failed(activity, error);
-                results.Add(WebhookOutcome.Unavailable);
-            }
+            var outcome = await DeliverSingleAppTargetAsync(key, installationKeys, deliveryId, eventName, payload, hash, installation, repository, app, ct).ConfigureAwait(false);
+            if (outcome is { } value) { results.Add(value); }
         }
 
         return Fold(results);
     }
 
-    // Acknowledge only when every intended target durably accepted; a redelivery reaches the ones that did as a duplicate.
+    private async Task<WebhookOutcome?> DeliverSingleAppTargetAsync(
+        string key, HashSet<string> installationKeys, string deliveryId, string eventName,
+        JsonElement payload, string hash, long? installation, long? repository, long? app, CancellationToken ct)
+    {
+        var connection = Owners.ConnectionOf(key);
+        using var asModule = Owners.AsModule(plain, connection.Brain.Value);
+        using var activity = GitHubTelemetry.Source.StartActivity("github.webhook.accept", ActivityKind.Producer);
+        try
+        {
+            var target = Inbound(connection);
+            if (await target.Coordinates().ConfigureAwait(false) is not { } coordinates
+                || (repository is not null && coordinates.RepositoryId != repository)
+                || (!installationKeys.Contains(key) && !coordinates.IsDirectToken))
+            {
+                return null;
+            }
+
+            var classification = GitHubWebhookHandler.Classify(coordinates, payload, eventName);
+            if (classification.Failure is { } failure) { return failure; }
+            GitHubTelemetry.TagReceipt(activity, coordinates, deliveryId, classification.Number);
+            var fact = GitHubWebhookHandler.ToEvent(deliveryId, classification, payload, hash, installation, repository, app);
+            return await target.AcceptRepositoryEvent(fact, ct).ConfigureAwait(false) ? WebhookOutcome.Accepted : WebhookOutcome.Duplicate;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            WarnAppWebhookDeliveryFailed(_logger, error);
+            GitHubTelemetry.Failed(activity, error);
+            return WebhookOutcome.Unavailable;
+        }
+    }
+
     private static WebhookOutcome Fold(List<WebhookOutcome> results)
     {
         foreach (var failure in new[] { WebhookOutcome.Unavailable, WebhookOutcome.Refused, WebhookOutcome.BadRequest })
@@ -208,7 +202,6 @@ internal sealed class GitHubHookReceiver(
             : WebhookOutcome.Ignored;
     }
 
-    // The audience an assertion claims, read without verifying it; only to tell a stale origin from a forgery. Null when unreadable.
     internal static string? ClaimedAudience(string token)
     {
         var parts = token.Trim().Split('.');
@@ -239,4 +232,13 @@ internal sealed class GitHubHookReceiver(
 
     private IGitHubInbound Inbound(NeuronId connection)
         => HookOwners.Neuron<IGitHubInbound>(plain, connection) ?? throw new InvalidOperationException("This host reaches no neurons.");
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed parsing a GitHub webhook payload.")]
+    private static partial void WarnWebhookPayloadParseFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed delivering a GitHub webhook to its connection.")]
+    private static partial void WarnWebhookConnectionDeliveryFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed delivering a GitHub App webhook event.")]
+    private static partial void WarnAppWebhookDeliveryFailed(ILogger logger, Exception exception);
 }

@@ -1,0 +1,94 @@
+using System.Reflection;
+using DigitalBrain.Analyzers.Screens;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace DigitalBrain.Analyzers.Tests.Unit.Screens;
+
+public sealed class ScreenRulesFacts
+{
+    [Fact]
+    public void All_rules_ids_severities_and_unshipped_tracking()
+    {
+        Assert.Equal(["DB0022", "DB0025", "DB0027", "DB0028"], ScreenRules.All.Select(d => d.Id));
+        Assert.All(ScreenRules.All, d => Assert.Equal("DigitalBrain.Screens", d.Category));
+        Assert.Same(ScreenRules.Suppression, ScreenRules.ById("DB0028"));
+        Assert.Null(ScreenRules.ById("DB0002"));
+
+        var path = Path.Combine(FrameworkRoot(), "src", "DigitalBrain.Analyzers", "AnalyzerReleases.Unshipped.md");
+        Assert.True(File.Exists(path), "Missing " + path);
+        var text = File.ReadAllText(path);
+        Assert.All(ScreenRules.All, d => Assert.Contains(d.Id + " | DigitalBrain.Screens | " + d.DefaultSeverity, text, StringComparison.Ordinal));
+    }
+
+    private static string FrameworkRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "DigitalBrain.slnx"))) { return dir.FullName; }
+            var framework = Path.Combine(dir.FullName, "framework");
+            if (File.Exists(Path.Combine(framework, "DigitalBrain.slnx"))) { return framework; }
+        }
+        throw new InvalidOperationException("DigitalBrain.slnx not found above " + AppContext.BaseDirectory);
+    }
+}
+
+public sealed class AnalyzerSetFacts
+{
+    [Fact]
+    public void All_and_Synapses_hold_every_declared_analyzer_exactly_once()
+    {
+        var declared = typeof(AnalyzerSet).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.GetCustomAttribute<DiagnosticAnalyzerAttribute>() is not null)
+            .ToArray();
+        var registered = AnalyzerSet.All.Concat(AnalyzerSet.Synapses).ToArray();
+
+        Assert.NotEmpty(declared);
+        Assert.Equal(declared.Length, registered.Length);
+        Assert.Equal(
+            declared.Select(t => t.FullName).OrderBy(n => n, StringComparer.Ordinal),
+            registered.Select(a => a.GetType().FullName).OrderBy(n => n, StringComparer.Ordinal));
+
+        var ids = registered.SelectMany(a => a.SupportedDiagnostics).Select(d => d.Id).ToArray();
+        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+        var idSet = ids.ToHashSet(StringComparer.Ordinal);
+        Assert.All(ScreenRules.All, d => Assert.Contains(d.Id, idSet));
+        Assert.True(typeof(ScreenRules).IsPublic);
+        Assert.True(typeof(AnalyzerSet).IsPublic);
+    }
+}
+
+public sealed class EmptyCatchAnalyzerFacts
+{
+    [Fact]
+    public async Task Empty_or_discard_catch_reports_DB0022_across_screens_and_helpers()
+    {
+        await Empty_or_discard_catch_in_screen_reports_DB0022();
+        await Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed();
+    }
+
+    private static Task Empty_or_discard_catch_in_screen_reports_DB0022() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
+        using System;
+        using DigitalBrain;
+        using DigitalBrain.UI;
+        public sealed class SState { }
+        public sealed class S : Screen<SState>
+        {
+            protected override View Render(SState state) => new("S", 1);
+            public void Swallow() { try { Console.WriteLine(); } {|DB0022:catch|} { } }
+            public void Return() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception) { return; } }
+            public void Discard() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception e) { _ = e; } }
+            public void NonSwallow() { try { Console.WriteLine(); } catch (Exception e) { throw; } }
+        }
+        """);
+
+    private static Task Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
+        using System;
+        public sealed class Helper
+        {
+            public void Swallow() { try { Console.WriteLine(); } {|DB0022:catch|} { } }
+            public void SwallowException() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception) { } }
+            public void SwallowDiscard() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception e) { _ = e; } }
+            public void NarrowCancel() { try { Console.WriteLine(); } catch (OperationCanceledException) { } }
+        }
+        """);
+}

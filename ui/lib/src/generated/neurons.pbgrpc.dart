@@ -56,6 +56,7 @@ class NeuronsClient extends $grpc.Client {
     return $createUnaryCall(_$readState, request, options: options);
   }
 
+  /// A named script's signals, brain-wide by type, from the position the brain keeps for it (IScriptCursor); nothing dropped.
   $grpc.ResponseStream<$0.SignalEnvelope> follow(
     $0.FollowRequest request, {
     $grpc.CallOptions? options,
@@ -64,6 +65,7 @@ class NeuronsClient extends $grpc.Client {
         options: options);
   }
 
+  /// Streams the 3-tier brain topology snapshot, incremental topology deltas, and 60Hz micro-batched signal flights.
   $grpc.ResponseStream<$0.BrainActivityFrameProto> streamBrainActivity(
     $0.StreamBrainActivityRequest request, {
     $grpc.CallOptions? options,
@@ -73,6 +75,7 @@ class NeuronsClient extends $grpc.Client {
         options: options);
   }
 
+  /// Inspects a single brain node, edge, behavior script, memory item, or trace causal chain with vault secret redaction.
   $grpc.ResponseFuture<$0.InspectBrainElementReply> inspectBrainElement(
     $0.InspectBrainElementRequest request, {
     $grpc.CallOptions? options,

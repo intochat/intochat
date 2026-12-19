@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('palettes list intochat first and only canonical presets', () {
-    expect(UiTheme.palettes.first, 'intochat');
+  test('palettes list warm-paper first and only canonical presets', () {
+    expect(UiTheme.palettes.first, 'warm-paper');
     expect(
       UiTheme.palettes,
       containsAll([
@@ -24,10 +24,10 @@ void main() {
   });
 
   test('stored theme values resolve to a palette and never throw', () {
-    expect(UiTheme.paletteName(null), 'intochat');
-    expect(UiTheme.paletteName(''), 'intochat');
-    expect(UiTheme.paletteName('system'), 'intochat');
-    expect(UiTheme.paletteName('nonsense'), 'intochat');
+    expect(UiTheme.paletteName(null), 'warm-paper');
+    expect(UiTheme.paletteName(''), 'warm-paper');
+    expect(UiTheme.paletteName('system'), 'warm-paper');
+    expect(UiTheme.paletteName('nonsense'), 'warm-paper');
     expect(UiTheme.paletteName('dark'), 'warm-paper');
     expect(UiTheme.paletteName('midnight'), 'warm-paper');
     expect(UiTheme.paletteName('light'), 'warm-paper');
@@ -138,7 +138,7 @@ void main() {
     expect(type.title.color, UiColors.intochatLight.strong);
     expect(type.body.fontFamily, contains('Inter'));
     expect(type.meta.fontFamily, contains('Inter'));
-    expect(type.heading.fontWeight, FontWeight.w800);
+    expect(type.heading.fontWeight, FontWeight.w600);
   });
 
   test('intochat textTheme pins Inter and InterDisplay families', () {

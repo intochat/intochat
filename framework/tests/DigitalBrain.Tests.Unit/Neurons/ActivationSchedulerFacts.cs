@@ -2,8 +2,6 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Tests.Unit.Neurons;
 
-// 04-20: activation stays on the host's scheduler (an Orleans grain's activation scheduler) across a state load that completes
-// elsewhere, so OnActivate can use grain-context APIs such as reminders and timers.
 public sealed class ActivationSchedulerFacts
 {
     [Fact]

@@ -48,16 +48,10 @@ public sealed class ViewNodeMetadataFacts
     [Fact]
     public void OptionalVisualMetadataFieldsAreOmittedWhenNullInJsonAndRoundTripCleanly()
     {
-        var conversation = new Conversation(
-            "conv",
-            [
-                new MessageNode(
-                    "a1",
-                    "assistant",
-                    "Ready.",
-                    Cards: [new ApprovalCardNode("app-1", "plan-1", "Run git push?", "Pushes branch", [])],
-                    Activities: [new ActivityNode("act-1", "Checked status")]),
-            ],
+        var conversation = new Conversation("conv",
+            [new MessageNode("a1", "assistant", "Ready.",
+                Cards: [new ApprovalCardNode("app-1", "plan-1", "Run git push?", "Pushes branch", [])],
+                Activities: [new ActivityNode("act-1", "Checked status")])],
             new ComposerNode("composer", new Command(".", "ino.asked")));
 
         var view = new View("Ino", conversation);
@@ -66,89 +60,45 @@ public sealed class ViewNodeMetadataFacts
         var msgJson = wire.GetProperty("root").GetProperty("messages")[0];
         Assert.False(msgJson.TryGetProperty("modelLabel", out _));
         Assert.False(msgJson.TryGetProperty("providerIcon", out _));
-
-        var actJson = msgJson.GetProperty("activities")[0];
-        Assert.False(actJson.TryGetProperty("icon", out _));
-        Assert.False(actJson.TryGetProperty("category", out _));
-
-        var cardJson = msgJson.GetProperty("cards")[0];
-        Assert.False(cardJson.TryGetProperty("icon", out _));
-        Assert.False(cardJson.TryGetProperty("capabilityLabel", out _));
-
-        var composerJson = wire.GetProperty("root").GetProperty("composer");
-        Assert.False(composerJson.TryGetProperty("activeModelLabel", out _));
-        Assert.False(composerJson.TryGetProperty("activeProviderIcon", out _));
-
-        var roundTripped = JsonSerializer.Deserialize<View>(wire.GetRawText(), Json);
-        Assert.Equal(view, roundTripped);
+        Assert.False(msgJson.GetProperty("activities")[0].TryGetProperty("icon", out _));
+        Assert.False(msgJson.GetProperty("activities")[0].TryGetProperty("category", out _));
+        Assert.False(msgJson.GetProperty("cards")[0].TryGetProperty("icon", out _));
+        Assert.False(msgJson.GetProperty("cards")[0].TryGetProperty("capabilityLabel", out _));
+        Assert.False(wire.GetProperty("root").GetProperty("composer").TryGetProperty("activeModelLabel", out _));
+        Assert.False(wire.GetProperty("root").GetProperty("composer").TryGetProperty("activeProviderIcon", out _));
+        Assert.Equal(view, JsonSerializer.Deserialize<View>(wire.GetRawText(), Json));
     }
 
     [Fact]
     public void PopulatedVisualMetadataFieldsRoundTripWithCamelCaseWireKeysAndEquality()
     {
-        var approval = new ApprovalCardNode(
-            "app-1",
-            "plan-1",
-            "Send email?",
-            "Sends summary to Ada",
-            [],
-            Resolve: new Resolve("plan-1"),
-            Icon: "mail",
-            CapabilityLabel: "Gmail");
-
-        var activity = new ActivityNode(
-            "act-1",
-            "Searched repository",
-            Status: "done",
-            Detail: "12 matches",
-            Icon: "search",
-            Category: "code");
-
-        var message = new MessageNode(
-            "a1",
-            "assistant",
-            "Found 12 matches.",
-            Cards: [approval],
-            Activities: [activity],
-            Status: "completed",
-            Model: "claude-opus-4-6",
-            ModelLabel: "Claude Opus 4.6",
-            ProviderIcon: "anthropic");
-
-        var composer = new ComposerNode(
-            "composer",
-            new Command(".", "ino.asked"),
-            Placeholder: "Ask anything",
-            Enabled: true,
-            ActiveModelLabel: "Claude Opus 4.6",
-            ActiveProviderIcon: "anthropic");
+        var approval = new ApprovalCardNode("app-1", "plan-1", "Send email?", "Sends summary to Ada", [],
+            Resolve: new Resolve("plan-1"), Icon: "mail", CapabilityLabel: "Gmail");
+        var activity = new ActivityNode("act-1", "Searched repository", Status: "done", Detail: "12 matches", Icon: "search", Category: "code");
+        var message = new MessageNode("a1", "assistant", "Found 12 matches.", Cards: [approval], Activities: [activity],
+            Status: "completed", Model: "claude-opus-4-6", ModelLabel: "Claude Opus 4.6", ProviderIcon: "anthropic");
+        var composer = new ComposerNode("composer", new Command(".", "ino.asked"), Placeholder: "Ask anything",
+            Enabled: true, ActiveModelLabel: "Claude Opus 4.6", ActiveProviderIcon: "anthropic");
 
         var view = new View("Ino", new Conversation("conv", [message], composer));
         var wire = JsonSerializer.SerializeToElement(view, Json);
-
-        var msgJson = wire.GetProperty("root").GetProperty("messages")[0];
-        Assert.Equal("Claude Opus 4.6", msgJson.GetProperty("modelLabel").GetString());
-        Assert.Equal("anthropic", msgJson.GetProperty("providerIcon").GetString());
-
-        var actJson = msgJson.GetProperty("activities")[0];
-        Assert.Equal("search", actJson.GetProperty("icon").GetString());
-        Assert.Equal("code", actJson.GetProperty("category").GetString());
-
-        var cardJson = msgJson.GetProperty("cards")[0];
-        Assert.Equal("mail", cardJson.GetProperty("icon").GetString());
-        Assert.Equal("Gmail", cardJson.GetProperty("capabilityLabel").GetString());
-
-        var composerJson = wire.GetProperty("root").GetProperty("composer");
-        Assert.Equal("Claude Opus 4.6", composerJson.GetProperty("activeModelLabel").GetString());
-        Assert.Equal("anthropic", composerJson.GetProperty("activeProviderIcon").GetString());
-
-        var roundTripped = JsonSerializer.Deserialize<View>(wire.GetRawText(), Json);
-        Assert.Equal(view, roundTripped);
-
-        // Verify custom Equals detects visual metadata differences on MessageNode & ApprovalCardNode.
+        AssertCamelCaseMetadataFields(wire);
+        Assert.Equal(view, JsonSerializer.Deserialize<View>(wire.GetRawText(), Json));
         Assert.NotEqual(message, message with { ModelLabel = "Other" });
         Assert.NotEqual(message, message with { ProviderIcon = "openai" });
         Assert.NotEqual(approval, approval with { Icon = "shield" });
         Assert.NotEqual(approval, approval with { CapabilityLabel = "GitHub" });
+    }
+
+    private static void AssertCamelCaseMetadataFields(JsonElement wire)
+    {
+        var msgJson = wire.GetProperty("root").GetProperty("messages")[0];
+        Assert.Equal(("Claude Opus 4.6", "anthropic"), (msgJson.GetProperty("modelLabel").GetString(), msgJson.GetProperty("providerIcon").GetString()));
+        var actJson = msgJson.GetProperty("activities")[0];
+        Assert.Equal(("search", "code"), (actJson.GetProperty("icon").GetString(), actJson.GetProperty("category").GetString()));
+        var cardJson = msgJson.GetProperty("cards")[0];
+        Assert.Equal(("mail", "Gmail"), (cardJson.GetProperty("icon").GetString(), cardJson.GetProperty("capabilityLabel").GetString()));
+        var composerJson = wire.GetProperty("root").GetProperty("composer");
+        Assert.Equal(("Claude Opus 4.6", "anthropic"), (composerJson.GetProperty("activeModelLabel").GetString(), composerJson.GetProperty("activeProviderIcon").GetString()));
     }
 }

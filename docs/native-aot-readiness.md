@@ -8,13 +8,14 @@ This page describes how `IntoChat.OS.Kernel`, standalone Orleans clients, and th
 
 Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runtime to Native AOT required solving five distinct categories of runtime code generation and metadata trimming issues:
 
-### A. Build Speed & Roslyn Separation (14 min -> 3.5 min AOT Publish)
-- **Problem**: Embedding `Microsoft.CodeAnalysis.CSharp` and `IntoChat.OS.Modules.Roslyn` directly inside `IntoChat.OS.Kernel` forced the Native AOT compiler (`ilc.exe`) to compile ~60 MB of Roslyn syntax trees, semantic analyzers, and MSBuild workspace loaders into native machine code (~14 minutes per publish). Furthermore, runtime C# compilation (`Assembly.Load(byte[])`) fundamentally belongs in the JIT-enabled Sandbox/DevKit worker, not inside the Native AOT Kernel.
+### A. Build Speed & Out-of-Process Roslyn Separation (14 min -> 3.5 min AOT Publish)
+- **Problem**: Embedding `Microsoft.CodeAnalysis.CSharp` directly inside `IntoChat.OS.Kernel` forced the Native AOT compiler (`ilc.exe`) to compile ~60 MB of Roslyn syntax trees, semantic analyzers, and MSBuild workspace loaders into native machine code (~14 minutes per publish). Furthermore, runtime C# compilation (`CSharpCompilation` and `Assembly.Load(byte[])`) belongs in the isolated `IntoChat.OS.Sandbox` worker, not inside the Native AOT `PID 1` Kernel.
 - **Solution**:
-  - Excluded `IntoChat.OS.Modules.Roslyn` from [IntoChat.OS.Kernel.csproj](../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj) and [OperatingSystemModules.cs](../src/IntoChat.OS.Kernel/OperatingSystemModules.cs) when `IntoChatOSAot=true` (`INTOCHAT_OS_AOT`).
-  - Guarded `CSharpCompilation` and `AnalyzerSet` in [SynapseCompiler.cs](../framework/src/DigitalBrain.Simulation/RuntimeSynapses/Compile/SynapseCompiler.cs) and [ReferenceSet.cs](../framework/src/DigitalBrain.Simulation/RuntimeSynapses/Compile/ReferenceSet.cs) under `#if !INTOCHAT_OS_AOT`.
-  - Configured `<IlcOptimizationPreference>Speed</IlcOptimizationPreference>` and `<IlcFoldIdenticalMethodBodies>false</IlcFoldIdenticalMethodBodies>` in `IntoChat.OS.Kernel.csproj`.
-  - Moved `IntoChat.OS.Modules.Roslyn` and `DigitalBrain.Simulation` (`RuntimeSynapses`) into [IntoChat.OS.Sandbox.csproj](../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj). The worker loads and runs compiled assemblies over HTTP and the `--unit-host` stdio pipe; it exposes no compile operation, and packages are compiled by `AppPackageCompiler` in the Workspace module.
+  - Split `IntoChat.OS.Modules.Roslyn` into a zero-Roslyn, `<IsAotCompatible>true</IsAotCompatible>` proxy module in [IntoChat.OS.Modules.Roslyn.csproj](../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj) (`SandboxRoslynWorkspaceClient` + `SandboxSynapseCompilerBridge`) that delegates compilation (`POST /compiler/compile`) and Roslyn symbol/codegraph analysis (`POST /roslyn/{operation}`) over IPC to [IntoChat.OS.Sandbox.csproj](../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj).
+  - Replaced Roslyn syntax-tree safety verification inside `Workspace` (`AppPackageCompiler`) with pure `System.Reflection.Metadata` PE verification ([PeMetadataSafetyVerifier.cs](../src/Modules/Workspace/Apps/Authoring/PeMetadataSafetyVerifier.cs)), leaving **zero** `Microsoft.CodeAnalysis.*` or `Microsoft.Build.*` assembly references in `IntoChat.OS.Kernel`.
+  - Guarded `CSharpCompilation` and `AnalyzerSet` in [SynapseCompiler.cs](../framework/src/DigitalBrain.Simulation/RuntimeSynapses/Compile/SynapseCompiler.cs) and [ReferenceSet.cs](../framework/src/DigitalBrain.Simulation/RuntimeSynapses/Compile/ReferenceSet.cs) under `#if !DIGITALBRAIN_AOT`.
+  - Configured `<IlcOptimizationPreference>Speed</IlcOptimizationPreference>` and `<IlcFoldIdenticalMethodBodies>false</IlcFoldIdenticalMethodBodies>` in [IntoChat.OS.Kernel.csproj](../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj).
+  - Replaced reflection-heavy third-party SDKs (such as the `Anthropic` NuGet SDK) with zero-reflection, source-generated wire clients ([AnthropicMessagesChatClient.cs](../src/Modules/AI/Models/Anthropic/AnthropicMessagesChatClient.cs)) routed over vetted egress (`ProviderEndpointHttp`).
 
 ### B. Orleans DI Open-Generic Value-Type & Surrogate Instantiation Failures
 - **Problem**: `Microsoft.Extensions.DependencyInjection`'s `CallSiteFactory.VerifyOpenGenericAotCompatibility` throws `InvalidOperationException` under Native AOT (`RuntimeFeature.IsDynamicCodeSupported == false`) whenever an open generic service is resolved with a **value-type (`struct` or `enum`)** generic argument:
@@ -45,11 +46,11 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
 ### E. ASP.NET Core `RequestDelegateFactory` Trimming Fixes
 - **Problem**: ASP.NET Core Minimal APIs' `RequestDelegateFactory` inspects `Task.GetAwaiter()`, `TaskAwaiter.GetResult()`, and `StringValues.op_Implicit(StringValues -> string)` via reflection when building endpoint delegates on the first HTTP request. Trimming those members caused `RequestDelegateFactory` to misclassify `Task`-returning endpoints as JSON bodies and fail on query-string parameter coercion.
 - **Solution**:
-  - Preserved `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>`, `TaskAwaiter`, `ValueTaskAwaiter`, and `Microsoft.Extensions.Primitives.StringValues` in [OrleansAotResponses.cs](../src/IntoChat.OS.Kernel/AspireServer/OrleansAotResponses.cs) and [TrimmerRoots.xml](../src/IntoChat.OS.Kernel/TrimmerRoots.xml).
+  - Preserved `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>`, `TaskAwaiter`, `ValueTaskAwaiter`, and `Microsoft.Extensions.Primitives.StringValues` in [OrleansAotResponses.cs](../src/IntoChat.OS.Kernel/AspireServer/OrleansAotResponses.cs), and enabled `<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>` across all HTTP surface projects.
   - Updated `RuntimeTypeInfoResolver.CreateAotFallbackTypeInfo` to return `null` for `typeof(Task)` so `DefaultJsonTypeInfoResolver` handles endpoint metadata probing cleanly.
 
 ### F. Foundry Local 2.5.0 Under Native AOT (In-Process Decision)
-- **Verdict**: **In-process** (`FoundryLocalRuntime` and `FoundryLocalHost` in `src/Modules/AI/Devices/Runtimes/FoundryLocal` call `Microsoft.AI.Foundry.Local` 2.5.0 directly). No `TrimmerRootAssembly` workaround, no out-of-process CLI fallback, and no AOT exception are required.
+- **Verdict**: **In-process** (`FoundryLocalRuntime` and `FoundryLocalHost` in `src/IntoChat.OS.Core/Contexts/AI/Devices/Runtimes/FoundryLocal` call `Microsoft.AI.Foundry.Local` 2.5.0 directly). No `TrimmerRootAssembly` workaround, no out-of-process CLI fallback, and no AOT exception are required.
 - **NativeAOT Build & Publish Evidence (`win-x64`)**:
   - Standalone NativeAOT publish (`PublishAot=true`, `InvariantGlobalization=true`, `TrimmerSingleWarn=false`) rooting catalog listing, model download, load/unload, web service start/stop, execution provider discovery/registration, chat completion, and `AudioSession`: **0 IL2xxx/IL3xxx warnings** across all assemblies (`Microsoft.AI.Foundry.Local` 2.5.0 uses source-generated JSON serialization contexts).
   - Library AOT gate (`IsAotCompatible=true` on `IntoChat.OS.Contracts` and `IntoChat.OS.Modules.AI` Devices files): **0 IL2xxx/IL3xxx warnings**.
@@ -64,7 +65,7 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
   - `StartWebServiceAsync` binds on `Configuration.Web` (`Urls = "http://127.0.0.1:0"`) and exposes bound URLs through `FoundryLocalManager.Instance.Urls`.
 
 ### G. sherpa-onnx (Kokoro TTS + Silero VAD)
-- **Verdict (branch a — in-process)**: `SherpaOnnxRuntime` in `src/Modules/AI/Devices/Runtimes/SherpaOnnx` calls `org.k2fsa.sherpa.onnx` `2.0.1` directly in-process (Apache-2.0; transitively pulls `org.k2fsa.sherpa.onnx.runtime.win-x64` `2.0.1` with `sherpa-onnx-c-api.dll` + `onnxruntime.dll`). No KokoroSharp fallback and no AOT exception are required.
+- **Verdict (branch a — in-process)**: `SherpaOnnxRuntime` in `src/IntoChat.OS.Core/Contexts/AI/Devices/Runtimes/SherpaOnnx` calls `org.k2fsa.sherpa.onnx` `2.0.1` directly in-process (Apache-2.0; transitively pulls `org.k2fsa.sherpa.onnx.runtime.win-x64` `2.0.1` with `sherpa-onnx-c-api.dll` + `onnxruntime.dll`). No KokoroSharp fallback and no AOT exception are required.
 - **NativeAOT Build & Publish Evidence (`win-x64`)**:
   - Standalone NativeAOT publish (`net11.0`, `<PublishAot>true</PublishAot>`, `<InvariantGlobalization>true</InvariantGlobalization>`, `<TrimmerSingleWarn>false</TrimmerSingleWarn>`) rooting `OfflineTts` (`Generate` and `GenerateWithCallback`) and `VoiceActivityDetector`: **0 IL2xxx/IL3xxx warnings** (0 warnings total; native artifacts: `SherpaAot.exe` 1.8 MB, `sherpa-onnx-c-api.dll` 4.3 MB, `onnxruntime.dll` 17.8 MB).
 - **NativeAOT Runtime Verification (`IsDynamicCodeSupported == false`, no console window)**:
@@ -97,13 +98,12 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
 
 ### Q2: Is there already an Installer / Desktop Launcher for Native AOT?
 **Yes — both the Native AOT Desktop Supervisor and Velopack Aspire Distribution Pipeline are built in!**
-1. **Desktop Launcher (`IntoChat.OS.Desktop`)**:
-   - Located at [IntoChat.OS.Desktop.csproj](../src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.csproj) and [IntoChat.OS.Desktop.cs](../src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.cs).
-   - It is a **Native AOT executable (`<PublishAot>true</PublishAot>`)** integrated with **Velopack** (`VelopackApp.Build().Run()` and `intochat --update` delta updates) that supervises and launches `os/IntoChat.OS.Kernel.exe` and the Flutter desktop shell (`shell/intochat_os_flutter.exe`) **in parallel** (`<1.5s` cold start), manages `~/.intochat/secrets/master.key` (DPAPI-protected), and tracks `~/.intochat/run/kernel.pid`.
+1. **Desktop Shell & Native AOT Kernel (`intochat_os_flutter.exe` + `IntoChat.OS.Kernel.exe`)**:
+   - The Flutter desktop shell (`ui/`, packaged as `intochat_os_flutter.exe` on Windows / `IntoChat.app` on macOS) launches and supervises the Native AOT kernel (`src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj`, `<PublishAot>true</PublishAot>` when `IntoChatOSAot=true`), integrates with **Velopack** delta updates (`ClientDistributionPackager.ResolveVelopackPackTarget`), and uses `IMasterKeyCustody` / `pin-vault4` for `~/.intochat/secrets/master.key`.
 2. **Zero-Signing Windows One-Line Installer (`eng/install/install.ps1`)**:
    - Portable CLI install path (`irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex`): verifies SHA-256, clears Mark-of-the-Web (`Unblock-File`) on staged files under `~/.intochat/bin`, registers User `PATH`, creates the Start Menu shortcut (`IntoChat OS.lnk`), and provides clean `-Uninstall` while strictly preserving `~/.intochat/secrets` (`master.key`) and `~/.intochat/state`.
 3. **Aspire Distribution Pipeline (`stage-os` + `package-desktop` via Velopack `vpk`)**:
-   - Located in [`src/IntoChat.OS.AppHost/Hosting/Distribution/`](../src/IntoChat.OS.AppHost/Hosting/Distribution/) and invoked via `intochat.cs` or `IntoChat.OS.AppHost`:
+   - Located in [`src/IntoChat.OS.Core/Contexts/Release/Distribution/`](../src/IntoChat.OS.Core/Contexts/Release/Distribution/) and invoked via `intochat.cs` or `IntoChat.OS.AppHost`:
      ```powershell
      dotnet run intochat.cs stage-os --platform win-x64
      dotnet run intochat.cs package-desktop --platform win-x64 --version 0.30.4
@@ -119,7 +119,7 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
 ### Q3: How ready are we to publish a Test Stand on Azure?
 **Ready — with two deployment modes available:**
 1. **Native AOT Linux Container (`linux-x64`) or Standard Container**:
-   - The Kernel's `CloudProfile` (`IntoChatOS:Topology=cloud`), Azure Blob/Table/Queue grain storage (`DigitalBrain.Runtime.Orleans.Azure`), Azure Table clustering (`Orleans.Clustering.AzureStorage`), and Azure Reminders (`Orleans.Reminders.AzureStorage`) are **all preserved in [TrimmerRoots.xml](../src/IntoChat.OS.Kernel/TrimmerRoots.xml) and pre-registered in [OrleansAotResponses.cs](../src/IntoChat.OS.Kernel/AspireServer/OrleansAotResponses.cs)**.
+   - The Kernel's `CloudProfile` (`IntoChatOS:Topology=cloud`), `BareMetalProfile` (`IntoChatOS:Topology=sovereign` with `SovereignNativeInfraProvider`), Azure Blob/Table/Queue grain storage (`DigitalBrain.Runtime.Orleans.Azure`), Azure Table clustering (`Orleans.Clustering.AzureStorage`), and Azure Reminders (`Orleans.Reminders.AzureStorage`) are **all pre-registered via compile-time `AotPreservationGenerator`, [OrleansRuntimeAot.cs](../framework/src/DigitalBrain.Runtime.Orleans/Hosting/OrleansRuntimeAot.cs), and [OrleansAotResponses.cs](../src/IntoChat.OS.Kernel/AspireServer/OrleansAotResponses.cs)** with zero `<TrimmerRootAssembly>` or `TrimmerRoots.xml` workarounds.
    - The health probes (`/health`, `/ready`, `/alive`) and `/drain` endpoint required by Azure Container Apps and YARP reverse proxies are verified returning `200 OK` under Native AOT.
    - **One minor note for OpenAI Image Generation / Voice Transcription in AOT**: During `ilc` compilation, `System.ClientModel` emits a notice on `OpenAIImageGeneration.GenerateAsync` and, when last measured, on the OpenAI transcription service that `ISpeechToTextClient` has since replaced (`AsyncStreamingClientResult<T>` version mismatch between `OpenAI` and `System.ClientModel` NuGet packages). Standard chat/agent completions (`IChatClient`, OpenRouter, Anthropic, OpenAI, Google, xAI, Ollama) are unaffected.
 

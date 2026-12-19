@@ -238,9 +238,14 @@ EXTRACT_DIR="$STAGING_DIR/extracted"
 mkdir -p "$EXTRACT_DIR"
 tar -xzf "$ARCHIVE_PATH" -C "$EXTRACT_DIR"
 
-if [ -x "$BIN_DIR/IntoChat.OS.Desktop" ]; then
-    step "Stopping running IntoChat OS supervisor prior to upgrade"
-    "$BIN_DIR/IntoChat.OS.Desktop" --quit >/dev/null 2>&1 || true
+if [ "$(uname -s)" = "Darwin" ]; then
+    pkill -x "intochat_os_flutter" >/dev/null 2>&1 || true
+    pkill -x "IntoChat.OS.Kernel" >/dev/null 2>&1 || true
+elif [ -x "$BIN_DIR/intochat_os_flutter" ] || [ -x "$BIN_DIR/IntoChat.OS.Kernel" ] || [ -x "$BIN_DIR/os/IntoChat.OS.Kernel" ]; then
+    step "Stopping running IntoChat OS processes prior to upgrade"
+    pkill -f "$BIN_DIR/intochat_os_flutter" >/dev/null 2>&1 || true
+    pkill -f "$BIN_DIR/IntoChat.OS.Kernel" >/dev/null 2>&1 || true
+    pkill -f "$BIN_DIR/os/IntoChat.OS.Kernel" >/dev/null 2>&1 || true
 fi
 
 rm -rf "$BIN_DIR.prev"
@@ -250,13 +255,30 @@ fi
 mv "$EXTRACT_DIR" "$BIN_DIR"
 rm -rf "$BIN_DIR.prev"
 
-if [ ! -f "$BIN_DIR/intochat" ] && [ -f "$BIN_DIR/IntoChat.OS.Desktop" ]; then
-    cat > "$BIN_DIR/intochat" <<'EOF'
+if [ ! -f "$BIN_DIR/intochat" ]; then
+    if [ -d "$BIN_DIR/IntoChat OS.app" ]; then
+        cat > "$BIN_DIR/intochat" <<'EOF'
 #!/bin/sh
+set -eu
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-exec "$SCRIPT_DIR/IntoChat.OS.Desktop" "$@"
+exec "$SCRIPT_DIR/IntoChat OS.app/Contents/Resources/cli/intochat" "$@"
 EOF
-    chmod 755 "$BIN_DIR/intochat"
+        chmod 755 "$BIN_DIR/intochat"
+    elif [ -x "$BIN_DIR/intochat_os_flutter" ] || [ -x "$BIN_DIR/IntoChat.OS.Kernel" ] || [ -x "$BIN_DIR/os/IntoChat.OS.Kernel" ]; then
+        cat > "$BIN_DIR/intochat" <<'EOF'
+#!/bin/sh
+set -eu
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ -x "$SCRIPT_DIR/intochat_os_flutter" ] && [ "${1:-}" != "--kernel-only" ]; then
+    exec "$SCRIPT_DIR/intochat_os_flutter" "$@"
+elif [ -x "$SCRIPT_DIR/IntoChat.OS.Kernel" ]; then
+    exec "$SCRIPT_DIR/IntoChat.OS.Kernel" "$@"
+else
+    exec "$SCRIPT_DIR/os/IntoChat.OS.Kernel" "$@"
+fi
+EOF
+        chmod 755 "$BIN_DIR/intochat"
+    fi
 fi
 
 if [ "$(uname -s)" = "Darwin" ] && command -v xattr >/dev/null 2>&1; then
@@ -287,7 +309,7 @@ else
     step "Installed IntoChat OS into $BIN_DIR (PATH registration skipped)."
 fi
 
-if [ "$NO_LAUNCH" -eq 0 ] && [ "${SPIKE_WINDOWS:-1}" != "0" ] && [ -x "$BIN_DIR/intochat" ]; then
+if [ "$NO_LAUNCH" -eq 0 ] && [ -x "$BIN_DIR/intochat" ]; then
     if [ "$(uname -s)" = "Darwin" ] || [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
         step "Starting IntoChat OS..."
         "$BIN_DIR/intochat" &

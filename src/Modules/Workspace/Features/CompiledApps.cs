@@ -1,88 +1,108 @@
 using System.Reflection;
 using DigitalBrain.Components;
+using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.Apps.Swarm;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// Compiled apps in a module assembly: ComponentManifest ([Screen]) is always the base for any [Neuron("app.<name>")]
-// screen class, with any public static AppBundle Bundle overlaying only non-attribute extras (operations, settings,
-// toolbar, studio, side width, description). Standalone Bundles without a screen class (such as files) remain supported.
+internal abstract record FeatureOrigin
+{
+    public sealed record ModuleSource(Assembly Assembly) : FeatureOrigin;
+}
+
 internal static class CompiledApps
 {
     internal readonly record struct Compiled(string Owner, AppBundle Bundle, FeatureOrigin.ModuleSource Origin, Type AppType);
 
+    private static readonly Dictionary<Type, AppBundle> BuiltInBundles = new();
+    private static readonly Dictionary<string, Type> BuiltInTypesByName = new(StringComparer.Ordinal);
+
+    static CompiledApps()
+    {
+        RegisterBuiltIn(typeof(FilesBrowserNeuron), FilesBrowserNeuron.Bundle);
+        RegisterBuiltIn(typeof(ChatWorkspaceNeuron), ChatWorkspaceNeuron.Bundle);
+        RegisterBuiltIn(typeof(SwarmScreenNeuron), SwarmScreenNeuron.Bundle);
+    }
+
+    internal static void RegisterBuiltIn(Type appType, AppBundle bundle)
+    {
+        BuiltInBundles[appType] = bundle;
+        if (appType.AssemblyQualifiedName is { Length: > 0 } aqn) { BuiltInTypesByName[aqn] = appType; }
+        if (appType.FullName is { Length: > 0 } fn) { BuiltInTypesByName[fn] = appType; }
+    }
+
+    internal static bool IsRegisteredCompiledType(string typeName)
+    {
+        if (string.IsNullOrWhiteSpace(typeName)) { return false; }
+        if (BuiltInTypesByName.ContainsKey(typeName)) { return true; }
+        foreach (var reg in ComponentCatalog.All)
+        {
+            var clrType = reg switch
+            {
+                AppRegistration app => app.ClrType,
+                ModuleRegistration mod => mod.ClrType,
+                _ => null,
+            };
+            if (clrType is null) { continue; }
+            if (string.Equals(clrType.AssemblyQualifiedName, typeName, StringComparison.Ordinal)
+                || string.Equals(clrType.FullName, typeName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal static IEnumerable<Compiled> Of(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
-        Type[] types;
-        try { types = assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException error) { types = [.. error.Types.Where(type => type is not null)!]; }
-
-        var screenTypes = new Dictionary<string, Type>(StringComparer.Ordinal);
-        var bundlesByName = new Dictionary<string, (AppBundle Bundle, Type DeclaringType)>(StringComparer.Ordinal);
-
-        foreach (var type in types.OrderBy(type => type.FullName, StringComparer.Ordinal))
-        {
-            if (type is { IsClass: true, IsAbstract: false } && !type.ContainsGenericParameters
-                && type.GetCustomAttribute<DigitalBrain.Neurons.NeuronAttribute>(false) is { } neuronAttr
-                && neuronAttr.Type.StartsWith("app.", StringComparison.Ordinal))
-            {
-                screenTypes.TryAdd(neuronAttr.Type["app.".Length..], type);
-            }
-
-            var property = type.GetProperty("Bundle", BindingFlags.Public | BindingFlags.Static);
-            if (property is { PropertyType: var kind, GetMethod: not null } && kind == typeof(AppBundle)
-                && property.GetValue(null) is AppBundle bundle && bundle.Name.Length > 0)
-            {
-                bundlesByName.TryAdd(bundle.Name, (bundle, type));
-            }
-        }
-
-        var emitted = new HashSet<string>(StringComparer.Ordinal);
         var origin = new FeatureOrigin.ModuleSource(assembly);
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var (name, type) in screenTypes.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        foreach (var (type, bundle) in BuiltInBundles)
         {
-            var component = ComponentManifests.Of(type) ?? ComponentManifests.Of(new ComponentId("app." + name));
-            var hasBundle = bundlesByName.TryGetValue(name, out var declared);
-            if (component is null && !hasBundle) { continue; }
-
-            var resolved = component is not null
-                ? MergeWithBase(name, type, component, hasBundle ? declared.Bundle : null)
-                : declared.Bundle with { CompiledType = declared.Bundle.CompiledType ?? type.AssemblyQualifiedName };
-
-            emitted.Add(name);
-            yield return new(ShippedApps.Publisher, resolved, origin, type);
+            if (type.Assembly != assembly || bundle.Name.Length == 0 || !emitted.Add(bundle.Name)) { continue; }
+            yield return CreateCompiled(bundle.Name, type, ComponentManifests.Of(type), bundle, origin);
         }
 
-        foreach (var (name, (bundle, declaringType)) in bundlesByName.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        var apps = ComponentCatalog.All
+            .OfType<AppRegistration>()
+            .Where(r => r.ClrType.Assembly == assembly && r.Id.Value.StartsWith("app.", StringComparison.Ordinal))
+            .OrderBy(r => r.Id.Value, StringComparer.Ordinal);
+
+        foreach (var reg in apps)
         {
-            if (emitted.Contains(name)) { continue; }
-            emitted.Add(name);
-            yield return new(ShippedApps.Publisher, bundle, origin, declaringType);
+            var name = reg.Id.Value["app.".Length..];
+            if (!emitted.Add(name)) { continue; }
+            var component = ComponentManifests.Of(reg.ClrType) ?? ComponentManifests.Of(reg.Id);
+            var overlay = BuiltInBundles.GetValueOrDefault(reg.ClrType);
+            if (component is null && overlay is null) { continue; }
+            yield return CreateCompiled(name, reg.ClrType, component, overlay, origin);
         }
+    }
+
+    private static Compiled CreateCompiled(
+        string name, Type appType, ComponentManifest? component, AppBundle? overlay, FeatureOrigin.ModuleSource origin)
+    {
+        var resolved = component is not null
+            ? MergeWithBase(name, appType, component, overlay)
+            : overlay! with { CompiledType = overlay.CompiledType ?? appType.AssemblyQualifiedName };
+        return new(ShippedApps.Publisher, resolved, origin, appType);
     }
 
     private static AppBundle MergeWithBase(string name, Type appType, ComponentManifest component, AppBundle? overlay)
     {
         var baseManifest = AppManifest.From(component);
-        if (string.IsNullOrWhiteSpace(baseManifest.Title))
-        {
-            baseManifest = baseManifest with { Title = name };
-        }
-
+        if (string.IsNullOrWhiteSpace(baseManifest.Title)) { baseManifest = baseManifest with { Title = name }; }
         if (overlay is null)
         {
             return new AppBundle(
-                Name: name,
-                Version: "1.0.0",
-                Manifest: baseManifest,
-                Spec: string.Empty,
-                Files: new Dictionary<string, string>(StringComparer.Ordinal),
-                CompiledType: appType.AssemblyQualifiedName);
+                name, "1.0.0", baseManifest, string.Empty,
+                new Dictionary<string, string>(StringComparer.Ordinal), appType.AssemblyQualifiedName);
         }
 
         var extra = overlay.Manifest;
-        // ComponentManifest ([Screen]) owns Title, Icon, Category, Dock, and Launch; Bundle only overlays non-face extras.
         var merged = baseManifest with
         {
             Description = string.IsNullOrWhiteSpace(baseManifest.Description) ? extra.Description : baseManifest.Description,
@@ -95,11 +115,28 @@ internal static class CompiledApps
             SideWidth = extra.SideWidth ?? baseManifest.SideWidth,
             Studio = extra.Studio || baseManifest.Studio,
         };
+        return overlay with { Manifest = merged, CompiledType = overlay.CompiledType ?? appType.AssemblyQualifiedName };
+    }
+}
 
-        return overlay with
-        {
-            Manifest = merged,
-            CompiledType = overlay.CompiledType ?? appType.AssemblyQualifiedName,
-        };
+internal sealed class CompiledAppsList(IEnumerable<CompiledAppsRegistration> registrations) : ICompiledApps
+{
+    public IReadOnlyList<CompiledApp> List()
+        => [.. registrations
+            .Select(r => r.Assembly)
+            .Distinct()
+            .SelectMany(CompiledApps.Of)
+            .Select(c => new CompiledApp(c.Bundle.Name, c.Bundle.Manifest.Title))];
+}
+
+internal sealed class CatalogHostedAppTypes(FeatureCatalog catalog) : IHostedAppTypes
+{
+    public bool IsHostLoaded(string appKey)
+    {
+        if (string.IsNullOrWhiteSpace(appKey)) { return false; }
+        var name = IntoChat.OS.Host.Primitives.AppRef.TryParse(appKey, out var app)
+            ? app.Name
+            : !appKey.Contains('/') ? appKey : null;
+        return name is not null && catalog.IsCompiledHostApp(name);
     }
 }

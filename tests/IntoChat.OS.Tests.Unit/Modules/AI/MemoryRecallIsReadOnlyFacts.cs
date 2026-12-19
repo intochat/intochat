@@ -15,7 +15,7 @@ public sealed class MemoryRecallIsReadOnlyFacts(AiFixture fixture) : IClassFixtu
     public async Task ARecallOfUnsyncedMemoryWritesNoState()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("ada", "ada", Brain));
-        var memory = fixture.Runtime.Get<IMemory>(new NeuronId(Brain, "ai.memory", "recall-writes-nothing"));
+        var memory = fixture.Runtime.Get<IMemory>(new NeuronId(Brain, "ai.memory", "memory/bots/recall-writes-nothing"));
         // A preference is stored without the one-time copy of earlier memory, so the memory is not yet synced.
         await memory.RememberPreference("owner", "deploy", "Rollouts need a confirmation");
         var before = (await memory.Read()).Revision;
@@ -30,7 +30,7 @@ public sealed class MemoryRecallIsReadOnlyFacts(AiFixture fixture) : IClassFixtu
     public async Task APreferenceStaysInMemoryAndAnActivationWritesNothing()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("ada", "ada", Brain));
-        var id = new NeuronId(Brain, "ai.memory", "preference-stays");
+        var id = new NeuronId(Brain, "ai.memory", "memory/bots/preference-stays");
         var memory = fixture.Runtime.Get<IMemory>(id);
         await memory.RememberPreference("owner", "deploy", "Rollouts need a confirmation");
         var before = (await memory.Read()).Revision;

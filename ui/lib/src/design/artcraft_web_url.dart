@@ -1,3 +1,19 @@
+/// Resolves [uri] to an HTTP/HTTPS origin string (`scheme://host[:port]`),
+/// returning [fallback] for `file://`, `unix://`, relative, or invalid URIs
+/// so calling `.origin` on desktop `Uri.base` (`hasAuthority == true` for
+/// `file:///...`) never throws [StateError].
+String resolveHttpOrigin(
+  Uri? uri, {
+  String fallback = 'http://127.0.0.1:5000',
+}) {
+  if (uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty) {
+    return uri.origin;
+  }
+  return fallback;
+}
+
 /// Canonical ArtCraft studio IDs mapped to their default local bridge web ports.
 const Map<String, int> artCraftDefaultWebPorts = {
   'photocraft': 18082,
@@ -63,7 +79,8 @@ String resolveArtCraftWebUrl(
   final trimmed = rawUrl.trim();
   if (!isWeb) return trimmed;
   final base = baseUri ?? Uri.base;
-  if (base.scheme != 'http' && base.scheme != 'https') return trimmed;
+  var origin = resolveHttpOrigin(base, fallback: '');
+  if (origin.isEmpty) return trimmed;
 
   final craftId = findArtCraftByUrlOrName('${hint ?? ''} $trimmed');
   if (craftId == null) return trimmed;
@@ -75,11 +92,13 @@ String resolveArtCraftWebUrl(
       trimmed.contains('127.0.0.1');
   if (!isLocalOrEmpty) return trimmed;
 
-  var origin = base.origin;
   if (uiBaseOrigin != null && uiBaseOrigin.isNotEmpty) {
-    final parsed = Uri.tryParse(uiBaseOrigin);
-    if (parsed != null && parsed.hasAuthority) {
-      origin = parsed.origin;
+    final uiOrigin = resolveHttpOrigin(
+      Uri.tryParse(uiBaseOrigin),
+      fallback: '',
+    );
+    if (uiOrigin.isNotEmpty) {
+      origin = uiOrigin;
     }
   }
   final parsedRaw = Uri.tryParse(trimmed);

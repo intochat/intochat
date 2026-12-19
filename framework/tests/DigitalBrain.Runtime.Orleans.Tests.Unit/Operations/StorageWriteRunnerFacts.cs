@@ -4,7 +4,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Operations;
 
-// D-04, T-05-11-01: the write runner shared by the runtime operation entity and TestOS, on one InMemoryStorage connection.
 public sealed class StorageWriteRunnerFacts
 {
     private readonly InMemoryStorage _a = new("a");

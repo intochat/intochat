@@ -17,12 +17,7 @@ public sealed class HandleDirectoryNeuron : Neuron<HandleState>, IHandleDirector
             return true;
         }
 
-        if (string.Equals(State.BrainId, brainId, StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        return false;
+        return string.Equals(State.BrainId, brainId, StringComparison.Ordinal);
     }
 
     public async Task Release(string brainId)
@@ -47,7 +42,5 @@ public sealed class HandleDirectoryNeuron : Neuron<HandleState>, IHandleDirector
     }
 
     public Task<string?> Resolve()
-    {
-        return Task.FromResult<string?>(string.IsNullOrEmpty(State.BrainId) ? null : State.BrainId);
-    }
+        => Task.FromResult<string?>(string.IsNullOrEmpty(State.BrainId) ? null : State.BrainId);
 }

@@ -4,8 +4,6 @@ using IntoChat.Aspire.Domain;
 
 namespace IntoChat.Aspire.Bridge;
 
-// Per-process in-memory projection of the running AppHost's resources.
-// No Orleans types, no I/O, no heartbeat polling: Connected tracks the live UDS stream directly.
 internal sealed class AspireHostStore
 {
     private readonly Lock _gate = new();
@@ -14,14 +12,12 @@ internal sealed class AspireHostStore
     private volatile bool _connected;
 
     public bool Connected => _connected;
-
     public BrainId[] Brains => [.. _brains.Keys];
 
     public void SetConnected(bool connected) => _connected = connected;
-
-    public void Register(BrainId brain) => _brains.TryAdd(brain, 0);
-
-    public void Unregister(BrainId brain) => _brains.TryRemove(brain, out _);
+    public void Register(BrainId brain) => _ = _brains.TryAdd(brain, 0);
+    public void Unregister(BrainId brain) => _ = _brains.TryRemove(brain, out _);
+    public AspireResources Read() => Snapshot().ToContract();
 
     public RuntimeTopology Snapshot()
     {
@@ -30,31 +26,22 @@ internal sealed class AspireHostStore
             var grouped = _instances.Values
                 .GroupBy(static s => s.Name, StringComparer.Ordinal)
                 .OrderBy(static g => g.Key, StringComparer.Ordinal)
-                .Select(static g =>
-                {
-                    var first = g.First();
-                    var views = g
-                        .OrderBy(static s => s.InstanceId, StringComparer.Ordinal)
-                        .Select(static s => new AspireInstanceView(
-                            s.InstanceId,
-                            s.State,
-                            s.Health,
-                            s.Urls,
-                            s.StartedAt,
-                            s.StoppedAt,
-                            s.Commands))
-                        .ToArray();
-                    return new AspireResource(g.Key, first.Type, first.Parent, views);
-                })
+                .Select(BuildResourceGroup)
                 .ToArray();
-
             return new RuntimeTopology(_connected, grouped);
         }
     }
 
-    public AspireResources Read() => Snapshot().ToContract();
+    private static AspireResource BuildResourceGroup(IGrouping<string, BridgeSnapshot> group)
+    {
+        var first = group.First();
+        var views = group
+            .OrderBy(static s => s.InstanceId, StringComparer.Ordinal)
+            .Select(static s => new AspireInstanceView(s.InstanceId, s.State, s.Health, s.Urls, s.StartedAt, s.StoppedAt, s.Commands))
+            .ToArray();
+        return new AspireResource(group.Key, first.Type, first.Parent, views);
+    }
 
-    // Applies a snapshot and returns a change signal only when State or Health actually changed (or instance was added/removed).
     public IReadOnlyList<AspireResourceChanged> Apply(BridgeSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -62,12 +49,9 @@ internal sealed class AspireHostStore
         {
             if (snapshot.Removed)
             {
-                if (_instances.Remove(snapshot.InstanceId, out var prev))
-                {
-                    return [new AspireResourceChanged(prev.Name, prev.InstanceId, "Removed", null)];
-                }
-
-                return [];
+                return _instances.Remove(snapshot.InstanceId, out var prev)
+                    ? [new AspireResourceChanged(prev.Name, prev.InstanceId, "Removed", null)]
+                    : [];
             }
 
             var changed = !_instances.TryGetValue(snapshot.InstanceId, out var existing)

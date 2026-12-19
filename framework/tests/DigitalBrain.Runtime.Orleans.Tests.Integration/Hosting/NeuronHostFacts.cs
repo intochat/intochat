@@ -14,7 +14,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-/// <summary>One in-process silo hosting the probe classes of this assembly, shared by the hosting facts.</summary>
 public sealed class HostedSilo : IAsyncLifetime
 {
     private IInProcessHost? _host;
@@ -70,7 +69,7 @@ public sealed class NeuronHostFacts(HostedSilo silo) : IClassFixture<HostedSilo>
 
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var waiting = probe.WaitCancelled(cancel.Token);
-        await Task.Delay(300, ct);
+        await ProbeLog.Until(() => ProbeLog.WaitingCancel.ContainsKey("b1/probe/shapes"), ct);
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         await ProbeLog.Until(() => ProbeLog.Cancelled.ContainsKey("b1/probe/shapes"), ct);

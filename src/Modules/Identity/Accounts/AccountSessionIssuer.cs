@@ -7,15 +7,13 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-// The one place the session cookie is issued. Claims are the identity-owned names (principal, account, brain, role).
-// When the host registered identity@1 sessions, the cookie's session id is the one that capability issued.
-internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer>? logger = null) : DigitalBrain.Runtime.Http.ISessionIssuer
+internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer> logger) : ISessionIssuer
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AccountSessionIssuer>.Instance;
+    private readonly ILogger _logger = logger;
+
     public async Task<SessionIssued> IssueAsync(HttpContext http, SessionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -37,15 +35,13 @@ internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<Ac
         if (SessionPrincipal.SessionId(http.User) is { Length: > 0 } sid
             && services.GetService<IIdentitySessionPort>() is { } sessionPort)
         {
-            try
-            {
-                await AsKernel(() => sessionPort.End(sid, cancellationToken)).ConfigureAwait(false);
-            }
+            try { await AsKernel(() => sessionPort.End(sid, cancellationToken)).ConfigureAwait(false); }
             catch (UnauthorizedAccessException exception)
             {
                 _logger.LogWarning(exception, "Failed to revoke identity session {SessionId} during sign-out.", sid);
             }
         }
+
         await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
     }
 

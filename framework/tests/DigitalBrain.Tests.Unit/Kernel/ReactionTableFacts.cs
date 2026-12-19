@@ -37,7 +37,6 @@ public sealed class ReactionTableFacts
 
         public int InvalidCalls { get; private set; }
 
-        // Invalid signature: 2nd parameter is not a CancellationToken. Must be ignored!
         [On]
         public void OnInvalid(UnhandledSignal signal, int extraParameter)
         {

@@ -27,7 +27,7 @@ public sealed class ShippedPresentationFacts
             ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
             ("devui", "DevUI", "terminal"), ("engineer", "Engineer", "code-2"),
             ("files", "Files", "folder"),
-            ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
+            ("gallery", "UI Kit", "layout-grid"), ("media", "Gallery", "image"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
             ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"),
             ("tasks", "Tasks", "tasks"),
         ];

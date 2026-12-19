@@ -27,7 +27,6 @@ internal sealed class GrainNudge(
             throw new InvalidOperationException("PublishFaults: FailAfterAppend.");
         }
         SignalTelemetry.LogNudge(logger, subscriber, upTo.Value);
-        // A held synapse's subscriber is outside the brain: its readers wake and pull; no neuron is activated for it.
         if (held?.Wake(subscriber) == true) { return; }
         if (!types.TryGetRegistration(subscriber.Type, out _))
         {
@@ -72,9 +71,6 @@ internal sealed class GrainNudge(
         _ = host.Offer(publisher, encoded, DateTimeOffset.UtcNow);
     }
 
-    // Delivery is the brain's own work (DeliveryCaller): a publish with no caller (a reaction, a reconcile sweep, a journal
-    // append) or one that served a caller of another brain nudges as the scheduler of the subscriber's brain, which is the
-    // publisher's. The silo refuses a call that carries no caller, and the cross-brain wall refuses the visitor's.
     private static IDisposable? AsBrain(BrainId brain)
     {
         var publishing = OrleansCallerAmbient.Instance.Current;

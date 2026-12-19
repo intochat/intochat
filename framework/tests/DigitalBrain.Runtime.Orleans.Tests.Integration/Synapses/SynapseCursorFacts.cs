@@ -2,12 +2,12 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans.Synapses;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
-// 04 D-03, D-04, T-04-38, T-04-40: per-source cursor, dedupe, order, filter, failure retry.
 public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     [Fact]
@@ -31,18 +31,21 @@ public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<Synapse
         await silo.Nudge(Source, 1, "probe.counted");
         await silo.Nudge(Source, 2, "probe.counted");
         await Heard.Until(Listener, 2, ct);
-        await Task.Delay(500, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(500), ct);
         Assert.Equal(2, Heard.Of(Listener).Length);
+        await AssertDuplicateNudgesDroppedWithoutHistoryReadsAsync(Source, Listener, ct);
+    }
 
+    private async Task AssertDuplicateNudgesDroppedWithoutHistoryReadsAsync(string source, string listener, CancellationToken ct)
+    {
         var reads = silo.Counters.HistoryReads;
         var dropped = silo.Counters.DuplicatesDropped;
-        await silo.Nudge(Source, 1, "probe.counted");
-        await silo.Nudge(Source, 2, "probe.counted");
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (silo.Counters.DuplicatesDropped < dropped + 2 && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
+        await silo.Nudge(source, 1, "probe.counted");
+        await silo.Nudge(source, 2, "probe.counted");
+        await AsyncWait.EventuallyAsync(() => silo.Counters.DuplicatesDropped >= dropped + 2, TimeSpan.FromSeconds(10), ct: ct);
         Assert.True(silo.Counters.DuplicatesDropped >= dropped + 2);
         Assert.Equal(reads, silo.Counters.HistoryReads);
-        Assert.Equal(2, Heard.Of(Listener).Length);
+        Assert.Equal(2, Heard.Of(listener).Length);
     }
 
     [Fact]
@@ -67,7 +70,7 @@ public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<Synapse
         await silo.Get<ICounter>(Source).Add(4);
         await silo.Get<ICounter>(Source).Add(4);
         await Heard.Until(Listener, 2, ct);
-        await Task.Delay(300, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
 
         var record = await silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1")
             .ReadRawRecordAsync("neuron.host/" + Listener, Subscriptions.RecordName, ct);
@@ -93,7 +96,7 @@ public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<Synapse
 
         await silo.Get<ICounter>(Stranger).Add(1);
         await silo.Nudge(Stranger, 1, "probe.counted");
-        await Task.Delay(700, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(700), ct);
         Assert.Equal(["counted:9"], Heard.Of(Listener));
     }
 
@@ -106,8 +109,7 @@ public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<Synapse
         await silo.Get<IListener>(Listener).FollowNotes(Source);
         var failures = silo.Counters.ReactionFailures;
         await silo.Get<ICounter>(Source).Note("boom");
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (silo.Counters.ReactionFailures == failures && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
+        await AsyncWait.EventuallyAsync(() => silo.Counters.ReactionFailures > failures, TimeSpan.FromSeconds(10), ct: ct);
         Assert.True(silo.Counters.ReactionFailures > failures);
         Assert.Empty(Heard.Of(Listener));
 
@@ -117,7 +119,6 @@ public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<Synapse
     }
 }
 
-// 04 D-04: a subscriber behind the floor receives Gap(source, cursor, floor) first.
 public sealed class SynapseGapFacts(ShortRetentionSilo silo) : IClassFixture<ShortRetentionSilo>
 {
     [Fact]
@@ -129,7 +130,7 @@ public sealed class SynapseGapFacts(ShortRetentionSilo silo) : IClassFixture<Sho
         await silo.Get<IListener>(Listener).Follow(Source);
         await silo.Get<ICounter>(Source).Add(1);
         await Heard.Until(Listener, 1, ct);
-        await Task.Delay(1000, ct); // the delivery that ran counted:1 finishes its page before the publisher writes again
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromSeconds(1), ct);
 
         silo.Faults.FailAfterAppend = true;
         try

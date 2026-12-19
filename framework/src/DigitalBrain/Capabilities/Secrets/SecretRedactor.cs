@@ -5,10 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Capabilities.Secrets;
 
-// Resolves the values at redaction time and keeps them only in locals: nothing is cached or logged.
-// When invoked under an App principal (an app driving an agent), SecretRedactor enters the owner's relayed identity
-// scope solely inside Values() so output masking succeeds without ever exposing raw secrets to apps or relaxing the
-// value source's direct zero-token guard.
 public sealed class SecretRedactor(IServiceProvider services) : ISecretRedactor
 {
     internal const int MinimumLength = 8;
@@ -27,7 +23,6 @@ public sealed class SecretRedactor(IServiceProvider services) : ISecretRedactor
         return values.Count == 0 ? 0 : values[0].Length - 1;
     }
 
-    // Longest first, so a value that contains another is masked whole.
     private async ValueTask<List<string>> Values(CancellationToken cancellationToken)
     {
         using var _ = EnterOwnerScopeIfAppCaller();
@@ -45,7 +40,6 @@ public sealed class SecretRedactor(IServiceProvider services) : ISecretRedactor
 
     private IDisposable? EnterOwnerScopeIfAppCaller()
     {
-        // Only an app acting for a person: the person it acts for is relayed, never a principal it named.
         if (services.GetService<ICallerAmbient>()?.Current is not { Actor: Actor.App app } caller) { return null; }
         var edge = services.GetService<EdgeAuthority>();
         return edge?.Enter(edge.RelayedPerson(app.For.Principal, app.For.Account, caller.Brain));

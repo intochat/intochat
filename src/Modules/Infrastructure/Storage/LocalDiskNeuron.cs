@@ -19,7 +19,6 @@ internal sealed class LocalDiskState
 [DigitalBrain.Signal("local-disk.roots")]
 internal sealed record LocalDiskRootsChanged(string Action) : DigitalBrain.Signal;
 
-// Local disks on this computer. Every call is confined; the filesystem work is ConfinedDiskStorage.
 [DigitalBrain.Neurons.Neuron("local-disk", State = "local-disk")]
 internal sealed class LocalDiskNeuron(
     IOperations operations,
@@ -33,7 +32,7 @@ internal sealed class LocalDiskNeuron(
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LocalDiskNeuron>.Instance;
 
-    private ConfinedDiskStorage Engine => new(Current(), operations, volumes: null, coordinator, logger: _logger);
+    private ConfinedDiskStorage Engine => new(Current(), operations, forPath: null, coordinator, logger: _logger);
 
     public Task<string[]> Roots() => Task.FromResult(Paths());
 
@@ -42,7 +41,11 @@ internal sealed class LocalDiskNeuron(
         RequireRootsChanger();
         var full = LocalDiskRoots.Prepare(path);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (State.RootPaths.Any(root => string.Equals(root, full, comparison))) { return; }
+        if (State.RootPaths.Any(root => string.Equals(root, full, comparison)))
+        {
+            return;
+        }
+
         await Save(new LocalDiskState
         {
             RootIds = [.. State.RootIds, Guid.NewGuid().ToString("N")],
@@ -68,13 +71,21 @@ internal sealed class LocalDiskNeuron(
 
     public Task<StorageDescriptor> Describe(CancellationToken ct = default)
     {
-        foreach (var path in Paths()) { _ = PathConfinement.Resolve(Paths(), path); }
+        foreach (var path in Paths())
+        {
+            _ = PathConfinement.Resolve(Paths(), path);
+        }
+
         return Engine.Describe(ct);
     }
 
     public Task<IReadOnlyList<Item>> Roots(CancellationToken ct = default)
     {
-        foreach (var path in Paths()) { _ = PathConfinement.Normalize(path); }
+        foreach (var path in Paths())
+        {
+            _ = PathConfinement.Normalize(path);
+        }
+
         return Engine.Roots(ct);
     }
 
@@ -99,8 +110,16 @@ internal sealed class LocalDiskNeuron(
     public async Task<OperationId> Write(WritePlan plan, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (plan.Source is { } source) { _ = PathConfinement.Resolve(Paths(), PathOf(source)); }
-        if (plan.TargetFolder is { } folder) { _ = PathConfinement.Resolve(Paths(), PathOf(folder)); }
+        if (plan.Source is { } source)
+        {
+            _ = PathConfinement.Resolve(Paths(), PathOf(source));
+        }
+
+        if (plan.TargetFolder is { } folder)
+        {
+            _ = PathConfinement.Resolve(Paths(), PathOf(folder));
+        }
+
         await StorageWriteGate.AuthorizeAsync(Context.Id, this, plan, Context.Caller, authorizer, confirmations, StorageWritePolicy.AlwaysConfirm, ct).ConfigureAwait(true);
         return await Engine.Write(plan, ct).ConfigureAwait(true);
     }
@@ -108,8 +127,16 @@ internal sealed class LocalDiskNeuron(
     public Task<Page<Item>> Search(SearchQuery query, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        foreach (var path in Paths()) { _ = PathConfinement.Resolve(Paths(), path); }
-        if (query.Within is { } within) { _ = PathConfinement.Resolve(Paths(), PathOf(within)); }
+        foreach (var path in Paths())
+        {
+            _ = PathConfinement.Resolve(Paths(), path);
+        }
+
+        if (query.Within is { } within)
+        {
+            _ = PathConfinement.Resolve(Paths(), PathOf(within));
+        }
+
         return Engine.Search(query, ct);
     }
 
@@ -125,7 +152,6 @@ internal sealed class LocalDiskNeuron(
         return Engine.OpenRead(item, range, ct);
     }
 
-    // Stages .{name}.intochat-partial beside the destination, then File.Move(overwrite: false).
     public async Task<StorageWriteStream> OpenWrite(WritePlan plan, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -135,8 +161,6 @@ internal sealed class LocalDiskNeuron(
         return await Engine.OpenWrite(plan, ct).ConfigureAwait(true);
     }
 
-    // Which folders of this computer a brain may reach is its owner's choice (in person in this brain, not through an app, an
-    // agent or another brain, and not a member it was shared with) or the host's (a module or the kernel of this brain).
     private void RequireRootsChanger()
     {
         static UnauthorizedAccessException Refused() => new("Only the owner of this brain, in person, or the host changes the local folders it may reach.");
@@ -147,14 +171,21 @@ internal sealed class LocalDiskNeuron(
             DigitalBrain.Access.Actor.Module or DigitalBrain.Access.Actor.Kernel => true,
             _ => false,
         };
-        if (!allowed) { throw Refused(); }
+        if (!allowed)
+        {
+            throw Refused();
+        }
     }
 
     private LocalRoot[] Current()
     {
         var count = Math.Min(State.RootIds.Length, State.RootPaths.Length);
         var roots = new LocalRoot[count];
-        for (var index = 0; index < count; index++) { roots[index] = new LocalRoot(State.RootIds[index], PathConfinement.Normalize(State.RootPaths[index])); }
+        for (var index = 0; index < count; index++)
+        {
+            roots[index] = new LocalRoot(State.RootIds[index], PathConfinement.Normalize(State.RootPaths[index]));
+        }
+
         return roots;
     }
 
@@ -164,26 +195,29 @@ internal sealed class LocalDiskNeuron(
     {
         var (rootId, relative) = LocalItemId.Read(id);
         var root = Current().FirstOrDefault(item => item.Id == rootId) ?? throw new NotFound(id);
-        string combined;
+        var combined = ResolveCombinedPath(id, root, relative);
+        return PathConfinement.Resolve(Paths(), combined);
+    }
+
+    private static string ResolveCombinedPath(ItemId id, LocalRoot root, string relative)
+    {
         if (relative.Length == 0)
         {
-            combined = root.Path;
+            return root.Path;
         }
-        else
+
+        if (!SafeRelativePath.TryParse(relative, out var safeRel))
         {
-            if (!SafeRelativePath.TryParse(relative, out var safeRel))
-            {
-                throw new Denied(id);
-            }
-            try
-            {
-                combined = safeRel.ResolveUnder(root.Path);
-            }
-            catch (InvalidOperationException error)
-            {
-                throw new Denied(id, error);
-            }
+            throw new Denied(id);
         }
-        return PathConfinement.Resolve(Paths(), combined);
+
+        try
+        {
+            return safeRel.ResolveUnder(root.Path);
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new Denied(id, error);
+        }
     }
 }

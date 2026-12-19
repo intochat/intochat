@@ -1,59 +1,32 @@
+using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Host.ServiceDefaults;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Directory;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-// The host declares its security posture; it is never inferred from what a request carries or
-// which keys happen to be configured, and a host that declares nothing refuses to start.
 public sealed class AuthOptions
 {
-    // Bound from AuthKeys.SectionName; each property's key is the AuthKeys constant of the same name (AuthKeysFacts).
-    public IdentityPosture? Posture { get; set; }
-
-    // The Open posture's synthetic owner ("owner" signing in as "owner"), a person at the authenticated edge:
-    // it owns its own brain before the brain's authority records any membership. Every owner rule asks this.
     public const string OpenOwner = "owner";
 
+    public IdentityPosture? Posture { get; set; }
     public string? Username { get; set; }
     public string? Password { get; set; }
-
-    // Open posture serves every anonymous caller as the owner; in Aspire run mode it may listen on loopback only
-    // (OpenPostureLoopback in ServiceDefaults) unless this explicit opt-in is set. In every topology it is also one of the two
-    // ways a kernel without a sign-in module may start beyond loopback; the other is the bootstrap credential (NetworkSignIn).
     public bool AllowOpenOnNetwork { get; set; }
-
-    // External sign-in (GET /identity/external) is mapped only when at least one issuer is listed; the local password
-    // posture stays as it is either way. Keys, per entry n:
-    //   IntoChatOS:Auth:TrustedIssuers:n:Name      the issuer's name; the ticket's "kid" header and "iss" claim carry it.
-    //                                             It also scopes the principals the issuer signs in, so it never changes.
-    //   IntoChatOS:Auth:TrustedIssuers:n:PublicKey the issuer's P-256 public key, SubjectPublicKeyInfo DER in base64.
-    //   IntoChatOS:Auth:TrustedIssuers:n:Audience  this install's audience as the issuer addresses it (its public origin,
-    //                                             for example https://os.example.com); a ticket's "aud" must equal it.
-    //   IntoChatOS:Auth:TrustedIssuers:n:Services  true lets the issuer call this install's edge on its own behalf with a signed
-    //                                             service assertion (device enrollment for the cloud relay); off by default.
-    //   IntoChatOS:Auth:TrustedIssuers:n:Guests    true lets the issuer send visitors to try this install as guests with a
-    //                                             guest ticket (GET /identity/external/guest); off by default.
     public TrustedIssuer[] TrustedIssuers { get; set; } = [];
-
-    // Absolute return URLs external sign-in may redirect to (https origins); local paths are always allowed.
-    //   IntoChatOS:Auth:ExternalReturnOrigins:n
     public string[] ExternalReturnOrigins { get; set; } = [];
-
-    // When true, unauthenticated visitors arriving at GET / (or /auth/check, /identity/session) are automatically
-    // issued an HttpOnly, SameSite=Lax ephemeral session bound to an in-memory Ephemeral brain so they land directly
-    // inside the real OS desktop with zero login wall.
-    //   IntoChatOS:Auth:Day0EphemeralTry
     public bool Day0EphemeralTry { get; set; }
-
-    // Native ASP.NET Core Google OAuth 2.0 sign-in directly on this OS install (/auth/google/start -> /auth/google/callback).
-    //   IntoChatOS:Auth:Google:ClientId
-    //   IntoChatOS:Auth:Google:ClientSecret
     public GoogleOAuthOptions? Google { get; set; }
-
-    // Outbound ES256 service-assertion signing for hosted OS -> trusted service (e.g. cloud Circle relay) calls.
-    //   IntoChatOS:Auth:ServiceSigner:Issuer     this install's issuer name (kid / iss)
-    //   IntoChatOS:Auth:ServiceSigner:Audience   the target service audience (aud)
-    //   IntoChatOS:Auth:ServiceSigner:ServiceUrl target service base URL (http(s) origin)
-    //   IntoChatOS:Auth:ServiceSigner:PrivateKey P-256 PKCS#8 private key in base64 or PEM
     public ServiceSignerOptions? ServiceSigner { get; set; }
 }
 
@@ -61,9 +34,6 @@ public sealed class GoogleOAuthOptions
 {
     public string ClientId { get; set; } = "";
     public string ClientSecret { get; set; } = "";
-
-    // When false, only already-registered principals (or AllowedEmails) may sign in via Google OAuth;
-    // uninvited new Google accounts redirect to /?auth_error=invite_only instead of auto-provisioning a brain.
     public bool AllowRegistration { get; set; } = true;
     public string[] AllowedEmails { get; set; } = [];
 
@@ -88,4 +58,96 @@ public sealed class TrustedIssuer
     public string Audience { get; set; } = "";
     public bool Services { get; set; }
     public bool Guests { get; set; }
+}
+
+public static class ClaimPromptResult
+{
+    public const string ClaimEndpoint = "/identity/claim";
+
+    public static IResult FromDecision(CapabilityDecision decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        return Results.Json(
+            new ClaimPromptPayload(decision.Code, true, decision.Capability.ToString(), decision.Resource, decision.Message, decision.RemainingTurns, ClaimEndpoint),
+            IdentityJsonContext.Default.ClaimPromptPayload,
+            statusCode: StatusCodes.Status428PreconditionRequired);
+    }
+}
+
+public static class LocalClientHosting
+{
+    public static IServiceCollection AddLocalPlatformClients(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<AuthorityNeurons>();
+        services.AddOsDirectoryPort();
+        return services;
+    }
+}
+
+internal sealed class NetworkSignInGuard(
+    IServiceProvider services,
+    IHostApplicationLifetime lifetime,
+    ILogger<NetworkSignInGuard> logger,
+    OpenPostureLoopback.OpenPostureExit exit) : IHostedLifecycleService
+{
+    private static readonly IdentityHostOptions DefaultIdentity = new();
+    private static readonly IConfiguration NoConfiguration = new ConfigurationBuilder().Build();
+
+    public static bool SignInModulePresent(IServiceProvider services)
+        => !Identity(services).BuiltInPasswordEndpoints
+            && services.GetService<IServiceProviderIsService>()?.IsService(typeof(IIdentitySessionPort)) == true;
+
+    public static NetworkSignIn.Verdict Configured(IServiceProvider services)
+    {
+        var configuration = Configuration(services);
+        return Decide(services, NetworkSignIn.Exposed(configuration), configuration);
+    }
+
+    public Task StartingAsync(CancellationToken cancellationToken)
+    {
+        if (Configured(services) is { Starts: false, Refusal: var refusal }) { throw new InvalidOperationException(refusal); }
+        return Task.CompletedTask;
+    }
+
+    public Task StartedAsync(CancellationToken cancellationToken)
+    {
+        var addresses = Bound();
+        if (addresses is null) { return Task.CompletedTask; }
+        if (addresses.Length == 0) { lifetime.ApplicationStarted.Register(() => Inspect(Bound() ?? [])); }
+        else { Inspect(addresses); }
+        return Task.CompletedTask;
+    }
+
+    private void Inspect(string[] addresses)
+    {
+        var bound = addresses.Where(address => !OpenPostureLoopback.IsLoopbackUrl(address)).ToArray();
+        if (bound.Length == 0) { return; }
+        var verdict = Decide(services, bound, Configuration(services));
+        if (!verdict.Starts) { logger.LogError("{Refusal}", verdict.Refusal); }
+        else if (Configured(services).OpenRegistration)
+        {
+            logger.LogError("The built-in registration is open, and a listener bound in code is beyond loopback: {Urls}. Name the listener in configuration (urls or {BindKey}) so registration is closed there, or bind loopback.",
+                string.Join(", ", bound), BindPolicy.BindKey);
+        }
+        else { return; }
+
+        exit.Fail();
+        lifetime.StopApplication();
+    }
+
+    private string[]? Bound() => services.GetService<IServer>()?.Features.Get<IServerAddressesFeature>()?.Addresses.ToArray();
+
+    private static NetworkSignIn.Verdict Decide(IServiceProvider services, IReadOnlyList<string> exposed, IConfiguration configuration)
+        => NetworkSignIn.Decide(exposed, SignInModulePresent(services), Identity(services).BuiltInPasswordEndpoints, configuration);
+
+    private static IdentityHostOptions Identity(IServiceProvider services)
+        => services.GetService<IOptions<IdentityHostOptions>>()?.Value ?? DefaultIdentity;
+
+    private static IConfiguration Configuration(IServiceProvider services) => services.GetService<IConfiguration>() ?? NoConfiguration;
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

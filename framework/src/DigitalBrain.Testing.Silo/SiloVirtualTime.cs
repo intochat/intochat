@@ -3,12 +3,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// Wires a virtual <see cref="TimeProvider"/> (such as <see cref="TestClock"/> or <c>FakeTimeProvider</c>) into an Orleans 10+ silo
-/// for grain timers (<c>Orleans.Runtime.TimeProviderNames.Grains</c>) and reminders (<c>Orleans.Reminders.ReminderTimeProviderNames.Reminders</c>)
-/// while keeping the unkeyed <see cref="TimeProvider"/> and Orleans' internal transport, membership, directory, and lifecycle pumps pinned to
-/// <see cref="TimeProvider.System"/> so ASP.NET Core / Polly / Orleans internal timeouts never freeze when virtual time is paused.
-/// </summary>
 public static class SiloVirtualTime
 {
     public const string VirtualNeuronClockKey = "DigitalBrain.VirtualNeuronClock";
@@ -28,35 +22,28 @@ public static class SiloVirtualTime
         ArgumentNullException.ThrowIfNull(clock);
 
         var siloClock = new ThreadPoolDispatchedClock(clock);
-
         foreach (var systemKey in SystemKeys)
         {
-            services.RemoveAllKeyed<TimeProvider>(systemKey);
-            services.AddKeyedSingleton<TimeProvider>(systemKey, TimeProvider.System);
+            _ = services.RemoveAllKeyed<TimeProvider>(systemKey);
+            _ = services.AddKeyedSingleton<TimeProvider>(systemKey, TimeProvider.System);
         }
 
-        services.RemoveAll<TimeProvider>();
-        services.AddSingleton<TimeProvider>(TimeProvider.System);
-
-        services.RemoveAllKeyed<TimeProvider>(VirtualNeuronClockKey);
-        services.AddKeyedSingleton<TimeProvider>(VirtualNeuronClockKey, clock);
-        services.RemoveAllKeyed<TimeProvider>(Orleans.Runtime.TimeProviderNames.Grains);
-        services.AddKeyedSingleton<TimeProvider>(Orleans.Runtime.TimeProviderNames.Grains, siloClock);
-        services.RemoveAllKeyed<TimeProvider>(Orleans.Reminders.ReminderTimeProviderNames.Reminders);
-        services.AddKeyedSingleton<TimeProvider>(Orleans.Reminders.ReminderTimeProviderNames.Reminders, siloClock);
+        _ = services.RemoveAll<TimeProvider>();
+        _ = services.AddSingleton<TimeProvider>(TimeProvider.System);
+        _ = services.RemoveAllKeyed<TimeProvider>(VirtualNeuronClockKey);
+        _ = services.AddKeyedSingleton<TimeProvider>(VirtualNeuronClockKey, clock);
+        _ = services.RemoveAllKeyed<TimeProvider>(Orleans.Runtime.TimeProviderNames.Grains);
+        _ = services.AddKeyedSingleton<TimeProvider>(Orleans.Runtime.TimeProviderNames.Grains, siloClock);
+        _ = services.RemoveAllKeyed<TimeProvider>(Orleans.Reminders.ReminderTimeProviderNames.Reminders);
+        _ = services.AddKeyedSingleton<TimeProvider>(Orleans.Reminders.ReminderTimeProviderNames.Reminders, siloClock);
         return services;
     }
 
-    // Dispatches TimerCallback onto the ThreadPool (matching System.Threading.Timer semantics) so Orleans'
-    // LocalReminderService and GrainTimer AsyncTimer.NextTick never hijack the caller's thread when TestClock.Advance() fires.
     private sealed class ThreadPoolDispatchedClock(TimeProvider inner) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
-
         public override TimeZoneInfo LocalTimeZone => inner.LocalTimeZone;
-
         public override long TimestampFrequency => inner.TimestampFrequency;
-
         public override long GetTimestamp() => inner.GetTimestamp();
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)

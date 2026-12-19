@@ -30,7 +30,6 @@ internal sealed class GitHubAppRegistration(IModuleIntegrations<GitHubModule> in
         catch (KeyNotFoundException) { return null; }
     }
 
-    // The App's OAuth client when this host holds its secret (cloud); a desktop holds only the public ClientId.
     internal async Task<(string ClientId, string ClientSecret)?> ReadOAuthClientAsync(CancellationToken cancellationToken)
     {
         var snapshot = await Registration.ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -49,7 +48,9 @@ internal sealed class GitHubAppRegistration(IModuleIntegrations<GitHubModule> in
 
         var material = await Registration.ReleaseAsync(cancellationToken).ConfigureAwait(false);
         if (AppIdOf(material.Snapshot) is not { } currentAppId)
-        { throw new GitHubUnavailableException("The GitHub App registration is invalid."); }
+        {
+            throw new GitHubUnavailableException("The GitHub App registration is invalid.");
+        }
         return new GitHubAppCredentials(currentAppId, material.Values[PrivateKeyField].Replace("\\n", "\n", StringComparison.Ordinal));
     }
 }

@@ -1,6 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
 
 /// Authoritative `UK-5` conformance suite locking 1:1 hex, geometry, motion,
 /// and typography parity with `E:\intochat\design\DESIGN.md` (§1–§7) on the
@@ -184,8 +191,15 @@ void main() {
         expect(t.bubble, 18);
         expect(t.panel, 20);
         expect(t.pill, 999);
-        expect(t.osBarHeight, 32);
+        expect(t.osBarHeight, 48);
+        expect(t.osBarBtnHeight, 36);
+        expect(t.osDockSlot, 40);
+        expect(t.osDockIcon, 26);
         expect(t.titleBarHeight, 38);
+        expect(t.windowFocusBorder, 1.5);
+        expect(t.windowBlurBorder, 1);
+        expect(t.windowFocusHaloAlpha, 0.14);
+        expect(t.windowInactiveDim, 0.94);
         expect(t.buttonHeight, 36);
         expect(t.buttonSmallHeight, 30);
 
@@ -240,5 +254,512 @@ void main() {
       expect(resolvedDark.preset, IcStylePreset.warmPaper);
       expect(resolvedDark.surfacePage, const Color(0xFF17140F));
     });
+  });
+
+  group('IcDensity Mode Parity (Compact / Comfortable / Spacious)', () {
+    test('UiTokens.forDensity & UiThemeSeeds.toUiTokens match FigCraft IcDensity verbatim', () {
+      final compact = UiThemeSeeds.warmPaper
+          .copyWith(density: UiDensity.compact)
+          .toUiTokens();
+      final comfortable = UiThemeSeeds.warmPaper
+          .copyWith(density: UiDensity.comfortable)
+          .toUiTokens();
+      final spacious = UiThemeSeeds.warmPaper
+          .copyWith(density: UiDensity.spacious)
+          .toUiTokens();
+
+      expect(compact.rowHeight, IcDensityCompact.rowHeight);
+      expect(comfortable.rowHeight, IcDensityComfortable.rowHeight);
+      expect(spacious.rowHeight, IcDensitySpacious.rowHeight);
+      expect(
+        [compact.rowHeight, comfortable.rowHeight, spacious.rowHeight],
+        [28, 32, 36],
+      );
+
+      expect(
+        [
+          compact.rowTableHeight,
+          comfortable.rowTableHeight,
+          spacious.rowTableHeight,
+        ],
+        [38, 44, 50],
+      );
+      expect(
+        [
+          compact.buttonSmallHeight,
+          comfortable.buttonSmallHeight,
+          spacious.buttonSmallHeight,
+        ],
+        [26, 30, 34],
+      );
+      expect(
+        [compact.buttonHeight, comfortable.buttonHeight, spacious.buttonHeight],
+        [32, 36, 40],
+      );
+      expect(
+        [
+          compact.buttonLargeHeight,
+          comfortable.buttonLargeHeight,
+          spacious.buttonLargeHeight,
+        ],
+        [36, 40, 44],
+      );
+      expect(
+        [
+          compact.iconButtonSize,
+          comfortable.iconButtonSize,
+          spacious.iconButtonSize,
+        ],
+        [24, 28, 44],
+      );
+      expect(
+        [
+          compact.iconButtonSmallSize,
+          comfortable.iconButtonSmallSize,
+          spacious.iconButtonSmallSize,
+        ],
+        [20, 24, 28],
+      );
+      expect(
+        [
+          compact.controlPadXSm,
+          comfortable.controlPadXSm,
+          spacious.controlPadXSm,
+        ],
+        [8, 10, 12],
+      );
+      expect(
+        [
+          compact.controlPadXMd,
+          comfortable.controlPadXMd,
+          spacious.controlPadXMd,
+        ],
+        [12, 14, 18],
+      );
+      expect(
+        [compact.cardPad, comfortable.cardPad, spacious.cardPad],
+        [14, 18, 22],
+      );
+      expect(
+        [compact.sheetPad, comfortable.sheetPad, spacious.sheetPad],
+        [20, 24, 28],
+      );
+    });
+  });
+
+  group('FigCraft CodeConnect Manifest Schema Guard', () {
+    Directory resolveUiDir() {
+      final cwd = Directory.current;
+      if (File('${cwd.path}/pubspec.yaml').existsSync()) return cwd;
+      final sub = Directory('${cwd.path}/ui');
+      if (File('${sub.path}/pubspec.yaml').existsSync()) return sub;
+      throw StateError('Could not locate ui/ directory from ${cwd.path}');
+    }
+
+    test('figcraft.connect.json uses only the public Flutter UI barrel and has 35 valid entries', () {
+      final uiDir = resolveUiDir();
+      final prodConnect = File(
+        '${uiDir.path}/lib/src/generated/figcraft.connect.json',
+      );
+      expect(
+        prodConnect.existsSync(),
+        isTrue,
+        reason: 'Missing ${prodConnect.path}',
+      );
+
+      final json =
+          jsonDecode(prodConnect.readAsStringSync()) as Map<String, dynamic>;
+      expect(json['version'], 1);
+      final links = (json['links'] as List).cast<Map<String, dynamic>>();
+      expect(links.length, greaterThanOrEqualTo(35));
+
+      for (final link in links) {
+        expect(link['component'] as String, isNotEmpty);
+        expect(
+          link['importPath'],
+          'package:intochat_os_flutter_shell/intochat_os_ui.dart',
+          reason: 'CodeConnect must bind to the public barrel, never private src/ paths.',
+        );
+        expect(link['language'], 'flutter');
+        expect(link['name'] as String, isNotEmpty);
+        expect(link['template'] as String, startsWith('// C# Kit: '));
+      }
+
+      const exportedV2Symbols = <Type>[
+        UiBadge,
+        UiHoverHint,
+        UiInlineSave,
+        UiKeyCap,
+        UiListItem,
+        UiMenu,
+        UiMixButton,
+        UiMixCheckbox,
+        UiMixCombobox,
+        UiMixField,
+        UiMixIconButton,
+        UiMixInfoBar,
+        UiMixRadio,
+        UiMixSelect,
+        UiMixSurface,
+        UiMixTabs,
+        UiMixToastBody,
+        UiMixToggle,
+        UiPopover,
+        UiSegmentedControl,
+        UiSheet,
+        UiStatusChip,
+        UiLottie,
+        UiAdaptiveToolbar,
+        UiOverflowSafeActionRow,
+        UiErrorBoundaryCard,
+        UiCodeFeatureBlock,
+        UiMasteryBadge,
+        UiVaultCustodyPrompt,
+        UiMetricTile,
+        UiSplitPane,
+        UiMasterDetail,
+        NavigationCoordinator,
+        UiMotion,
+        UiSharedAxisTransition,
+        UiFadeThroughTransition,
+        UiHeroShellWrapper,
+      ];
+      expect(exportedV2Symbols, hasLength(37));
+
+      final linkNames = {for (final l in links) l['name'] as String};
+      for (final symbol in [
+        'UiLottie',
+        'UiAdaptiveToolbar',
+        'UiOverflowSafeActionRow',
+        'UiErrorBoundaryCard',
+        'UiCodeFeatureBlock',
+        'UiMasteryBadge',
+        'UiVaultCustodyPrompt',
+        'UiMetricTile',
+        'UiSplitPane',
+        'UiMasterDetail',
+      ]) {
+        expect(linkNames, contains(symbol));
+      }
+    });
+
+    testWidgets(
+      'all bundled icons, illustrations, and lottie assets load cleanly',
+      (tester) async {
+        final uiDir = resolveUiDir();
+        for (final folder in ['icons', 'illustrations', 'lottie']) {
+          final dir = Directory('${uiDir.path}/assets/$folder');
+          expect(dir.existsSync(), isTrue, reason: 'Missing ${dir.path}');
+          final files = dir.listSync().whereType<File>().toList();
+          expect(files, isNotEmpty, reason: 'Empty asset folder ${dir.path}');
+          for (final file in files) {
+            final fileName = file.uri.pathSegments.last;
+            final data = await rootBundle.load('assets/$folder/$fileName');
+            expect(
+              data.lengthInBytes,
+              greaterThan(0),
+              reason: 'Empty asset assets/$folder/$fileName',
+            );
+          }
+        }
+      },
+    );
+
+    test('resolveHttpOrigin safely handles file:// and unix:// URIs without StateError', () {
+      expect(
+        resolveHttpOrigin(Uri.parse('file:///E:/intochat/intochat/ui/')),
+        'http://127.0.0.1:5000',
+      );
+      expect(
+        resolveHttpOrigin(Uri.parse('unix:///var/run/intochat.sock')),
+        'http://127.0.0.1:5000',
+      );
+      expect(
+        resolveHttpOrigin(Uri.parse('https://os.intochat.io/apps')),
+        'https://os.intochat.io',
+      );
+      expect(
+        resolveArtCraftWebUrl(
+          '/artcraft/photocraft/index.html',
+          hint: 'photocraft',
+          isWeb: true,
+          baseUri: Uri.parse('http://'),
+        ),
+        '/artcraft/photocraft/index.html',
+      );
+    });
+
+    test('NavigationCoordinator cancels stale concurrent navigations and clear()', () async {
+      final gate1 = Completer<bool>();
+      final gate2 = Completer<bool>();
+      var guardCount = 0;
+      final arrived = <String>[];
+
+      final nav = NavigationCoordinator(
+        onNavigate: (entry) async => arrived.add(entry.targetUri),
+        onDepartureGuard: (_, _, {required force}) {
+          guardCount++;
+          return guardCount == 1 ? gate1.future : gate2.future;
+        },
+      );
+
+      expect(await nav.navigateTo('app://a', triggerCallbacks: false), isTrue);
+      expect(arrived, isEmpty);
+      expect(
+        await nav.navigateTo('app://b', checkDepartureGuard: false),
+        isTrue,
+      );
+      expect(arrived, ['app://b']);
+
+      // Concurrent double navigateBack() before first departure guard resolves.
+      final back1 = nav.navigateBack();
+      final back2 = nav.navigateBack();
+      gate2.complete(true);
+      gate1.complete(true);
+
+      final results = await Future.wait([back1, back2]);
+      expect(results, [false, true]);
+      expect(nav.currentIndex, 0);
+      expect(nav.current?.targetUri, 'app://a');
+      expect(arrived, ['app://b', 'app://a']);
+
+      // clear() during an in-flight navigateTo cancels stale continuation.
+      final clearGate = Completer<bool>();
+      final nav2 = NavigationCoordinator(
+        onNavigate: (entry) async => arrived.add(entry.targetUri),
+        onDepartureGuard: (_, _, {required force}) => clearGate.future,
+      );
+      await nav2.navigateTo('app://start');
+      final stale = nav2.navigateTo('app://stale');
+      nav2.clear();
+      clearGate.complete(true);
+      expect(await stale, isFalse);
+      expect(nav2.currentIndex, -1);
+      expect(nav2.entries, isEmpty);
+    });
+
+    testWidgets(
+      'EmbeddedBrowser blocks file://, javascript:, data:, unix://, and empty-host URIs',
+      (tester) async {
+        debugBrowserPlatformSupported = true;
+        addTearDown(() => debugBrowserPlatformSupported = null);
+        for (final badUri in const [
+          'file:///C:/Windows/System32/drivers/etc/hosts',
+          'javascript:alert(1)',
+          'data:text/html,<script>alert(1)</script>',
+          'unix:///tmp/intochat.sock',
+          'http://',
+          '',
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: UiTheme.light('intochat'),
+              home: Scaffold(
+                body: EmbeddedBrowser(
+                  key: ValueKey(badUri),
+                  uri: badUri,
+                  onConnect: null,
+                  onDisconnect: null,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Choose an HTTP or HTTPS page to display.'),
+            findsOneWidget,
+            reason: 'Expected blocked state for $badUri',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'AdaptiveToolbar row and WorkbenchPage keep ActionRow bounded and unclipped at 320px/390px',
+      (tester) async {
+        final ctx = NodeContext(
+          view: 'owner/apps/market/view',
+          generation: 1,
+          send: (_) async => null,
+        );
+
+        const toolbarRowNode = RowNode(
+          children: [
+            HeadingNode(value: 'Marketplace Skill', level: 2, subtitle: null),
+            SpacerNode(size: 0),
+            ActionRowNode(
+              maxVisible: 3,
+              overflowLabel: 'More',
+              gap: 'sm',
+              alignment: 'end',
+              automationName: 'Skill actions',
+              actions: [
+                TagPillNode(
+                  label: 'Verified Skill',
+                  tone: 'accent',
+                  icon: null,
+                ),
+                ButtonNode(
+                  key: 'install',
+                  label: 'Install',
+                  command: Command(
+                    target: '.',
+                    signal: 'Install',
+                    args: null,
+                    props: null,
+                  ),
+                  intent: null,
+                  tone: 'accent',
+                  enabled: true,
+                  visible: true,
+                  small: false,
+                  loading: false,
+                  style: null,
+                  variant: null,
+                  size: null,
+                  tooltip: null,
+                  leading: null,
+                  trailing: null,
+                  icon: null,
+                  automationName: 'Install',
+                ),
+                ButtonNode(
+                  key: 'inspect',
+                  label: 'Inspect',
+                  command: Command(
+                    target: '.',
+                    signal: 'Inspect',
+                    args: null,
+                    props: null,
+                  ),
+                  intent: null,
+                  tone: 'neutral',
+                  enabled: true,
+                  visible: true,
+                  small: false,
+                  loading: false,
+                  style: null,
+                  variant: null,
+                  size: null,
+                  tooltip: null,
+                  leading: null,
+                  trailing: null,
+                  icon: null,
+                  automationName: 'Inspect',
+                ),
+                ButtonNode(
+                  key: 'uninstall',
+                  label: 'Uninstall',
+                  command: Command(
+                    target: '.',
+                    signal: 'Uninstall',
+                    args: null,
+                    props: null,
+                  ),
+                  intent: null,
+                  tone: 'neutral',
+                  enabled: true,
+                  visible: true,
+                  small: false,
+                  loading: false,
+                  style: null,
+                  variant: null,
+                  size: null,
+                  tooltip: null,
+                  leading: null,
+                  trailing: null,
+                  icon: null,
+                  automationName: 'Uninstall',
+                ),
+              ],
+            ),
+          ],
+          gap: 8,
+          padding: 0,
+          extents: null,
+        );
+
+        final workbench = WorkbenchPageNode(
+          key: 'market-page',
+          title: 'Marketplace & Verified Skills',
+          subtitle: null,
+          headerActions: toolbarRowNode.children.last,
+          banner: null,
+          toolbar: null,
+          stage: const TagPillNode(
+            label: 'Neuro-symbolic',
+            tone: 'accent',
+            icon: null,
+          ),
+          padStage: true,
+          automationName: 'Marketplace page',
+        );
+
+        for (final width in const [320.0, 390.0]) {
+          await tester.binding.setSurfaceSize(Size(width, 720));
+          final errors = <FlutterErrorDetails>[];
+          final prev = FlutterError.onError;
+          FlutterError.onError = errors.add;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: UiTheme.light('intochat'),
+              home: Scaffold(
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NodeRenderer.render(toolbarRowNode, ctx),
+                    Expanded(child: NodeRenderer.render(workbench, ctx)),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            errors.where((e) => e.toString().contains('overflowed')),
+            isEmpty,
+            reason: 'No RenderFlex overflow at width $width',
+          );
+          expect(
+            find.byKey(const ValueKey('action-row-overflow-menu')),
+            findsWidgets,
+            reason:
+                'ActionRow inside toolbar/workbench must collapse at $width',
+          );
+          FlutterError.onError = prev;
+        }
+        await tester.binding.setSurfaceSize(null);
+      },
+    );
+
+    testWidgets(
+      'UiLottie updates playback state when disableAnimations changes at runtime',
+      (tester) async {
+        Widget buildAt(bool disableAnimations) => MediaQuery(
+          data: MediaQueryData(disableAnimations: disableAnimations),
+          child: MaterialApp(
+            theme: UiTheme.light('intochat'),
+            home: const Scaffold(
+              body: UiLottie(
+                asset: 'assets/lottie/ino_thinking.json',
+                fallbackIcon: 'sparkles',
+                semanticsLabel: 'Thinking',
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(buildAt(false));
+        await tester.pump();
+        await tester.pumpWidget(buildAt(true));
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('Thinking'), findsOneWidget);
+        expect(find.byType(Icon), findsOneWidget);
+      },
+    );
   });
 }

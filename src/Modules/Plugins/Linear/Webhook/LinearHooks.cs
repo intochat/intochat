@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
@@ -10,9 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Linear.Webhook;
 
-// POST /hooks/linear/{hook}: the opaque hook names one workspace connection, which checks Linear-Signature against its own
-// secret. Linear deliveries always come straight from Linear; nothing forwards them.
-internal sealed class LinearHookReceiver(IServiceProvider plain, ILogger<LinearHookReceiver>? logger = null) : IWebhookReceiver
+internal sealed partial class LinearHookReceiver(IServiceProvider plain, ILogger<LinearHookReceiver>? logger = null) : IWebhookReceiver
 {
     internal static readonly ActivitySource Source = new("IntoChat.OS.Modules.Linear");
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearHookReceiver>.Instance;
@@ -28,7 +25,6 @@ internal sealed class LinearHookReceiver(IServiceProvider plain, ILogger<LinearH
         {
             return WebhookOutcome.Unknown;
         }
-
         using var asModule = LinearHookKeys.Owners.AsModule(plain, owner.Brain.Value);
         using var activity = Source.StartActivity("linear.webhook.accept", ActivityKind.Consumer);
         activity?.SetTag("linear.delivery", deliveryId);
@@ -40,17 +36,20 @@ internal sealed class LinearHookReceiver(IServiceProvider plain, ILogger<LinearH
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "delivering a Linear webhook to its connection");
+            WarnDeliveryFailed(_logger, error);
             activity?.SetStatus(ActivityStatusCode.Error);
             return WebhookOutcome.Unavailable;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Delivering a Linear webhook to its connection failed.")]
+    private static partial void WarnDeliveryFailed(ILogger logger, Exception exception);
 }
 
 internal static class LinearHooks
 {
-    // Keeps every Linear workspace's webhook pointed at this kernel's public URL (once after start, and whenever the URL changes),
-    // and retries the revocation of every disconnected workspace whose grant Linear has not confirmed revoked yet.
+    internal const string LogCategory = "IntoChat.OS.Modules.Linear.Webhook.LinearHooks";
+
     public static IServiceCollection AddLinearHooks(this IServiceCollection services)
         => services.AddHostedService(static plain => new ConnectorHooks<ILinearInbound>(
             plain,
@@ -62,7 +61,4 @@ internal static class LinearHooks
                 new(ILinearHookIndex.RevokesKey, static target => target.RetryRevoke(), "revoking a disconnected Linear workspace's grant"),
             ],
             plain.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory)));
-
-    // The log category the refresher had before it moved onto the kit, so log filters keep matching.
-    internal const string LogCategory = "IntoChat.OS.Modules.Linear.Webhook.LinearHooks";
 }

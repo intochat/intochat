@@ -1,7 +1,5 @@
 namespace DigitalBrain.Capabilities.Connections.Catalog;
 
-// The one row every surface reads: Settings, the HTTP edge and the capability broker.
-// A connector describes itself once (ConnectionDescribed); nothing re-joins it per caller.
 public sealed record ConnectionRow(
     string Key,
     string ConnectorId,
@@ -22,7 +20,6 @@ public enum ConnectionKind
     ToolServer = 1,
 }
 
-// What a person can connect, and whether this deployment can do it now.
 public sealed record ConnectorOfferRow(
     string Id,
     string DisplayName,

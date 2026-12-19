@@ -21,7 +21,7 @@ permissions:
 jobs:
   suite:
     name: os-artcraft-mcp
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -77,7 +77,7 @@ jobs:
 
   wasm-bundles:
     name: artcraft-wasm-bundles
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.INTOCHAT_SELF_HOSTED_CI == 'true' && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     if: vars.AZURE_STORAGE_ACCOUNT != ''
     timeout-minutes: 20
     steps:

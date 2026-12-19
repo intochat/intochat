@@ -34,7 +34,7 @@ void main() {
     expect(decoration.boxShadow, isNotEmpty);
     expect(
       box.padding,
-      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     );
     final text = tester.widget<Text>(find.text('Saved'));
     expect(text.style!.color, c.page);

@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Identity.Local.Tests.Unit;
 
-// The vault decides from the caller the kernel stamped. A neuron that calls it directly cannot claim to be the owner, an app or the platform.
 public sealed class VaultCallerFacts : IAsyncLifetime
 {
     private static readonly BrainId Brain = new("system");
@@ -116,7 +115,6 @@ public sealed class VaultCallerFacts : IAsyncLifetime
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Set("pat", "PAT", "x"));
     }
 
-    // A vault belongs to a person or a module: the kernel or the scheduler acting for no owner is refused, not mistaken for a bug.
     [Fact]
     public async Task A_caller_with_no_vault_is_refused_by_the_vault_port()
     {

@@ -1,11 +1,10 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Storage;
+using DigitalBrain.Invocation;
+using DigitalBrain.Neurons;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The brain's workspace files by path for the screens and other callers of this brain (IWorkspaceFiles). Every call is
-// admitted by the caller the runtime stamped: of this brain (and granted workspace.files), or refused. Once admitted, the
-// workspace is reached through the broker as the brain's files module (like FileSharesNeuron), never via an implicit kernel lift.
 [Neuron(WorkspaceFilesDefaults.TypeName)]
 internal sealed class WorkspaceFilesNeuron(ICapabilityBroker? broker = null, IServiceProvider? services = null) : Neuron, IWorkspaceFiles
 {
@@ -35,6 +34,10 @@ internal sealed class WorkspaceFilesNeuron(ICapabilityBroker? broker = null, ISe
     public Task<WorkspaceFile> Write(string path, byte[] content)
     {
         ArgumentNullException.ThrowIfNull(content);
+        if (content.Length > WorkspaceFilesDefaults.MaxWriteBytes)
+        {
+            throw new BindingException($"A workspace write is at most {WorkspaceFilesDefaults.MaxWriteBytes} bytes; got {content.Length}.");
+        }
         return Run(async files =>
         {
             var relative = BrainWorkspaceFiles.Normalize(path);

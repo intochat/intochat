@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "nvidiaOpenExpectedVersion": "570.133.07",
+  "earlyMicrocode": [
+    "intel-ucode/*",
+    "amd-ucode/*"
+  ],
+  "nvidiaGsp": [
+    "nvidia/570.133.07/gsp_ga10x.bin*",
+    "nvidia/570.133.07/gsp_tu10x.bin*"
+  ],
+  "wifiBluetooth": [
+    "iwlwifi-*",
+    "intel/ibt-*",
+    "mediatek/WIFI_*",
+    "mediatek/BT_*",
+    "ath11k/*",
+    "ath12k/*",
+    "brcm/*"
+  ],
+  "amdIntelGpu": [
+    "amdgpu/*",
+    "i915/*",
+    "xe/*"
+  ]
+}

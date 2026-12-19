@@ -7,13 +7,11 @@ import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/design/patterns/ui_avatar.dart';
 import '../../src/design/patterns/ui_error_banner.dart';
-import '../../src/primitives/button.dart';
-import '../../src/primitives/field.dart';
-import '../../src/primitives/icon_button.dart';
-import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
-import '../../src/theme/ui_theme.dart';
-import '../../src/theme/ui_tokens.dart';
+import '../../src/primitives/primitives.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
+import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
 import 'friends_client.dart';
 import 'friends_controller.dart';
 
@@ -115,6 +113,12 @@ Widget _sheetFrame(
   );
 }
 
+Color _friendsSheetBarrier(BuildContext context) {
+  final c = UiColors.of(context);
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return c.surfaceInk.withValues(alpha: isDark ? 0.5 : 0.28);
+}
+
 /// Modal sheet (`DESIGN.md §10.10 & §15.7`) to find a friend by `@handle`
 /// (with live preview + optional note) or redeem a 15-minute Friend Code.
 Future<void> showAddFriendSheet(
@@ -123,7 +127,7 @@ Future<void> showAddFriendSheet(
   bool startOnRedeem = false,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.36),
+  barrierColor: _friendsSheetBarrier(context),
   builder: (_) =>
       _AddFriendSheet(controller: controller, startOnRedeem: startOnRedeem),
 );
@@ -574,7 +578,7 @@ Future<void> showShareFriendCodeSheet(
   required FriendsController controller,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.36),
+  barrierColor: _friendsSheetBarrier(context),
   builder: (_) => _ShareFriendCodeSheet(controller: controller),
 );
 
@@ -737,7 +741,7 @@ Future<void> showUnfriendConfirmSheet(
   required Future<void> Function() onConfirm,
 }) => showNakedDialog<void>(
   context: context,
-  barrierColor: Colors.black.withValues(alpha: 0.36),
+  barrierColor: _friendsSheetBarrier(context),
   builder: (_) => _UnfriendConfirmSheet(friend: friend, onConfirm: onConfirm),
 );
 

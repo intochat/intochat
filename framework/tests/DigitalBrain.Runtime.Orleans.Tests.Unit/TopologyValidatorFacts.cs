@@ -41,7 +41,6 @@ public sealed class TopologyValidatorFacts
     [Fact]
     public void Cloud_missing_storage_is_an_issue_and_a_missing_vault_is_a_warning()
     {
-        // 04-CONTEXT R4-08: the vault is optional; without it secrets come from the machine key.
         var settings = TopologySettings.Parse(Config.Of((RuntimeOptions.Default.TopologyKey, "cloud")), []);
 
         Assert.Equal([RuntimeOptions.Default.CloudStorageKey], settings.Issues.Select(i => i.Key));
@@ -58,35 +57,35 @@ public sealed class TopologyValidatorFacts
     [Fact]
     public void Retired_key_names_its_replacement()
     {
-        RetiredSetting[] retired = [new("IntoChatOS:Preset", "IntoChatOS:Topology")];
+        RetiredSetting[] retired = [new("ProductOS:Preset", "ProductOS:Topology")];
 
-        var issues = TopologyValidator.Validate(Config.Of((RuntimeOptions.Default.TopologyKey, "local"), ("IntoChatOS:Preset", Sentinel)), retired);
+        var issues = TopologyValidator.Validate(Config.Of((RuntimeOptions.Default.TopologyKey, "local"), ("ProductOS:Preset", Sentinel)), retired);
 
         var issue = Assert.Single(issues);
-        Assert.Equal("IntoChatOS:Preset", issue.Key);
-        Assert.Contains("IntoChatOS:Topology", issue.Message, StringComparison.Ordinal);
+        Assert.Equal("ProductOS:Preset", issue.Key);
+        Assert.Contains("ProductOS:Topology", issue.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Retired_key_without_topology_also_asks_to_set_topology()
     {
-        RetiredSetting[] retired = [new("IntoChatOS:Preset", "IntoChatOS:Topology")];
+        RetiredSetting[] retired = [new("ProductOS:Preset", "ProductOS:Topology")];
 
-        var issues = TopologyValidator.Validate(Config.Of(("IntoChatOS:Preset", Sentinel)), retired);
+        var issues = TopologyValidator.Validate(Config.Of(("ProductOS:Preset", Sentinel)), retired);
 
-        Assert.Equal(["IntoChatOS:Preset", RuntimeOptions.Default.TopologyKey], issues.Select(i => i.Key));
+        Assert.Equal(["ProductOS:Preset", RuntimeOptions.Default.TopologyKey], issues.Select(i => i.Key));
     }
 
     [Fact]
     public void Messages_never_contain_configured_values()
     {
-        RetiredSetting[] retired = [new("IntoChatOS:Profile", "IntoChatOS:Topology")];
+        RetiredSetting[] retired = [new("ProductOS:Profile", "ProductOS:Topology")];
         var configuration = Config.Of(
             (RuntimeOptions.Default.TopologyKey, "local"),
             (RuntimeOptions.Default.CloudStorageKey, Sentinel),
             (RuntimeOptions.Default.CloudKeyVaultKey, Sentinel),
             (RuntimeOptions.Default.CloudServerAddressKey, Sentinel),
-            ("IntoChatOS:Profile", Sentinel));
+            ("ProductOS:Profile", Sentinel));
 
         var issues = TopologyValidator.Validate(configuration, retired);
 

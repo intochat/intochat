@@ -1,6 +1,5 @@
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
-/// <summary>The clock runtime services read for SessionTtl: the silo's <see cref="TimeProvider"/> plus an offset facts move with <c>RuntimeTestHooks.Advance</c>.</summary>
 internal sealed class RuntimeClock(TimeProvider time)
 {
     private long _offsetTicks;

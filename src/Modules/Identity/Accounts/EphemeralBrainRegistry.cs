@@ -4,27 +4,20 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Identity.Local.Directory;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-/// <summary>
-/// Bounded pure in-memory registry of active Day-0 ephemeral brains.
-/// Zero orphan <c>try-*</c> accounts ever touch durable storage until promoted in-place via <see cref="BrainClaimService"/>.
-/// Auto-evicts brains after <see cref="BrainResidency.Ephemeral.IdleTtl"/> of inactivity or under count/RAM pressure.
-/// </summary>
-internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
+internal sealed partial class EphemeralBrainRegistry : IBrainResidencyRegistry
 {
-    private readonly Lock gate = new();
-    private readonly Dictionary<string, EphemeralBrainRecord> records = new(StringComparer.Ordinal);
-    private readonly TimeProvider clock;
-    private readonly IOptions<EphemeralBrainOptions> options;
-    private readonly Func<IBrainResidencyStorage?> storageAccessor;
-    private readonly AuthorityMirror? mirror;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, EphemeralBrainRecord> _records = new(StringComparer.Ordinal);
+    private readonly TimeProvider _clock;
+    private readonly IOptions<EphemeralBrainOptions> _options;
+    private readonly Func<IBrainResidencyStorage?> _storageAccessor;
+    private readonly AuthorityMirror? _mirror;
 
-    private IBrainResidencyStorage? Storage => storageAccessor();
+    private IBrainResidencyStorage? Storage => _storageAccessor();
 
     public EphemeralBrainRegistry(
         TimeProvider clock,
@@ -41,466 +34,195 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
         Func<IBrainResidencyStorage?> storageAccessor,
         AuthorityMirror? mirror = null)
     {
-        this.clock = clock;
-        this.options = options;
-        this.storageAccessor = storageAccessor;
-        this.mirror = mirror;
+        _clock = clock;
+        _options = options;
+        _storageAccessor = storageAccessor;
+        _mirror = mirror;
     }
 
-    public int ActiveCount
-    {
-        get
-        {
-            lock (gate) { return records.Count; }
-        }
-    }
+    public int ActiveCount { get { lock (_gate) { return _records.Count; } } }
 
-    /// <summary>
-    /// Mints (or returns existing, when <paramref name="brainScopeId"/> is supplied) an ephemeral brain purely in RAM.
-    /// Evicts expired or LRU entries if the active cap is reached.
-    /// </summary>
     public EphemeralBrainRecord Mint(string? brainScopeId = null, BrainResidency.Ephemeral? residency = null)
     {
-        var opts = options.Value;
+        var opts = _options.Value;
         var effectiveResidency = residency ?? opts.ToResidency();
-        var now = clock.GetUtcNow();
+        var now = _clock.GetUtcNow();
+        var (created, toEvict) = MintUnderLock(brainScopeId, effectiveResidency, opts, now);
+        EvictRemovedBrains(toEvict);
+        return created;
+    }
+
+    private (EphemeralBrainRecord Record, List<string>? ToEvict) MintUnderLock(
+        string? brainScopeId, BrainResidency.Ephemeral effectiveResidency, EphemeralBrainOptions opts, DateTimeOffset now)
+    {
         List<string>? toEvict = null;
-        EphemeralBrainRecord created;
-
-        lock (gate)
+        lock (_gate)
         {
-            if (!string.IsNullOrWhiteSpace(brainScopeId) && records.TryGetValue(brainScopeId, out var existing))
-            {
-                if (existing.Claiming || now - existing.LastActivityAt < existing.Residency.IdleTtl)
-                {
-                    existing.LastActivityAt = now;
-                    return existing;
-                }
-                records.Remove(brainScopeId);
-                (toEvict ??= []).Add(brainScopeId);
-            }
+            if (TryTouchExistingLocked(brainScopeId, now, ref toEvict) is { } existing) { return (existing, toEvict); }
 
-            // Sweep expired entries before enforcing count/memory caps (never evict a brain mid-claim).
-            foreach (var (id, rec) in records.ToArray())
-            {
-                if (!rec.Claiming && now - rec.LastActivityAt >= rec.Residency.IdleTtl)
-                {
-                    records.Remove(id);
-                    (toEvict ??= []).Add(id);
-                }
-            }
-
-            var maxActive = Math.Max(1, opts.MaxActiveBrains);
-            while (records.Count >= maxActive)
-            {
-                var lru = records.Values.Where(r => !r.Claiming).OrderBy(r => r.LastActivityAt).FirstOrDefault();
-                if (lru is null) { break; }
-                records.Remove(lru.BrainId);
-                (toEvict ??= []).Add(lru.BrainId);
-            }
+            EvictExpiredLocked(now, ref toEvict);
+            EvictOverCapLocked(Math.Max(1, opts.MaxActiveBrains), ref toEvict);
 
             var idToUse = string.IsNullOrWhiteSpace(brainScopeId)
                 ? GuestSurface.BrainPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))
                 : brainScopeId;
-
             if (!GuestSurface.IsGuestPrincipal(idToUse))
             {
                 throw new ArgumentException($"Ephemeral brain ids must start with '{GuestSurface.BrainPrefix}'.", nameof(brainScopeId));
             }
 
-            var member = new Member
-            {
-                PrincipalId = idToUse,
-                AccountId = idToUse,
-                BrainId = idToUse,
-                DisplayName = "Guest",
-                Role = MemberRole.Owner,
-                JoinedAt = now,
-            };
-            var account = new Account
-            {
-                AccountId = idToUse,
-                OwnerPrincipalId = idToUse,
-                Name = "Guest",
-                CreatedAt = now,
-            };
+            var created = CreateRecord(idToUse, effectiveResidency, now);
+            _records[idToUse] = created;
+            _mirror?.Publish(idToUse, created.ToAuthorityRow());
+            return (created, toEvict);
+        }
+    }
 
-            List<Grant> initialGrants =
-            [
-                // Allows the ephemeral visitor (stamped as Actor.App("guest")) to invoke desktop, assistant,
-                // gallery, and built-in/mini-app neurons inside its own RAM brain (strictly owner-scoped to brain:{idToUse}).
-                // Zero-token guard in GrantAccessAdmissionStage / CapabilityGrantPolicy blocks [Internal] and secret contracts,
-                // and IBrainCapabilityPolicy cleanly returns ClaimRequired for background automations / connectors / secrets.
-                Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.Run),
-                Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.View),
-            ];
-
-            created = new EphemeralBrainRecord(idToUse, effectiveResidency, account, member, now, initialGrants);
-            records[idToUse] = created;
-            mirror?.Publish(idToUse, created.ToAuthorityRow());
+    private EphemeralBrainRecord? TryTouchExistingLocked(string? brainScopeId, DateTimeOffset now, ref List<string>? toEvict)
+    {
+        if (string.IsNullOrWhiteSpace(brainScopeId) || !_records.TryGetValue(brainScopeId, out var existing)) { return null; }
+        if (existing.Claiming || now - existing.LastActivityAt < existing.Residency.IdleTtl)
+        {
+            existing.LastActivityAt = now;
+            return existing;
         }
 
-        if (toEvict is not null)
+        _records.Remove(brainScopeId);
+        (toEvict ??= []).Add(brainScopeId);
+        return null;
+    }
+
+    private void EvictExpiredLocked(DateTimeOffset now, ref List<string>? toEvict)
+    {
+        foreach (var (id, rec) in _records.ToArray())
         {
-            var backingStorage = Storage;
-            foreach (var evictedId in toEvict)
+            if (!rec.Claiming && now - rec.LastActivityAt >= rec.Residency.IdleTtl)
             {
-                mirror?.Remove(evictedId);
-                if (backingStorage is not null)
-                {
-                    _ = backingStorage.EvictAsync(evictedId, CancellationToken.None);
-                }
+                _records.Remove(id);
+                (toEvict ??= []).Add(id);
             }
         }
+    }
 
-        return created;
+    private void EvictOverCapLocked(int maxActive, ref List<string>? toEvict)
+    {
+        while (_records.Count >= maxActive)
+        {
+            var lru = _records.Values.Where(r => !r.Claiming).OrderBy(r => r.LastActivityAt).FirstOrDefault();
+            if (lru is null) { break; }
+            _records.Remove(lru.BrainId);
+            (toEvict ??= []).Add(lru.BrainId);
+        }
+    }
+
+    private static EphemeralBrainRecord CreateRecord(string idToUse, BrainResidency.Ephemeral effectiveResidency, DateTimeOffset now)
+    {
+        var member = new Member { PrincipalId = idToUse, AccountId = idToUse, BrainId = idToUse, DisplayName = "Guest", Role = MemberRole.Owner, JoinedAt = now };
+        var account = new Account { AccountId = idToUse, OwnerPrincipalId = idToUse, Name = "Guest", CreatedAt = now };
+        List<Grant> initialGrants =
+        [
+            Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.Run),
+            Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.View),
+        ];
+        return new EphemeralBrainRecord(idToUse, effectiveResidency, account, member, now, initialGrants);
+    }
+
+    private void EvictRemovedBrains(List<string>? toEvict)
+    {
+        if (toEvict is null) { return; }
+        var backingStorage = Storage;
+        foreach (var evictedId in toEvict)
+        {
+            _mirror?.Remove(evictedId);
+            if (backingStorage is not null) { _ = backingStorage.EvictAsync(evictedId, CancellationToken.None); }
+        }
     }
 
     public bool Contains(string brainScopeId)
     {
         if (string.IsNullOrWhiteSpace(brainScopeId)) { return false; }
-        var now = clock.GetUtcNow();
-        lock (gate)
+        var now = _clock.GetUtcNow();
+        lock (_gate)
         {
-            return records.TryGetValue(brainScopeId, out var rec) && (rec.Claiming || now - rec.LastActivityAt < rec.Residency.IdleTtl);
+            return _records.TryGetValue(brainScopeId, out var rec) && (rec.Claiming || now - rec.LastActivityAt < rec.Residency.IdleTtl);
         }
     }
 
     public bool TryGet(string brainScopeId, out EphemeralBrainRecord record)
     {
-        if (string.IsNullOrWhiteSpace(brainScopeId))
+        if (string.IsNullOrWhiteSpace(brainScopeId)) { record = null!; return false; }
+        var now = _clock.GetUtcNow();
+        lock (_gate)
         {
-            record = null!;
-            return false;
-        }
-        var now = clock.GetUtcNow();
-        lock (gate)
-        {
-            if (records.TryGetValue(brainScopeId, out var rec) && (rec.Claiming || now - rec.LastActivityAt < rec.Residency.IdleTtl))
+            if (_records.TryGetValue(brainScopeId, out var rec) && (rec.Claiming || now - rec.LastActivityAt < rec.Residency.IdleTtl))
             {
                 record = rec;
                 return true;
             }
         }
+
         record = null!;
         return false;
     }
 
     public bool TryGetAuthorityRow(string brainScopeId, out DirectoryBrainSnapshot row)
     {
-        if (string.IsNullOrWhiteSpace(brainScopeId))
+        if (string.IsNullOrWhiteSpace(brainScopeId)) { row = null!; return false; }
+        var now = _clock.GetUtcNow();
+        lock (_gate)
         {
-            row = null!;
-            return false;
-        }
-        var now = clock.GetUtcNow();
-        lock (gate)
-        {
-            if (records.TryGetValue(brainScopeId, out var rec) && (rec.Claiming || now - rec.LastActivityAt < rec.Residency.IdleTtl))
+            if (_records.TryGetValue(brainScopeId, out var rec) && (rec.Claiming || now - rec.LastActivityAt < rec.Residency.IdleTtl))
             {
                 rec.LastActivityAt = now;
                 row = rec.ToAuthorityRow();
                 return true;
             }
         }
+
         row = null!;
         return false;
     }
 
     public Grant[] SnapshotCarriedGrants(string brainScopeId)
     {
-        lock (gate)
+        lock (_gate)
         {
-            if (!records.TryGetValue(brainScopeId, out var rec)) { return []; }
-            return [.. rec.Grants.Where(g => !string.Equals(Grant.Normalize(g).Grantee, $"app:{GuestSurface.AppId}", StringComparison.Ordinal))];
+            return _records.TryGetValue(brainScopeId, out var rec)
+                ? [.. rec.Grants.Where(g => !string.Equals(Grant.Normalize(g).Grantee, $"app:{GuestSurface.AppId}", StringComparison.Ordinal))]
+                : [];
         }
     }
 
     public bool TryGetResidency(string brainScopeId, out BrainResidency residency)
     {
-        if (TryGetEphemeral(brainScopeId, out var ephemeral))
-        {
-            residency = ephemeral;
-            return true;
-        }
+        if (TryGetEphemeral(brainScopeId, out var ephemeral)) { residency = ephemeral; return true; }
         residency = null!;
         return false;
     }
 
     public bool TryGetEphemeral(string brainScopeId, out BrainResidency.Ephemeral residency)
     {
-        if (TryGet(brainScopeId, out var rec))
-        {
-            residency = rec.Residency;
-            return true;
-        }
+        if (TryGet(brainScopeId, out var rec)) { residency = rec.Residency; return true; }
         residency = null!;
         return false;
     }
 
     public BrainResidencySnapshot GetSnapshot(string brainScopeId)
     {
-        if (string.IsNullOrWhiteSpace(brainScopeId))
-        {
-            return BrainResidencySnapshot.Persistent();
-        }
-        var now = clock.GetUtcNow();
+        if (string.IsNullOrWhiteSpace(brainScopeId)) { return BrainResidencySnapshot.Persistent(); }
+        var now = _clock.GetUtcNow();
         var backingStorage = Storage;
-        lock (gate)
+        lock (_gate)
         {
-            if (records.TryGetValue(brainScopeId, out var rec))
+            if (_records.TryGetValue(brainScopeId, out var rec))
             {
                 var remainingTtl = rec.Residency.IdleTtl - (now - rec.LastActivityAt);
                 var ttlSeconds = Math.Max(0L, (long)Math.Ceiling(remainingTtl.TotalSeconds));
                 var remainingTurns = Math.Max(0, rec.Residency.MaxTrialTurns - rec.TurnsUsed);
-                var usedBytes = backingStorage?.GetMemoryUsedBytes(brainScopeId) ?? 0;
-                return new BrainResidencySnapshot(
-                    IsEphemeral: true,
-                    TtlSeconds: ttlSeconds,
-                    RemainingTurns: remainingTurns,
-                    MemoryUsedBytes: usedBytes,
-                    MemoryLimitBytes: rec.Residency.MaxMemoryBytes);
+                return new BrainResidencySnapshot(true, ttlSeconds, remainingTurns, backingStorage?.GetMemoryUsedBytes(brainScopeId) ?? 0, rec.Residency.MaxMemoryBytes);
             }
         }
+
         return BrainResidencySnapshot.Persistent(memoryUsedBytes: backingStorage?.GetMemoryUsedBytes(brainScopeId) ?? 0);
-    }
-
-    public void Touch(string brainScopeId)
-    {
-        if (string.IsNullOrWhiteSpace(brainScopeId)) { return; }
-        var now = clock.GetUtcNow();
-        lock (gate)
-        {
-            if (records.TryGetValue(brainScopeId, out var rec))
-            {
-                rec.LastActivityAt = now;
-            }
-        }
-    }
-
-    public bool TryConsumeTurn(string brainScopeId, out int remainingTurns)
-    {
-        if (string.IsNullOrWhiteSpace(brainScopeId))
-        {
-            remainingTurns = int.MaxValue;
-            return true;
-        }
-        var now = clock.GetUtcNow();
-        lock (gate)
-        {
-            if (!records.TryGetValue(brainScopeId, out var rec))
-            {
-                remainingTurns = int.MaxValue;
-                return true;
-            }
-            rec.LastActivityAt = now;
-            if (rec.TurnsUsed >= rec.Residency.MaxTrialTurns)
-            {
-                remainingTurns = 0;
-                return false;
-            }
-            rec.TurnsUsed++;
-            remainingTurns = Math.Max(0, rec.Residency.MaxTrialTurns - rec.TurnsUsed);
-            return true;
-        }
-    }
-
-    public int GetTurnsUsed(string brainScopeId)
-    {
-        if (string.IsNullOrWhiteSpace(brainScopeId)) { return 0; }
-        lock (gate)
-        {
-            return records.TryGetValue(brainScopeId, out var rec) ? rec.TurnsUsed : 0;
-        }
-    }
-
-    /// <summary>
-    /// Atomically verifies that <paramref name="brainScopeId"/> is live and pins it against background sweeper / LRU eviction
-    /// while <see cref="BrainClaimService.ClaimAsync"/> commits promotion into durable storage.
-    /// Returns <see langword="false"/> if the brain is missing, expired, or already being claimed.
-    /// </summary>
-    public bool TryBeginClaim(string brainScopeId)
-    {
-        if (string.IsNullOrWhiteSpace(brainScopeId)) { return false; }
-        var now = clock.GetUtcNow();
-        lock (gate)
-        {
-            if (!records.TryGetValue(brainScopeId, out var rec)
-                || rec.Claiming
-                || now - rec.LastActivityAt >= rec.Residency.IdleTtl)
-            {
-                return false;
-            }
-
-            rec.Claiming = true;
-            rec.LastActivityAt = now;
-            return true;
-        }
-    }
-
-    /// <summary>
-    /// Releases an in-flight claim pin on <paramref name="brainScopeId"/> if it has not already been promoted/removed.
-    /// </summary>
-    public void EndClaim(string brainScopeId)
-    {
-        if (string.IsNullOrWhiteSpace(brainScopeId)) { return; }
-        lock (gate)
-        {
-            if (records.TryGetValue(brainScopeId, out var rec))
-            {
-                rec.Claiming = false;
-            }
-        }
-    }
-
-    public void MarkPromoted(string brainScopeId, string ownerPrincipalId)
-    {
-        if (string.IsNullOrWhiteSpace(brainScopeId)) { return; }
-        lock (gate)
-        {
-            records.Remove(brainScopeId);
-        }
-        // Do NOT remove from AuthorityMirror here: IdentityDirectoryGrain.Commit already published the durable row.
-    }
-
-    /// <summary>
-    /// Evicts idle-expired ephemeral brains and enforces both <see cref="EphemeralBrainOptions.MaxActiveBrains"/>
-    /// and <see cref="EphemeralBrainOptions.TotalMemoryBudgetBytes"/> via LRU eviction.
-    /// Brains pinned via <see cref="TryBeginClaim"/> are never evicted while promotion is in flight.
-    /// </summary>
-    public async Task<int> SweepAsync(CancellationToken ct = default)
-    {
-        var opts = options.Value;
-        var now = clock.GetUtcNow();
-        var backingStorage = Storage;
-        List<string> evicted = [];
-
-        lock (gate)
-        {
-            foreach (var (id, rec) in records.ToArray())
-            {
-                if (!rec.Claiming && now - rec.LastActivityAt >= rec.Residency.IdleTtl)
-                {
-                    records.Remove(id);
-                    evicted.Add(id);
-                }
-            }
-
-            var maxActive = Math.Max(1, opts.MaxActiveBrains);
-            while (records.Count > maxActive)
-            {
-                var lru = records.Values.Where(r => !r.Claiming).OrderBy(r => r.LastActivityAt).FirstOrDefault();
-                if (lru is null) { break; }
-                records.Remove(lru.BrainId);
-                evicted.Add(lru.BrainId);
-            }
-
-            if (backingStorage is not null && opts.TotalMemoryBudgetBytes > 0 && records.Count > 0)
-            {
-                var ordered = records.Values.OrderBy(r => r.LastActivityAt).ToList();
-                long total = 0;
-                Dictionary<string, long> sizes = new(StringComparer.Ordinal);
-                foreach (var rec in ordered)
-                {
-                    var bytes = backingStorage.GetMemoryUsedBytes(rec.BrainId);
-                    sizes[rec.BrainId] = bytes;
-                    total += bytes;
-                }
-
-                foreach (var rec in ordered)
-                {
-                    if (total <= opts.TotalMemoryBudgetBytes) { break; }
-                    if (rec.Claiming) { continue; }
-                    records.Remove(rec.BrainId);
-                    evicted.Add(rec.BrainId);
-                    total -= sizes[rec.BrainId];
-                }
-            }
-        }
-
-        foreach (var id in evicted)
-        {
-            mirror?.Remove(id);
-            if (backingStorage is not null)
-            {
-                await backingStorage.EvictAsync(id, ct).ConfigureAwait(false);
-            }
-        }
-
-        return evicted.Count;
-    }
-}
-
-internal sealed class EphemeralBrainRecord
-{
-    public string BrainId { get; }
-    public BrainResidency.Ephemeral Residency { get; }
-    public Account Account { get; }
-    public Member Owner { get; }
-    public DateTimeOffset CreatedAt { get; }
-    public DateTimeOffset LastActivityAt { get; set; }
-    public int TurnsUsed { get; set; }
-    public bool Claiming { get; set; }
-    public List<Grant> Grants { get; }
-
-    public EphemeralBrainRecord(
-        string brainScopeId,
-        BrainResidency.Ephemeral residency,
-        Account account,
-        Member owner,
-        DateTimeOffset createdAt,
-        List<Grant> grants)
-    {
-        BrainId = brainScopeId;
-        Residency = residency;
-        Account = account;
-        Owner = owner;
-        CreatedAt = createdAt;
-        LastActivityAt = createdAt;
-        Grants = grants;
-    }
-
-    public DirectoryBrainSnapshot ToAuthorityRow() => new()
-    {
-        BrainId = BrainId,
-        AccountId = Account.AccountId,
-        Members = [Owner],
-        Grants = [.. Grants],
-        OwnerProvisioned = true,
-        Kind = BrainKind.Personal,
-    };
-}
-
-internal sealed class EphemeralBrainSweeper(
-    EphemeralBrainRegistry registry,
-    IOptions<EphemeralBrainOptions> options,
-    ILogger<EphemeralBrainSweeper> logger,
-    TimeProvider? clock = null) : BackgroundService
-{
-    private static readonly Action<ILogger, int, Exception?> EvictedBrains =
-        LoggerMessage.Define<int>(LogLevel.Information, new EventId(1, nameof(EvictedBrains)), "Evicted {Count} expired or over-budget ephemeral brains from RAM.");
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var interval = options.Value.SweepInterval;
-        if (interval <= TimeSpan.Zero) { interval = TimeSpan.FromMinutes(1); }
-        using var timer = new PeriodicTimer(interval, clock ?? TimeProvider.System);
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                if (!await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false)) { break; }
-                var count = await registry.SweepAsync(stoppingToken).ConfigureAwait(false);
-                if (count > 0) { EvictedBrains(logger, count, null); }
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception error)
-            {
-                logger.LogWarning(error, "Ephemeral brain sweep encountered an error.");
-            }
-        }
     }
 }

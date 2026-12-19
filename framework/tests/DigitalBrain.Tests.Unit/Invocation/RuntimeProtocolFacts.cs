@@ -10,7 +10,6 @@ public sealed record RegisteredShape(int Value);
 [JsonSerializable(typeof(RegisteredShape))]
 internal sealed partial class RegisteredShapeContext : JsonSerializerContext;
 
-// 04-14b: the runtime's envelope types resolve from source-generated metadata, and a contract can register its own context.
 public sealed class RuntimeProtocolFacts
 {
     [Fact]

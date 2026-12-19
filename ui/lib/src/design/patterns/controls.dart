@@ -3,11 +3,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../theme/ui_colors.dart';
-import '../../theme/wire_node_values.dart' show UiNodeTone;
-import '../../theme/ui_shadows.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
+import '../../primitives/primitives.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
+import '../../wire/wire.dart' show UiNodeTone;
 
 /// Compact framed tag / status pill (DESIGN.md §11.8).
 class UiTag extends StatelessWidget {
@@ -92,8 +93,8 @@ class UiTag extends StatelessWidget {
   }
 }
 
-/// Square icon button with hover fill and optional hover hint (DESIGN.md §11.2).
-class UiIconBtn extends StatefulWidget {
+/// Square icon button delegating to canonical [UiMixIconButton] (`DESIGN.md` §11.2).
+class UiIconBtn extends StatelessWidget {
   const UiIconBtn({
     super.key,
     required this.icon,
@@ -112,55 +113,23 @@ class UiIconBtn extends StatefulWidget {
   final bool active;
 
   @override
-  State<UiIconBtn> createState() => _IcIconBtnState();
-}
-
-class _IcIconBtnState extends State<UiIconBtn> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final btn = Semantics(
-      container: true,
-      button: true,
-      enabled: widget.onTap != null,
-      label: widget.hint,
-      child: MouseRegion(
-        cursor: widget.onTap == null
-            ? MouseCursor.defer
-            : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: UiMotionTokens.fast,
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              color: widget.active
-                  ? c.accentTint
-                  : _hover
-                  ? c.selectedOverlay
-                  : UiColors.transparent,
-              borderRadius: BorderRadius.circular(UiRadius.sm),
-            ),
-            child: Icon(
-              widget.icon,
-              size: widget.iconSize,
-              color: widget.active
-                  ? c.accent
-                  : (_hover ? c.textStrong : c.textMuted),
-            ),
-          ),
-        ),
-      ),
+    Widget btn = UiMixIconButton(
+      icon: icon,
+      onPressed: onTap,
+      size: size,
+      iconSize: iconSize,
+      active: active,
+      tooltip: null,
     );
-    return widget.hint == null
-        ? btn
-        : UiHoverHint(label: widget.hint!, child: btn);
+    if (hint != null && hint!.isNotEmpty) {
+      btn = Semantics(
+        label: hint,
+        button: true,
+        child: UiHoverHint(label: hint!, child: btn),
+      );
+    }
+    return btn;
   }
 }
 
@@ -170,10 +139,12 @@ class UiHoverHint extends StatefulWidget {
     super.key,
     required this.label,
     required this.child,
+    this.shortcut,
     this.above = false,
   });
 
   final String label;
+  final String? shortcut;
   final Widget child;
   final bool above;
 
@@ -244,14 +215,29 @@ class _IcHoverHintState extends State<UiHoverHint> {
                         : null,
                     boxShadow: UiShadows.sm(c),
                   ),
-                  child: Text(
-                    widget.label,
-                    softWrap: false,
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w500,
-                      color: c.surfacePage,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.label,
+                        softWrap: false,
+                        style: UiType.textStyle(
+                          12,
+                          weight: FontWeight.w500,
+                          color: c.isDark ? c.textStrong : c.onInk,
+                        ),
+                      ),
+                      if (widget.shortcut != null &&
+                          widget.shortcut!.trim().isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        UiKeyCap.flat(
+                          widget.shortcut!.trim(),
+                          foregroundOverride: c.isDark
+                              ? c.textMuted
+                              : c.onInk.withValues(alpha: 0.8),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),

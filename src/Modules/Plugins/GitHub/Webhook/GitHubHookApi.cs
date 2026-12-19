@@ -4,39 +4,27 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
-// GitHub's webhook administration as a connection uses it: the repository webhook a direct-token connection creates for its own
-// hook URL and secret, the App's single webhook URL (a BYO App on a kernel behind a tunnel), and one-shot redelivery of the
-// deliveries that failed while the brain was away.
 internal interface IGitHubHookApi
 {
-    // GitHub's id of the new hook, or null when the token may not manage the repository's webhooks.
     Task<long?> CreateRepositoryHookAsync(string token, GitHubRepository repository, Uri url, string secret, CancellationToken ct);
-
-    // False when the hook is gone (deleted on GitHub); the caller creates a new one.
     Task<bool> UpdateRepositoryHookAsync(string token, GitHubRepository repository, long hookId, Uri url, string secret, CancellationToken ct);
-
     Task DeleteRepositoryHookAsync(string token, GitHubRepository repository, long hookId, CancellationToken ct);
-
-    // Redelivers the hook's failed deliveries since then; answers how many.
     Task<int> RedeliverRepositoryHookAsync(string token, GitHubRepository repository, long hookId, DateTimeOffset since, CancellationToken ct);
-
     Task SetAppHookAsync(string appJwt, Uri url, CancellationToken ct);
-
     Task<int> RedeliverAppHookAsync(string appJwt, DateTimeOffset since, CancellationToken ct);
 }
 
 internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
 {
-    // GitHub's API host only (EgressPolicy.FixedHosts).
     public const string HttpClientName = "IntoChat.OS.GitHub.Hooks";
 
     private static readonly Uri Api = new("https://api.github.com/");
     private const int MaxRedeliveries = 100;
 
-    // What a connection follows: the events GitHubWebhookHandler classifies.
     internal static readonly string[] Events =
     [
         "issues", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment",
@@ -78,21 +66,13 @@ internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
     public Task<int> RedeliverAppHookAsync(string appJwt, DateTimeOffset since, CancellationToken ct)
         => RedeliverAsync("app/hook/deliveries", appJwt, since, ct);
 
-    // The newest deliveries first; every failed one since then whose GUID never succeeded is redelivered once.
     private async Task<int> RedeliverAsync(string deliveries, string token, DateTimeOffset since, CancellationToken ct)
     {
         using var response = await SendAsync(HttpMethod.Get, deliveries + "?per_page=100", token, null, ct).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { return 0; }
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-        var attempts = json.RootElement.EnumerateArray()
-            .Select(static item => (
-                Id: item.GetProperty("id").GetInt64(),
-                Guid: item.TryGetProperty("guid", out var guid) ? guid.GetString() ?? "" : "",
-                At: item.TryGetProperty("delivered_at", out var at) && at.TryGetDateTimeOffset(out var when) ? when : DateTimeOffset.MinValue,
-                Ok: item.TryGetProperty("status_code", out var status) && status.ValueKind == JsonValueKind.Number && status.GetInt32() is >= 200 and < 300))
-            .Where(item => item.At >= since)
-            .ToArray();
+        var attempts = ReadAttempts(json.RootElement, since);
         var succeeded = attempts.Where(static a => a.Ok).Select(static a => a.Guid).ToHashSet(StringComparer.Ordinal);
         var redelivered = 0;
         foreach (var failed in attempts.Where(a => !a.Ok && !succeeded.Contains(a.Guid)).DistinctBy(static a => a.Guid).Take(MaxRedeliveries))
@@ -104,17 +84,23 @@ internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
         return redelivered;
     }
 
+    private static (long Id, string Guid, DateTimeOffset At, bool Ok)[] ReadAttempts(JsonElement root, DateTimeOffset since)
+        => root.EnumerateArray()
+            .Select(static item => (
+                Id: item.GetProperty("id").GetInt64(),
+                Guid: item.TryGetProperty("guid", out var guid) ? guid.GetString() ?? "" : "",
+                At: item.TryGetProperty("delivered_at", out var at) && at.TryGetDateTimeOffset(out var when) ? when : DateTimeOffset.MinValue,
+                Ok: item.TryGetProperty("status_code", out var status) && status.ValueKind == JsonValueKind.Number && status.GetInt32() is >= 200 and < 300))
+            .Where(item => item.At >= since)
+            .ToArray();
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string token, byte[]? body, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(method, new Uri(Api, path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        HttpContent? content = body is null
+            ? null
+            : new ByteArrayContent(body) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") { CharSet = Encoding.UTF8.WebName } } };
+        using var request = ConnectorHttp.Request(method, new Uri(Api, path), content, bearer: token, accept: null);
         GitHubInstallationTokens.AddHeaders(request);
-        if (body is not null)
-        {
-            request.Content = new ByteArrayContent(body);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = Encoding.UTF8.WebName };
-        }
-
         return await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
     }
 
@@ -137,7 +123,6 @@ internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
 
     private static byte[] ConfigBody(Uri url, string secret) => Json(writer => WriteConfig(writer, url, secret));
 
-    // The App's secret stays where the App is operated; only its URL moves with the tunnel.
     private static byte[] AppConfigBody(Uri url) => Json(writer =>
     {
         writer.WriteString("url", url.AbsoluteUri);

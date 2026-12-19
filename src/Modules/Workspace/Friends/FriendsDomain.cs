@@ -9,10 +9,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Handles;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// Pure DDD domain rules and value helpers for the Friends bounded context.
-/// Zero Orleans, HTTP, or storage dependencies.
-/// </summary>
 internal static class FriendsDomain
 {
     public const int KeptCodes = 5;
@@ -34,14 +30,11 @@ internal static class FriendsDomain
         {
             throw new ArgumentException("Handles must be 3-32 lowercase letters, digits, or hyphens.", paramName);
         }
-
         return normalized;
     }
 
     public static (int Misses, DateTimeOffset MissesSince) CalculateMissWindow(
-        int currentMisses,
-        DateTimeOffset currentMissesSince,
-        DateTimeOffset now)
+        int currentMisses, DateTimeOffset currentMissesSince, DateTimeOffset now)
     {
         var misses = currentMissesSince != default && now - currentMissesSince < Code.Validity ? currentMisses : 0;
         var missesSince = misses == 0 ? now : currentMissesSince;
@@ -50,23 +43,13 @@ internal static class FriendsDomain
 
     public static bool IsLockedOut(int misses) => misses >= Code.MaxMisses;
 
-    public static PendingFriendCode? FindMatchingPendingCode(
-        PendingFriendCode[] pending,
-        string codeHash,
-        DateTimeOffset now)
+    public static PendingFriendCode? FindMatchingPendingCode(PendingFriendCode[] pending, string codeHash, DateTimeOffset now)
         => pending.FirstOrDefault(item =>
             item.ExpiresAt > now
-            && (Code.HashesEqual(item.Hash, codeHash)
-                || (item.CloudCodeHash is not null && Code.HashesEqual(item.CloudCodeHash, codeHash))));
+            && (Code.HashesEqual(item.Hash, codeHash) || (item.CloudCodeHash is not null && Code.HashesEqual(item.CloudCodeHash, codeHash))));
 
-    public static PendingFriendCode[] PruneAndAppendPendingCode(
-        PendingFriendCode[] pending,
-        PendingFriendCode minted,
-        DateTimeOffset now)
-    {
-        var live = pending.Where(existing => existing.ExpiresAt > now).TakeLast(KeptCodes - 1);
-        return [.. live, minted];
-    }
+    public static PendingFriendCode[] PruneAndAppendPendingCode(PendingFriendCode[] pending, PendingFriendCode minted, DateTimeOffset now)
+        => [.. pending.Where(existing => existing.ExpiresAt > now).TakeLast(KeptCodes - 1), minted];
 
     public static ActiveFriendCodeDto[] ActiveCodes(PendingFriendCode[] pending, DateTimeOffset now)
         => [.. pending
@@ -77,47 +60,11 @@ internal static class FriendsDomain
     public static Friend[] UpsertFriend(Friend[] existing, Friend added)
     {
         var prior = existing.FirstOrDefault(row => row.Account == added.Account || row.Brain == added.Brain);
-        if (prior is not null)
-        {
-            if (prior.Brain == added.Brain && prior.Account != added.Account)
-            {
-                throw new CryptographicException(
-                    $"Friend brain '{added.Brain.Value}' is already bound to account '{prior.Account.Value}' and cannot be silently rebound to '{added.Account.Value}'.");
-            }
-
-            if (prior.PublicKeys is { } pinned)
-            {
-                if (added.PublicKeys is { } incoming && !pinned.Matches(incoming))
-                {
-                    throw new CryptographicException(
-                        $"Public keys for friend brain '{added.Brain.Value}' are already pinned and cannot be silently replaced without a signed key-rotation proof.");
-                }
-
-                if (added.PublicKeys is null)
-                {
-                    added = added with { PublicKeys = pinned };
-                }
-            }
-
-            if (string.IsNullOrWhiteSpace(added.RelayHint) && !string.IsNullOrWhiteSpace(prior.RelayHint))
-            {
-                added = added with { RelayHint = prior.RelayHint };
-            }
-
-            if (string.IsNullOrWhiteSpace(added.AvatarUrl) && !string.IsNullOrWhiteSpace(prior.AvatarUrl))
-            {
-                added = added with { AvatarUrl = prior.AvatarUrl };
-            }
-        }
-
+        if (prior is not null) { added = MergePriorFriend(prior, added); }
         return [.. existing.Where(row => row.Account != added.Account && row.Brain != added.Brain), added];
     }
 
-    public static byte[] FriendRequestPayloadBytes(
-        string requestId,
-        BrainId fromBrain,
-        BrainId toBrain,
-        DateTimeOffset createdAt)
+    public static byte[] FriendRequestPayloadBytes(string requestId, BrainId fromBrain, BrainId toBrain, DateTimeOffset createdAt)
         => Encoding.UTF8.GetBytes($"friend-req-v1|{requestId}|{fromBrain.Value}|{toBrain.Value}|{createdAt.ToUnixTimeSeconds()}");
 
     public static void VerifyFriendRequestSignature(FriendRequest request, BrainPublicKeys keys)
@@ -134,114 +81,19 @@ internal static class FriendsDomain
         }
     }
 
-    public static string? ResolveFriendHandle(
-        Friend friend,
-        FriendRequest[] incomingRequests,
-        FriendRequest[] outgoingRequests)
+    public static string? ResolveFriendHandle(Friend friend, FriendRequest[] incomingRequests, FriendRequest[] outgoingRequests)
     {
-        var fromIncoming = incomingRequests
-            .Where(r => r.FromBrain == friend.Brain && !string.IsNullOrWhiteSpace(r.FromHandle))
-            .OrderByDescending(static r => r.CreatedAt)
-            .FirstOrDefault()?.FromHandle;
-        if (!string.IsNullOrWhiteSpace(fromIncoming))
-        {
-            return NormalizeHandleInput(fromIncoming);
-        }
+        var fromIncoming = incomingRequests.Where(r => r.FromBrain == friend.Brain && !string.IsNullOrWhiteSpace(r.FromHandle))
+            .OrderByDescending(static r => r.CreatedAt).FirstOrDefault()?.FromHandle;
+        if (!string.IsNullOrWhiteSpace(fromIncoming)) { return NormalizeHandleInput(fromIncoming); }
 
-        var fromOutgoing = outgoingRequests
-            .Where(r => r.ToBrain == friend.Brain && !string.IsNullOrWhiteSpace(r.ToHandle))
-            .OrderByDescending(static r => r.CreatedAt)
-            .FirstOrDefault()?.ToHandle;
-        if (!string.IsNullOrWhiteSpace(fromOutgoing))
-        {
-            return NormalizeHandleInput(fromOutgoing);
-        }
-
-        return null;
+        var fromOutgoing = outgoingRequests.Where(r => r.ToBrain == friend.Brain && !string.IsNullOrWhiteSpace(r.ToHandle))
+            .OrderByDescending(static r => r.CreatedAt).FirstOrDefault()?.ToHandle;
+        return !string.IsNullOrWhiteSpace(fromOutgoing) ? NormalizeHandleInput(fromOutgoing) : null;
     }
 
-    public static string? ResolveDirectThreadId(
-        BrainId ownBrain,
-        Friend friend,
-        ThreadEntry[] directEntries,
-        string? friendHandle = null)
-    {
-        if (directEntries.Length == 0)
-        {
-            return null;
-        }
-
-        // 0. The link the roster stored when the DM was created or adopted.
-        if (!string.IsNullOrWhiteSpace(friend.DirectThread) && ThreadRef.TryParse(friend.DirectThread, out var linked))
-        {
-            var linkedNeuron = linked.ToNeuronId();
-            foreach (var entry in directEntries)
-            {
-                if (entry.Kind != ThreadKind.DirectPerson)
-                {
-                    continue;
-                }
-
-                if ((entry.Thread is { } thread && thread == linkedNeuron)
-                    || (entry.Thread is null && string.Equals(entry.Id, linked.ShortKey, StringComparison.Ordinal)))
-                {
-                    return entry.Id;
-                }
-            }
-        }
-
-        // 1. Remote-hosted DirectPerson thread owned by the friend's brain.
-        foreach (var entry in directEntries)
-        {
-            if (entry.Kind == ThreadKind.DirectPerson
-                && entry.Thread is { } remote
-                && remote.Brain != ownBrain
-                && remote.Brain == friend.Brain)
-            {
-                return entry.Id;
-            }
-        }
-
-        // 2. Deterministic local DM id conventions ("dm-{brain}" or "dm-{account}") — legacy, until
-        // the link above is adopted for a DM created before it existed.
-        var brainDmKey = $"dm-{friend.Brain.Value}";
-        var accountDmKey = $"dm-{friend.Account.Value}";
-        foreach (var entry in directEntries)
-        {
-            if (entry.Kind != ThreadKind.DirectPerson)
-            {
-                continue;
-            }
-
-            if (string.Equals(entry.Id, brainDmKey, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(entry.Id, accountDmKey, StringComparison.OrdinalIgnoreCase))
-            {
-                return entry.Id;
-            }
-        }
-
-        // 3. Local-hosted DirectPerson thread titled with the friend's name, account, or handle.
-        foreach (var entry in directEntries)
-        {
-            if (entry.Kind != ThreadKind.DirectPerson)
-            {
-                continue;
-            }
-
-            var title = entry.Title.Trim();
-            if ((!string.IsNullOrWhiteSpace(friend.Name) && string.Equals(title, friend.Name.Trim(), StringComparison.OrdinalIgnoreCase))
-                || string.Equals(title, friend.Account.Value, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(title, "@" + friend.Account.Value, StringComparison.OrdinalIgnoreCase)
-                || (!string.IsNullOrWhiteSpace(friendHandle)
-                    && (string.Equals(title, friendHandle, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(title, "@" + friendHandle, StringComparison.OrdinalIgnoreCase))))
-            {
-                return entry.Id;
-            }
-        }
-
-        return null;
-    }
+    public static string? ResolveDirectThreadId(BrainId ownBrain, Friend friend, ThreadEntry[] directEntries, string? friendHandle = null)
+        => FriendsDirectThreadResolver.Resolve(ownBrain, friend, directEntries, friendHandle);
 
     public static FriendsRecord With(
         FriendsRecord current,
@@ -264,4 +116,23 @@ internal static class FriendsDomain
             IncomingRequests = incomingRequests ?? current.IncomingRequests,
             OutgoingRequests = outgoingRequests ?? current.OutgoingRequests,
         };
+
+    private static Friend MergePriorFriend(Friend prior, Friend added)
+    {
+        if (prior.Brain == added.Brain && prior.Account != added.Account)
+        {
+            throw new CryptographicException($"Friend brain '{added.Brain.Value}' is already bound to account '{prior.Account.Value}' and cannot be silently rebound to '{added.Account.Value}'.");
+        }
+        if (prior.PublicKeys is { } pinned)
+        {
+            if (added.PublicKeys is { } incoming && !pinned.Matches(incoming))
+            {
+                throw new CryptographicException($"Public keys for friend brain '{added.Brain.Value}' are already pinned and cannot be silently replaced without a signed key-rotation proof.");
+            }
+            if (added.PublicKeys is null) { added = added with { PublicKeys = pinned }; }
+        }
+        if (string.IsNullOrWhiteSpace(added.RelayHint) && !string.IsNullOrWhiteSpace(prior.RelayHint)) { added = added with { RelayHint = prior.RelayHint }; }
+        if (string.IsNullOrWhiteSpace(added.AvatarUrl) && !string.IsNullOrWhiteSpace(prior.AvatarUrl)) { added = added with { AvatarUrl = prior.AvatarUrl }; }
+        return added;
+    }
 }

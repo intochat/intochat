@@ -76,11 +76,9 @@ public sealed class CallCatalogFacts
         Assert.True(catalog.TryResolve(nameof(ICalculatorService.Add), arity: 2, out var addDesc));
         Assert.NotNull(addDesc);
 
-        // Inherited interface method from IBaseService is discovered
         Assert.True(catalog.TryResolve(nameof(IBaseService.BaseMethod), arity: 1, out var baseDesc));
         Assert.NotNull(baseDesc);
 
-        // IDisposable.Dispose is excluded
         Assert.False(catalog.TryResolve("Dispose", arity: 0, out _));
     }
 
@@ -89,7 +87,6 @@ public sealed class CallCatalogFacts
     {
         var catalog = CallCatalog.Build(typeof(ICalculatorService));
 
-        // MultiplyWithToken takes (int factor, CancellationToken ct) -> non-token Arity is 1
         Assert.True(catalog.TryResolve(nameof(ICalculatorService.MultiplyWithToken), arity: 1, out var desc));
         Assert.NotNull(desc);
         Assert.Equal(1, desc.Arity);
@@ -104,38 +101,15 @@ public sealed class CallCatalogFacts
         var catalog = CallCatalog.Build(typeof(ICalculatorService));
         var calc = new CalculatorImplementation();
 
-        // 1. void
-        var resetDesc = catalog.Resolve(nameof(ICalculatorService.Reset), arity: 0);
-        var resetResult = await resetDesc.Invoker(calc, []);
-        Assert.Null(resetResult);
+        Assert.Null(await catalog.Resolve(nameof(ICalculatorService.Reset), arity: 0).Invoker(calc, []));
         Assert.True(calc.WasReset);
-
-        // 2. Task
-        var clearDesc = catalog.Resolve(nameof(ICalculatorService.Clear), arity: 0);
-        var clearResult = await clearDesc.Invoker(calc, []);
-        Assert.Null(clearResult);
+        Assert.Null(await catalog.Resolve(nameof(ICalculatorService.Clear), arity: 0).Invoker(calc, []));
         Assert.True(calc.WasCleared);
-
-        // 3. ValueTask
-        var flushDesc = catalog.Resolve(nameof(ICalculatorService.Flush), arity: 0);
-        var flushResult = await flushDesc.Invoker(calc, []);
-        Assert.Null(flushResult);
+        Assert.Null(await catalog.Resolve(nameof(ICalculatorService.Flush), arity: 0).Invoker(calc, []));
         Assert.True(calc.WasFlushed);
-
-        // 4. Synchronous int
-        var syncDesc = catalog.Resolve(nameof(ICalculatorService.SynchronousAdd), arity: 2);
-        var syncResult = await syncDesc.Invoker(calc, [3, 4]);
-        Assert.Equal(7, syncResult);
-
-        // 5. Task<int>
-        var addDesc = catalog.Resolve(nameof(ICalculatorService.Add), arity: 2);
-        var addResult = await addDesc.Invoker(calc, [10, 20]);
-        Assert.Equal(30, addResult);
-
-        // 6. ValueTask<SampleRecord>
-        var fetchDesc = catalog.Resolve(nameof(ICalculatorService.FetchRecord), arity: 1);
-        var fetchResult = await fetchDesc.Invoker(calc, ["item-A"]);
-        Assert.Equal(new SampleRecord("item-A", 42), fetchResult);
+        Assert.Equal(7, await catalog.Resolve(nameof(ICalculatorService.SynchronousAdd), arity: 2).Invoker(calc, [3, 4]));
+        Assert.Equal(30, await catalog.Resolve(nameof(ICalculatorService.Add), arity: 2).Invoker(calc, [10, 20]));
+        Assert.Equal(new SampleRecord("item-A", 42), await catalog.Resolve(nameof(ICalculatorService.FetchRecord), arity: 1).Invoker(calc, ["item-A"]));
     }
 
     [Fact]
@@ -147,12 +121,10 @@ public sealed class CallCatalogFacts
 
         var desc = catalog.Resolve(nameof(ICalculatorService.MultiplyWithToken), arity: 1);
 
-        // Called with explicit token
         var resultWithToken = await desc.Invoker(calc, [5, cts.Token]);
         Assert.Equal(50, resultWithToken);
         Assert.Equal(cts.Token, calc.CapturedToken);
 
-        // Called with arity only (token omitted -> defaults to CancellationToken.None)
         var resultOmitted = await desc.Invoker(calc, [7]);
         Assert.Equal(70, resultOmitted);
         Assert.Equal(CancellationToken.None, calc.CapturedToken);

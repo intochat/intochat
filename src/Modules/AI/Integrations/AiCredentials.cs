@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
+using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using IntoChat.OS;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 
 namespace IntoChat.OS.Modules.AI;
@@ -14,9 +14,6 @@ internal interface IAiCredentials
     Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default);
     Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default);
     Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default);
-
-    // The brain's own key for a key-based provider (its provider:{id} secret entry), or null. The
-    // value is for the provider call being built; callers must not log, cache or return it.
     Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default);
 }
 
@@ -24,26 +21,26 @@ internal sealed class RegistrationCredentials(
     IModuleIntegrations<AIModule> integrations,
     TimeProvider time,
     IBrainProviderKeys? brainKeys = null,
-    DigitalBrain.Access.EdgeAuthority? edge = null,
+    EdgeAuthority? edge = null,
     ICredentialResolver? credentialResolver = null) : IAiCredentials
 {
+    private static readonly TimeSpan StatusLifetime = TimeSpan.FromSeconds(5);
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ConcurrentDictionary<string, (IntegrationSnapshot Snapshot, DateTimeOffset ReadAt, long Generation)> _statuses = new(StringComparer.Ordinal);
+    private long _generation;
+
     public async Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default)
     {
         if (!BrainScope.IsValidId(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
         if (credentialResolver is not null)
         {
-            return (await credentialResolver.ResolveAsync(new DigitalBrain.BrainId(brainId), provider, cancellationToken).ConfigureAwait(false)).ApiKey;
+            return (await credentialResolver.ResolveAsync(new BrainId(brainId), provider, cancellationToken).ConfigureAwait(false)).ApiKey;
         }
         if (brainKeys is null) { return null; }
-        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new DigitalBrain.BrainId(brainId)));
+        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
         try { return await brainKeys.Release(brainId, AiIntegrations.IdOf(provider), cancellationToken).ConfigureAwait(false); }
         catch (ArgumentException) { return null; }
     }
-
-    private static readonly TimeSpan StatusLifetime = TimeSpan.FromSeconds(5);
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly ConcurrentDictionary<string, (IntegrationSnapshot Snapshot, DateTimeOffset ReadAt, long Generation)> _statuses = new(StringComparer.Ordinal);
-    private long _generation;
 
     public async Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default)
     {
@@ -53,14 +50,14 @@ internal sealed class RegistrationCredentials(
 
     public async Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default)
     {
-        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, DigitalBrain.BrainId.Kernel));
+        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, BrainId.Kernel));
         var handle = integrations.Get(integrationId);
         var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (snapshot.Status != IntegrationStatus.Ready)
         {
             if (credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
             {
-                var resolved = (await credentialResolver.ResolveAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
+                var resolved = (await credentialResolver.ResolveAsync(BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
                 if (resolved is { Length: > 0 })
                 {
                     return new ReleasedIntegration
@@ -78,12 +75,6 @@ internal sealed class RegistrationCredentials(
     public async Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default)
         => (await MaterializeAsync(integrationId, cancellationToken).ConfigureAwait(false)).Values[field];
 
-    private static bool SameRegistration(IntegrationSnapshot before, IntegrationSnapshot after)
-        => before.Status == after.Status && before.Revision == after.Revision
-            && before.MissingFields.SequenceEqual(after.MissingFields, StringComparer.Ordinal)
-            && before.Settings.Count == after.Settings.Count
-            && before.Settings.All(pair => after.Settings.TryGetValue(pair.Key, out var value) && value == pair.Value);
-
     public async Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -91,15 +82,12 @@ internal sealed class RegistrationCredentials(
         {
             var now = time.GetUtcNow();
             if (_statuses.TryGetValue(integrationId, out var cached) && now - cached.ReadAt < StatusLifetime) { return cached.Snapshot; }
-            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, DigitalBrain.BrainId.Kernel));
+            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, BrainId.Kernel));
             var snapshot = await integrations.Get(integrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
             if (snapshot.Status != IntegrationStatus.Ready && credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
             {
-                var resolved = (await credentialResolver.ResolveAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
-                if (resolved is { Length: > 0 })
-                {
-                    snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] };
-                }
+                var resolved = (await credentialResolver.ResolveAsync(BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
+                if (resolved is { Length: > 0 }) { snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] }; }
             }
             var generation = _statuses.TryGetValue(integrationId, out var previous) && SameRegistration(previous.Snapshot, snapshot)
                 ? previous.Generation : Interlocked.Increment(ref _generation);
@@ -109,11 +97,16 @@ internal sealed class RegistrationCredentials(
         finally { _gate.Release(); }
     }
 
+    private static bool SameRegistration(IntegrationSnapshot before, IntegrationSnapshot after)
+        => before.Status == after.Status && before.Revision == after.Revision
+            && before.MissingFields.SequenceEqual(after.MissingFields, StringComparer.Ordinal)
+            && before.Settings.Count == after.Settings.Count
+            && before.Settings.All(pair => after.Settings.TryGetValue(pair.Key, out var value) && value == pair.Value);
+
     private static AiProvider? KeyedProvider(string integrationId)
         => AiIntegrations.KeyedProviders.Cast<AiProvider?>().FirstOrDefault(provider => AiIntegrations.IdOf(provider!.Value) == integrationId);
 }
 
-// Test seam for hosts that build provider selection without a brain: fixed readiness, endpoints and keys.
 internal sealed class FixedAiCredentials : IAiCredentials
 {
     private readonly Dictionary<string, (string ApiKey, string? Endpoint)> _ready = new(StringComparer.Ordinal);
@@ -140,13 +133,19 @@ internal sealed class FixedAiCredentials : IAiCredentials
 
     public async Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default)
     {
-        if (!_ready.TryGetValue(integrationId, out var entry)) { throw new ProviderUnavailableException(integrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]); }
-        return new ReleasedIntegration { Snapshot = await StatusOf(integrationId, cancellationToken), Values = new() { [AiIntegrations.ApiKeyField] = entry.ApiKey } };
+        if (!_ready.TryGetValue(integrationId, out var entry))
+        {
+            throw new ProviderUnavailableException(integrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
+        }
+        return new ReleasedIntegration
+        {
+            Snapshot = await StatusOf(integrationId, cancellationToken).ConfigureAwait(false),
+            Values = new() { [AiIntegrations.ApiKeyField] = entry.ApiKey },
+        };
     }
 
     public async Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default)
-        => (await MaterializeAsync(integrationId, cancellationToken)).Values[field];
-
+        => (await MaterializeAsync(integrationId, cancellationToken).ConfigureAwait(false)).Values[field];
 }
 
 internal static class AiCredentialsExtensions

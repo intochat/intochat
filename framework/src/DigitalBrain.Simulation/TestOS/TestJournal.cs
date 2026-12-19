@@ -1,13 +1,10 @@
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>
-/// One brain's journal in TestOS: neuron state and the signals of each state change, held in memory.
-/// Backed by <see cref="MemoryJournal"/>.
-/// </summary>
 public sealed class TestJournal : IBrainJournal, ISignalHistory
 {
     private readonly MemoryJournal _memoryJournal;
@@ -21,31 +18,25 @@ public sealed class TestJournal : IBrainJournal, ISignalHistory
         _memoryJournal = new MemoryJournal(brain, time);
     }
 
-    internal MemoryJournal MemoryJournal => _memoryJournal;
-
-    /// <summary>The brain this journal belongs to.</summary>
     public BrainId Brain { get; }
 
-    /// <summary>How many state saves were written, across all neurons.</summary>
     public int Saves => _saves;
 
-    /// <summary>The last sequence <paramref name="publisher"/> wrote, or 0.</summary>
-    public long Last(NeuronId publisher) => _memoryJournal.LastSequenceOf(publisher);
+    internal MemoryJournal MemoryJournal => _memoryJournal;
 
-    /// <summary>The brain's last append position (the brain-wide sequence), or 0.</summary>
     internal long Position => _memoryJournal.Last.Value;
 
-    /// <summary>The floor of <paramref name="publisher"/>: every sequence at or below it is trimmed.</summary>
+    public long Last(NeuronId publisher) => _memoryJournal.LastSequenceOf(publisher);
+
     public long Floor(NeuronId publisher) => _memoryJournal.FloorOf(publisher).Value;
 
-    /// <summary>The held signals of <paramref name="publisher"/>, in sequence order.</summary>
     public IReadOnlyList<JournaledSignal> Signals(NeuronId publisher)
     {
         var list = new List<JournaledSignal>();
         long since = 0;
         while (true)
         {
-            var page = _memoryJournal.Read(publisher, since, 1000, CancellationToken.None).GetAwaiter().GetResult();
+            var page = Completed(_memoryJournal.Read(publisher, since, 1000, CancellationToken.None));
             list.AddRange(page.Signals);
             if (page.Signals.Count < 1000 || page.Signals.Count == 0 || page.Signals[^1].Sequence >= page.Last) { break; }
             since = page.Signals[^1].Sequence;
@@ -53,28 +44,21 @@ public sealed class TestJournal : IBrainJournal, ISignalHistory
         return list;
     }
 
-    /// <inheritdoc />
     public Task<SignalPage> Read(NeuronId publisher, long since, int limit, CancellationToken ct)
         => _memoryJournal.Read(publisher, since, limit, ct);
 
-    /// <inheritdoc />
     public Task<SignalPage> Read(long since, int limit, CancellationToken ct)
         => _memoryJournal.Read(since, limit, ct);
 
-    /// <inheritdoc />
     public Task<SignalPage> ReadTrace(string traceId, long since, int limit, CancellationToken ct)
         => _memoryJournal.ReadTrace(traceId, since, limit, ct);
 
-    /// <inheritdoc />
     public IAsyncEnumerable<JournaledSignal> Watch(long since, CancellationToken ct)
         => _memoryJournal.Watch(since, ct);
 
     Task<CommitResult> IBrainJournal.Append(Commit commit, CancellationToken ct)
     {
-        if (commit.State is { Change: StateChange.Write })
-        {
-            Interlocked.Increment(ref _saves);
-        }
+        if (commit.State is { Change: StateChange.Write }) { Interlocked.Increment(ref _saves); }
         return _memoryJournal.Append(commit, ct);
     }
 
@@ -89,45 +73,40 @@ public sealed class TestJournal : IBrainJournal, ISignalHistory
 
     internal T? Load<T>(NeuronId id)
     {
-        var record = _memoryJournal.ReadRecord(id, "state", CancellationToken.None).GetAwaiter().GetResult();
-        return record is null ? default : JsonSerializer.Deserialize<T>(record.Bytes.Span, RuntimeProtocol.OptionsFor(typeof(T)));
+        var record = Completed(_memoryJournal.ReadRecord(id, "state", CancellationToken.None));
+        return record is null ? default : (T?)RuntimeProtocol.Deserialize(record.Bytes.Span, typeof(T));
     }
 
     internal IReadOnlyList<JournaledSignal> Save<T>(NeuronId id, T next, IReadOnlyList<Signal> signals)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(next, RuntimeProtocol.OptionsFor(next?.GetType() ?? typeof(T)));
+        var bytes = RuntimeProtocol.SerializeToUtf8Bytes(next, next?.GetType() ?? typeof(T));
         var stateWrite = new StateWrite("state", StateChange.Write, bytes, null);
         var stamp = TestCause.Stamp();
         var commit = new Commit(id, stateWrite, signals, null, new Stamp(stamp.TraceId, stamp.CausationId));
-        var result = Append(commit, CancellationToken.None).GetAwaiter().GetResult();
-        return result.Journaled(commit);
+        return Completed(Append(commit, CancellationToken.None)).Journaled(commit);
     }
 
     internal IReadOnlyList<JournaledSignal> Append(NeuronId publisher, IReadOnlyList<Signal> signals)
     {
         var stamp = TestCause.Stamp();
         var commit = new Commit(publisher, null, signals, null, new Stamp(stamp.TraceId, stamp.CausationId));
-        var result = Append(commit, CancellationToken.None).GetAwaiter().GetResult();
-        return result.Journaled(commit);
+        return Completed(Append(commit, CancellationToken.None)).Journaled(commit);
     }
 
     internal void Seed(NeuronId id, JsonElement state)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(state, RuntimeProtocol.Json);
+        var bytes = RuntimeProtocol.SerializeToUtf8Bytes(state, typeof(JsonElement));
         var commit = new Commit(id, new StateWrite("state", StateChange.Write, bytes, null), [], null, new Stamp(null, null));
-        _memoryJournal.Append(commit, CancellationToken.None).GetAwaiter().GetResult();
+        _ = Completed(_memoryJournal.Append(commit, CancellationToken.None));
     }
 
     internal void Clear(NeuronId id)
     {
         var commit = new Commit(id, new StateWrite("state", StateChange.Clear, ReadOnlyMemory<byte>.Empty, null), [], null, new Stamp(null, null));
-        _memoryJournal.Append(commit, CancellationToken.None).GetAwaiter().GetResult();
+        _ = Completed(_memoryJournal.Append(commit, CancellationToken.None));
     }
 
-    internal IEnumerable<NeuronId> Publishers()
-    {
-        return _memoryJournal.Marks(null).Select(m => m.Publisher).Distinct();
-    }
+    internal IEnumerable<NeuronId> Publishers() => _memoryJournal.Marks(null).Select(m => m.Publisher).Distinct();
 
     internal void Checkpoint(NeuronId publisher, TestOSOptions options, long? lowestLive)
     {
@@ -136,5 +115,12 @@ public sealed class TestJournal : IBrainJournal, ISignalHistory
         var floor = RetentionMath.Floor(Last(publisher), options.HistoryWindowSignals, signals.Count(entry => entry.At > cutoff), lowestLive);
         var floorPos = _memoryJournal.PositionAt(publisher, floor).Value;
         _memoryJournal.Trim(publisher, floor, floorPos);
+    }
+
+    private static T Completed<T>(Task<T> task)
+    {
+        if (task.IsCompletedSuccessfully) { return task.Result; }
+        if (task.IsFaulted && task.Exception?.InnerException is { } error) { ExceptionDispatchInfo.Capture(error).Throw(); }
+        throw new InvalidOperationException("Expected synchronous completion from MemoryJournal.");
     }
 }

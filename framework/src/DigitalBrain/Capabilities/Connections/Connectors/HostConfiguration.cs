@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace DigitalBrain.Capabilities.Connections.Connectors;
 
-// Typed accessors over the configuration contract between the AppHost and the Host.
 public static class HostConfiguration
 {
     public const string OtlpEndpointVariable = "OTEL_EXPORTER_OTLP_ENDPOINT";

@@ -14,13 +14,14 @@ internal static class PublicBrowserNetwork
         {
             throw new ArgumentException("Web browsing accepts only public HTTP(S) URLs on their standard ports, without credentials.", nameof(url));
         }
-
         var host = uri.IdnHost.TrimEnd('.');
         if (host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
             || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
-            || !host.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(host, out _)
-            || IPAddress.TryParse(host, out var address) && !HttpHosts.IsPublic(address))
-        { throw new ArgumentException("Private network addresses are unavailable.", nameof(url)); }
+            || (!host.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(host, out _))
+            || (IPAddress.TryParse(host, out var address) && !HttpHosts.IsPublic(address)))
+        {
+            throw new ArgumentException("Private network addresses are unavailable.", nameof(url));
+        }
         return uri;
     }
 
@@ -30,17 +31,15 @@ internal static class PublicBrowserNetwork
         if (normalized.Equals("localhost", StringComparison.OrdinalIgnoreCase)
             || normalized.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
             || normalized.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-            || !normalized.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(normalized, out _))
+            || (!normalized.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(normalized, out _)))
         {
             throw new ArgumentException("Local network names are unavailable to web browsing.", nameof(host));
         }
-
         var addresses = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
         if (addresses.Length == 0 || addresses.Any(static address => !HttpHosts.IsPublic(address)))
         {
             throw new ArgumentException("Web browsing cannot access private, loopback, link-local, multicast, or reserved network addresses.", nameof(host));
         }
-
         return addresses;
     }
 
@@ -53,24 +52,12 @@ internal static class PublicBrowserNetwork
             var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
-                // Connect to the validated address itself, so DNS cannot change between validation and connection.
                 await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), cancellationToken).ConfigureAwait(false);
                 return new NetworkStream(socket, ownsSocket: true);
             }
-            catch (SocketException exception)
-            {
-                socket.Dispose();
-                lastError = exception;
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
+            catch (SocketException exception) { socket.Dispose(); lastError = exception; }
+            catch { socket.Dispose(); throw; }
         }
-
         throw new HttpRequestException("The public website could not be reached.", lastError);
     }
-
-
 }

@@ -14,7 +14,7 @@ ARG USER_NAME=agent
 ARG USER_UID=1000
 ARG USER_GID=1000
 ARG FLUTTER_VERSION=3.47.6
-ARG PLAYWRIGHT_VERSION=1.65.1
+ARG PLAYWRIGHT_VERSION=1.65.2
 
 ENV DEBIAN_FRONTEND=noninteractive \
     FLUTTER_HOME=/opt/flutter \
@@ -68,15 +68,19 @@ RUN set -eux; \
         "/home/${USER_NAME}/.config" \
         "/home/${USER_NAME}/.local/share" \
         "/home/${USER_NAME}/.cache" \
+        "/home/${USER_NAME}/.nuget/packages" \
+        "/home/${USER_NAME}/.pub-cache" \
         "/home/${USER_NAME}/tmp" \
         "/home/${USER_NAME}/intochat-home" \
-        /workspace; \
-    chown -R "${USER_UID}:${USER_GID}" "/home/${USER_NAME}" /workspace "${FLUTTER_HOME}"
+        /workspaces/intochat; \
+    chown -R "${USER_UID}:${USER_GID}" "/home/${USER_NAME}" /workspaces "${FLUTTER_HOME}"
 
 ENV HOME=/home/agent \
     XDG_CONFIG_HOME=/home/agent/.config \
     XDG_DATA_HOME=/home/agent/.local/share \
     XDG_CACHE_HOME=/home/agent/.cache \
+    NUGET_PACKAGES=/home/agent/.nuget/packages \
+    PUB_CACHE=/home/agent/.pub-cache \
     TMPDIR=/home/agent/tmp \
     DOTNET_CLI_HOME=/home/agent \
     DOTNET_NOLOGO=true \
@@ -85,5 +89,5 @@ ENV HOME=/home/agent \
     GIT_CONFIG_NOSYSTEM=1 \
     GIT_CONFIG_GLOBAL=/dev/null
 
-WORKDIR /workspace
+WORKDIR /workspaces/intochat
 USER agent

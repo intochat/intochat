@@ -12,9 +12,6 @@ using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
-// The os side's calls into DigitalBrain plain neurons (06-08): every call goes to the runtime host grain of the [Neuron] class of
-// the target's type, carrying the caller's neuron id in the runtime's provenance slot (RequestContext "db.caller", which host
-// grains read as Context.Caller). The kernel composition owns it (IPlainNeurons, IPlainSignals).
 public sealed class KernelInvocationSink(
     IGrainFactory grains,
     string caller,
@@ -93,6 +90,7 @@ public sealed class KernelInvocationSink(
 
     internal static string? HostTypeOfLoaded(string type) => HostTypeOf(type);
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Neuron] classes are preserved by AotPreservationGenerator across all Kernel and module assemblies.")]
     private static string? HostTypeOf(string type) => HostTypes.GetOrAdd(type, static name =>
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(static a => !a.IsDynamic))

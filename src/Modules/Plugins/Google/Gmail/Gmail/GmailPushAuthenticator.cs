@@ -1,6 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Log;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,18 +10,18 @@ using Microsoft.IdentityModel.Tokens;
 namespace IntoChat.OS.Modules.Google.Gmail;
 
 internal interface IGmailPushAuthenticator { Task<bool> AuthenticateAsync(HttpRequest request, CancellationToken cancellationToken); }
-internal sealed class GmailPushAuthenticator(
+
+internal sealed partial class GmailPushAuthenticator(
     IModuleIntegrations<GmailModule> integrations,
     ILogger<GmailPushAuthenticator>? logger = null) : IGmailPushAuthenticator
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<GmailPushAuthenticator>.Instance;
-    // Issuer metadata is authentication control-plane work: there is no trusted selected brain before verification.
-    // Share the issuer cache and bound its dedicated HTTPS transport instead of borrowing a route's payer authority.
     private static readonly HttpClient MetadataClient = new(new SocketsHttpHandler { AllowAutoRedirect = false })
     { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 64 * 1024 };
     private static readonly ConfigurationManager<OpenIdConnectConfiguration> Configuration = new(
         "https://accounts.google.com/.well-known/openid-configuration", new OpenIdConnectConfigurationRetriever(),
         new HttpDocumentRetriever(MetadataClient) { RequireHttps = true });
+
     public async Task<bool> AuthenticateAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         var authorization = request.Headers.Authorization.ToString();
@@ -37,12 +36,13 @@ internal sealed class GmailPushAuthenticator(
         }
         catch (Exception error) when (error is SecurityTokenException or ArgumentException or InvalidOperationException or HttpRequestException)
         {
-            _logger.LogSwallowed(error, "authenticating Gmail PubSub push JWT");
+            WarnPushJwtAuthFailed(_logger, error);
             return false;
         }
         catch (TimeoutException) { return false; }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
     }
+
     internal static bool ValidatePushToken(string token, OpenIdConnectConfiguration metadata, string audience, string email)
     {
         if (token.Length > 16 * 1024) { return false; }
@@ -61,4 +61,7 @@ internal sealed class GmailPushAuthenticator(
         }, out _);
         return principal.FindFirst("email")?.Value == email && principal.FindFirst("email_verified")?.Value is "true" or "True";
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed authenticating Gmail PubSub push JWT.")]
+    private static partial void WarnPushJwtAuthFailed(ILogger logger, Exception exception);
 }

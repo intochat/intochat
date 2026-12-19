@@ -3,21 +3,20 @@ using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Contracts;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
-internal sealed class WindowsConsentedFolderRootProvider(
+internal sealed partial class WindowsConsentedFolderRootProvider(
     IServiceProvider services,
     MachineId thisMachine,
-    ILogger<WindowsConsentedFolderRootProvider>? logger = null) : IConsentedFolderRootProvider
+    ILogger<WindowsConsentedFolderRootProvider> logger) : IConsentedFolderRootProvider
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WindowsConsentedFolderRootProvider>.Instance;
+    private readonly ILogger _logger = logger;
+
     public async Task<string[]> GetConsentedRootsAsync(string brainId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -36,8 +35,11 @@ internal sealed class WindowsConsentedFolderRootProvider(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "reading consented Windows folder roots");
+            Warn_reading_consented_Windows_folder_roo(_logger, error);
             return [];
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "reading consented Windows folder roots")]
+    private static partial void Warn_reading_consented_Windows_folder_roo(ILogger logger, Exception exception);
 }

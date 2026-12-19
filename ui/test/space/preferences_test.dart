@@ -21,11 +21,13 @@ void main() {
       'theme',
       'reducedMotion',
       'compactDensity',
+      'density',
     ]);
     final restored = WorkspaceStore(readPreferences: () async => saved);
     await restored.load();
     expect(restored.settings.reducedMotion, isTrue);
     expect(restored.settings.theme, 'warm-paper');
+    expect(restored.settings.density, 'comfortable');
     store.dispose();
     restored.dispose();
   });

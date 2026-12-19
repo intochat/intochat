@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../primitives/display_primitives.dart';
+import '../../primitives/primitives.dart';
 import '../keys.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 import 'card_shell.dart';
 
 enum SecretState { pending, entering, saved, skipped }

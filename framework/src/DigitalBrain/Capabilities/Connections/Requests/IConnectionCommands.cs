@@ -2,8 +2,6 @@ using DigitalBrain.Brains;
 
 namespace DigitalBrain.Capabilities.Connections.Requests;
 
-// The single write path for an account: Settings, the HTTP edge and the shell all call this.
-// It owns auth-method dispatch (credential, device flow, browser login) and never returns a token.
 public sealed record ConnectAccount(
     BrainId Brain,
     string ConnectorId,

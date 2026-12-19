@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Xml.Linq;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Tests.Support;
@@ -11,11 +10,6 @@ internal sealed record DeploymentSnapshot(
     SortedDictionary<string, string?> Settings)
 {
     static DeploymentSnapshot() => IntoChatOSHostingExtensions.InitializeConfigurationRoot();
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-    };
 
     public static DeploymentSnapshot Of(IntoChatOSBuilder os)
     {
@@ -116,29 +110,6 @@ internal sealed record DeploymentSnapshot(
             hash.Add(v, StringComparer.Ordinal);
         }
         return hash.ToHashCode();
-    }
-
-    public static DeploymentSnapshot Load(string fileName)
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "AspireHosting", "Snapshots", fileName);
-        var json = File.ReadAllText(path);
-        var snapshot = JsonSerializer.Deserialize<DeploymentSnapshot>(json, JsonOptions)
-            ?? throw new InvalidOperationException($"Snapshot '{path}' deserialized to null.");
-        var normalized = new SortedDictionary<string, string?>(snapshot.Settings, StringComparer.OrdinalIgnoreCase);
-        return snapshot with { Settings = normalized };
-    }
-
-    public static void SaveSource(string fileName, DeploymentSnapshot snapshot)
-    {
-        var unitTestDir = Path.GetDirectoryName(ProjectPath("IntoChat.OS.Tests.Unit"))!;
-        var sourcePath = Path.Combine(unitTestDir, "AspireHosting", "Snapshots", fileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
-        var json = JsonSerializer.Serialize(snapshot, JsonOptions) + Environment.NewLine;
-        File.WriteAllText(sourcePath, json);
-
-        var outputPath = Path.Combine(AppContext.BaseDirectory, "AspireHosting", "Snapshots", fileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        File.WriteAllText(outputPath, json);
     }
 
     public static string ProjectPath(string projectName)

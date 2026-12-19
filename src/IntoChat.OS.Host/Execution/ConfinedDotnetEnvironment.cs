@@ -1,8 +1,5 @@
 namespace IntoChat.OS.Host.Execution;
 
-// The SDK switches every confined dotnet child gets. A confined child runs with a scratch or redirected home, so each
-// command is a dotnet first run; on Windows a first run appends <home>\.dotnet\tools to the user's PATH in the registry
-// and creates the HTTPS development certificate. Both are turned off here, together with telemetry and the banner.
 public static class ConfinedDotnetEnvironment
 {
     public static IReadOnlyDictionary<string, string> Variables { get; } = new Dictionary<string, string>(StringComparer.Ordinal)

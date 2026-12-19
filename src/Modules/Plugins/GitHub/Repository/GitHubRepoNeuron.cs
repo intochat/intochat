@@ -13,13 +13,12 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
             return base.State;
         }
 
-        var resolved = await GitHubTwinSupport.TryResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true);
-        if (resolved is null)
+        if (await GitHubTwinSupport.TryResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true) is not { } resolved)
         {
             return base.State;
         }
 
-        var (connection, coords) = resolved.Value;
+        var (connection, coords) = resolved;
         var defaultBranch = string.IsNullOrWhiteSpace(base.State.DefaultBranch) || base.State.DefaultBranch == "main"
             ? (await connection.Query(new(GitHubTwinOpKind.GetDefaultBranch), ct).ConfigureAwait(true)).Text ?? "main"
             : base.State.DefaultBranch;
@@ -58,11 +57,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
     }
 
     public async Task<GitHubIssueSummary> CreateIssue(
-        string title,
-        string body = "",
-        string[]? labels = null,
-        string[]? assignees = null,
-        CancellationToken ct = default)
+        string title, string body = "", string[]? labels = null, string[]? assignees = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ct.ThrowIfCancellationRequested();
@@ -70,9 +65,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
         var created = (await connection.Mutate(new(GitHubTwinOpKind.CreateIssue, TextA: title, TextB: body, Items: labels, SecondaryItems: assignees), ct).ConfigureAwait(true)).Issue!;
         var eventId = GitHubTwinEvents.IssueOpened(created.Number);
 
-        await Brain.Get<IGitHubIssueSync>(GitHubIssueKey.Of(created.Repository, created.Number))
-            .ApplyOutboundCreated(created, eventId, ct)
-            .ConfigureAwait(true);
+        await Brain.Get<IGitHubIssueSync>(GitHubIssueKey.Of(created.Repository, created.Number)).ApplyOutboundCreated(created, eventId, ct).ConfigureAwait(true);
 
         var summary = created.ToSummary();
         await Store(WithCoords(coords) with
@@ -84,12 +77,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
     }
 
     public async Task<GitHubPrSummary> CreatePullRequest(
-        string title,
-        string head,
-        string baseBranch = "main",
-        string body = "",
-        bool draft = false,
-        CancellationToken ct = default)
+        string title, string head, string baseBranch = "main", string body = "", bool draft = false, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(head);
@@ -98,9 +86,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
         var created = (await connection.Mutate(new(GitHubTwinOpKind.CreatePullRequest, TextA: title, TextB: head, TextC: baseBranch, Flag: draft, TextD: body), ct).ConfigureAwait(true)).PullRequest!;
         var eventId = GitHubTwinEvents.PrOpened(created.Number);
 
-        await Brain.Get<IGitHubPullRequestSync>(GitHubPullRequestKey.Of(created.Repository, created.Number))
-            .ApplyOutboundCreated(created, eventId, ct)
-            .ConfigureAwait(true);
+        await Brain.Get<IGitHubPullRequestSync>(GitHubPullRequestKey.Of(created.Repository, created.Number)).ApplyOutboundCreated(created, eventId, ct).ConfigureAwait(true);
 
         var summary = created.ToSummary();
         await Store(WithCoords(coords) with
@@ -137,19 +123,13 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
     public Task UpsertIssueSummary(GitHubIssueSummary summary, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return Store(base.State with
-        {
-            OpenIssues = UpsertSummary(base.State.OpenIssues, summary, static s => s.Number, summary.IsOpen),
-        });
+        return Store(base.State with { OpenIssues = UpsertSummary(base.State.OpenIssues, summary, static s => s.Number, summary.IsOpen) });
     }
 
     public Task UpsertPrSummary(GitHubPrSummary summary, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        return Store(base.State with
-        {
-            OpenPullRequests = UpsertSummary(base.State.OpenPullRequests, summary, static s => s.Number, summary.IsOpen),
-        });
+        return Store(base.State with { OpenPullRequests = UpsertSummary(base.State.OpenPullRequests, summary, static s => s.Number, summary.IsOpen) });
     }
 
     public Task ReconcileSummaries(GitHubIssueSummary[] issues, GitHubPrSummary[] pullRequests, DateTimeOffset? lastWebhookAt, CancellationToken ct = default)
@@ -178,11 +158,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
     {
         var number = keyOf(item);
         var list = existing.Where(x => keyOf(x) != number).ToList();
-        if (keepOpen)
-        {
-            list.Add(item);
-        }
-
+        if (keepOpen) { list.Add(item); }
         return [.. list.OrderBy(keyOf)];
     }
 }

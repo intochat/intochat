@@ -1,62 +1,41 @@
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using DigitalBrain.Units;
-using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
 [Neuron("artcraft.studio")]
-internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> options) : Neuron, IArtCraftStudio
+internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
 {
-    public async Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
+    private readonly IOptions<ArtCraftModuleOptions> _options;
+    private readonly NativeFigCraftEngine _nativeFigCraft = new();
+    private readonly Backends.IStudio3dBackend[] _backends3d;
+
+    [ActivatorUtilitiesConstructor]
+    public ArtCraftStudioNeuron(
+        IOptions<ArtCraftModuleOptions>? options = null,
+        IEnumerable<Backends.IStudio3dBackend>? backends3d = null)
     {
-        var studio = StudioId.Parse(app);
-        var (descriptor, mcpUrl, webPath) = options.Value.For(studio);
-        if (mcpUrl is null)
-        {
-            throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
-        }
-
-        var localKey = IMcpToolConnection.KeyOf(studio.Value);
-        var key = new NeuronId(Id.Brain, "mcp.tool", localKey).FullKey();
-        var server = Brain.Get<IMcpToolConnection>(localKey);
-        if (await server.ReadState(ct) is not { Connected: true } state || state.Url != mcpUrl)
-        {
-            await server.ConnectServer(new McpConnectionConfig(mcpUrl, descriptor.Title), ct);
-        }
-
-        return new ArtCraftSession(studio.Value, descriptor.Title, key, webPath);
+        _options = options ?? Options.Create(new ArtCraftModuleOptions());
+        _backends3d = backends3d?.ToArray() ?? [];
     }
 
-    public async Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)
+    public Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
+        => ResolveBackend(StudioId.Parse(app)).OpenAsync(ct);
+
+    public async Task<IReadOnlyList<ToolDescriptor>> ListTools(string app, string? filter = null, CancellationToken ct = default)
+        => FilterTools(await ResolveBackend(StudioId.Parse(app)).ListToolsAsync(ct), filter);
+
+    public Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
-        var session = await Open(app, ct);
-        return await RunWithReconnectAsync(session.App, toolName, string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson, ct);
+        var normalizedArgs = StudioJsonPayloads.NormalizeJsonObject(argsJson, nameof(argsJson));
+        return ResolveBackend(StudioId.Parse(app)).RunToolAsync(toolName, normalizedArgs, ct);
     }
 
-    private async Task<ToolResult> RunWithReconnectAsync(string app, string toolName, string argsJson, CancellationToken ct)
-    {
-        var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(app));
-        try
-        {
-            return await server.Run(toolName, argsJson, ct);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
-        {
-            // artcraft-mcp may scale to zero between calls and drop its mcp-proxy session; force a fresh reconnect once.
-            var studio = StudioId.Parse(app);
-            var (descriptor, mcpUrl, _) = options.Value.For(studio);
-            if (mcpUrl is null) { throw; }
-            await server.ConnectServer(new McpConnectionConfig(mcpUrl, descriptor.Title), ct);
-            return await server.Run(toolName, argsJson, ct);
-        }
-    }
-
-    public async Task<StudioEditResult> EditDocument(
+    public Task<StudioEditResult> EditDocument(
         string app,
         string documentPath,
         string commandId,
@@ -68,56 +47,48 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         _ = inputBytes;
         ArgumentException.ThrowIfNullOrWhiteSpace(documentPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(commandId);
+        var normalizedParams = StudioJsonPayloads.NormalizeJsonObject(paramsJson, nameof(paramsJson));
+        var request = new DocumentEditSpec(documentPath.Trim(), commandId.Trim(), normalizedParams, outputPath?.Trim());
+        return ResolveBackend(StudioId.Parse(app)).EditDocumentAsync(request, ct);
+    }
 
-        var session = await Open(app, ct);
-        var descriptor = ArtCraftCatalog.Get(session.App);
-        var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(session.App));
-        var storedInput = ArtCraftWorkspaceMount.ToStoredPath(documentPath);
-        var defaultExt = "." + descriptor.OutputFormat;
-        var storedOutput = string.IsNullOrWhiteSpace(outputPath)
-            ? $"/work/{Path.GetFileNameWithoutExtension(storedInput)}.edited{defaultExt}"
-            : ArtCraftWorkspaceMount.ToStoredPath(outputPath);
+    internal static string FormatPreviewDataUrl(ToolResult screenshotResult)
+        => !screenshotResult.IsError
+            && screenshotResult.Blobs is { Length: > 0 } blobs
+            && !string.IsNullOrWhiteSpace(blobs[0].Data)
+                ? $"data:{blobs[0].MediaType};base64,{blobs[0].Data}"
+                : string.Empty;
 
-        var mountRoot = options.Value.WorkspaceMountRoot;
-        var containerInput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedInput, mountRoot);
-        var containerOutput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedOutput, mountRoot);
-        var isNewGradient = string.Equals(commandId.Trim(), "layer.newFillLayer.gradient", StringComparison.Ordinal);
-
-        var openResult = await RunWithReconnectAsync(
-            session.App,
-            isNewGradient ? "doc_new" : "doc_open",
-            isNewGradient ? "{\"width\":512,\"height\":512,\"name\":\"Gradient\"}" : JsonSerializer.Serialize(new { path = containerInput }),
-            ct);
-        if (openResult.IsError)
+    private IStudioBackend ResolveBackend(StudioId studio)
+    {
+        var (descriptor, mcpUrl, webPath) = _options.Value.For(studio);
+        if (mcpUrl is not null)
         {
-            throw new InvalidOperationException($"{session.Title} could not open '{storedInput}': {openResult.Text}");
+            return new McpStudioBackend(Id.Brain, Brain, studio, descriptor, mcpUrl, webPath, _options.Value.WorkspaceMountRoot);
         }
-
-        var normalizedParams = string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson;
-        var cmdArgs = $"{{\"id\":{JsonSerializer.Serialize(commandId)},\"params\":{normalizedParams}}}";
-        var cmdResult = await server.Run("command_run", cmdArgs, ct);
-        if (cmdResult.IsError)
+        if (string.Equals(studio.Value, "figcraft", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"{session.Title} command '{commandId}' failed: {cmdResult.Text}");
+            return new NativeFigCraftBackend(Id.Brain, studio, descriptor, webPath, _options.Value.WorkspaceMountRoot, _nativeFigCraft);
         }
-
-        var previewResult = await server.Run("render_preview", "{\"format\":\"png\"}", ct);
-        var previewUrl = !previewResult.IsError && previewResult.Blobs is { Length: > 0 } blobs && !string.IsNullOrWhiteSpace(blobs[0].Data)
-            ? $"data:{blobs[0].MediaType};base64,{blobs[0].Data}"
-            : string.Empty;
-
-        var outputFormat = Path.GetExtension(storedOutput).TrimStart('.').ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(outputFormat))
+        if (string.Equals(studio.Value, "solidcraft", StringComparison.OrdinalIgnoreCase) && _backends3d.Length > 0)
         {
-            outputFormat = descriptor.OutputFormat;
+            var preferred3d = _backends3d.FirstOrDefault(static b => string.Equals(b.BackendId, Backends.ScultaMcp3dBackend.Id, StringComparison.OrdinalIgnoreCase))
+                ?? _backends3d[0];
+            return new Studio3dBackendAdapter(Id.Brain, webPath, _options.Value.WorkspaceMountRoot, preferred3d, _backends3d);
         }
+        throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
+    }
 
-        var saveResult = await server.Run("doc_save", JsonSerializer.Serialize(new { path = containerOutput, format = outputFormat }), ct);
-        if (saveResult.IsError)
-        {
-            throw new InvalidOperationException($"{session.Title} could not save '{storedOutput}': {saveResult.Text}");
-        }
-
-        return new StudioEditResult(session.App, commandId, storedInput, storedOutput, previewUrl);
+    private static IReadOnlyList<ToolDescriptor> FilterTools(IReadOnlyList<ToolDescriptor> tools, string? filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter)) { return tools; }
+        var term = filter.Trim();
+        return
+        [
+            .. tools.Where(t =>
+                t.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || t.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || t.Description.Contains(term, StringComparison.OrdinalIgnoreCase)),
+        ];
     }
 }

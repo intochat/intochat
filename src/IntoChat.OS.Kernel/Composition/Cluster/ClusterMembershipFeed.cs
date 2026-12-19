@@ -1,12 +1,13 @@
+using IntoChat.OS.Host.Cluster;
 using Microsoft.Extensions.Logging;
 using Orleans.Runtime;
-using IntoChat.OS.Host.Cluster;
 
 namespace IntoChat.OS.Kernel.Composition.Cluster;
 
-// Orleans already owns one membership-update pump per silo. Enumerating its multicast
-// stream adds no management RPC, timer, or global registry of grain references.
-internal sealed class ClusterMembershipFeed(IClusterMembershipService membership, ILogger<ClusterMembershipFeed> logger, TimeProvider? clock = null) : IClusterMembershipFeed
+internal sealed class ClusterMembershipFeed(
+    IClusterMembershipService membership,
+    ILogger<ClusterMembershipFeed> logger,
+    TimeProvider? clock = null) : IClusterMembershipFeed
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -25,57 +26,81 @@ internal sealed class ClusterMembershipFeed(IClusterMembershipService membership
 
     private sealed class Subscription : IAsyncDisposable
     {
-        private readonly CancellationTokenSource stopping = new();
-        private readonly Task pump;
+        private readonly IClusterMembershipService _membership;
+        private readonly Func<ClusterSnapshot?, Task> _changed;
+        private readonly ILogger _logger;
+        private readonly TimeProvider _clock;
+        private readonly CancellationTokenSource _stopping = new();
+        private readonly Task _pump;
 
         public Subscription(IClusterMembershipService membership, Func<ClusterSnapshot?, Task> changed, ILogger logger, TimeProvider clock)
         {
-            // A background callback must not inherit the user/trace that activated its grain.
-            using (ExecutionContext.SuppressFlow()) { pump = Task.Run(Run); }
+            _membership = membership;
+            _changed = changed;
+            _logger = logger;
+            _clock = clock;
+            using (ExecutionContext.SuppressFlow()) { _pump = Task.Run(RunAsync); }
+        }
 
-            async Task Run()
+        private async Task RunAsync()
+        {
+            var unavailable = false;
+            ClusterSnapshot? previous = null;
+            while (!_stopping.IsCancellationRequested)
             {
-                var unavailable = false;
-                ClusterSnapshot? previous = null;
-                while (!stopping.IsCancellationRequested)
+                try
                 {
-                    try
-                    {
-                        await foreach (var snapshot in membership.MembershipUpdates.WithCancellation(stopping.Token))
-                        {
-                            var next = Project(snapshot);
-                            if (!unavailable && previous is not null && previous.Silos.SequenceEqual(next.Silos)) { continue; }
-                            await changed(next).WaitAsync(stopping.Token);
-                            previous = next;
-                            unavailable = false;
-                        }
-                        stopping.Token.ThrowIfCancellationRequested();
-                        throw new InvalidOperationException("Orleans membership updates ended before shutdown.");
-                    }
-                    catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
-                    catch (Exception error)
-                    {
-                        if (!unavailable)
-                        {
-                            logger.LogWarning(error, "Cluster membership updates could not be delivered; resubscribing.");
-                            unavailable = true;
-                            try { await changed(null).WaitAsync(stopping.Token); }
-                            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
-                            catch (Exception notification) { logger.LogWarning(notification, "Cluster membership failure notification failed."); }
-                        }
-                        try { await Task.Delay(TimeSpan.FromSeconds(1), clock, stopping.Token); }
-                        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
-                    }
+                    (unavailable, previous) = await PumpMembershipUpdatesAsync(unavailable, previous).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { return; }
+                catch (Exception error)
+                {
+                    unavailable = await HandlePumpFailureAsync(error, unavailable).ConfigureAwait(false);
+                    if (!await WaitRetryDelayAsync().ConfigureAwait(false)) { return; }
                 }
             }
         }
 
+        private async Task<(bool Unavailable, ClusterSnapshot? Previous)> PumpMembershipUpdatesAsync(bool unavailable, ClusterSnapshot? previous)
+        {
+            await foreach (var snapshot in _membership.MembershipUpdates.WithCancellation(_stopping.Token))
+            {
+                var next = Project(snapshot);
+                if (!unavailable && previous is not null && previous.Silos.SequenceEqual(next.Silos)) { continue; }
+                await _changed(next).WaitAsync(_stopping.Token);
+                previous = next;
+                unavailable = false;
+            }
+
+            _stopping.Token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Orleans membership updates ended before shutdown.");
+        }
+
+        private async Task<bool> HandlePumpFailureAsync(Exception error, bool unavailable)
+        {
+            if (unavailable) { return true; }
+            _logger.LogWarning(error, "Cluster membership updates could not be delivered; resubscribing.");
+            try { await _changed(null).WaitAsync(_stopping.Token); }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { throw; }
+            catch (Exception notification) { _logger.LogWarning(notification, "Cluster membership failure notification failed."); }
+            return true;
+        }
+
+        private async Task<bool> WaitRetryDelayAsync()
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), _clock);
+                return await timer.WaitForNextTickAsync(_stopping.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { return false; }
+        }
+
         public async ValueTask DisposeAsync()
         {
-            await stopping.CancelAsync();
-            // Cancelling WaitAsync also releases a callback queued behind deactivation.
-            await pump;
-            stopping.Dispose();
+            await _stopping.CancelAsync();
+            await _pump;
+            _stopping.Dispose();
         }
     }
 }

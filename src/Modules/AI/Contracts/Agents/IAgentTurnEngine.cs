@@ -2,12 +2,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
-/// <summary>
-/// Kernel Substrate contract for executing an agent turn (Option D Two-Plane OS).
-/// Hot-swappable C# Cortex router behavior scripts and the 2s Safe-Mode Watchdog
-/// invoke this contract so every turn enforces <c>security.posture</c>, assembles all 10 contexts,
-/// streams to <c>IConversation</c>, and publishes <c>TurnSettled</c>.
-/// </summary>
 [NeuronAlias("ai.turn-engine"), DefaultNeuronType("ai.turn-engine"), DefaultNeuronKey(DefaultKey)]
 public interface IAgentTurnEngine
 {

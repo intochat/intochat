@@ -119,9 +119,12 @@ final class JournalTailClient {
     Future<void> abort,
     void Function(List<JournalTailSignal>) onBatch,
   ) async {
+    final effectiveBase = baseUri.scheme == 'unix'
+        ? Uri.parse('http://localhost')
+        : baseUri;
     final request = http.AbortableRequest(
       'GET',
-      baseUri.resolve(
+      effectiveBase.resolve(
         '/brains/${Uri.encodeComponent(brainId)}/journal/tail?since=$since',
       ),
       abortTrigger: abort,

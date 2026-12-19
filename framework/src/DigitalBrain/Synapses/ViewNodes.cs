@@ -3,14 +3,10 @@ using System.Text.Json.Nodes;
 
 namespace DigitalBrain.Units;
 
-// Walks a view's wire JSON: every object with a "key" and either a "kind" or an action member (command, intent, resolve, onSubmit) is addressable;
-// its "command" ({target, signal, args}) is what it sends. A stored view's legacy emits are commands once it is loaded (LegacyViewJson).
 internal static class ViewNodes
 {
-    // The full name of the view model's root record, which the core does not reference.
     public const string ViewType = "DigitalBrain.UI.View";
 
-    // The first node, depth first, whose "key" is the key; command and args objects are not searched.
     public static JsonElement? Find(JsonElement root, string key)
     {
         var pending = new Stack<JsonElement>([root]);
@@ -22,7 +18,6 @@ internal static class ViewNodes
                 if (element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
                     && (Has(element, "kind", JsonValueKind.String) || CarriesAction(element))) { return element; }
                 if (IsChildControlRef(element, key)) { return element; }
-                // A command (and its args) is data, not view: a "key" inside it names no node.
                 foreach (var property in element.EnumerateObject().Reverse().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { pending.Push(property.Value); }
             }
             else if (element.ValueKind == JsonValueKind.Array)
@@ -50,14 +45,11 @@ internal static class ViewNodes
         return slash >= 0 && slash < raw.Length - 1 ? raw[(slash + 1)..] : null;
     }
 
-    // A tab item or select option has no "kind" (only base-typed slots write the discriminator), nor has a card's child button: an action member marks the object.
     private static bool CarriesAction(JsonElement element)
         => Has(element, "command", JsonValueKind.Object) || Has(element, "close", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object) || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object);
 
     private static bool Has(JsonElement element, string name, JsonValueKind kind) => element.TryGetProperty(name, out var value) && value.ValueKind == kind;
 
-    // The node's command (an info bar's is its "close", a field's is its "onSubmit", and a kindless part's, such as a chat composer
-    // or model picker, its "command" or else its "onSubmit"): target and signal are strings, args optional; null when it has none.
     public static DigitalBrain.UI.Command? CommandOf(JsonElement node)
     {
         var kindStr = node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String ? kind.GetString() : null;
@@ -81,14 +73,11 @@ internal static class ViewNodes
         return new DigitalBrain.UI.Command(target.GetString()!, signal.GetString()!, args);
     }
 
-    // The member of a payload the host reserves for who activated the node; an author can never set it.
     public const string By = "by";
 
     private static bool HasBy(JsonElement element)
         => element.ValueKind == JsonValueKind.Object && element.EnumerateObject().Any(p => string.Equals(p.Name, By, StringComparison.OrdinalIgnoreCase));
 
-    // The command's args (a JSON object, or none) with the field value added as "value" and the host-asserted activator as "by";
-    // without one, an author-declared "by" is removed.
     public static JsonElement Payload(JsonElement? args, string? fieldValue, string? by)
     {
         if (fieldValue is null && by is null && args is { } only && !HasBy(only)) { return only.Clone(); }
@@ -112,7 +101,6 @@ internal static class ViewNodes
         return doc.RootElement.Clone();
     }
 
-    // Whether any command (or field onSubmit) in the view declares the host-reserved "by" in its args.
     public static bool DeclaresBy(JsonElement root)
     {
         var pending = new Stack<JsonElement>([root]);

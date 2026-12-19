@@ -31,7 +31,9 @@ public sealed class DataStudioAppFacts
     [Fact]
     public void DataStudioButtonsCommandTheirOwnView()
     {
-        var view = IntoChat.OS.UI.ScreenPreview.With<DataStudioApp, View>(app => app.Render());
+        var view = IntoChat.OS.UI.ScreenPreview.With(
+            new DataStudioApp(Microsoft.Extensions.Logging.Abstractions.NullLogger<DataStudioApp>.Instance),
+            app => app.Render());
         Assert.NotNull(view);
 
         var buttons = ExtractButtons(view).ToArray();

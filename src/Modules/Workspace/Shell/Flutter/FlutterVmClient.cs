@@ -1,14 +1,9 @@
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.Flutter;
 
-/// <summary>
-/// One short-lived JSON-RPC session to a running Flutter app's VM service. Every call is real:
-/// <c>getVM</c>, then the inspector extension or <c>ext.flutter.reassemble</c>. A missing endpoint is
-/// refused with the exact configuration key the operator must set.
-/// </summary>
 internal sealed class FlutterVmClient : IAsyncDisposable
 {
     internal const string SettingKey = "IntoChatOS:Modules:flutter:Options:VmServiceUri";
@@ -28,11 +23,9 @@ internal sealed class FlutterVmClient : IAsyncDisposable
             throw new InvalidOperationException(
                 $"Flutter VM service is not configured. Set {SettingKey} (environment {SettingEnvironment}) to the running app's ws:// or http:// URI.");
         }
-
         if (!Uri.TryCreate(configured.Trim(), UriKind.Absolute, out var parsed))
         {
-            throw new InvalidOperationException(
-                $"{SettingKey} must be an absolute ws://, wss://, http:// or https:// URI, but was '{configured}'.");
+            throw new InvalidOperationException($"{SettingKey} must be an absolute ws://, wss://, http:// or https:// URI, but was '{configured}'.");
         }
 
         var builder = new UriBuilder(parsed)
@@ -47,15 +40,8 @@ internal sealed class FlutterVmClient : IAsyncDisposable
             },
         };
         var path = builder.Path;
-        if (string.IsNullOrEmpty(path) || path == "/")
-        {
-            builder.Path = "/ws";
-        }
-        else if (!path.EndsWith("/ws", StringComparison.OrdinalIgnoreCase))
-        {
-            builder.Path = path.EndsWith('/') ? path + "ws" : path + "/ws";
-        }
-
+        if (string.IsNullOrEmpty(path) || path == "/") { builder.Path = "/ws"; }
+        else if (!path.EndsWith("/ws", StringComparison.OrdinalIgnoreCase)) { builder.Path = path.EndsWith('/') ? path + "ws" : path + "/ws"; }
         return builder.Uri;
     }
 
@@ -77,8 +63,7 @@ internal sealed class FlutterVmClient : IAsyncDisposable
         }
     }
 
-    public async Task<JsonElement> GetVmAsync(CancellationToken cancellationToken)
-        => await CallAsync("getVM", null, cancellationToken).ConfigureAwait(false);
+    public Task<JsonElement> GetVmAsync(CancellationToken cancellationToken) => CallAsync("getVM", null, cancellationToken);
 
     public async Task<string> MainIsolateIdAsync(CancellationToken cancellationToken)
     {
@@ -87,33 +72,19 @@ internal sealed class FlutterVmClient : IAsyncDisposable
         {
             throw new InvalidOperationException("Flutter VM reported no isolates.");
         }
-
         foreach (var isolate in isolates.EnumerateArray())
         {
-            if (isolate.TryGetProperty("isSystemIsolate", out var system) && system.ValueKind == JsonValueKind.True)
-            {
-                continue;
-            }
-
-            if (isolate.TryGetProperty("id", out var id) && id.GetString() is { Length: > 0 } value)
-            {
-                return value;
-            }
+            if (isolate.TryGetProperty("isSystemIsolate", out var system) && system.ValueKind == JsonValueKind.True) { continue; }
+            if (isolate.TryGetProperty("id", out var id) && id.GetString() is { Length: > 0 } value) { return value; }
         }
-
         throw new InvalidOperationException("Flutter VM reported no application isolate.");
     }
 
     public async Task<string> WidgetTreeJsonAsync(bool summaryOnly, CancellationToken cancellationToken)
     {
         var isolateId = await MainIsolateIdAsync(cancellationToken).ConfigureAwait(false);
-        var method = summaryOnly
-            ? "ext.flutter.inspector.getRootWidgetSummaryTree"
-            : "ext.flutter.inspector.getRootWidget";
-        var result = await CallAsync(
-            method,
-            new { isolateId, objectGroup = "intochat" },
-            cancellationToken).ConfigureAwait(false);
+        var method = summaryOnly ? "ext.flutter.inspector.getRootWidgetSummaryTree" : "ext.flutter.inspector.getRootWidget";
+        var result = await CallAsync(method, new FlutterJsonRpcParamsWire(isolateId, "intochat"), cancellationToken).ConfigureAwait(false);
         return result.GetRawText();
     }
 
@@ -121,69 +92,62 @@ internal sealed class FlutterVmClient : IAsyncDisposable
     {
         var vm = await GetVmAsync(cancellationToken).ConfigureAwait(false);
         var errors = new List<string>();
-        if (vm.TryGetProperty("error", out var vmError))
-        {
-            errors.Add(vmError.GetRawText());
-        }
-
-        if (!vm.TryGetProperty("isolates", out var isolates) || isolates.ValueKind != JsonValueKind.Array)
-        {
-            return errors;
-        }
+        if (vm.TryGetProperty("error", out var vmError)) { errors.Add(vmError.GetRawText()); }
+        if (!vm.TryGetProperty("isolates", out var isolates) || isolates.ValueKind != JsonValueKind.Array) { return errors; }
 
         foreach (var isolate in isolates.EnumerateArray())
         {
-            if (isolate.TryGetProperty("isSystemIsolate", out var system) && system.ValueKind == JsonValueKind.True)
-            {
-                continue;
-            }
-
-            if (isolate.TryGetProperty("error", out var isolateError))
-            {
-                errors.Add(isolateError.GetRawText());
-            }
-
-            if (isolate.TryGetProperty("pauseEvent", out var pause)
-                && pause.TryGetProperty("kind", out var kind)
-                && kind.GetString() is { } pauseKind
-                && (pauseKind.Contains("Exception", StringComparison.Ordinal) || pauseKind.Contains("Breakpoint", StringComparison.Ordinal)))
-            {
-                var message = pause.TryGetProperty("message", out var text) ? text.ToString() : pauseKind;
-                errors.Add(message);
-            }
+            CollectIsolateErrors(isolate, errors);
         }
-
         return errors;
     }
 
     public async Task ReassembleAsync(CancellationToken cancellationToken)
     {
         var isolateId = await MainIsolateIdAsync(cancellationToken).ConfigureAwait(false);
-        await CallAsync("ext.flutter.reassemble", new { isolateId }, cancellationToken).ConfigureAwait(false);
+        await CallAsync("ext.flutter.reassemble", new FlutterJsonRpcParamsWire(isolateId), cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<JsonElement> CallAsync(string method, object? parameters, CancellationToken cancellationToken)
+    public async ValueTask DisposeAsync()
+    {
+        if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+        {
+            try { await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).ConfigureAwait(false); }
+            catch (WebSocketException) { _socket.Abort(); }
+        }
+        _socket.Dispose();
+    }
+
+    internal static Task<JsonDocument> ParseFrameAsync(Stream stream, CancellationToken cancellationToken)
+        => JsonDocument.ParseAsync(stream, new JsonDocumentOptions { MaxDepth = 512 }, cancellationToken);
+
+    private static void CollectIsolateErrors(JsonElement isolate, List<string> errors)
+    {
+        if (isolate.TryGetProperty("isSystemIsolate", out var system) && system.ValueKind == JsonValueKind.True) { return; }
+        if (isolate.TryGetProperty("error", out var isolateError)) { errors.Add(isolateError.GetRawText()); }
+        if (isolate.TryGetProperty("pauseEvent", out var pause)
+            && pause.TryGetProperty("kind", out var kind)
+            && kind.GetString() is { } pauseKind
+            && (pauseKind.Contains("Exception", StringComparison.Ordinal) || pauseKind.Contains("Breakpoint", StringComparison.Ordinal)))
+        {
+            errors.Add(pause.TryGetProperty("message", out var text) ? text.ToString() : pauseKind);
+        }
+    }
+
+    private async Task<JsonElement> CallAsync(string method, FlutterJsonRpcParamsWire? parameters, CancellationToken cancellationToken)
     {
         var id = Interlocked.Increment(ref _nextId).ToString();
-        var bytes = parameters is null
-            ? JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method })
-            : JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method, @params = parameters });
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(
+            new FlutterJsonRpcWire("2.0", id, method, parameters),
+            WorkspacePascalJsonContext.Default.FlutterJsonRpcWire);
         await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
 
         while (true)
         {
             using var document = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
             var root = document.RootElement;
-            if (!root.TryGetProperty("id", out var replyId) || !string.Equals(replyId.ToString(), id, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (root.TryGetProperty("error", out var error))
-            {
-                throw new InvalidOperationException($"Flutter VM service {method} failed: {error}");
-            }
-
+            if (!root.TryGetProperty("id", out var replyId) || !string.Equals(replyId.ToString(), id, StringComparison.Ordinal)) { continue; }
+            if (root.TryGetProperty("error", out var error)) { throw new InvalidOperationException($"Flutter VM service {method} failed: {error}"); }
             return root.TryGetProperty("result", out var result) ? result.Clone() : default;
         }
     }
@@ -196,39 +160,12 @@ internal sealed class FlutterVmClient : IAsyncDisposable
         do
         {
             received = await _socket.ReceiveAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
-            if (received.MessageType == WebSocketMessageType.Close)
-            {
-                throw new InvalidOperationException("Flutter VM service closed the connection.");
-            }
-
+            if (received.MessageType == WebSocketMessageType.Close) { throw new InvalidOperationException("Flutter VM service closed the connection."); }
             stream.Write(buffer, 0, received.Count);
         }
         while (!received.EndOfMessage);
 
         stream.Position = 0;
         return await ParseFrameAsync(stream, cancellationToken).ConfigureAwait(false);
-    }
-
-    internal static Task<JsonDocument> ParseFrameAsync(Stream stream, CancellationToken cancellationToken)
-        => JsonDocument.ParseAsync(
-            stream,
-            new JsonDocumentOptions { MaxDepth = 512 },
-            cancellationToken: cancellationToken);
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
-        {
-            try
-            {
-                await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (WebSocketException)
-            {
-                _socket.Abort();
-            }
-        }
-
-        _socket.Dispose();
     }
 }

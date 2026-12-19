@@ -4,7 +4,6 @@ namespace DigitalBrain.Modules.Options;
 
 public static class ModuleSettingsValidation
 {
-    // Public: the credential-name rule shared by settings validation and the architecture contract rules.
     public static bool IsCredentialName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);

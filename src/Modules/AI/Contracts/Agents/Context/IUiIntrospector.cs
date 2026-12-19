@@ -4,15 +4,9 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context;
 
-// A keyed node a screen draws, as the screen directory lists it: a child's node carries the child key path ("panel/save").
 [GenerateSerializer, Alias("ui.introspector.screen-node")]
-public sealed record UiScreenNode(
-    [property: Id(0)] string Key,
-    [property: Id(1)] string Kind,
-    [property: Id(2)] string Label,
-    [property: Id(3)] string? Value = null);
+public sealed record UiScreenNode([property: Id(0)] string Key, [property: Id(1)] string Kind, [property: Id(2)] string Label, [property: Id(3)] string? Value = null);
 
-// One screen as the screen directory reads it, its children drawn in place; ViewJson is bounded.
 [GenerateSerializer, Alias("ui.introspector.screen")]
 public sealed record UiScreenSnapshot
 {
@@ -31,15 +25,8 @@ public sealed record UiStateGraphNode
     [Id(0)] public string Id { get; init; } = "";
     [Id(1)] public int Depth { get; init; }
     [Id(2)] public string Label { get; init; } = "";
-
     public UiStateGraphNode() { }
-
-    public UiStateGraphNode(string id, int depth, string label)
-    {
-        Id = id;
-        Depth = depth;
-        Label = label;
-    }
+    public UiStateGraphNode(string id, int depth, string label) => (Id, Depth, Label) = (id, depth, label);
 }
 
 [GenerateSerializer, Alias("ui.introspector.graph-edge")]
@@ -76,12 +63,8 @@ public sealed record UiIntrospectionReport
     [Id(5)] public UiScreenSnapshot[] Screens { get; init; } = [];
 }
 
-[DigitalBrain.Signal("ui.introspector.synced")]
-public sealed record UiIntrospectorSynced(
-    string IntrospectorId,
-    long Revision,
-    int ScreenCount,
-    int StateGraphCount) : DigitalBrain.Signal;
+[Signal("ui.introspector.synced")]
+public sealed record UiIntrospectorSynced(string IntrospectorId, long Revision, int ScreenCount, int StateGraphCount) : Signal;
 
 [NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
 [Description("Reads the screens of this brain through the screen directory, children included, and Accordant StateGraph state/transition graphs, projecting UI awareness into IAgentContext.")]
@@ -92,16 +75,13 @@ public interface IUiIntrospector
     const string DefaultContextKey = "context/ui.state";
 
     static NeuronId NeuronIdOf(BrainId brain, string key = DefaultKey) => new(brain, NeuronType, key);
-
     static string Key(BrainId brain, string key = DefaultKey) => NeuronIdOf(brain, key).FullKey();
 
     [Description("Read one screen of this brain by app name (for example \"tasks\") through the screen directory: its title, generation, the keyed nodes it draws (a child's nodes under the child key path, \"panel/save\") and its view JSON. Null when no screen answers to the name.")]
-    [ReadOnlyCall, Interleaves]
-    Task<UiScreenSnapshot?> InspectScreen(string appId);
+    [ReadOnlyCall, Interleaves] Task<UiScreenSnapshot?> InspectScreen(string appId);
 
     [Description("Read every screen open in this brain's workspace through the screen directory, children included.")]
-    [ReadOnlyCall, Interleaves]
-    Task<UiScreenSnapshot[]> InspectOpenScreens();
+    [ReadOnlyCall, Interleaves] Task<UiScreenSnapshot[]> InspectOpenScreens();
 
     [Description("Explore an Aggregate state record or AggregateScreen type via Accordant AggregateExplorer, returning states, rule-checked transitions, violations, and Graphviz DOT.")]
     Task<UiStateGraphSnapshot> ExploreStateGraph(string stateOrScreenTypeName, int maxStates = 32);
@@ -109,8 +89,7 @@ public interface IUiIntrospector
     [Description("Publish an unfolded Accordant StateGraph snapshot into the introspector.")]
     Task PublishStateGraph(UiStateGraphSnapshot graph);
 
-    [ReadOnlyCall, Interleaves]
-    Task<UiStateGraphSnapshot[]> ListStateGraphs();
+    [ReadOnlyCall, Interleaves] Task<UiStateGraphSnapshot[]> ListStateGraphs();
 
     [Description("Synchronize a compact summary of the open screens and Accordant StateGraphs into an IAgentContext slice (defaults to context/ui.state).")]
     Task<UiIntrospectionReport> SyncContext(string contextKey = DefaultContextKey);

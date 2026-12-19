@@ -1,6 +1,5 @@
 namespace DigitalBrain.Kernel;
 
-/// <summary>Single ambient reaction scope replacing ReactionCursor and TestSynapses.Reacting.</summary>
 internal sealed class ReactionScope : IDisposable
 {
     private static readonly AsyncLocal<ReactionScope?> Current = new();

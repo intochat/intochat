@@ -66,6 +66,11 @@ abstract final class TestNodes {
     Object? style,
     String? icon,
     bool small = false,
+    ButtonVariant? variant,
+    ControlSize? size,
+    bool loading = false,
+    Node? leading,
+    Node? trailing,
   }) => ButtonNode(
     key: key,
     label: label,
@@ -79,6 +84,11 @@ abstract final class TestNodes {
     style: style,
     icon: icon,
     small: small,
+    variant: variant,
+    size: size,
+    loading: loading,
+    leading: leading,
+    trailing: trailing,
   );
 
   static FieldNode field(

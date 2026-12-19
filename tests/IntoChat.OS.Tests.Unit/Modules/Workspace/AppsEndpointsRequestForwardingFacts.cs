@@ -214,6 +214,44 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal(0, brain.ScreenLookups);
     }
 
+    [Fact]
+    public async Task ReadViewAndForwardRequestSupportDynamicScreenKind()
+    {
+        var brainId = new BrainId("owner");
+        var dynamicId = new NeuronId(brainId, IDynamicScreen.TypeName, "vibe-calc");
+        var viewJson = JsonDocument.Parse("""{"title":"Vibe Calculator","root":{"kind":"column","children":[]}}""").RootElement.Clone();
+        var screen = new StubScreen(new PublishedView("vibe-calc", 1L, viewJson));
+        var brain = new StubBrain();
+        brain.RegisterScreen(dynamicId, screen);
+        var resolver = new StubTargetResolver(new ScreenTarget(dynamicId, ScreenTargetResolver.DynamicScreenKind));
+
+        var result = await AppsEndpoints.ReadViewAsync("vibe-calc", brain, "owner", Ct, resolver: resolver);
+        var http = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider(),
+            Response = { Body = new MemoryStream() },
+        };
+        await result.ExecuteAsync(http);
+        http.Response.Body.Position = 0;
+        var body = await new StreamReader(http.Response.Body).ReadToEndAsync(Ct);
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal("vibe-calc", doc.RootElement.GetProperty("alias").GetString());
+
+        var forwarded = await AppsEndpoints.ForwardScreenRequest(
+            brain,
+            "owner",
+            "vibe-calc",
+            "act",
+            """{"actionKey":"btn_1"}""",
+            hosted: null,
+            resolver: resolver,
+            hostedNeurons: null,
+            Ct);
+        Assert.True(forwarded);
+        Assert.Equal("vibe-calc.act", screen.LastSignal);
+        Assert.Equal("btn_1", screen.LastArgs!.Value.GetProperty("actionKey").GetString());
+    }
+
     private sealed class StubTargetResolver(ScreenTarget? target) : IScreenTargetResolver
     {
         public Task<ScreenTarget?> ResolveAsync(BrainId brainId, string address, CancellationToken ct = default)

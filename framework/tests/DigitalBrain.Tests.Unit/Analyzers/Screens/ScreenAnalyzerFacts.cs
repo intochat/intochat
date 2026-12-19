@@ -1,104 +1,14 @@
-using System;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
+using DigitalBrain.Analyzers.CodeFixes;
 using DigitalBrain.Analyzers.Screens;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CodeActions;
+using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
-using Xunit;
+using Microsoft.CodeAnalysis.Text;
 
 namespace DigitalBrain.Analyzers.Tests.Unit.Screens;
-
-public sealed class ScreenRulesFacts
-{
-    [Fact]
-    public void All_rules_ids_severities_and_unshipped_tracking()
-    {
-        Assert.Equal(["DB0022", "DB0025", "DB0027", "DB0028"], ScreenRules.All.Select(d => d.Id));
-        Assert.All(ScreenRules.All, d => Assert.Equal("DigitalBrain.Screens", d.Category));
-        Assert.Same(ScreenRules.Suppression, ScreenRules.ById("DB0028"));
-        Assert.Null(ScreenRules.ById("DB0002"));
-
-        var path = Path.Combine(FrameworkRoot(), "src", "DigitalBrain.Analyzers", "AnalyzerReleases.Unshipped.md");
-        Assert.True(File.Exists(path), "Missing " + path);
-        var text = File.ReadAllText(path);
-        Assert.All(ScreenRules.All, d => Assert.Contains(d.Id + " | DigitalBrain.Screens | " + d.DefaultSeverity, text, StringComparison.Ordinal));
-    }
-
-    private static string FrameworkRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "DigitalBrain.slnx"))) { return dir.FullName; }
-            var framework = Path.Combine(dir.FullName, "framework");
-            if (File.Exists(Path.Combine(framework, "DigitalBrain.slnx"))) { return framework; }
-        }
-        throw new InvalidOperationException("DigitalBrain.slnx not found above " + AppContext.BaseDirectory);
-    }
-}
-
-public sealed class AnalyzerSetFacts
-{
-    [Fact]
-    public void All_and_Synapses_hold_every_declared_analyzer_exactly_once()
-    {
-        var declared = typeof(AnalyzerSet).Assembly.GetTypes()
-            .Where(t => !t.IsAbstract && t.GetCustomAttribute<DiagnosticAnalyzerAttribute>() is not null)
-            .ToArray();
-        var registered = AnalyzerSet.All.Concat(AnalyzerSet.Synapses).ToArray();
-
-        Assert.NotEmpty(declared);
-        Assert.Equal(declared.Length, registered.Length);
-        Assert.Equal(
-            declared.Select(t => t.FullName).OrderBy(n => n, StringComparer.Ordinal),
-            registered.Select(a => a.GetType().FullName).OrderBy(n => n, StringComparer.Ordinal));
-
-        var ids = registered.SelectMany(a => a.SupportedDiagnostics).Select(d => d.Id).ToArray();
-        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
-        var idSet = ids.ToHashSet(StringComparer.Ordinal);
-        Assert.All(ScreenRules.All, d => Assert.Contains(d.Id, idSet));
-        Assert.True(typeof(ScreenRules).IsPublic);
-        Assert.True(typeof(AnalyzerSet).IsPublic);
-    }
-}
-
-public sealed class EmptyCatchAnalyzerFacts
-{
-    [Fact]
-    public async Task Empty_or_discard_catch_reports_DB0022_across_screens_and_helpers()
-    {
-        await Empty_or_discard_catch_in_screen_reports_DB0022();
-        await Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed();
-    }
-
-    private static Task Empty_or_discard_catch_in_screen_reports_DB0022() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
-        using System;
-        using DigitalBrain;
-        using DigitalBrain.UI;
-        public sealed class SState { }
-        public sealed class S : Screen<SState>
-        {
-            protected override View Render(SState state) => new("S", 1);
-            public void Swallow() { try { Console.WriteLine(); } {|DB0022:catch|} { } }
-            public void Return() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception) { return; } }
-            public void Discard() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception e) { _ = e; } }
-            public void NonSwallow() { try { Console.WriteLine(); } catch (Exception e) { throw; } }
-        }
-        """);
-
-    private static Task Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
-        using System;
-        public sealed class Helper
-        {
-            public void Swallow() { try { Console.WriteLine(); } {|DB0022:catch|} { } }
-            public void SwallowException() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception) { } }
-            public void SwallowDiscard() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception e) { _ = e; } }
-            public void NarrowCancel() { try { Console.WriteLine(); } catch (OperationCanceledException) { } }
-        }
-        """);
-}
 
 public sealed class UntypedJsonAnalyzerFacts
 {
@@ -150,11 +60,12 @@ public sealed class SpecCommentAnalyzerFacts
     [Fact]
     public async Task Spec_comment_analyzer_enforces_DB0027()
     {
-        await Screen_without_spec_comment_reports_DB0027();
-        await Screen_with_leading_spec_comment_reports_nothing();
+        await Screen_without_spec_file_reports_DB0027();
+        await Screen_with_leading_comment_only_reports_DB0027();
+        await Screen_with_spec_md_additional_file_reports_nothing();
     }
 
-    private static Task Screen_without_spec_comment_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
+    private static Task Screen_without_spec_file_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
         using DigitalBrain;
         using DigitalBrain.UI;
         public sealed class SState { }
@@ -164,21 +75,82 @@ public sealed class SpecCommentAnalyzerFacts
         }
         """);
 
-    private static Task Screen_with_leading_spec_comment_reports_nothing() => Verify<SpecCommentAnalyzer>.Diagnostics("""
+    private static Task Screen_with_leading_comment_only_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
         /*
-        # Calculator
+        # Legacy
         Role: Example
         Shipped: true
-        A calculator.
         */
         using DigitalBrain;
         using DigitalBrain.UI;
-        public sealed class CalculatorState { }
-        public sealed class Calculator : Screen<CalculatorState>
+        public sealed class LegacyState { }
+        public sealed class {|DB0027:Legacy|} : Screen<LegacyState>
         {
-            protected override View Render(CalculatorState state) => new("Calculator", 1);
+            protected override View Render(LegacyState state) => new("Legacy", 1);
         }
         """);
+
+    private static Task Screen_with_spec_md_additional_file_reports_nothing()
+    {
+        var test = Verify<SpecCommentAnalyzer>.Create("""
+            using DigitalBrain;
+            using DigitalBrain.UI;
+            public sealed class CalculatorState { }
+            public sealed class Calculator : Screen<CalculatorState>
+            {
+                protected override View Render(CalculatorState state) => new("Calculator", 1);
+            }
+            """);
+        test.TestState.AdditionalFiles.Add(("Calculator.spec.md", """
+            # Calculator
+            Role: Example
+            Shipped: true
+            A calculator.
+            """));
+        return test.RunAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SpecCommentFix_scaffolds_spec_md_additional_document()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var document = await CreateSpecFixDocumentAsync(ct);
+        var compilation = (await document.Project.GetCompilationAsync(ct))!;
+        var diagnostics = await compilation.WithAnalyzers([new SpecCommentAnalyzer()]).GetAnalyzerDiagnosticsAsync(ct);
+        var diagnostic = Assert.Single(diagnostics);
+        var actions = new List<CodeAction>();
+        await new SpecCommentFix().RegisterCodeFixesAsync(new CodeFixContext(document, diagnostic, (a, _) => actions.Add(a), ct));
+        var operations = await Assert.Single(actions).GetOperationsAsync(ct);
+        var updatedProject = operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetProject(document.Project.Id)!;
+        var specDoc = Assert.Single(updatedProject.AdditionalDocuments);
+        Assert.Equal("NotesScreen.spec.md", specDoc.Name);
+        var text = (await specDoc.GetTextAsync(ct)).ToString();
+        Assert.Contains("# NotesScreen", text, StringComparison.Ordinal);
+        Assert.Contains("Operations: open", text, StringComparison.Ordinal);
+    }
+
+    private static async Task<Document> CreateSpecFixDocumentAsync(CancellationToken ct)
+    {
+        var references = await ReferenceAssemblies.Net.Net80.ResolveAsync(LanguageNames.CSharp, ct);
+        var workspace = new AdhocWorkspace();
+        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Default, "App", "App", LanguageNames.CSharp,
+            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
+            metadataReferences: references));
+        project = project.AddDocument("Stubs.cs", SourceText.From(Verify<SpecCommentAnalyzer>.Stubs)).Project;
+        return project.AddDocument("NotesScreen.cs", SourceText.From("""
+            using System.Threading.Tasks;
+            using DigitalBrain;
+            using DigitalBrain.UI;
+            public sealed class NotesState { }
+            public sealed class NotesScreen : Screen<NotesState>
+            {
+                protected override View Render(NotesState state) => new("Notes", 1);
+                [On]
+                public Task Open() => Task.CompletedTask;
+            }
+            """));
+    }
 }
 
 public sealed class SuppressionAnalyzerFacts

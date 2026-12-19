@@ -6,10 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Host.Webhooks;
 
-// A cloudflared tunnel in front of the hooks listener, and nothing else. A quick tunnel gets a new *.trycloudflare.com URL on
-// every start, read from cloudflared's log and published through PublicIngress, so connections register their hooks again. A
-// named tunnel (the recommended setting) has a fixed hostname, PublicBaseUrl; its token reaches cloudflared in the child's
-// environment, never on its command line. The child restarts with a growing pause when it exits.
 public sealed partial class CloudflaredTunnel(
     IOptions<WebhookOptions> options,
     HooksListener listener,
@@ -26,8 +22,6 @@ public sealed partial class CloudflaredTunnel(
     public static TimeSpan PauseAfter(int failures)
         => TimeSpan.FromTicks(Math.Min(LongestPause.Ticks, FirstPause.Ticks << Math.Min(failures, 16)));
 
-    // The tunnel this kernel would run when its switch is on. An explicit "quick" or "named" is honoured on any kernel (whoever
-    // configured it asked for it); otherwise only a local kernel runs one, named when a token is set.
     public static TunnelMode ModeOf(WebhookOptions options, bool local)
         => Setting(options) switch
         {
@@ -38,7 +32,6 @@ public sealed partial class CloudflaredTunnel(
             _ => string.IsNullOrWhiteSpace(options.TunnelToken) ? TunnelMode.Quick : TunnelMode.Named,
         };
 
-    // What configuration fixes the switch to, or null when the person decides (unset, or a value this kernel does not know).
     public static bool? ManagedSwitch(WebhookOptions options)
         => Setting(options) switch
         {
@@ -47,9 +40,99 @@ public sealed partial class CloudflaredTunnel(
             _ => null,
         };
 
-    // A value other than on, named, quick or off (such as the retired "auto") is reported and read as unset: the default applies.
     public static string? UnknownSetting(WebhookOptions options)
         => options.Tunnel is { } raw && !string.IsNullOrWhiteSpace(raw) && Setting(options) is null ? raw.Trim() : null;
+
+    public static IReadOnlyList<string> ArgumentsFor(TunnelMode mode, int port)
+        => mode == TunnelMode.Named
+            ? ["tunnel", "--no-autoupdate", "run"]
+            : ["tunnel", "--no-autoupdate", "--url", $"http://127.0.0.1:{port}"];
+
+    public static Uri? QuickUrlIn(string line) => QuickUrl().Match(line) is { Success: true } match ? new Uri(match.Value) : null;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var settings = options.Value;
+        var mode = ModeOf(settings, local: true);
+        if (await WaitStartPortAsync(stoppingToken).ConfigureAwait(false) is not { } port) { return; }
+        if (mode == TunnelMode.Named && (settings.ListenPort <= 0 || PublicIngress.Parse(settings.PublicBaseUrl) is null))
+        {
+            LogMissingNamedConfig(logger, WebhookOptions.Section);
+            return;
+        }
+        var pidFile = CloudflaredPidFile.In(binary.Folder);
+        if (CloudflaredPidFile.KillStale(pidFile, logger)) { LogKilledStale(logger); }
+        await RunLoopAsync(settings, mode, port, pidFile, stoppingToken).ConfigureAwait(false);
+        if (mode == TunnelMode.Quick) { ingress.Publish(null); }
+    }
+
+    private async Task<int?> WaitStartPortAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await ingress.Demanded.WaitAsync(stoppingToken).ConfigureAwait(false);
+            await tunnelSwitch.WhenOnAsync(stoppingToken).ConfigureAwait(false);
+            return await listener.EnsureStartedAsync(stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task RunLoopAsync(WebhookOptions settings, TunnelMode mode, int port, string pidFile, CancellationToken stoppingToken)
+    {
+        var failures = 0;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await tunnelSwitch.WhenOnAsync(stoppingToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+            failures = await RunOnceAsync(settings, mode, port, pidFile, failures, stoppingToken).ConfigureAwait(false);
+            if (mode == TunnelMode.Quick) { ingress.Publish(null); }
+            if (!tunnelSwitch.IsOn) { continue; }
+            try { await Task.Delay(PauseAfter(failures), _clock, stoppingToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+        }
+    }
+
+    private async Task<int> RunOnceAsync(
+        WebhookOptions settings,
+        TunnelMode mode,
+        int port,
+        string pidFile,
+        int failures,
+        CancellationToken stoppingToken)
+    {
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        void Turned(bool on) { if (!on) { run.Cancel(); } }
+        tunnelSwitch.Changed += Turned;
+        try
+        {
+            var executable = await binary.AcquireAsync(run.Token).ConfigureAwait(false);
+            var started = _clock.GetUtcNow();
+            LogStartingTunnel(logger, mode, port);
+            var result = await HostProcess.RunAsync(BuildProcessRequest(executable, settings, mode, port, pidFile), run.Token).ConfigureAwait(false);
+            LogTunnelExited(logger, result.ExitCode);
+            return _clock.GetUtcNow() - started > LongestPause ? 0 : failures + 1;
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return failures; }
+        catch (OperationCanceledException) { LogTunnelSwitchedOff(logger); return 0; }
+        catch (Exception error) when (error is not OperationCanceledException) { LogTunnelError(logger, error); return failures + 1; }
+        finally { tunnelSwitch.Changed -= Turned; CloudflaredPidFile.Clear(pidFile, logger); }
+    }
+
+    private HostProcessRequest BuildProcessRequest(string executable, WebhookOptions settings, TunnelMode mode, int port, string pidFile)
+        => new(executable, ArgumentsFor(mode, port))
+        {
+            KeepOutput = false,
+            KillWithParent = true,
+            OnStarted = (id, startedAt) => CloudflaredPidFile.Record(pidFile, id, startedAt),
+            Environment = mode == TunnelMode.Named
+                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["TUNNEL_TOKEN"] = settings.TunnelToken! }
+                : null,
+            OnErrorLine = line => Observe(mode, line),
+            OnOutputLine = line => Observe(mode, line),
+        };
 
     private static string? Setting(WebhookOptions options)
     {
@@ -57,106 +140,36 @@ public sealed partial class CloudflaredTunnel(
         return value is "on" or "named" or "quick" or "off" ? value : null;
     }
 
-    // The arguments for one run; the token is passed separately as TUNNEL_TOKEN.
-    public static IReadOnlyList<string> ArgumentsFor(TunnelMode mode, int port)
-        => mode == TunnelMode.Named
-            ? ["tunnel", "--no-autoupdate", "run"]
-            : ["tunnel", "--no-autoupdate", "--url", $"http://127.0.0.1:{port}"];
-
-    // The quick tunnel's URL in one log line, or null.
-    public static Uri? QuickUrlIn(string line) => QuickUrl().Match(line) is { Success: true } match ? new Uri(match.Value) : null;
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var settings = options.Value;
-        var mode = ModeOf(settings, local: true);
-        int port;
-        try
-        {
-            // Nothing is downloaded or opened until a connection wants hooks and the owner turned the tunnel on.
-            await ingress.Demanded.WaitAsync(stoppingToken).ConfigureAwait(false);
-            await tunnelSwitch.WhenOnAsync(stoppingToken).ConfigureAwait(false);
-            port = await listener.EnsureStartedAsync(stoppingToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { return; }
-
-        if (mode == TunnelMode.Named && (settings.ListenPort <= 0 || PublicIngress.Parse(settings.PublicBaseUrl) is null))
-        {
-            logger.LogError("A named tunnel needs {Section}:ListenPort (the port its public hostname points at) and {Section}:PublicBaseUrl; it is not started.",
-                WebhookOptions.Section, WebhookOptions.Section);
-            return;
-        }
-
-        // A cloudflared a hard-killed kernel left behind still tunnels to a port that is no longer the hooks listener's: it goes first.
-        var pidFile = CloudflaredPidFile.In(binary.Folder);
-        if (CloudflaredPidFile.KillStale(pidFile, logger)) { logger.LogWarning("Killed a cloudflared left running by an earlier kernel."); }
-
-        var failures = 0;
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try { await tunnelSwitch.WhenOnAsync(stoppingToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { break; }
-
-            // Turning the switch off closes the running tunnel at once.
-            using var run = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            void Turned(bool on) { if (!on) { run.Cancel(); } }
-            tunnelSwitch.Changed += Turned;
-            try
-            {
-                var executable = await binary.AcquireAsync(run.Token).ConfigureAwait(false);
-                var started = _clock.GetUtcNow();
-                var request = new HostProcessRequest(executable, ArgumentsFor(mode, port))
-                {
-                    KeepOutput = false,
-                    // It dies with this kernel (a kill-on-close job on Windows); elsewhere the pid record clears a survivor next start.
-                    KillWithParent = true,
-                    OnStarted = (id, startedAt) => CloudflaredPidFile.Record(pidFile, id, startedAt),
-                    Environment = mode == TunnelMode.Named
-                        ? new Dictionary<string, string>(StringComparer.Ordinal) { ["TUNNEL_TOKEN"] = settings.TunnelToken! }
-                        : null,
-                    OnErrorLine = line => Observe(mode, line),
-                    OnOutputLine = line => Observe(mode, line),
-                };
-                logger.LogInformation("Starting a {Mode} cloudflared tunnel to the hooks listener on 127.0.0.1:{Port}.", mode, port);
-                var result = await HostProcess.RunAsync(request, run.Token).ConfigureAwait(false);
-                logger.LogWarning("cloudflared exited with {ExitCode}.", result.ExitCode);
-                failures = _clock.GetUtcNow() - started > LongestPause ? 0 : failures + 1;
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (OperationCanceledException)
-            {
-                logger.LogInformation("The owner turned the webhooks tunnel off; it is closed.");
-                failures = 0;
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                logger.LogWarning(error, "The cloudflared tunnel could not run.");
-                failures++;
-            }
-            finally
-            {
-                tunnelSwitch.Changed -= Turned;
-                CloudflaredPidFile.Clear(pidFile, logger);
-            }
-
-            if (mode == TunnelMode.Quick) { ingress.Publish(null); }
-            if (!tunnelSwitch.IsOn) { continue; }
-            try { await Task.Delay(PauseAfter(failures), _clock, stoppingToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { break; }
-        }
-
-        if (mode == TunnelMode.Quick) { ingress.Publish(null); }
-    }
-
     private void Observe(TunnelMode mode, string line)
     {
         if (mode == TunnelMode.Quick && QuickUrlIn(line) is { } url)
         {
-            logger.LogInformation("The quick tunnel is at {Url}.", url);
+            LogQuickUrl(logger, url);
             ingress.Publish(url);
         }
     }
 
     [GeneratedRegex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.CultureInvariant)]
     private static partial Regex QuickUrl();
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A named tunnel needs {Section}:ListenPort and {Section}:PublicBaseUrl; it is not started.")]
+    private static partial void LogMissingNamedConfig(ILogger logger, string section);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Killed a cloudflared left running by an earlier kernel.")]
+    private static partial void LogKilledStale(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Starting a {Mode} cloudflared tunnel to the hooks listener on 127.0.0.1:{Port}.")]
+    private static partial void LogStartingTunnel(ILogger logger, TunnelMode mode, int port);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "cloudflared exited with {ExitCode}.")]
+    private static partial void LogTunnelExited(ILogger logger, int exitCode);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The owner turned the webhooks tunnel off; it is closed.")]
+    private static partial void LogTunnelSwitchedOff(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The cloudflared tunnel could not run.")]
+    private static partial void LogTunnelError(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The quick tunnel is at {Url}.")]
+    private static partial void LogQuickUrl(ILogger logger, Uri url);
 }

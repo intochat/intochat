@@ -36,8 +36,29 @@ class Win32Window {
   // |Show| is called. Returns true if the window was created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
+  // Creates a frameless, always-on-top, transparent tool window (e.g. 88x88
+  // floating Ino Companion Orb) positioned near the bottom-right work area.
+  bool CreateOrb(const std::wstring& title, const Size& size);
+
+  // Creates a frameless, always-on-top, PowerToys-style floating Console window
+  // centered horizontally at the top 18% of the active cursor monitor.
+  bool CreateConsole(const std::wstring& title, const Size& size);
+
+  // Repositions the window centered horizontally at top 18% of the monitor
+  // currently containing the mouse cursor.
+  void CenterOnCursorMonitor();
+
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
+
+  // Hide the current window without destroying it.
+  void Hide();
+
+  // Restore and bring the current window to the foreground.
+  void Focus();
+
+  // Update the native window title dynamically.
+  void SetTitle(const std::wstring& title);
 
   // Release OS resources associated with window.
   void Destroy();
@@ -51,6 +72,9 @@ class Win32Window {
 
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
+
+  // If true, WM_CLOSE hides the window to the system tray instead of closing.
+  void SetHideOnClose(bool hide_on_close);
 
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
@@ -91,6 +115,10 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  bool hide_on_close_ = false;
+  bool is_orb_ = false;
+  bool is_console_ = false;
+  Size logical_size_{680, 440};
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

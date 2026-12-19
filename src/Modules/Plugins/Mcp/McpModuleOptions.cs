@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Mcp;
 
@@ -22,46 +23,34 @@ public sealed partial class McpModuleOptions : IModuleOptions
 
     public void Validate()
     {
-        if (Servers is null)
-        {
-            return;
-        }
-
+        if (Servers is null) { return; }
         foreach (var (name, server) in Servers)
         {
-            if (string.IsNullOrEmpty(name) || !ServerNamePattern().IsMatch(name))
-            {
-                throw new ArgumentException($"MCP server name '{name}' must match ^[a-z0-9][a-z0-9-]{{0,31}}$.");
-            }
+            ValidateServer(name, server);
+        }
+    }
 
-            if (server is null)
-            {
-                throw new ArgumentException($"MCP server '{name}' options cannot be null.");
-            }
-
-            if (!server.Enabled && string.IsNullOrWhiteSpace(server.Url))
-            {
-                continue;
-            }
-
-            if (!Uri.TryCreate(server.Url, UriKind.Absolute, out var uri)
-                || !string.IsNullOrEmpty(uri.UserInfo)
-                || string.IsNullOrWhiteSpace(uri.Host))
-            {
-                throw new ArgumentException($"MCP server '{name}' URL must be an absolute https URL (http is allowed only for loopback) without credentials.");
-            }
-
-            var allowed = uri.Scheme == Uri.UriSchemeHttps
-                || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
-            if (!allowed)
-            {
-                throw new ArgumentException($"MCP server '{name}' URL must use https (http is allowed only for loopback).");
-            }
-
-            if (server.AllowedTools is not null && server.AllowedTools.Any(string.IsNullOrWhiteSpace))
-            {
-                throw new ArgumentException($"MCP server '{name}' AllowedTools entries must be non-empty.");
-            }
+    private static void ValidateServer(string name, McpServerOptions? server)
+    {
+        if (string.IsNullOrEmpty(name) || !ServerNamePattern().IsMatch(name))
+        {
+            throw new ArgumentException($"MCP server name '{name}' must match ^[a-z0-9][a-z0-9-]{{0,31}}$.");
+        }
+        if (server is null) { throw new ArgumentException($"MCP server '{name}' options cannot be null."); }
+        if (!server.Enabled && string.IsNullOrWhiteSpace(server.Url)) { return; }
+        if (!Uri.TryCreate(server.Url, UriKind.Absolute, out var uri)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            throw new ArgumentException($"MCP server '{name}' URL must be an absolute https URL (http is allowed only for loopback) without credentials.");
+        }
+        if (!HttpsEndpoint.IsValid(uri, requireHttps: true, allowLoopbackHttp: true))
+        {
+            throw new ArgumentException($"MCP server '{name}' URL must use https (http is allowed only for loopback).");
+        }
+        if (server.AllowedTools is not null && server.AllowedTools.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException($"MCP server '{name}' AllowedTools entries must be non-empty.");
         }
     }
 

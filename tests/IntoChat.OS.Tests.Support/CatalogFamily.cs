@@ -1,6 +1,7 @@
 using System.Reflection;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using DigitalBrain.State;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,9 +37,10 @@ public static class CatalogFamily
         public TestMarketplaceNeuron(IServiceProvider? services = null)
         {
             var catalog = services?.GetService<FeatureCatalog>();
-            var shipped = services?.GetService<IEnumerable<ShippedExperienceRegistration>>();
             var time = services?.GetService<TimeProvider>();
-            _grain = new MarketplaceGrain(new InMemoryMarketplaceState(), catalog, shipped, _callerAmbient, time);
+            var cas = services?.GetService<IBrainCasStore>();
+            var shippedSkills = services?.GetService<IEnumerable<ShippedSkillRegistration>>();
+            _grain = new MarketplaceGrain(new InMemoryMarketplaceState(), catalog, _callerAmbient, time, cas, shippedSkills);
         }
 
         private MarketplaceGrain WithCaller()
@@ -55,6 +57,9 @@ public static class CatalogFamily
         public Task<ExperienceBundle?> ReadExperience(string experienceId) => WithCaller().ReadExperience(experienceId);
         public Task UpsertExperience(ExperienceBundle bundle) => WithCaller().UpsertExperience(bundle);
         public Task RemoveExperience(string experienceId) => WithCaller().RemoveExperience(experienceId);
+        public Task<SkillManifest[]> ListSkills() => WithCaller().ListSkills();
+        public Task<SkillBundle?> ReadSkill(string skillId) => WithCaller().ReadSkill(skillId);
+        public Task UpsertSkill(SkillBundle bundle) => WithCaller().UpsertSkill(bundle);
         public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => WithCaller().ReadPublicProfile(handle);
         public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => WithCaller().SearchPublicProfiles(prefix, take);
         public Task UpsertPublicProfile(PublicProfileMetadata profile) => WithCaller().UpsertPublicProfile(profile);

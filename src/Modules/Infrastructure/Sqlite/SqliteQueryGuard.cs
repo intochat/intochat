@@ -1,5 +1,5 @@
-using System.Text;
 using System.Text.RegularExpressions;
+using IntoChat.OS.Modules.Infrastructure.Common;
 
 namespace IntoChat.OS.Modules.Sqlite;
 
@@ -11,6 +11,12 @@ internal static partial class SqliteQueryGuard
     public const string WriteReason =
         "Execute only allows a single parameterized INSERT, UPDATE, DELETE, REPLACE, or CREATE TABLE statement. Comments, multi-statement batches, ATTACH/DETACH, LOAD_EXTENSION, and PRAGMA are not allowed.";
 
+    private static readonly SqlMaskOptions MaskOptions = new(
+        AllowBacktick: true,
+        AllowBackslashEscapeInQuotes: false,
+        PreserveDoubleQuotedIdentifierText: true,
+        PreserveBacktickIdentifierText: true);
+
     public static string Normalize(string sql) => NormalizeReadOnly(sql);
 
     public static string NormalizeReadOnly(string sql)
@@ -20,7 +26,6 @@ internal static partial class SqliteQueryGuard
         {
             throw new ArgumentException(ReadOnlyReason, nameof(sql));
         }
-
         return trimmed;
     }
 
@@ -31,7 +36,6 @@ internal static partial class SqliteQueryGuard
         {
             throw new ArgumentException(WriteReason, nameof(sql));
         }
-
         return trimmed;
     }
 
@@ -41,70 +45,9 @@ internal static partial class SqliteQueryGuard
         {
             throw new ArgumentException(reason, nameof(sql));
         }
-
         var trimmed = sql.Trim();
-        if (trimmed.EndsWith(';'))
-        {
-            trimmed = trimmed[..^1].TrimEnd();
-        }
-
-        var syntax = MaskQuoted(trimmed, reason);
-        return (trimmed, syntax);
-    }
-
-    internal static string MaskQuoted(string sql, string reason)
-    {
-        var syntax = new StringBuilder(sql.Length);
-        for (var index = 0; index < sql.Length; index++)
-        {
-            var character = sql[index];
-            if (character is '\'' or '"' or '`')
-            {
-                var identifier = character is '"' or '`';
-                var closed = false;
-                var quoted = new StringBuilder();
-                while (++index < sql.Length)
-                {
-                    if (sql[index] == character)
-                    {
-                        if (index + 1 < sql.Length && sql[index + 1] == character)
-                        {
-                            quoted.Append(character);
-                            index++;
-                            continue;
-                        }
-
-                        closed = true;
-                        break;
-                    }
-
-                    quoted.Append(sql[index]);
-                }
-
-                if (!closed)
-                {
-                    throw new ArgumentException(reason, nameof(sql));
-                }
-
-                syntax.Append(' ').Append(identifier ? quoted.ToString() : "?").Append(' ');
-            }
-            else if (character == ';')
-            {
-                throw new ArgumentException(reason, nameof(sql));
-            }
-            else if (index + 1 < sql.Length &&
-                     ((character == '-' && sql[index + 1] == '-') ||
-                      (character == '/' && sql[index + 1] == '*')))
-            {
-                throw new ArgumentException(reason, nameof(sql));
-            }
-            else
-            {
-                syntax.Append(character);
-            }
-        }
-
-        return syntax.ToString();
+        if (trimmed.EndsWith(';')) { trimmed = trimmed[..^1].TrimEnd(); }
+        return (trimmed, SqlReadOnlyGuard.MaskSqlSyntax(trimmed, MaskOptions, reason));
     }
 
     [GeneratedRegex(@"\A\s*(?:SELECT|WITH)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

@@ -235,7 +235,7 @@ void main() {
       final node = ChatThreadViewNode.fromJson({
         'kind': 'chatThreadView',
         'key': 'thread',
-        'messages': const [],
+        'messages': const <Object?>[],
         'composer': {
           'key': 'composer',
           'onSubmit': {'target': '.', 'signal': 'control.submitText'},

@@ -5,13 +5,15 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../components/browser/ui_web_browser.dart';
 import '../components/workspace/ui_workspace_components.dart';
+import '../core/friendly_error_formatter.dart';
 import '../core/neuron_method_caller.dart';
 import '../focus_registry.dart';
-import '../nodes/brain_scene.dart';
-import '../nodes/feedback_nodes.dart';
-import '../nodes/neuron_ref.dart';
+import '../nodes/data/brain_scene.dart';
+import '../nodes/feedback/empty_and_error_nodes.dart';
+import '../nodes/core/neuron_ref.dart';
 import '../nodes/node_context.dart';
-import '../nodes/node_renderer.dart';
+import '../nodes/core/node_renderer.dart';
+import '../primitives/feedback/error_boundary_card.dart';
 import '../runtime/models/models.dart';
 import 'brain_session_controller.dart';
 import 'child_route.dart';
@@ -376,7 +378,33 @@ class _ViewHostState extends State<ViewHost> {
     }
   }
 
+  static bool _isTransientChildLoadError(Object error) {
+    if (error is TimeoutException) return true;
+    if (error is UiRequestException) {
+      return error.statusCode == 409 ||
+          error.statusCode == 503 ||
+          error.statusCode == 408;
+    }
+    return false;
+  }
+
+  bool get _hasValidHostTarget =>
+      widget.kind.trim().isNotEmpty && widget.name.trim().isNotEmpty;
+
+  bool _isActionAllowed(UiAction action) => switch (action) {
+    ActAction(:final neuron, :final target, :final signal) =>
+      neuron.trim().isNotEmpty &&
+          target.trim().isNotEmpty &&
+          signal.trim().isNotEmpty,
+    ConfirmationAction(:final planId) =>
+      !widget.embedded &&
+          widget.kind == 'confirmation' &&
+          planId.trim().isNotEmpty,
+    WebBrowserAction(:final name) => name.trim().isNotEmpty,
+  };
+
   Future<void> _reload() async {
+    if (!_hasValidHostTarget) return;
     if (_events.pending > 0) return;
     if (_loading) {
       _reloadAgain = true;
@@ -386,7 +414,26 @@ class _ViewHostState extends State<ViewHost> {
     final generation = _generation;
     final version = _events.version;
     try {
-      final payload = await _effectiveLoad(widget.kind, widget.name);
+      UiNodePayload payload;
+      try {
+        payload = await _effectiveLoad(widget.kind, widget.name);
+      } catch (firstError) {
+        if (widget.kind == 'child' &&
+            _isTransientChildLoadError(firstError) &&
+            mounted &&
+            generation == _generation &&
+            version == _events.version) {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          if (!mounted ||
+              generation != _generation ||
+              version != _events.version) {
+            return;
+          }
+          payload = await _effectiveLoad(widget.kind, widget.name);
+        } else {
+          rethrow;
+        }
+      }
       if (mounted && generation == _generation && version == _events.version) {
         setState(() {
           _payload = payload;
@@ -417,7 +464,9 @@ class _ViewHostState extends State<ViewHost> {
 
   Future<Object?> _dispatch(UiAction action) async {
     final send = _effectiveOnAction;
-    if (!widget.enabled || send == null) return null;
+    if (!widget.enabled || send == null || !_isActionAllowed(action)) {
+      return null;
+    }
     try {
       return await _events.dispatch(send, action);
     } catch (error) {
@@ -565,6 +614,14 @@ class _ViewHostState extends State<ViewHost> {
   }
 
   Widget _content(BuildContext context) {
+    if (!_hasValidHostTarget) {
+      return widget.inlineChild
+          ? EmbedGuardNotice(
+              neuronUri: widget.name,
+              message: 'This component cannot be displayed.',
+            )
+          : const Center(child: Text('This component cannot be displayed.'));
+    }
     final identity = '${widget.kind}:${widget.name}';
     if (widget.ancestors.contains(identity) || widget.ancestors.length >= 16) {
       return widget.inlineChild
@@ -721,11 +778,191 @@ class _ViewHostState extends State<ViewHost> {
       }
       return motion;
     }
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final detail = (error != null && error.trim().isNotEmpty)
         ? error.trim()
         : 'The requested surface could not be loaded or is no longer installed.';
+    return _ViewportUnavailableCard(detail: detail, onReload: _reload);
+  }
+
+  Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) {
+    if (action == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            payload.title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    }
+    final isLocalWasmStudio = payload.uri.trim().startsWith('/artcraft/');
+    return UiWebBrowser(
+      part: UiWebBrowserPart(
+        name: widget.name,
+        uri: payload.uri,
+        title: payload.title,
+      ),
+      height: null,
+      connection: isLocalWasmStudio ? '' : payload.connection,
+      error: isLocalWasmStudio ? '' : payload.error,
+      actualUrl: isLocalWasmStudio ? '' : payload.actualUrl,
+      // Browser reports go to the brain's browser routes
+      // (IntoChatOSUiClient.webBrowser), not to the UI event route.
+      // Same-origin /artcraft/* WASM studios render directly without waiting on Playwright CDP attachment.
+      onConnect: isLocalWasmStudio
+          ? null
+          : (port, sessionId) => action(
+              WebBrowserConnectAction(
+                name: widget.name,
+                port: port,
+                sessionId: sessionId,
+              ),
+            ),
+      onDisconnect: isLocalWasmStudio
+          ? null
+          : (sessionId) => action(
+              WebBrowserDisconnectAction(
+                name: widget.name,
+                sessionId: sessionId,
+              ),
+            ),
+      onUnavailable: isLocalWasmStudio
+          ? null
+          : (reason) => action(
+              WebBrowserUnavailableAction(name: widget.name, reason: reason),
+            ),
+    );
+  }
+
+  @override
+  void dispose() {
+    FocusRegistry.instance.unregister(_focusTarget, _focusKey);
+    _unmountChild(widget);
+    _timer?.cancel();
+    _resubscribe?.cancel();
+    _childReloadDelay?.cancel();
+    _watchGeneration++;
+    _watch?.cancel();
+    _events.removeListener(_reload);
+    if (widget.events == null) _events.dispose();
+    super.dispose();
+  }
+}
+
+class _ReadState extends StatelessWidget {
+  const _ReadState({
+    required this.viewName,
+    required this.state,
+    this.inlineChild = false,
+    this.error,
+    this.onRetry,
+  });
+
+  final String viewName;
+  final WindowState state;
+  final bool inlineChild;
+  final Object? error;
+  final VoidCallback? onRetry;
+
+  String get _shortLabel {
+    final trimmed = viewName.trim();
+    if (trimmed.isEmpty) return 'component';
+    final slash = trimmed.lastIndexOf('/');
+    final tail = slash >= 0 && slash + 1 < trimmed.length
+        ? trimmed.substring(slash + 1)
+        : trimmed;
+    return tail == 'view' ? 'view' : tail;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (state.status == WindowStatus.loading) {
+      final skeleton = EmbedSkeleton(compact: inlineChild);
+      return inlineChild
+          ? skeleton
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: skeleton,
+              ),
+            );
+    }
+
+    final friendly = FriendlyErrorFormatter.format(
+      error ?? 'The server did not return a view.',
+      action: 'load $_shortLabel',
+    );
+
+    if (!inlineChild) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: UiErrorBoundaryCard(
+            title: 'Could not load $_shortLabel',
+            message: friendly.summary,
+            detail: friendly.technicalDetails,
+            retryLabel: 'Retry',
+            onRetry: onRetry,
+          ),
+        ),
+      );
+    }
+
+    final errorNode = ErrorLineNode(
+      what: 'Could not load $_shortLabel',
+      detail: friendly.summary,
+      action: onRetry == null
+          ? null
+          : const ButtonNode(
+              key: 'retry',
+              label: 'Retry',
+              command: null,
+              intent: null,
+              enabled: true,
+              tone: 'neutral',
+              automationName: 'Retry',
+              tooltip: null,
+              visible: true,
+              style: 'secondary',
+              icon: null,
+              small: true,
+              variant: ButtonVariant.secondary,
+              size: ControlSize.sm,
+              loading: false,
+              leading: null,
+              trailing: null,
+            ),
+    );
+    // The retry is the host's own action, not a command of any view: the line
+    // runs it directly, and its context sends nothing.
+    final retryCtx = NodeContext(
+      view: viewName,
+      send: onRetry == null ? null : (_) async => null,
+    );
+    final line = ErrorLineView(
+      node: errorNode,
+      ctx: retryCtx,
+      onAction: onRetry,
+    );
+    return line;
+  }
+}
+
+class _ViewportUnavailableCard extends StatelessWidget {
+  const _ViewportUnavailableCard({
+    required this.detail,
+    required this.onReload,
+  });
+
+  final String detail;
+  final VoidCallback onReload;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
@@ -769,7 +1006,7 @@ class _ViewHostState extends State<ViewHost> {
               ),
               const SizedBox(height: 16),
               OutlinedButton.icon(
-                onPressed: _reload,
+                onPressed: onReload,
                 icon: const Icon(Icons.refresh, size: 16),
                 label: const Text('Reload'),
               ),
@@ -778,124 +1015,5 @@ class _ViewHostState extends State<ViewHost> {
         ),
       ),
     );
-  }
-
-  Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) {
-    if (action == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            payload.title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      );
-    }
-    return UiWebBrowser(
-      part: UiWebBrowserPart(
-        name: widget.name,
-        uri: payload.uri,
-        title: payload.title,
-      ),
-      height: null,
-      connection: payload.connection,
-      error: payload.error,
-      actualUrl: payload.actualUrl,
-      // Browser reports go to the brain's browser routes
-      // (IntoChatOSUiClient.webBrowser), not to the UI event route.
-      onConnect: (port, sessionId) => action(
-        WebBrowserConnectAction(
-          name: widget.name,
-          port: port,
-          sessionId: sessionId,
-        ),
-      ),
-      onDisconnect: (sessionId) => action(
-        WebBrowserDisconnectAction(name: widget.name, sessionId: sessionId),
-      ),
-      onUnavailable: (reason) => action(
-        WebBrowserUnavailableAction(name: widget.name, reason: reason),
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    FocusRegistry.instance.unregister(_focusTarget, _focusKey);
-    _unmountChild(widget);
-    _timer?.cancel();
-    _resubscribe?.cancel();
-    _childReloadDelay?.cancel();
-    _watchGeneration++;
-    _watch?.cancel();
-    _events.removeListener(_reload);
-    if (widget.events == null) _events.dispose();
-    super.dispose();
-  }
-}
-
-class _ReadState extends StatelessWidget {
-  const _ReadState({
-    required this.viewName,
-    required this.state,
-    this.inlineChild = false,
-    this.error,
-    this.onRetry,
-  });
-
-  final String viewName;
-  final WindowState state;
-  final bool inlineChild;
-  final Object? error;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    if (state.status == WindowStatus.loading) {
-      final skeleton = EmbedSkeleton(compact: inlineChild);
-      return inlineChild
-          ? skeleton
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: skeleton,
-              ),
-            );
-    }
-
-    final errorNode = ErrorLineNode(
-      what: 'Could not load',
-      detail: 'This component could not be loaded.',
-      action: onRetry == null
-          ? null
-          : const ButtonNode(
-              key: 'retry',
-              label: 'Retry',
-              command: null,
-              intent: null,
-              enabled: true,
-              tone: 'neutral',
-              automationName: 'Retry',
-              tooltip: null,
-              visible: true,
-              style: 'secondary',
-              icon: null,
-              small: true,
-            ),
-    );
-    // The retry is the host's own action, not a command of any view: the line
-    // runs it directly, and its context sends nothing.
-    final retryCtx = NodeContext(
-      view: viewName,
-      send: onRetry == null ? null : (_) async => null,
-    );
-    final line = ErrorLineView(
-      node: errorNode,
-      ctx: retryCtx,
-      onAction: onRetry,
-    );
-    return inlineChild ? line : Center(child: line);
   }
 }

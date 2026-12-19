@@ -4,8 +4,6 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
-// Every route under /circle/v1/ shared between a device and its owner's cloud server.
-// Every request after enrollment carries a bearer access token and an X-Machine-Proof header (MachineProof).
 public static class CircleRoutes
 {
     public const string Prefix = "/circle/v1";
@@ -17,15 +15,12 @@ public static class CircleRoutes
     public const string JournalSnapshot = Prefix + "/journal/{brainId}/snapshot";
     public const string Store = Prefix + "/store";
     public const string StorePackage = Prefix + "/store/{publisher}/{name}/{version}";
-    // The files route takes the rest of the path after the brain id.
     public const string Files = Prefix + "/files/{brainId}/{**path}";
     public const string MachineProofHeader = "X-Machine-Proof";
     public const string InstallIdHeader = "X-IntoChat-Install-Id";
 
     public static string JournalFor(string brainId) => Prefix + "/journal/" + Uri.EscapeDataString(brainId);
-
     public static string JournalSnapshotFor(string brainId) => JournalFor(brainId) + "/snapshot";
-
     public static string StorePackageFor(string publisher, string name, string version)
         => Prefix + "/store/" + Uri.EscapeDataString(publisher) + "/" + Uri.EscapeDataString(name) + "/" + Uri.EscapeDataString(version);
 
@@ -41,53 +36,25 @@ public static class DeviceRoutes
 {
     public const string Models = CircleRoutes.Prefix + "/models";
     public const int WaitSeconds = 25;
-
-    // The brain's own install asks the relay, with its machine credential, for the models its brain's other online devices offer
-    // (GET, BrainDevicesResponse) and streams a chat through one of them (POST BrainChatRequest, NDJSON DeviceChunk lines). The relay
-    // takes the brain from the credential, never from the request; the request's Brain only lets it refuse a mismatch.
     public const string Catalog = CircleRoutes.Prefix + "/compute/models";
     public const string Chat = CircleRoutes.Prefix + "/compute/chat";
-
-    // Connected client compute capability advertisement, heartbeat and discovery.
     public const string ComputeCapability = CircleRoutes.Prefix + "/compute/capability";
     public const string ComputeNodes = CircleRoutes.Prefix + "/compute/nodes";
-
-    // The one tunnel (RemoteSynapseCall/Result/Chunk). The PC long-polls TunnelNext and answers on TunnelResult or
-    // TunnelStream; a caller posts TunnelDispatch and reads one RemoteSynapseResult or an NDJSON RemoteSynapseChunk stream.
     public const string TunnelNext = CircleRoutes.Prefix + "/tunnel/next";
     public const string TunnelResult = CircleRoutes.Prefix + "/tunnel/{callId}/result";
     public const string TunnelStream = CircleRoutes.Prefix + "/tunnel/{callId}/stream";
     public const string TunnelDispatch = CircleRoutes.Prefix + "/tunnel/dispatch";
 
-    public static string TunnelResultFor(string callId)
-        => CircleRoutes.Prefix + "/tunnel/" + Uri.EscapeDataString(callId) + "/result";
-
-    public static string TunnelStreamFor(string callId)
-        => CircleRoutes.Prefix + "/tunnel/" + Uri.EscapeDataString(callId) + "/stream";
+    public static string TunnelResultFor(string callId) => CircleRoutes.Prefix + "/tunnel/" + Uri.EscapeDataString(callId) + "/result";
+    public static string TunnelStreamFor(string callId) => CircleRoutes.Prefix + "/tunnel/" + Uri.EscapeDataString(callId) + "/stream";
 }
 
-// MachinePublicKeySpki is the base64url SubjectPublicKeyInfo of the machine P-256 key.
-public sealed record EnrollRequest(
-    string Code,
-    string MachinePublicKeySpki,
-    string MachineId,
-    string MachineName,
-    string OsDescription,
-    string? InstallId = null);
-
+public sealed record EnrollRequest(string Code, string MachinePublicKeySpki, string MachineId, string MachineName, string OsDescription, string? InstallId = null);
 public sealed record CircleInfo(string Id, string Name, string Role);
-
 public sealed record CircleEndpoints(string Journal, string Store, string Files);
-
 public sealed record EnrollResponse(
-    string MachineCredentialId,
-    string AccessToken,
-    DateTimeOffset AccessExpiresAt,
-    string RefreshToken,
-    DateTimeOffset RefreshExpiresAt,
-    CircleInfo Circle,
-    bool PendingAccount,
-    CircleEndpoints Endpoints);
+    string MachineCredentialId, string AccessToken, DateTimeOffset AccessExpiresAt,
+    string RefreshToken, DateTimeOffset RefreshExpiresAt, CircleInfo Circle, bool PendingAccount, CircleEndpoints Endpoints);
 
 [JsonConverter(typeof(JsonStringEnumConverter<EnrollErrorKind>))]
 public enum EnrollErrorKind
@@ -98,58 +65,32 @@ public enum EnrollErrorKind
 }
 
 public sealed record EnrollError(EnrollErrorKind Kind);
-
-// The refresh answer is an EnrollResponse with rotated tokens.
 public sealed record RefreshRequest(string RefreshToken);
-
 public sealed record CircleStatusResponse(string CircleId, string CircleName, string Role, bool PendingAccount, bool Revoked, string MachineId);
 
 [GenerateSerializer, Alias("devices.link.advertised-model")]
-public sealed record AdvertisedModel(
-    [property: Id(0)] string Id,
-    [property: Id(1)] string Name,
-    [property: Id(2)] string Family,
-    [property: Id(3)] Abilities Can);
+public sealed record AdvertisedModel([property: Id(0)] string Id, [property: Id(1)] string Name, [property: Id(2)] string Family, [property: Id(3)] Abilities Can);
 
 [GenerateSerializer, Alias("devices.link.models-report")]
-public sealed record ModelsReport(
-    [property: Id(0)] string DeviceName,
-    [property: Id(1)] AdvertisedModel[] Models);
+public sealed record ModelsReport([property: Id(0)] string DeviceName, [property: Id(1)] AdvertisedModel[] Models);
 
 [GenerateSerializer, Alias("devices.link.device-message")]
-public sealed record DeviceMessage(
-    [property: Id(0)] string Role,
-    [property: Id(1)] string Text);
+public sealed record DeviceMessage([property: Id(0)] string Role, [property: Id(1)] string Text);
 
 [GenerateSerializer, Alias("devices.link.device-chat-job")]
 public sealed record DeviceChatJob(
-    [property: Id(0)] string JobId,
-    [property: Id(1)] string Model,
-    [property: Id(2)] DeviceMessage[] Messages,
-    [property: Id(3)] float? Temperature,
-    [property: Id(4)] int? MaxOutputTokens,
-    [property: Id(5)] string? TraceParent);
+    [property: Id(0)] string JobId, [property: Id(1)] string Model, [property: Id(2)] DeviceMessage[] Messages,
+    [property: Id(3)] float? Temperature, [property: Id(4)] int? MaxOutputTokens, [property: Id(5)] string? TraceParent);
 
 [GenerateSerializer, Alias("devices.link.device-chunk")]
 public sealed record DeviceChunk(
-    [property: Id(0)] string? Delta,
-    [property: Id(1)] bool Done = false,
-    [property: Id(2)] string? Error = null,
-    [property: Id(3)] int? InputTokens = null,
-    [property: Id(4)] int? OutputTokens = null);
+    [property: Id(0)] string? Delta, [property: Id(1)] bool Done = false, [property: Id(2)] string? Error = null,
+    [property: Id(3)] int? InputTokens = null, [property: Id(4)] int? OutputTokens = null);
 
-// One online device of the credential's brain and the models it advertises.
 public sealed record BrainDeviceModels(string MachineId, string DeviceName, AdvertisedModel[] Models);
-
-// Brain is the credential's brain as the relay knows it.
 public sealed record BrainDevicesResponse(string Brain, BrainDeviceModels[] Devices);
-
-// A chat for one device of the credential's brain; Brain is what the caller expects and must equal the credential's.
 public sealed record BrainChatRequest(string Brain, string Device, DeviceChatJob Job);
-
-// Online compute-capable devices for the credential's brain returned by GET /circle/v1/compute/nodes.
 public sealed record BrainComputeNodesResponse(string Brain, ComputeCapabilityAdvertisement[] Nodes);
-
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainDeviceModels))]

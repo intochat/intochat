@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using MimeKit;
 
 namespace IntoChat.OS.Modules.AI.Attachments;
 
@@ -17,20 +16,22 @@ internal sealed class AttachmentValidationException(string message, int statusCo
     public int StatusCode { get; } = statusCode;
 }
 
-internal static class AttachmentValidator
+internal static partial class AttachmentValidator
 {
-    public const int MaxAudioAttachmentBytes = 10 * 1024 * 1024;      // 10 MiB max for audio/voice-note clips
-    public const int MaxFileAttachmentBytes = 25 * 1024 * 1024;       // 25 MiB max for general file/image attachments
-    public const int MaxSqliteAttachmentBytes = 512 * 1024 * 1024;    // 512 MiB max for personal SQLite archives (e.g. plaud.sqlite / calendar.sqlite)
+    public const int MaxAudioAttachmentBytes = 10 * 1024 * 1024;
+    public const int MaxFileAttachmentBytes = 25 * 1024 * 1024;
+    public const int MaxSqliteAttachmentBytes = 512 * 1024 * 1024;
     public const int MaxAttachmentBytes = MaxSqliteAttachmentBytes;
-    public const int MaxAttachmentsPerTurn = 6;                       // max attachments in one Say() turn
-    public const long MaxTotalNonSqliteTurnBytes = 50L * 1024 * 1024;  // 50 MiB total per turn for standard images/files/audio
-    public const long MaxTotalTurnAttachmentBytes = 600L * 1024 * 1024; // 600 MiB total per turn when personal SQLite archives are attached
-    public const int MaxVoiceNoteDurationMs = 5 * 60 * 1000;          // 5 minutes max voice note
+    public const int MaxAttachmentsPerTurn = 6;
+    public const long MaxTotalNonSqliteTurnBytes = 50L * 1024 * 1024;
+    public const long MaxTotalTurnAttachmentBytes = 600L * 1024 * 1024;
+    public const int MaxVoiceNoteDurationMs = 5 * 60 * 1000;
     public const int MaxFileNameLength = 160;
     public const int MaxTranscriptChars = 32_000;
-
     public const string SqliteMediaType = "application/vnd.sqlite3";
+    public const string KindImage = "image";
+    public const string KindFile = "file";
+    public const string KindVoiceNote = "voice-note";
 
     public readonly record struct AttachmentDescriptor(string Kind, string MediaType, long SizeBytes)
     {
@@ -38,9 +39,7 @@ internal static class AttachmentValidator
 
         public int MaxAllowedBytes => string.Equals(Kind, KindVoiceNote, StringComparison.Ordinal)
             ? MaxAudioAttachmentBytes
-            : IsSqlite
-                ? MaxSqliteAttachmentBytes
-                : MaxFileAttachmentBytes;
+            : IsSqlite ? MaxSqliteAttachmentBytes : MaxFileAttachmentBytes;
 
         public void EnsureValidStoredSize(string attachmentId)
         {
@@ -52,18 +51,6 @@ internal static class AttachmentValidator
             }
         }
     }
-
-    public static int MaxBytesForKind(string kind, string mediaType)
-        => new AttachmentDescriptor(kind, mediaType, 0).MaxAllowedBytes;
-
-    public static bool IsSqliteMediaType(string? rawMediaType)
-        => NormalizeMediaType(rawMediaType) == SqliteMediaType;
-
-    public const string KindImage = "image";
-    public const string KindFile = "file";
-    public const string KindVoiceNote = "voice-note";
-
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -88,56 +75,19 @@ internal static class AttachmentValidator
         ".toml", ".ini", ".cfg", ".env", ".gitignore", ".editorconfig", ".feature", ".proto",
     ];
 
-    private static bool TryGetAllowedType(string mediaType, out string kind, out string[] extensions)
-    {
-        switch (mediaType)
-        {
-            case "image/png": kind = KindImage; extensions = [".png"]; return true;
-            case "image/jpeg": kind = KindImage; extensions = [".jpg", ".jpeg"]; return true;
-            case "image/gif": kind = KindImage; extensions = [".gif"]; return true;
-            case "image/webp": kind = KindImage; extensions = [".webp"]; return true;
-            case "audio/wav": kind = KindVoiceNote; extensions = [".wav"]; return true;
-            case "audio/ogg": kind = KindVoiceNote; extensions = [".ogg", ".oga", ".opus"]; return true;
-            case "audio/opus": kind = KindVoiceNote; extensions = [".opus", ".ogg"]; return true;
-            case "audio/mpeg": kind = KindVoiceNote; extensions = [".mp3"]; return true;
-            case "audio/webm": kind = KindVoiceNote; extensions = [".webm"]; return true;
-            case "audio/mp4": kind = KindVoiceNote; extensions = [".m4a", ".mp4"]; return true;
-            case "application/pdf": kind = KindFile; extensions = [".pdf"]; return true;
-            case "text/plain": kind = KindFile; extensions = PlainTextSourceExtensions; return true;
-            case "text/markdown": kind = KindFile; extensions = [".md", ".markdown", ".mdx"]; return true;
-            case "text/csv": kind = KindFile; extensions = [".csv", ".tsv"]; return true;
-            case "application/json": kind = KindFile; extensions = [".json", ".jsonl", ".arb"]; return true;
-            case "application/x-yaml" or "text/yaml": kind = KindFile; extensions = [".yaml", ".yml"]; return true;
-            case SqliteMediaType: kind = KindFile; extensions = [".sqlite", ".sqlite3", ".db"]; return true;
-            default: kind = string.Empty; extensions = []; return false;
-        }
-    }
+    public static int MaxBytesForKind(string kind, string mediaType)
+        => new AttachmentDescriptor(kind, mediaType, 0).MaxAllowedBytes;
+
+    public static bool IsSqliteMediaType(string? rawMediaType)
+        => NormalizeMediaType(rawMediaType) == SqliteMediaType;
 
     public static bool IsInlineUtf8MediaType(string? rawMediaType)
         => NormalizeMediaType(rawMediaType) is "text/plain" or "text/markdown" or "text/csv" or "application/json" or "application/x-yaml" or "text/yaml";
 
     public static bool IsValidAttachmentId(string? id)
-    {
-        if (string.IsNullOrEmpty(id) || id.Length is < 16 or > 64)
-        {
-            return false;
-        }
-
-        foreach (var ch in id)
-        {
-            var ok = (ch >= 'a' && ch <= 'z')
-                || (ch >= 'A' && ch <= 'Z')
-                || (ch >= '0' && ch <= '9')
-                || ch == '-'
-                || ch == '_';
-            if (!ok)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => !string.IsNullOrEmpty(id)
+            && id.Length is >= 16 and <= 64
+            && id.All(static ch => ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '_');
 
     public static string SanitizeFileName(string? rawFileName)
     {
@@ -160,13 +110,10 @@ internal static class AttachmentValidator
 
     public static string NormalizeMediaType(string? rawMediaType)
     {
-        if (string.IsNullOrWhiteSpace(rawMediaType))
-        {
-            return string.Empty;
-        }
-
-        var semi = rawMediaType.IndexOf(';', StringComparison.Ordinal);
-        var core = (semi >= 0 ? rawMediaType[..semi] : rawMediaType).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(rawMediaType)) { return string.Empty; }
+        var core = ContentType.TryParse(rawMediaType, out var parsed)
+            ? $"{parsed.MediaType}/{parsed.MediaSubtype}".ToLowerInvariant()
+            : rawMediaType.Split(';', 2)[0].Trim().ToLowerInvariant();
         return core switch
         {
             "image/jpg" => "image/jpeg",
@@ -184,12 +131,8 @@ internal static class AttachmentValidator
         ReadOnlySpan<byte> bytes,
         bool requireVoiceNote = false,
         int? durationMs = null)
-        => ValidateContent(rawFileName, rawDeclaredMediaType, bytes, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)), requireVoiceNote, durationMs);
+        => ValidateContent(rawFileName, rawDeclaredMediaType, bytes, bytes.Length, AttachmentMagicBytes.ComputeSha256Hex(bytes), requireVoiceNote, durationMs);
 
-    /// <summary>
-    /// Validates an upload from its leading bytes (<paramref name="head"/>, full content for text types) plus its total size and hash,
-    /// so multi-hundred-MiB chunked uploads never need to be buffered in memory.
-    /// </summary>
     public static ValidatedAttachment ValidateContent(
         string? rawFileName,
         string? rawDeclaredMediaType,
@@ -199,8 +142,7 @@ internal static class AttachmentValidator
         bool requireVoiceNote = false,
         int? durationMs = null)
     {
-        var bytes = head;
-        if (totalBytes == 0 || bytes.Length == 0)
+        if (totalBytes == 0 || head.Length == 0)
         {
             throw new AttachmentValidationException("Attachment payload must not be empty.", statusCode: 400);
         }
@@ -212,10 +154,22 @@ internal static class AttachmentValidator
             throw new AttachmentValidationException($"Attachment file extension '{ext}' is not allowed.", statusCode: 415);
         }
 
+        var mediaType = ResolveMediaType(rawDeclaredMediaType, ext, head);
+        if (!TryGetAllowedType(mediaType, out var kind, out var extensions))
+        {
+            throw new AttachmentValidationException($"Unsupported attachment media type '{mediaType}'.", statusCode: 415);
+        }
+
+        EnsureContentMatches(mediaType, kind, ext, extensions, totalBytes, head, requireVoiceNote, durationMs);
+        return new ValidatedAttachment(kind, fileName, mediaType, totalBytes, sha256, durationMs);
+    }
+
+    private static string ResolveMediaType(string? rawDeclaredMediaType, string ext, ReadOnlySpan<byte> head)
+    {
         var mediaType = NormalizeMediaType(rawDeclaredMediaType);
         if (mediaType is "application/octet-stream" or ""
             && ext is ".sqlite" or ".sqlite3" or ".db"
-            && MatchesMagicBytes(SqliteMediaType, bytes))
+            && AttachmentMagicBytes.Matches(SqliteMediaType, head))
         {
             mediaType = SqliteMediaType;
         }
@@ -224,234 +178,43 @@ internal static class AttachmentValidator
         {
             throw new AttachmentValidationException($"Attachment media type '{rawDeclaredMediaType ?? "unknown"}' is not allowed.", statusCode: 415);
         }
+        return mediaType;
+    }
 
-        if (!TryGetAllowedType(mediaType, out var kind, out var extensions))
-        {
-            throw new AttachmentValidationException($"Unsupported attachment media type '{mediaType}'.", statusCode: 415);
-        }
-
+    private static void EnsureContentMatches(
+        string mediaType,
+        string kind,
+        string ext,
+        string[] extensions,
+        long totalBytes,
+        ReadOnlySpan<byte> head,
+        bool requireVoiceNote,
+        int? durationMs)
+    {
         var kindMaxBytes = MaxBytesForKind(kind, mediaType);
         if (totalBytes > kindMaxBytes)
         {
             throw new AttachmentValidationException($"Attachment exceeds the {kindMaxBytes / (1024 * 1024)} MiB size limit for {kind}.", statusCode: 413);
         }
-
         if (!extensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
         {
             throw new AttachmentValidationException($"File extension '{ext}' does not match declared media type '{mediaType}'.", statusCode: 415);
         }
-
-        if (HasDangerousMagicBytes(bytes))
+        if (AttachmentMagicBytes.HasDangerousMagicBytes(head))
         {
             throw new AttachmentValidationException("Attachment payload contains disallowed executable or active script signatures.", statusCode: 415);
         }
-
-        if (!MatchesMagicBytes(mediaType, bytes))
+        if (!AttachmentMagicBytes.Matches(mediaType, head))
         {
             throw new AttachmentValidationException($"Attachment content does not match declared media type '{mediaType}'.", statusCode: 415);
         }
-
         if (requireVoiceNote && !string.Equals(kind, KindVoiceNote, StringComparison.Ordinal))
         {
             throw new AttachmentValidationException("Voice-note upload requires a supported audio media type.", statusCode: 415);
         }
-
-        if (durationMs is not null)
+        if (durationMs is < 0 or > MaxVoiceNoteDurationMs)
         {
-            if (durationMs < 0 || durationMs > MaxVoiceNoteDurationMs)
-            {
-                throw new AttachmentValidationException($"Voice-note duration must be between 0 and {MaxVoiceNoteDurationMs} ms.", statusCode: 400);
-            }
+            throw new AttachmentValidationException($"Voice-note duration must be between 0 and {MaxVoiceNoteDurationMs} ms.", statusCode: 400);
         }
-
-        return new ValidatedAttachment(kind, fileName, mediaType, totalBytes, sha256, durationMs);
-    }
-
-    public static void ValidateTurnAttachments(AttachmentRef[]? attachments)
-    {
-        if (attachments is not { Length: > 0 })
-        {
-            return;
-        }
-
-        if (attachments.Length > MaxAttachmentsPerTurn)
-        {
-            throw new ArgumentException($"At most {MaxAttachmentsPerTurn} attachments may be sent per turn.", nameof(attachments));
-        }
-
-        long totalBytes = 0;
-        long totalNonSqliteBytes = 0;
-        var seenIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var item in attachments)
-        {
-            if (item is null)
-            {
-                throw new ArgumentException("Attachment entries must not be null.", nameof(attachments));
-            }
-
-            if (!IsValidAttachmentId(item.Id))
-            {
-                throw new ArgumentException($"Attachment id '{item.Id}' is invalid.", nameof(attachments));
-            }
-
-            if (!seenIds.Add(item.Id))
-            {
-                throw new ArgumentException($"Duplicate attachment id '{item.Id}' in turn.", nameof(attachments));
-            }
-
-            _ = SanitizeFileName(item.FileName);
-
-            var normalizedMime = NormalizeMediaType(item.MediaType);
-            if (!TryGetAllowedType(normalizedMime, out var expectedKind, out _))
-            {
-                throw new ArgumentException($"Unsupported attachment media type '{item.MediaType}'.", nameof(attachments));
-            }
-
-            if (item.Kind is not (KindImage or KindFile or KindVoiceNote)
-                || !string.Equals(item.Kind, expectedKind, StringComparison.Ordinal))
-            {
-                throw new ArgumentException($"Attachment kind '{item.Kind}' does not match media type '{item.MediaType}'.", nameof(attachments));
-            }
-
-            var maxForKind = MaxBytesForKind(expectedKind, normalizedMime);
-            if (item.SizeBytes <= 0 || item.SizeBytes > maxForKind)
-            {
-                throw new ArgumentException($"Attachment size must be between 1 byte and {maxForKind} bytes.", nameof(attachments));
-            }
-
-            totalBytes += item.SizeBytes;
-            if (!IsSqliteMediaType(normalizedMime))
-            {
-                totalNonSqliteBytes += item.SizeBytes;
-                if (totalNonSqliteBytes > MaxTotalNonSqliteTurnBytes)
-                {
-                    throw new ArgumentException($"Combined attachments exceed the {MaxTotalNonSqliteTurnBytes / (1024 * 1024)} MiB per-turn limit.", nameof(attachments));
-                }
-            }
-            if (totalBytes > MaxTotalTurnAttachmentBytes)
-            {
-                throw new ArgumentException($"Combined attachments exceed the {MaxTotalTurnAttachmentBytes / (1024 * 1024)} MiB per-turn limit.", nameof(attachments));
-            }
-
-            if (item.DurationMs is < 0 or > MaxVoiceNoteDurationMs)
-            {
-                throw new ArgumentException($"Voice-note duration must be between 0 and {MaxVoiceNoteDurationMs} ms.", nameof(attachments));
-            }
-
-            if (item.Transcript is { Length: > MaxTranscriptChars })
-            {
-                throw new ArgumentException($"Voice-note transcript exceeds {MaxTranscriptChars} characters.", nameof(attachments));
-            }
-        }
-    }
-
-    private static bool HasDangerousMagicBytes(ReadOnlySpan<byte> bytes)
-    {
-        // PE/MZ executable (Windows), ELF binary (Linux), Mach-O (macOS), Shebang scripts
-        if (bytes.Length >= 2 && bytes[0] == (byte)'M' && bytes[1] == (byte)'Z')
-        {
-            return true;
-        }
-
-        if (bytes.Length >= 4 && bytes[0] == 0x7F && bytes[1] == (byte)'E' && bytes[2] == (byte)'L' && bytes[3] == (byte)'F')
-        {
-            return true;
-        }
-
-        if (bytes.Length >= 2 && bytes[0] == (byte)'#' && bytes[1] == (byte)'!')
-        {
-            return true;
-        }
-
-        // Mach-O 64-bit, 32-bit, and fat universal binaries (big & little endian)
-        if (bytes.Length >= 4
-            && ((bytes[0] == 0xCF && bytes[1] == 0xFA && bytes[2] == 0xED && bytes[3] == 0xFE)
-                || (bytes[0] == 0xFE && bytes[1] == 0xED && bytes[2] == 0xFA && bytes[3] == 0xCF)
-                || (bytes[0] == 0xFE && bytes[1] == 0xED && bytes[2] == 0xFA && bytes[3] == 0xCE)
-                || (bytes[0] == 0xCE && bytes[1] == 0xFA && bytes[2] == 0xED && bytes[3] == 0xFE)
-                || (bytes[0] == 0xCA && bytes[1] == 0xFE && bytes[2] == 0xBA && bytes[3] == 0xBE)
-                || (bytes[0] == 0xBE && bytes[1] == 0xBA && bytes[2] == 0xFE && bytes[3] == 0xCA)))
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool MatchesMagicBytes(string mediaType, ReadOnlySpan<byte> bytes) => mediaType switch
-    {
-        "image/png" => bytes.Length >= 8
-            && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
-            && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A,
-
-        "image/jpeg" => bytes.Length >= 3
-            && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF,
-
-        "image/gif" => bytes.Length >= 6
-            && bytes[0] == (byte)'G' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F'
-            && bytes[3] == (byte)'8' && (bytes[4] == (byte)'7' || bytes[4] == (byte)'9') && bytes[5] == (byte)'a',
-
-        "image/webp" => bytes.Length >= 12
-            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
-            && bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P',
-
-        "audio/wav" => bytes.Length >= 12
-            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
-            && bytes[8] == (byte)'W' && bytes[9] == (byte)'A' && bytes[10] == (byte)'V' && bytes[11] == (byte)'E',
-
-        "audio/ogg" or "audio/opus" => bytes.Length >= 4
-            && bytes[0] == (byte)'O' && bytes[1] == (byte)'g' && bytes[2] == (byte)'g' && bytes[3] == (byte)'S',
-
-        "audio/mpeg" => (bytes.Length >= 3 && bytes[0] == (byte)'I' && bytes[1] == (byte)'D' && bytes[2] == (byte)'3')
-            || (bytes.Length >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0),
-
-        "audio/webm" => bytes.Length >= 4
-            && bytes[0] == 0x1A && bytes[1] == 0x45 && bytes[2] == 0xDF && bytes[3] == 0xA3,
-
-        "audio/mp4" => bytes.Length >= 8
-            && bytes[4] == (byte)'f' && bytes[5] == (byte)'t' && bytes[6] == (byte)'y' && bytes[7] == (byte)'p',
-
-        "application/pdf" => bytes.Length >= 5
-            && bytes[0] == (byte)'%' && bytes[1] == (byte)'P' && bytes[2] == (byte)'D' && bytes[3] == (byte)'F' && bytes[4] == (byte)'-',
-
-        "text/plain" or "text/markdown" or "text/csv" or "application/x-yaml" or "text/yaml" => IsSafeUtf8Text(bytes, requireJson: false),
-        "application/json" => IsSafeUtf8Text(bytes, requireJson: true),
-        SqliteMediaType => bytes.Length >= 16 && bytes[..16].SequenceEqual("SQLite format 3\0"u8),
-        _ => false,
-    };
-
-    private static bool IsSafeUtf8Text(ReadOnlySpan<byte> bytes, bool requireJson)
-    {
-        if (bytes.IndexOf((byte)0) >= 0)
-        {
-            return false;
-        }
-
-        string text;
-        try
-        {
-            text = StrictUtf8.GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return false;
-        }
-
-        var trimmedStart = text.AsSpan().TrimStart('\uFEFF').TrimStart();
-        if (trimmedStart.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase)
-            || trimmedStart.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
-            || trimmedStart.StartsWith("<svg", StringComparison.OrdinalIgnoreCase)
-            || trimmedStart.StartsWith("<script", StringComparison.OrdinalIgnoreCase)
-            || trimmedStart.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (requireJson && (trimmedStart.Length == 0 || (trimmedStart[0] != '{' && trimmedStart[0] != '[')))
-        {
-            return false;
-        }
-
-        return true;
     }
 }

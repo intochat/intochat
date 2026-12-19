@@ -6,10 +6,10 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show resolveArtCraftWebUrl;
 
-import '../../primitives/button.dart';
-import '../../theme/ui_colors.dart';
-import '../../theme/ui_theme.dart';
-import '../../theme/ui_tokens.dart';
+import '../../primitives/actions/button.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 import 'open_in_browser.dart';
 import 'embedded_browser_stub.dart'
     if (dart.library.io) 'embedded_browser_windows.dart'
@@ -76,7 +76,11 @@ class _UiWebBrowserState extends State<UiWebBrowser> {
       url = resolveEmbeddedBrowserWebUrl(
         url,
         uiBaseOrigin: baseOrigin,
-        fallbackBase: Uri.base,
+        fallbackBase:
+            (Uri.base.scheme == 'http' || Uri.base.scheme == 'https') &&
+                Uri.base.host.isNotEmpty
+            ? Uri.base
+            : null,
       );
     }
     final placeholder = kIsWeb

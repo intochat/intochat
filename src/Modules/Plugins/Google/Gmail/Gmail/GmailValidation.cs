@@ -19,14 +19,14 @@ internal static class GmailValidation
 
     private static GmailFailure? Check<T>(T? request, IModuleValidator<T> validator) where T : class
     {
-        var issues = request is null ? [new ValidationIssue("request", "required", "A request is required.")]
+        var issues = request is null
+            ? [new ValidationIssue("request", "required", "A request is required.")]
             : ModuleValidation.Validate(request, validator);
         return issues.Length == 0 ? null : new("invalid_input", "The Gmail request is invalid.",
-            [.. issues.Select(issue => new GmailFieldIssue(issue.Path, issue.Code, issue.Message))]);
+            [.. issues.Select(static issue => new GmailFieldIssue(issue.Path, issue.Code, issue.Message))]);
     }
 
-    // An option rule is named "code:path"; a broken one is an issue at that path.
-    private static IEnumerable<ValidationIssue> Broken(IEnumerable<Rule> rules) => rules.Where(rule => rule.Broken).Select(rule =>
+    private static IEnumerable<ValidationIssue> Broken(IEnumerable<Rule> rules) => rules.Where(static rule => rule.Broken).Select(static rule =>
     {
         var colon = rule.Name.IndexOf(':', StringComparison.Ordinal);
         return new ValidationIssue(rule.Name[(colon + 1)..], rule.Name[..colon], rule.Message);
@@ -43,9 +43,8 @@ internal static class GmailValidation
     {
         public ValidationIssue[] Validate(GmailInboxRequest value)
         {
-            List<Rule> rules = [];
+            List<Rule> rules = [new NumberRange("pageSize", value.PageSize, 1, 100)];
             List<ValidationIssue> issues = [];
-            rules.Add(new NumberRange("pageSize", value.PageSize, 1, 100));
             if (value.PageToken is not null) { Identifier(rules, issues, "pageToken", value.PageToken, MaximumPageTokenLength); }
             return [.. Broken(rules), .. issues];
         }
@@ -68,35 +67,34 @@ internal static class GmailValidation
         {
             List<Rule> rules = [];
             List<ValidationIssue> issues = [];
-            Recipients("to", value.To);
-            Recipients("cc", value.Cc);
-            Recipients("bcc", value.Bcc);
+            ValidateRecipients(rules, issues, "to", value.To);
+            ValidateRecipients(rules, issues, "cc", value.Cc);
+            ValidateRecipients(rules, issues, "bcc", value.Bcc);
             rules.Add(new NumberRange("recipients", (long)(value.To?.Length ?? 0) + (value.Cc?.Length ?? 0) + (value.Bcc?.Length ?? 0), 1, MaximumRecipients));
-            Text("subject", value.Subject, MaximumSubjectBytes);
-            Text("body", value.Body, MaximumBodyBytes);
-            if (value.Subject?.Any(character => character is '\r' or '\n' or '\0') == true)
+            ValidateText(rules, issues, "subject", value.Subject, MaximumSubjectBytes);
+            ValidateText(rules, issues, "body", value.Body, MaximumBodyBytes);
+            if (value.Subject?.Any(static c => c is '\r' or '\n' or '\0') == true)
             { issues.Add(new("subject", "header", "Header line breaks and null characters are not allowed.")); }
             return [.. Broken(rules), .. issues];
+        }
 
-            void Text(string path, string? text, int maximum)
-            {
-                if (text is null) { issues.Add(new(path, "required", "A string is required; it may be empty.")); }
-                else { rules.Add(new Utf8Length(path, text, maximum)); }
-            }
+        private static void ValidateText(List<Rule> rules, List<ValidationIssue> issues, string path, string? text, int maximum)
+        {
+            if (text is null) { issues.Add(new(path, "required", "A string is required; it may be empty.")); }
+            else { rules.Add(new Utf8Length(path, text, maximum)); }
+        }
 
-            void Recipients(string path, string[]? addresses)
+        private static void ValidateRecipients(List<Rule> rules, List<ValidationIssue> issues, string path, string[]? addresses)
+        {
+            rules.Add(new Required(path, addresses));
+            rules.Add(new ArrayLength<string>(path, addresses, 0, MaximumRecipients));
+            if (addresses is null) { return; }
+            for (var index = 0; index < Math.Min(addresses.Length, MaximumRecipients); index++)
             {
-                rules.Add(new Required(path, addresses));
-                rules.Add(new ArrayLength<string>(path, addresses, 0, MaximumRecipients));
-                if (addresses is null) { return; }
-                // An already-invalid oversized array must not cause unbounded address parsing work.
-                for (var index = 0; index < Math.Min(addresses.Length, MaximumRecipients); index++)
-                {
-                    var address = addresses[index];
-                    if (string.IsNullOrWhiteSpace(address) || address.Any(character => character is '\r' or '\n' or '\0')
-                        || !MailboxAddress.TryParse(address, out var mailbox) || !mailbox.Address.Contains('@', StringComparison.Ordinal))
-                    { issues.Add(new($"{path}[{index}]", "address", "Use one valid mailbox address without header line breaks.")); }
-                }
+                var address = addresses[index];
+                if (string.IsNullOrWhiteSpace(address) || address.Any(static c => c is '\r' or '\n' or '\0')
+                    || !MailboxAddress.TryParse(address, out var mailbox) || !mailbox.Address.Contains('@', StringComparison.Ordinal))
+                { issues.Add(new($"{path}[{index}]", "address", "Use one valid mailbox address without header line breaks.")); }
             }
         }
     }

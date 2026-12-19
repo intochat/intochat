@@ -8,14 +8,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-/// <summary>
-/// Post-turn consolidation, off the reply path: a settled owner-trusted turn becomes a content-addressed episode in the agent's
-/// own scope and in its squad room's shared scope, and a turn that one tool resolved becomes a System-1 precedent
-/// (<see cref="ToolPrecedentsKey"/>) the pre-turn fast path reads. The baseline <c>memory</c> scope is written only by tools.
-/// </summary>
 [Neuron(NeuronType)]
 [Reacts(typeof(IConversation), typeof(TurnSettled))]
-internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuron>? logger = null) : Neuron
+internal sealed class MemoryConsolidationNeuron(
+    Resonance.BrainResonanceCoordinator? resonance = null,
+    IMemoryEmbedder? embedder = null,
+    ILogger<MemoryConsolidationNeuron>? logger = null) : Neuron
 {
     internal const string NeuronType = "ai.memory.consolidator";
     internal const string ToolPrecedentsKey = "tools";
@@ -28,111 +26,51 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
     {
         ArgumentNullException.ThrowIfNull(settled);
         var episode = Episode(settled.UserText, settled.Reply);
-        if (episode.Length > 0)
+        if (episode.Length > 0 && Context.ClassOf(IBrainMemory.NeuronType) is not null)
         {
-            if (MemoryScopes.IsAgentAssignable(settled.MemoryScopeKey))
-            {
-                await CaptureAsync(settled.MemoryScopeKey!, settled.AgentId, episode);
-            }
-
-            if (MemoryScopes.TryParse(settled.SquadScopeKey, out var kind, out _) && kind == MemoryScopeKind.SquadShared)
-            {
-                await CaptureAsync(settled.SquadScopeKey!, settled.AgentId, episode);
-            }
-
-            await CapturePersonalEpisodeAsync(settled);
+            await Brain.Get<IBrainMemory>(IBrainMemory.DefaultKey).RecordSettledTurn(
+                settled.ConversationId, settled.RunId, settled.AgentId, settled.UserText, settled.Reply, settled.MemoryScopeKey, settled.SquadScopeKey);
         }
 
-        if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
+        if (Context.ClassOf("ai.resonance") is null)
         {
-            try
-            {
-                await Brain.Get<IVennSystemOne>(ToolPrecedentsKey)
-                    .LearnFromText(ToolPrecedentDomain, settled.UserText, settled.SingleTool.Trim());
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
-            }
+            await RunFallbackConsolidationAsync(settled);
         }
-    }
-
-    private async Task CapturePersonalEpisodeAsync(TurnSettled settled)
-    {
-        if (Context.ClassOf("ai.personal-memory") is null) { return; }
-        try
-        {
-            var now = Context.Time.GetUtcNow();
-            var ownerName = Id.Brain.Value;
-            var agentName = string.IsNullOrWhiteSpace(settled.AgentId) ? "assistant" : settled.AgentId.Trim();
-            var chunks = new List<MemoryTurnChunkInput>(2);
-            if (!string.IsNullOrWhiteSpace(settled.UserText))
-            {
-                chunks.Add(new MemoryTurnChunkInput($"turn-u-{settled.RunId}", ownerName, ownerName, IsOwner: true, settled.UserText.Trim(), now));
-            }
-            if (!string.IsNullOrWhiteSpace(settled.Reply))
-            {
-                chunks.Add(new MemoryTurnChunkInput($"turn-a-{settled.RunId}", agentName, agentName, IsOwner: false, settled.Reply.Trim(), now));
-            }
-            if (chunks.Count == 0) { return; }
-
-            // Maintain rolling per-conversation transcript grain (conv:{conversationId}) alongside turn episode consolidation
-            var convTitle = $"Chat with {agentName}";
-            foreach (var chunk in chunks)
-            {
-                await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-                    .RecordTurnChunk(
-                        settled.ConversationId,
-                        MemorySourceKind.AssistantChat,
-                        MemoryTrustLevel.OwnerDirect,
-                        convTitle,
-                        chunk,
-                        [ownerName, agentName]);
-            }
-
-            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-                .RecordEpisode(new MemoryEpisodeInput(
-                    EpisodeId: $"turn-{settled.ConversationId}-{settled.RunId}",
-                    ConversationId: settled.ConversationId,
-                    Kind: MemorySourceKind.AssistantChat,
-                    Trust: MemoryTrustLevel.OwnerDirect,
-                    Title: $"Chat with {agentName}",
-                    StartedAt: now,
-                    EndedAt: now,
-                    Participants: [ownerName, agentName],
-                    Chunks: [.. chunks]));
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogDebug(error, "Unified Qdrant/RelateDB consolidation skipped for turn {RunId}.", settled.RunId);
-        }
-    }
-
-    private async Task CaptureAsync(string scope, string agentId, string summary)
-    {
-        try
-        {
-            await Brain.Get<IMemory>(scope)
-                .CaptureEpisode(string.IsNullOrWhiteSpace(agentId) ? "agent" : agentId.Trim(), summary, importance: 6);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogWarning(error, "Episode could not be consolidated into {Scope}.", scope);
-        }
+        _ = embedder;
     }
 
     internal static string Episode(string? userText, string? reply)
     {
         var prompt = userText?.Trim() ?? string.Empty;
         var answer = reply?.Trim() ?? string.Empty;
-        if (prompt.Length == 0 && answer.Length == 0)
+        if (prompt.Length == 0 && answer.Length == 0) { return string.Empty; }
+        return prompt.Length > 0 && answer.Length > 0 ? $"User: {Clip(prompt, 400)} | Reply: {Clip(answer, 400)}" : Clip(prompt.Length > 0 ? prompt : answer, 600);
+    }
+
+    private async Task RunFallbackConsolidationAsync(TurnSettled settled)
+    {
+        if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
         {
-            return string.Empty;
+            try { await Brain.Get<IVennSystemOne>(ToolPrecedentsKey).LearnFromText(ToolPrecedentDomain, settled.UserText, settled.SingleTool.Trim()); }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
+            }
         }
 
-        return prompt.Length > 0 && answer.Length > 0
-            ? $"User: {Clip(prompt, 400)} | Reply: {Clip(answer, 400)}"
-            : Clip(prompt.Length > 0 ? prompt : answer, 600);
+        if (resonance is not null && !string.IsNullOrWhiteSpace(settled.UserText))
+        {
+            try
+            {
+                var mind = resonance.HostFor(Id.Brain);
+                var arena = await mind.ArenaFor(Id.Brain).ConfigureAwait(true);
+                if (arena.PendingDeltaEdgeCount >= 24) { _ = await mind.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true); }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _logger.LogDebug(error, "Background Resonance Sleep consolidation skipped for turn {RunId}.", settled.RunId);
+            }
+        }
     }
 
     private static string Clip(string text, int max) => text.Length <= max ? text : text[..max];

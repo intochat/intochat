@@ -54,42 +54,40 @@ internal sealed class ConnectionSecretsJsonConverter : JsonConverter<IReadOnlyDi
     public override IReadOnlyDictionary<string, SealedSecret> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var result = new Dictionary<string, SealedSecret>(StringComparer.Ordinal);
-        if (reader.TokenType == JsonTokenType.Null)
-        {
-            return result;
-        }
-
+        if (reader.TokenType == JsonTokenType.Null) { return result; }
         using var doc = JsonDocument.ParseValue(ref reader);
         var root = doc.RootElement;
-        if (root.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var prop in root.EnumerateObject())
-            {
-                if (prop.Value.ValueKind == JsonValueKind.Object)
-                {
-                    var cipher = ReadProperty(prop.Value, "Cipher", "cipher", "Ciphertext", "ciphertext") ?? "";
-                    var keyId = ReadProperty(prop.Value, "KeyId", "keyId") ?? "";
-                    result[prop.Name] = new SealedSecret { Cipher = cipher, KeyId = keyId };
-                }
-            }
-            return result;
-        }
-
-        if (root.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in root.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object) { continue; }
-                var name = ReadProperty(item, "Name", "name");
-                if (string.IsNullOrEmpty(name)) { continue; }
-                var cipher = ReadProperty(item, "Ciphertext", "ciphertext", "Cipher", "cipher") ?? "";
-                var keyId = ReadProperty(item, "KeyId", "keyId") ?? "";
-                result[name] = new SealedSecret { Cipher = cipher, KeyId = keyId };
-            }
-            return result;
-        }
-
+        if (root.ValueKind == JsonValueKind.Object) { ReadObjectSecrets(root, result); return result; }
+        if (root.ValueKind == JsonValueKind.Array) { ReadArraySecrets(root, result); return result; }
         throw new JsonException($"Unexpected JSON token {root.ValueKind} for ConnectionState.Secrets.");
+    }
+
+    private static void ReadObjectSecrets(JsonElement root, Dictionary<string, SealedSecret> result)
+    {
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Object) { continue; }
+            result[prop.Name] = new SealedSecret
+            {
+                Cipher = ReadProperty(prop.Value, "Cipher", "cipher", "Ciphertext", "ciphertext") ?? "",
+                KeyId = ReadProperty(prop.Value, "KeyId", "keyId") ?? "",
+            };
+        }
+    }
+
+    private static void ReadArraySecrets(JsonElement root, Dictionary<string, SealedSecret> result)
+    {
+        foreach (var item in root.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) { continue; }
+            var name = ReadProperty(item, "Name", "name");
+            if (string.IsNullOrEmpty(name)) { continue; }
+            result[name] = new SealedSecret
+            {
+                Cipher = ReadProperty(item, "Ciphertext", "ciphertext", "Cipher", "cipher") ?? "",
+                KeyId = ReadProperty(item, "KeyId", "keyId") ?? "",
+            };
+        }
     }
 
     public override void Write(Utf8JsonWriter writer, IReadOnlyDictionary<string, SealedSecret> value, JsonSerializerOptions options)

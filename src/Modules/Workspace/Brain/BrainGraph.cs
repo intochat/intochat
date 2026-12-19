@@ -5,20 +5,24 @@ using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The Creator's brain graph (its select commands go to the view's own neuron): a sphere per unit, compiled app and kernel neuron, a ghost per unit under construction, an edge per
-// reaction or gate labelled with its alias. The inspector reads three keys: `node:<id>` (a node's select button), `edge:<from>→<to>:<alias>`
-// and `pulse:<traceId>`. Edges and pulses are not nodes of the view: the renderer sends the scene's Select with their key as the value.
 public static class BrainGraph
 {
-    public const string Unit = BrainTopologyNode.UnitRole, App = BrainTopologyNode.AppRole, Script = BrainTopologyNode.ScriptRole, Control = BrainTopologyNode.ControlRole, Relate = BrainTopologyNode.RelateRole, Kernel = BrainTopologyNode.KernelRole, Draft = "draft";
-    // Mean centre-to-centre spacing between neighbouring spheres; the sphere grows with sqrt(n) to keep it.
-    public const double Spacing = 150, MinRadius = 160;
+    public const string Unit = BrainTopologyNode.UnitRole;
+    public const string App = BrainTopologyNode.AppRole;
+    public const string Script = BrainTopologyNode.ScriptRole;
+    public const string Control = BrainTopologyNode.ControlRole;
+    public const string Relate = BrainTopologyNode.RelateRole;
+    public const string Kernel = BrainTopologyNode.KernelRole;
+    public const string Draft = "draft";
+    public const string GateSuffix = "#gate";
+    public const double Spacing = 150;
+    public const double MinRadius = 160;
+
+    private static readonly HashSet<string> NoUnits = [];
+    private static readonly string[] Communities = [Kernel, Relate, App, Control, Script, Unit, Draft];
 
     public static string NodeKey(string id) => $"node:{id}";
 
-    // The one role rule for a neuron, given the brain's installed unit aliases: an installed unit's state neuron ({brain}/{alias}/default
-    // for one of units, whatever its alias looks like), a control (every control contract's DefaultNeuronType has the control prefix),
-    // a compiled app (its AppRef key, its neuron or its screen), a script's follow, or else a kernel neuron, though it be keyed default.
     public static string RoleOf(DigitalBrain.NeuronId id, IReadOnlySet<string> units)
     {
         ArgumentNullException.ThrowIfNull(units);
@@ -29,24 +33,18 @@ public static class BrainGraph
             : Kernel;
     }
 
-    // RoleOf a node id that is a neuron id; anything else is a kernel node.
     public static string RoleOf(string id, IReadOnlySet<string> units)
         => DigitalBrain.NeuronId.TryParse(id, out var neuron) ? RoleOf(neuron, units) : Kernel;
 
-    // The installed unit aliases a topology carries: its unit nodes' aliases.
     public static IReadOnlySet<string> UnitsOf(BrainTopology topology)
     {
         ArgumentNullException.ThrowIfNull(topology);
         return topology.Nodes.Where(node => node.Role == Unit).Select(node => AliasOf(node.Id)).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
 
-    // Whether a node or selection id is the named script ({brain}/script/{name}).
     public static bool IsScript(string id, string script)
         => DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
 
-    private static readonly HashSet<string> NoUnits = [];
-
-    // An edge key back into its parts: split on the arrow first (ids hold ':'), then on the last ':' (an alias holds none).
     public static (string From, string To, string Alias)? ParseEdge(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -61,13 +59,8 @@ public static class BrainGraph
 
     public static string EdgeKey(string from, string to, string alias) => $"edge:{from}→{to}:{alias}";
 
-    // A gate's label carries `#gate` after the alias, so a reaction and a gate on one alias stay two edges (and two keys); the
-    // renderer matches pulses on the part before `#`.
-    public const string GateSuffix = "#gate";
-
     public static string EdgeLabel(string alias, string kind) => kind == "gate" ? alias + GateSuffix : alias;
 
-    // An installed unit's state neuron is `{brain}/{alias}/default`; its alias is the middle segment.
     public static string? AliasOf(string id)
     {
         var parts = id.Split('/');
@@ -78,22 +71,11 @@ public static class BrainGraph
 
     public static string DraftId(string alias) => $"draft:{alias}";
 
-    // select(key) is the command that selects the node of that key; select(null) the scene's, which carries the picked edge or pulse key as its value.
     public static BrainSceneNode Build(BrainTopology topology, string? selection, Func<string?, Command> select)
     {
         ArgumentNullException.ThrowIfNull(topology);
         ArgumentNullException.ThrowIfNull(select);
-        List<(string Id, string Label, string Kind, string? Subtitle, string? Status)> members = [];
-        HashSet<string> seen = new(StringComparer.Ordinal);
-        HashSet<string> units = new(StringComparer.Ordinal);
-        foreach (var node in topology.Nodes)
-        {
-            if (!seen.Add(node.Id)) { continue; }
-            var kind = Communities.Contains(node.Role) ? node.Role : Kernel;
-            if (kind == Unit && AliasOf(node.Id) is { } installed) { units.Add(installed); }
-            members.Add((node.Id, node.Label, kind, node.Subtitle, node.Status));
-        }
-        // Communities, in Communities order, sit in neighbouring latitude bands of one Fibonacci sphere.
+        var (members, seen) = CollectMembers(topology);
         var placed = members
             .Select((member, order) => (Member: member, Order: order))
             .OrderBy(static m => Array.IndexOf(Communities, m.Member.Kind))
@@ -117,7 +99,19 @@ public static class BrainGraph
         return new BrainSceneNode(nodes, synapses, selection is not null && seen.Contains(selection) ? selection : null) { Select = select(null) };
     }
 
-    // n points on a Fibonacci sphere whose radius grows with sqrt(n), so neighbours keep ~Spacing apart at any size.
+    private static (List<(string Id, string Label, string Kind, string? Subtitle, string? Status)> Members, HashSet<string> Seen) CollectMembers(BrainTopology topology)
+    {
+        List<(string Id, string Label, string Kind, string? Subtitle, string? Status)> members = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (var node in topology.Nodes)
+        {
+            if (!seen.Add(node.Id)) { continue; }
+            var kind = Communities.Contains(node.Role) ? node.Role : Kernel;
+            members.Add((node.Id, node.Label, kind, node.Subtitle, node.Status));
+        }
+        return (members, seen);
+    }
+
     public static (double X, double Y, double Z)[] Layout(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
@@ -135,8 +129,4 @@ public static class BrainGraph
         }
         return points;
     }
-
-    // The one role -> community table: a node's kind is its role when listed here (any other role draws as a kernel neuron),
-    // and its community is its place in this order.
-    private static readonly string[] Communities = [Kernel, Relate, App, Control, Script, Unit, Draft];
 }

@@ -16,19 +16,22 @@ namespace IntoChat.OS.Modules.Apps;
 
 internal sealed record OverwriteAnswer(bool Approve);
 
-// The hosted route on the host's module surface group, where the framework's session routes live (the session user is
-// the resolved caller there, so the framework's membership check reads it as it reads a cookie session).
+internal sealed record WorkspaceLocateResponse(
+    string Path,
+    string Name,
+    string Folder,
+    string? Id,
+    string? Content,
+    string Ticket,
+    string Overwrites);
+
+internal sealed record OverwriteDecisionResponse(bool Approved);
+
 internal sealed class StorageContentSurface : IModuleHttpSurface
 {
     public void Map(IEndpointRouteBuilder brainGroup) => StorageContentHosting.Map(brainGroup);
 }
 
-// Hosts the framework's storage content route (StorageContentEndpoints) for this brain's storages: a file's bytes by
-// connection and id, and uploads by a ticket. A request is served for a person who is a member of the route's brain,
-// acting in that brain: the storage is resolved through the broker under that person, so every read and write is the
-// person's own (the workspace takes it without a question, a provider with confirmations asks). Next to it, two routes the
-// framework leaves to its host: the workspace by path (what a studio page knows), and a person's answer to a parked
-// overwrite (an upload over an existing file waits for one).
 internal static class StorageContentHosting
 {
     public static void AddServices(IServiceCollection services)
@@ -58,71 +61,67 @@ internal static class StorageContentHosting
         BrainRoutes.Group(hosted, "/workspace").MapGet("/item", Locate);
     }
 
-    // The workspace file at a path, or where it would go: what a studio page needs to read it and to save it.
     private static async Task<IResult> Locate(HttpContext http, string brainId, string? path)
     {
-        if (HttpCaller.Current(http) is not { Actor: Actor.Person }) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        string relative;
-        try { relative = BrainWorkspaceFiles.Normalize(path ?? ""); }
-        catch (ArgumentException) { return Results.BadRequest(new { error = "That path is not a workspace path." }); }
-        if (relative.Length == 0) { return Results.BadRequest(new { error = "The path names no file." }); }
+        if (HttpCaller.Current(http) is not { Actor: Actor.Person }) { return TypedResults.StatusCode(StatusCodes.Status403Forbidden); }
+        (string Mount, string Relative) parsed;
+        try { parsed = BrainWorkspaceFiles.ParsePath(path ?? ""); }
+        catch (ArgumentException) { return EndpointErrorResults.Error(StatusCodes.Status400BadRequest, "That path is not a valid VFS path."); }
+        if (parsed.Relative.Length == 0) { return EndpointErrorResults.Error(StatusCodes.Status400BadRequest, "The path names no file."); }
 
         var brain = new BrainId(brainId);
         var files = new BrainWorkspaceFiles(http.RequestServices.GetRequiredService<ICapabilityBroker>(), brain);
-        var slash = relative.LastIndexOf('/');
-        var (folderPath, name) = slash < 0 ? ("", relative) : (relative[..slash], relative[(slash + 1)..]);
-        Item? folder;
-        Item? file;
+        var slash = parsed.Relative.LastIndexOf('/');
+        var (folderPath, name) = slash < 0 ? ("", parsed.Relative) : (parsed.Relative[..slash], parsed.Relative[(slash + 1)..]);
         try
         {
-            folder = await files.Find(folderPath, http.RequestAborted).ConfigureAwait(false);
-            file = await files.Find(relative, http.RequestAborted).ConfigureAwait(false);
-        }
-        catch (InvalidOperationException) { return Results.Text("This brain's workspace is not available.", statusCode: StatusCodes.Status503ServiceUnavailable); }
-        if (folder is not { Kind: ItemKind.Folder }) { return Results.NotFound(new { error = "The folder of that path does not exist." }); }
-        if (file is { Kind: ItemKind.Folder }) { return Results.BadRequest(new { error = "That path is a folder." }); }
+            var (key, resolvedStorage) = await files.ResolveConnection(parsed.Mount, http.RequestAborted).ConfigureAwait(false);
+            var folder = await BrainWorkspaceFiles.Walk(resolvedStorage, parsed.Mount, folderPath, http.RequestAborted).ConfigureAwait(false);
+            if (folder is not { Kind: ItemKind.Folder }) { return EndpointErrorResults.Error(StatusCodes.Status404NotFound, "The folder of that path does not exist."); }
+            var file = await BrainWorkspaceFiles.Child(resolvedStorage, folder.Id, name, http.RequestAborted).ConfigureAwait(false);
+            if (file is { Kind: ItemKind.Folder }) { return EndpointErrorResults.Error(StatusCodes.Status400BadRequest, "That path is a folder."); }
 
-        var key = BrainWorkspaceFiles.ConnectionKey(brain);
-        var storage = "/brains/" + Uri.EscapeDataString(brainId) + "/storage/" + StorageContentEndpoints.Segment(key);
-        return Results.Ok(new
+            var storage = "/brains/" + Uri.EscapeDataString(brainId) + "/storage/" + StorageContentEndpoints.Segment(key);
+            return TypedResults.Json(
+                new WorkspaceLocateResponse(
+                    BrainWorkspaceFiles.Stored(parsed.Mount, parsed.Relative), name, folder.Id.Value, file?.Id.Value,
+                    file is null ? null : StorageContentEndpoints.ContentPath(brainId, key, file.Id.Value),
+                    storage + "/items/" + StorageContentEndpoints.Escape(folder.Id.Value) + "/upload-ticket?name=" + Uri.EscapeDataString(name),
+                    storage + "/overwrites/"),
+                WorkspaceJsonContext.Default.WorkspaceLocateResponse);
+        }
+        catch (InvalidOperationException)
         {
-            path = BrainWorkspaceFiles.Stored(relative),
-            name,
-            folder = folder.Id.Value,
-            id = file?.Id.Value,
-            content = file is null ? null : StorageContentEndpoints.ContentPath(brainId, key, file.Id.Value),
-            ticket = storage + "/items/" + StorageContentEndpoints.Escape(folder.Id.Value) + "/upload-ticket?name=" + Uri.EscapeDataString(name),
-            overwrites = storage + "/overwrites/",
-        });
+            return TypedResults.Text($"This brain's {parsed.Mount} storage is not available.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
-    // A person's answer, in person, to a parked overwrite of a file of this brain; an app, an agent, a relay or another brain's
-    // person cannot give one.
     private static IResult Answer(HttpContext http, string brainId, string storage, string planId, OverwriteAnswer answer)
     {
         var caller = HttpCaller.Current(http);
         if (caller is null || !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal) || !caller.IsPersonInPerson(caller.Brain)
             || !StorageContentEndpoints.TryKey(storage, out var key))
         {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
+            return TypedResults.StatusCode(StatusCodes.Status403Forbidden);
         }
+
         var book = http.RequestServices.GetRequiredService<UploadPlanBook>();
         if (book.Find(planId) is not { } parked || parked.Brain != brainId || parked.Storage != key || parked.Outcome is not null)
         {
-            return Results.NotFound(new { error = "No overwrite of that file is waiting." });
+            return EndpointErrorResults.Error(StatusCodes.Status404NotFound, "No overwrite of that file is waiting.");
         }
+
         book.MarkStarted(planId);
         if (!answer.Approve)
         {
             book.Deny(planId);
-            return Results.Ok(new { approved = false });
+            return TypedResults.Json(new OverwriteDecisionResponse(false), WorkspaceJsonContext.Default.OverwriteDecisionResponse);
         }
-        return book.Approve(planId, caller) ? Results.Ok(new { approved = true }) : Results.StatusCode(StatusCodes.Status403Forbidden);
+        return book.Approve(planId, caller)
+            ? TypedResults.Json(new OverwriteDecisionResponse(true), WorkspaceJsonContext.Default.OverwriteDecisionResponse)
+            : TypedResults.StatusCode(StatusCodes.Status403Forbidden);
     }
 
-    // The session's person acting in the route's brain, as a gRPC call is stamped (BrainCall); the brain group's membership
-    // check runs inside this, so nothing is served to a person who is not a member. The result runs inside it too: a
-    // download's bytes are read while the response is written.
     private static async ValueTask<object?> ActInTheRoutesBrain(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
@@ -132,7 +131,6 @@ internal static class StorageContentHosting
         {
             return await next(context).ConfigureAwait(false);
         }
-        // The same caller moved into the route's brain, never re-minted: a relayed, delegated or remote person stays what it was.
         using var entered = edge.Enter(edge.ActingIn(current, new BrainId(brainId)));
         var result = await next(context).ConfigureAwait(false);
         if (result is not IResult response) { return result; }
@@ -140,7 +138,6 @@ internal static class StorageContentHosting
         return Results.Empty;
     }
 
-    // One connection of the brain by its key, through the broker under the caller of the request; never matched by its text.
     private static async Task<IStorage> Storage(IServiceProvider services, BrainId brain, string key, CancellationToken ct)
     {
         var connections = await services.GetRequiredService<ICapabilityBroker>().ResolveAll<IStorage>(brain, ct).ConfigureAwait(false);
@@ -148,14 +145,12 @@ internal static class StorageContentHosting
             ?? throw new NotFound(new ItemId(key));
     }
 
-    // Admits a person acting in the brain to a connection of that same brain; anyone else, or another brain's connection, is refused.
     private sealed class PersonContentAuthorizer(IServiceProvider services) : IStorageContentAuthorizer
     {
         public Task Authorise(BrainId brain, string storageKey, ItemId item, CancellationToken ct)
         {
             var caller = services.GetService<ICallerAmbient>()?.Current;
-            if (caller is not { Actor: Actor.Person } || caller.Brain != brain
-                || !storageKey.StartsWith(brain.Value + "/", StringComparison.Ordinal))
+            if (caller is not { Actor: Actor.Person } || caller.Brain != brain || !storageKey.StartsWith(brain.Value + "/", StringComparison.Ordinal))
             {
                 throw new Denied(item);
             }

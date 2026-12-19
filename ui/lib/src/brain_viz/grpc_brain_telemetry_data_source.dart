@@ -149,6 +149,9 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
           timestampMs: serverMs,
           nodes: [for (final n in snap.nodes) _mapNodeProto(n)],
           edges: [for (final e in snap.edges) _mapEdgeProto(e)],
+          observatory: snap.hasObservatory()
+              ? _mapObservatoryProto(snap.observatory)
+              : null,
         ),
         serverTimeMs: serverMs,
       );
@@ -170,6 +173,9 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
             for (final e in delta.upsertedEdges) _mapEdgeProto(e),
           ],
           removedEdgeIds: List<String>.unmodifiable(delta.removedEdgeIds),
+          observatory: delta.hasObservatory()
+              ? _mapObservatoryProto(delta.observatory)
+              : null,
         ),
         serverTimeMs: serverMs,
       );
@@ -214,23 +220,54 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
       weight: proto.weight > 0 ? proto.weight : 1.0,
       active: proto.active,
       appId: appId,
+      knotModality: proto.knotModality,
+      isStablePattern: proto.isStablePattern,
     );
   }
 
-  BrainVizEdge _mapEdgeProto(pb.BrainEdgeProto proto) => BrainVizEdge(
-    id: proto.id,
-    fromId: proto.sourceId,
-    toId: proto.targetId,
-    kind: BrainVizEdgeKind.parse(proto.kind),
-    signalAlias: proto.label,
-    tier:
-        proto.sourceId.startsWith('mem:') ||
-            proto.targetId.startsWith('mem:') ||
-            proto.sourceId.startsWith('relate:') ||
-            proto.targetId.startsWith('relate:')
-        ? 2
-        : 1,
+  BrainVizObservatorySummary _mapObservatoryProto(
+    pb.BrainVizObservatorySummaryProto obs,
+  ) => BrainVizObservatorySummary(
+    system1OffloadPercent: obs.system1OffloadPercent,
+    fractalDimension: obs.fractalDimension,
+    promotedRuleCount: obs.promotedRuleCount,
+    knotCount: obs.knotCount,
+    meanGateLatencyMs: obs.meanGateLatencyMs,
+    pinVaultStatus: obs.pinVaultStatus.isNotEmpty
+        ? obs.pinVaultStatus
+        : 'Unavailable',
+    activeCompartments: obs.activeCompartments,
+    parkedCompartments: obs.parkedCompartments,
+    poolRamUsedMb: obs.poolRamUsedMb,
+    poolRamLimitMb: obs.poolRamLimitMb,
+    replicaStatus: obs.replicaStatus,
+    activeReplica: obs.activeReplica.isNotEmpty ? obs.activeReplica : 'os-a',
   );
+
+  BrainVizEdge _mapEdgeProto(pb.BrainEdgeProto proto) {
+    final protoWeight = proto.weight;
+    final parsedWeight = double.tryParse(proto.label)?.abs();
+    final resolvedWeight = protoWeight > 0.0
+        ? protoWeight
+        : (parsedWeight != null && parsedWeight > 0.0 ? parsedWeight : 1.0);
+    return BrainVizEdge(
+      id: proto.id,
+      fromId: proto.sourceId,
+      toId: proto.targetId,
+      kind: BrainVizEdgeKind.parse(proto.kind),
+      signalAlias: proto.label,
+      weight: resolvedWeight,
+      tier:
+          proto.sourceId.startsWith('mem:') ||
+              proto.targetId.startsWith('mem:') ||
+              proto.sourceId.startsWith('relate:') ||
+              proto.targetId.startsWith('relate:') ||
+              proto.sourceId.startsWith('res:') ||
+              proto.targetId.startsWith('res:')
+          ? 2
+          : 1,
+    );
+  }
 
   BrainSignalFlight _mapFlightProto(pb.SignalFlightProto proto) {
     final latencyMs = proto.durationUs.toInt() / 1000.0;

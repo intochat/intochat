@@ -79,7 +79,7 @@ public sealed class PostgresFaultInjectionFacts
         var integrations = new FakeIntegrations(IntegrationStatus.Unconfigured);
         var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
         await using var registry = new PostgresSourceRegistry(integrations, options);
-        var provider = new IntegrationPostgresProvider(registry);
+        var provider = new IntegrationPostgresProvider(registry, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgresProvider>.Instance);
         var healthCheck = new PostgresHosting.PostgresHealthCheck(provider, integrations);
 
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
@@ -93,7 +93,7 @@ public sealed class PostgresFaultInjectionFacts
         var integrations = new FakeIntegrations(IntegrationStatus.Partial);
         var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
         await using var registry = new PostgresSourceRegistry(integrations, options);
-        var provider = new IntegrationPostgresProvider(registry);
+        var provider = new IntegrationPostgresProvider(registry, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgresProvider>.Instance);
         var healthCheck = new PostgresHosting.PostgresHealthCheck(provider, integrations);
 
         var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);

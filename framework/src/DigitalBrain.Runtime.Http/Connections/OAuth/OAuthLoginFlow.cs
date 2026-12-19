@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Access;
@@ -16,16 +17,9 @@ public sealed class OAuthLoginFlow(
     public Uri CallbackUri(string connectorId, HttpRequest? request = null)
         => new(Origin(request), $"integrations/{Uri.EscapeDataString(connectorId)}/oauth/callback");
 
-    private Uri Origin(HttpRequest? request)
-        => options.Value.PublicOrigin
-            ?? (request is { Host.HasValue: true } && !string.IsNullOrWhiteSpace(request.Scheme)
-                ? new Uri($"{request.Scheme}://{request.Host}")
-                : throw new InvalidOperationException($"Configure {options.Value.ResolvedConfigHint} before starting a browser login."));
-
     public Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, CancellationToken ct)
         => StartAsync(connectionKey, authMethodId, target, request: null, ct);
 
-    // The login belongs to the person the stamped caller acts for, in the brain it acts in.
     public async Task<Uri> StartAsync(string connectionKey, string authMethodId, string? target, HttpRequest? request, CancellationToken ct)
     {
         var caller = callers?.Current ?? throw new UnauthorizedAccessException("A browser login starts only for a stamped caller.");
@@ -45,9 +39,15 @@ public sealed class OAuthLoginFlow(
         };
         if (method.Pkce)
         {
-            query["code_challenge"] = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            query["code_challenge"] = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
             query["code_challenge_method"] = "S256";
         }
         return new Uri(method.AuthorizationEndpoint + "?" + string.Join('&', query.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}")));
     }
+
+    private Uri Origin(HttpRequest? request)
+        => options.Value.PublicOrigin
+            ?? (request is { Host.HasValue: true } && !string.IsNullOrWhiteSpace(request.Scheme)
+                ? new Uri($"{request.Scheme}://{request.Host}")
+                : throw new InvalidOperationException($"Configure {options.Value.ResolvedConfigHint} before starting a browser login."));
 }

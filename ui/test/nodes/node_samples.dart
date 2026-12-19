@@ -73,6 +73,7 @@ const nodeSamples = <String, Map<String, dynamic>>{
   },
   'badge': {'kind': 'badge', 'label': 'Done', 'tone': 'done'},
   'tagPill': {'kind': 'tagPill', 'label': 'Tag', 'tone': 'working'},
+  'keyCap': {'kind': 'keyCap', 'keys': '⌘K', 'flat': false},
   'field': {
     'kind': 'field',
     'key': 'title',
@@ -383,20 +384,20 @@ const nodeSamples = <String, Map<String, dynamic>>{
     'pageSize': 50,
     'total': 0,
     'loaded': false,
-    'columnIds': [],
-    'rows': [],
+    'columnIds': <Object?>[],
+    'rows': <Object?>[],
     'error': null,
   },
   'liveChartView': {
     'kind': 'liveChartView',
     'key': 'spend',
     'version': 1,
-    'points': [],
+    'points': <Object?>[],
   },
   'chatThreadView': {
     'kind': 'chatThreadView',
     'key': 'conversation',
-    'messages': [],
+    'messages': <Object?>[],
     'composer': {
       'key': 'composer',
       'onSubmit': {'target': '.', 'signal': 'control.submitText'},

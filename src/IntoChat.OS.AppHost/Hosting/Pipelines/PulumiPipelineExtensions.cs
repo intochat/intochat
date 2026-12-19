@@ -6,11 +6,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-/// <summary>
-/// Registers Aspire pipeline steps (<c>validate</c>, <c>pulumi-preview</c>, <c>pulumi-up</c>)
-/// backed by <see cref="IntoChatOsStack"/>, <see cref="IntoChatOsIntegrations"/>, and
-/// <see cref="PulumiAspireExtensions"/>.
-/// </summary>
 public static class PulumiPipelineExtensions
 {
     public const string ValidateStepName = PulumiAspireExtensions.ValidateStepName;
@@ -20,41 +15,34 @@ public static class PulumiPipelineExtensions
     public static IDistributedApplicationBuilder AddPulumiDeployment(this IDistributedApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-
         var variables = CollectVariables(builder.Configuration);
-        var stackName = GetValue(variables, "Pulumi:Stack")
-            ?? GetValue(variables, "DEPLOY_ENV")
-            ?? "test";
+        var stackName = GetValue(variables, "Pulumi:Stack") ?? GetValue(variables, "DEPLOY_ENV") ?? "test";
         var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
-        var workDir = Path.Combine(repoRoot, "artifacts", "pulumi", stackName);
-        var enabledIntegrations = ParseIntegrations(
-            GetValue(variables, "ENABLED_INTEGRATIONS") ?? GetValue(variables, "Pulumi:Integrations"));
-        var includeSandbox = !string.Equals(
-            GetValue(variables, "INTOCHAT_INCLUDE_SANDBOX"),
-            "false",
-            StringComparison.OrdinalIgnoreCase);
-
-        var preflightOptions = IntoChatOsIntegrations.BuildPreflightOptions(
-            environment: stackName,
-            enabledIntegrations: enabledIntegrations,
-            variables: variables,
-            includeSandbox: includeSandbox,
-            gitHubRepository: GetValue(variables, "GITHUB_REPOSITORY"));
-
-        var options = new PulumiAspireOptions
-        {
-            ProjectName = "intochat-os",
-            StackName = stackName,
-            WorkDirectory = workDir,
-            AzureLocation = GetValue(variables, "AZURE_LOCATION") ?? GetValue(variables, "Pulumi:Location"),
-            PreflightOptions = preflightOptions,
-        };
-
+        var options = BuildPulumiOptions(stackName, repoRoot, variables);
         return PulumiAspireExtensions.AddPulumiDeployment(
             builder,
             options,
-            IntoChatOsStack.CreateProgram(() =>
-                IntoChatOsStackOptions.FromVariables(stackName, CollectVariables(builder.Configuration))));
+            IntoChatOsStack.CreateProgram(() => IntoChatOsStackOptions.FromVariables(stackName, CollectVariables(builder.Configuration))));
+    }
+
+    private static PulumiAspireOptions BuildPulumiOptions(string stackName, string repoRoot, Dictionary<string, string?> variables)
+    {
+        var enabledIntegrations = ParseIntegrations(GetValue(variables, "ENABLED_INTEGRATIONS") ?? GetValue(variables, "Pulumi:Integrations"));
+        var includeSandbox = !string.Equals(GetValue(variables, "INTOCHAT_INCLUDE_SANDBOX"), "false", StringComparison.OrdinalIgnoreCase);
+        var preflightOptions = IntoChatOsIntegrations.BuildPreflightOptions(
+            stackName,
+            enabledIntegrations,
+            variables,
+            includeSandbox,
+            gitHubRepository: GetValue(variables, "GITHUB_REPOSITORY"));
+        return new PulumiAspireOptions
+        {
+            ProjectName = "intochat-os",
+            StackName = stackName,
+            WorkDirectory = Path.Combine(repoRoot, "artifacts", "pulumi", stackName),
+            AzureLocation = GetValue(variables, "AZURE_LOCATION") ?? GetValue(variables, "Pulumi:Location"),
+            PreflightOptions = preflightOptions,
+        };
     }
 
     private static Dictionary<string, string?> CollectVariables(IConfiguration configuration)
@@ -80,21 +68,10 @@ public static class PulumiPipelineExtensions
     }
 
     private static string? GetValue(IReadOnlyDictionary<string, string?> variables, string key)
-        => variables.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value.Trim()
-            : null;
+        => variables.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
 
     private static string[] ParseIntegrations(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return [];
-        }
-
-        return
-        [
-            .. raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase),
-        ];
-    }
+        => string.IsNullOrWhiteSpace(raw)
+            ? []
+            : [.. raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
 }

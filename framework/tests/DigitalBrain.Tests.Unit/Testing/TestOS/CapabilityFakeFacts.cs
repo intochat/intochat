@@ -4,7 +4,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Hosting;
 
-// 04-09 Task 1: the capability fakes registry (06 D-08, T-04-26).
 public sealed class CapabilityFakeFacts
 {
     private static readonly NeuronId Counter = new(new BrainId("ada"), "sample-app.counter", "one");

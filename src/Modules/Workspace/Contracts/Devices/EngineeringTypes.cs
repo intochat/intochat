@@ -57,7 +57,6 @@ public sealed record EngineerLiveReport(
     public EngineerLiveReport() : this(false, false, false, false, 0, 0, 0, 0, [], [], "") { }
 }
 
-/// <summary>SHA-bound PR and live-verification receipt rendered by Ino and Tasks.</summary>
 public sealed record EngineerVerificationReceipt(
     string CommitSha,
     string? PullRequestUrl,

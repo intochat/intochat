@@ -1,4 +1,4 @@
-import '../theme/wire_node_values.dart';
+import '../wire/wire.dart';
 
 /// Formats a wire model identifier for a message's model chip.
 ///

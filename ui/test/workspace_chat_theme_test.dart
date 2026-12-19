@@ -1,4 +1,4 @@
-﻿import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
+import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/chat/ui_copyable_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

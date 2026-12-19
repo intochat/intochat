@@ -2,12 +2,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Behaviors;
 
-/// <summary>
-/// Agent-safe proposal and dry-run contract for on-the-fly C# self-programming.
-/// Compiles proposed C# behavior scripts against <c>SandboxAdmittedReferences</c>,
-/// returns structured compiler diagnostics for instant self-repair, and registers a
-/// pending <c>[PersonOnly]</c> mount plan so unapproved code is never mounted automatically.
-/// </summary>
 [NeuronAlias("behavior.authoring"), DefaultNeuronType("behavior.authoring"), DefaultNeuronKey(DefaultKey)]
 public interface IBehaviorAuthoring
 {

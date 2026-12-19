@@ -44,7 +44,7 @@ public sealed class RuntimeOptionsFacts
     public void ConfiguredHomeKeyIsTheOneTheOptionsName()
     {
         var home = Path.Combine(Path.GetTempPath(), "rt-opts-home");
-        var config = new ConfigurationBuilder().AddInMemoryCollection([new("DigitalBrain:Home", home), new("IntoChatOS:Home", "~/ignored")]).Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection([new("DigitalBrain:Home", home), new("ProductOS:Home", "~/ignored")]).Build();
         Assert.Equal(Path.GetFullPath(home), StateHome.Resolve(config, RuntimeOptions.Default).Path);
     }
 }

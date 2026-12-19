@@ -24,6 +24,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration.Voice;
 

@@ -13,8 +13,12 @@ internal sealed class ContractTool : AIFunction
         "code-orchestration/", "connection/", "diagnostics/", "apps/", "context/", "runs/", "flows/", "roslyn/", "ino/", "custom/", "skills/",
     ];
 
+    private static readonly IReadOnlyDictionary<string, object?> NoAdditionalProperties = new Dictionary<string, object?>();
+    private static readonly IReadOnlyDictionary<string, object?> CoreToolAdditionalProperties = new AdditionalPropertiesDictionary { [AgentToolSet.CoreToolProperty] = true };
+
     private readonly Func<string, string, string, string, CancellationToken, Task<object?>> _invoke;
     private readonly JsonElement _jsonSchema;
+    private readonly IReadOnlyDictionary<string, object?> _additionalProperties;
 
     public ContractTool(ToolSchema schema, Func<string, string, string, string, CancellationToken, Task<JsonElement?>> call)
     {
@@ -22,16 +26,18 @@ internal sealed class ContractTool : AIFunction
         ArgumentNullException.ThrowIfNull(call);
         Schema = schema;
         _jsonSchema = ParseSchema(schema.ParametersJson);
+        _additionalProperties = NoAdditionalProperties;
         _invoke = async (contract, key, method, arguments, ct) =>
             (object?)await call(contract, key, method, arguments, ct).ConfigureAwait(false) ?? new { ok = true };
     }
 
-    internal ContractTool(ToolSchema schema, EdgeAuthority? edge, NeuronSurface surface, string conversation)
+    internal ContractTool(ToolSchema schema, EdgeAuthority? edge, NeuronSurface surface, string conversation, bool coreTool = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(surface);
         Schema = schema;
         _jsonSchema = ParseSchema(schema.ParametersJson);
+        _additionalProperties = coreTool ? CoreToolAdditionalProperties : NoAdditionalProperties;
         _invoke = async (contract, key, method, arguments, ct) =>
             await AgentTools.Marked(
                 edge,
@@ -41,6 +47,8 @@ internal sealed class ContractTool : AIFunction
 
     public ToolSchema Schema { get; }
 
+    public override IReadOnlyDictionary<string, object?> AdditionalProperties => _additionalProperties;
+
     public override string Name => Schema.Name;
 
     public override string Description => Schema.Description;
@@ -49,45 +57,62 @@ internal sealed class ContractTool : AIFunction
 
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
-        var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
-        string? rawKey = null;
-
-        if (arguments is not null)
+        var (payload, rawKey) = ExtractPayloadAndKey(arguments);
+        if (!TryResolveKey(rawKey, out var key, out var errorResult))
         {
-            foreach (var entry in arguments)
-            {
-                if (Schema.DefaultKey is null && string.Equals(entry.Key, "key", StringComparison.OrdinalIgnoreCase))
-                {
-                    rawKey = ExtractString(entry.Value);
-                    continue;
-                }
-                payload[entry.Key] = entry.Value;
-            }
+            return errorResult;
         }
 
-        string key;
-        if (Schema.DefaultKey is { } defaultKey)
-        {
-            key = defaultKey.StartsWith("{brain}/", StringComparison.OrdinalIgnoreCase)
-                ? defaultKey
-                : "{brain}/" + defaultKey;
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(rawKey))
-            {
-                var hint = string.IsNullOrWhiteSpace(Schema.KeyPattern) ? string.Empty : $" (e.g. {Schema.KeyPattern})";
-                return new { isError = true, message = $"Tool '{Schema.Name}' requires a 'key' argument{hint}." };
-            }
-            key = NormalizeKey(rawKey.Trim(), Schema.KeyPattern);
-        }
-
-        var argsJson = SerializeArguments(payload);
-        return await _invoke(Schema.Contract, key, Schema.Method, argsJson, cancellationToken).ConfigureAwait(false);
+        return await _invoke(Schema.Contract, key, Schema.Method, SerializeArguments(payload), cancellationToken).ConfigureAwait(false);
     }
 
     internal static string SerializeArguments(Dictionary<string, object?> payload)
-        => JsonSerializer.Serialize(payload, JsonSerializerOptions.Web);
+        => AiToolArgumentsJson.SerializeObjectMap(payload);
+
+    private (Dictionary<string, object?> Payload, string? RawKey) ExtractPayloadAndKey(AIFunctionArguments arguments)
+    {
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
+        string? rawKey = null;
+        if (arguments is null)
+        {
+            return (payload, rawKey);
+        }
+
+        foreach (var entry in arguments)
+        {
+            if (Schema.DefaultKey is null && string.Equals(entry.Key, "key", StringComparison.OrdinalIgnoreCase))
+            {
+                rawKey = ExtractString(entry.Value);
+                continue;
+            }
+
+            payload[entry.Key] = entry.Value;
+        }
+
+        return (payload, rawKey);
+    }
+
+    private bool TryResolveKey(string? rawKey, out string key, out object? errorResult)
+    {
+        if (Schema.DefaultKey is { } defaultKey)
+        {
+            key = defaultKey.StartsWith("{brain}/", StringComparison.OrdinalIgnoreCase) ? defaultKey : "{brain}/" + defaultKey;
+            errorResult = null;
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(rawKey))
+        {
+            var hint = string.IsNullOrWhiteSpace(Schema.KeyPattern) ? string.Empty : $" (e.g. {Schema.KeyPattern})";
+            key = string.Empty;
+            errorResult = new { isError = true, message = $"Tool '{Schema.Name}' requires a 'key' argument{hint}." };
+            return false;
+        }
+
+        key = NormalizeKey(rawKey.Trim(), Schema.KeyPattern);
+        errorResult = null;
+        return true;
+    }
 
     private static string NormalizeKey(string key, string? keyPattern)
     {
@@ -110,13 +135,9 @@ internal sealed class ContractTool : AIFunction
             }
         }
 
-        if (!trimmed.Contains('/', StringComparison.Ordinal)
-            || RelativeKeyPrefixes.Any(prefix => trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
-        {
-            return "{brain}/" + trimmed;
-        }
-
-        return trimmed;
+        return !trimmed.Contains('/', StringComparison.Ordinal) || RelativeKeyPrefixes.Any(prefix => trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            ? "{brain}/" + trimmed
+            : trimmed;
     }
 
     private static string? ExtractString(object? value) => value switch

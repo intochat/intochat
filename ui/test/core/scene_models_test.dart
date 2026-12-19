@@ -21,8 +21,8 @@ void main() {
             },
             'style': null,
             'parameters': {'mood': 'calm'},
-            'children': [],
-            'tweens': [],
+            'children': <Object?>[],
+            'tweens': <Object?>[],
             'inputs': ['tap'],
             'tree': {
               'root': {
@@ -33,13 +33,13 @@ void main() {
                     'children': [
                       {
                         'kind': 'condition',
-                        'children': [],
+                        'children': <Object?>[],
                         'key': 'mood',
                         'value': 'busy',
                       },
                       {
                         'kind': 'pulse',
-                        'children': [],
+                        'children': <Object?>[],
                         'seconds': 1.5,
                         'amplitude': 0.2,
                       },
@@ -51,7 +51,7 @@ void main() {
                     'children': [
                       {
                         'kind': 'moveTo',
-                        'children': [],
+                        'children': <Object?>[],
                         'seconds': 2,
                         'x': 10,
                         'y': -5,

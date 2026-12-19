@@ -11,13 +11,11 @@ using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Capabilities;
 
-// Stamps the kit caller the way the kernel does: on the Orleans caller ambient.
 internal sealed class RuntimeCallerScope : CallerScope
 {
     public override IDisposable As(DigitalBrain.Access.Caller caller) => OrleansCallerAmbient.Instance.Enter(caller);
 }
 
-// Captures every formatted log line at every level, so LogsNeverContainValue has teeth.
 internal sealed class CapturingLoggerProvider : ILoggerProvider
 {
     private readonly ConcurrentQueue<string> _lines = new();
@@ -41,7 +39,6 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
     }
 }
 
-// The secrets@1 kit against the runtime capability over the in-memory vault port.
 public sealed class SecretsCapabilityConformance : SecretsConformance<SecretsCapability>
 {
     protected override Task<SecretsSubject> Connect(CancellationToken ct)
@@ -55,7 +52,6 @@ public sealed class SecretsCapabilityConformance : SecretsConformance<SecretsCap
     }
 }
 
-// The identity@1 kit against the runtime capabilities over the in-memory directory port.
 public sealed class IdentityCapabilityConformance : IdentityConformance<BoundIdentity>
 {
     protected override Task<IdentitySubject> Connect(CancellationToken ct)
@@ -72,8 +68,6 @@ public sealed class IdentityCapabilityConformance : IdentityConformance<BoundIde
     }
 }
 
-// The manifest declarations the 09-03 kit facts run under: one module granted the identity@1 session members and
-// declaring the kit-issuer secret.
 internal static class KitDeclarations
 {
     public const string PrivilegedModule = "kit-auth";

@@ -1,32 +1,32 @@
 # Ino and memory
 
-Ino is the agent that does work for you. It is the headless Chat workspace, `ChatWorkspaceNeuron` (`chat.workspace/default`) in `src/Modules/Workspace/Chat`. The agent itself, its contexts and its memory come from the AI module in `src/Modules/AI`.
+Ino is the agent that does work for you. It is the headless Chat workspace, `ChatWorkspaceNeuron` (`chat.workspace/default`) in `src/IntoChat.OS.Core/Contexts/Workspace/Chat`. The agent itself, its contexts and its memory come from the AI module in `src/Modules/AI`.
 
 ## The app and the conversation
 
-`InoApp` is the chat window, titled **Chat** on the dock. Its sidebar always shows **Friends & Rooms** with an **Add a friend** button (Settings > Team); a guest brain is asked to save itself first, since friends need a durable brain. It does not call a model and stores no copy of the transcript. Each conversation is a `ConversationNeuron`, addressed through the `IConversation` contract under the key `InoModel.ConversationKeyOf` (`conversations/{id}`), with `IThreadDirectory` (`ThreadDirectoryNeuron`) tracking the list of threads and the active conversation.
+**Chat** on the dock is driven by `ChatWorkspaceNeuron` (`IChatWorkspace`) and Flutter's native chat surface. Its sidebar shows **Friends & Rooms** with an **Add a friend** button (Settings > Team); a guest brain is asked to save itself first, since friends need a durable brain. It does not call a model and stores no copy of the transcript. Each conversation is a `ConversationNeuron`, addressed through the `IConversation` contract under `conversations/{id}`, with `IThreadDirectory` (`ThreadDirectoryNeuron`) tracking the list of threads and the active conversation.
 
-`InoAgentDefinition` builds the `AgentDefinition` that the app seats on the conversation (`IConversation.Seat`). It holds three things:
+`ChatAssistantDefinition` builds the `AgentDefinition` that the workspace seats on the conversation (`IConversation.Seat`). It holds three things:
 
 - **Instructions.** The persona, with your display name filled in from settings.
-- **Contracts.** The neuron contracts the model may act on, for example `IData`, `IFocus`, `IMemory`, `ITasks` and `ICodeGraph`.
+- **Contracts.** The neuron contracts the model may act on, for example `IData`, `IFocus`, `IBrainMemory`, `IResonanceField`, `IScreenDirectory`, `IInstalledApps`, `IApp`, `IWork`, `ITasks` and `ICodeGraph`.
 - **Contexts.** The context neurons the agent reads at the start of every turn.
 
-Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `ModelRole` (`Chat`, `Think`, `Fast`, `Hear`, `Speak`, `Talk`, `Embed`, `Image`) through `IModelCatalog` (`List`, `Pick`, `SetRole`, `Roles`, `Availability`) and one `ILLM` neuron per model (`{brain}/llm/{modelId}`). Choosing a model in the chat thread header's model menu switches that conversation; pinning it or choosing a role in Settings → AI updates the person's role override read by `ModelCatalog.Decide` ahead of the deployment `RoleMap` defaults.
+Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `ModelRole` (`Chat`, `Think`, `Fast`, `Hear`, `Speak`, `Talk`, `Embed`, `Image`) through `IModelCatalog` (`List`, `Pick`, `SetRole`, `Roles`, `Availability`), `IModelRoleClients` (`ModelRoleClients`, `DeviceFailoverChatClient`), and `ILLM` (`LlmNeuron`). Choosing a model in the chat thread header's model menu switches that conversation; pinning it or choosing a role in Settings → AI updates the person's role override read by `ModelCatalog.Decide` ahead of the deployment `RoleMap` defaults.
 
 ## A turn
 
-1. You send a message. `InoApp` receives it as an `InoSend` signal.
+1. You send a message through `IConversation.PostUserMessage` or `IConversation.Say`.
 2. A message that starts with `/` is handled as a command. If the compute budget is exceeded, the turn stops there.
-3. `InoApp` ensures Ino is seated on the conversation and calls `IConversation.Say`. The conversation appends the person's `Said` entry, starts a run at once and returns that run's id (the same id when a `messageId` repeats, none in a shared thread). Callers that wait for a turn, such as `ConversationChatClient` for voice and DevUI and `AgentFlow` steps, follow exactly that run.
-4. `ConversationNeuron` runs the turn through `TurnRunner` and `AgentTurnLoop` (exposed as the `IAgentTurnEngine` kernel substrate contract for hot-swappable C# Cortex scripts such as `ino-router.cs`, routed via `ISystemOne.RouteConversationAsync` with VENN `<1ms` precedent lookup and Jev classification). On-the-fly C# self-programming proposals flow through `IBehaviorAuthoring` and reactive signals (`SocialPostReceived`, `AgentRequestRouted`, `ILiveChartWriter`), while personal bilingual memory search is served by `IPersonalMemory` and `IVectorMemoryIndex`, and a Calendar/Plaud SQLite attachment is imported by the Ino behavior scripts `ino-memory-import.cs` and `ino-recordings-import.cs` over `IAttachments`, `IMemoryWriter`, and `IWork`. The scripts report progress through `IWork`; its `work.changed` signal carries the phase, done and total the chat's progress bar reads.
-5. `ConversationNeuron` publishes `ConversationChanged`. `InoApp` reads `ConversationView` and projects the person view through `InoThread`, and the shell draws the updated view.
+3. `ConversationNeuron` appends the person's `Said` entry and publishes `UserMessagePosted`, routing the turn via `DirectConversationTurnRouter` (`IConversationTurnRouter`) or a mounted C# Cortex router (`ino-router.cs`) to `AgentTurnEngineNeuron` (`IAgentTurnEngine`).
+4. `AgentTurnEngineNeuron` atomically slices the post-summary history and opens the run in one hop via `IConversation.BeginTurnSlice`, tracks turn execution on `IWork` (`ai.work/main`), loads attachment bytes only for post-summary entries, preloads autobiographical memory in one hop via `IBrainMemory.AssembleTurnPack` (`BrainMemoryNeuron`), and executes the turn through `AgentTurnLoop` and `InoAgentRuntime` (`ChatClientAgent`, `ResonanceContextProvider`, `SystemOneFastPathChatClient`, `TieredToolContextProvider`, `TurnCompactionFactory`, and `CompactionProvider`). Inside `ResonanceContextProvider` (`Microsoft.Agents.AI.AIContextProvider`), `ProvideAIContextAsync` runs 0-token `IEntityPerception`, `< 1 ms` `IDecisionGate.EvaluateAsync` Venn head routing, optional `IDocumentationEntity` preflight, and `IResonanceField.PrepareTurn` (`ResonanceFieldNeuron`); `SystemOneFastPathChatClient` short-circuits Tier-0 System-1 reflexes over `NeuronSurface` with zero LLM tokens; and `InvokedCoreAsync` records settled System-2 episodes via `IResonanceField.RecordEpisode` and emits an immutable `GiTurnReceipt`, which `AgentTurnEngineNeuron` attaches via `IConversation.AttachGiReceipt` and `ICodebaseSession.AttachGiReceipt`. When long threads cross the compaction threshold, `TurnCompactionFactory` writes durable `Summarized` checkpoints directly into `ConversationNeuron` via `IConversation.AppendCompactionCheckpoint` so summaries stay strictly per-conversation. Skills and workflows invoke bounded, idempotent agent steps on Plane 1 via `IAgentAsk.AskAgent` (`AgentAskNeuron`, `AgentAskRequest`). Calendar and Plaud `.sqlite` archives are imported in the background over `IAttachments`, `ISqliteImporters`, `IPersonalMemory`, and `IWork`.
+5. `ConversationNeuron` publishes `ConversationChanged`, and the shell draws the updated `ConversationView`.
 
-`InoStop` calls `IConversation.Stop` to cancel the active run while preserving partial text; retrying a failed or cancelled bubble calls `IConversation.Regenerate`. `InoNew` opens a fresh conversation id in `IThreadDirectory`, and `InoShowChats` toggles the sessions list.
+Stopping an active run calls `IConversation.Stop` (`AgentTurnEngineNeuron.CancelTurnAsync`) while preserving partial text; retrying a failed or cancelled bubble calls `IConversation.Regenerate`.
 
 ## Tools
 
-Each method on a contract in the agent definition is exposed directly as a typed tool (`ContractTool`, generated from `ToolSchema`) taking named JSON arguments; `ToolRouter` picks the top-K tools for each turn alongside `neurons_search`, `neurons_list`, and `neurons_context` (`AgentTools`). When the model calls `neurons_search`, matching allowed contracts are added to the turn's tools for the next step. All calls bind through `NeuronBinder` on `NeuronSurface`, the same surface MCP and gRPC use. See [architecture](architecture.md).
+Each method on a contract in the agent definition is exposed directly as a typed tool (`ContractTool`, generated from `ToolSchema`) taking named JSON arguments; `AgentToolSet` and `TieredToolContextProvider` pin language-agnostic Tier 0 core tools alongside external MCP `ToolSourceTools`, open-app `OperationTool` actions, and meta discovery/invocation (`neurons_search`, `neurons_list`, `neurons_context`, `neurons_call`, `tools_search` in `AgentTools`). When the model calls `tools_search` or `neurons_search`, matching allowed tools are widened into the turn for the next step. All calls bind through `NeuronSurface`, the same surface MCP and gRPC use. See [architecture](architecture.md).
 
 The tools come only from the contracts in the agent definition. A context entry never adds a tool.
 
@@ -52,46 +52,44 @@ An entry tagged as an interrupt stops the turn before it starts, but only when t
 
 ## Specialists and squads
 
-Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the baseline in `AppAgentContractPolicy` (memory, working memory, the session journal, files, tasks, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, memory scope and preferred contracts. Only Ino also acts on your settings and your paired PC.
+Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the one universal baseline (memory, working memory, the session journal, files, tasks, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, handle and memory scope. Only Ino also acts on your settings and your paired PC.
 
-A specialist's `AllowedContracts` are preferences inside the baseline: they keep their tools in the turn when `ToolRouter` narrows the set, and a contract outside the baseline is refused. A specialist gets its own copies of the per-turn contexts under `context/bots/{appId}/context/{name}`.
+The universal baseline is not manifest state: a specialist no longer declares contract preferences, and tools rank without manifest hints. A specialist's tool sources come from every declared and bound slot on its app plus any explicit `AppAgent.ToolSources` keys, validated same-brain fail-closed. A specialist gets its own copies of the per-turn contexts under `context/bots/{appId}/context/{name}`.
 
-In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts, memory scope or preferences, whatever its baseline.
+In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts or memory scope, whatever its baseline.
 
-## Memory
+## Autobiographical Memory vs. Executable Expertise
 
-Memory is one `MemoryNeuron` per scope, with the `IMemory` contract. `MemoryScopes` names four scopes (`MemoryScopeKind`):
+IntoChat cleanly separates **Autobiographical Archive** (`IBrainMemory`) from **Executable Expertise** (`IResonanceField`):
+
+- **`IBrainMemory` (`BrainMemoryNeuron`, `ai.brain-memory/main`)** stores *who & what happened*: owner preferences, biographical facts, and daily conversation episodes (`daily-{conversationId}-{yyyy-MM-dd}`). Raw sub-stores (`IMemory`, `IPersonalMemory`, `IWorkingMemory`) stay encapsulated behind `IBrainMemory` on universal agent tool surfaces.
+- **`IResonanceField` (`ResonanceFieldNeuron`, `ai.resonance/main`)** stores *how to think & act*: constitutional architecture (`IntoChatSelfModelConstitution`), STE-100 Zettel-Knots (`Observe` / `Inhibit` `-1.0f`), `< 5s` two-speed project X-Ray (`StartProjectXRay` + `IWork` deep background distillation), single-tool precedents, verified `< 1 ms` System-1 `RuleExpression` reflexes, and portable `SkillBundle` expertise (`ShippedSkillCatalog`, `ISkillPackager`, `ISkillMastery`, and `ExportExperienceExpertise` / `ImportExperienceExpertise`). Closed-loop `+1.0` / `-1.0` `DecisionOutcome` feedback flows through `IDecisionGate.RecordOutcomeWithReceiptAsync` (`DecisionGateNeuron`, triggering automatic Venn head recompilation) and `IResonanceField` across `CodebaseSessionScreen`, `TrainingGymNeuron`, and `TrainingGymTools` (`record_turn_outcome`, `record_decision_feedback`).
+
+`MemoryScope` is a closed union value object — `Brain`, `Agent(appId)`, `Squad(conversationId)` or `App(appId)` — stored as data on each memory entry, never as a grain key. One `MemoryNeuron` (`ai.memory/memory`) holds every scope of a brain in its `MemoryAggregate`; a caller that still addresses an old per-scope key (`memory/bots/{appId}`, `memory/squads/{conversationId}`, `memory/apps/{appId}`) resolves the same class at that key, which holds no state and forwards through `IMemoryScoped` to the baseline neuron.
 
 | Scope | Key | Reads |
 | --- | --- | --- |
-| Brain system | `memory` | itself |
+| Brain | `memory` | itself |
 | Agent overlay | `memory/bots/{appId}` | itself and `memory` |
 | Squad shared | `memory/squads/{conversationId}` | itself and `memory` |
 | App memory | `memory/apps/{appId}` | itself |
 
-No scope reads a sibling, and `memory` never reads down. Each scope has its own knowledge store under the same key, and the brain-system scope uses the baseline store keyed `memory`. A grant on a scope's `ai.memory` neuron also admits that scope's own store (`GrantRules`), but only for the store calls the memory makes on the caller's behalf: the reads and additive writes that arrive from inside the cluster with the memory itself as the hop, so a caller granted the memory recalls its graph. A direct call to the store, a call relayed by any other neuron or scope, and deleting from the store still need a grant on the store itself. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key.
+No scope reads a sibling, and `memory` never reads down. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key. `MemoryNeuron` owns no mirror writes: the Personal Archive (`IPersonalMemory`) and the RelateDB graph are separate bounded contexts, and `BrainMemoryNeuron` merges their recall results explicitly on the read side and issues each write once to the owning context.
 
 A scope keeps four kinds of things, with no external database:
 
-- **Episodes**: short summaries of something that happened, in the scope's own state.
-- **Notes**: preferences, conventions and corrections, each with a scope such as `owner`, `global` or `repo:<name>`, in the scope's own state with their trust.
-- **Facts**: durable facts about you or the brain, as nodes of the scope's knowledge store (`KnowledgeStoreNeuron`).
-- **Edges**: links between entities, as relations between entity nodes of the same store.
+- **Episodes**: short summaries of something that happened, tagged with the scope's owner.
+- **Notes**: preferences, conventions and corrections, each with a method scope such as `owner`, `global` or `repo:<name>`, with their trust.
+- **Facts**: durable facts about you or the brain, content-addressed by SHA-256, so the same item written twice is one item.
+- **Edges**: links between entities, as relations between entity nodes of the same scope.
 
-The knowledge store is the one home of facts and entity links: `MemoryNeuron` writes them there and nowhere else, and `Read` returns them from there. Facts and episodes are content-addressed by SHA-256, so the same item written twice is one item.
+Per-scope state stored before the scopes became data (a `MemoryState` record under an old per-scope key) is dual-read into the aggregate on first use of that scope and left in place as the rollback copy; nothing is dropped.
 
-A scope stored before the store owned its facts and links kept them in its own state as well. When it activates, those are copied into its store once, adding only what the store does not hold yet (`IKnowledgeStore.AddMissingAsync`), and are left in place; nothing is dropped.
+**Writing.** Ino records facts, preferences, and rules through `IBrainMemory.RememberFactOrRule` (`IMemory.RememberPreference` / `IMemory.RememberFact`). A note written through a model's tool call has `Agent` trust. A note you write directly has `Owner` trust, and `PromoteNote` raises a note to `Owner` trust.
 
-**Writing.** Ino records a preference by calling `RememberPreference` when you state one. `InoApp` records an episode after a database query and after a make request. A note written through a model's tool call has `Agent` trust. A note you write directly has `Owner` trust, and `PromoteNote` raises a note to `Owner` trust.
+**After a turn.** An owner-trusted conversation publishes `TurnSettled` once the reply is committed. `MemoryConsolidationNeuron` records the autobiographical turn via `IBrainMemory.RecordSettledTurn`, while `ResonanceFieldNeuron` reacts to `TurnSettled` under single-writer Orleans grain ownership to reinforce single-tool precedents (`tool:<name>`) in `Graph B` and run background Sleep consolidation when pending delta edges cross threshold.
 
-**After a turn.** An owner-trusted conversation publishes `TurnSettled` once the reply is committed. `MemoryConsolidationNeuron` reacts off the reply path: it records the turn as an episode in the agent's own scope and in the squad's shared scope, and when the turn was resolved by exactly one tool it teaches the `IVennSystemOne` neuron keyed `tools` that precedent.
-
-**Recall before a turn.** The agent calls `RecallPack` on every scope it may read, with your message. The result has two parts:
-
-- Owner rules: notes with `Owner` trust whose scope matches. These are selected by scope, not by score.
-- Recalled items: the best matches among notes, facts and episodes. The scope's knowledge store is the one graph recall (`SemanticSearchAsync`): word match and local-embedding similarity seed a personalized PageRank along its relations, and it returns its facts and the entities within two relations of a seed. Notes and episodes are scored in the scope by word match and embedding similarity, plus the activation of an entity they name that the store's recall reached (1 when the query names the entity, times 0.65 for each relation the store walked to reach it).
-
-The agent writes both into the `memory.recall` context, so the turn reads them like any other context. If recall fails, the turn runs without it.
+**Recall before a turn.** `AgentTurnEngineNeuron` calls `IBrainMemory.AssembleTurnPack` in a single hop, combining standing `Owner` rules, `IWorkingMemory` user profile notes, batched RelateDB graph context (`EpisodeMemoryPipeline`), and hybrid episodic hits. If recall fails, the turn runs without it.
 
 **Recall during a turn** has three rungs:
 
@@ -109,6 +107,6 @@ Ino hears, speaks and holds live voice conversations through Microsoft.Extension
 
 - **Dictation (`POST /ai/transcriptions`).** Uploads audio (including OGG/Opus converted through `IAudioConverter`) to the picked `ModelRole.Hear` model — locally through `FoundryLocalRuntime` (`KnownModels.WhisperLargeV3Turbo`) or in the cloud through OpenAI Audio (`KnownModels.Gpt4oTranscribe`).
 - **Read-aloud (`POST /ai/speech`).** Synthesizes a reply through `SpeechEndpoint` and the picked `ModelRole.Speak` model — locally through `SherpaOnnxRuntime` (`KnownModels.Kokoro82M`, 24 kHz PCM wrapped as WAV) or in the cloud through OpenAI TTS (`KnownModels.Gpt4oMiniTts`).
-- **Voice mode (`GET /ai/talk?conversation={id}`).** Opens a full-duplex WebSocket handled by `TalkEndpoint` carrying 16 kHz PCM16 LE mono input, 24 kHz PCM16 LE mono output and `TalkJson` control frames (`TalkEvent`). On the device, an unbound `ModelRole.Talk` runs `LocalTalk` (Silero `IVoiceActivityDetector` → Hear → `ConversationChatClient` over `IConversation.Say` and `TextDelta` → Speak) with barge-in that cancels the active conversation run via `IConversation.Stop`. When `ModelRole.Talk` is bound to a cloud card (`KnownModels.GptRealtime`), `VoiceClients` opens an `OpenAIRealtimeClient` and `TalkEndpoint` records each completed exchange once via `IConversation.Voiced` (`EntryIds.Heard` and `EntryIds.Spoken`).
+- **Voice mode (`GET /ai/talk?conversation={id}`).** Opens a full-duplex WebSocket handled by `TalkEndpoint` carrying 16 kHz PCM16 LE mono input, 24 kHz PCM16 LE mono output and `TalkJson` control frames (`TalkEvent`). On the device, an unbound `ModelRole.Talk` runs `CascadedTalkWebSocketBridge` and `CascadedBrainResponder` (Silero `IVoiceActivityDetector` → Hear → `ConversationChatClient` over `IConversation.Say` and `TextDelta` → `SentenceChunker` → Speak) with barge-in that cancels the active conversation run via `IConversation.Stop`. When `ModelRole.Talk` is bound to a cloud card (`KnownModels.GptRealtime`), `VoiceClients` opens an `OpenAIRealtimeClient` with input transcription enabled, preloaded instructions and `AgentTools` from `VoiceContextAssembler`, and `TalkEndpoint` records each completed exchange once via `IConversation.Voiced` (`EntryIds.Heard` and `EntryIds.Spoken`) plus one consolidated call record on hang-up.
 
-`InoModelSetup.ReadVoiceAsync` checks `IModelCatalog.Availability` for the voice roles and `InoView.ThreadProps` exposes the result on `ChatThreadProps` (`Dictation`, `ReadAloud` and `TalkConversation`).
+ Voice availability is checked via `IModelCatalog.Availability` for the voice roles (`ModelRole.Hear`, `ModelRole.Speak`, and `ModelRole.Talk`).

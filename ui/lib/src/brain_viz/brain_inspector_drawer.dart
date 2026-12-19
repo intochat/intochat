@@ -1,24 +1,25 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../primitives/display_primitives.dart';
-import '../primitives/layout_primitives.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_shadows.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
+import '../primitives/primitives.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_shadows.dart';
+import '../theme/tokens/ui_tokens.dart';
 import 'brain_viz_models.dart';
 import 'brain_viz_theme.dart';
 
 enum _InspectorTab { waterfall, stateJson, signalJson, sourceCode }
 
 /// Slide-over inspection drawer for a clicked Lobe, Twin, Script, Edge, or
-/// Signal Pulse in [WholeBrainScene].
+/// Signal Pulse in [WholeBrainScene] (`DESIGN.md` §21).
 ///
-/// Displays redacted `State` JSON, `Signal` payload JSON, the causal hop
-/// waterfall, and `.cs` / `.feature` source code.
+/// Displays tabular [UiMetricTile] telemetry, redacted `State` JSON, `Signal`
+/// payload JSON, causal hop waterfall, and `.cs` / `.feature` source code via
+/// [UiCodeFeatureBlock].
 class BrainInspectorDrawer extends StatefulWidget {
   const BrainInspectorDrawer({
     super.key,
@@ -62,6 +63,8 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
         children: [
           _buildHeader(c, tokens, info),
           SizedBox(height: tokens.p12),
+          _buildMetricsRow(c, info),
+          SizedBox(height: tokens.p12),
           _buildTabBar(c, tokens),
           SizedBox(height: tokens.p12),
           if (widget.isLoading)
@@ -74,27 +77,28 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
               ),
             ),
           Expanded(
-            child: switch (_tab) {
-              _InspectorTab.waterfall => _buildWaterfall(
-                c,
-                tokens,
-                palette,
-                info,
-              ),
-              _InspectorTab.stateJson => _buildCodeBox(
-                c,
-                tokens,
-                title: 'Redacted State JSON',
-                code: info.redactedStateJson,
-              ),
-              _InspectorTab.signalJson => _buildCodeBox(
-                c,
-                tokens,
-                title: 'Signal Payload JSON',
-                code: info.signalPayloadJson,
-              ),
-              _InspectorTab.sourceCode => _buildSourceView(c, tokens, info),
-            },
+            child: UiFadeThroughTransition(
+              contentKey: '${info.elementId}:${_tab.name}',
+              child: switch (_tab) {
+                _InspectorTab.waterfall => _buildWaterfall(
+                  c,
+                  tokens,
+                  palette,
+                  info,
+                ),
+                _InspectorTab.stateJson => _buildCodeBox(
+                  title: 'Redacted State JSON',
+                  language: 'json',
+                  code: info.redactedStateJson,
+                ),
+                _InspectorTab.signalJson => _buildCodeBox(
+                  title: 'Signal Payload JSON',
+                  language: 'json',
+                  code: info.signalPayloadJson,
+                ),
+                _InspectorTab.sourceCode => _buildSourceView(c, info),
+              },
+            ),
           ),
         ],
       ),
@@ -125,35 +129,63 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
                 child: TagPill(label: info.lobeId, tone: TagTone.neutral),
               ),
             const Spacer(),
-            IconButton(
+            UiMixIconButton(
               key: const ValueKey('brain-inspector-close'),
               onPressed: widget.onClose,
-              icon: Icon(LucideIcons.x, size: 16, color: c.textMuted),
-              visualDensity: VisualDensity.compact,
+              icon: LucideIcons.x,
+              size: 28,
+              iconSize: 16,
               tooltip: 'Close inspector',
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          info.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: UiType.textStyle(
-            15,
-            weight: FontWeight.w700,
-            color: c.textStrong,
-          ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: c.surfaceSunk,
+                borderRadius: BorderRadius.circular(tokens.sm),
+                border: Border.all(color: c.borderHairline),
+              ),
+              child: SvgPicture.asset(
+                'assets/icons/lan_mesh_node.svg',
+                colorFilter: ColorFilter.mode(c.accent, BlendMode.srcIn),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    info.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      15,
+                      weight: FontWeight.w700,
+                      color: c.textStrong,
+                    ),
+                  ),
+                  if (info.neuronUri.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      info.neuronUri,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.tabularStyle(11.5, color: c.textMuted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
-        if (info.neuronUri.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            info.neuronUri,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: UiType.tabularStyle(11.5, color: c.textMuted),
-          ),
-        ],
         if (hasTrace) ...[
           SizedBox(height: tokens.p8),
           Wrap(
@@ -182,6 +214,47 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
             ],
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _buildMetricsRow(UiColors c, BrainElementInspection info) {
+    final hops = info.causalHops;
+    final totalMs = hops.fold<double>(0.0, (sum, h) => sum + h.durationMs);
+    final hasErrors = hops.any((h) => h.isError);
+    final sparkline = hops.length >= 2
+        ? [for (final h in hops) h.durationMs]
+        : null;
+
+    return Row(
+      children: [
+        Expanded(
+          child: UiMetricTile(
+            tileId: 'brain-hops-${info.elementId}',
+            title: 'Causal hops',
+            value: '${hops.length}',
+            statusLabel: hasErrors ? 'Fault' : 'Healthy',
+            statusTone: hasErrors ? TagTone.error : TagTone.done,
+            leading: Icon(LucideIcons.gitFork, size: 15, color: c.accent),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: UiMetricTile(
+            tileId: 'brain-latency-${info.elementId}',
+            title: 'Total latency',
+            value: '${totalMs.toStringAsFixed(1)} ms',
+            sparkline: sparkline,
+            leading: SizedBox(
+              width: 16,
+              height: 16,
+              child: SvgPicture.asset(
+                'assets/icons/resonance_wave.svg',
+                colorFilter: ColorFilter.mode(c.accent, BlendMode.srcIn),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -252,10 +325,23 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
     final hops = info.causalHops;
     if (hops.isEmpty) {
       return Center(
-        child: Text(
-          'No causal trace hops captured for this element yet.',
-          textAlign: TextAlign.center,
-          style: UiType.textStyle(12.5, color: c.textMuted),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            UiLottie(
+              asset: 'assets/lottie/brain_resonance.json',
+              width: 44,
+              height: 44,
+              fallbackIcon: 'gitFork',
+              fallbackColor: c.textMuted,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No causal trace hops captured for this element yet.',
+              textAlign: TextAlign.center,
+              style: UiType.textStyle(12.5, color: c.textMuted),
+            ),
+          ],
         ),
       );
     }
@@ -300,13 +386,12 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: hopColor,
-                        shape: BoxShape.circle,
-                      ),
+                    Icon(
+                      hop.isError
+                          ? LucideIcons.circleAlert
+                          : LucideIcons.activity,
+                      size: 12,
+                      color: hopColor,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -375,50 +460,25 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
     );
   }
 
-  Widget _buildCodeBox(
-    UiColors c,
-    UiTokens tokens, {
+  Widget _buildCodeBox({
     required String title,
+    required String language,
     required String code,
   }) {
     final text = code.trim().isEmpty ? '{}' : code;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title.toUpperCase(),
-          style: UiType.textStyle(
-            11.5,
-            weight: FontWeight.w700,
-            color: c.textMuted,
-          ),
-        ),
-        SizedBox(height: tokens.p6),
-        Expanded(
-          child: Container(
-            padding: EdgeInsets.all(tokens.p12),
-            decoration: BoxDecoration(
-              color: c.surfaceSunk,
-              borderRadius: BorderRadius.circular(tokens.sm),
-              border: Border.all(color: c.borderHairline),
-            ),
-            child: SingleChildScrollView(
-              child: SelectableText(
-                text,
-                style: UiType.codeStyle(12, color: c.textBody),
-              ),
-            ),
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) => UiCodeFeatureBlock(
+        title: title,
+        language: language,
+        code: text,
+        maxHeight: constraints.hasBoundedHeight
+            ? math.max(120, constraints.maxHeight - 16)
+            : 360,
+      ),
     );
   }
 
-  Widget _buildSourceView(
-    UiColors c,
-    UiTokens tokens,
-    BrainElementInspection info,
-  ) {
+  Widget _buildSourceView(UiColors c, BrainElementInspection info) {
     final code = info.effectiveSourceCode.trim();
     if (code.isEmpty) {
       return Center(
@@ -430,66 +490,17 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
       );
     }
 
-    final lines = code.split('\n');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            TagPill(
-              label: info.effectiveSourceLanguage.toUpperCase(),
-              tone: TagTone.neutral,
-              icon: LucideIcons.code,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                info.sourceFilePath,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: UiType.tabularStyle(11.5, color: c.textMuted),
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: tokens.p8),
-        Expanded(
-          child: Container(
-            padding: EdgeInsets.all(tokens.p10),
-            decoration: BoxDecoration(
-              color: c.surfaceSunk,
-              borderRadius: BorderRadius.circular(tokens.sm),
-              border: Border.all(color: c.borderHairline),
-            ),
-            child: ListView.builder(
-              itemCount: lines.length,
-              itemBuilder: (context, i) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 1),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 34,
-                      child: Text(
-                        '${i + 1}',
-                        textAlign: TextAlign.right,
-                        style: UiType.tabularStyle(11.5, color: c.textSubtle),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SelectableText(
-                        lines[i],
-                        style: UiType.codeStyle(12, color: c.textStrong),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) => UiCodeFeatureBlock(
+        title: info.sourceFilePath.isNotEmpty
+            ? info.sourceFilePath
+            : '${info.elementId}.${info.effectiveSourceLanguage}',
+        language: info.effectiveSourceLanguage,
+        code: code,
+        maxHeight: constraints.hasBoundedHeight
+            ? math.max(120, constraints.maxHeight - 16)
+            : 360,
+      ),
     );
   }
 }

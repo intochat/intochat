@@ -3,16 +3,10 @@ using DigitalBrain.Modules.Options;
 
 namespace DigitalBrain.Modules.Configuration;
 
-// Configuration is the system's one value channel, and this is its grammar: a key path is
-// ':'-separated, its environment form swaps ':' for '__', and an options object flattens to
-// leaf keys under its section. Every ring speaks the channel through these three; no other
-// file implements the conventions.
 public static class ModuleConfiguration
 {
     private static string Root => ModuleConfigurationOptions.Current.Root;
 
-    // The module composition's configuration home: enablement flags and per-module options
-    // live under these sections, and a brain-scoped overlay may restate options per brain.
     public static string ModulesSectionName => $"{Root}:Modules";
 
     public static string WorkshopSectionName => $"{Root}:Workshop";
@@ -33,13 +27,10 @@ public static class ModuleConfiguration
     public static string CompositionModuleOptionsSection(string compositionName, string moduleId)
         => CompositionModuleOptionsSection(compositionName, new ModuleId(moduleId));
 
-    // Connection flow: where external services send browsers back, and per-connector token
-    // endpoint overrides for test hosts.
     public static string ConnectionsSectionName => $"{Root}:Connections";
 
     public static string ConnectionsPublicOriginKey => ConnectionsSectionName + ":PublicOrigin";
 
-    // The operator key that turns on the silo diagnostics endpoints; unset, they are not mapped.
     public static string DiagnosticsKey => $"{Root}:Diagnostics:Key";
 
     public static string ConnectionsTokenEndpointKey(string connectorId)
@@ -50,8 +41,6 @@ public static class ModuleConfiguration
 
     public static string EnvironmentName(string configurationKey) => ConfigurationKeyGrammar.EnvironmentName(configurationKey);
 
-    // The environment configuration source's inverse projection; ordinary underscore names
-    // and already-canonical keys are unchanged.
     public static string ConfigurationName(string environmentName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(environmentName);
@@ -65,13 +54,10 @@ public static class ModuleConfiguration
         return EnvironmentName($"{configurationRoot}:{name}");
     }
 
-    // An integration field's environment name, for a deployer composing another process's environment.
     public static string IntegrationEnvironmentName(string integrationId, string field)
         => EnvironmentName(ConfigurationKeyGrammar.IntegrationKey(integrationId, field));
 
-    // omitDefaults: a cross-process projection sends only values the sender decided, so a leaf
-    // equal to the type's default cannot pin the receiver's own configuration. An in-process
-    // composition keeps full fidelity.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Module option classes and their public parameterless constructors are preserved by AotPreservationGenerator.")]
     public static Dictionary<string, string?> Flatten(object options, string section, bool omitDefaults = false)
     {
         ArgumentNullException.ThrowIfNull(options);

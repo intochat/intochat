@@ -6,6 +6,7 @@ using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -17,12 +18,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.External;
 
-/// <summary>
-/// Native ASP.NET Core Google OAuth 2.0 sign-in directly on an OS install (<c>/auth/google/start</c>,
-/// <c>/auth/google/callback</c>, <c>/auth/google/complete</c>). Mapped only when <see cref="AuthOptions.Google"/>
-/// configures non-empty <c>ClientId</c> and <c>ClientSecret</c>; promotes an active Day-0 ephemeral brain in-place
-/// via <see cref="BrainClaimService"/> or provisions/loads the user's durable personal brain.
-/// </summary>
 internal static class GoogleOAuthSignIn
 {
     public const string ExternalCookieScheme = "IntoChat.External";
@@ -41,33 +36,37 @@ internal static class GoogleOAuthSignIn
     public static void Register(IServiceCollection services)
     {
         services.AddAuthentication()
-            .AddCookie(ExternalCookieScheme, options =>
-            {
-                options.Cookie.Name = ExternalCookieScheme;
-                options.Cookie.HttpOnly = true;
-                options.Cookie.SameSite = SameSiteMode.Lax;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-                options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
-            })
-            .AddGoogle(Scheme, options =>
-            {
-                options.SignInScheme = ExternalCookieScheme;
-                options.CallbackPath = CallbackPath;
-                options.SaveTokens = false;
-                options.Scope.Add("openid");
-                options.Scope.Add("profile");
-                options.Scope.Add("email");
-                options.ClaimActions.MapJsonKey("email_verified", "email_verified");
-                options.ClaimActions.MapJsonKey("email_verified", "verified_email");
-                options.ClaimActions.MapJsonKey("picture", "picture");
-                options.Events.OnRemoteFailure = context =>
-                {
-                    context.Response.Redirect("/?auth_error=google");
-                    context.HandleResponse();
-                    return Task.CompletedTask;
-                };
-            });
-        services.AddSingleton<IPostConfigureOptions<GoogleOptions>, ConfigureGoogleOptions>();
+            .AddCookie(ExternalCookieScheme, ConfigureExternalCookie)
+            .AddGoogle(Scheme, ConfigureGoogleOptions);
+        services.AddSingleton<IPostConfigureOptions<GoogleOptions>, GoogleOptionsPostConfigurer>();
+    }
+
+    private static void ConfigureExternalCookie(CookieAuthenticationOptions options)
+    {
+        options.Cookie.Name = ExternalCookieScheme;
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+    }
+
+    private static void ConfigureGoogleOptions(GoogleOptions options)
+    {
+        options.SignInScheme = ExternalCookieScheme;
+        options.CallbackPath = CallbackPath;
+        options.SaveTokens = false;
+        options.Scope.Add("openid");
+        options.Scope.Add("profile");
+        options.Scope.Add("email");
+        options.ClaimActions.MapJsonKey("email_verified", "email_verified");
+        options.ClaimActions.MapJsonKey("email_verified", "verified_email");
+        options.ClaimActions.MapJsonKey("picture", "picture");
+        options.Events.OnRemoteFailure = context =>
+        {
+            context.Response.Redirect("/?auth_error=google");
+            context.HandleResponse();
+            return Task.CompletedTask;
+        };
     }
 
     public static void Map(IEndpointRouteBuilder routes)
@@ -86,7 +85,7 @@ internal static class GoogleOAuthSignIn
         var returnUrl = request.Query["returnUrl"].FirstOrDefault() ?? "/";
         if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
         {
-            return Results.BadRequest(new { error = "Invalid returnUrl." });
+            return Results.Json(new IdentityErrorPayload("Invalid returnUrl."), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status400BadRequest);
         }
 
         var properties = new AuthenticationProperties { RedirectUri = CompletePath };
@@ -103,62 +102,61 @@ internal static class GoogleOAuthSignIn
     {
         var external = await http.AuthenticateAsync(ExternalCookieScheme).ConfigureAwait(false);
         await http.SignOutAsync(ExternalCookieScheme).ConfigureAwait(false);
-
-        if (!external.Succeeded
-            || external.Principal is not { } principal
-            || !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase)
-            || ExternalSignInTicket.NormalizeEmail(principal.FindFirstValue(ClaimTypes.Email)) is not { } email)
-        {
-            return Failed();
-        }
-
-        var returnUrl = external.Properties?.Items.TryGetValue("returnUrl", out var destination) == true
-            ? destination ?? "/"
-            : "/";
-        if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
+        if (!TryExtractVerifiedGoogleIdentity(external, auth.Value, out var email, out var displayName, out var picture, out var returnUrl))
         {
             return Failed();
         }
 
         var principalId = ExternalSignIn.PrincipalOf(IssuerName, email);
-        var rawName = principal.FindFirstValue(ClaimTypes.Name);
-        var displayName = string.IsNullOrWhiteSpace(rawName) ? email : rawName.Trim();
-        var claimService = http.RequestServices.GetService<BrainClaimService>();
+        if (!await IsAllowedForRegistrationAsync(http, auth.Value, email, principalId).ConfigureAwait(false)) { return InviteOnly(); }
 
-        Member member;
-        var claimedInPlace = false;
-        var newBrain = false;
-        if (claimService is not null
-            && await claimService.TryClaimFromSessionAsync(http, principalId, displayName, http.RequestAborted).ConfigureAwait(false) is { } claimed)
+        var (member, claimedInPlace, newBrain) = await ExternalSignIn.ResolveMemberAsync(http, births, principalId, displayName, http.RequestAborted).ConfigureAwait(false);
+        await IssueGoogleSessionAsync(http, member, email, displayName, picture, clock).ConfigureAwait(false);
+        logs.CreateLogger(typeof(GoogleOAuthSignIn)).LogInformation("Google OAuth sign-in for {Principal} ({Outcome})",
+            principalId, claimedInPlace ? "claimed ephemeral brain in-place" : (newBrain ? "new brain" : "existing brain"));
+        return Results.Redirect(returnUrl);
+    }
+
+    private static bool TryExtractVerifiedGoogleIdentity(
+        AuthenticateResult external, AuthOptions auth, out string email, out string displayName, out string? picture, out string returnUrl)
+    {
+        email = string.Empty;
+        displayName = string.Empty;
+        picture = null;
+        returnUrl = "/";
+        if (!external.Succeeded
+            || external.Principal is not { } principal
+            || !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+            || ExternalSignInTicket.NormalizeEmail(principal.FindFirstValue(ClaimTypes.Email)) is not { } normalizedEmail)
         {
-            member = claimed;
-            claimedInPlace = true;
+            return false;
         }
-        else
+
+        returnUrl = external.Properties?.Items.TryGetValue("returnUrl", out var destination) == true ? destination ?? "/" : "/";
+        if (!new ReturnUrlValidator(auth.ExternalReturnOrigins).IsAllowed(returnUrl)) { return false; }
+
+        email = normalizedEmail;
+        var rawName = principal.FindFirstValue(ClaimTypes.Name);
+        displayName = string.IsNullOrWhiteSpace(rawName) ? email : rawName.Trim();
+        picture = ExternalSignInTicket.NormalizePictureUrl(principal.FindFirstValue("picture"));
+        return true;
+    }
+
+    private static async Task<bool> IsAllowedForRegistrationAsync(HttpContext http, AuthOptions auth, string email, string principalId)
+    {
+        if (http.RequestServices.GetService<BrainClaimService>() is not null)
         {
             var provisioning = http.RequestServices.GetRequiredService<IIdentityClient>();
             var existing = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted).ConfigureAwait(false);
-            if (existing is null && !(auth.Value.Google?.IsEmailAllowedToRegister(email) ?? true))
-            {
-                return InviteOnly();
-            }
-
-            BrainProvision provision;
-            try
-            {
-                provision = existing
-                    ?? await provisioning.RegisterPrincipal(principalId, displayName).WaitAsync(http.RequestAborted).ConfigureAwait(false);
-            }
-            catch (InvalidOperationException)
-            {
-                provision = await provisioning.CompleteRegistration(principalId).WaitAsync(http.RequestAborted).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("Google principal registration did not complete.");
-            }
-
-            newBrain = provision.NewBrain;
-            member = await births.Born(provision).WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            if (existing is null && !(auth.Google?.IsEmailAllowedToRegister(email) ?? true)) { return false; }
         }
 
+        return true;
+    }
+
+    private static Task IssueGoogleSessionAsync(
+        HttpContext http, Member member, string email, string displayName, string? pictureUrl, TimeProvider clock)
+    {
         var sessionClaims = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [ExternalSignIn.AmrClaim] = "google",
@@ -167,30 +165,16 @@ internal static class GoogleOAuthSignIn
             [ExternalSignIn.EmailClaim] = email,
             [ExternalSignIn.DisplayNameClaim] = displayName,
         };
-        if (ExternalSignInTicket.NormalizePictureUrl(principal.FindFirstValue("picture")) is { } pictureUrl)
-        {
-            sessionClaims[ExternalSignIn.PictureClaim] = pictureUrl;
-        }
+        if (pictureUrl is not null) { sessionClaims[ExternalSignIn.PictureClaim] = pictureUrl; }
 
-        await http.RequestServices.GetRequiredService<ISessionIssuer>()
-            .IssueAsync(http, new SessionRequest
-            {
-                Member = member,
-                Claims = sessionClaims,
-            }, http.RequestAborted).ConfigureAwait(false);
-
-        logs.CreateLogger(typeof(GoogleOAuthSignIn)).LogInformation(
-            "Google OAuth sign-in for {Principal} ({Outcome})",
-            principalId,
-            claimedInPlace ? "claimed ephemeral brain in-place" : (newBrain ? "new brain" : "existing brain"));
-
-        return Results.Redirect(returnUrl);
+        return http.RequestServices.GetRequiredService<ISessionIssuer>()
+            .IssueAsync(http, new SessionRequest { Member = member, Claims = sessionClaims }, http.RequestAborted);
     }
 
     private static IResult Failed() => Results.Redirect("/?auth_error=google");
     private static IResult InviteOnly() => Results.Redirect("/?auth_error=invite_only");
 
-    private sealed class ConfigureGoogleOptions(IOptions<AuthOptions> auth) : IPostConfigureOptions<GoogleOptions>
+    private sealed class GoogleOptionsPostConfigurer(IOptions<AuthOptions> auth) : IPostConfigureOptions<GoogleOptions>
     {
         public void PostConfigure(string? name, GoogleOptions options)
         {

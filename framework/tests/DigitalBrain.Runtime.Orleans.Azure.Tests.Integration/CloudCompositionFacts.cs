@@ -60,33 +60,32 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
         using var home = new TempHome();
         var fake = new FakeClusterStore();
 
-        using (var host = CloudHosts.Build(storage, home.Path, fake, clusterId, typeof(DriveModule)))
-        {
-            var services = host.Services;
-            Assert.Same(fake, services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage));
-            Assert.IsType<AzureBlobGrainStorage>(services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.PlatformGrainStorage));
-            Assert.Equal(CloudHosts.MasterKey, services.GetRequiredService<IConfiguration>()[RuntimeOptions.Default.MasterKeyKey]);
-
-            await host.StartAsync(ct);
-            await services.GetRequiredService<IGrainFactory>().GetGrain<ICloudProbeGrain>("p1").Set(42);
-
-            // Single-silo localhost clustering: this silo is the sole active member.
-            var hosts = await services.GetRequiredService<IGrainFactory>().GetGrain<IManagementGrain>(0).GetHosts(true, ct);
-            Assert.Single(hosts);
-
-            await host.StopAsync(ct);
-        }
-
+        await SeedCloudProbeAsync(storage, home.Path, fake, clusterId, ct);
         var blobs = new BlobServiceClient(storage).GetBlobContainerClient(RuntimeOptions.Default.GrainStateContainer);
         Assert.True((await blobs.ExistsAsync(ct)).Value);
-
-        using (var host = CloudHosts.Build(storage, home.Path, fake, clusterId, typeof(DriveModule)))
-        {
-            await host.StartAsync(ct);
-            Assert.Equal(42, await host.Services.GetRequiredService<IGrainFactory>().GetGrain<ICloudProbeGrain>("p1").Get());
-            await host.StopAsync(ct);
-        }
+        await VerifyCloudProbeAfterRestartAsync(storage, home.Path, fake, clusterId, ct);
         Assert.Equal(2, fake.Registered);
+    }
+
+    private static async Task SeedCloudProbeAsync(string storage, string homePath, FakeClusterStore fake, string clusterId, CancellationToken ct)
+    {
+        using var host = CloudHosts.Build(storage, homePath, fake, clusterId, typeof(DriveModule));
+        var services = host.Services;
+        Assert.Same(fake, services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage));
+        Assert.IsType<AzureBlobGrainStorage>(services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.PlatformGrainStorage));
+        Assert.Equal(CloudHosts.MasterKey, services.GetRequiredService<IConfiguration>()[RuntimeOptions.Default.MasterKeyKey]);
+        await host.StartAsync(ct);
+        await services.GetRequiredService<IGrainFactory>().GetGrain<ICloudProbeGrain>("p1").Set(42);
+        Assert.Single(await services.GetRequiredService<IGrainFactory>().GetGrain<IManagementGrain>(0).GetHosts(true, ct));
+        await host.StopAsync(ct);
+    }
+
+    private static async Task VerifyCloudProbeAfterRestartAsync(string storage, string homePath, FakeClusterStore fake, string clusterId, CancellationToken ct)
+    {
+        using var host = CloudHosts.Build(storage, homePath, fake, clusterId, typeof(DriveModule));
+        await host.StartAsync(ct);
+        Assert.Equal(42, await host.Services.GetRequiredService<IGrainFactory>().GetGrain<ICloudProbeGrain>("p1").Get());
+        await host.StopAsync(ct);
     }
 
     [Fact]
@@ -97,91 +96,85 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
         var clusterId = "b" + Guid.NewGuid().ToString("N")[..12];
         var brainId = "azplaud" + Guid.NewGuid().ToString("N")[..8];
         using var home = new TempHome();
-        var payload50Kb = new string('Ж', 25_000); // 50 KB UTF-8 Cyrillic transcript simulation
+        var payload50Kb = new string('Ж', 25_000);
 
-        using (var host = CloudHosts.Build(storage, home.Path, new BrainStorageRegistration(), clusterId, typeof(DriveModule)))
+        await WriteParallelBrainBatchWavesAsync(storage, home.Path, clusterId, brainId, payload50Kb, ct);
+        await AssertAzuriteOutboxAndEntryBlobsAsync(storage, brainId, ct);
+        await AssertReloadedBrainBatchAsync(storage, home.Path, clusterId, brainId, payload50Kb.Length, ct);
+    }
+
+    private static async Task WriteParallelBrainBatchWavesAsync(string storage, string homePath, string clusterId, string brainId, string payload50Kb, CancellationToken ct)
+    {
+        using var host = CloudHosts.Build(storage, homePath, new BrainStorageRegistration(), clusterId, typeof(DriveModule));
+        await host.StartAsync(ct);
+        var clusterStore = host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage);
+        Assert.IsType<AzureBlobGrainStorage>(host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.PlatformGrainStorage));
+        await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/init"), new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = "init" }));
+
+        for (var wave = 0; wave < 2; wave++)
         {
-            await host.StartAsync(ct);
-            var clusterStore = host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage);
-            Assert.IsType<AzureBlobGrainStorage>(host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.PlatformGrainStorage));
-
-            // Prime outbox once, then write 64 x 50 KB per-entry records in two 32-way parallel waves over Azurite HTTP!
-            var initState = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = "init" });
-            await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/init"), initState);
-
-            for (var wave = 0; wave < 2; wave++)
-            {
-                var tasks = Enumerable.Range(wave * 32, 32).Select(async idx =>
-                {
-                    var gs = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = $"{idx}:{payload50Kb}" });
-                    await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
-                    // Exercise consecutive update on the exact same Azure Blob ETag while signal commits race concurrently!
-                    gs.State = new CloudTranscriptProbe { Text = $"{idx}-v2:{payload50Kb}" };
-                    await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
-                });
-
-                var journalWriter = host.Services.GetRequiredService<IBrainJournalWriter>();
-                var signalTasks = Enumerable.Range(0, 8).Select(async pubIdx =>
-                {
-                    for (var s = 0; s < 4; s++)
-                    {
-                        var statePayload = System.Text.Encoding.UTF8.GetBytes($"{{\"turn\":{s}}}");
-                        var expected = wave == 0 && s == 0 ? (long?)null : wave * 4 + s;
-                        await journalWriter.Append(
-                            brainId,
-                            new JournalStateWrite($"neuron.host/{brainId}/chat.thread/t-{pubIdx}", "thread", JournalStateChange.Write, expected, statePayload, null),
-                            $"{brainId}/chat.thread/t-{pubIdx}",
-                            [new JournalSignalWrite("chat.message", System.Text.Encoding.UTF8.GetBytes($"{{\"seq\":{s}}}"))],
-                            ct);
-                    }
-                });
-
-                await Task.WhenAll([.. tasks, .. signalTasks]);
-            }
-
-            await host.StopAsync(ct);
+            await RunParallelBatchWaveAsync(clusterStore, host.Services.GetRequiredService<IBrainJournalWriter>(), brainId, payload50Kb, wave, ct);
         }
 
-        // Inspect actual blobs in Azurite: db._outbox must stay tiny (< 4 KB), NOT 64 * 50 KB (> 3.2 MiB)!
+        await host.StopAsync(ct);
+    }
+
+    private static Task RunParallelBatchWaveAsync(IGrainStorage clusterStore, IBrainJournalWriter journalWriter, string brainId, string payload50Kb, int wave, CancellationToken ct)
+    {
+        var tasks = Enumerable.Range(wave * 32, 32).Select(async idx =>
+        {
+            var gs = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = $"{idx}:{payload50Kb}" });
+            await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
+            gs.State = new CloudTranscriptProbe { Text = $"{idx}-v2:{payload50Kb}" };
+            await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
+        });
+        var signalTasks = Enumerable.Range(0, 8).Select(async pubIdx =>
+        {
+            for (var s = 0; s < 4; s++)
+            {
+                var statePayload = System.Text.Encoding.UTF8.GetBytes($"{{\"turn\":{s}}}");
+                var expected = wave == 0 && s == 0 ? (long?)null : wave * 4 + s;
+                await journalWriter.Append(brainId, new JournalStateWrite($"neuron.host/{brainId}/chat.thread/t-{pubIdx}", "thread", JournalStateChange.Write, expected, statePayload, null),
+                    $"{brainId}/chat.thread/t-{pubIdx}", [new JournalSignalWrite("chat.message", System.Text.Encoding.UTF8.GetBytes($"{{\"seq\":{s}}}"))], ct);
+            }
+        });
+        return Task.WhenAll([.. tasks, .. signalTasks]);
+    }
+
+    private static async Task AssertAzuriteOutboxAndEntryBlobsAsync(string storage, string brainId, CancellationToken ct)
+    {
         var container = new BlobServiceClient(storage).GetBlobContainerClient(RuntimeOptions.Default.GrainStateContainer);
         long outboxBlobBytes = -1;
         var entryBlobCount = 0;
         await foreach (var blob in container.GetBlobsAsync(cancellationToken: ct))
         {
-            if (blob.Name.Contains(brainId, StringComparison.Ordinal))
+            if (!blob.Name.Contains(brainId, StringComparison.Ordinal)) { continue; }
+            if (blob.Name.Contains("_outbox", StringComparison.Ordinal) || blob.Name.Contains("brain.journal", StringComparison.Ordinal))
             {
-                if (blob.Name.Contains("_outbox", StringComparison.Ordinal) || blob.Name.Contains("brain.journal", StringComparison.Ordinal))
-                {
-                    outboxBlobBytes = blob.Properties.ContentLength ?? 0;
-                }
-                else if (blob.Name.Contains("ai.memory-entry", StringComparison.Ordinal))
-                {
-                    entryBlobCount++;
-                }
+                outboxBlobBytes = blob.Properties.ContentLength ?? 0;
+            }
+            else if (blob.Name.Contains("ai.memory-entry", StringComparison.Ordinal))
+            {
+                entryBlobCount++;
             }
         }
-
         Assert.True(entryBlobCount >= 64, $"Expected >= 64 per-entry blobs in Azurite, found {entryBlobCount}.");
         Assert.InRange(outboxBlobBytes, 1, 32_768);
+    }
 
-        // Restart fresh Cloud silo on Azurite and verify cold read of per-entry blob state!
-        using (var host = CloudHosts.Build(storage, home.Path, new BrainStorageRegistration(), clusterId, typeof(DriveModule)))
-        {
-            await host.StartAsync(ct);
-            var clusterStore = host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage);
-            var readBack = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe());
-            await clusterStore.ReadStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-63"), readBack);
-            Assert.True(readBack.RecordExists);
-            Assert.NotNull(readBack.State);
-            Assert.StartsWith("63-v2:", readBack.State!.Text, StringComparison.Ordinal);
-            Assert.Equal(6 + payload50Kb.Length, readBack.State.Text.Length);
-
-            var journalWriter = host.Services.GetRequiredService<IBrainJournalWriter>();
-            var signalPage = await journalWriter.ReadSince(brainId, 0, 200, ct);
-            Assert.Equal(64, signalPage.Last);
-            Assert.Equal(64, signalPage.Signals.Count);
-            await host.StopAsync(ct);
-        }
+    private static async Task AssertReloadedBrainBatchAsync(string storage, string homePath, string clusterId, string brainId, int payloadLength, CancellationToken ct)
+    {
+        using var host = CloudHosts.Build(storage, homePath, new BrainStorageRegistration(), clusterId, typeof(DriveModule));
+        await host.StartAsync(ct);
+        var readBack = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe());
+        await host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage)
+            .ReadStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-63"), readBack);
+        Assert.True(readBack.RecordExists);
+        Assert.StartsWith("63-v2:", readBack.State!.Text, StringComparison.Ordinal);
+        Assert.Equal(6 + payloadLength, readBack.State.Text.Length);
+        var signalPage = await host.Services.GetRequiredService<IBrainJournalWriter>().ReadSince(brainId, 0, 200, ct);
+        Assert.Equal((64, 64), (signalPage.Last, signalPage.Signals.Count));
+        await host.StopAsync(ct);
     }
 
     private sealed class CloudTranscriptProbe

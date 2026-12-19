@@ -1,27 +1,13 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// Stateless CQRS read projection service for <see cref="ChatWorkspaceNeuron"/>.
-/// Projects shelf snapshots, thread pages, model catalog options, and presence in single-pass calls.
-/// </summary>
-internal static class ChatWorkspaceQueryService
+internal static partial class ChatWorkspaceQueryService
 {
-    private static async Task<T> TryReadAsync<T>(Func<Task<T>> read, T fallback, ILogger logger, string context)
-    {
-        try { return await read().ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Optional chat query read skipped ({Context}).", context);
-            return fallback;
-        }
-    }
-
     public static async Task<ChatShelfDto> GetShelfAsync(
         BrainId ownBrain,
         string? persistedActiveThreadId,
@@ -37,24 +23,14 @@ internal static class ChatWorkspaceQueryService
     {
         ct.ThrowIfCancellationRequested();
         var active = await TryReadAsync(() => listThreadsAsync(false), [], logger, "active-threads").ConfigureAwait(true);
-        var archived = includeArchived
-            ? await TryReadAsync(() => listThreadsAsync(true), [], logger, "archived-threads").ConfigureAwait(true)
-            : [];
+        var archived = includeArchived ? await TryReadAsync(() => listThreadsAsync(true), [], logger, "archived-threads").ConfigureAwait(true) : [];
         var friends = await TryReadAsync(listFriendsAsync, [], logger, "friends").ConfigureAwait(true);
         var pendingRequests = await TryReadAsync(countPendingFriendRequestsAsync, 0, logger, "pending-requests").ConfigureAwait(true);
         var settings = await TryReadAsync(readSettingsAsync, null, logger, "user-settings").ConfigureAwait(true);
         var (cards, availability) = await TryReadAsync(readCatalogAsync, ([], []), logger, "model-catalog").ConfigureAwait(true);
 
         var modelCatalog = ChatWorkspaceDomain.BuildModelCatalog(settings, cards, availability);
-        return ChatWorkspaceDomain.BuildShelf(
-            ownBrain,
-            persistedActiveThreadId,
-            active,
-            archived,
-            pendingRequests,
-            modelCatalog,
-            now,
-            friends);
+        return ChatWorkspaceDomain.BuildShelf(ownBrain, persistedActiveThreadId, active, archived, pendingRequests, modelCatalog, now, friends);
     }
 
     public static async Task<ChatThreadPageDto> GetThreadAsync(
@@ -77,69 +53,16 @@ internal static class ChatWorkspaceQueryService
         var entry = await TryReadAsync(() => getThreadEntryAsync(cleanId), null, logger, "thread-entry").ConfigureAwait(true);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(ownBrain, cleanId, entry);
         var view = await readConversationAsync(convId, sinceRevision > 0 ? sinceRevision : null).ConfigureAwait(true);
-        var friends = listFriendsAsync is not null
-            ? await TryReadAsync(listFriendsAsync, [], logger, "thread-friends").ConfigureAwait(true)
-            : [];
-        var profile = readProfileAsync is not null
-            ? await TryReadAsync(readProfileAsync, null, logger, "thread-profile").ConfigureAwait(true)
-            : null;
-        var ownDisplay = !string.IsNullOrWhiteSpace(profile?.DisplayName) && !string.Equals(profile.DisplayName, "User", StringComparison.Ordinal)
-            ? profile.DisplayName
-            : null;
+        var friends = listFriendsAsync is not null ? await TryReadAsync(listFriendsAsync, [], logger, "thread-friends").ConfigureAwait(true) : [];
+        var profile = readProfileAsync is not null ? await TryReadAsync(readProfileAsync, null, logger, "thread-profile").ConfigureAwait(true) : null;
+        var ownDisplay = !string.IsNullOrWhiteSpace(profile?.DisplayName) && !string.Equals(profile.DisplayName, "User", StringComparison.Ordinal) ? profile.DisplayName : null;
         var ownAvatar = !string.IsNullOrWhiteSpace(profile?.AvatarUrl) ? profile.AvatarUrl : null;
 
-        var summary = entry is not null
-            ? ChatWorkspaceDomain.ToSummary(ownBrain, entry, friends)
-            : (ChatWorkspaceDomain.IsMain(cleanId)
-                ? ChatWorkspaceDomain.SynthesizeMainSummary(ownBrain, now)
-                : new ChatThreadSummaryDto(
-                    Id: cleanId,
-                    Title: string.IsNullOrWhiteSpace(view.Title) ? cleanId : view.Title,
-                    Kind: view.Kind,
-                    TrustPosture: view.TrustPosture,
-                    UpdatedAt: now,
-                    Preview: null,
-                    UnreadCount: 0,
-                    IsPinned: false,
-                    IsFavourite: false,
-                    Archived: false,
-                    Folder: null,
-                    IsHost: convId.Brain == ownBrain,
-                    ModelChoice: null,
-                    HostBrainId: convId.Brain.Value,
-                    CanCall: true,
-                    ActiveCallRoomId: null,
-                    IsMain: false,
-                    IncludeIno: view.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad
-                        || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase)),
-                    Thread: ThreadRef.From(convId).ToWire()));
-
-        var messages = ChatWorkspaceDomain.ProjectMessages(
-            view,
-            viewerAccount,
-            friends,
-            ownDisplay,
-            ownAvatar,
-            viewerPrincipal: viewerPrincipal,
-            viewerBrainId: ownBrain.Value);
+        var summary = BuildThreadSummary(ownBrain, cleanId, convId, entry, view, friends, now) with { MemberCount = view.Participants.Length };
+        var messages = ChatWorkspaceDomain.ProjectMessages(view, viewerAccount, friends, ownDisplay, ownAvatar, viewerPrincipal, ownBrain.Value);
         var presence = ChatWorkspaceDomain.ProjectPresence(view, getTypingMap(cleanId), now, friends, viewerAccount, ownDisplay);
-        var activeModelId = entry?.ModelChoice
-            ?? view.SeatedAgents.FirstOrDefault(static a => a.IsLead)?.Model?.Value
-            ?? view.SeatedAgents.FirstOrDefault(static a => a.Model is not null)?.Model?.Value;
-        // The people in the thread are the conversation's own roster; the directory entry has no members.
-        summary = summary with { MemberCount = view.Participants.Length };
-
-        return new ChatThreadPageDto(
-            Thread: summary,
-            Revision: view.Revision,
-            Messages: messages,
-            HasActiveRun: view.Active is not null,
-            ActiveRunId: view.Active?.RunId,
-            Blocked: view.Blocked,
-            BlockedReason: view.BlockedReason,
-            SeatedAgents: view.SeatedAgents,
-            Presence: presence,
-            ActiveModelId: activeModelId);
+        var activeModelId = entry?.ModelChoice ?? view.SeatedAgents.FirstOrDefault(static a => a.IsLead)?.Model?.Value ?? view.SeatedAgents.FirstOrDefault(static a => a.Model is not null)?.Model?.Value;
+        return new ChatThreadPageDto(summary, view.Revision, messages, view.Active is not null, view.Active?.RunId, view.Blocked, view.BlockedReason, view.SeatedAgents, presence, activeModelId);
     }
 
     public static async Task<ChatPresenceMemberDto[]> GetPresenceAsync(
@@ -159,9 +82,28 @@ internal static class ChatWorkspaceQueryService
         var entry = await TryReadAsync(() => getThreadEntryAsync(cleanId), null, logger, "presence-thread-entry").ConfigureAwait(true);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(ownBrain, cleanId, entry);
         var view = await readConversationAsync(convId).ConfigureAwait(true);
-        var friends = listFriendsAsync is not null
-            ? await TryReadAsync(listFriendsAsync, [], logger, "presence-friends").ConfigureAwait(true)
-            : [];
+        var friends = listFriendsAsync is not null ? await TryReadAsync(listFriendsAsync, [], logger, "presence-friends").ConfigureAwait(true) : [];
         return ChatWorkspaceDomain.ProjectPresence(view, getTypingMap(cleanId), now, friends, viewerAccount);
     }
+
+    private static ChatThreadSummaryDto BuildThreadSummary(
+        BrainId ownBrain, string cleanId, NeuronId convId, ThreadEntry? entry, ConversationView view, Friend[] friends, DateTimeOffset now)
+    {
+        if (entry is not null) { return ChatWorkspaceDomain.ToSummary(ownBrain, entry, friends); }
+        if (ChatWorkspaceDomain.IsMain(cleanId)) { return ChatWorkspaceDomain.SynthesizeMainSummary(ownBrain, now); }
+        var includeIno = view.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad
+            || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, InoAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase));
+        return new ChatThreadSummaryDto(cleanId, string.IsNullOrWhiteSpace(view.Title) ? cleanId : view.Title, view.Kind, view.TrustPosture,
+            now, null, 0, false, false, false, null, convId.Brain == ownBrain, null, convId.Brain.Value, true, null, false, includeIno,
+            Thread: ThreadRef.From(convId).ToWire());
+    }
+
+    private static async Task<T> TryReadAsync<T>(Func<Task<T>> read, T fallback, ILogger logger, string context)
+    {
+        try { return await read().ConfigureAwait(true); }
+        catch (Exception error) when (error is not OperationCanceledException) { LogOptionalReadSkipped(logger, error, context); return fallback; }
+    }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional chat query read skipped ({Context}).")]
+    private static partial void LogOptionalReadSkipped(ILogger logger, Exception error, string context);
 }

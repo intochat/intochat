@@ -1,5 +1,6 @@
-using System.Net.Http.Headers;
-using System.Text.Json;
+using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.Plugins;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Web.Search;
 
@@ -15,31 +16,21 @@ internal sealed class BraveSearch(HttpClient client, Func<CancellationToken, Tas
         {
             throw new InvalidOperationException("Brave Search needs an API key: Settings → API keys → Brave.");
         }
-
         var endpoint = new Uri($"https://api.search.brave.com/res/v1/web/search?q={Uri.EscapeDataString(query)}&count={count}");
-        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.Add("X-Subscription-Token", key.Trim());
-
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        var payload = await JsonSerializer.DeserializeAsync(stream, WebJson.Default.BraveResponse, ct).ConfigureAwait(false);
-        if (payload?.Web?.Results is not { Length: > 0 } items)
-        {
-            return [];
-        }
-
-        return SearchResults.Normalize(items.Select(static r => (r.Title, r.Url, r.Description)), count);
+        using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint, headers: headers => headers.Add("X-Subscription-Token", key.Trim()));
+        var payload = await ConnectorHttp.SendJsonAsync(client, request, PluginsWebJsonContext.Default.BraveResponse, ct).ConfigureAwait(false);
+        return payload?.Web?.Results is { Length: > 0 } items
+            ? SearchResults.Normalize(items.Select(static r => (r.Title, r.Url, r.Description)), count)
+            : [];
     }
 }
 
-internal sealed class BraveSearchRegistration(IHttpClientFactory? clients = null)
+internal sealed class BraveSearchRegistration(IHttpClientFactory? clients = null, IEgress? egress = null)
     : SearchAdapterRegistration(SearchProvider.Brave)
 {
     public override ISearchAdapter Create(SearchAdapterContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new BraveSearch(WebSearchNeuron.CreateClient(clients), ct => context.ResolveKey(WebIntegrations.BraveId, ct));
+        return new BraveSearch(WebSearchNeuron.CreateClient(clients, egress), ct => context.ResolveKey(WebIntegrations.BraveId, ct));
     }
 }

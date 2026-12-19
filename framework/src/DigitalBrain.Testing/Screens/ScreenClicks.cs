@@ -2,12 +2,8 @@ using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
 
-/// <summary>Acts on a screen as a client does: it reads the current view, takes the keyed node's command and sends it through <see cref="IScreen.Dispatch"/>.</summary>
 public static class ScreenClicks
 {
-    /// <summary>Sends the command of the node keyed <paramref name="key"/> in the screen's current view, with <paramref name="value"/>
-    /// (a field's text) joined to its args as "value". The handler hears the acting person from the caller, never from the args.</summary>
-    /// <exception cref="ActivationRefusedException">The screen has no view, no node has the key, it sends no command, or the screen refuses it.</exception>
     public static async Task Click(this IScreen screen, string key, string? value = null)
     {
         ArgumentNullException.ThrowIfNull(screen);
@@ -15,9 +11,6 @@ public static class ScreenClicks
         await screen.Dispatch(view.CommandAt(key, value)).ConfigureAwait(false);
     }
 
-    /// <summary>Sends the command of the node keyed <paramref name="key"/> in the view of this screen's child at <paramref name="childPath"/>
-    /// ("a" or "a/b") through this screen, as a client acts on a child: a child takes commands only from its parent, whose gates apply on the way.</summary>
-    /// <exception cref="ActivationRefusedException">The child has no view, no node has the key, it sends no command, or a parent on the path or the child refuses it.</exception>
     public static async Task ClickChild(this IScreen screen, string childPath, string key, string? value = null)
     {
         ArgumentNullException.ThrowIfNull(screen);

@@ -9,9 +9,6 @@ public enum WorkTreeBackendKind
     ContainerVolume = 1,
 }
 
-/// <summary>
-/// A registered Git repository entry from the host's repository allowlist (<c>~/.intochat/repos.json</c> or configuration).
-/// </summary>
 public sealed record RegisteredRepository(
     string Id,
     string LocalPath,
@@ -20,9 +17,6 @@ public sealed record RegisteredRepository(
     string? RemoteCloneUrl = null,
     bool LocalOnly = false);
 
-/// <summary>
-/// An active isolated Git worktree lease created for a single or N-parallel engineering run, carrying the Triple Git Lock (R10) anchor.
-/// </summary>
 public sealed record WorkTreeLease(
     string RunId,
     string RepositoryId,
@@ -57,27 +51,17 @@ public sealed record WorkTreeLease(
     }
 }
 
-/// <summary>
-/// Result of pushing a Person-approved commit SHA and opening a Draft Pull Request (or pushing to a local bare remote).
-/// </summary>
 public sealed record PublishedPrResult(
     CommitSha Commit,
     BranchName Branch,
     string PushedRef,
     string? PullRequestUrl);
 
-/// <summary>
-/// Result of one coding pass inside an isolated worktree: what the coder said it did, the files it touched and the model that did it.
-/// </summary>
 public sealed record CoderEditResult(
     string Summary,
     IReadOnlyList<string> TouchedFiles,
     string ModelId);
 
-/// <summary>
-/// Host-enforced Git worktree isolation (across local checkouts and container/sandbox volumes), Triple Git Lock (R10),
-/// <see cref="ChangePolicy"/> gate, whitespace format verification, single-commit creation, and checkpointed idempotent publish steps.
-/// </summary>
 public interface IWorkTree
 {
     IReadOnlyList<RegisteredRepository> ListRepositories();
@@ -102,10 +86,7 @@ public interface IWorkTree
         CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(instanceCount, 0);
-        if (instanceCount == 1)
-        {
-            return [await PrepareAsync(repositoryId, runId, goal, baseBranch, ct).ConfigureAwait(false)];
-        }
+        if (instanceCount == 1) { return [await PrepareAsync(repositoryId, runId, goal, baseBranch, ct).ConfigureAwait(false)]; }
 
         var leases = new List<WorkTreeLease>(instanceCount);
         try
@@ -114,24 +95,12 @@ public interface IWorkTree
             {
                 var shardRunId = string.Create(CultureInfo.InvariantCulture, $"w{i + 1}-{runId}");
                 var prepared = await PrepareAsync(repositoryId, shardRunId, goal, baseBranch, ct).ConfigureAwait(false);
-                leases.Add(prepared with
-                {
-                    LeaseId = WorkTreeLease.BuildLeaseId(prepared.RepositoryId, runId, i),
-                    InstanceIndex = i,
-                });
+                leases.Add(prepared with { LeaseId = WorkTreeLease.BuildLeaseId(prepared.RepositoryId, runId, i), InstanceIndex = i });
             }
 
             return leases;
         }
-        catch
-        {
-            foreach (var lease in leases)
-            {
-                await CleanupAsync(lease, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            throw;
-        }
+        catch { await CleanupParallelAsync(leases, CancellationToken.None).ConfigureAwait(false); throw; }
     }
 
     Task<ChangeSet> VerifyAndCommitAsync(

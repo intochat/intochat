@@ -9,6 +9,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Tests.Integration.Security;
 using Microsoft.Extensions.DependencyInjection;
+using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Integration.Modules.RelateDb;
 

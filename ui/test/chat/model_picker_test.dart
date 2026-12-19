@@ -85,16 +85,6 @@ List<Map<String, dynamic>> _sampleModels({
     'progress': null,
   },
   {
-    'id': 'gpt-5.4-nano',
-    'label': 'GPT-5.4 Nano',
-    'section': 'cloud',
-    'icon': 'provider:openai',
-    'abilities': ['tools'],
-    'available': true,
-    'note': null,
-    'progress': null,
-  },
-  {
     'id': 'claude-opus-5',
     'label': 'Claude Opus 5',
     'section': 'cloud',
@@ -121,7 +111,7 @@ Future<List<Map<String, dynamic>>> _pumpPicker(
   final sent = <Map<String, dynamic>>[];
   await tester.pumpWidget(
     MaterialApp(
-      theme: UiTheme.intochat(Brightness.light),
+      theme: UiTheme.intochat(Brightness.dark),
       home: Scaffold(
         body: NodeRenderer.render(
           Node.fromJson(_thread),
@@ -173,28 +163,23 @@ Future<List<Map<String, dynamic>>> _openPicker(
 }
 
 void main() {
-  testWidgets(
-    'renders an always-visible active Model Pill (not hidden behind ellipsis)',
-    (tester) async {
-      await _pumpPicker(tester);
+  testWidgets('renders a calm status pill with Local badge for local models', (
+    tester,
+  ) async {
+    await _pumpPicker(tester);
 
-      final pill = find.byKey(const ValueKey('thread-header-model-pill'));
-      expect(pill, findsOneWidget);
-      expect(
-        find.descendant(
-          of: pill,
-          matching: find.byKey(const ValueKey('model-pill-label')),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Qwen 3.5 4B'), findsOneWidget);
-      expect(find.byIcon(LucideIcons.ellipsis), findsNothing);
-      expect(
-        find.byKey(const ValueKey('model-pill-warning-icon')),
-        findsNothing,
-      );
-    },
-  );
+    final pill = find.byKey(const ValueKey('thread-header-model-pill'));
+    expect(pill, findsOneWidget);
+    expect(
+      find.descendant(
+        of: pill,
+        matching: find.byKey(const ValueKey('model-pill-local-badge')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Qwen 3.5 4B'), findsOneWidget);
+    expect(find.byKey(const ValueKey('model-pill-warning-icon')), findsNothing);
+  });
 
   testWidgets('shows warning indicator when active model is unavailable', (
     tester,
@@ -212,50 +197,71 @@ void main() {
     expect(find.text('Claude Opus 5'), findsOneWidget);
   });
 
-  testWidgets('the model pill opens a popover with Local and Cloud sections', (
+  testWidgets(
+    'opens a 3-row quick sheet: Recommended, Installed Local Models, and Cloud / BYOK disclosure',
+    (tester) async {
+      await _openPicker(tester);
+
+      // Row 1: Recommended (Auto: Local <2s else Spark)
+      expect(
+        find.byKey(const ValueKey('model-picker-recommended-row')),
+        findsOneWidget,
+      );
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('Auto: Local <2s else Spark'), findsOneWidget);
+
+      // Row 2: Installed Local Models
+      expect(find.text('Installed Local Models'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('model-row:qwen3.5:4b')),
+        findsOneWidget,
+      );
+
+      // Row 3: Cloud / BYOK collapsed by default behind quiet disclosure link
+      expect(
+        find.byKey(const ValueKey('model-picker-cloud-disclosure')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('model-row:gpt-5.4')), findsNothing);
+
+      // Expanding Cloud / BYOK reveals cloud models
+      await tester.tap(
+        find.byKey(const ValueKey('model-picker-cloud-disclosure')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('model-row:gpt-5.4')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('model-row:claude-opus-5')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('tapping Recommended selects Spark/Auto in 1 click', (
     tester,
   ) async {
-    await _pumpPicker(tester);
-    await tester.tap(find.byKey(const ValueKey('thread-header-model-pill')));
+    final sent = await _openPicker(tester);
+
+    await tester.tap(
+      find.byKey(const ValueKey('model-picker-recommended-row')),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Local'), findsOneWidget);
-    expect(find.text('Cloud'), findsOneWidget);
-    expect(find.text('This chat'), findsOneWidget);
-    expect(find.text('Default'), findsWidgets);
-    expect(find.byKey(const ValueKey('model-row:qwen3.5:4b')), findsOneWidget);
-    expect(find.byKey(const ValueKey('model-row:gpt-5.4')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('model-row:claude-opus-5')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('the ability filter hides rows without the ability', (
-    tester,
-  ) async {
-    await _openPicker(tester);
-    expect(
-      find.byKey(const ValueKey('model-row:gpt-5.4-nano')),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.text('Vision'));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('model-row:gpt-5.4-nano')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('model-row:qwen2.5-coder:14b')),
-      findsNothing,
-    );
-    expect(find.byKey(const ValueKey('model-row:qwen3.5:4b')), findsOneWidget);
-    expect(find.byKey(const ValueKey('model-row:gpt-5.4')), findsOneWidget);
+    expect(sent, hasLength(1));
+    expect(sent.single['kind'], 'act');
+    expect(sent.single['signal'], 'control.selectModel');
+    expect(sent.single['value'], 'intochat/spark-free');
   });
 
   testWidgets('an unavailable row shows its reason and cannot be chosen', (
     tester,
   ) async {
     final sent = await _openPicker(tester);
+
+    await tester.tap(
+      find.byKey(const ValueKey('model-picker-cloud-disclosure')),
+    );
+    await tester.pumpAndSettle();
 
     final row = find.byKey(const ValueKey('model-row:claude-opus-5'));
     await tester.ensureVisible(row);
@@ -268,11 +274,19 @@ void main() {
   });
 
   testWidgets(
-    'choosing activates composer-model and updates the visible pill immediately',
+    'choosing a Cloud / BYOK model activates composer-model and updates the pill',
     (tester) async {
       final sent = await _openPicker(tester);
 
-      await tester.tap(find.byKey(const ValueKey('model-row:gpt-5.4')));
+      await tester.tap(
+        find.byKey(const ValueKey('model-picker-cloud-disclosure')),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const ValueKey('model-row:gpt-5.4'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
       await tester.pumpAndSettle();
 
       expect(sent, hasLength(1));
@@ -292,14 +306,14 @@ void main() {
   testWidgets('the pin activates composer-model-default', (tester) async {
     final sent = await _openPicker(tester);
 
-    await tester.tap(find.byKey(const ValueKey('model-pin:gpt-5.4')));
+    await tester.tap(find.byKey(const ValueKey('model-pin:qwen2.5-coder:14b')));
     await tester.pumpAndSettle();
 
     expect(sent, hasLength(1));
     expect(sent.single['kind'], 'act');
     expect(sent.single['signal'], 'control.selectModel');
     expect(sent.single['args'], {'default': true});
-    expect(sent.single['value'], 'gpt-5.4');
+    expect(sent.single['value'], 'qwen2.5-coder:14b');
   });
 
   testWidgets('a progress value draws a thin progress bar under the row', (
@@ -315,20 +329,6 @@ void main() {
     expect(
       tester.widget<LinearProgressIndicator>(bar).value,
       closeTo(0.45, 0.001),
-    );
-  });
-
-  testWidgets('a downloading row draws a progress bar', (tester) async {
-    await _openPicker(tester, progress: {'gemma4:e2b': 0.42});
-
-    final bar = find.descendant(
-      of: find.byKey(const ValueKey('model-row:gemma4:e2b')),
-      matching: find.byType(LinearProgressIndicator),
-    );
-    expect(bar, findsOneWidget);
-    expect(
-      tester.widget<LinearProgressIndicator>(bar).value,
-      closeTo(0.42, 0.001),
     );
   });
 
@@ -378,7 +378,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: UiTheme.intochat(Brightness.light),
+          theme: UiTheme.intochat(Brightness.dark),
           home: Scaffold(
             body: Center(
               child: ModelPickerButton(

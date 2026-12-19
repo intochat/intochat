@@ -87,7 +87,6 @@ public sealed class KernelStateFacts
 
         var state = new KernelState(id, "state", stateless: false, journal, nudge, () => new Stamp("trace1", "cause1"), () => dropped = true);
 
-        // Save with signals
         await state.Save(new TestPayload("v1"), [new TestSignal("msg1")]);
         Assert.NotNull(journal.LastCommit);
         Assert.Equal(id, journal.LastCommit.Publisher);
@@ -97,7 +96,6 @@ public sealed class KernelStateFacts
         Assert.Single(nudge.AppendedSignals);
         Assert.Equal("trace1", journal.LastCommit.Stamp.TraceId);
 
-        // Store without signals
         await state.Store(new TestPayload("v2"));
         Assert.NotNull(journal.LastCommit.State);
         Assert.Empty(journal.LastCommit.Signals);

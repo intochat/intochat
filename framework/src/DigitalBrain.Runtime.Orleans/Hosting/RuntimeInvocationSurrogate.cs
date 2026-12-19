@@ -5,7 +5,6 @@ using Orleans.Serialization.Cloning;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
-/// <summary>Orleans wire form of <see cref="RuntimeInvocation"/>: the arguments travel as JSON text. The core stays Orleans-free.</summary>
 [GenerateSerializer, Alias("db.runtime-invocation")]
 internal struct RuntimeInvocationSurrogate
 {
@@ -25,7 +24,6 @@ internal struct RuntimeInvocationSurrogate
     public byte[]?[] Arguments;
 }
 
-/// <summary>In-silo copies share the invocation: its arguments are encoded once by the caller and never re-encoded for a local call.</summary>
 [RegisterCopier]
 internal sealed class RuntimeInvocationCopier : IDeepCopier<RuntimeInvocation>
 {

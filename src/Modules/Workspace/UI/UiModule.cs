@@ -2,8 +2,7 @@ using DigitalBrain.Modules;
 
 namespace IntoChat.OS.Modules.UI;
 
-// The control neurons (control.*) a screen mounts as children, and the read-only legacy ui.chat reader.
-[DigitalBrain.Modules.Module(UiModule.ModuleName)]
+[DigitalBrain.Modules.Module(ModuleName)]
 public sealed class UiModule : DigitalBrain.Modules.Module
 {
     internal const string ModuleName = "ui";

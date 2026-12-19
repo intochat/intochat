@@ -1,11 +1,12 @@
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Runtime;
+using IntoChat.OS.Modules.Devices; using IntoChat.OS.Runtime;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,9 +16,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-// The one facade from a role or model key to a client. Precedence:
-// turn override -> person role override (IUserSettings) -> deployment RoleMap -> first available card with the role's ability.
-// Delegates probing to LocalRuntimeInventory, policy to ModelDecisionPolicy, and client construction to ProviderClientBuilder.
 public sealed class ModelCatalog
 {
     private readonly IServiceProvider _services;
@@ -27,11 +25,7 @@ public sealed class ModelCatalog
     private readonly ILogger _logger;
     private readonly ILoggerFactory _loggerFactory;
 
-    public ModelCatalog(
-        IServiceProvider services,
-        IOptionsMonitor<AIOptions> options,
-        ILogger<ModelCatalog>? logger = null,
-        ILoggerFactory? loggerFactory = null)
+    public ModelCatalog(IServiceProvider services, IOptionsMonitor<AIOptions> options, ILogger<ModelCatalog>? logger = null, ILoggerFactory? loggerFactory = null)
         : this(services, options, localRuntimes: null, logger: logger, loggerFactory: loggerFactory)
     {
     }
@@ -59,11 +53,14 @@ public sealed class ModelCatalog
     internal const string FoundryNotAvailableReason = ModelDecisionPolicy.FoundryNotAvailableReason;
     internal const string NotConfiguredReason = ModelDecisionPolicy.NotConfiguredReason;
 
+    internal IServiceProvider Services => _services;
+    internal ProviderClientBuilder ClientBuilder => _clientBuilder;
+    internal ILogger Logger => _logger;
+    internal ILoggerFactory LoggerFactory => _loggerFactory;
     private string? Topology => _services.GetService<IConfiguration>()?[IntoChatOSNames.TopologyKey];
 
     internal bool HasProfile(string name) => _options.CurrentValue.ModelProfiles.ContainsKey(name);
 
-    /// <summary>Applies the shared local-topology Ollama endpoint and optional local model override.</summary>
     internal static void ApplyTopologyDefaults(AIOptions ai, IConfiguration? configuration)
         => ModelDecisionPolicy.ApplyTopologyDefaults(ai, configuration);
 
@@ -73,22 +70,10 @@ public sealed class ModelCatalog
     public Task<ResolvedModel> Resolve(string? brainId, ModelSelection? selection, bool requiresTools, CancellationToken ct)
         => Decide(brainId, ModelRole.Chat, selection, requiresTools, ct);
 
-    /// <summary>Single model decision entry point: turn -> person -> deployment -> first available card with the role's ability.</summary>
-    public Task<ResolvedModel> Decide(
-        string? brainId,
-        ModelRole role,
-        ModelSelection? turn = null,
-        bool requiresTools = false,
-        CancellationToken ct = default)
+    public Task<ResolvedModel> Decide(string? brainId, ModelRole role, ModelSelection? turn = null, bool requiresTools = false, CancellationToken ct = default)
         => DecideCore(brainId, role, turn, requiresTools, personSettingsReader: null, ct);
 
-    internal Task<ResolvedModel> Decide(
-        BrainId? brain,
-        ModelRole role,
-        ModelSelection? turn,
-        bool requiresTools,
-        Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader,
-        CancellationToken ct)
+    internal Task<ResolvedModel> Decide(BrainId? brain, ModelRole role, ModelSelection? turn, bool requiresTools, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
         => DecideCore(brain?.Value, role, turn, requiresTools, personSettingsReader, ct);
 
     public Task<ModelCard[]> List(Abilities need = Abilities.None, CancellationToken ct = default)
@@ -96,26 +81,14 @@ public sealed class ModelCatalog
 
     public async Task<ModelCard[]> List(BrainId? brain, Abilities need = Abilities.None, CancellationToken ct = default)
     {
-        var snapshot = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
+        var snapshot = await _inventory.ProbeAsync(brain, ct).ConfigureAwait(false);
         return await _inventory.ListWithDeviceRoutesAsync(snapshot, brain, need, ct).ConfigureAwait(false);
     }
 
-    internal async Task<ModelId> Pick(
-        BrainId? brain,
-        ModelRole role,
-        ModelId? turn,
-        Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader,
-        CancellationToken ct)
+    internal async Task<ModelId> Pick(BrainId? brain, ModelRole role, ModelId? turn, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
     {
         var selection = turn is { Value.Length: > 0 } explicitTurn ? new ModelSelection(explicitTurn.Value) : null;
-        var resolved = await DecideCore(
-            brain?.Value,
-            role,
-            selection,
-            requiresTools: RoleNeeds.Of(role).HasFlag(Abilities.Tools),
-            personSettingsReader,
-            ct).ConfigureAwait(false);
-
+        var resolved = await DecideCore(brain?.Value, role, selection, RoleNeeds.Of(role).HasFlag(Abilities.Tools), personSettingsReader, ct).ConfigureAwait(false);
         if (resolved.Provider == AiProvider.Host && string.Equals(resolved.Model, "default", StringComparison.Ordinal))
         {
             throw new NoProviderConfiguredException($"No available model is configured for role '{role}'.");
@@ -124,10 +97,7 @@ public sealed class ModelCatalog
         return new ModelId(resolved.Model);
     }
 
-    internal async Task<RoleMap> Roles(
-        BrainId? brain,
-        Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader,
-        CancellationToken ct)
+    internal async Task<RoleMap> Roles(BrainId? brain, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
     {
         var person = await ReadPersonSettingsAsync(brain?.Value, personSettingsReader, ct).ConfigureAwait(false);
         return ModelDecisionPolicy.EffectiveRoles(_options.CurrentValue, person);
@@ -137,63 +107,32 @@ public sealed class ModelCatalog
     {
         var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brain?.Value);
-        var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
+        var local = await _inventory.ProbeAsync(brain, ct).ConfigureAwait(false);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
-        var deviceCards = brain is { } owner
-            ? await _inventory.SafeRouteModelsAsync(owner, ct).ConfigureAwait(false)
-            : null;
-
+        var deviceCards = brain is { } owner ? await _inventory.SafeRouteModelsAsync(owner, ct).ConfigureAwait(false) : null;
         return ModelDecisionPolicy.EvaluateAvailability(configuration, local, readiness, deviceCards);
     }
 
-    internal Task<(IChatClient? Client, string? UnavailableReason)> TryCreateDeviceRouteClientAsync(
-        string? brainId,
-        ResolvedModel resolved,
-        CancellationToken ct)
+    internal Task<(IChatClient? Client, string? UnavailableReason)> TryCreateDeviceRouteClientAsync(string? brainId, ResolvedModel resolved, CancellationToken ct)
         => _inventory.TryCreateDeviceRouteClientAsync(brainId, resolved, ct);
 
     internal async Task<ResolvedModel> ResolveCloudFallbackAsync(
-        string? brainId,
-        ModelRole role,
-        ModelSelection? selection,
-        bool requiresTools,
-        string deviceModelId,
-        string reason,
-        CancellationToken ct)
+        string? brainId, ModelRole role, ModelSelection? selection, bool requiresTools, string deviceModelId, string reason, CancellationToken ct)
     {
         var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brainId);
         var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
-
-        var decision = ModelDecisionPolicy.ResolveCloudFallback(
-            role,
-            selection,
-            requiresTools,
-            configuration,
-            Topology,
-            local,
-            readiness,
-            deviceModelId,
-            reason);
-
+        var decision = ModelDecisionPolicy.ResolveCloudFallback(role, selection, requiresTools, configuration, Topology, local, readiness, deviceModelId, reason);
         return await MaterializeDecisionAsync(decision, credentials, ct).ConfigureAwait(false);
     }
 
-    // Escalation target after a local model keeps failing: a cloud model for the role whose key the brain or
-    // deployment holds (configured cloud role, stock cloud default, then any ready cloud card). Null when no
-    // cloud provider is keyed, so callers keep their local outcome instead of failing on a missing key.
-    public async Task<ResolvedModel?> DecideFrontier(
-        BrainId? brain,
-        ModelRole role,
-        bool requiresTools,
-        CancellationToken ct)
+    public async Task<ResolvedModel?> DecideFrontier(BrainId? brain, ModelRole role, bool requiresTools, CancellationToken ct)
     {
         var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brain?.Value);
         var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
-
         return ModelDecisionPolicy.DecideFrontier(role, requiresTools, configuration, local, readiness, _logger);
     }
 
@@ -203,33 +142,24 @@ public sealed class ModelCatalog
     public Task<IChatClient> CreateClient(string? brainId, ResolvedModel resolved, CancellationToken ct, bool invokesTools = false)
         => _clientBuilder.CreateChatClientAsync(brainId, resolved, ct, invokesTools);
 
-    /// <summary>
-    /// Resolves the active <see cref="ModelRole.Embed"/> generator when a cloud or local embedding provider is ready;
-    /// returns <see langword="null"/> when no embedding provider is configured so callers can fall back deterministically.
-    /// </summary>
-    internal async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateEmbeddingGeneratorAsync(
-        string? brainId,
-        CancellationToken ct = default)
+    internal async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateEmbeddingGeneratorAsync(string? brainId, CancellationToken ct = default)
     {
         try
         {
             var resolved = await Decide(brainId, ModelRole.Embed, ct: ct).ConfigureAwait(false);
-            if (resolved.Provider is AiProvider.Host or AiProvider.Device)
+            if (resolved.Provider is AiProvider.Host or AiProvider.Device) { return null; }
+
+            if (IInferenceConnection.TryParseModelId(resolved.Model, out var connId, out var modelId)
+                && !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId)
+                && _services.GetService<InferenceConnectionClients>() is { } nodeClients)
             {
-                return null;
+                return nodeClients.CreateEmbeddingGenerator(new BrainId(brainId), connId, modelId);
             }
 
             var card = KnownModels.Find(resolved.Model);
-            if (card is not null && card.Can.HasFlag(Abilities.Embed))
-            {
-                var keyed = _services.GetKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(card.Id);
-                if (keyed is not null)
-                {
-                    return keyed;
-                }
-            }
-
-            return null;
+            return card is not null && card.Can.HasFlag(Abilities.Embed)
+                ? _services.GetKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(card.Id)
+                : null;
         }
         catch (NoProviderConfiguredException)
         {
@@ -237,7 +167,6 @@ public sealed class ModelCatalog
         }
     }
 
-    /// <summary>Converts a <see cref="ResolvedModel"/> to its canonical <see cref="ModelSelection"/>.</summary>
     public static ModelSelection? ToSelection(ResolvedModel resolved)
     {
         ArgumentNullException.ThrowIfNull(resolved);
@@ -247,319 +176,74 @@ public sealed class ModelCatalog
             : new(resolved.Model, resolved.Reasoning, resolved.MaxOutputTokens);
     }
 
-    /// <summary>
-    /// Resolves a model for <paramref name="role"/>, verifies host-client availability, describes capabilities,
-    /// and returns an <see cref="IChatClient"/> optionally wrapped with <c>UseFunctionInvocation</c>.
-    /// </summary>
-    public async Task<ResolvedRoleClient> ResolveRoleClientAsync(
-        BrainId? brain,
-        ModelRole role,
-        ModelSelection? explicitSelection = null,
-        bool requiresTools = false,
-        bool invokesTools = false,
-        Action<FunctionInvokingChatClient>? configureFunctionInvocation = null,
-        int? ollamaContextWindowTokens = null,
-        bool rejectDowngradedThink = false,
-        CancellationToken ct = default)
-    {
-        var resolved = await Decide(brain?.Value, role, explicitSelection, requiresTools, ct).ConfigureAwait(false);
-        if (resolved.Provider == AiProvider.Host && !_clientBuilder.HasHostChatClient)
-        {
-            throw new NoProviderConfiguredException(
-                $"No configured tool-capable AI model or local Ollama server is available for role '{role}'.");
-        }
+    public Task<ResolvedRoleClient> ResolveRoleClientAsync(
+        BrainId? brain, ModelRole role, ModelSelection? explicitSelection = null, bool requiresTools = false, bool invokesTools = false,
+        Action<FunctionInvokingChatClient>? configureFunctionInvocation = null, int? ollamaContextWindowTokens = null, bool rejectDowngradedThink = false, CancellationToken ct = default)
+        => ModelRoleClientResolver.ResolveAsync(this, brain, role, explicitSelection, requiresTools, invokesTools, configureFunctionInvocation, ollamaContextWindowTokens, rejectDowngradedThink, ct);
 
-        if (rejectDowngradedThink
-            && role == ModelRole.Think
-            && explicitSelection is null
-            && resolved.Profile is null
-            && KnownModels.Find(resolved.Model) is { Tier: not Tier.Deep } downgraded)
-        {
-            var expectedThink = KnownModels.Defaults.Device.TryGetValue(ModelRole.Think, out var thinkId)
-                ? thinkId.Value
-                : KnownModels.Qwen25Coder14B.Id.Value;
-            throw new NoProviderConfiguredException(
-                $"No Think/Deep model (such as '{expectedThink}') is available for coding; refusing to silently downgrade to '{downgraded.Id.Value}' ({downgraded.Tier} tier). Pull '{expectedThink}' in Ollama, configure a Think model, or set IntoChatOS:Coder:Model explicitly.");
-        }
-
-        return await BuildRoleClientAsync(
-            brain,
-            resolved,
-            invokesTools,
-            configureFunctionInvocation,
-            ollamaContextWindowTokens,
-            ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Resolves a keyed cloud frontier model for <paramref name="role"/> and returns an <see cref="IChatClient"/>,
-    /// or <see langword="null"/> when no cloud provider is keyed.
-    /// </summary>
     public async Task<ResolvedRoleClient?> ResolveFrontierClientAsync(
-        BrainId? brain,
-        ModelRole role,
-        bool requiresTools = false,
-        bool invokesTools = false,
-        Action<FunctionInvokingChatClient>? configureFunctionInvocation = null,
-        CancellationToken ct = default)
-    {
-        if (await DecideFrontier(brain, role, requiresTools, ct).ConfigureAwait(false) is not { } frontier)
-        {
-            return null;
-        }
-
-        return await BuildRoleClientAsync(
-            brain,
-            frontier,
-            invokesTools,
-            configureFunctionInvocation,
-            ollamaContextWindowTokens: null,
-            ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Resolves a role client from <paramref name="services"/> via <see cref="ModelCatalog"/> when registered,
-    /// or falls back to adapting a standalone <see cref="IModelInference"/> registration when running without a catalog.
-    /// Other modules reach it through <see cref="IModelRoleClients"/>.
-    /// </summary>
-    internal static async Task<ResolvedRoleClient> ResolveRoleClientAsync(
-        IServiceProvider? services,
-        BrainId? brain,
-        ModelRole role,
-        ModelSelection? explicitSelection = null,
-        bool requiresTools = false,
-        bool invokesTools = false,
-        Action<FunctionInvokingChatClient>? configureFunctionInvocation = null,
-        int? ollamaContextWindowTokens = null,
-        bool rejectDowngradedThink = false,
-        CancellationToken ct = default,
-        ILogger<ModelCatalog>? logger = null,
-        ILoggerFactory? loggerFactory = null)
-    {
-        var log = (ILogger?)logger ?? NullLogger<ModelCatalog>.Instance;
-        var resolvedLoggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
-        if (services?.GetService<ModelCatalog>() is { } catalog)
-        {
-            try
-            {
-                return await catalog.ResolveRoleClientAsync(
-                    brain,
-                    role,
-                    explicitSelection,
-                    requiresTools,
-                    invokesTools,
-                    configureFunctionInvocation,
-                    ollamaContextWindowTokens,
-                    rejectDowngradedThink,
-                    ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested
-                && !rejectDowngradedThink
-                && services.GetService<IModelInference>() is not null and not InferenceService
-                && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
-            {
-                log.LogWarning(ex, "ModelCatalog resolution failed for role '{Role}'; falling back to registered IModelInference seam.", role);
-            }
-        }
-
-        if (services?.GetService<IModelInference>() is { } inference)
-        {
-            var candidates = new List<ModelSelection?>();
-            if (explicitSelection is not null)
-            {
-                candidates.Add(explicitSelection);
-            }
-            candidates.Add(null);
-
-            foreach (var candidate in candidates)
-            {
-                try
-                {
-                    var desc = await inference.Describe(candidate, model: null, cancellationToken: ct, brainId: brain?.Value).ConfigureAwait(false);
-                    var isHost = string.Equals(desc.Provider, nameof(AiProvider.Host), StringComparison.OrdinalIgnoreCase);
-                    if ((!requiresTools || desc.Tools == CapabilitySupport.Supported)
-                        && (!isHost || services.GetService<IChatClient>() is not null))
-                    {
-                        var provider = Enum.TryParse<AiProvider>(desc.Provider, ignoreCase: true, out var parsed)
-                            ? parsed
-                            : AiProvider.Host;
-                        var resolved = new ResolvedModel(provider, desc.Model, Endpoint: null, Profile: desc.Profile, Revision: desc.Revision,
-                            Capabilities: desc.Tools == CapabilitySupport.Supported ? Abilities.Text | Abilities.Tools : Abilities.Text,
-                            Reasoning: null, MaxOutputTokens: null);
-                        var effectiveCtx = ResolveOllamaContextWindow(provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
-                        IChatClient client = new InferenceChatClient(inference, candidate, brain?.Value, effectiveCtx);
-                        if (invokesTools || configureFunctionInvocation is not null)
-                        {
-                            client = new ChatClientBuilder(client)
-                                .UseFunctionInvocation(resolvedLoggerFactory, configureFunctionInvocation)
-                                .Build();
-                        }
-
-                        return new ResolvedRoleClient(client, resolved, desc, candidate);
-                    }
-                }
-                catch (Exception ex) when (!ct.IsCancellationRequested && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
-                {
-                    log.LogWarning(ex, "Configured IModelInference candidate '{Model}' could not resolve.", candidate?.Model ?? "default");
-                }
-            }
-        }
-
-        throw new NoProviderConfiguredException(
-            $"No configured tool-capable AI model or local Ollama server is available for role '{role}'.");
-    }
-
-    private async Task<ResolvedRoleClient> BuildRoleClientAsync(
-        BrainId? brain,
-        ResolvedModel resolved,
-        bool invokesTools,
-        Action<FunctionInvokingChatClient>? configureFunctionInvocation,
-        int? ollamaContextWindowTokens,
-        CancellationToken ct)
-    {
-        var selection = ToSelection(resolved);
-        var inference = _services.GetService<IModelInference>();
-        ModelDescriptor desc;
-        IChatClient client;
-
-        if (inference is not null and not InferenceService)
-        {
-            // Custom IModelInference seam (e.g. test spy/router): route through InferenceChatClient so it observes every turn.
-            desc = await inference.Describe(selection, model: null, cancellationToken: ct, brainId: brain?.Value).ConfigureAwait(false);
-            var effectiveCtx = ResolveOllamaContextWindow(resolved.Provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
-            client = new InferenceChatClient(inference, selection, brain?.Value, effectiveCtx);
-        }
-        else
-        {
-            desc = Describe(resolved);
-            var effectiveCtx = ResolveOllamaContextWindow(resolved.Provider == AiProvider.Ollama, ollamaContextWindowTokens, desc);
-            client = await CreateClient(brain?.Value, resolved, ct, invokesTools: false).ConfigureAwait(false);
-            if (effectiveCtx is { } ctx)
-            {
-                client = new ChatClientBuilder(client)
-                    .ConfigureOptions(opts =>
-                    {
-                        opts.AdditionalProperties ??= [];
-                        opts.AdditionalProperties["num_ctx"] = ctx;
-                    })
-                    .Build();
-            }
-        }
-
-        if (invokesTools || configureFunctionInvocation is not null)
-        {
-            client = new ChatClientBuilder(client)
-                .UseFunctionInvocation(_loggerFactory, configureFunctionInvocation)
-                .Build();
-        }
-
-        return new ResolvedRoleClient(client, resolved, desc, selection);
-    }
-
-    private static int? ResolveOllamaContextWindow(bool isOllama, int? requestedContextWindowTokens, ModelDescriptor desc)
-        => isOllama
-            && requestedContextWindowTokens is { } requestedCtx and > 0
-            && desc.ContextWindowTokens is { } maxCtx and > 0
-            ? (int)Math.Min(requestedCtx, maxCtx)
+        BrainId? brain, ModelRole role, bool requiresTools = false, bool invokesTools = false,
+        Action<FunctionInvokingChatClient>? configureFunctionInvocation = null, CancellationToken ct = default)
+        => await DecideFrontier(brain, role, requiresTools, ct).ConfigureAwait(false) is { } frontier
+            ? await ModelRoleClientResolver.BuildRoleClientAsync(this, brain, role, null, requiresTools, frontier, invokesTools, configureFunctionInvocation, null, ct).ConfigureAwait(false)
             : null;
 
-    public ModelDescriptor Describe(ResolvedModel model)
-        => ModelDecisionPolicy.Describe(model, _options.CurrentValue);
+    internal static Task<ResolvedRoleClient> ResolveRoleClientAsync(
+        IServiceProvider? services, BrainId? brain, ModelRole role, ModelSelection? explicitSelection = null, bool requiresTools = false, bool invokesTools = false,
+        Action<FunctionInvokingChatClient>? configureFunctionInvocation = null, int? ollamaContextWindowTokens = null, bool rejectDowngradedThink = false,
+        CancellationToken ct = default, ILogger<ModelCatalog>? logger = null, ILoggerFactory? loggerFactory = null)
+        => ModelRoleClientResolver.ResolveFromServicesAsync(services, brain, role, explicitSelection, requiresTools, invokesTools, configureFunctionInvocation, ollamaContextWindowTokens, rejectDowngradedThink, ct, logger, loggerFactory);
 
-    public static ChatOptions CreateOptions(ResolvedModel resolved)
-        => ModelDecisionPolicy.CreateOptions(resolved);
+    public ModelDescriptor Describe(ResolvedModel model) => ModelDecisionPolicy.Describe(model, _options.CurrentValue);
+    public static ChatOptions CreateOptions(ResolvedModel resolved) => ModelDecisionPolicy.CreateOptions(resolved);
 
     private async Task<ResolvedModel> DecideCore(
-        string? brainId,
-        ModelRole role,
-        ModelSelection? turn,
-        bool requiresTools,
-        Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader,
-        CancellationToken ct)
+        string? brainId, ModelRole role, ModelSelection? turn, bool requiresTools, Func<CancellationToken, Task<UserSettingsState?>>? personSettingsReader, CancellationToken ct)
     {
         var configuration = _options.CurrentValue;
         var credentials = _clientBuilder.CredentialsFor(brainId);
         turn ??= new();
 
-        UserSettingsState? person = null;
         var turnKey = ModelDecisionPolicy.Clean(turn.Model);
-        if (turnKey is null)
-        {
-            person = await ReadPersonSettingsAsync(brainId, personSettingsReader, ct).ConfigureAwait(false);
-        }
-
+        var person = turnKey is null ? await ReadPersonSettingsAsync(brainId, personSettingsReader, ct).ConfigureAwait(false) : null;
         var explicitKey = turnKey ?? ModelDecisionPolicy.Clean(person?.RoleOf(role)?.Value);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
+        var parsedBrain = !string.IsNullOrWhiteSpace(brainId) && BrainScope.IsValidId(brainId) ? new BrainId(brainId) : (BrainId?)null;
         var local = ModelDecisionPolicy.NeedsLocalProbeForExplicit(explicitKey, configuration, readiness, requiresTools)
-            ? await _inventory.ProbeAsync(ct).ConfigureAwait(false)
+            ? await _inventory.ProbeAsync(parsedBrain, ct).ConfigureAwait(false)
             : LocalRuntimeSnapshot.Empty;
 
-        var decision = ModelDecisionPolicy.Decide(role, turn, person, configuration, Topology, local, readiness, requiresTools);
-        return await MaterializeDecisionAsync(decision, credentials, ct).ConfigureAwait(false);
+        return await MaterializeDecisionAsync(ModelDecisionPolicy.Decide(role, turn, person, configuration, Topology, local, readiness, requiresTools), credentials, ct).ConfigureAwait(false);
     }
 
-    private async Task<ResolvedModel> MaterializeDecisionAsync(
-        ModelDecision decision,
-        IAiCredentials credentials,
-        CancellationToken ct)
+    private async Task<ResolvedModel> MaterializeDecisionAsync(ModelDecision decision, IAiCredentials credentials, CancellationToken ct)
     {
-        if (decision.MissingCredentialProvider is { } missingProvider)
+        if (decision.MissingCredentialProvider is { } missing)
         {
-            var integrationId = missingProvider == AiProvider.TypeSafe
-                ? AiIntegrations.TypeSafe.Id
-                : AiIntegrations.IdOf(missingProvider);
-            await credentials.RequireReady(integrationId, ct).ConfigureAwait(false);
+            await credentials.RequireReady(missing == AiProvider.TypeSafe ? AiIntegrations.TypeSafe.Id : AiIntegrations.IdOf(missing), ct).ConfigureAwait(false);
         }
+        if (decision.UnavailableDetail is { Length: > 0 } detail) { throw new NoProviderConfiguredException(detail); }
 
-        if (decision.UnavailableDetail is { Length: > 0 } detail)
-        {
-            throw new NoProviderConfiguredException(detail);
-        }
-
-        var resolved = decision.Model
-            ?? throw new NoProviderConfiguredException("No AI provider is configured.");
-
+        var resolved = decision.Model ?? throw new NoProviderConfiguredException("No AI provider is configured.");
         if (decision.FallbackFromDeviceModelId is { Length: > 0 } deviceModelId)
         {
-            _logger.LogInformation(
-                "device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).",
-                deviceModelId,
-                resolved.Model,
-                decision.FallbackReason);
+            _logger.LogInformation("device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).", deviceModelId, resolved.Model, decision.FallbackReason);
         }
 
         return resolved;
     }
 
-    private async Task<UserSettingsState?> ReadPersonSettingsAsync(
-        string? brainId,
-        Func<CancellationToken, Task<UserSettingsState?>>? overrideReader,
-        CancellationToken ct)
+    private async Task<UserSettingsState?> ReadPersonSettingsAsync(string? brainId, Func<CancellationToken, Task<UserSettingsState?>>? overrideReader, CancellationToken ct)
     {
-        if (overrideReader is not null)
-        {
-            return await overrideReader(ct).ConfigureAwait(false);
-        }
+        if (overrideReader is not null) { return await overrideReader(ct).ConfigureAwait(false); }
+        if (brainId is null || !BrainScope.IsValidId(brainId) || _services.GetService<INeuronProxies>() is not { } proxies) { return null; }
 
-        if (brainId is null || !BrainScope.IsValidId(brainId))
+        try
         {
-            return null;
+            var edge = _services.GetService<EdgeAuthority>();
+            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
+            return await proxies.Get<IUserSettings>(IUserSettings.Key(new BrainId(brainId))).Read().ConfigureAwait(false);
         }
-
-        if (_services.GetService<INeuronProxies>() is { } proxies)
-        {
-            try
-            {
-                var edge = _services.GetService<DigitalBrain.Access.EdgeAuthority>();
-                using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
-                return await proxies.Get<IUserSettings>(IUserSettings.Key(new BrainId(brainId))).Read().ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", brainId);
-            }
-        }
-
-        return null;
+        catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", brainId); return null; }
     }
 }

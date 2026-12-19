@@ -7,6 +7,10 @@ on:
         required: false
         type: boolean
         default: false
+      self-hosted:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,7 +25,7 @@ env:
 jobs:
   lint:
     name: dotnet-lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "little"]' || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -43,7 +47,7 @@ jobs:
 
   build:
     name: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -51,20 +55,19 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Restore, build solution & verify OpenAPI contract
         run: |
-          dotnet sln Intochat.OS.slnx remove tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj
           dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
           opt_flag=""
           if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             opt_flag="-p:Optimize=false"
           fi
-          dotnet build Intochat.OS.slnx -c Release --no-restore $opt_flag -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true
+          dotnet build Intochat.OS.slnx -c Release --no-restore $opt_flag -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true -p:IntoChatOSNightly=false
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
       - name: Pack packages (full on master/packaging, template-only on PRs)
         run: |
           if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
-            dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
+            dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
           else
-            for pkg in DigitalBrain DigitalBrain.Simulation DigitalBrain.Testing DigitalBrain.Testing.Silo DigitalBrain.Runtime.Orleans DigitalBrain.Identity.Local; do
+            for pkg in DigitalBrain DigitalBrain.Runtime.Synapses DigitalBrain.Simulation DigitalBrain.Testing DigitalBrain.Testing.Silo DigitalBrain.Runtime.Orleans DigitalBrain.Identity.Local; do
               dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
             done
           fi
@@ -99,7 +102,7 @@ jobs:
   test-unit:
     name: test-unit
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -116,7 +119,7 @@ jobs:
   test-integration-os:
     name: test-integration-os (${{ matrix.shard }}/2)
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 8
     strategy:
       fail-fast: false
@@ -147,7 +150,7 @@ jobs:
   test-framework:
     name: test-framework
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -166,7 +169,7 @@ jobs:
   e2e-os:
     name: e2e-os
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 15
     env:
       INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.OS.Kernel/release/IntoChat.OS.Kernel
@@ -177,12 +180,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.aspire/bundle/dcp
-          key: aspire-dcp-linux-x64-13.6.1
+          key: aspire-dcp-linux-x64-17.1.0-preview.1.26605.1
       - name: Provision Aspire DCP
         if: steps.cache-dcp.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.aspire/bundle/dcp
-          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/13.6.1/aspire.hosting.orchestration.linux-x64.13.6.1.nupkg -o /tmp/dcp.zip
+          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/17.1.0-preview.1.26605.1/aspire.hosting.orchestration.linux-x64.17.1.0-preview.1.26605.1.nupkg -o /tmp/dcp.zip
           unzip -q -o -j /tmp/dcp.zip "tools/*" -d ~/.aspire/bundle/dcp/
           chmod +x ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c
           rm -f /tmp/dcp.zip
@@ -190,13 +193,41 @@ jobs:
         with:
           artifact: compiled-artifacts
           modules: artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll
-          extra-args: -- --filter-not-trait "tier=nightly"
+          extra-args: -- --filter-not-trait "tier=nightly" --filter-not-trait "needs=qemu-kvm"
           azurite: 'true'
+
+  aot-kernel:
+    name: aot-kernel
+    needs: [build]
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/setup-toolchain
+      - name: Install Native AOT linker toolchain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld zlib1g-dev
+      - name: Publish Native AOT IntoChat.OS.Kernel (linux-x64)
+        run: |
+          dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj \
+            -c Release -r linux-x64 -p:IntoChatOSAot=true -p:CodeGraphRefresh=false \
+            -p:LinkerFlavor=lld
+      - uses: actions/download-artifact@v8
+        with:
+          name: compiled-artifacts
+          path: artifacts/bin
+      - name: Run Native AOT Kernel & W^X E2E gates
+        env:
+          INTOCHATOS__AOT_KERNEL_BINARY: ${{ github.workspace }}/artifacts/publish/IntoChat.OS.Kernel/release_linux-x64/IntoChat.OS.Kernel
+        run: |
+          chmod -R +x artifacts/bin artifacts/publish/IntoChat.OS.Kernel/release_linux-x64
+          dotnet test --test-modules "artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll" \
+            -- --filter-namespace "IntoChat.OS.Kernel.Tests.E2E.Sovereign"
 
   package-dry-run:
     name: package-dry-run
     if: inputs.packaging
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

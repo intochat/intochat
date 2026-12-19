@@ -1,81 +1,55 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Decisions;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.AI.SystemOne.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
-// Day-1 System One: tries in-process VENN (<1ms, 0 VRAM) first, escalates only abstained
-// questions to hosted TypeSafe (if configured) or the brain's local System 2 chat model,
-// and feeds high-confidence escalations back into VENN so recurring decisions self-accelerate.
 [Neuron("ai.systemone")]
-internal sealed class SystemOneNeuron(
+internal sealed partial class SystemOneNeuron(
+    ILogger<SystemOneNeuron> logger,
     HttpSystemOne? client = null,
-    IModelInference? inference = null,
+    IServiceProvider? services = null,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
     EdgeAuthority? edgeAuthority = null,
-    ILogger<SystemOneNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    Resonance.BrainResonanceCoordinator? resonance = null,
+    IMemoryEmbedder? embedder = null) : Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
     internal const string VennModelName = "venn-local";
-    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemOneNeuron>.Instance;
+    private readonly ILogger _logger = logger;
 
     private IVennSystemOne Venn => Brain.Get<IVennSystemOne>(IVennSystemOne.DefaultKey(Id.Brain));
 
     public async Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
         var text = request.UserMessage.Trim();
-
-        // 1. Deterministic <1ms @mention routing when explicitly addressed.
-        if (text.StartsWith('@') && request.AvailableAgents is { Length: > 0 })
+        if (ConversationRoutingPolicy.TryMatchExplicitMention(text, request.AvailableAgents) is { } mention)
         {
-            var token = text[1..].Split([' ', '\t', '\r', '\n', ':', ','], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(token))
-            {
-                var match = request.AvailableAgents.FirstOrDefault(a => string.Equals(a, token, StringComparison.OrdinalIgnoreCase));
-                if (match is not null)
-                {
-                    return new ConversationRouteDecision("TargetAgent", TargetAgent: match, Confidence: 1.0, Model: "deterministic-mention");
-                }
-            }
+            return mention;
         }
 
-        // 2. Fast System-1 classification (VENN <1ms -> Jev -> local fallback).
-        var criteria = new Dictionary<string, string?>(StringComparer.Ordinal)
+        var criteria = ConversationRoutingPolicy.BuildCriteria(request.AvailableAgents);
+        if (await TryRouteViaDecisionGateAsync(text, criteria, ct).ConfigureAwait(true) is { } gateDecision)
         {
-            ["DirectInoTurn"] = "General conversation or task for the default assistant",
-            ["StandingOwnerRule"] = "Owner states a standing rule or preference to remember",
-        };
-        if (request.AvailableAgents is { Length: > 0 })
-        {
-            foreach (var agent in request.AvailableAgents)
-            {
-                criteria[$"TargetAgent:{agent}"] = $"Route directly to specialist agent {agent}";
-            }
+            return gateDecision;
         }
 
-        var result = await Ask(new SystemOneRequest(
-            State: text,
-            Questions: new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal)
-            {
-                ["route"] = new SystemOneQuestion.Choice("Route the user message to the right handler.", criteria),
-            }), ct).ConfigureAwait(true);
-
-        if (result.Answers.TryGetValue("route", out var answer) && answer is SystemOneAnswer.Choice chosen && !string.IsNullOrWhiteSpace(chosen.Value))
+        var askReq = new SystemOneRequest(text, new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal)
         {
-            var label = chosen.Value;
-            if (label.StartsWith("TargetAgent:", StringComparison.OrdinalIgnoreCase))
-            {
-                return new ConversationRouteDecision("TargetAgent", TargetAgent: label["TargetAgent:".Length..], Confidence: chosen.Confidence, Model: result.Model);
-            }
-            return new ConversationRouteDecision(label, TargetAgent: null, Confidence: chosen.Confidence, Model: result.Model);
+            ["route"] = new SystemOneQuestion.Choice("Route the user message to the right handler.", criteria),
+        });
+        var result = await Ask(askReq, ct).ConfigureAwait(true);
+        if (result.Answers.TryGetValue("route", out var ans) && ans is SystemOneAnswer.Choice chosen && !string.IsNullOrWhiteSpace(chosen.Value))
+        {
+            return ConversationRoutingPolicy.ParseDecision(chosen.Value, chosen.Confidence, result.Model);
         }
 
         var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
@@ -90,164 +64,182 @@ internal sealed class SystemOneNeuron(
         var answers = new Dictionary<string, SystemOneAnswer>(StringComparer.Ordinal);
         var abstained = new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal);
         var venn = Venn;
+        var enrichedState = await EnrichStateWithResonanceAsync(request.State, ct).ConfigureAwait(true);
 
-        // 1. Fast path: in-process VENN (<1ms, zero external dependencies).
-        if (!string.IsNullOrWhiteSpace(request.State))
+        if (!string.IsNullOrWhiteSpace(enrichedState))
         {
             foreach (var (key, question) in request.Questions)
             {
-                var answer = await TryAnswerWithVennAsync(venn, key, request.State, question).ConfigureAwait(true);
-                if (answer is not null)
-                {
-                    answers[key] = answer;
-                }
-                else
-                {
-                    abstained[key] = question;
-                }
+                var answer = await TryAnswerLocallyAsync(venn, key, enrichedState, question, ct).ConfigureAwait(true);
+                if (answer is not null) { answers[key] = answer; }
+                else { abstained[key] = question; }
             }
         }
         else
         {
-            foreach (var (key, question) in request.Questions)
-            {
-                abstained[key] = question;
-            }
+            foreach (var (key, question) in request.Questions) { abstained[key] = question; }
         }
 
-        var model = VennModelName;
-        var inputTokens = 0;
-        var outputTokens = 0;
-
-        // 2. Escalate only abstained questions (hosted TypeSafe if ready, else local System 2 LLM).
-        if (abstained.Count > 0)
-        {
-            using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
-            var escalatedRequest = request with { Questions = abstained };
-            var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
-                ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)
-                : await LocalSystemOneEscalator.TryAskAsync(inference, Id.Brain.Value, escalatedRequest, ct, _logger).ConfigureAwait(true);
-
-            if (escalated is not null)
-            {
-                model = answers.Count > 0 ? $"{VennModelName}+{escalated.Model}" : escalated.Model;
-                inputTokens = escalated.InputTokens;
-                outputTokens = escalated.OutputTokens;
-
-                foreach (var (key, answer) in escalated.Answers)
-                {
-                    answers[key] = answer;
-                    await LearnFromEscalationAsync(venn, key, request.State, answer).ConfigureAwait(true);
-                }
-            }
-        }
-
+        var (model, inputTokens, outputTokens) = await EscalateAbstainedAsync(venn, enrichedState, answers, abstained, ct).ConfigureAwait(true);
         var result = new SystemOneResult(model, answers, inputTokens, outputTokens);
         var summary = request.State.Length <= MaxSummaryChars ? request.State : request.State[..MaxSummaryChars];
         await Publish(new SystemOneDecided(summary, result.Answers, Confidence(result)));
         return result;
     }
 
-    private static async Task<SystemOneAnswer?> TryAnswerWithVennAsync(
+    private async Task<(string Model, int InputTokens, int OutputTokens)> EscalateAbstainedAsync(
         IVennSystemOne venn,
-        string key,
-        string state,
-        SystemOneQuestion question)
+        string enrichedState,
+        Dictionary<string, SystemOneAnswer> answers,
+        Dictionary<string, SystemOneQuestion> abstained,
+        CancellationToken ct)
     {
-        switch (question)
+        if (abstained.Count == 0)
         {
-            case SystemOneQuestion.Choice choice when choice.Criteria.Count > 0:
-                {
-                    var candidates = choice.Criteria.Keys.ToArray();
-                    var res = await venn.ChooseForText(state, candidates).ConfigureAwait(true);
-                    if (res.Abstained || string.IsNullOrEmpty(res.ChosenAction))
-                    {
-                        return null;
-                    }
-                    return new SystemOneAnswer.Choice(res.ChosenAction, NormalizeScores(res.Scores), res.Confidence);
-                }
-            case SystemOneQuestion.Score:
-                {
-                    var res = await venn.ScoreForText(state).ConfigureAwait(true);
-                    if (res.Abstained)
-                    {
-                        return null;
-                    }
-                    return new SystemOneAnswer.Score(res.PredictedScore, [], res.Confidence);
-                }
-            case SystemOneQuestion.Noul:
-                {
-                    var res = await venn.NoulForText(state, key).ConfigureAwait(true);
-                    if (res.Abstained)
-                    {
-                        return null;
-                    }
-                    return new SystemOneAnswer.Noul(res.Probability);
-                }
-            default:
-                return null;
+            return (VennModelName, 0, 0);
+        }
+
+        using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
+        var escalatedRequest = new SystemOneRequest(enrichedState, abstained);
+        var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
+            ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)
+            : await LocalSystemOneEscalator.TryAskAsync(services, Id.Brain, escalatedRequest, ct, _logger).ConfigureAwait(true);
+
+        if (escalated is null)
+        {
+            return (VennModelName, 0, 0);
+        }
+
+        var model = answers.Count > 0 ? $"{VennModelName}+{escalated.Model}" : escalated.Model;
+        foreach (var (key, answer) in escalated.Answers)
+        {
+            answers[key] = answer;
+            await RecordEscalationOutcomeAsync(venn, key, enrichedState, answer).ConfigureAwait(true);
+        }
+
+        return (model, escalated.InputTokens, escalated.OutputTokens);
+    }
+
+    private async Task<ConversationRouteDecision?> TryRouteViaDecisionGateAsync(string text, Dictionary<string, string?> criteria, CancellationToken ct)
+    {
+        if (Context.ClassOf("ai.decision-gate") is null || string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            var gate = await Brain.Get<IDecisionGate>().EvaluateAsync(new DecisionStimulus("ino.route", text, [.. criteria.Keys]), ct).ConfigureAwait(true);
+            return !gate.Abstained && !string.IsNullOrWhiteSpace(gate.ChosenAction)
+                ? ConversationRoutingPolicy.ParseDecision(gate.ChosenAction, gate.Confidence, gate.Source)
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            DecisionGatePreCheckSkipped(_logger, ex);
+            return null;
         }
     }
 
-    private static async Task LearnFromEscalationAsync(
-        IVennSystemOne venn,
-        string domain,
-        string state,
-        SystemOneAnswer answer)
+    private async Task<SystemOneAnswer?> TryAnswerLocallyAsync(IVennSystemOne venn, string key, string state, SystemOneQuestion question, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(state))
+        if (question is SystemOneQuestion.Choice choice && choice.Criteria.Count > 0)
         {
-            return;
+            if (Context.ClassOf("ai.decision-gate") is not null)
+            {
+                var gate = await Brain.Get<IDecisionGate>().EvaluateAsync(new DecisionStimulus(key, state, [.. choice.Criteria.Keys]), ct).ConfigureAwait(true);
+                if (!gate.Abstained && !string.IsNullOrWhiteSpace(gate.ChosenAction))
+                {
+                    return new SystemOneAnswer.Choice(gate.ChosenAction, new Dictionary<string, double>(StringComparer.Ordinal) { [gate.ChosenAction] = gate.Confidence }, gate.Confidence);
+                }
+            }
+
+            var res = await venn.ChooseForText(state, [.. choice.Criteria.Keys]).ConfigureAwait(true);
+            return res.Abstained || string.IsNullOrEmpty(res.ChosenAction)
+                ? null
+                : new SystemOneAnswer.Choice(res.ChosenAction, NormalizeScores(res.Scores), res.Confidence);
         }
 
-        if (answer is SystemOneAnswer.Choice choice
-            && choice.Confidence >= LearnConfidenceThreshold
-            && !string.IsNullOrWhiteSpace(choice.Value))
+        if (question is SystemOneQuestion.Score)
         {
-            await venn.LearnFromText(domain, state, choice.Value, choice.Confidence, autoCompile: true).ConfigureAwait(true);
+            var res = await venn.ScoreForText(state).ConfigureAwait(true);
+            return res.Abstained ? null : new SystemOneAnswer.Score(res.PredictedScore, [], res.Confidence);
         }
+
+        if (question is SystemOneQuestion.Noul)
+        {
+            var res = await venn.NoulForText(state, key).ConfigureAwait(true);
+            return res.Abstained ? null : new SystemOneAnswer.Noul(res.Probability);
+        }
+
+        return null;
+    }
+
+    private async ValueTask<string> EnrichStateWithResonanceAsync(string rawState, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawState)) { return rawState; }
+        var coord = resonance ?? services?.GetService(typeof(Resonance.BrainResonanceCoordinator)) as Resonance.BrainResonanceCoordinator;
+        if (coord is null) { return rawState; }
+
+        var mind = coord.HostFor(Id.Brain);
+        if ((await mind.ArenaFor(Id.Brain).ConfigureAwait(true)).NodeCount == 0) { return rawState; }
+
+        try
+        {
+            var emb = embedder ?? services?.GetService(typeof(IMemoryEmbedder)) as IMemoryEmbedder;
+            var vec = emb is not null ? await emb.EmbedAsync(rawState, ct).ConfigureAwait(true) : HybridMemoryEmbedder.LocalDeterministicEmbed(rawState);
+            var wave = await mind.ResonateFromSensoryInputAsync(Id.Brain, [vec], lexicalQuery: rawState, learnHebbian: false, topKSpotlight: 6, ct: ct).ConfigureAwait(true);
+            if (wave.ActiveKnots.Count == 0) { return rawState; }
+            var tags = string.Join(", ", wave.ActiveKnots.Take(5).Select(static n => $"{n.KnotId}({n.Activation:F2})"));
+            return $"{rawState}\n[ResonantBrainContext: {tags}]";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ResonanceEnrichmentSkipped(_logger, ex);
+            return rawState;
+        }
+    }
+
+    private async Task RecordEscalationOutcomeAsync(IVennSystemOne venn, string domain, string state, SystemOneAnswer answer)
+    {
+        if (string.IsNullOrWhiteSpace(state)) { return; }
+        var (action, score) = answer switch
+        {
+            SystemOneAnswer.Choice c when c.Confidence >= LearnConfidenceThreshold && !string.IsNullOrWhiteSpace(c.Value) => (c.Value, c.Confidence),
+            SystemOneAnswer.Noul n when n.Value is >= 0.85 or <= 0.15 => (n.Value >= 0.85 ? domain : $"not:{domain}", n.Value >= 0.85 ? 1.0 : 0.9),
+            _ => (null, 0.0),
+        };
+        if (action is null) { return; }
+
+        await venn.LearnFromText(domain, state, action, score, autoCompile: true).ConfigureAwait(true);
+        if (Context.ClassOf("ai.decision-gate") is null) { return; }
+        try { await Publish(new DecisionOutcome(domain, state, action, score)).ConfigureAwait(true); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { GateOutcomeSkipped(_logger, ex); }
     }
 
     private static Dictionary<string, double> NormalizeScores(Dictionary<string, double> scores)
     {
-        if (scores.Count == 0)
-        {
-            return [];
-        }
+        if (scores.Count == 0) { return []; }
         var max = scores.Values.Max();
-        var exp = new Dictionary<string, double>(scores.Count, StringComparer.Ordinal);
-        var sum = 0.0;
-        foreach (var (k, v) in scores)
-        {
-            var e = Math.Exp((v - max) * 4.0);
-            exp[k] = e;
-            sum += e;
-        }
-        if (sum <= 0)
-        {
-            return new Dictionary<string, double>(scores, StringComparer.Ordinal);
-        }
-        var probs = new Dictionary<string, double>(scores.Count, StringComparer.Ordinal);
-        foreach (var (k, e) in exp)
-        {
-            probs[k] = e / sum;
-        }
-        return probs;
+        var exp = scores.ToDictionary(static kv => kv.Key, kv => Math.Exp((kv.Value - max) * 4.0), StringComparer.Ordinal);
+        var sum = exp.Values.Sum();
+        return sum <= 0 ? new Dictionary<string, double>(scores, StringComparer.Ordinal) : exp.ToDictionary(static kv => kv.Key, kv => kv.Value / sum, StringComparer.Ordinal);
     }
 
     private static double Confidence(SystemOneResult result)
-    {
-        var best = 0.0;
-        foreach (var answer in result.Answers.Values)
+        => result.Answers.Values.Select(static a => a switch
         {
-            var confidence = answer switch
-            {
-                SystemOneAnswer.Choice choice => choice.Confidence,
-                SystemOneAnswer.Score score => score.Confidence,
-                _ => 0.0,
-            };
-            if (confidence > best) { best = confidence; }
-        }
-        return best;
-    }
+            SystemOneAnswer.Choice c => c.Confidence,
+            SystemOneAnswer.Score s => s.Confidence,
+            _ => 0.0,
+        }).DefaultIfEmpty(0.0).Max();
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "SystemOneNeuron DecisionGate pre-check skipped.")]
+    private static partial void DecisionGatePreCheckSkipped(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Graph B context enrichment for SystemOneNeuron skipped.")]
+    private static partial void ResonanceEnrichmentSkipped(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "SystemOneNeuron DecisionGate outcome signal emission skipped.")]
+    private static partial void GateOutcomeSkipped(ILogger logger, Exception ex);
 }

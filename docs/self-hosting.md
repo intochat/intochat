@@ -92,6 +92,35 @@ The [release workflow](../.github/workflows/release.yaml) builds and publishes p
 | **Sandbox & ArtCraft Container Images** | [`src/IntoChat.OS.Sandbox/Dockerfile`](../src/IntoChat.OS.Sandbox/Dockerfile) & [`.github/workflows/artcraft-images.yaml`](../.github/workflows/artcraft-images.yaml) | Prebuilt `ghcr.io/intochat/os-artcraft-<app>-<mcp\|web>` images on GitHub Packages; sandbox image `acrintochattest.azurecr.io/sandbox:<VERSION>` & `:latest`. |
 | **Self-Contained Kernel Binary** | [`src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj`](../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj) (`linux-x64`) | Published as `kernel-bin.tar.gz` release artifact. |
 | **Desktop & Mobile Client Bundles** | [`IntoChat.OS.AppHost`](../src/IntoChat.OS.AppHost/Hosting/Pipelines/ReleasePipelineExtensions.cs) (`dotnet run intochat.cs package-desktop` / `package-mobile`) | GitHub Releases (Velopack installers & `zstd` delta update feeds `releases.*.json`, Windows `IntoChat-Setup-win-x64.exe`/`.zip`, macOS `.dmg`/`.pkg`/`.tar.gz`, Linux `.AppImage`/`.tar.gz`, Android `.apk`, unsigned iOS `.ipa`, `SHA256SUMS`, `latest.json`, `winget/IntoChat.OS.yaml`, `homebrew/intochat.rb`, `install.ps1`, `install.sh`). |
+| **Sovereign Bare-Metal OS Image (`intochat-os-x86_64.img.zst` & `.iso`)** | [`SovereignOsImagePackager`](../src/IntoChat.OS.Core/Contexts/Release/Distribution/SovereignOsImagePackager.cs) (`dotnet run intochat.cs package-os`) & [`eng/os-image/initramfs`](../eng/os-image/initramfs/CMakeLists.txt) | GitHub Releases (gated on `DefinitionOfUnbreakableChecklistFacts` and `VerifyOsIsoGate` in [`.github/workflows/release.yaml`](../.github/workflows/release.yaml), emitting `intochat-os-x86_64.img.zst`, `intochat-os-x86_64.iso`, Ed25519-signed `intochat-os-x86_64.manifest.json`, CycloneDX SBOM, and SLSA v1.0 provenance). |
+
+---
+
+## Sovereign Bare-Metal & 3-Mode USB OS
+
+In addition to containers and Aspire hosting, IntoChat OS can package a zero-shell, Native AOT Linux appliance (`src/IntoChat.OS.Kernel` configured via `src/IntoChat.OS.Kernel/Composition/Kernel/KernelBootstrapHosting.cs`, rendering the Flutter desktop over direct `DRM/KMS/GBM` in `ui/drm`).
+
+A single signed USB artifact (`intochat-os-x86_64.img.zst` or hybrid `intochat-os-x86_64.iso`) exposes three UEFI boot profiles configured in `eng/os-image/systemd-boot/ukify-profiles.conf`:
+
+1. **Mode A — Amnesic Live RAM (`intochat.mode=ephemeral`)**: Runs from read-only `dm-verity` `EROFS` + `tmpfs` RAM with `EphemeralRamMasterKeyCustody` (`mlock` + `MADV_DONTDUMP`). Pulling the boot USB triggers `UsbYankEmergencyKillSwitch` (`src/IntoChat.OS.Core/Contexts/Identity/Custody/Safety/UsbYankEmergencyKillSwitch.cs`), wiping the RAM key and powering off immediately.
+2. **Mode B — Portable Pocket Brain (`intochat.mode=portable`)**: Auto-expands Partition 4 on first boot (`PortablePartitionExpander`) and seals state with `PortableFido2Argon2Custody` (`Argon2id` + CTAP2 FIDO2 `hmac-secret`), unlocking across different laptops with zero motherboard TPM lock-in.
+3. **Mode C — Bare-Metal NVMe Appliance (`intochat.mode=installed` / `installer`)**: The `OsInstallerApp` wizard (`src/IntoChat.OS.Core/Components/SystemLifecycle/Screens/OsInstallerApp.cs`) runs `SovereignSiliconDiagnosticRunner`, generates a 24-word recovery kit (`SovereignRecoveryKit`), excludes the live boot USB, flashes the 4-partition GPT layout (`ESP`, `OS-A`, `OS-B`, `STATE`) via `BareMetalNvmeInstaller`, seals `LUKS2` to `LinuxTpm2MasterKeyCustody` (PCR 7 + signed UKI PCR 11), and commits A/B updates atomically through `SystemUpdateNeuron` and `HardwareWatchdogAndBootCommitter` only after `ui/drm` commits Frame `#1`.
+
+### Virtual Motherboard Testing (`QEMU` + `OVMF` + `swtpm`)
+
+```bash
+# Package deterministic .img.zst + .iso + signed UKI + SBOM
+dotnet run intochat.cs package-os --platform x86_64 --version 1.0.0
+
+# Run the <45s headless Secure Boot / PID 1 / TPM2 / DRM / GPU-NetNS / dm-verity A/B rollback gate
+dotnet run intochat.cs verify-os-iso
+
+# Run Two-VM NAT WireGuard + :7443 P-256 mTLS mesh & 0-open-WAN-port verification
+dotnet run intochat.cs test-mesh-vms
+
+# Preview or launch QEMU with OVMF Secure Boot, swtpm, i6300esb watchdog, and optional VFIO GPU passthrough
+dotnet run intochat.cs boot-vm --mode ephemeral --dry-run
+```
 
 ---
 

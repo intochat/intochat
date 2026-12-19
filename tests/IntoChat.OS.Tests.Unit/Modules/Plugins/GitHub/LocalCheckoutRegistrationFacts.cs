@@ -53,7 +53,7 @@ public sealed class LocalCheckoutRegistrationFacts : IDisposable
         using var provider = services.BuildServiceProvider();
         var roslyn = provider.GetRequiredService<IWorktreeRoslyn>();
 
-        Assert.IsType<WorktreeRoslynAnalyzer>(roslyn);
+        Assert.IsType<SandboxBridgeWorktreeRoslyn>(roslyn);
     }
 
     [Fact]

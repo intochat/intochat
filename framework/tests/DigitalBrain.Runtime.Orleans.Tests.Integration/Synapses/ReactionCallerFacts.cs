@@ -7,7 +7,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
-/// <summary>A subscriber that records who each reaction ran as: "{actor}@{brain}", or "none".</summary>
 [Neuron("probe.caller.listener")]
 public sealed class CallerListenerNeuron : Neuron, IListener
 {
@@ -27,8 +26,6 @@ public sealed class CallerListenerNeuron : Neuron, IListener
     }
 }
 
-// A reaction is the brain's own work: it always runs with a caller, the scheduler of the brain when nothing else carried
-// one. A catch-up on activation runs under whatever message woke the grain; a reminder tick carries no caller at all.
 public sealed class ReactionCallerFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     [Fact]
@@ -46,7 +43,6 @@ public sealed class ReactionCallerFacts(SynapseSilo silo) : IClassFixture<Synaps
         Assert.Empty(Heard.Of(Listener));
         await silo.DeactivateAll().WaitAsync(ct);
 
-        // The Orleans reminder service delivers a tick with an empty request context; it wakes the listener, which catches up.
         var grains = silo.Services.GetRequiredService<IGrainFactory>();
         await grains.GetGrain<IRemindable>(GrainId.Create("neuron.host", Listener)).ReceiveReminder("probe.wake", default, ct);
 

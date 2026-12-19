@@ -38,7 +38,6 @@ public sealed class AccountBookFacts
         Assert.True(prov1.NewBrain);
         Assert.NotEmpty(facts1);
 
-        // Account 2 using the same op gets its own distinct brain, not account 1's brain
         var (bookWithBrain2, prov2, facts2) = bookWithBrain1.CreateBrain("acc-2", "p-2", sharedOp, "Brain 2", BrainKind.Circle, now);
         Assert.True(prov2.NewBrain);
         Assert.NotEmpty(facts2);
@@ -46,7 +45,6 @@ public sealed class AccountBookFacts
         Assert.Equal("acc-1", prov1.Member.AccountId);
         Assert.Equal("acc-2", prov2.Member.AccountId);
 
-        // Account 1 repeating the same op gets the original brain
         var (bookRepeat, provRepeat, factsRepeat) = bookWithBrain2.CreateBrain("acc-1", "p-1", sharedOp, "Brain 1", BrainKind.Circle, now);
         Assert.False(provRepeat.NewBrain);
         Assert.Empty(factsRepeat);

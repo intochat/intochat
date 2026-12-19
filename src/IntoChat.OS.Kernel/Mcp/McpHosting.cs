@@ -1,7 +1,9 @@
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Kernel;
+using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
@@ -24,7 +26,6 @@ namespace IntoChat.OS.Kernel.Mcp;
 
 public static class McpHosting
 {
-    // What the watch below stamps as when no caller is stamped yet. It is not a guest tool.
     private const string SignalWatch = "a signal watch";
 
     public static void AddIntoChatOSMcp(this IServiceCollection services, IConfiguration? configuration = null)
@@ -33,36 +34,15 @@ public static class McpHosting
         services.AddIntoChatOSConnections();
         services.AddIdentity();
         services.AddLocalPlatformClients();
-        // Each request is a tool call in the caller's brain; a harness may hand in its own brain instead.
-        services.TryAddScoped<ISignalWatch>(provider =>
-        {
-            var caller = provider.GetService<ICallerAmbient>()?.Current ?? provider.GetRequiredService<McpCaller>().Stamp(SignalWatch);
-            // A guest opens no signal watch, whichever way its caller was stamped.
-            if (GuestSurface.Is(caller)) { throw new UnauthorizedAccessException($"A guest session cannot use {SignalWatch}."); }
-            return provider.GetRequiredService<IIntoChatOSBrains>().Open(caller.Brain.Value);
-        });
+        RegisterSignalWatch(services);
         services.TryAddSingleton<IBrainObserver>(IntoChat.OS.Kernel.Composition.Kernel.OsKernel.For);
         services.TryAddSingleton<IContractAssemblySource>(_ => new ModuleInventory(OperatingSystemModules.Modules));
         services.AddHttpContextAccessor();
         services.TryAddSingleton<McpCaller>();
         services.TryAddSingleton<Auth.InternalPageInspector>();
         services.TryAddScoped<NeuronSurface>();
-        var mcpSerializerOptions = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions);
-        mcpSerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
-
-        var server = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
-            .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
-            .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
-            .WithTools<Tools.CodeGraphTools>(mcpSerializerOptions)
-            .WithTools<Tools.FlutterTools>(mcpSerializerOptions)
-            .WithTools<Tools.InternalPageTools>(mcpSerializerOptions)
-            .WithTools<McpCaller>(mcpSerializerOptions);
-
-        // Confirmations ask a person in person, so they only compose on the local-dev loopback edge.
-        if (configuration?.GetValue<bool>(EdgeOptions.SectionName + ":TrustLoopbackAgents") == true)
-        {
-            server.WithTools<Tools.ConfirmationTools>(mcpSerializerOptions);
-        }
+        RegisterMcpToolTypes(services);
+        _ = configuration;
     }
 
     public static void MapIntoChatOSMcp(this WebApplication app)
@@ -73,47 +53,97 @@ public static class McpHosting
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
 
-        // The one door a /try guest has. The root /mcp map above is not one.
-        BrainRouteGroups.Brain(app).MapMcp("/mcp")
+        BrainRouteGroups.Brain(app, beforeAdmission: RequireExistingBrainAsync).MapMcp("/mcp")
             .RequireAuthorization(IntoChatAuthSchemes.Policy)
             .WithMetadata(GuestSurface.Door.Instance)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: false));
     }
 
-    // The edge already proved the caller once (cookie scheme, LocalEdge scheme, or the AccountSession middleware).
-    // This filter reads that session; it never re-authenticates.
+    private static void RegisterSignalWatch(IServiceCollection services)
+        => services.TryAddScoped<ISignalWatch>(static provider =>
+        {
+            var caller = provider.GetService<ICallerAmbient>()?.Current ?? provider.GetRequiredService<McpCaller>().Stamp(SignalWatch);
+            if (GuestSurface.Is(caller))
+            {
+                throw new UnauthorizedAccessException($"A guest session cannot use {SignalWatch}.");
+            }
+
+            return provider.GetRequiredService<IIntoChatOSBrains>().Open(caller.Brain.Value);
+        });
+
+    private static void RegisterMcpToolTypes(IServiceCollection services)
+    {
+        var mcpSerializerOptions = new JsonSerializerOptions(McpJsonUtilities.DefaultOptions);
+        mcpSerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
+
+        _ = services.AddMcpServer().WithHttpTransport(options => options.Stateless = true)
+            .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
+            .WithTools<Tools.ReactiveWaitTools>(mcpSerializerOptions)
+            .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
+            .WithTools<Tools.CodebaseTools>(mcpSerializerOptions)
+            .WithTools<Tools.CodeGraphTools>(mcpSerializerOptions)
+            .WithTools<Tools.FlutterTools>(mcpSerializerOptions)
+            .WithTools<Tools.ArtCraftTools>(mcpSerializerOptions)
+            .WithTools<Tools.DevContainerTools>(mcpSerializerOptions)
+            .WithTools<Tools.CiRunnerTools>(mcpSerializerOptions)
+            .WithTools<Tools.TrainingGymTools>(mcpSerializerOptions)
+            .WithTools<Tools.InternalPageTools>(mcpSerializerOptions)
+            .WithTools<McpCaller>(mcpSerializerOptions);
+    }
+
+    private static async ValueTask<IResult?> RequireExistingBrainAsync(HttpContext http)
+    {
+        if (http.Request.RouteValues["brainId"] is not string { Length: > 0 } brainId
+            || http.RequestServices.GetService<INeuronProxies>() is not { } proxies)
+        {
+            return Results.NotFound();
+        }
+
+        try
+        {
+            _ = await proxies.Get<DigitalBrain.Brains.IBrain>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return Results.NotFound();
+        }
+    }
+
     private static async ValueTask<object?> EnterMcpAgentAsync(
         EndpointFilterInvocationContext context,
         EndpointFilterDelegate next,
         bool checkBrainDecision)
     {
         var http = context.HttpContext;
-        var session = EdgeSession.Current(http);
-        if (session is null)
-        {
-            var options = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value;
-            _ = AccountSession.ResolveCaller(http, options);
-            session = EdgeSession.Current(http);
-        }
-
+        var session = ResolveSession(http);
         if (session is null)
         {
             return Results.Unauthorized();
         }
 
-        var caller = session.Caller;
-        if (checkBrainDecision && await BrainRouteGroups.Decide(http, caller.Brain.Value).ConfigureAwait(false) is { } denied)
+        if (checkBrainDecision && await BrainRouteGroups.Decide(http, session.Caller.Brain.Value).ConfigureAwait(false) is { } denied)
         {
             return denied;
         }
 
         var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
-        // The dev loopback proof is the person at this machine: keep the person so [PersonOnly] gates hold.
-        // Every other proof is the assistant acting for the session's person.
-        var acting = session.Proof == CallerProofKinds.Loopback ? caller : McpCaller.AsAgent(edge, caller);
-        using (edge.Enter(acting))
+        using (edge.Enter(McpCaller.Acting(edge, http, session)))
         {
             return await next(context).ConfigureAwait(false);
         }
+    }
+
+    private static EdgeSession? ResolveSession(HttpContext http)
+    {
+        var session = EdgeSession.Current(http);
+        if (session is not null)
+        {
+            return session;
+        }
+
+        var options = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value;
+        _ = AccountSession.ResolveCaller(http, options);
+        return EdgeSession.Current(http);
     }
 }

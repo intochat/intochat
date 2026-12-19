@@ -18,7 +18,7 @@ RUN set -eux; \
       arm64) ARCH="aarch64" ;; \
       *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
-    STUDIOS="photocraft:0.21.0 filmcraft:0.18.0 vectorcraft:0.22.0 lightcraft:0.19.0 effectcraft:0.22.0 designcraft:0.18.0 pdfcraft:0.19.0 wordcraft:0.16.0 soundcraft:0.18.0 deckcraft:0.16.0 cadcraft:0.18.0 gridcraft:0.17.0 figcraft:0.16.0 texturecraft:0.4.0 materialcraft:0.2.0"; \
+    STUDIOS="photocraft:0.24.6 filmcraft:0.21.1 vectorcraft:0.25.3 lightcraft:0.22.0 effectcraft:0.26.0 designcraft:0.22.0 pdfcraft:0.23.2 wordcraft:0.21.0 soundcraft:0.21.0 deckcraft:0.20.0 cadcraft:0.21.0 gridcraft:0.20.0 figcraft:0.20.0 texturecraft:0.7.3 materialcraft:0.5.0"; \
     for entry in ${STUDIOS}; do \
       APP="${entry%%:*}"; \
       VER="${entry##*:}"; \

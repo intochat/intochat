@@ -1,6 +1,6 @@
 # DigitalBrain.Testing.Bdd
 
-Reqnroll BDD bindings, per-scenario `TestOS` context, and an in-memory Gherkin runner for DigitalBrain neurons, screens, and reactive behaviors. No Orleans or external test framework is referenced.
+Reqnroll BDD bindings, per-scenario `TestOS` context, and an in-memory Gherkin runner for DigitalBrain neurons, screens, and reactive behaviors. No Orleans is referenced.
 
 ## Contents
 

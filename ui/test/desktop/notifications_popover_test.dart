@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/shell/live_desktop_shell.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -79,7 +79,7 @@ void main() {
       expect(find.textContaining('Tripletex'), findsNothing);
 
       completer.complete(
-        http.Response(jsonEncode({'items': [], 'unreadCount': 0}), 200),
+        http.Response(jsonEncode({'items': <Object?>[], 'unreadCount': 0}), 200),
       );
       await tester.pumpAndSettle();
       expect(find.text('No notifications yet'), findsOneWidget);
@@ -123,7 +123,7 @@ void main() {
       baseUri: Uri.parse('http://localhost:5000'),
       httpClient: MockClient((request) async {
         expect(request.url.path, '/brains/brain-1/notifications');
-        return http.Response(jsonEncode({'items': [], 'unreadCount': 0}), 200);
+        return http.Response(jsonEncode({'items': <Object?>[], 'unreadCount': 0}), 200);
       }),
     );
     final session = makeSession(client);

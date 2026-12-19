@@ -1,6 +1,5 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using IntoChat.OS.Modules.Apps;
+using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,15 +16,13 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         Provides: [],
         Requires: [],
         Needs: [],
-        Settings: [DigitalBrain.Modules.Setting.Of<AspireOptions>(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        Settings: [DigitalBrain.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Secrets: []);
 
     public static System.Reflection.Assembly? Contracts => typeof(IAspire).Assembly;
 
-    // AppHost hosting projections supply workdir, fronts, and model credentials.
     public const string WorkdirField = "Workdir";
     public const string CandidateModelField = "CandidateModel";
-    // Each role's front (its fixed port) as JSON, {role: url}.
     public const string FrontsField = "Fronts";
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("aspire", "Aspire")
@@ -46,10 +43,9 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<Bridge.AspireHostStore>();
         services.TryAddSingleton<Bridge.AspireBridgeClient>();
         services.TryAddSingleton<Bridge.IAspireRuntimeBridge>(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
-        services.AddHostedService(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
+        _ = services.AddHostedService(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
         services.TryAddSingleton(AspireInstance.FromEnvironment());
-        services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
-        // The Aspire app (Screens/AspireApp) ships with this component.
-        services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
+        services.TryAddSingleton(sp => new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
+        _ = services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
     }
 }

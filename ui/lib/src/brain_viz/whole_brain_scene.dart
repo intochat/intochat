@@ -5,14 +5,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../primitives/display_primitives.dart';
-import '../primitives/layout_primitives.dart';
-import '../theme/ui_colors.dart';
-import '../theme/ui_shadows.dart';
-import '../theme/ui_theme.dart';
-import '../theme/ui_tokens.dart';
+import '../primitives/primitives.dart';
+import '../theme/colors/ui_colors.dart';
+import '../theme/tokens/ui_shadows.dart';
+import '../theme/mix/ui_theme.dart';
+import '../theme/tokens/ui_tokens.dart';
 import 'active_pulse_pool.dart';
 import 'brain_inspector_drawer.dart';
 import 'brain_layout_isolate.dart';
@@ -96,6 +96,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
   final Map<String, BrainVizEdge> _edgeById = {};
   final List<BrainSignalFlight> _flightHistory = [];
   int _revision = 0;
+  BrainVizObservatorySummary? _observatory;
 
   // Timeline scrubber state (`0.0` = Live, `-60.0 .. 0.0` = Replay offset in s).
   bool _isLive = true;
@@ -261,6 +262,9 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       ..clear()
       ..addEntries(_edges.map((e) => MapEntry(e.id, e)));
     _revision = snapshot.revision;
+    if (snapshot.observatory != null) {
+      _observatory = snapshot.observatory;
+    }
     if (snapshot.timestampMs > _latestServerMs) {
       _latestServerMs = snapshot.timestampMs.toDouble();
     }
@@ -301,6 +305,9 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     _nodes = List<BrainVizNode>.unmodifiable(_nodeById.values);
     _edges = List<BrainVizEdge>.unmodifiable(_edgeById.values);
     _revision = delta.revision;
+    if (delta.observatory != null) {
+      _observatory = delta.observatory;
+    }
     if (delta.timestampMs > _latestServerMs) {
       _latestServerMs = delta.timestampMs.toDouble();
     }
@@ -357,6 +364,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
             0.05,
           );
     _lastTickElapsed = elapsed;
+    _renderEngine.pulsePhase = (elapsed.inMilliseconds % 1600) / 1600.0;
 
     if (widget.autoRotate && !_rotationPausedByUser && _isPlaying) {
       _camera.orbit(deltaYaw: dtSec * 0.16);
@@ -534,7 +542,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       lobeId: node?.lobeId ?? '',
       traceId: traceId,
       redactedStateJson:
-          '{\n  "id": "${hit.elementId}",\n  "kind": "${hit.elementKind}",\n  "status": "${node?.status ?? 'active'}"\n}',
+          '{\n  "id": "${hit.elementId}",\n  "kind": "${hit.elementKind}",\n  "status": "${node?.status ?? 'active'}",\n  "knotModality": "${node?.knotModality ?? ''}",\n  "isStablePattern": ${node?.isStablePattern ?? false}\n}',
       signalPayloadJson:
           matching.isNotEmpty && matching.last.payloadPreview.isNotEmpty
           ? matching.last.payloadPreview
@@ -631,77 +639,205 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       ),
     );
 
-    final body = Stack(
-      fit: StackFit.expand,
-      children: [
-        canvasLayer,
-        if (_effectiveShowHud && !widget.compact)
-          Positioned(
-            left: 16,
-            top: 14,
-            child: IgnorePointer(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  ValueListenableBuilder<BrainSemanticZoomTier>(
-                    valueListenable: _zoomTier,
-                    builder: (_, lod, _) => TagPill(
-                      label: lod.label.toUpperCase(),
-                      tone: TagTone.accent,
-                      icon: LucideIcons.orbit,
-                    ),
+    final body = LayoutBuilder(
+      builder: (context, constraints) {
+        final narrowInspector =
+            constraints.hasBoundedWidth && constraints.maxWidth < 720;
+        final inspectorOpen =
+            _inspection != null && _effectiveShowInspector && !widget.compact;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            canvasLayer,
+            if (_effectiveShowHud && !widget.compact)
+              Positioned(
+                left: 16,
+                right: inspectorOpen && !narrowInspector ? 404 : 16,
+                top: 14,
+                child: IgnorePointer(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.surfaceCard.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(tokens.pill),
+                          border: Border.all(color: c.borderHairline),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            UiLottie(
+                              asset: 'assets/lottie/brain_resonance.json',
+                              width: 16,
+                              height: 16,
+                              fallbackIcon: 'orbit',
+                              fallbackColor: c.accent,
+                            ),
+                            const SizedBox(width: 6),
+                            ValueListenableBuilder<BrainSemanticZoomTier>(
+                              valueListenable: _zoomTier,
+                              builder: (_, lod, _) => Text(
+                                lod.label.toUpperCase(),
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  weight: FontWeight.w700,
+                                  color: c.accent,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TagPill(
+                        label:
+                            '${_nodes.length} NODES · ${_edges.length} EDGES · ${_pulsePool.activeCount} PULSES',
+                        tone: TagTone.neutral,
+                      ),
+                      if (_nodeById['res:gi:scorecard'] case final giNode?
+                          when giNode.subtitle.isNotEmpty)
+                        TagPill(
+                          key: const ValueKey('whole-brain-gi-scorecard-pill'),
+                          label: 'GI · ${giNode.subtitle.toUpperCase()}',
+                          tone: TagTone.done,
+                          icon: LucideIcons.sparkles,
+                        ),
+                      if (_observatory case final obs?) ...[
+                        TagPill(
+                          key: const ValueKey('observatory-hud-scorecard'),
+                          label:
+                              'S1 ${obs.system1OffloadPercent.toStringAsFixed(0)}% · D_B ${obs.fractalDimension.toStringAsFixed(2)} · ${obs.promotedRuleCount} RULES · ${obs.knotCount} KNOTS',
+                          tone: obs.promotedRuleCount > 0 || obs.knotCount > 0
+                              ? TagTone.done
+                              : TagTone.neutral,
+                          icon: LucideIcons.sparkles,
+                        ),
+                        TagPill(
+                          key: const ValueKey('observatory-hud-pin-vault'),
+                          label:
+                              'PIN-VAULT ${obs.pinVaultStatus.toUpperCase()}',
+                          tone: switch (obs.pinVaultStatus.toLowerCase()) {
+                            'unlocked' => TagTone.done,
+                            'locked' => TagTone.working,
+                            _ => TagTone.neutral,
+                          },
+                          icon: LucideIcons.shieldCheck,
+                        ),
+                        TagPill(
+                          key: const ValueKey('observatory-hud-pool'),
+                          label: obs.poolRamLimitMb > 0
+                              ? 'POOL ${obs.activeCompartments}/${obs.parkedCompartments} · ${obs.poolRamUsedMb.toStringAsFixed(0)}/${obs.poolRamLimitMb.toStringAsFixed(0)}MB'
+                              : 'POOL ${obs.activeCompartments}/${obs.parkedCompartments} · ${obs.poolRamUsedMb.toStringAsFixed(0)}MB',
+                          tone: obs.activeCompartments > 0
+                              ? TagTone.working
+                              : TagTone.neutral,
+                          icon: LucideIcons.cpu,
+                        ),
+                        Container(
+                          key: const ValueKey('observatory-hud-replicas'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.accentTint,
+                            borderRadius: BorderRadius.circular(tokens.pill),
+                            border: Border.all(
+                              color: c.accent.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: SvgPicture.asset(
+                                  'assets/icons/lan_mesh_node.svg',
+                                  colorFilter: ColorFilter.mode(
+                                    c.accent,
+                                    BlendMode.srcIn,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                obs.replicaStatus.isNotEmpty
+                                    ? '${obs.activeReplica.toUpperCase()} · ${obs.replicaStatus.toUpperCase()}'
+                                    : obs.activeReplica.toUpperCase(),
+                                style: UiType.tabularStyle(
+                                  11.5,
+                                  weight: FontWeight.w600,
+                                  color: c.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_highlightedTraceId != null &&
+                          _highlightedTraceId!.isNotEmpty)
+                        TagPill(
+                          label: 'TRACE $_highlightedTraceId',
+                          tone: TagTone.done,
+                          icon: LucideIcons.gitCommitHorizontal,
+                        ),
+                    ],
                   ),
-                  TagPill(
-                    label:
-                        '${_nodes.length} NODES · ${_edges.length} EDGES · ${_pulsePool.activeCount} PULSES',
-                    tone: TagTone.neutral,
-                  ),
-                  if (_highlightedTraceId != null &&
-                      _highlightedTraceId!.isNotEmpty)
-                    TagPill(
-                      label: 'TRACE $_highlightedTraceId',
-                      tone: TagTone.done,
-                      icon: LucideIcons.gitCommitHorizontal,
-                    ),
-                ],
+                ),
               ),
-            ),
-          ),
-        if (_effectiveShowTimeline && !widget.compact)
-          Positioned(
-            left: 16,
-            right: _inspection != null && _effectiveShowInspector ? 404 : 16,
-            bottom: 14,
-            child: _buildTimelineScrubber(c, tokens),
-          ),
-        if (_inspection != null && _effectiveShowInspector && !widget.compact)
-          Positioned(
-            top: 14,
-            right: 14,
-            bottom: 14,
-            width: 376,
-            child: BrainInspectorDrawer(
-              inspection: _inspection!,
-              isLoading: _inspectionLoading,
-              highlightedTraceId: _highlightedTraceId,
-              onSelectTrace: (trace) {
-                setState(() => _highlightedTraceId = trace);
-              },
-              onClearTrace: () {
-                setState(() => _highlightedTraceId = null);
-              },
-              onClose: () {
-                setState(() {
-                  _inspection = null;
-                  _selectedId = null;
-                  _highlightedTraceId = null;
-                  _rotationPausedByUser = false;
-                });
-              },
-            ),
-          ),
-      ],
+            if (_effectiveShowTimeline && !widget.compact)
+              Positioned(
+                left: 16,
+                right: inspectorOpen && !narrowInspector ? 404 : 16,
+                bottom: inspectorOpen && narrowInspector
+                    ? math.min(constraints.maxHeight * 0.52, 360.0) + 24
+                    : 14,
+                child: _buildTimelineScrubber(c, tokens),
+              ),
+            if (inspectorOpen)
+              Positioned(
+                top: narrowInspector ? null : 14,
+                left: narrowInspector ? 14 : null,
+                right: 14,
+                bottom: 14,
+                width: narrowInspector ? null : 376,
+                height: narrowInspector
+                    ? math.min(constraints.maxHeight * 0.52, 360.0)
+                    : null,
+                child: UiSharedAxisTransition(
+                  contentKey: _inspection!.elementId,
+                  axis: narrowInspector ? Axis.vertical : Axis.horizontal,
+                  child: BrainInspectorDrawer(
+                    inspection: _inspection!,
+                    isLoading: _inspectionLoading,
+                    highlightedTraceId: _highlightedTraceId,
+                    onSelectTrace: (trace) {
+                      setState(() => _highlightedTraceId = trace);
+                    },
+                    onClearTrace: () {
+                      setState(() => _highlightedTraceId = null);
+                    },
+                    onClose: () {
+                      setState(() {
+                        _inspection = null;
+                        _selectedId = null;
+                        _highlightedTraceId = null;
+                        _rotationPausedByUser = false;
+                      });
+                    },
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
 
     if (widget.ambientOpacity < 1.0) {

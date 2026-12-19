@@ -83,7 +83,6 @@ public sealed class LocalProfileCompositionFacts
         Assert.Empty(new LocalProfile().Services.AzureResourceKinds);
     }
 
-    // Orleans 10: EndpointOptions.GatewayPort 0 opens no gateway listener, and the silo's own co-hosted client still calls grains.
     [Fact]
     public async Task With_no_gateway_port_the_silo_opens_no_gateway_and_still_serves_its_own_calls()
     {
@@ -121,7 +120,6 @@ public sealed class LocalProfileCompositionFacts
         finally { await host.StopAsync(TestContext.Current.CancellationToken); }
     }
 
-    // A loopback TCP connect to a port this fact reserved itself; nothing else on the machine is probed.
     private static bool Listens(int port)
     {
         using var client = new System.Net.Sockets.TcpClient();

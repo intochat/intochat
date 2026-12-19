@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Testing;
+using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Tests.Support.Fakes.AI;
@@ -31,7 +32,7 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         var thread = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(brain, IConversation.Type, IConversation.KeyOf(id)));
         var directory = SiloNeurons.Get<IThreadDirectory>(host.Services, new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey));
         await directory.Open(id.Value);
-        await thread.Seat("ino", ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
+        await thread.Seat("ino", InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
 
         // Person -> Ino, and Ino -> person.
         await thread.Say("Which leads are still open in Muncly?");

@@ -8,21 +8,23 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
+using MemoryScope = IntoChat.OS.Modules.AI.Memory.MemoryScope;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
 
-// The four-scope visibility lattice: each scope reads itself, overlays and squads also read the baseline, and nothing else leaks.
+// The four-scope visibility lattice (one brain-scoped MemoryAggregate): each scope reads itself, overlays and squads also
+// read the baseline, and nothing else leaks. Old per-scope keys still reach the same aggregate through the key adapter.
 public sealed class MemoryScopeIsolationFacts
 {
     private static readonly BrainId Brain = new("owner");
 
     private static readonly (string Scope, string Token)[] Seeds =
     [
-        (MemoryScopes.BrainSystemKey, "quokka"),
-        (MemoryScopes.AgentOverlayFor("alpha"), "narwhal"),
-        (MemoryScopes.AgentOverlayFor("beta"), "axolotl"),
-        (MemoryScopes.SquadSharedFor("squad-one"), "pangolin"),
-        (MemoryScopes.AppMemoryFor("weather"), "capybara"),
+        (MemoryScope.Brain.ToString(), "quokka"),
+        (MemoryScope.Agent("alpha").ToString(), "narwhal"),
+        (MemoryScope.Agent("beta").ToString(), "axolotl"),
+        (MemoryScope.Squad("squad-one").ToString(), "pangolin"),
+        (MemoryScope.App("weather").ToString(), "capybara"),
     ];
 
     private static TestOS Os()
@@ -35,24 +37,26 @@ public sealed class MemoryScopeIsolationFacts
 
     private static IMemory Memory(TestOS os, string scope) => os.Get<IMemory>(new NeuronId(Brain, "ai.memory", scope));
 
+    private static MemoryScope Scope(string key) => MemoryScope.TryParseKey(key, out var scope) ? scope : MemoryScope.Brain;
+
     [Fact]
     public void TheLatticeReadsItselfAndOnlyTheBaselineAbove()
     {
-        Assert.Equal(["memory"], MemoryScopes.ReadLattice("memory"));
-        Assert.Equal(["memory/bots/alpha", "memory"], MemoryScopes.ReadLattice("memory/bots/alpha"));
-        Assert.Equal(["memory/squads/squad-one", "memory"], MemoryScopes.ReadLattice("memory/squads/squad-one"));
-        Assert.Equal(["memory/apps/weather"], MemoryScopes.ReadLattice("memory/apps/weather"));
+        Assert.Equal(["memory"], MemoryScope.Brain.ReadLattice().Select(static s => s.ToString()));
+        Assert.Equal(["memory/bots/alpha", "memory"], MemoryScope.Agent("alpha").ReadLattice().Select(static s => s.ToString()));
+        Assert.Equal(["memory/squads/squad-one", "memory"], MemoryScope.Squad("squad-one").ReadLattice().Select(static s => s.ToString()));
+        Assert.Equal(["memory/apps/weather"], MemoryScope.App("weather").ReadLattice().Select(static s => s.ToString()));
 
-        Assert.False(MemoryScopes.CanRead("memory", "memory/bots/alpha"));
-        Assert.False(MemoryScopes.CanRead("memory/bots/alpha", "memory/bots/beta"));
-        Assert.False(MemoryScopes.CanRead("memory/bots/alpha", "memory/squads/squad-one"));
-        Assert.False(MemoryScopes.CanRead("memory/apps/weather", "memory"));
-        Assert.True(MemoryScopes.CanRead("memory/bots/alpha", "memory"));
+        Assert.False(Scope("memory").MayRead(Scope("memory/bots/alpha")));
+        Assert.False(Scope("memory/bots/alpha").MayRead(Scope("memory/bots/beta")));
+        Assert.False(Scope("memory/bots/alpha").MayRead(Scope("memory/squads/squad-one")));
+        Assert.False(Scope("memory/apps/weather").MayRead(Scope("memory")));
+        Assert.True(Scope("memory/bots/alpha").MayRead(Scope("memory")));
 
-        Assert.True(MemoryScopes.IsAgentAssignable("memory/bots/alpha"));
-        Assert.True(MemoryScopes.IsAgentAssignable("memory/apps/weather"));
-        Assert.False(MemoryScopes.IsAgentAssignable("memory"));
-        Assert.False(MemoryScopes.IsAgentAssignable("memory/squads/squad-one"));
+        Assert.True(Scope("memory/bots/alpha").IsAgentAssignable);
+        Assert.True(Scope("memory/apps/weather").IsAgentAssignable);
+        Assert.False(Scope("memory").IsAgentAssignable);
+        Assert.False(Scope("memory/squads/squad-one").IsAgentAssignable);
     }
 
     [Theory]
@@ -71,9 +75,7 @@ public sealed class MemoryScopeIsolationFacts
     [InlineData("secrets/master-key")]
     public void MalformedScopeKeysAreNoScopeAtAll(string? key)
     {
-        Assert.False(MemoryScopes.IsValid(key));
-        Assert.Empty(MemoryScopes.ReadLattice(key));
-        Assert.False(MemoryScopes.CanRead(key, "memory"));
+        Assert.False(MemoryScope.TryParseKey(key, out _));
     }
 
     [Fact]
@@ -89,12 +91,13 @@ public sealed class MemoryScopeIsolationFacts
         var leaks = 0;
         foreach (var (reader, _) in Seeds)
         {
+            var readerScope = Scope(reader);
             foreach (var (owner, token) in Seeds)
             {
                 var hits = await Memory(os, reader).Search(token);
-                leaks += hits.Count(hit => !MemoryScopes.CanRead(reader, hit.Scope));
+                leaks += hits.Count(hit => !readerScope.MayRead(Scope(hit.Scope)));
                 var found = hits.Any(hit => hit.Snippet.Contains(token, StringComparison.Ordinal));
-                if (MemoryScopes.CanRead(reader, owner))
+                if (readerScope.MayRead(Scope(owner)))
                 {
                     Assert.True(found, $"{reader} should find {owner}'s {token}.");
                 }
@@ -162,16 +165,12 @@ public sealed class MemoryScopeIsolationFacts
             Assert.Equal(companion.DefaultKey, AgentTools.Scoped(companion, null).DefaultKey);
         }
 
-        Assert.Equal("memory/bots/alpha", MemoryScopes.CompanionKey("memory/bots/alpha", ISessionJournal.DefaultKey));
-        Assert.Equal(ISessionJournal.DefaultKey, MemoryScopes.CompanionKey(null, ISessionJournal.DefaultKey));
-        Assert.Equal(ISessionJournal.DefaultKey, MemoryScopes.CompanionKey("memory/squads/squad-one", ISessionJournal.DefaultKey));
-
         var other = ToolSchemas.Of(typeof(IFocus))[0];
         Assert.Equal(other.DefaultKey, AgentTools.Scoped(other, "memory/bots/alpha").DefaultKey);
     }
 
     [Fact]
-    public void ASharedRoomConfinesAUniversalSpecialistToRoomSafeTools()
+    public void ASharedRoomConfinesTheSeatToPostureInvariantsAndFiltersTheCallerSurfaceToRoomSafeContracts()
     {
         var manifest = new AppManifest(
             Title: "Reviewer",
@@ -179,21 +178,26 @@ public sealed class MemoryScopeIsolationFacts
             Operations: [],
             Settings: [],
             Slots: [],
-            Agent: new AppAgent("Review.", AllowedContracts: [typeof(IData).FullName!], MemoryScope: MemoryScope.IsolatedBotScope));
+            Agent: new AppAgent("Review.", MemoryScope: IntoChat.OS.Modules.Apps.MemoryScope.IsolatedBotScope));
         var universal = AgentAppPolicy.Definition(manifest, null, "reviewer", "owner");
-        Assert.Contains(typeof(IMemory).FullName!, universal.Contracts);
-        Assert.Contains(typeof(IFiles).FullName!, universal.Contracts);
+        Assert.True(universal.IncludeComponentOperations);
+        Assert.NotNull(universal.MemoryScopeKey);
 
         var confined = SharedRoomAgentPolicy.Confine(universal, "Friends");
         SharedRoomAgentPolicy.AssertConfined(confined);
-        Assert.DoesNotContain(typeof(IMemory).FullName!, confined.Contracts);
-        Assert.DoesNotContain(typeof(IFiles).FullName!, confined.Contracts);
-        Assert.All(confined.Contracts, static c => Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(c), c));
         Assert.Null(confined.MemoryScopeKey);
-        Assert.Null(confined.PreferredContracts);
         Assert.Empty(confined.Contexts);
         Assert.False(confined.IncludeComponentOperations);
+        Assert.Null(confined.ToolSources);
 
-        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { PreferredContracts = [typeof(IData).FullName!] }));
+        // The room filter keeps only [RoomSafe] contracts on the caller-derived surface.
+        Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IConversation)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IFiles)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IMemory)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IData)));
+
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { IncludeComponentOperations = true }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { MemoryScopeKey = "memory/bots/reviewer" }));
+        Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { ToolSources = ["b1/connection/mcp/x"] }));
     }
 }

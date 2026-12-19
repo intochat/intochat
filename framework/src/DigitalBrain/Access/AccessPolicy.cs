@@ -2,14 +2,8 @@ using DigitalBrain.Modules;
 
 namespace DigitalBrain.Access;
 
-/// <summary>
-/// The pure decision "may this caller call this operation of this neuron". Pure: zero ambient reads, zero I/O.
-/// </summary>
 public static class AccessPolicy
 {
-    /// <summary>
-    /// Decides whether <paramref name="caller"/> is authorized to invoke <paramref name="target"/> under <paramref name="access"/>.
-    /// </summary>
     public static AccessDecision Decide(Caller caller, NeuronId target, OperationAccess access)
     {
         ArgumentNullException.ThrowIfNull(caller);

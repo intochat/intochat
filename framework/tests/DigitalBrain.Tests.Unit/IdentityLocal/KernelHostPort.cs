@@ -4,8 +4,6 @@ using DigitalBrain.Identity.Local.Directory;
 
 namespace DigitalBrain.Identity.Local.Tests.Unit;
 
-// The host side a real host supplies (on Orleans: PlatformIdentityDirectoryPort): it enters the kernel for the directory's
-// platform members and the session store, and passes the caller-deciding members through under the stamped caller.
 internal sealed class KernelHostPort(LocalDirectoryPort inner, EdgeAuthority edge) : IIdentityDirectoryPort, IIdentitySessionPort
 {
     public async Task<Account?> ReadAccount(string accountId, CancellationToken cancellationToken)

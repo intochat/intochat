@@ -1,34 +1,28 @@
-using System.Buffers;
 using System.Net;
-using System.Text;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using DigitalBrain;
+using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Grpc.Net.Client.Web;
+using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
+using Polly;
+using Polly.Retry;
+using ProtoSignalEnvelope = IntoChat.OS.Kernel.Platform.Proto.SignalEnvelope;
 
 namespace IntoChat.OS.Client;
 
-// The kernel's gRPC neuron channel (Neurons.Call in the kernel's neurons.proto) over gRPC-Web, acting as the app "cli" for the
-// person the proof names. The CLI needs one method of two small messages, so it marshals them itself rather than carrying the
-// protobuf runtime and a second copy of the generated types.
 public sealed class NeuronsEdge : IDisposable
 {
-    private static readonly Method<NeuronCall, byte[]> CallMethod = new(MethodType.Unary, "intochat.os.Neurons", "Call",
-        Marshallers.Create<NeuronCall>(request => request.Encode(), _ => throw new NotSupportedException()),
-        Marshallers.Create(_ => throw new NotSupportedException(), NeuronCall.DecodeReply));
-
     private readonly GrpcChannel _channel;
-    private readonly CallInvoker _invoker;
+    private readonly Neurons.NeuronsClient _client;
     private readonly Metadata _headers;
     private readonly string _brain;
-
-    private static readonly Method<FollowCall, Envelope> FollowMethod = new(MethodType.ServerStreaming, "intochat.os.Neurons", "Follow",
-        Marshallers.Create<FollowCall>(request => request.Encode(), _ => throw new NotSupportedException()),
-        Marshallers.Create(_ => throw new NotSupportedException(), Envelope.Decode));
 
     public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null, string? app = CallerApps.Cli)
     {
@@ -42,14 +36,12 @@ public sealed class NeuronsEdge : IDisposable
             HttpVersion = HttpVersion.Version11,
             DisposeHttpClient = true,
         });
-        _invoker = _channel.CreateCallInvoker();
+        _client = new Neurons.NeuronsClient(_channel.CreateCallInvoker());
         _headers = new Metadata();
         if (!string.IsNullOrEmpty(app)) { _headers.Add(ActingApp.HeaderName, app); }
         foreach (var (name, value) in proof?.Headers() ?? []) { _headers.Add(name, value); }
     }
 
-    // One neuron method by its contract, key and named arguments; the reply deserialized as TReply, or default when the method
-    // returned nothing.
     public async Task<TReply?> Call<TArgs, TReply>(
         Type contract,
         string key,
@@ -62,143 +54,108 @@ public sealed class NeuronsEdge : IDisposable
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(argumentsTypeInfo);
         ArgumentNullException.ThrowIfNull(replyTypeInfo);
-        var request = new NeuronCall(_brain, contract.FullName!, key, method, JsonSerializer.SerializeToUtf8Bytes(arguments, argumentsTypeInfo));
-        var reply = await _invoker.AsyncUnaryCall(CallMethod, null, new CallOptions(_headers, cancellationToken: ct), request);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(arguments, argumentsTypeInfo);
+        var reply = await Call(contract.FullName!, key, method, payload, ct).ConfigureAwait(false);
         return reply.Length == 0 ? default : JsonSerializer.Deserialize(reply, replyTypeInfo);
     }
 
-    // One neuron method with its positional arguments as a JSON array; the JSON reply, empty when the method returned nothing.
     public async Task<byte[]> Call(string contract, string key, string method, byte[] arguments, CancellationToken ct = default)
-        => await _invoker.AsyncUnaryCall(CallMethod, null, new CallOptions(_headers, cancellationToken: ct), new NeuronCall(_brain, contract, key, method, arguments));
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var request = new CallRequest
+        {
+            BrainId = _brain,
+            Contract = contract,
+            Key = key,
+            Method = method,
+            Arguments = ByteString.CopyFrom(arguments),
+        };
+        var reply = await _client.CallAsync(request, new CallOptions(_headers, cancellationToken: ct)).ConfigureAwait(false);
+        return reply.Result.ToByteArray();
+    }
 
-    // A named script's signals of the given aliases, brain-wide or from one publisher, from where the brain says that follow stopped
-    // (intochat.os.Neurons/Follow).
-    public AsyncServerStreamingCall<Envelope> Follow(string script, string[] aliases, string? publisher, CancellationToken ct = default)
-        => _invoker.AsyncServerStreamingCall(FollowMethod, null, new CallOptions(_headers, cancellationToken: ct), new FollowCall(_brain, script, aliases, publisher));
+    internal AsyncServerStreamingCall<ProtoSignalEnvelope> Follow(string script, string[] aliases, string? publisher, CancellationToken ct = default)
+        => _client.Follow(CreateFollowRequest(_brain, script, aliases, publisher), new CallOptions(_headers, cancellationToken: ct));
+
+    internal static FollowRequest CreateFollowRequest(string brainId, string script, string[] aliases, string? publisher = null)
+    {
+        var request = new FollowRequest { BrainId = brainId, Script = script };
+        request.SignalAliases.AddRange(aliases);
+        if (!string.IsNullOrWhiteSpace(publisher)) { request.Publisher = publisher; }
+        return request;
+    }
+
+    internal ValueTask<(AsyncServerStreamingCall<ProtoSignalEnvelope> Stream, ProtoSignalEnvelope First)> OpenFollowStreamAsync(
+        ResiliencePipeline reconnectPipeline,
+        string script,
+        string[] aliases,
+        string? publisher,
+        CancellationToken ct)
+        => reconnectPipeline.ExecuteAsync(async token =>
+        {
+            var stream = Follow(script, aliases, publisher, token);
+            try
+            {
+                if (await stream.ResponseStream.MoveNext(token)) { return (stream, stream.ResponseStream.Current); }
+                stream.Dispose();
+                throw new EndOfStreamException("Follow stream ended before yielding an envelope.");
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
+        }, ct);
+
+    internal static async ValueTask<ProtoSignalEnvelope?> TryMoveNextAsync(IAsyncStreamReader<ProtoSignalEnvelope> events, CancellationToken ct)
+    {
+        try { return await events.MoveNext(ct) ? events.Current : null; }
+        catch (RpcException error) when (IsTransient(error) && !ct.IsCancellationRequested) { return null; }
+    }
+
+    internal static ResiliencePipeline CreateReconnectPipeline(TimeProvider timeProvider)
+        => new ResiliencePipelineBuilder { TimeProvider = timeProvider }
+            .AddRetry(new RetryStrategyOptions
+            {
+                ShouldHandle = new PredicateBuilder().Handle<EndOfStreamException>().Handle<RpcException>(static error => IsTransient(error)),
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                Delay = TimeSpan.FromMilliseconds(250),
+                MaxDelay = TimeSpan.FromSeconds(15),
+                MaxRetryAttempts = int.MaxValue,
+            })
+            .Build();
+
+    internal static Dictionary<string, Type> BuildAliasMap(Type[] signalTypes)
+    {
+        ArgumentNullException.ThrowIfNull(signalTypes);
+        if (signalTypes.Length == 0) { throw new ArgumentException("At least one signal type is required.", nameof(signalTypes)); }
+        var typesByAlias = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach (var type in signalTypes)
+        {
+            if (type is null || !typeof(Signal).IsAssignableFrom(type)) { throw new ArgumentException($"{type?.Name ?? "null"} is not a Signal type.", nameof(signalTypes)); }
+            var alias = type.GetCustomAttribute<SignalAttribute>()?.Alias ?? throw new ArgumentException($"{type.Name} is not a [Signal] record.");
+            typesByAlias[alias] = type;
+        }
+
+        return typesByAlias;
+    }
+
+    internal static string? ResolvePublisherFilter(string? from, out string? clientFilter)
+    {
+        if (string.IsNullOrWhiteSpace(from)) { clientFilter = null; return null; }
+        if (NeuronId.TryParse(from, out var id)) { clientFilter = null; return id.ToString(); }
+        clientFilter = from;
+        return null;
+    }
+
+    internal static bool IsTransient(RpcException error)
+        => error.StatusCode is StatusCode.Unavailable or StatusCode.Internal or StatusCode.Unknown or StatusCode.Cancelled;
 
     public void Dispose() => _channel.Dispose();
-
-    internal sealed record FollowCall(string BrainId, string Script, string[] Aliases, string? Publisher = null)
-    {
-        // Fields 1 to 4 of intochat.os.FollowRequest, each length-delimited; field 3 repeats.
-        internal byte[] Encode()
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            NeuronCall.Field(buffer, 1, Encoding.UTF8.GetBytes(BrainId));
-            NeuronCall.Field(buffer, 2, Encoding.UTF8.GetBytes(Script));
-            foreach (var alias in Aliases) { NeuronCall.Field(buffer, 3, Encoding.UTF8.GetBytes(alias)); }
-            if (!string.IsNullOrWhiteSpace(Publisher)) { NeuronCall.Field(buffer, 4, Encoding.UTF8.GetBytes(Publisher)); }
-            return buffer.WrittenSpan.ToArray();
-        }
-    }
-
-    // intochat.os.SignalEnvelope as Follow fills it: type, publisher, the brain position and the JSON payload.
-    public sealed record Envelope(string Type, string Publisher, long Sequence, byte[] Payload, long ServerTimeMs = 0)
-    {
-        internal static Envelope Decode(byte[] message)
-        {
-            string type = "", publisher = "";
-            long sequence = 0;
-            long serverTimeMs = 0;
-            var payload = Array.Empty<byte>();
-            var at = 0;
-            while (at < message.Length)
-            {
-                var tag = NeuronCall.Varint(message, ref at);
-                if ((tag & 7) == 0)
-                {
-                    var value = NeuronCall.Varint(message, ref at);
-                    if (tag >> 3 == 4) { sequence = (long)value; }
-                    else if (tag >> 3 == 6) { serverTimeMs = (long)value; }
-                    continue;
-                }
-                if ((tag & 7) != 2) { throw new InvalidDataException($"SignalEnvelope carries an unexpected wire type {tag & 7}."); }
-                var length = checked((int)NeuronCall.Varint(message, ref at));
-                var field = message[at..(at + length)];
-                at += length;
-                switch (tag >> 3)
-                {
-                    case 2: type = Encoding.UTF8.GetString(field); break;
-                    case 3: publisher = Encoding.UTF8.GetString(field); break;
-                    case 5: payload = field; break;
-                }
-            }
-            return new Envelope(type, publisher, sequence, payload, serverTimeMs);
-        }
-    }
-
-    internal sealed record NeuronCall(string BrainId, string Contract, string Key, string Method, byte[] Arguments)
-    {
-        // Fields 1 to 5 of intochat.os.CallRequest, each length-delimited (wire type 2).
-        internal byte[] Encode()
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            Field(buffer, 1, Encoding.UTF8.GetBytes(BrainId));
-            Field(buffer, 2, Encoding.UTF8.GetBytes(Contract));
-            Field(buffer, 3, Encoding.UTF8.GetBytes(Key));
-            Field(buffer, 4, Encoding.UTF8.GetBytes(Method));
-            Field(buffer, 5, Arguments);
-            return buffer.WrittenSpan.ToArray();
-        }
-
-        // Field 1 of intochat.os.CallReply (the JSON result); every other field is skipped by its wire type.
-        internal static byte[] DecodeReply(byte[] message)
-        {
-            var result = Array.Empty<byte>();
-            var at = 0;
-            while (at < message.Length)
-            {
-                var tag = Varint(message, ref at);
-                switch (tag & 7)
-                {
-                    case 0: Varint(message, ref at); break;
-                    case 1: at += 8; break;
-                    case 5: at += 4; break;
-                    case 2:
-                        var length = checked((int)Varint(message, ref at));
-                        if (length < 0 || at + length > message.Length) { throw new InvalidDataException("A CallReply field runs past the message."); }
-                        if (tag >> 3 == 1) { result = message[at..(at + length)]; }
-                        at += length;
-                        break;
-                    default: throw new InvalidDataException($"CallReply carries an unknown wire type {tag & 7}.");
-                }
-            }
-            return result;
-        }
-
-        internal static void Field(ArrayBufferWriter<byte> buffer, int number, byte[] value)
-        {
-            if (value.Length == 0) { return; }
-            Write(buffer, (ulong)((number << 3) | 2));
-            Write(buffer, (ulong)value.Length);
-            buffer.Write(value);
-        }
-
-        private static void Write(ArrayBufferWriter<byte> buffer, ulong value)
-        {
-            while (value >= 0x80)
-            {
-                buffer.Write([(byte)(value | 0x80)]);
-                value >>= 7;
-            }
-            buffer.Write([(byte)value]);
-        }
-
-        internal static ulong Varint(byte[] message, ref int at)
-        {
-            ulong value = 0;
-            for (var shift = 0; shift < 64; shift += 7)
-            {
-                if (at >= message.Length) { throw new InvalidDataException("A CallReply varint runs past the message."); }
-                var current = message[at++];
-                value |= (ulong)(current & 0x7F) << shift;
-                if ((current & 0x80) == 0) { return value; }
-            }
-            throw new InvalidDataException("A CallReply varint is longer than 64 bits.");
-        }
-    }
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(JsonElement[]))]
 public sealed partial class CliReplyJsonContext : JsonSerializerContext;

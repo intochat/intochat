@@ -82,7 +82,8 @@ public sealed class WebhookGateFacts
         var claims = ServiceAssertion.Verify(token, issuer => issuer == forwarded.Issuer ? (key, forwarded.Audience) : null, new FixedClock(forwarded.Clock));
 
         Assert.NotNull(claims);
-        Assert.Equal(("intochat-cloud", "https://hooks.example.test", WebhookRoutes.ForwardOperation, forwarded.Brain, forwarded.AssertionId),
+        Assert.False(string.IsNullOrEmpty(claims.Issuer));
+        Assert.Equal((forwarded.Issuer, "https://hooks.example.test", WebhookRoutes.ForwardOperation, forwarded.Brain, forwarded.AssertionId),
             (claims.Issuer, claims.Audience, claims.Operation, claims.Subject, claims.Jti));
         Assert.Equal(ServiceAssertion.Request("POST", url.PathAndQuery, Encoding.UTF8.GetBytes(forwarded.Body)), claims.Request);
         Assert.Equal(forwarded.Clock.AddSeconds(30), claims.ExpiresAt);

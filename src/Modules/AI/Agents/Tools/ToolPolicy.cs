@@ -1,55 +1,27 @@
 using System.Text.Json;
+using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Workspace;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
-/// <summary>
-/// Pure tool-scoping policy for agent apps and workspace-scoped assistants.
-/// </summary>
 internal static class ToolPolicy
 {
-    /// <summary>
-    /// Returns the ordered, distinct canonical connection keys bound to slots declared in <see cref="AppAgent.Tools"/>.
-    /// Returns an empty array when the app is not an agent app or has no bound tool slots.
-    /// </summary>
     public static string[] SourcesFor(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots)
     {
         ArgumentNullException.ThrowIfNull(app);
-
-        if (app.Agent?.Tools is not { Length: > 0 } declaredTools || boundSlots is null || boundSlots.Count == 0)
+        if (app.Agent is null)
         {
             return [];
         }
 
-        var declaredSlots = new HashSet<string>(
-            (app.Slots ?? []).Where(static s => s is not null && !string.IsNullOrWhiteSpace(s.Name)).Select(static s => s.Name),
-            StringComparer.Ordinal);
-
-        var sources = new List<string>(declaredTools.Length);
+        var sources = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var slotName in declaredTools)
-        {
-            if (string.IsNullOrWhiteSpace(slotName) || !declaredSlots.Contains(slotName))
-            {
-                continue;
-            }
-
-            if (boundSlots.TryGetValue(slotName, out var canonicalKey)
-                && !string.IsNullOrWhiteSpace(canonicalKey)
-                && seen.Add(canonicalKey.Trim()))
-            {
-                sources.Add(canonicalKey.Trim());
-            }
-        }
-
+        AddBoundSlotSources(app, boundSlots, sources, seen);
+        AddExplicitToolSources(app.Agent.ToolSources, sources, seen);
         return [.. sources];
     }
 
-    /// <summary>
-    /// Normalizes an app reference (<c>"{brain}/apps/{id}"</c>, <c>"apps/{id}"</c>, <c>"app.{id}"</c>, or <c>"{id}"</c>)
-    /// into its canonical bare app ID. Returns an empty string when blank.
-    /// </summary>
     public static string NormalizeAppId(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -58,7 +30,7 @@ internal static class ToolPolicy
         }
 
         var value = raw.Trim();
-        if (IntoChat.OS.Host.Primitives.AppRef.TryParse(value, out var appRef))
+        if (Host.Primitives.AppRef.TryParse(value, out var appRef))
         {
             value = appRef.Name;
         }
@@ -75,9 +47,6 @@ internal static class ToolPolicy
         return value.Trim();
     }
 
-    /// <summary>
-    /// Extracts the distinct, ordered normalized app IDs currently open in a <see cref="WorkspaceState"/>.
-    /// </summary>
     public static IReadOnlyList<string> OpenAppsFromWorkspace(WorkspaceState? workspace)
     {
         if (workspace is null)
@@ -87,52 +56,24 @@ internal static class ToolPolicy
 
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        static void Add(List<string> target, HashSet<string> seenSet, string? candidate)
-        {
-            var normalized = NormalizeAppId(candidate);
-            if (normalized.Length > 0 && seenSet.Add(normalized))
-            {
-                target.Add(normalized);
-            }
-        }
-
         foreach (var view in workspace.OpenViews ?? [])
         {
-            if (view is not null)
-            {
-                Add(result, seen, view.App);
-            }
+            AddApp(result, seen, view?.App);
         }
 
-        foreach (var window in workspace.Windows ?? [])
+        foreach (var tab in (workspace.Windows ?? []).Where(static w => w?.Tabs is not null).SelectMany(static w => w!.Tabs!))
         {
-            if (window?.Tabs is null)
-            {
-                continue;
-            }
-
-            foreach (var tab in window.Tabs)
-            {
-                if (tab is not null)
-                {
-                    Add(result, seen, tab.App);
-                }
-            }
+            AddApp(result, seen, tab?.App);
         }
 
         foreach (var open in workspace.Open ?? [])
         {
-            Add(result, seen, open);
+            AddApp(result, seen, open);
         }
 
         return result;
     }
 
-    /// <summary>
-    /// Returns the distinct ordered app IDs whose operations a workspace assistant may expose in a turn:
-    /// always-on apps plus open workspace apps plus apps opened during this conversation.
-    /// </summary>
     public static IReadOnlyList<string> AppsForAssistant(
         IReadOnlyList<string>? alwaysOn,
         IReadOnlyList<string>? openApps,
@@ -140,60 +81,113 @@ internal static class ToolPolicy
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        static void Append(List<string> target, HashSet<string> seenSet, IReadOnlyList<string>? items)
-        {
-            if (items is null) { return; }
-            foreach (var raw in items)
-            {
-                var normalized = NormalizeAppId(raw);
-                if (normalized.Length > 0 && seenSet.Add(normalized))
-                {
-                    target.Add(normalized);
-                }
-            }
-        }
-
-        Append(result, seen, alwaysOn);
-        Append(result, seen, openApps);
-        Append(result, seen, openedByConversation);
+        AppendApps(result, seen, alwaysOn);
+        AppendApps(result, seen, openApps);
+        AppendApps(result, seen, openedByConversation);
         return result;
     }
 
-    /// <summary>
-    /// Extracts a normalized app ID when a launch tool (e.g. <c>*_launch</c>) is invoked with an <c>appId</c> or <c>app</c> argument.
-    /// </summary>
     public static string? TryExtractLaunchedAppId(string toolName, IDictionary<string, object?>? arguments)
     {
         if (string.IsNullOrWhiteSpace(toolName)
             || !toolName.EndsWith("_launch", StringComparison.OrdinalIgnoreCase)
-            || arguments is null
-            || arguments.Count == 0)
+            || arguments is not { Count: > 0 })
         {
             return null;
         }
 
         foreach (var key in new[] { "appId", "app" })
         {
-            foreach (var entry in arguments)
+            if (ExtractNormalizedApp(arguments, key) is { Length: > 0 } normalized)
             {
-                if (!string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase) || entry.Value is null)
-                {
-                    continue;
-                }
+                return normalized;
+            }
+        }
 
-                var raw = entry.Value switch
-                {
-                    string text => text,
-                    JsonElement { ValueKind: JsonValueKind.String } el => el.GetString(),
-                    _ => null,
-                };
+        return null;
+    }
 
-                var normalized = NormalizeAppId(raw);
-                if (normalized.Length > 0)
-                {
-                    return normalized;
-                }
+    private static void AddBoundSlotSources(AppManifest app, IReadOnlyDictionary<string, string>? boundSlots, List<string> sources, HashSet<string> seen)
+    {
+        if (boundSlots is not { Count: > 0 })
+        {
+            return;
+        }
+
+        foreach (var slot in app.Slots ?? [])
+        {
+            if (slot is null || string.IsNullOrWhiteSpace(slot.Name) || !boundSlots.TryGetValue(slot.Name, out var canonicalKey) || string.IsNullOrWhiteSpace(canonicalKey))
+            {
+                continue;
+            }
+
+            var key = AppAgentToolSourcePolicy.ValidateKeyFormat(canonicalKey).Key;
+            if (seen.Add(key))
+            {
+                sources.Add(key);
+            }
+        }
+    }
+
+    private static void AddExplicitToolSources(string[]? toolSources, List<string> sources, HashSet<string> seen)
+    {
+        foreach (var source in toolSources ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                continue;
+            }
+
+            var key = AppAgentToolSourcePolicy.ValidateKeyFormat(source).Key;
+            if (seen.Add(key))
+            {
+                sources.Add(key);
+            }
+        }
+    }
+
+    private static void AddApp(List<string> target, HashSet<string> seenSet, string? candidate)
+    {
+        var normalized = NormalizeAppId(candidate);
+        if (normalized.Length > 0 && seenSet.Add(normalized))
+        {
+            target.Add(normalized);
+        }
+    }
+
+    private static void AppendApps(List<string> target, HashSet<string> seenSet, IReadOnlyList<string>? items)
+    {
+        if (items is null)
+        {
+            return;
+        }
+
+        foreach (var raw in items)
+        {
+            AddApp(target, seenSet, raw);
+        }
+    }
+
+    private static string? ExtractNormalizedApp(IDictionary<string, object?> arguments, string key)
+    {
+        foreach (var entry in arguments)
+        {
+            if (!string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase) || entry.Value is null)
+            {
+                continue;
+            }
+
+            var raw = entry.Value switch
+            {
+                string text => text,
+                JsonElement { ValueKind: JsonValueKind.String } el => el.GetString(),
+                _ => null,
+            };
+
+            var normalized = NormalizeAppId(raw);
+            if (normalized.Length > 0)
+            {
+                return normalized;
             }
         }
 

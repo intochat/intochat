@@ -1,4 +1,4 @@
-using IntoChat.OS.Aspire.Hosting.Distribution;
+using IntoChat.OS.Release.Distribution;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Install;
 
@@ -25,7 +25,6 @@ public sealed class PackageReleaseInputFacts
 
         if (parsed.IsDesktop())
         {
-            Assert.Contains(verified, static path => path.EndsWith("IntoChat.OS.Desktop.csproj", StringComparison.Ordinal));
             Assert.Contains(verified, static path => path.EndsWith("IntoChat.OS.Kernel.csproj", StringComparison.Ordinal));
             Assert.Contains(verified, static path => path.EndsWith("IntoChat.OS.Sandbox.csproj", StringComparison.Ordinal));
         }
@@ -40,7 +39,7 @@ public sealed class PackageReleaseInputFacts
             var ex = Assert.Throws<InvalidOperationException>(
                 () => OsBundleStage.AssertInputs(temp.FullName, ClientPlatform.WinX64, skipFlutter: false));
 
-            Assert.Contains("IntoChat.OS.Desktop.csproj", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("IntoChat.OS.Kernel.csproj", ex.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -70,7 +69,7 @@ public sealed class PackageReleaseInputFacts
         Assert.Contains("pack", args);
         Assert.Contains("IntoChatOS", args);
         Assert.Contains("0.30.4", args);
-        Assert.Contains("IntoChat.OS.Desktop.exe", args);
+        Assert.Contains("IntoChat.OS.Kernel.exe", args);
         Assert.Contains("--azureTrustedSignFile", args);
         Assert.Contains("az-sign.json", args);
     }

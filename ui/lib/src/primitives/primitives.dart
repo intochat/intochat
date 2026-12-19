@@ -1,14 +1,45 @@
-export 'breakpoints.dart';
-export 'display_primitives.dart';
-export 'button.dart';
-export 'selection_primitives.dart';
+/// Headless `Mix 2.5` + `naked_ui 1.5` UI primitives (`L2` layer).
+library;
 
-export 'layout_primitives.dart';
-export 'resizable_sash.dart';
-export 'field.dart';
-export 'icon_button.dart';
-
-export 'menu.dart';
-export 'list_item.dart';
-
-export 'style.dart';
+export 'actions/button.dart';
+export 'actions/icon_button.dart';
+export 'actions/overflow_safe_action_row.dart';
+export 'core/breakpoints.dart';
+export 'core/focus_stops.dart';
+export 'core/motion_primitives.dart';
+export 'core/style.dart';
+export 'core/transition_primitives.dart';
+export 'core/ui_control_surface.dart';
+export 'feedback/badge.dart';
+export 'feedback/chip.dart';
+export 'feedback/code_feature_block.dart';
+export 'feedback/error_boundary_card.dart';
+export 'feedback/info_bar.dart';
+export 'feedback/key_cap.dart';
+export 'feedback/mastery_badge.dart';
+export 'feedback/progress.dart';
+export 'feedback/skeleton.dart';
+export 'feedback/toast.dart';
+export 'feedback/ui_lottie.dart';
+export 'feedback/vault_custody_prompt.dart';
+export 'inputs/inline_save.dart';
+export 'inputs/text_field.dart';
+export 'overlays/menu.dart';
+export 'overlays/popover.dart';
+export 'selection/checkbox.dart';
+export 'selection/radio.dart';
+export 'selection/segmented_control.dart';
+export 'selection/select.dart';
+export 'selection/slider.dart';
+export 'selection/toggle.dart';
+export 'surfaces/adaptive_toolbar.dart';
+export 'surfaces/expander.dart';
+export 'surfaces/list_item.dart';
+export 'surfaces/master_detail.dart';
+export 'surfaces/metric_tile.dart';
+export 'surfaces/nav_bar.dart';
+export 'surfaces/resizable_sash.dart';
+export 'surfaces/sheet_frame.dart';
+export 'surfaces/split_pane.dart';
+export 'surfaces/surface.dart';
+export 'surfaces/tabs.dart';

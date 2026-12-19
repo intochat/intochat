@@ -2,16 +2,11 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// Compiled apps keep durable records in a small store-backed neuron of their own; App<TState>.State is per-activation working
-// state (persisting it directly is a framework fix-wave candidate).
-
-// Ino's records, at {brain}/apps/ino/records: the pasted links, newest last.
 public sealed record InoRecords(InoLink[] Links)
 {
     public InoRecords() : this([]) { }
 }
 
-// One pasted link; serialised as the chat's link store reads it (Request is the post's request id, "N" format).
 public sealed record InoLink(string Request, string App, string Input);
 
 [NeuronAlias("apps.ino-records"), DefaultNeuronType("apps.ino-records")]

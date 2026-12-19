@@ -1,8 +1,10 @@
+using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Modules.Validation;
+using IntoChat.OS.Modules.Plugins;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
@@ -19,7 +21,6 @@ internal static class GmailPubSub
 {
     public const int MaxEnvelopeBytes = 16 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web);
 
     internal static bool ValidHistoryId(string? value) => value is { Length: > 0 and <= 20 }
         && ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
@@ -37,11 +38,9 @@ internal static class GmailPubSub
             || data.Any(char.IsWhiteSpace)) { return false; }
         try
         {
-            var normalized = data.Replace('-', '+').Replace('_', '/');
-            normalized = normalized.PadRight((normalized.Length + 3) / 4 * 4, '=');
-            var bytes = Convert.FromBase64String(normalized);
+            var bytes = Base64Url.DecodeFromChars(data.TrimEnd('='));
             if (bytes.Length > 4096) { return false; }
-            push = JsonSerializer.Deserialize<GmailWatchPush>(StrictUtf8.GetString(bytes), PayloadJson);
+            push = JsonSerializer.Deserialize(StrictUtf8.GetString(bytes), PluginsWebJsonContext.Default.GmailWatchPush);
             return push is not null && ValidMailbox(push.EmailAddress) && ValidHistoryId(push.HistoryId);
         }
         catch (FormatException) { return false; }
