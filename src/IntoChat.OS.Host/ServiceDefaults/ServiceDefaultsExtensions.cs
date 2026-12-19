@@ -71,7 +71,7 @@ public static class ServiceDefaultsExtensions
         where TBuilder : IHostApplicationBuilder
     {
         var options = builder.Configuration.GetSection(ServiceTelemetryOptions.SectionName).Get<ServiceTelemetryOptions>() ?? new();
-        var integration = builder.Configuration.Get<TelemetryIntegrationOptions>() ?? new();
+        var integration = TelemetryIntegrationOptions.From(builder.Configuration);
         var sampleRatio = Math.Clamp(options.SampleRatio ?? 1d, 0d, 1d);
         var sampler = new SuppressNoiseSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(sampleRatio)));
 
@@ -98,7 +98,7 @@ public static class ServiceDefaultsExtensions
         _ = builder.Logging.SetMinimumLevel(LogLevel.Warning);
         if (integration.EnableSensitiveData == true)
         {
-            _ = builder.Logging.AddFilter("Microsoft.Extensions.AI.OpenTelemetryChatClient", LogLevel.Information);
+            _ = builder.Logging.AddFilter("Microsoft.Extensions.AI", LogLevel.Information);
         }
     }
 

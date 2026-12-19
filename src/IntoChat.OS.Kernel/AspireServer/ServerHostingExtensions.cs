@@ -26,10 +26,10 @@ public static partial class ServerHostingExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
         var startupTimings = RegisterStartupTimings(builder);
+        LoadOptionalConfigurationFile(builder.Configuration);
         _ = builder.AddServiceDefaults();
         ConfigureJsonSerialization(builder);
         ConfigureShutdownTimeout(builder);
-        LoadOptionalConfigurationFile(builder.Configuration);
         var (definition, modules) = ApplyServerBuilder(builder, configure);
         var neuronModules = BuildNeuronModules(definition, modules);
         ConfigureClusterAndCapabilities(builder, modules, neuronModules);

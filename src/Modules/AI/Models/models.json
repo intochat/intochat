@@ -2,9 +2,9 @@
   "version": 1,
   "defaults": {
     "device": {
-      "Chat": "gemma4:12b",
-      "Think": "gemma4:12b",
-      "Fast": "gemma4:e2b",
+      "Chat": "huihui_ai/qwen3-abliterated:14b",
+      "Think": "huihui_ai/qwen3-abliterated:14b",
+      "Fast": "huihui_ai/qwen3-abliterated:14b",
       "Hear": "whisper-large-v3-turbo",
       "Speak": "kokoro-82m",
       "Embed": "embeddinggemma"
@@ -26,6 +26,7 @@
     {"id": "gemma4:e2b", "member": "Gemma4", "provider": "Ollama", "family": "Gemma 4", "name": "Gemma 4 E2B", "where": "Device", "can": ["Text", "Tools", "Vision"], "tier": "Fast", "bytes": 5200000000, "aliases": ["IGemma4", "Gemma4", "gemma4"], "price": {"input": 0, "output": 0, "cached": 0, "reasoning": 0}},
     {"id": "qwen3.5:4b", "member": "Qwen35", "provider": "Ollama", "family": "Qwen 3.5", "name": "Qwen 3.5 4B", "where": "Device", "can": ["Text", "Tools", "Vision"], "tier": "Fast", "bytes": 3400000000, "aliases": ["IQwen35", "Qwen35", "qwen35"], "price": {"input": 0, "output": 0, "cached": 0, "reasoning": 0}},
     {"id": "qwen2.5-coder:14b", "member": "Qwen25Coder14B", "provider": "Ollama", "family": "Qwen 2.5 Coder", "name": "Qwen 2.5 Coder 14B", "where": "Device", "can": ["Text", "Tools"], "tier": "Deep", "bytes": 9000000000, "context": 32768, "aliases": ["qwen2.5-coder"], "price": {"input": 0, "output": 0, "cached": 0, "reasoning": 0}},
+    {"id": "huihui_ai/qwen3-abliterated:14b", "member": "Qwen3Abliterated14B", "provider": "Ollama", "family": "Qwen 3 Abliterated", "name": "Qwen 3 14B Abliterated (Ollama, Native Tools + Reasoning)", "where": "Device", "can": ["Text", "Tools", "Reasoning"], "tier": "Deep", "bytes": 9001748832, "context": 32768, "aliases": ["qwen3-abliterated:14b", "qwen3-abliterated", "huihui_ai/qwen3-abliterated"], "price": {"input": 0, "output": 0, "cached": 0, "reasoning": 0}},
     {"id": "text-embedding-3-small", "member": "TextEmbedding3Small", "provider": "OpenAI", "family": "Text Embedding 3", "name": "Text Embedding 3 Small", "where": "Cloud", "can": ["Embed"], "tier": "Fast", "aliases": ["ITextEmbedding3Small", "TextEmbedding3Small"], "price": {"input": 0.02, "output": 0, "cached": 0.02, "reasoning": 0}},
     {"id": "embeddinggemma", "member": "EmbeddingGemma", "provider": "Ollama", "family": "EmbeddingGemma", "name": "EmbeddingGemma", "where": "Device", "can": ["Embed"], "tier": "Fast", "bytes": 622000000, "aliases": ["IEmbeddingGemma", "EmbeddingGemma"], "price": {"input": 0, "output": 0, "cached": 0, "reasoning": 0}},
     {"id": "gpt-4o-mini-transcribe", "member": "Gpt4oMiniTranscribe", "provider": "OpenAI", "family": "GPT-4o Transcribe", "name": "GPT-4o Mini Transcribe", "where": "Cloud", "can": ["Hear"], "tier": "Fast", "aliases": ["IGpt4oMiniTranscribe", "Gpt4oMiniTranscribe"]},
@@ -55,6 +56,7 @@
     {"id": "foundry/gpt-4o-mini-tts", "member": "FoundryGpt4oMiniTts", "provider": "AzureFoundry", "family": "GPT-4o TTS", "name": "GPT-4o Mini TTS (Azure AI Foundry)", "where": "Cloud", "can": ["Speak"], "tier": "Fast", "aliases": ["FoundryGpt4oMiniTts"]},
     {"id": "foundry/gpt-realtime", "member": "FoundryGptRealtime", "provider": "AzureFoundry", "family": "GPT Realtime", "name": "GPT Realtime (Azure AI Foundry)", "where": "Cloud", "can": ["Talk"], "tier": "Balanced", "aliases": ["FoundryGptRealtime"]},
     {"id": "foundry/text-embedding-3-small", "member": "FoundryTextEmbedding3Small", "provider": "AzureFoundry", "family": "Text Embedding 3", "name": "Text Embedding 3 Small (Azure AI Foundry)", "where": "Cloud", "can": ["Embed"], "tier": "Fast", "aliases": ["FoundryTextEmbedding3Small"]},
-    {"id": "foundry/gpt-image-1", "member": "FoundryGptImage1", "provider": "AzureFoundry", "family": "GPT Image", "name": "GPT Image 1 (Azure AI Foundry)", "where": "Cloud", "can": ["Image"], "tier": "Balanced", "aliases": ["FoundryGptImage1"]}
+    {"id": "foundry/gpt-image-1", "member": "FoundryGptImage1", "provider": "AzureFoundry", "family": "GPT Image", "name": "GPT Image 1 (Azure AI Foundry)", "where": "Cloud", "can": ["Image"], "tier": "Balanced", "aliases": ["FoundryGptImage1"]},
+    {"id": "gemini-cli/auto", "member": "GeminiCliAuto", "provider": "GeminiCli", "family": "Gemini CLI", "name": "Gemini CLI (Google Subscription)", "where": "Cloud", "can": ["Text", "Reasoning"], "tier": "Deep", "aliases": ["gemini-cli", "GeminiCliAuto", "gemini-cli/gemini-2.5-pro"]}
   ]
 }

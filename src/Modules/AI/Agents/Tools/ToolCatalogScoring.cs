@@ -56,9 +56,76 @@ internal static class ToolCatalogScoring
             && string.Equals(contractTool.Schema.Method, nameof(IWebSearch.Search), StringComparison.Ordinal);
 
     private static string[] ExtractTerms(string? query)
-        => string.IsNullOrWhiteSpace(query)
-            ? []
-            : query.Split(TermSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(static t => t.Length >= 2).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    {
+        if (string.IsNullOrWhiteSpace(query)) { return []; }
+        var raw = query.Split(TermSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in raw)
+        {
+            if (token.Length >= 2) { set.Add(token); }
+        }
+        ExpandDomainTerms(set);
+        return [.. set];
+    }
+
+    private static void ExpandDomainTerms(HashSet<string> terms)
+    {
+        var snapshot = terms.ToArray();
+        foreach (var term in snapshot)
+        {
+            if (IsManagedHint(term))
+            {
+                AddHints(terms, "managed", "inspect", "artifact", "members", "dotnet", "assembly");
+            }
+            if (IsBinaryHint(term))
+            {
+                AddHints(terms, "binary", "inspect", "artifact", "managed", "disassemble");
+            }
+            if (IsReverseEngineeringHint(term))
+            {
+                AddHints(terms, "rea", "inspect", "managed", "artifact", "members", "binary");
+            }
+            if (IsMemberHint(term))
+            {
+                AddHints(terms, "members", "types", "inspect");
+            }
+        }
+    }
+
+    private static bool IsManagedHint(string term)
+        => term.Equals("dll", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("winforms", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("wpf", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("csharp", StringComparison.OrdinalIgnoreCase)
+            || (term.Length >= 4 && term.StartsWith("net", StringComparison.OrdinalIgnoreCase) && char.IsAsciiDigit(term[3]));
+
+    private static bool IsBinaryHint(string term)
+        => term.Equals("exe", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("binary", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("elf", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("macho", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("pe", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsReverseEngineeringHint(string term)
+        => term.Equals("reverse", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("decompile", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("disassemble", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("reversing", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMemberHint(string term)
+        => term.Equals("component", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("components", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("control", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("controls", StringComparison.OrdinalIgnoreCase)
+            || term.StartsWith("form", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("class", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("method", StringComparison.OrdinalIgnoreCase);
+
+    private static void AddHints(HashSet<string> terms, params string[] hints)
+    {
+        foreach (var hint in hints) { terms.Add(hint); }
+    }
 
     private static int ScoreTool(AIFunction tool, string[] terms)
     {

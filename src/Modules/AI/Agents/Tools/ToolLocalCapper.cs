@@ -4,6 +4,8 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
 internal static class ToolLocalCapper
 {
+    private const int MaxPreSurfacedExternalTools = 6;
+
     private static readonly string[] PinnedLocalCapOrder =
     [
         AgentToolSet.ScreenComposeName,
@@ -19,6 +21,17 @@ internal static class ToolLocalCapper
         var coreKept = 0;
 
         KeepPinnedAndFastPath(activeTools, kept, fastPath, maxTools, coreLimit, ref coreKept);
+        var externalKept = 0;
+        foreach (var tool in activeTools)
+        {
+            if (externalKept >= MaxPreSurfacedExternalTools || kept.Count >= maxTools) { break; }
+            if (tool is ToolSourceFunction && !kept.Contains(tool))
+            {
+                kept.Add(tool);
+                externalKept++;
+            }
+        }
+
         foreach (var tool in activeTools)
         {
             if (coreKept >= coreLimit) { break; }
@@ -30,7 +43,12 @@ internal static class ToolLocalCapper
         activeTools.AddRange(kept);
     }
 
-    public static IReadOnlyList<AIFunction> ApplyLocalCap(IReadOnlyList<AIFunction> tools, SystemOneHint? fastPath, string[]? preferredToolNames, int cap)
+    public static IReadOnlyList<AIFunction> ApplyLocalCap(
+        IReadOnlyList<AIFunction> tools,
+        SystemOneHint? fastPath,
+        string[]? preferredToolNames,
+        int cap,
+        HashSet<string>? matchedExternalNames = null)
     {
         var preferredSet = preferredToolNames is { Length: > 0 } ? new HashSet<string>(preferredToolNames, StringComparer.Ordinal) : null;
         var capped = new List<AIFunction>(cap);
@@ -46,17 +64,27 @@ internal static class ToolLocalCapper
             foreach (var fn in tools.Where(fn => preferredSet.Contains(fn.Name))) { TryAdd(fn); }
         }
 
-        FillCoreAndRemaining(tools, capped, cap, TryAdd);
+        FillCoreAndRemaining(tools, capped, cap, matchedExternalNames, TryAdd);
         return capped;
     }
 
-    private static void FillCoreAndRemaining(IReadOnlyList<AIFunction> tools, List<AIFunction> capped, int cap, Action<AIFunction> tryAdd)
+    private static void FillCoreAndRemaining(IReadOnlyList<AIFunction> tools, List<AIFunction> capped, int cap, HashSet<string>? matchedExternalNames, Action<AIFunction> tryAdd)
     {
         var coreLimit = Math.Min(ToolCatalogFilter.LocalModelMaxCoreTools, cap);
         var coreKept = 0;
         foreach (var fn in tools)
         {
             if (string.Equals(fn.Name, AgentToolSet.ScreenComposeName, StringComparison.Ordinal) && !capped.Contains(fn)) { tryAdd(fn); coreKept++; }
+        }
+
+        if (matchedExternalNames is { Count: > 0 })
+        {
+            var externalKept = 0;
+            foreach (var fn in tools)
+            {
+                if (externalKept >= MaxPreSurfacedExternalTools || capped.Count >= cap) { break; }
+                if (fn is ToolSourceFunction && matchedExternalNames.Contains(fn.Name) && !capped.Contains(fn)) { tryAdd(fn); externalKept++; }
+            }
         }
 
         foreach (var fn in tools)

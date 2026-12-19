@@ -22,10 +22,10 @@ internal static class ToolCatalogFilter
         var visibleTools = routableTools.Where(static t => !ToolCatalogScoring.IsHiddenContractTool(t)).ToArray();
         if (visibleTools.Length == 0) { return []; }
 
-        var selected = BuildInitialSelection(visibleTools, inputText, hasMetaDiscovery);
+        var selected = BuildInitialSelection(visibleTools, inputText, hasMetaDiscovery, out var matchedExternalNames);
         var boosted = Boosted(selected, visibleTools, fastPath, preferredToolNames);
         return maxActiveTools is int cap && cap > 0 && boosted.Count > cap
-            ? ToolLocalCapper.ApplyLocalCap(boosted, fastPath, preferredToolNames, cap)
+            ? ToolLocalCapper.ApplyLocalCap(boosted, fastPath, preferredToolNames, cap, matchedExternalNames)
             : boosted;
     }
 
@@ -55,24 +55,33 @@ internal static class ToolCatalogFilter
 
     public static bool IsWebSearchTool(AIFunction tool) => ToolCatalogScoring.IsWebSearchTool(tool);
 
-    private static List<AIFunction> BuildInitialSelection(AIFunction[] visibleTools, string inputText, bool hasMetaDiscovery)
+    private static List<AIFunction> BuildInitialSelection(AIFunction[] visibleTools, string inputText, bool hasMetaDiscovery, out HashSet<string>? matchedExternalNames)
     {
         var externalSourceTools = visibleTools.Where(static t => t is ToolSourceFunction).ToArray();
         var openAppOperationTools = visibleTools.Where(static t => t is OperationTool).ToArray();
         var internalOsTools = visibleTools.Where(static t => t is not ToolSourceFunction and not OperationTool).ToArray();
         var selected = new List<AIFunction>(Math.Min(visibleTools.Length, InlineExternalPackLimit + InlineOsToolLimit + 8));
 
-        AddExternalTools(selected, externalSourceTools, inputText);
+        matchedExternalNames = AddExternalTools(selected, externalSourceTools, inputText);
         foreach (var opTool in openAppOperationTools.Take(12)) { if (!selected.Contains(opTool)) { selected.Add(opTool); } }
         AddInternalOsTools(selected, internalOsTools, inputText, hasMetaDiscovery, externalSourceTools.Length + Math.Min(12, openAppOperationTools.Length));
         return selected;
     }
 
-    private static void AddExternalTools(List<AIFunction> selected, AIFunction[] externalSourceTools, string inputText)
+    private static HashSet<string>? AddExternalTools(List<AIFunction> selected, AIFunction[] externalSourceTools, string inputText)
     {
-        if (externalSourceTools.Length <= InlineExternalPackLimit) { selected.AddRange(externalSourceTools); return; }
         var positive = RankLexically(externalSourceTools, inputText, InlineExternalPackLimit, requirePositiveScore: true);
-        selected.AddRange(positive.Count > 0 ? positive : externalSourceTools.Take(InlineExternalPackLimit));
+        if (externalSourceTools.Length <= InlineExternalPackLimit)
+        {
+            selected.AddRange(positive.Count > 0 ? positive : externalSourceTools);
+            foreach (var tool in externalSourceTools) { if (!selected.Contains(tool)) { selected.Add(tool); } }
+        }
+        else
+        {
+            selected.AddRange(positive.Count > 0 ? positive : externalSourceTools.Take(InlineExternalPackLimit));
+        }
+
+        return positive.Count > 0 ? positive.Take(6).Select(static t => t.Name).ToHashSet(StringComparer.Ordinal) : null;
     }
 
     private static void AddInternalOsTools(List<AIFunction> selected, AIFunction[] internalOsTools, string inputText, bool hasMetaDiscovery, int baseCount)

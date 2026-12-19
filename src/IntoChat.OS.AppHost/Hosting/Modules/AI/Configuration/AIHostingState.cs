@@ -87,10 +87,16 @@ internal sealed class AIHostingState(
             return false;
         }
 
+        // On Windows, TcpClient.ConnectAsync("localhost", port) attempts IPv6 ::1 first and can
+        // exceed a short timeout before falling back to 127.0.0.1 where native Ollama listens.
+        var host = string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+            ? System.Net.IPAddress.Loopback.ToString()
+            : uri.Host;
+
         try
         {
             using var tcp = new System.Net.Sockets.TcpClient();
-            return tcp.ConnectAsync(uri.Host, uri.Port).Wait(TimeSpan.FromMilliseconds(200)) && tcp.Connected;
+            return tcp.ConnectAsync(host, uri.Port).Wait(TimeSpan.FromMilliseconds(500)) && tcp.Connected;
         }
         catch (Exception error) when (error is System.Net.Sockets.SocketException or AggregateException or ObjectDisposedException)
         {

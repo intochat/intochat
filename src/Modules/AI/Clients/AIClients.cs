@@ -114,7 +114,7 @@ internal static class AIClients
         string? meterModel = null, bool rejectUnsupportedTools = false, bool useFunctionInvocation = true, ILoggerFactory? loggerFactory = null)
     {
         var configuration = provider.GetRequiredService<IOptions<AIOptions>>().Value;
-        var resolvedLoggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+        var resolvedLoggerFactory = loggerFactory ?? provider.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance;
         var pipeline = new ChatClientBuilder(innerClient);
         if (!supportsTools) { pipeline = StripUnsupportedTools(pipeline, rejectUnsupportedTools); }
         if (useFunctionInvocation) { pipeline = pipeline.UseFunctionInvocation(); }

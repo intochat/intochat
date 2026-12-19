@@ -2,6 +2,7 @@ using System.ClientModel;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.AI.Models.Anthropic;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;
+using IntoChat.OS.Modules.AI.Models.GeminiCli;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
@@ -18,7 +19,8 @@ internal static class ProviderFactoryRegistry
             or AiProvider.Google
             or AiProvider.XAI
             or AiProvider.OpenRouter
-            or AiProvider.AzureFoundry;
+            or AiProvider.AzureFoundry
+            or AiProvider.GeminiCli;
 
     internal static Task<bool> IsConfiguredAsync(
         AiProvider provider,
@@ -29,6 +31,11 @@ internal static class ProviderFactoryRegistry
         if (provider == AiProvider.AzureFoundry)
         {
             return Foundry.IsConfigured(configuration, credentials, ct);
+        }
+
+        if (provider == AiProvider.GeminiCli)
+        {
+            return Task.FromResult(GeminiCliChatClient.IsAvailable());
         }
 
         return Supports(provider)
@@ -48,6 +55,7 @@ internal static class ProviderFactoryRegistry
         {
             AiProvider.AzureFoundry => await Foundry.CreateChatClient(model, configuration, credentials, endpoint, ct).ConfigureAwait(false),
             AiProvider.Anthropic => await CreateAnthropicChatClientAsync(model, configuration, credentials, endpoint, ct).ConfigureAwait(false),
+            AiProvider.GeminiCli => new GeminiCliChatClient(model),
             AiProvider.OpenAI or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter
                 => await CreateOpenAiChatClientAsync(provider, model, configuration, credentials, endpoint, ct).ConfigureAwait(false),
             _ => throw new NotSupportedException($"Provider '{provider}' does not have a registered cloud factory."),

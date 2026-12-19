@@ -142,15 +142,26 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
     protected override async Task<ConnectionProbeResult> ProbeAsync(Credential credential, CancellationToken ct)
     {
         var config = McpToolStateMapper.ParseConfigOnly(credential.Value, Snapshot, _log);
-        if (string.IsNullOrWhiteSpace(config.Url) || !Uri.TryCreate(config.Url, UriKind.Absolute, out var endpoint) || !McpClientSession.IsAllowedEndpoint(endpoint))
+        if (!McpToolLifecycle.TryPrepareEndpoint(config, out var endpoint))
         {
-            return ConnectionProbeResult.Failing("Invalid MCP server URL. Absolute HTTP/HTTPS URL required.");
+            return ConnectionProbeResult.Failing("Invalid MCP server URL. Absolute HTTP/HTTPS URL or stdio command required.");
         }
         var normalized = McpToolStateMapper.NormalizeConfig(config, endpoint);
         try
         {
-            var headers = McpClientSession.BuildHeaders(normalized.HeaderName, normalized.HeaderPrefix, McpToolStateMapper.ExtractToken(credential.Value));
-            var tools = await _session.ProbeAsync(endpoint, headers, ct).ConfigureAwait(true);
+            ToolDescriptor[] tools;
+            if (!string.IsNullOrWhiteSpace(config.Command))
+            {
+                tools = await _session.ListToolsAsync(
+                    endpoint,
+                    (_, token) => _session.CreateStdioClientAsync(normalized.Title, config.Command, config.Arguments, config.WorkingDirectory, token),
+                    ct).ConfigureAwait(true);
+            }
+            else
+            {
+                var headers = McpClientSession.BuildHeaders(normalized.HeaderName, normalized.HeaderPrefix, McpToolStateMapper.ExtractToken(credential.Value));
+                tools = await _session.ProbeAsync(endpoint, headers, ct).ConfigureAwait(true);
+            }
             return ConnectionProbeResult.Connected($"Connected to {normalized.Title} ({tools.Length} tools).");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

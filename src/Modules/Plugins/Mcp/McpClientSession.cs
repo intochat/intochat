@@ -153,7 +153,10 @@ internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? 
 
     private async Task<McpClient> GetOrCreateClientAsync(Uri endpoint, Func<Uri, CancellationToken, Task<McpClient>> createClient, CancellationToken ct)
     {
-        if (!IsAllowedEndpoint(endpoint)) { throw new ArgumentException("An MCP server URL is an absolute http(s) URL without credentials.", nameof(endpoint)); }
+        if (!string.Equals(endpoint.Scheme, "stdio", StringComparison.OrdinalIgnoreCase) && !IsAllowedEndpoint(endpoint))
+        {
+            throw new ArgumentException("An MCP server URL is an absolute http(s) URL without credentials.", nameof(endpoint));
+        }
         if (_client is not null && _endpoint == endpoint) { return _client; }
         await DropAsync().ConfigureAwait(false);
         _client = await createClient(endpoint, ct).ConfigureAwait(false);

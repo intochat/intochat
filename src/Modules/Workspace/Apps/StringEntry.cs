@@ -15,7 +15,11 @@ public sealed record StringEntry(string Name, string Value) : IComparable<String
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         if (entries is null) { return map; }
-        foreach (var entry in entries) { map[entry.Name] = entry.Value; }
+        foreach (var entry in entries)
+        {
+            if (entry is null || entry.Name is null) { continue; }
+            map[entry.Name] = entry.Value ?? string.Empty;
+        }
         return map;
     }
 
@@ -24,11 +28,19 @@ public sealed record StringEntry(string Name, string Value) : IComparable<String
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         if (legacy is not null)
         {
-            foreach (var (key, value) in legacy) { map[key] = value; }
+            foreach (var (key, value) in legacy)
+            {
+                if (key is null) { continue; }
+                map[key] = value ?? string.Empty;
+            }
         }
         if (entries is not null)
         {
-            foreach (var entry in entries) { map[entry.Name] = entry.Value; }
+            foreach (var entry in entries)
+            {
+                if (entry is null || entry.Name is null) { continue; }
+                map[entry.Name] = entry.Value ?? string.Empty;
+            }
         }
         return map;
     }
@@ -41,5 +53,5 @@ public sealed record StringEntry(string Name, string Value) : IComparable<String
         return [.. updated.Select(static p => new StringEntry(p.Key, p.Value)).OrderBy(static p => p)];
     }
 
-    public static int TotalSize(StringEntry[] entries) => entries.Sum(static e => e.Name.Length + e.Value.Length);
+    public static int TotalSize(StringEntry[] entries) => entries.Sum(static e => (e?.Name?.Length ?? 0) + (e?.Value?.Length ?? 0));
 }

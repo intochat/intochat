@@ -137,6 +137,22 @@ public sealed class McpModuleOptionsAndBootstrapFacts
         Assert.Equal(McpConfirmationMode.Changes, connection.LastConfig.ConfirmationMode);
     }
 
+    [Fact]
+    public async Task StdioSessionListsToolsFromLocalReaServerWhenPresent()
+    {
+        const string reaDir = @"E:\projects\IntoTeamwork\rea";
+        if (!File.Exists(Path.Combine(reaDir, "dist", "mcp", "main.js"))) { return; }
+
+        await using var session = new McpClientSession();
+        var endpoint = McpClientSession.ValidateEndpoint("", "node");
+        var tools = await session.ListToolsAsync(
+            endpoint,
+            (_, ct) => session.CreateStdioClientAsync("REA", "node", ["scripts/rea.mjs", "mcp"], reaDir, ct),
+            Ct);
+
+        Assert.NotEmpty(tools);
+    }
+
     private sealed class StubBrainObserver(string[] brains) : IBrainObserver
     {
         public Task<string[]> Brains(CancellationToken cancellationToken = default) => Task.FromResult(brains);

@@ -25,7 +25,10 @@ internal static partial class McpToolLifecycle
     {
         try
         {
-            var tools = await neuron.Session.ListToolsAsync(endpoint, neuron.CreateClientAsync, CancellationToken.None).ConfigureAwait(true);
+            Func<Uri, CancellationToken, Task<McpClient>> connect = !string.IsNullOrWhiteSpace(config.Command)
+                ? (_, token) => neuron.Session.CreateStdioClientAsync(normalized.Title, config.Command, config.Arguments, config.WorkingDirectory, token)
+                : neuron.CreateClientAsync;
+            var tools = await neuron.Session.ListToolsAsync(endpoint, connect, CancellationToken.None).ConfigureAwait(true);
             var connected = McpToolStateMapper.BuildConnectedState(neuron.CurrentSnapshot, normalized, config, tools, neuron.NowUtc(), fromNeuronConnect: true);
             await neuron.CommitStateAsync(connected, new ConnectionUpdated(neuron.KeyRef.Connector, neuron.KeyRef.Connection), new McpServerChanged(McpToolStateMapper.ToServerState(connected))).ConfigureAwait(true);
         }

@@ -22,9 +22,9 @@ public sealed record AIProfile
 
     public static AIProfile Local { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
-        [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen25Coder14BUncensored,
-        [(Where.Device, ModelRole.Think)] = KnownModels.Qwen25Coder14BUncensored,
-        [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen3Abliterated14B,
+        [(Where.Device, ModelRole.Think)] = KnownModels.Qwen3Abliterated14B,
+        [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen3Abliterated14B,
         [(Where.Device, ModelRole.Embed)] = KnownModels.EmbeddingGemma,
         [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperLargeV3Turbo,
         [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,
@@ -46,9 +46,9 @@ public sealed record AIProfile
 
     public static AIProfile SovereignJarvis { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
-        [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen25Coder14BUncensored,
-        [(Where.Device, ModelRole.Think)] = KnownModels.Qwen25Coder14BUncensored,
-        [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen25Coder14BUncensored,
+        [(Where.Device, ModelRole.Chat)] = KnownModels.Qwen3Abliterated14B,
+        [(Where.Device, ModelRole.Think)] = KnownModels.Qwen3Abliterated14B,
+        [(Where.Device, ModelRole.Fast)] = KnownModels.Qwen3Abliterated14B,
         [(Where.Device, ModelRole.Embed)] = KnownModels.EmbeddingGemma,
         [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperSmall,
         [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,

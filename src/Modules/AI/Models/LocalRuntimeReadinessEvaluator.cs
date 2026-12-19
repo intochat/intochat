@@ -31,7 +31,7 @@ internal static class LocalRuntimeReadinessEvaluator
         var vramFit = LlamaCppRuntime.ComputeVramFitReport(resolvedHardware, resolvedContextTokens);
 
         var installed = snapshot.InstalledById.Values.Select(static entry => entry.Card).DistinctBy(static card => card.Id.Value, StringComparer.OrdinalIgnoreCase).ToArray();
-        string[] chatPref = [vramFit.RecommendedChatModelId, KnownModels.Qwen25Coder14BUncensored.Id.Value, KnownModels.Qwen25Coder14B.Id.Value, KnownModels.Qwen35.Id.Value, KnownModels.Gemma412B.Id.Value];
+        string[] chatPref = [KnownModels.Qwen3Abliterated14B.Id.Value, vramFit.RecommendedChatModelId, KnownModels.Qwen25Coder14BUncensored.Id.Value, KnownModels.Qwen25Coder14B.Id.Value, KnownModels.Qwen35.Id.Value, KnownModels.Gemma412B.Id.Value];
 
         var activeChat = PickPreferredModel(installed, Abilities.Text, chatPref);
         var activeCompass = PickPreferredModel(installed, Abilities.Embed, CompassPreference);

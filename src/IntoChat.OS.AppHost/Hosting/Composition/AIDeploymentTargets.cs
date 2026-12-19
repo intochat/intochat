@@ -7,7 +7,7 @@ public sealed class DeviceDeployment
     private readonly Dictionary<string, string> _attached = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<ModelCard> _prefetchCards = [];
 
-    internal bool OllamaEnabled { get; private set; }
+    internal bool OllamaEnabled { get; private set; } = true;
     internal string? OllamaEndpoint { get; private set; }
     internal bool FoundryLocalEnabled { get; private set; } = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
     internal bool LlamaCppEnabled { get; private set; } = true;

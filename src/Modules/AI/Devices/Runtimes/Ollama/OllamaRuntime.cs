@@ -44,7 +44,29 @@ public sealed partial class OllamaRuntime : ILocalRuntime, IDisposable
 
     private TimeSpan ProbeTimeout => TimeSpan.FromMilliseconds(Math.Clamp(_options.CurrentValue.Ollama.ProbeTimeoutMs, 100, 60_000));
 
-    internal static SocketsHttpHandler CreateHttpHandler() => new();
+    internal static SocketsHttpHandler CreateHttpHandler() => new()
+    {
+        ConnectCallback = static async (context, ct) =>
+        {
+            var host = string.Equals(context.DnsEndPoint.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                ? System.Net.IPAddress.Loopback.ToString()
+                : context.DnsEndPoint.Host;
+            var socket = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp)
+            {
+                NoDelay = true,
+            };
+            try
+            {
+                await socket.ConnectAsync(host, context.DnsEndPoint.Port, ct).ConfigureAwait(false);
+                return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        },
+    };
 
     private (OllamaApiClient Client, bool Dispose) CreateApiClient(Uri endpoint)
     {
