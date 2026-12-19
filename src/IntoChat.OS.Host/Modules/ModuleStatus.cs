@@ -1,4 +1,3 @@
-// os-only: os module activation status (licensing, enablement).
 using DigitalBrain.Modules.Options;
 
 namespace IntoChat.OS.Host.Modules;

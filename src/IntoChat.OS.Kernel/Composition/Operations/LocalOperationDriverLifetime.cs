@@ -7,8 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 
-// Local process evidence is independent of Aspire's allocated Orleans ports. The installation identity must match
-// before probing a PID; a PID namespace we cannot identify contributes no evidence to recovery.
 internal sealed class LocalOperationDriverLifetime(MachineId? machine, ILocalProcessProbe processes,
     ILogger<LocalOperationDriverLifetime> logger) : IOperationDriverLifetime
 {

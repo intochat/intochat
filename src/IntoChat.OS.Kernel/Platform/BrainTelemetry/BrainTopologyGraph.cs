@@ -7,29 +7,19 @@ namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 internal sealed class BrainVertex(BrainNodeProto proto) : IEquatable<BrainVertex>
 {
     public string Id { get; } = proto.Id;
-
     public BrainNodeProto Proto { get; set; } = proto;
-
     public bool Equals(BrainVertex? other) => other is not null && string.Equals(Id, other.Id, StringComparison.Ordinal);
-
     public override bool Equals(object? obj) => obj is BrainVertex other && Equals(other);
-
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Id);
 }
 
 internal sealed class BrainEdge(BrainVertex source, BrainVertex target, BrainEdgeProto proto) : IEdge<BrainVertex>
 {
     public BrainVertex Source { get; } = source;
-
     public BrainVertex Target { get; } = target;
-
     public BrainEdgeProto Proto { get; } = proto;
 }
 
-/// <summary>
-/// Mutable 3-tier brain topology backed by <see cref="BidirectionalGraph{TVertex,TEdge}"/> with
-/// <c>O(1)</c> contract indexing, deduplicated edge IDs, and tier-filtered snapshot projection.
-/// </summary>
 internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
 {
     private readonly BidirectionalGraph<BrainVertex, BrainEdge> _graph = new(allowParallelEdges: true);
@@ -43,16 +33,8 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
     public bool IsRecentlyActive(string id) => _recentlyActive.Contains(id);
 
     public void UpsertNode(
-        string id,
-        string label,
-        string kind,
-        int tier,
-        string lobeId,
-        string contractOrType,
-        double weight,
-        bool active,
-        string knotModality = "",
-        bool isStablePattern = false)
+        string id, string label, string kind, int tier, string lobeId,
+        string contractOrType, double weight, bool active, string knotModality = "", bool isStablePattern = false)
     {
         var proto = new BrainNodeProto
         {
@@ -67,26 +49,23 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
             KnotModality = knotModality ?? string.Empty,
             IsStablePattern = isStablePattern,
         };
+        if (_vertices.TryGetValue(id, out var existing)) { existing.Proto = proto; }
+        else { var vertex = new BrainVertex(proto); _vertices[id] = vertex; _ = _graph.AddVertex(vertex); }
+        IndexTier1Contract(id, tier, contractOrType);
+    }
 
-        if (_vertices.TryGetValue(id, out var existing))
+    private void IndexTier1Contract(string id, int tier, string contractOrType)
+    {
+        if (tier != 1 || string.IsNullOrWhiteSpace(contractOrType))
         {
-            existing.Proto = proto;
-        }
-        else
-        {
-            var vertex = new BrainVertex(proto);
-            _vertices[id] = vertex;
-            _ = _graph.AddVertex(vertex);
+            return;
         }
 
-        if (tier == 1 && !string.IsNullOrWhiteSpace(contractOrType))
+        _ = _tier1ByContract.TryAdd(contractOrType, id);
+        var shortName = BrainActivityHub.ShortContractName(contractOrType);
+        if (!string.IsNullOrWhiteSpace(shortName))
         {
-            _ = _tier1ByContract.TryAdd(contractOrType, id);
-            var shortName = BrainActivityHub.ShortContractName(contractOrType);
-            if (!string.IsNullOrWhiteSpace(shortName))
-            {
-                _ = _tier1ByContract.TryAdd(shortName, id);
-            }
+            _ = _tier1ByContract.TryAdd(shortName, id);
         }
     }
 
@@ -116,8 +95,7 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
     }
 
     public string? FindNodeByContract(string fullContract, string shortName)
-        => _tier1ByContract.TryGetValue(fullContract, out var id)
-            || _tier1ByContract.TryGetValue(shortName, out id)
+        => _tier1ByContract.TryGetValue(fullContract, out var id) || _tier1ByContract.TryGetValue(shortName, out id)
             ? id
             : null;
 
@@ -138,25 +116,14 @@ internal sealed class BrainTopologyGraph(HashSet<string>? recentlyActive)
     public BrainGraphSnapshotProto BuildSnapshot(long serverTimeMs, int maxTier = 2)
     {
         var view = new FilteredVertexListGraph<BrainVertex, BrainEdge, BidirectionalGraph<BrainVertex, BrainEdge>>(
-            _graph,
-            v => v.Proto.Tier <= maxTier,
-            static _ => true);
-
+            _graph, v => v.Proto.Tier <= maxTier, static _ => true);
         var snapshot = new BrainGraphSnapshotProto { ServerTimeMs = serverTimeMs };
         foreach (var v in view.Vertices.OrderBy(static v => v.Proto.Tier).ThenBy(static v => v.Id, StringComparer.Ordinal))
         {
             snapshot.Nodes.Add(v.Proto);
         }
 
-        var visibleEdges = new List<BrainEdgeProto>(_edges.Count);
-        foreach (var v in view.Vertices)
-        {
-            foreach (var e in view.OutEdges(v))
-            {
-                visibleEdges.Add(e.Proto);
-            }
-        }
-
+        var visibleEdges = view.Vertices.SelectMany(view.OutEdges).Select(static e => e.Proto);
         foreach (var e in visibleEdges.OrderBy(static e => e.Id, StringComparer.Ordinal))
         {
             snapshot.Edges.Add(e);

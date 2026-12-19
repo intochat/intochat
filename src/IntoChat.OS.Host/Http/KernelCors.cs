@@ -5,8 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Host.Http;
 
-// The shell may have a separate web origin. An explicitly configured loopback origin
-// also admits its localhost/127.0.0.1 aliases at the same port for local browser hosting.
 public static class KernelCors
 {
     public const string AllowedOriginConfigurationKey =
@@ -18,9 +16,9 @@ public static class KernelCors
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddOptions<KernelCorsOptions>().BindConfiguration(KernelCorsOptions.SectionName);
-        services.AddCors();
-        services.AddOptions<CorsOptions>().Configure<IOptions<KernelCorsOptions>>((cors, options) =>
+        _ = services.AddOptions<KernelCorsOptions>().BindConfiguration(KernelCorsOptions.SectionName);
+        _ = services.AddCors();
+        _ = services.AddOptions<CorsOptions>().Configure<IOptions<KernelCorsOptions>>((cors, options) =>
         {
             if (ResolveOrigins(options.Value) is { Length: > 0 } origins)
             {
@@ -41,9 +39,7 @@ public static class KernelCors
 
         if (ResolveOrigins(app.Services.GetRequiredService<IOptions<KernelCorsOptions>>().Value).Length > 0)
         {
-            // Ahead of the auth gate so a 401 still carries the CORS headers the
-            // browser needs to surface it as a status rather than a network error.
-            app.UseCors(PolicyName);
+            _ = app.UseCors(PolicyName);
         }
 
         return app;
@@ -68,11 +64,11 @@ public static class KernelCors
             return [origin];
         }
 
-        return new[]
+        return [.. new[]
         {
             origin,
             new UriBuilder(uri) { Host = "localhost" }.Uri.GetLeftPart(UriPartial.Authority),
             new UriBuilder(uri) { Host = "127.0.0.1" }.Uri.GetLeftPart(UriPartial.Authority),
-        }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 }

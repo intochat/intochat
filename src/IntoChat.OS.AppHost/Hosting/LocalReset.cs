@@ -1,27 +1,7 @@
 using Aspire.Hosting;
-using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.OS.Aspire.Hosting;
-
-public interface IResetFileSystem
-{
-    bool DirectoryExists(string path);
-    bool FileExists(string path);
-    IReadOnlyList<(string Name, long Bytes)> Children(string directory);
-    bool IsReparsePoint(string path);
-    void Delete(string path);
-}
-
-public interface IDockerCli
-{
-    Task<IReadOnlyList<string>> ContainerNamesAsync(CancellationToken cancellationToken);
-    Task<IReadOnlyList<string>> VolumeNamesAsync(CancellationToken cancellationToken);
-    Task RemoveContainerAsync(string name, CancellationToken cancellationToken);
-    Task RemoveVolumeAsync(string name, CancellationToken cancellationToken);
-}
-
-public sealed record ResetTarget(string Kind, string Description, string Reference);
 
 public sealed class LocalReset(
     IHostEnvironment environment,
@@ -45,22 +25,30 @@ public sealed class LocalReset(
         var userSecretsId = System.Reflection.Assembly.GetEntryAssembly()?
             .GetCustomAttributes(typeof(Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute), false)
             .OfType<Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute>().FirstOrDefault()?.UserSecretsId;
-        var secretsDirectory = userSecretsId is null ? null
+        var secretsDirectory = userSecretsId is null
+            ? null
             : Path.GetDirectoryName(Microsoft.Extensions.Configuration.UserSecrets.PathHelper.GetSecretsPathFromSecretsId(userSecretsId));
         return new LocalReset(
-            builder.Environment, builder.ExecutionContext.IsRunMode, Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..")),
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), IntoChatOSHome.Resolve(builder.Configuration),
-            builder.Configuration["AppHost:PathSha256"] ?? "", secretsDirectory, new RealResetFileSystem(), new RealDockerCli(),
-            Console.In, Console.Out, !Console.IsInputRedirected).RunAsync(flags, CancellationToken.None);
+            builder.Environment,
+            builder.ExecutionContext.IsRunMode,
+            Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..")),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            IntoChatOSHome.Resolve(builder.Configuration),
+            builder.Configuration["AppHost:PathSha256"] ?? "",
+            secretsDirectory,
+            new RealResetFileSystem(),
+            new RealDockerCli(),
+            Console.In,
+            Console.Out,
+            !Console.IsInputRedirected).RunAsync(flags, CancellationToken.None);
     }
-
 
     private string WorkDirectory => Path.GetFullPath(Path.Combine(repositoryRoot, ".intochat-os"));
     private string ProductDirectory => Path.GetFullPath(Path.Combine(localApplicationData, "IntoChatOS"));
     private string StateDirectory => Path.GetFullPath(Path.Combine(home, "state"));
     private string MachineIdFile => Path.Combine(ProductDirectory, "machine-id");
     private string Sha10 => appHostPathSha256.Length >= 10 ? appHostPathSha256[..10].ToLowerInvariant() : "";
-    private string Sha8 => LegacyContainers.Sha8(appHostPathSha256);
+    private string Sha8 => ResourceNames.LegacyContainerSha8(appHostPathSha256);
 
     public async Task<IReadOnlyList<ResetTarget>> BuildPlanAsync(bool includeSecrets, bool includeMachineId, CancellationToken cancellationToken)
     {
@@ -70,13 +58,43 @@ public sealed class LocalReset(
             var children = fileSystem.Children(WorkDirectory);
             plan.Add(new ResetTarget("directory", $"{WorkDirectory} ({children.Count} entries, {children.Sum(c => c.Bytes)} bytes)", WorkDirectory));
         }
-        if (fileSystem.DirectoryExists(StateDirectory)) { plan.Add(new ResetTarget("directory", StateDirectory, StateDirectory)); }
-        if (includeMachineId && fileSystem.FileExists(MachineIdFile)) { plan.Add(new ResetTarget("file", MachineIdFile + " (machine id)", MachineIdFile)); }
+
+        if (fileSystem.DirectoryExists(StateDirectory))
+        {
+            plan.Add(new ResetTarget("directory", StateDirectory, StateDirectory));
+        }
+
+        if (includeMachineId && fileSystem.FileExists(MachineIdFile))
+        {
+            plan.Add(new ResetTarget("file", MachineIdFile + " (machine id)", MachineIdFile));
+        }
+
         if (includeSecrets && userSecretsDirectory is { Length: > 0 } && fileSystem.DirectoryExists(userSecretsDirectory))
-        { plan.Add(new ResetTarget("secrets", userSecretsDirectory + " (master key and user secrets)", userSecretsDirectory)); }
+        {
+            plan.Add(new ResetTarget("secrets", userSecretsDirectory + " (master key and user secrets)", userSecretsDirectory));
+        }
 
         await AddCheckoutDockerTargetsAsync(plan, cancellationToken);
         return plan;
+    }
+
+    public async Task<int> RunAsync(string[] flags, CancellationToken cancellationToken)
+    {
+        if (!environment.IsDevelopment() || !isRunMode)
+        {
+            await output.WriteLineAsync("reset refused: it only runs in the Development environment in run mode. Nothing was deleted.", cancellationToken);
+            return 1;
+        }
+
+        try
+        {
+            return await ResetAsync(flags, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await output.WriteLineAsync($"reset failed: {ex.Message}", cancellationToken);
+            return 1;
+        }
     }
 
     private async Task AddCheckoutDockerTargetsAsync(List<ResetTarget> plan, CancellationToken cancellationToken)
@@ -88,67 +106,107 @@ public sealed class LocalReset(
             string[] exactNames =
             [
                 $"Modules-storage-{Sha8}", $"{ResourceNames.Child("ai", "ollama")}-{Sha8}", $"{ResourceNames.Child("ai", "ollama-openwebui")}-{Sha8}",
-                $"{ResourceNames.Child("webtools", "searxng")}-{Sha8}", $"{LegacyNames.Resource("ollama-openwebui")}-{Sha8}", .. LegacyContainers.Names(Sha8),
+                $"{ResourceNames.Child("webtools", "searxng")}-{Sha8}", $"{ResourceNames.LegacyResource("ollama-openwebui")}-{Sha8}", .. ResourceNames.LegacyContainerNames(Sha8),
             ];
-            foreach (var name in containers.Where(c => exactNames.Contains(c, StringComparer.Ordinal))) { plan.Add(new ResetTarget("container", name, name)); }
-            var prefix = $"intochat.os.apphost-{Sha10}-";
-            foreach (var name in volumes.Where(v => v.StartsWith(prefix, StringComparison.Ordinal))) { plan.Add(new ResetTarget("volume", name, name)); }
-        }
-        foreach (var name in volumes.Where(v => v == CSharpCacheVolume))
-        { plan.Add(new ResetTarget("volume", name + " (shared by every checkout)", name)); }
-    }
+            foreach (var name in containers.Where(c => exactNames.Contains(c, StringComparer.Ordinal)))
+            {
+                plan.Add(new ResetTarget("container", name, name));
+            }
 
-    public async Task<int> RunAsync(string[] flags, CancellationToken cancellationToken)
-    {
-        if (!environment.IsDevelopment() || !isRunMode)
-        {
-            await output.WriteLineAsync("reset refused: it only runs in the Development environment in run mode. Nothing was deleted.", cancellationToken);
-            return 1;
+            var prefix = $"intochat.os.apphost-{Sha10}-";
+            foreach (var name in volumes.Where(v => v.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                plan.Add(new ResetTarget("volume", name, name));
+            }
         }
-        try
+
+        foreach (var name in volumes.Where(v => v == CSharpCacheVolume))
         {
-            return await ResetAsync(flags, cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // Docker not answering is a failed reset: the containers and volumes may still be there, so never report success.
-            await output.WriteLineAsync($"reset failed: {ex.Message}", cancellationToken);
-            return 1;
+            plan.Add(new ResetTarget("volume", name + " (shared by every checkout)", name));
         }
     }
 
     private async Task<int> ResetAsync(string[] flags, CancellationToken cancellationToken)
     {
-        var list = flags.Contains("--list");
-        var yes = flags.Contains("--yes");
         var plan = await BuildPlanAsync(flags.Contains("--include-secrets"), flags.Contains("--include-machine-id"), cancellationToken);
         await output.WriteLineAsync(plan.Count == 0 ? "Nothing to reset." : "reset would delete:", cancellationToken);
-        foreach (var target in plan) { await output.WriteLineAsync($"  [{target.Kind}] {target.Description}", cancellationToken); }
-        if (list || plan.Count == 0) { return 0; }
+        foreach (var target in plan)
+        {
+            await output.WriteLineAsync($"  [{target.Kind}] {target.Description}", cancellationToken);
+        }
+
+        if (flags.Contains("--list") || plan.Count == 0)
+        {
+            return 0;
+        }
+
+        var confirmResult = await ConfirmResetAsync(flags.Contains("--yes"), cancellationToken);
+        if (confirmResult is not null)
+        {
+            return confirmResult.Value;
+        }
+
+        await ExecuteResetPlanAsync(plan, cancellationToken);
+        return 0;
+    }
+
+    private async Task<int?> ConfirmResetAsync(bool yes, CancellationToken cancellationToken)
+    {
         if (!interactive && !yes)
         {
             await output.WriteLineAsync("reset refused: input is not interactive; pass --yes to confirm. Nothing was deleted.", cancellationToken);
             return 1;
         }
+
         if (!yes)
         {
             await output.WriteAsync("Type yes to delete these: ", cancellationToken);
-            var answer = await input.ReadLineAsync(cancellationToken);
-            if (answer != "yes") { await output.WriteLineAsync("aborted", cancellationToken); return 0; }
+            if (await input.ReadLineAsync(cancellationToken) != "yes")
+            {
+                await output.WriteLineAsync("aborted", cancellationToken);
+                return 0;
+            }
         }
 
-        foreach (var target in plan.Where(t => t.Kind == "container")) { await docker.RemoveContainerAsync(target.Reference, cancellationToken); }
-        foreach (var target in plan.Where(t => t.Kind == "volume")) { await docker.RemoveVolumeAsync(target.Reference, cancellationToken); }
+        return null;
+    }
+
+    private async Task ExecuteResetPlanAsync(IReadOnlyList<ResetTarget> plan, CancellationToken cancellationToken)
+    {
+        foreach (var target in plan.Where(t => t.Kind == "container"))
+        {
+            await docker.RemoveContainerAsync(target.Reference, cancellationToken);
+        }
+
+        foreach (var target in plan.Where(t => t.Kind == "volume"))
+        {
+            await docker.RemoveVolumeAsync(target.Reference, cancellationToken);
+        }
+
         foreach (var target in plan.Where(t => t.Kind is "directory" or "file" or "secrets"))
         {
-            var roots = target.Kind == "secrets" ? new[] { Path.GetFullPath(target.Reference) } : [WorkDirectory, ProductDirectory, StateDirectory];
-            var full = Path.GetFullPath(target.Reference);
-            if (!roots.Any(root => IsRootOrChild(root, full))) { await output.WriteLineAsync($"  skipped (outside the allowed roots): {full}", cancellationToken); continue; }
-            if (fileSystem.IsReparsePoint(full)) { await output.WriteLineAsync($"  skipped (reparse point): {full}", cancellationToken); continue; }
-            fileSystem.Delete(full);
-            await output.WriteLineAsync($"  deleted {full}", cancellationToken);
+            await DeletePathTargetAsync(target, cancellationToken);
         }
-        return 0;
+    }
+
+    private async Task DeletePathTargetAsync(ResetTarget target, CancellationToken cancellationToken)
+    {
+        var roots = target.Kind == "secrets" ? new[] { Path.GetFullPath(target.Reference) } : [WorkDirectory, ProductDirectory, StateDirectory];
+        var full = Path.GetFullPath(target.Reference);
+        if (!roots.Any(root => IsRootOrChild(root, full)))
+        {
+            await output.WriteLineAsync($"  skipped (outside the allowed roots): {full}", cancellationToken);
+            return;
+        }
+
+        if (fileSystem.IsReparsePoint(full))
+        {
+            await output.WriteLineAsync($"  skipped (reparse point): {full}", cancellationToken);
+            return;
+        }
+
+        fileSystem.Delete(full);
+        await output.WriteLineAsync($"  deleted {full}", cancellationToken);
     }
 
     private static bool IsRootOrChild(string root, string path)
@@ -156,43 +214,5 @@ public sealed class LocalReset(
         var normalizedRoot = Path.TrimEndingDirectorySeparator(root);
         return string.Equals(path, normalizedRoot, StringComparison.OrdinalIgnoreCase)
             || path.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
-}
-
-/// <summary>The real file system for <see cref="LocalReset"/>; reparse points are reported, never followed.</summary>
-public sealed class RealResetFileSystem : IResetFileSystem
-{
-    public bool DirectoryExists(string path) => Directory.Exists(path);
-    public bool FileExists(string path) => File.Exists(path);
-    public IReadOnlyList<(string Name, long Bytes)> Children(string directory) =>
-        [.. new DirectoryInfo(directory).EnumerateFileSystemInfos().Select(info => (info.Name, info is FileInfo file ? file.Length : 0L))];
-    public bool IsReparsePoint(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-    public void Delete(string path)
-    {
-        if (Directory.Exists(path)) { Directory.Delete(path, recursive: true); } else { File.Delete(path); }
-    }
-}
-
-/// <summary>The real docker CLI for <see cref="LocalReset"/>, arguments passed as a list.</summary>
-public sealed class RealDockerCli : IDockerCli
-{
-    public Task<IReadOnlyList<string>> ContainerNamesAsync(CancellationToken cancellationToken) => LinesAsync(["ps", "-a", "--format", "{{.Names}}"], cancellationToken);
-    public Task<IReadOnlyList<string>> VolumeNamesAsync(CancellationToken cancellationToken) => LinesAsync(["volume", "ls", "--format", "{{.Name}}"], cancellationToken);
-    public async Task RemoveContainerAsync(string name, CancellationToken cancellationToken) => await LinesAsync(["rm", "-f", name], cancellationToken);
-    public async Task RemoveVolumeAsync(string name, CancellationToken cancellationToken) => await LinesAsync(["volume", "rm", name], cancellationToken);
-
-    private static async Task<IReadOnlyList<string>> LinesAsync(string[] arguments, CancellationToken cancellationToken)
-    {
-        try
-        {
-            // A non-zero exit means docker could not answer (daemon down, permission denied): that is a failure, not an empty list.
-            var result = await HostProcess.RunCheckedAsync(new HostProcessRequest("docker", arguments), cancellationToken);
-            return result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            throw new InvalidOperationException(
-                $"Command 'docker {string.Join(' ', arguments)}' did not start; is Docker installed and on PATH?", ex);
-        }
     }
 }

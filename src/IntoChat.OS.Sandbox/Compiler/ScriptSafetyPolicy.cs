@@ -1,25 +1,5 @@
-using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
-using System.Security.Cryptography;
-using System.Text;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Synapses;
-using IntoChat.OS.Host.Surface;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.Sdk;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Emit;
-
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Safety policy lists for sandboxed C# behavior scripts.</summary>
 internal static class ScriptSafetyPolicy
 {
     internal static readonly string[] BannedNamespacePrefixes =
@@ -124,5 +104,4 @@ internal static class ScriptSafetyPolicy
         "SiloNeurons",
         "GrainId",
     };
-
 }

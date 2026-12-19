@@ -2,10 +2,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Host.ServiceDefaults;
 
-// Applies the bind policy to the listeners Kestrel reads from configuration (urls, ASPNETCORE_URLS, DOTNET_URLS,
-// Kestrel:Endpoints) before anything binds. On local and local+cloud a listener beyond loopback needs IntoChatOS:Bind to name
-// it; the policy refuses rather than rewrites, so Aspire-assigned ports stay as they are. Bare port variables are the
-// Open-posture check's (OpenPostureLoopback): Aspire projects them to local executables on purpose.
 public static class BindPolicyKestrel
 {
     private static readonly string[] UrlKeys = ["urls", "ASPNETCORE_URLS", "DOTNET_URLS"];
@@ -34,7 +30,7 @@ public static class BindPolicyKestrel
         {
             if (endpoint["Url"] is { Length: > 0 } url && !policy.Allows(Host(url))) { found.Add(url); }
         }
-        return found.Distinct(StringComparer.Ordinal).ToArray();
+        return [.. found.Distinct(StringComparer.Ordinal)];
     }
 
     public static string Host(string url)

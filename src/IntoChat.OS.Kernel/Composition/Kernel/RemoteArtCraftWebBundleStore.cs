@@ -10,10 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
-/// <summary>
-/// Serves ArtCraft WASM bundles same-origin from the <c>artcraft-web</c> Azure Blob container
-/// via the platform's managed-identity <see cref="BlobServiceClient"/>.
-/// </summary>
 internal sealed class RemoteArtCraftWebBundleStore(
     IServiceProvider services,
     IOptions<ArtCraftModuleOptions> options,
@@ -28,72 +24,72 @@ internal sealed class RemoteArtCraftWebBundleStore(
         if (string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion)) { return null; }
 
         var cacheKey = $"{descriptor.Id}-{descriptor.WebReleaseVersion}";
-        if (_indexCache.TryGetValue(cacheKey, out var cached))
-        {
-            return cached;
-        }
+        if (_indexCache.TryGetValue(cacheKey, out var cached)) { return cached; }
+        if (GetContainer() is not { } container) { return null; }
+        return await DownloadIndexHtmlAsync(container, descriptor.Id, cacheKey, ct).ConfigureAwait(false);
+    }
 
-        if (GetContainer() is { } container)
+    private async Task<string?> DownloadIndexHtmlAsync(BlobContainerClient container, string studioId, string cacheKey, CancellationToken ct)
+    {
+        var blob = container.GetBlobClient($"{cacheKey}/index.html");
+        try
         {
-            var blob = container.GetBlobClient($"{cacheKey}/index.html");
-            try
-            {
-                var download = await blob.DownloadContentAsync(ct).ConfigureAwait(false);
-                var html = download.Value.Content.ToString();
-                _indexCache[cacheKey] = html;
-                return html;
-            }
-            catch (RequestFailedException ex) when (ex.Status == 404)
-            {
-                // Not uploaded to Azure Blob for this version yet.
-            }
-            catch (RequestFailedException ex)
-            {
-                logger.LogWarning(ex, "Failed to read {Studio} index.html from Azure Blob container '{Container}'.", descriptor.Id, container.Name);
-            }
+            var download = await blob.DownloadContentAsync(ct).ConfigureAwait(false);
+            var html = download.Value.Content.ToString();
+            _indexCache[cacheKey] = html;
+            return html;
         }
-
-        return null;
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            logger.LogDebug(ex, "{Studio} index.html was not uploaded to '{Container}' yet.", studioId, container.Name);
+            return null;
+        }
+        catch (RequestFailedException ex)
+        {
+            logger.LogWarning(ex, "Failed to read {Studio} index.html from Azure Blob container '{Container}'.", studioId, container.Name);
+            return null;
+        }
     }
 
     public async Task<ArtCraftWebAsset?> OpenAssetAsync(
-        ArtCraftAppDescriptor descriptor,
-        string assetPath,
-        string? acceptEncoding,
-        CancellationToken ct = default)
+        ArtCraftAppDescriptor descriptor, string assetPath, string? acceptEncoding, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion) || string.IsNullOrWhiteSpace(assetPath))
-        {
-            return null;
-        }
-
-        var container = GetContainer();
-        if (container is null) { return null; }
+        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion) || string.IsNullOrWhiteSpace(assetPath)) { return null; }
+        if (GetContainer() is not { } container) { return null; }
 
         var prefix = $"{descriptor.Id}-{descriptor.WebReleaseVersion}";
         foreach (var candidate in CandidateRelativePaths(assetPath))
         {
             foreach (var (suffix, encoding) in PreferredEncodings(candidate, acceptEncoding))
             {
-                var blob = container.GetBlobClient($"{prefix}/{candidate}{suffix}");
-                try
+                if (await TryOpenAssetBlobAsync(container, $"{prefix}/{candidate}{suffix}", encoding, ct).ConfigureAwait(false) is { } asset)
                 {
-                    var stream = await blob.OpenReadAsync(cancellationToken: ct).ConfigureAwait(false);
-                    return new ArtCraftWebAsset(stream, encoding);
-                }
-                catch (RequestFailedException ex) when (ex.Status == 404)
-                {
-                    // Try next encoding/path candidate.
-                }
-                catch (RequestFailedException ex)
-                {
-                    logger.LogDebug(ex, "Blob read failed for {BlobName}.", blob.Name);
+                    return asset;
                 }
             }
         }
 
         return null;
+    }
+
+    private async Task<ArtCraftWebAsset?> TryOpenAssetBlobAsync(BlobContainerClient container, string blobName, string? encoding, CancellationToken ct)
+    {
+        var blob = container.GetBlobClient(blobName);
+        try
+        {
+            return new ArtCraftWebAsset(await blob.OpenReadAsync(cancellationToken: ct).ConfigureAwait(false), encoding);
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            logger.LogDebug(ex, "Blob asset '{BlobName}' not present in container.", blob.Name);
+            return null;
+        }
+        catch (RequestFailedException ex)
+        {
+            logger.LogDebug(ex, "Blob read failed for {BlobName}.", blob.Name);
+            return null;
+        }
     }
 
     private BlobContainerClient? GetContainer()

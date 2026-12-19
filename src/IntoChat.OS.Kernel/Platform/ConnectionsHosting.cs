@@ -7,9 +7,6 @@ using IntoChat.OS.Modules.Identity.Hosting;
 
 namespace IntoChat.OS.Kernel.Platform;
 
-// What the Connections assembly adds to a host the Framework composed (D-18): the identity-backed brain membership,
-// the connector type entries, secret redaction and the neuron type search.
-// AddIntoChatOSServer and the MCP host call it; a bare Framework silo has none of them (membership fails closed).
 public static class ConnectionsHosting
 {
     public static IServiceCollection AddIntoChatOSConnections(this IServiceCollection services)

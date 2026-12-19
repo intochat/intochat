@@ -3,76 +3,26 @@ using DigitalBrain.Capabilities.Http;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-/// <summary>
-/// Validates and normalizes remote <see cref="SandboxOptions.KernelCallbackUrl"/> targets before the
-/// parent Kernel forwards pipe callbacks over HTTP, preventing SSRF and DNS-rebinding pivots from a
-/// confined <c>NetworkPolicy.None</c> child process to loopback, link-local/metadata, or private networks.
-/// </summary>
 internal static class SandboxCallbackUrlPolicy
 {
-    /// <summary>
-    /// Validates <paramref name="rawUrl"/> and normalizes it to a canonical <c>scheme://authority</c> origin
-    /// (stripping any path, query, or fragment).
-    /// </summary>
     public static bool TryValidateAndNormalize(
-        string? rawUrl,
-        bool allowLoopback,
-        out string canonicalOrigin,
-        out string? rejectionReason)
+        string? rawUrl, bool allowLoopback, out string canonicalOrigin, out string? rejectionReason)
     {
         canonicalOrigin = string.Empty;
-        rejectionReason = null;
-
-        if (string.IsNullOrWhiteSpace(rawUrl))
+        if (!TryParseAllowedUri(rawUrl, out var uri, out rejectionReason))
         {
-            rejectionReason = "KernelCallbackUrl is empty.";
             return false;
         }
 
-        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri))
-        {
-            rejectionReason = "KernelCallbackUrl must be a valid absolute URI.";
-            return false;
-        }
-
-        if (!string.IsNullOrEmpty(uri.UserInfo))
-        {
-            rejectionReason = "KernelCallbackUrl must not contain embedded userinfo credentials.";
-            return false;
-        }
-
-        var scheme = uri.Scheme;
-        var isHttp = string.Equals(scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
-        var isHttps = string.Equals(scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
-        if (!isHttp && !isHttps)
-        {
-            rejectionReason = $"KernelCallbackUrl scheme '{scheme}' is not allowed.";
-            return false;
-        }
-
-        var host = uri.IdnHost;
-        if (string.IsNullOrWhiteSpace(host))
-        {
-            rejectionReason = "KernelCallbackUrl must specify a host.";
-            return false;
-        }
-
-        var cleanHost = host.Trim('[', ']').TrimEnd('.');
+        var cleanHost = uri!.IdnHost.Trim('[', ']').TrimEnd('.');
         if (IsLoopbackHost(cleanHost))
         {
-            if (!allowLoopback)
-            {
-                rejectionReason = $"Loopback KernelCallbackUrl host '{cleanHost}' is blocked unless SandboxOptions.AllowLoopbackKernelCallback is enabled.";
-                return false;
-            }
-
-            canonicalOrigin = $"{scheme.ToLowerInvariant()}://{uri.Authority}";
-            return true;
+            return ValidateLoopback(uri, cleanHost, allowLoopback, out canonicalOrigin, out rejectionReason);
         }
 
-        if (!isHttps)
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            rejectionReason = $"Non-loopback KernelCallbackUrl must use https:// (rejected '{scheme}').";
+            rejectionReason = $"Non-loopback KernelCallbackUrl must use https:// (rejected '{uri.Scheme}').";
             return false;
         }
 
@@ -86,29 +36,45 @@ internal static class SandboxCallbackUrlPolicy
         return true;
     }
 
-    // The egress policy of the remote callback client: loopback only when the options allow a loopback callback, and then only
-    // on a kernel on the person's own machine (EgressHost); every connection is vetted at connect time, which also refuses DNS
-    // rebinding into link-local/metadata or RFC1918/ULA ranges.
+    private static bool TryParseAllowedUri(string? rawUrl, out Uri? uri, out string? rejectionReason)
+    {
+        uri = null;
+        rejectionReason = null;
+        if (string.IsNullOrWhiteSpace(rawUrl)) { rejectionReason = "KernelCallbackUrl is empty."; return false; }
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out uri)) { rejectionReason = "KernelCallbackUrl must be a valid absolute URI."; return false; }
+        if (!string.IsNullOrEmpty(uri.UserInfo)) { rejectionReason = "KernelCallbackUrl must not contain embedded userinfo credentials."; return false; }
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            rejectionReason = $"KernelCallbackUrl scheme '{uri.Scheme}' is not allowed.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(uri.IdnHost)) { rejectionReason = "KernelCallbackUrl must specify a host."; return false; }
+        return true;
+    }
+
+    private static bool ValidateLoopback(Uri uri, string cleanHost, bool allowLoopback, out string canonicalOrigin, out string? rejectionReason)
+    {
+        if (!allowLoopback)
+        {
+            canonicalOrigin = string.Empty;
+            rejectionReason = $"Loopback KernelCallbackUrl host '{cleanHost}' is blocked unless SandboxOptions.AllowLoopbackKernelCallback is enabled.";
+            return false;
+        }
+
+        canonicalOrigin = $"{uri.Scheme.ToLowerInvariant()}://{uri.Authority}";
+        rejectionReason = null;
+        return true;
+    }
+
     public static EgressPolicy Reach(bool allowLoopback) => allowLoopback ? EgressPolicy.LoopbackAllowed : EgressPolicy.Public;
 
     private static bool IsLoopbackHost(string cleanHost)
-    {
-        if (string.Equals(cleanHost, "localhost", StringComparison.OrdinalIgnoreCase)
-            || cleanHost.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return IPAddress.TryParse(cleanHost, out var ip) && IsLoopbackAddress(ip);
-    }
+        => string.Equals(cleanHost, "localhost", StringComparison.OrdinalIgnoreCase)
+            || cleanHost.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(cleanHost, out var ip) && IsLoopbackAddress(ip));
 
     private static bool IsLoopbackAddress(IPAddress address)
-    {
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        return IPAddress.IsLoopback(address);
-    }
+        => IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 }

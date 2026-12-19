@@ -4,10 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Platform;
 
-/// <summary>
-/// Records monotonic wall-clock durations across the Kernel's cold-start sequence:
-/// <c>Configuration</c> -> <c>OrleansSiloStart</c> -> <c>CustodyValidate</c> -> <c>KestrelBound</c>.
-/// </summary>
 public sealed class StartupPhaseTimings
 {
     private readonly long _processStartTimestamp;

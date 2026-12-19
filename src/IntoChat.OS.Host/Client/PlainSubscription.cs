@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Signals.Watch;
@@ -7,11 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Client;
 
-// In-process brain.On<T> of a plain neuron (06-07, R4-15): one session on the runtime's session synapse neuron (04-13) per
-// subscription. The synapse is registered before onSubscribed runs; a batch is acknowledged by the next Next only once the
-// consumer has taken every signal of it, so an unacknowledged batch is resent. A gap is reported as SubscriptionMissedSignals
-// and the session reads on from the floor; disposal ends the session, which removes its synapses (an abandoned one expires
-// after the runtime's SessionTtl).
 internal static class PlainSubscription
 {
     public static IAsyncEnumerable<T> Open<T>(IServiceProvider services, object source, ILogger logger, Func<Task> onSubscribed, CancellationToken cancellationToken)
@@ -44,7 +38,6 @@ internal static class PlainSubscription
                 if (SignalLog.IsGap(entry)) { logger.LogWarning("SubscriptionMissedSignals {Source} {SignalType} {Gap}", target, typeof(T).Name, entry.Payload.GetRawText()); continue; }
                 if (entry.Alias == alias) { yield return (T)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(entry.Payload, typeof(T))!; }
             }
-            // Resuming here means the consumer asked for more: every signal of the batch was taken.
             acked = batch.Number;
         }
     }

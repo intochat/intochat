@@ -5,12 +5,10 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.Devices.Aspire.Hosting;
 
@@ -18,7 +16,7 @@ internal sealed record DeviceThisPayload(string? MachineId);
 
 internal sealed record DeviceInstallPayload(string Model);
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(DeviceThisPayload))]
 [JsonSerializable(typeof(DeviceInstallPayload))]
 internal sealed partial class DevicesHostingJson : JsonSerializerContext;
@@ -26,12 +24,8 @@ internal sealed partial class DevicesHostingJson : JsonSerializerContext;
 public static class DevicesHostingExtensions
 {
     public const string InstallModelCommandName = "install-model";
-
-    internal static readonly string OptionsSectionKey =
-        ModuleConfiguration.ModuleOptionsSection("devices");
-
+    internal static readonly string OptionsSectionKey = ModuleConfiguration.ModuleOptionsSection("devices");
     internal static readonly string OllamaEndpointKey = $"{OptionsSectionKey}:Ollama:Endpoint";
-
     internal static readonly string PrefetchSectionKey = $"{OptionsSectionKey}:Prefetch";
 
     public static IResourceBuilder<TResource> WithInstallModelCommand<TResource>(
@@ -40,13 +34,13 @@ public static class DevicesHostingExtensions
         where TResource : IResourceWithEnvironment, IResourceWithEndpoints
     {
         ArgumentNullException.ThrowIfNull(builder);
-
         if (builder.Resource.Annotations.OfType<ResourceCommandAnnotation>()
             .Any(static a => string.Equals(a.Name, InstallModelCommandName, StringComparison.Ordinal)))
         {
             return builder;
         }
 
+        builder.ApplicationBuilder.Services.AddHttpClient();
         return builder.WithGovernedCommand(
             InstallModelCommandName,
             "Install model",
@@ -62,23 +56,14 @@ public static class DevicesHostingExtensions
             });
     }
 
-    private static async Task<ExecuteCommandResult> ExecuteInstallCommandAsync<TResource>(
-        IResourceBuilder<TResource> builder,
-        IntoChatOSBuilder? brain,
-        ExecuteCommandContext context)
+    private static async Task<ExecuteCommandResult> ExecuteInstallCommandAsync<TResource>(IResourceBuilder<TResource> builder, IntoChatOSBuilder? brain, ExecuteCommandContext context)
         where TResource : IResourceWithEnvironment, IResourceWithEndpoints
     {
         var ct = context.CancellationToken;
         var defaultModel = await ResolveFirstPrefetchModelAsync(builder, brain, ct).ConfigureAwait(false);
         var modelId = await ResolveModelIdAsync(context.Services, defaultModel, ct).ConfigureAwait(false);
-        if (modelId is null)
-        {
-            return CommandResults.Success();
-        }
-        if (string.IsNullOrWhiteSpace(modelId))
-        {
-            return CommandResults.Failure("No model id provided and no Prefetch model configured.");
-        }
+        if (modelId is null) { return CommandResults.Success(); }
+        if (string.IsNullOrWhiteSpace(modelId)) { return CommandResults.Failure("No model id provided and no Prefetch model configured."); }
 
         var endpoint = builder.GetEndpoint("http");
         if (!endpoint.IsAllocated || !Uri.TryCreate(endpoint.Url, UriKind.Absolute, out var kernelUri))
@@ -86,11 +71,12 @@ public static class DevicesHostingExtensions
             return CommandResults.Failure("Kernel HTTP endpoint is not allocated.");
         }
 
-        var token = ResolvePresenceToken(brain);
         try
         {
-            using var http = new HttpClient { BaseAddress = kernelUri, Timeout = TimeSpan.FromSeconds(15) };
-            return await ForwardInstallAsync(http, modelId, token, ct).ConfigureAwait(false);
+            using var http = context.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            http.BaseAddress = kernelUri;
+            http.Timeout = TimeSpan.FromSeconds(15);
+            return await ForwardInstallAsync(http, modelId, ResolvePresenceToken(brain), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -99,32 +85,19 @@ public static class DevicesHostingExtensions
         }
     }
 
-    internal static async Task<ExecuteCommandResult> ForwardInstallAsync(
-        HttpClient http,
-        string modelId,
-        string? presenceToken,
-        CancellationToken ct)
+    internal static async Task<ExecuteCommandResult> ForwardInstallAsync(HttpClient http, string modelId, string? presenceToken, CancellationToken ct)
     {
         const string thisPath = "/brains/owner/devices/this";
         using var thisRequest = new HttpRequestMessage(HttpMethod.Get, thisPath);
         AttachPresence(thisRequest, presenceToken);
         using var thisResponse = await http.SendAsync(thisRequest, ct).ConfigureAwait(false);
-        if (!thisResponse.IsSuccessStatusCode)
-        {
-            return CommandResults.Failure($"GET {thisPath} returned {(int)thisResponse.StatusCode} {thisResponse.ReasonPhrase}.");
-        }
+        if (!thisResponse.IsSuccessStatusCode) { return CommandResults.Failure($"GET {thisPath} returned {(int)thisResponse.StatusCode} {thisResponse.ReasonPhrase}."); }
 
         var payload = await thisResponse.Content.ReadFromJsonAsync(DevicesHostingJson.Default.DeviceThisPayload, ct).ConfigureAwait(false);
-        if (payload is null || string.IsNullOrWhiteSpace(payload.MachineId))
-        {
-            return CommandResults.Failure($"Kernel returned no machine id from {thisPath}.");
-        }
+        if (payload is null || string.IsNullOrWhiteSpace(payload.MachineId)) { return CommandResults.Failure($"Kernel returned no machine id from {thisPath}."); }
 
         var installPath = $"/brains/owner/devices/{Uri.EscapeDataString(payload.MachineId.Trim())}/install";
-        using var installRequest = new HttpRequestMessage(HttpMethod.Post, installPath)
-        {
-            Content = JsonContent.Create(new DeviceInstallPayload(modelId.Trim()), DevicesHostingJson.Default.DeviceInstallPayload),
-        };
+        using var installRequest = new HttpRequestMessage(HttpMethod.Post, installPath) { Content = JsonContent.Create(new DeviceInstallPayload(modelId.Trim()), DevicesHostingJson.Default.DeviceInstallPayload) };
         AttachPresence(installRequest, presenceToken);
         using var installResponse = await http.SendAsync(installRequest, ct).ConfigureAwait(false);
         if (!installResponse.IsSuccessStatusCode)
@@ -146,25 +119,19 @@ public static class DevicesHostingExtensions
 
     private static async Task<string?> ResolveModelIdAsync(IServiceProvider services, string? defaultModel, CancellationToken ct)
     {
-#pragma warning disable ASPIREINTERACTION001
         var interaction = services.GetService<IInteractionService>();
-        if (interaction is { IsAvailable: true })
+        if (interaction is not { IsAvailable: true })
         {
-            var result = await interaction.PromptInputAsync(
-                "Install model",
-                "Enter a model id to queue for download on this device.",
-                "Model ID",
-                string.IsNullOrWhiteSpace(defaultModel) ? "gemma4:e2b" : defaultModel,
-                cancellationToken: ct).ConfigureAwait(false);
-            if (result.Canceled)
-            {
-                return null;
-            }
-            return result.Data?.Value?.Trim() ?? string.Empty;
+            return defaultModel ?? string.Empty;
         }
-#pragma warning restore ASPIREINTERACTION001
 
-        return defaultModel ?? string.Empty;
+        var result = await interaction.PromptInputAsync(
+            "Install model",
+            "Enter a model id to queue for download on this device.",
+            "Model ID",
+            string.IsNullOrWhiteSpace(defaultModel) ? "gemma4:e2b" : defaultModel,
+            cancellationToken: ct).ConfigureAwait(false);
+        return result.Canceled ? null : result.Data?.Value?.Trim() ?? string.Empty;
     }
 
     private static async Task<string?> ResolveFirstPrefetchModelAsync<TResource>(
@@ -187,16 +154,11 @@ public static class DevicesHostingExtensions
             await callback.Callback(envContext).ConfigureAwait(false);
         }
 
-        return env.TryGetValue(envName, out var value) && value?.ToString() is { Length: > 0 } fromEnv
-            ? fromEnv.Trim()
-            : null;
+        return env.TryGetValue(envName, out var value) && value?.ToString() is { Length: > 0 } fromEnv ? fromEnv.Trim() : null;
     }
 
-    internal static string? ResolvePresenceToken(IntoChatOSBuilder? brain)
-        => PresenceTokens(brain).FirstOrDefault();
+    internal static string? ResolvePresenceToken(IntoChatOSBuilder? brain) => PresenceTokens(brain).FirstOrDefault();
 
-    // Every presence token this AppHost can reach, in the order ResolvePresenceToken prefers them: the shell's minted token,
-    // IntoChatOS:Authority:PresenceToken, the token file, then INTOCHAT_PRESENCE_TOKEN. The Aspire bridge masks all of them.
     internal static IEnumerable<string> PresenceTokens(IntoChatOSBuilder? brain)
     {
         if (ShellHostingExtensions.TryGetPresenceToken(brain) is { Length: > 0 } shellToken)
@@ -210,7 +172,6 @@ public static class DevicesHostingExtensions
             yield return configuredToken.Trim();
         }
 
-        // The AppHost's home defaults to ~/.intochat-aspire, so it names the home itself rather than leaving the profile fallback.
         if (config is not null
             && PresenceFile.ReadToken(PresenceFile.Locate(key => key == PresenceFile.HomeKey ? IntoChatOSHome.Resolve(config) : config[key]).Path) is { } fileToken)
         {

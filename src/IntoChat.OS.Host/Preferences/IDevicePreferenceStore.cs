@@ -3,13 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Host.Preferences;
 
-/// <summary>
-/// Plane 3: Device-local native preference store for hardware, display, and shell state.
-/// Never stores secrets (Plane 4) or brain-synced preferences (Plane 2).
-/// </summary>
 public interface IDevicePreferenceStore
 {
-    /// <summary>True when writes are kept in volatile RAM only (e.g. Sovereign OS ephemeral mode).</summary>
     bool IsEphemeral { get; }
 
     Task<string?> ReadAsync(string key, CancellationToken cancellationToken = default);
@@ -21,9 +16,6 @@ public interface IDevicePreferenceStore
     Task<IReadOnlyDictionary<string, string>> ReadAllAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Cross-platform preference limits aligned with Windows MSIX <c>ApplicationData.Current.LocalSettings</c>.
-/// </summary>
 public static class DevicePreferenceLimits
 {
     public const int MaxKeyLength = 255;

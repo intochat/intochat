@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace IntoChat.OS.Host.Preferences;
 
-/// <summary>
-/// AOT-safe JSON file backing store for Plane 3 device preferences.
-/// Uses <see cref="DevicePreferenceJsonContext"/> (zero reflection, zero Newtonsoft.Json).
-/// </summary>
 internal sealed class JsonFileDevicePreferenceStore : IDevicePreferenceStore, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -128,31 +124,44 @@ internal sealed class JsonFileDevicePreferenceStore : IDevicePreferenceStore, ID
         var tempPath = $"{FilePath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            await using (var stream = File.Create(tempPath))
-            {
-                await JsonSerializer.SerializeAsync(
-                    stream,
-                    map,
-                    DevicePreferenceJsonContext.Default.DictionaryStringString,
-                    cancellationToken).ConfigureAwait(false);
-                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            }
-
+            await WriteTempFileAsync(tempPath, map, cancellationToken).ConfigureAwait(false);
             File.Move(tempPath, FilePath, overwrite: true);
         }
         finally
         {
-            if (File.Exists(tempPath))
-            {
-                try
-                {
-                    File.Delete(tempPath);
-                }
-                catch (IOException)
-                {
-                    // Best-effort cleanup of temp file.
-                }
-            }
+            TryDeleteTempFile(tempPath);
+        }
+    }
+
+    private static async Task WriteTempFileAsync(
+        string tempPath,
+        Dictionary<string, string> map,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = File.Create(tempPath);
+        await JsonSerializer.SerializeAsync(
+            stream,
+            map,
+            DevicePreferenceJsonContext.Default.DictionaryStringString,
+            cancellationToken).ConfigureAwait(false);
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool TryDeleteTempFile(string tempPath)
+    {
+        if (!File.Exists(tempPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.Delete(tempPath);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 

@@ -4,8 +4,6 @@ using DigitalBrain.Operations;
 
 namespace IntoChat.OS.Kernel.Composition.Capabilities;
 
-// The broker binds item IDs to this exact connection. Streams remain host-local: reads use bounded ranges and writes use
-// expiring upload sessions on the provider. Provider IDs are never guessed from a path or tested against another connection.
 public sealed class ConnectionStorage(
     IStorage remote,
     string? connectionKey = null,
@@ -175,7 +173,6 @@ public sealed class ConnectionStorage(
     }
 }
 
-// The storage error a message names, when it is one ("storage not-found: id", "storage unsupported").
 public static class StorageErrors
 {
     private const string Prefix = "storage ";

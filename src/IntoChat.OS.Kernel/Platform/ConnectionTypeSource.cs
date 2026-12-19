@@ -7,7 +7,6 @@ using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Kernel.Platform;
 
-// The connectors a module declares (ConnectorDefinition.DeclaredBy) as compiled type entries.
 internal sealed class ConnectionTypeSource : IModuleTypeSource
 {
     public IEnumerable<BrainType> TypesOf(OsModule module)

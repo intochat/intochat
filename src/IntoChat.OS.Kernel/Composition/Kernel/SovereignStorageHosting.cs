@@ -20,11 +20,6 @@ using Orleans.Storage;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
-/// <summary>
-/// Wires the 4-port <see cref="IBrainStorageSuite"/> (<c>EmbeddedSovereign</c>, <c>AmnesicRam</c>, or <c>CloudProfile</c>)
-/// into Orleans grain storage, durable <see cref="IJournalStorageProvider"/> WAL, reminders, and <see cref="IDigitalBrainBuilder"/>
-/// without any Azurite emulator hijack or <c>VolatileJournalStorage</c> data loss.
-/// </summary>
 internal static class SovereignStorageHosting
 {
     public static bool IsCloud(IServiceCollection services)
@@ -41,11 +36,11 @@ internal static class SovereignStorageHosting
 
         var home = ResolveOrRegisterHome(silo.Services, silo.Configuration);
         var suite = SovereignStorageSuites.ForHome(home);
-        silo.Services.AddDigitalBrain().UseStorageSuite(suite);
+        _ = silo.Services.AddDigitalBrain().UseStorageSuite(suite);
         silo.Services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
 
-        silo.Services.AddSingleton(new SovereignJournalingPreConfigured());
-        silo.AddJournalStorage<SqliteJournalStorageProvider>(
+        _ = silo.Services.AddSingleton(new SovereignJournalingPreConfigured());
+        _ = silo.AddJournalStorage<SqliteJournalStorageProvider>(
             "Default",
             static sp => new SqliteJournalStorageProvider(
                 sp.GetRequiredService<SqliteBrainStateStore>(),
@@ -55,47 +50,51 @@ internal static class SovereignStorageHosting
     public static void ConfigureSovereignOrleansStores(IServiceCollection services, IConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (IsCloud(services))
-        {
-            BindCloudBlobClients(services);
-            return;
-        }
+        if (IsCloud(services)) { BindCloudBlobClients(services); return; }
 
         var home = ResolveOrRegisterHome(services, configuration);
         if (services.All(static d => d.ServiceType != typeof(SqliteBrainStateStore)))
         {
             var suite = SovereignStorageSuites.ForHome(home);
-            services.AddDigitalBrain().UseStorageSuite(suite);
+            _ = services.AddDigitalBrain().UseStorageSuite(suite);
             services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
         }
 
-        var context = services.LastOrDefault(d => d.ServiceType == typeof(TopologyContext) && !d.IsKeyedService)?.ImplementationInstance as TopologyContext;
+        RegisterSqliteGrainStores(services, ResolvePlatformStoreNames(services));
+        _ = services.RemoveAll<IReminderTable>();
+        _ = services.AddSingleton<IReminderTable>(static sp => new SqliteReminderTable(sp.GetRequiredService<SqliteBrainStateStore>()));
+    }
+
+    private static HashSet<string> ResolvePlatformStoreNames(IServiceCollection services)
+    {
         var stores = new HashSet<string>(StringComparer.Ordinal) { IntoChatOSNames.PlatformGrainStorage };
-        if (context is not null)
+        if (services.LastOrDefault(d => d.ServiceType == typeof(TopologyContext) && !d.IsKeyedService)?.ImplementationInstance is not TopologyContext context)
         {
-            foreach (var need in context.Modules.SelectMany(static m => m.Needs)
-                .Where(static n => n.Kind == NeedKind.State && !string.IsNullOrWhiteSpace(n.Name) && n.Name != IntoChatOSNames.ClusterGrainStorage))
-            {
-                stores.Add(need.Name!);
-            }
+            return stores;
         }
 
+        foreach (var need in context.Modules.SelectMany(static m => m.Needs)
+            .Where(static n => n.Kind == NeedKind.State && !string.IsNullOrWhiteSpace(n.Name) && n.Name != IntoChatOSNames.ClusterGrainStorage))
+        {
+            _ = stores.Add(need.Name!);
+        }
+
+        return stores;
+    }
+
+    private static void RegisterSqliteGrainStores(IServiceCollection services, HashSet<string> stores)
+    {
         foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IGrainStorage) && d.ServiceKey is string key && stores.Contains(key)).ToArray())
         {
-            services.Remove(descriptor);
+            _ = services.Remove(descriptor);
         }
 
         foreach (var name in stores)
         {
             var captured = name;
-            services.AddKeyedSingleton<IGrainStorage>(captured, (sp, _) => new SqliteGrainStorage(
-                captured,
-                sp.GetRequiredService<SqliteBrainStateStore>(),
-                sp.GetRequiredService<IGrainStorageSerializer>()));
+            _ = services.AddKeyedSingleton<IGrainStorage>(captured, (sp, _) => new SqliteGrainStorage(
+                captured, sp.GetRequiredService<SqliteBrainStateStore>(), sp.GetRequiredService<IGrainStorageSerializer>()));
         }
-
-        services.RemoveAll<IReminderTable>();
-        services.AddSingleton<IReminderTable>(static sp => new SqliteReminderTable(sp.GetRequiredService<SqliteBrainStateStore>()));
     }
 
     private static SovereignHome ResolveOrRegisterHome(IServiceCollection services, IConfiguration? configuration)

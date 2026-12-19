@@ -1,14 +1,10 @@
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Boot.Contracts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Client;
 
 public enum CliProofKind { Presence, Basic, Session }
 
-/// <summary>
-/// How a script or client proves who is calling at the kernel edge. The presence token is the local proof
-/// (the person at this machine); a Basic credential or a session cookie reaches a remote install.
-/// </summary>
 public sealed record CliProof(CliProofKind Kind, string Value)
 {
     public const string DefaultBase = "http://localhost:5080";
@@ -55,8 +51,6 @@ public sealed record CliProof(CliProofKind Kind, string Value)
                 return new CliProof(CliProofKind.Presence, token);
             }
 
-            // Aspire run mode keeps its own home (~/.intochat-aspire), so a client that knows only the default
-            // home finds no token. Read the Aspire home too before giving up.
             if (!configured && environment("USERPROFILE") is { Length: > 0 } userProfile)
             {
                 var aspire = PresenceFile.Under(Path.Combine(userProfile, ".intochat-aspire"));

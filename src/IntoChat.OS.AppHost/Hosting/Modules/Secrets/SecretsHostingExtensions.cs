@@ -5,18 +5,11 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.AppHost.Hosting.Modules.Secrets;
 
-/// <summary>
-/// Self-hosted credential-vault backings for a local run: Vaultwarden (Bitwarden-compatible) and a 1Password Connect
-/// server. The launched container carries the configuration the kernel reads through
-/// <c>IntoChatOS:Secrets:Vaultwarden</c> / <c>IntoChatOS:Secrets:OnePassword</c>, so it backs <c>SecretsBackendHosting</c>
-/// instead of sitting beside it as a second integration.
-/// </summary>
 public static class SecretsHostingExtensions
 {
     public const string VaultwardenName = "vaultwarden";
     public const string OnePasswordName = "onepassword-connect";
     public const string HttpEndpointName = "http";
-
     public const string VaultwardenTokenParameter = "vaultwarden-api-token";
     public const string OnePasswordTokenParameter = "onepassword-connect-token";
 
@@ -29,7 +22,6 @@ public static class SecretsHostingExtensions
     private const string ConnectApiImage = "1password/connect-api";
     private const string ConnectSyncImage = "1password/connect-sync";
 
-    /// <summary>Adds a Vaultwarden container with its own data volume and Web Vault UI.</summary>
     public static IResourceBuilder<ContainerResource> AddVaultwarden(
         this IDistributedApplicationBuilder builder,
         string name = VaultwardenName,
@@ -38,14 +30,12 @@ public static class SecretsHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
         return builder.AddContainer(name, VaultwardenImage, imageTag)
             .WithHttpEndpoint(port: port, targetPort: 80, name: HttpEndpointName)
             .WithVolume($"{name}-data", "/data")
             .WithEnvironment("SIGNUPS_ALLOWED", "true");
     }
 
-    /// <summary>Adds the 1Password Connect API and Sync containers sharing one credentials file and data volume.</summary>
     public static IResourceBuilder<ContainerResource> AddOnePasswordConnect(
         this IDistributedApplicationBuilder builder,
         string credentialsJsonHostPath,
@@ -57,11 +47,9 @@ public static class SecretsHostingExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         var dataVolumeName = $"{name}-data";
-
         var sync = builder.AddContainer($"{name}-sync", ConnectSyncImage, imageTag)
             .WithBindMount(credentialsJsonHostPath, ConnectCredentialsContainerPath, isReadOnly: true)
             .WithVolume(dataVolumeName, "/home/opuser/.op/data");
-
         return builder.AddContainer(name, ConnectApiImage, imageTag)
             .WithHttpEndpoint(targetPort: 8080, name: HttpEndpointName)
             .WithBindMount(credentialsJsonHostPath, ConnectCredentialsContainerPath, isReadOnly: true)
@@ -69,8 +57,6 @@ public static class SecretsHostingExtensions
             .WaitFor(sync);
     }
 
-    // A token parameter is a secret read from user secrets or the deployment's parameters; reuse it when another
-    // backing already declared the name instead of registering it twice.
     internal static IResourceBuilder<ParameterResource> VaultSecretParameter(IDistributedApplicationBuilder builder, string name)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -81,11 +67,6 @@ public static class SecretsHostingExtensions
     }
 }
 
-/// <summary>
-/// Launches a credential-vault container for a local run, on request, and hands the OS the keys its secrets backend
-/// binds. Off unless <c>IntoChatOS:Secrets:{Vaultwarden,OnePassword}:LocalContainer</c> is true, and never in publish
-/// mode: a deployment brings its own 1Password Connect or Vaultwarden and configures the kernel directly.
-/// </summary>
 internal sealed class SecretsVaultProjection(IntoChatOSBuilder brain) : IntoChatOSModuleProjection
 {
     public override void Apply<TResource>(IResourceBuilder<TResource> builder)
@@ -97,17 +78,30 @@ internal sealed class SecretsVaultProjection(IntoChatOSBuilder brain) : IntoChat
         }
 
         var configuration = brain.ApplicationBuilder.Configuration;
-        if (configuration.GetValue<bool>(SecretsHostingExtensions.VaultwardenLocalContainerKey))
+        ApplyVaultwarden(builder, configuration);
+        ApplyOnePassword(builder, configuration);
+    }
+
+    private void ApplyVaultwarden<TResource>(IResourceBuilder<TResource> builder, IConfiguration configuration)
+        where TResource : IResourceWithEnvironment
+    {
+        if (!configuration.GetValue<bool>(SecretsHostingExtensions.VaultwardenLocalContainerKey))
         {
-            var vaultwarden = brain.HasResource(SecretsHostingExtensions.VaultwardenName)
-                ? ExistingVaultwarden()
-                : brain.ApplicationBuilder.AddVaultwarden();
-            builder
-                .WithEnvironment("IntoChatOS__Secrets__Vaultwarden__Host", vaultwarden.GetEndpoint(SecretsHostingExtensions.HttpEndpointName))
-                .WithEnvironment("IntoChatOS__Secrets__Vaultwarden__ApiToken",
-                    SecretsHostingExtensions.VaultSecretParameter(brain.ApplicationBuilder, SecretsHostingExtensions.VaultwardenTokenParameter));
+            return;
         }
 
+        var vaultwarden = brain.HasResource(SecretsHostingExtensions.VaultwardenName)
+            ? ExistingContainer(SecretsHostingExtensions.VaultwardenName)
+            : brain.ApplicationBuilder.AddVaultwarden();
+        _ = builder
+            .WithEnvironment("IntoChatOS__Secrets__Vaultwarden__Host", vaultwarden.GetEndpoint(SecretsHostingExtensions.HttpEndpointName))
+            .WithEnvironment("IntoChatOS__Secrets__Vaultwarden__ApiToken",
+                SecretsHostingExtensions.VaultSecretParameter(brain.ApplicationBuilder, SecretsHostingExtensions.VaultwardenTokenParameter));
+    }
+
+    private void ApplyOnePassword<TResource>(IResourceBuilder<TResource> builder, IConfiguration configuration)
+        where TResource : IResourceWithEnvironment
+    {
         if (!configuration.GetValue<bool>(SecretsHostingExtensions.OnePasswordLocalContainerKey))
         {
             return;
@@ -117,12 +111,11 @@ internal sealed class SecretsVaultProjection(IntoChatOSBuilder brain) : IntoChat
         if (string.IsNullOrWhiteSpace(credentialsFile))
         {
             throw new InvalidOperationException(
-                $"{SecretsHostingExtensions.OnePasswordLocalContainerKey} launches a 1Password Connect server, so "
-                + $"{SecretsHostingExtensions.OnePasswordCredentialsFileKey} must name the host's 1password-credentials.json.");
+                $"{SecretsHostingExtensions.OnePasswordLocalContainerKey} launches a 1Password Connect server, so {SecretsHostingExtensions.OnePasswordCredentialsFileKey} must name the host's 1password-credentials.json.");
         }
 
         var connect = brain.HasResource(SecretsHostingExtensions.OnePasswordName)
-            ? ExistingOnePasswordConnect()
+            ? ExistingContainer(SecretsHostingExtensions.OnePasswordName)
             : brain.ApplicationBuilder.AddOnePasswordConnect(credentialsFile.Trim());
         builder
             .WithEnvironment("IntoChatOS__Secrets__OnePassword__Host", connect.GetEndpoint(SecretsHostingExtensions.HttpEndpointName))
@@ -130,13 +123,8 @@ internal sealed class SecretsVaultProjection(IntoChatOSBuilder brain) : IntoChat
                 SecretsHostingExtensions.VaultSecretParameter(brain.ApplicationBuilder, SecretsHostingExtensions.OnePasswordTokenParameter));
     }
 
-    private IResourceBuilder<ContainerResource> ExistingVaultwarden() =>
-        brain.ApplicationBuilder.CreateResourceBuilder(
+    private IResourceBuilder<ContainerResource> ExistingContainer(string name)
+        => brain.ApplicationBuilder.CreateResourceBuilder(
             brain.ApplicationBuilder.Resources.OfType<ContainerResource>()
-                .First(resource => string.Equals(resource.Name, SecretsHostingExtensions.VaultwardenName, StringComparison.OrdinalIgnoreCase)));
-
-    private IResourceBuilder<ContainerResource> ExistingOnePasswordConnect() =>
-        brain.ApplicationBuilder.CreateResourceBuilder(
-            brain.ApplicationBuilder.Resources.OfType<ContainerResource>()
-                .First(resource => string.Equals(resource.Name, SecretsHostingExtensions.OnePasswordName, StringComparison.OrdinalIgnoreCase)));
+                .First(resource => string.Equals(resource.Name, name, StringComparison.OrdinalIgnoreCase)));
 }

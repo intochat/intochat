@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Http.Surface;
 
@@ -17,6 +18,7 @@ public sealed class IpThrottleFilter : IEndpointFilter
     private readonly PartitionedRateLimiter<HttpContext>? _limiter;
     private readonly TimeProvider _clock;
 
+    [ActivatorUtilitiesConstructor]
     public IpThrottleFilter(IRequestThrottle throttle)
     {
         ArgumentNullException.ThrowIfNull(throttle);

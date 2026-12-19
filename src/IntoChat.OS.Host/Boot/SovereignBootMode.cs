@@ -28,24 +28,14 @@ public static class SovereignBootModes
             return true;
         }
 
-        if (trimmed.Equals("portable", StringComparison.OrdinalIgnoreCase))
-        {
-            mode = SovereignBootMode.Portable;
-            return true;
-        }
+        return TryParseSingleToken(trimmed, out mode);
+    }
 
-        if (trimmed.Equals("installed", StringComparison.OrdinalIgnoreCase))
-        {
-            mode = SovereignBootMode.Installed;
-            return true;
-        }
-
-        if (trimmed.Equals("installer", StringComparison.OrdinalIgnoreCase))
-        {
-            mode = SovereignBootMode.Installer;
-            return true;
-        }
-
+    private static bool TryParseSingleToken(ReadOnlySpan<char> trimmed, out SovereignBootMode mode)
+    {
+        if (trimmed.Equals("portable", StringComparison.OrdinalIgnoreCase)) { mode = SovereignBootMode.Portable; return true; }
+        if (trimmed.Equals("installed", StringComparison.OrdinalIgnoreCase)) { mode = SovereignBootMode.Installed; return true; }
+        if (trimmed.Equals("installer", StringComparison.OrdinalIgnoreCase)) { mode = SovereignBootMode.Installer; return true; }
         mode = default;
         return false;
     }

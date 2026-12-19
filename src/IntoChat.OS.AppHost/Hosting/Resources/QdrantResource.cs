@@ -3,16 +3,12 @@ using Aspire.Hosting.ApplicationModel;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-/// <summary>First-class Aspire resource representing a Qdrant vector database container.</summary>
 public sealed class QdrantResource(string name) : ContainerResource(name), IResourceWithConnectionString
 {
     public const string HttpEndpointName = "http";
     public const string GrpcEndpointName = "grpc";
-
     public EndpointReference HttpEndpoint => new(this, HttpEndpointName);
-
-    public ReferenceExpression ConnectionStringExpression
-        => ReferenceExpression.Create($"Endpoint={HttpEndpoint}");
+    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint={HttpEndpoint}");
 }
 
 public static class QdrantHostingExtensions
@@ -28,14 +24,13 @@ public static class QdrantHostingExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(volumeName);
 
-        var resource = new QdrantResource(name);
-        return builder.AddResource(resource)
+        return builder.AddResource(new QdrantResource(name))
             .WithImage("qdrant/qdrant", "latest")
             .WithHttpEndpoint(port: httpPort, targetPort: 6333, name: QdrantResource.HttpEndpointName)
             .WithEndpoint(port: grpcPort, targetPort: 6334, name: QdrantResource.GrpcEndpointName)
             .WithVolume(volumeName, "/qdrant/storage")
             .WithHttpHealthCheck("/readyz", endpointName: QdrantResource.HttpEndpointName)
-            .WithUrlForEndpoint(QdrantResource.HttpEndpointName, u =>
+            .WithUrlForEndpoint(QdrantResource.HttpEndpointName, static u =>
             {
                 u.DisplayText = "Qdrant Dashboard UI";
                 u.Url = "/dashboard";

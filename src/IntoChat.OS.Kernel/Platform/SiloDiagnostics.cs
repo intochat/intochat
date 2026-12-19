@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Kernel.Mcp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -13,14 +14,10 @@ using Orleans.Configuration;
 
 namespace IntoChat.OS.Kernel.Platform;
 
-// Operator diagnostics for post-deploy smoke tests: which silo answered (address, cluster, revision, host, storage
-// mode, ownership counters) and a durability canary kept beside the brain logs. Mapped only when a deployment
-// configures a key from its vault; every call must present it, so nothing here is public.
 public static class SiloDiagnostics
 {
-    public static string KeyConfiguration => DigitalBrain.Modules.Configuration.ModuleConfiguration.DiagnosticsKey;
+    public static string KeyConfiguration => ModuleConfiguration.DiagnosticsKey;
     public const string KeyHeader = "X-IntoChatOS-Diagnostics";
-    // Azure Container Apps names the running revision in this variable.
     public const string RevisionVariable = "CONTAINER_APP_REVISION";
     public const string SiloPath = "/_diagnostics/silo";
     public const string CanaryPath = "/_diagnostics/canary";
@@ -31,7 +28,7 @@ public static class SiloDiagnostics
 
     public static IServiceCollection AddSiloDiagnostics(this IServiceCollection services)
     {
-        services.AddMetrics();
+        _ = services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }
@@ -39,58 +36,82 @@ public static class SiloDiagnostics
     public static IEndpointRouteBuilder MapSiloDiagnostics(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var services = endpoints.ServiceProvider;
-        var configuration = services.GetRequiredService<IConfiguration>();
-        if (configuration[KeyConfiguration] is not { } key || string.IsNullOrWhiteSpace(key)) { return endpoints; }
+        var configuration = endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
+        if (configuration[KeyConfiguration] is not { } key || string.IsNullOrWhiteSpace(key))
+        {
+            return endpoints;
+        }
+
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(key));
-
         var group = endpoints.MapGroup("/_diagnostics")
-            .AddEndpointFilter(async (context, next) =>
-            {
-                var supplied = context.HttpContext.Request.Headers[KeyHeader];
-                if (supplied.Count != 1 || !CryptographicOperations.FixedTimeEquals(expected, SHA256.HashData(Encoding.UTF8.GetBytes(supplied[0] ?? ""))))
-                { return Results.Unauthorized(); }
-                context.HttpContext.Response.Headers.CacheControl = "no-store";
-                return await next(context);
-            })
-            .AllowAnonymous(); // The configured key above authenticates these opt-in endpoints.
+            .AddEndpointFilter((context, next) => FilterDiagnosticsKeyAsync(context, next, expected))
+            .AllowAnonymous();
 
-        group.MapGet("/silo", (IServiceProvider provider) => Results.Ok(Report(provider, configuration)));
-        group.MapGet("/canary", async (IOptions<OsBrainStoreOptions> store, CancellationToken ct) =>
-        {
-            var path = CanaryPathOf(store.Value);
-            if (!File.Exists(path)) { return Results.NotFound(); }
-            await using var stream = File.OpenRead(path);
-            return Results.Ok(await JsonSerializer.DeserializeAsync(stream, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.CanaryRecord, ct));
-        });
-        group.MapPost("/canary", async (CanaryWrite write, IOptions<OsBrainStoreOptions> store, HttpContext http, CancellationToken ct) =>
-        {
-            if (string.IsNullOrWhiteSpace(write.Value) || write.Value.Length > MaxCanaryLength) { return Results.BadRequest(); }
-            var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
-            var record = new CanaryRecord(write.Value, clock.GetUtcNow(), Revision(configuration), Environment.MachineName);
-            var path = CanaryPathOf(store.Value);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            // Written to a staging file unique to this write, then moved over, so a reader sees the previous canary or this
-            // one, never a torn file. Writes in this process are serialized; another silo's write uses its own staging name.
-            var staging = $"{path}.{Guid.NewGuid():N}.tmp";
-            await CanaryWrites.WaitAsync(ct);
-            try
-            {
-                await using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    await JsonSerializer.SerializeAsync(stream, record, IntoChat.OS.Kernel.Mcp.KernelMcpJsonContext.Default.CanaryRecord, ct);
-                    stream.Flush(flushToDisk: true);
-                }
-                File.Move(staging, path, overwrite: true);
-            }
-            finally
-            {
-                CanaryWrites.Release();
-                if (File.Exists(staging)) { File.Delete(staging); }
-            }
-            return Results.Ok(record);
-        });
+        _ = group.MapGet("/silo", (IServiceProvider provider) => Results.Ok(Report(provider, configuration)));
+        _ = group.MapGet("/canary", ReadCanaryAsync);
+        _ = group.MapPost("/canary", (CanaryWrite write, IOptions<OsBrainStoreOptions> store, HttpContext http, CancellationToken ct) =>
+            WriteCanaryAsync(write, store, http, configuration, ct));
         return endpoints;
+    }
+
+    private static async ValueTask<object?> FilterDiagnosticsKeyAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next,
+        byte[] expected)
+    {
+        var supplied = context.HttpContext.Request.Headers[KeyHeader];
+        if (supplied.Count != 1 || !CryptographicOperations.FixedTimeEquals(expected, SHA256.HashData(Encoding.UTF8.GetBytes(supplied[0] ?? string.Empty))))
+        {
+            return Results.Unauthorized();
+        }
+
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        return await next(context);
+    }
+
+    private static async Task<IResult> ReadCanaryAsync(IOptions<OsBrainStoreOptions> store, CancellationToken ct)
+    {
+        var path = CanaryPathOf(store.Value);
+        if (!File.Exists(path)) { return Results.NotFound(); }
+        await using var stream = File.OpenRead(path);
+        return Results.Ok(await JsonSerializer.DeserializeAsync(stream, KernelMcpJsonContext.Default.CanaryRecord, ct));
+    }
+
+    private static async Task<IResult> WriteCanaryAsync(
+        CanaryWrite write,
+        IOptions<OsBrainStoreOptions> store,
+        HttpContext http,
+        IConfiguration configuration,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(write.Value) || write.Value.Length > MaxCanaryLength) { return Results.BadRequest(); }
+        var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
+        var record = new CanaryRecord(write.Value, clock.GetUtcNow(), Revision(configuration), Environment.MachineName);
+        var path = CanaryPathOf(store.Value);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await PersistCanaryAtomicallyAsync(path, record, ct);
+        return Results.Ok(record);
+    }
+
+    private static async Task PersistCanaryAtomicallyAsync(string path, CanaryRecord record, CancellationToken ct)
+    {
+        var staging = $"{path}.{Guid.NewGuid():N}.tmp";
+        await CanaryWrites.WaitAsync(ct);
+        try
+        {
+            await using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await JsonSerializer.SerializeAsync(stream, record, KernelMcpJsonContext.Default.CanaryRecord, ct);
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(staging, path, overwrite: true);
+        }
+        finally
+        {
+            _ = CanaryWrites.Release();
+            if (File.Exists(staging)) { File.Delete(staging); }
+        }
     }
 
     private static SiloReport Report(IServiceProvider provider, IConfiguration configuration)

@@ -11,7 +11,6 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
-    <Project Path="src/IntoChat.OS.Boot.Contracts/IntoChat.OS.Boot.Contracts.csproj" />
     <Project Path="src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <Project Path="src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <Project Path="src/IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
@@ -20,7 +19,10 @@
     <Project Path="src/Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
     <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
+    <Project Path="src/IntoChat.OS.Kernel.Observatory/IntoChat.OS.Kernel.Observatory.csproj" />
+    <Project Path="src/IntoChat.OS.OrleansHost/IntoChat.OS.OrleansHost.csproj" />
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
+    <Project Path="src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" />
     <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <Project Path="src/IntoChat.OS/IntoChat.OS.csproj" />
   </Folder>

@@ -1,0 +1,49 @@
+using System.Text.Json;
+using IntoChat.OS.Modules.Apps;
+
+namespace IntoChat.OS.Kernel.AspireServer;
+
+internal static class SkillBundleHttpValidator
+{
+    internal static async Task<byte[]?> ReadBoundedBodyAsync(Stream body, long maxBytes, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        var scratch = new byte[64 * 1024];
+        long totalRead = 0;
+        int read;
+        while ((read = await body.ReadAsync(scratch, ct).ConfigureAwait(false)) > 0)
+        {
+            totalRead += read;
+            if (totalRead > maxBytes) { return null; }
+            buffer.Write(scratch, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    internal static (SkillBundle? Bundle, string? ExpectedDigest, IResult? Error) DeserializeAndVerify(byte[] payload)
+    {
+        SkillBundle? bundle;
+        try { bundle = JsonSerializer.Deserialize(payload, MarketplaceContractsJson.Default.SkillBundle); }
+        catch (JsonException) { return (null, null, Results.BadRequest("Malformed SkillBundle JSON.")); }
+
+        if (bundle?.Manifest is null) { return (null, null, Results.BadRequest("SkillBundle or Manifest is missing.")); }
+        var expectedDigest = SkillBundle.ComputeDigest(
+            bundle.Manifest, bundle.CompiledHeads, bundle.WeightBlobs,
+            bundle.Expertise, bundle.Scripts, bundle.FeatureFiles, bundle.OwnerRules);
+        if (string.IsNullOrWhiteSpace(bundle.Sha256)
+            || !string.Equals(bundle.Sha256, expectedDigest, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(bundle.Manifest.Sha256, expectedDigest, StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, null, Results.BadRequest("SkillBundle content digest verification failed."));
+        }
+
+        if (!SkillBundleSigning.VerifyBundleSignature(bundle, out var sigError))
+        {
+            return (null, null, Results.BadRequest(sigError ?? "SkillBundle Ed25519 signature verification failed."));
+        }
+
+        var scan = BundlePrivacyAndSafetyScanner.Scan(bundle, compiledPeBlobs: null, requireSigned: true, requireFeatureFiles: false);
+        return scan.Passed ? (bundle, expectedDigest, null) : (null, null, Results.BadRequest($"SkillBundle failed safety scan: {string.Join("; ", scan.Findings)}"));
+    }
+}

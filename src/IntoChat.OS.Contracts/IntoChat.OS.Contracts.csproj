@@ -4,7 +4,7 @@
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.OS.Contracts</PackageId>
-    <Description>The kernel-sandbox process wire and the shared infrastructure contract.</Description>
+    <Description>The kernel-sandbox process wire, boot/child-environment confinement contracts, release manifest, and shared infrastructure contract.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>

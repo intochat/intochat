@@ -2,10 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
 
-/// <summary>
-/// Debug-level console logger factory that routes all log levels to stderr so
-/// <c>--unit-host</c> anonymous stdout pipes remain strictly reserved for NDJSON protocol frames.
-/// </summary>
 internal static class SandboxConsoleLog
 {
     private static readonly ILoggerFactory Factory =

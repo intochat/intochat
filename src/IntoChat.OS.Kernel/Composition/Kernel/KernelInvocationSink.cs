@@ -12,9 +12,6 @@ using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
-// The os side's calls into DigitalBrain plain neurons (06-08): every call goes to the runtime host grain of the [Neuron] class of
-// the target's type, carrying the caller's neuron id in the runtime's provenance slot (RequestContext "db.caller", which host
-// grains read as Context.Caller). The kernel composition owns it (IPlainNeurons, IPlainSignals).
 public sealed class KernelInvocationSink(
     IGrainFactory grains,
     string caller,

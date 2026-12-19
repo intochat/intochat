@@ -1,26 +1,8 @@
-﻿using System.Globalization;
-using System.Reflection;
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Graph;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Units;
-using Grpc.Core;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Kernel.Platform.Proto;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 
@@ -59,7 +41,6 @@ public sealed partial class WholeBrainGraphService
         ("lobe:integrations", ["github.", "linear.", "connection.", "mcp."]),
     ];
 
-
     private static void AddBehaviorEdges(
         BrainTopologyGraph graph,
         string behaviorNodeId,
@@ -68,23 +49,17 @@ public sealed partial class WholeBrainGraphService
         IReadOnlyDictionary<string, string> contractByAlias,
         IReadOnlySet<string> experienceIds)
     {
-        foreach (var signal in subscribedSignals)
+        foreach (var signal in subscribedSignals.Where(static s => !string.IsNullOrWhiteSpace(s)))
         {
-            if (!string.IsNullOrWhiteSpace(signal))
-            {
-                var sourceLobe = ResolveSignalLobe(signal);
-                graph.UpsertEdge($"sub:{sourceLobe}->{behaviorNodeId}:{signal}", sourceLobe, behaviorNodeId, "subscription", signal);
-            }
+            var sourceLobe = ResolveSignalLobe(signal);
+            graph.UpsertEdge($"sub:{sourceLobe}->{behaviorNodeId}:{signal}", sourceLobe, behaviorNodeId, "subscription", signal);
         }
 
-        foreach (var contract in scopedContracts)
+        foreach (var contract in scopedContracts.Where(static c => !string.IsNullOrWhiteSpace(c)))
         {
-            if (!string.IsNullOrWhiteSpace(contract))
-            {
-                var targetId = ResolveContractTargetNode(graph, contract, contractByAlias, experienceIds);
-                var label = BrainActivityHub.ShortContractName(contract);
-                graph.UpsertEdge($"scope:{behaviorNodeId}->{targetId}:{label}", behaviorNodeId, targetId, "scoped_call", label);
-            }
+            var targetId = ResolveContractTargetNode(graph, contract, contractByAlias, experienceIds);
+            var label = BrainActivityHub.ShortContractName(contract);
+            graph.UpsertEdge($"scope:{behaviorNodeId}->{targetId}:{label}", behaviorNodeId, targetId, "scoped_call", label);
         }
     }
 
@@ -95,13 +70,8 @@ public sealed partial class WholeBrainGraphService
         IReadOnlySet<string> experienceIds)
     {
         var shortName = BrainActivityHub.ShortContractName(contract);
-        if (graph.FindNodeByContract(contract, shortName) is { } match)
-        {
-            return match;
-        }
-
-        if (contractByAlias.TryGetValue(contract, out var mapped)
-            && graph.FindNodeByContract(mapped, shortName) is { } mappedMatch)
+        if (graph.FindNodeByContract(contract, shortName) is { } match) { return match; }
+        if (contractByAlias.TryGetValue(contract, out var mapped) && graph.FindNodeByContract(mapped, shortName) is { } mappedMatch)
         {
             return mappedMatch;
         }
@@ -115,23 +85,11 @@ public sealed partial class WholeBrainGraphService
         IReadOnlyDictionary<string, string> contractByAlias,
         IReadOnlySet<string> experienceIds)
     {
-        if (NeuronId.TryParse(rawId, out var parsed))
-        {
-            return EnsureNeuronNode(graph, parsed, contractByAlias, experienceIds);
-        }
-
+        if (NeuronId.TryParse(rawId, out var parsed)) { return EnsureNeuronNode(graph, parsed, contractByAlias, experienceIds); }
         if (!graph.HasNode(rawId))
         {
             var label = rawId.Split('/') is { Length: > 2 } parts ? string.Join('/', parts[2..]) : rawId;
-            graph.UpsertNode(
-                rawId,
-                label,
-                ClassifyNeuronKind(rawId),
-                tier: 1,
-                ResolveLobeId(rawId, null, experienceIds),
-                rawId,
-                weight: 0.9,
-                graph.IsRecentlyActive(rawId));
+            graph.UpsertNode(rawId, label, ClassifyNeuronKind(rawId), tier: 1, ResolveLobeId(rawId, null, experienceIds), rawId, 0.9, graph.IsRecentlyActive(rawId));
         }
 
         return rawId;
@@ -147,15 +105,7 @@ public sealed partial class WholeBrainGraphService
         if (!graph.HasNode(nodeId))
         {
             var contract = contractByAlias.TryGetValue(neuronId.Type, out var c) ? c : neuronId.Type;
-            graph.UpsertNode(
-                nodeId,
-                FormatNeuronLabel(neuronId),
-                ClassifyNeuronKind(neuronId.Type),
-                tier: 1,
-                ResolveLobeId(neuronId.Type, contract, experienceIds),
-                contract,
-                weight: 0.9,
-                graph.IsRecentlyActive(nodeId));
+            graph.UpsertNode(nodeId, FormatNeuronLabel(neuronId), ClassifyNeuronKind(neuronId.Type), tier: 1, ResolveLobeId(neuronId.Type, contract, experienceIds), contract, 0.9, graph.IsRecentlyActive(nodeId));
         }
 
         return nodeId;
@@ -163,14 +113,9 @@ public sealed partial class WholeBrainGraphService
 
     private static NeuronId NormalizeInstanceNeuronId(BrainId brain, string type, string key)
     {
-        if (NeuronId.TryParse(key, out var parsed))
-        {
-            return parsed;
-        }
-
+        if (NeuronId.TryParse(key, out var parsed)) { return parsed; }
         var prefix = brain.Value + "/";
-        var normalizedKey = key.StartsWith(prefix, StringComparison.Ordinal) ? key[prefix.Length..] : key;
-        return new NeuronId(brain, type, normalizedKey);
+        return new NeuronId(brain, type, key.StartsWith(prefix, StringComparison.Ordinal) ? key[prefix.Length..] : key);
     }
 
     private static string FormatNeuronLabel(NeuronId id)
@@ -184,21 +129,9 @@ public sealed partial class WholeBrainGraphService
 
     private static string ClassifyNeuronKind(string type)
     {
-        if (type.StartsWith("ino.", StringComparison.Ordinal))
-        {
-            return "builtin_behavior";
-        }
-
-        if (type.StartsWith("control.", StringComparison.Ordinal))
-        {
-            return "control";
-        }
-
-        if (type.StartsWith("app.", StringComparison.Ordinal))
-        {
-            return "app";
-        }
-
+        if (type.StartsWith("ino.", StringComparison.Ordinal)) { return "builtin_behavior"; }
+        if (type.StartsWith("control.", StringComparison.Ordinal)) { return "control"; }
+        if (type.StartsWith("app.", StringComparison.Ordinal)) { return "app"; }
         return string.Equals(type, "script", StringComparison.Ordinal) ? "behavior_script" : "twin";
     }
 
@@ -225,44 +158,35 @@ public sealed partial class WholeBrainGraphService
             return $"lobe:exp:{experienceOrContract}";
         }
 
-        if (typeOrAlias.StartsWith("app.screen.", StringComparison.OrdinalIgnoreCase))
+        if (TryResolveExperienceLobe(typeOrAlias, experienceIds) is { } expLobe)
         {
-            var appId = ExtractFirstDotSegment(typeOrAlias.AsSpan("app.screen.".Length));
-            if (experienceIds.Contains(appId))
-            {
-                return $"lobe:exp:{appId}";
-            }
-        }
-        else if (typeOrAlias.StartsWith("app.", StringComparison.OrdinalIgnoreCase))
-        {
-            var appId = ExtractFirstDotSegment(typeOrAlias.AsSpan("app.".Length));
-            if (experienceIds.Contains(appId))
-            {
-                return $"lobe:exp:{appId}";
-            }
-        }
-        else if (experienceIds.Contains(typeOrAlias))
-        {
-            return $"lobe:exp:{typeOrAlias}";
+            return expLobe;
         }
 
-        if (typeOrAlias.StartsWith("ino.", StringComparison.OrdinalIgnoreCase))
-        {
-            return "lobe:chat";
-        }
-
+        if (typeOrAlias.StartsWith("ino.", StringComparison.OrdinalIgnoreCase)) { return "lobe:chat"; }
         foreach (var (lobeId, keywords) in LobeKeywordRules)
         {
-            foreach (var keyword in keywords)
-            {
-                if (typeOrAlias.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-                {
-                    return lobeId;
-                }
-            }
+            if (keywords.Any(k => typeOrAlias.Contains(k, StringComparison.OrdinalIgnoreCase))) { return lobeId; }
         }
 
         return "lobe:ui";
+    }
+
+    private static string? TryResolveExperienceLobe(string typeOrAlias, IReadOnlySet<string> experienceIds)
+    {
+        if (typeOrAlias.StartsWith("app.screen.", StringComparison.OrdinalIgnoreCase))
+        {
+            var appId = ExtractFirstDotSegment(typeOrAlias.AsSpan("app.screen.".Length));
+            return experienceIds.Contains(appId) ? $"lobe:exp:{appId}" : null;
+        }
+
+        if (typeOrAlias.StartsWith("app.", StringComparison.OrdinalIgnoreCase))
+        {
+            var appId = ExtractFirstDotSegment(typeOrAlias.AsSpan("app.".Length));
+            return experienceIds.Contains(appId) ? $"lobe:exp:{appId}" : null;
+        }
+
+        return experienceIds.Contains(typeOrAlias) ? $"lobe:exp:{typeOrAlias}" : null;
     }
 
     private static string ExtractFirstDotSegment(ReadOnlySpan<char> span)
@@ -275,13 +199,7 @@ public sealed partial class WholeBrainGraphService
     {
         foreach (var (lobeId, prefixes) in SignalPrefixRules)
         {
-            foreach (var prefix in prefixes)
-            {
-                if (signalAlias.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    return lobeId;
-                }
-            }
+            if (prefixes.Any(p => signalAlias.StartsWith(p, StringComparison.OrdinalIgnoreCase))) { return lobeId; }
         }
 
         return "lobe:ui";
@@ -307,47 +225,22 @@ public sealed partial class WholeBrainGraphService
         => string.IsNullOrEmpty(value) ? string.Empty : await redactor.Redact(value, ct).ConfigureAwait(false) ?? string.Empty;
 
     private static bool NodesEqual(BrainNodeProto a, BrainNodeProto b)
-        => string.Equals(a.Label, b.Label, StringComparison.Ordinal)
-            && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal)
-            && a.Tier == b.Tier
-            && string.Equals(a.LobeId, b.LobeId, StringComparison.Ordinal)
-            && string.Equals(a.ContractOrType, b.ContractOrType, StringComparison.Ordinal)
-            && Math.Abs(a.Weight - b.Weight) < 0.0001
-            && a.Active == b.Active
-            && string.Equals(a.KnotModality, b.KnotModality, StringComparison.Ordinal)
-            && a.IsStablePattern == b.IsStablePattern;
+        => string.Equals(a.Label, b.Label, StringComparison.Ordinal) && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal)
+            && a.Tier == b.Tier && string.Equals(a.LobeId, b.LobeId, StringComparison.Ordinal)
+            && string.Equals(a.ContractOrType, b.ContractOrType, StringComparison.Ordinal) && Math.Abs(a.Weight - b.Weight) < 0.0001
+            && a.Active == b.Active && string.Equals(a.KnotModality, b.KnotModality, StringComparison.Ordinal) && a.IsStablePattern == b.IsStablePattern;
 
     private static bool EdgesEqual(BrainEdgeProto a, BrainEdgeProto b)
-        => string.Equals(a.SourceId, b.SourceId, StringComparison.Ordinal)
-            && string.Equals(a.TargetId, b.TargetId, StringComparison.Ordinal)
-            && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal)
-            && string.Equals(a.Label, b.Label, StringComparison.Ordinal)
+        => string.Equals(a.SourceId, b.SourceId, StringComparison.Ordinal) && string.Equals(a.TargetId, b.TargetId, StringComparison.Ordinal)
+            && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal) && string.Equals(a.Label, b.Label, StringComparison.Ordinal)
             && Math.Abs(a.Weight - b.Weight) < 0.0001;
 
     private static bool ObservatoryEqual(BrainVizObservatorySummaryProto? a, BrainVizObservatorySummaryProto? b)
-    {
-        if (ReferenceEquals(a, b))
-        {
-            return true;
-        }
-
-        if (a is null || b is null)
-        {
-            return false;
-        }
-
-        return Math.Abs(a.System1OffloadPercent - b.System1OffloadPercent) < 0.0001
-            && Math.Abs(a.FractalDimension - b.FractalDimension) < 0.0001
-            && a.PromotedRuleCount == b.PromotedRuleCount
-            && a.KnotCount == b.KnotCount
-            && Math.Abs(a.MeanGateLatencyMs - b.MeanGateLatencyMs) < 0.0001
-            && string.Equals(a.PinVaultStatus, b.PinVaultStatus, StringComparison.Ordinal)
-            && a.ActiveCompartments == b.ActiveCompartments
-            && a.ParkedCompartments == b.ParkedCompartments
-            && Math.Abs(a.PoolRamUsedMb - b.PoolRamUsedMb) < 0.0001
-            && Math.Abs(a.PoolRamLimitMb - b.PoolRamLimitMb) < 0.0001
-            && string.Equals(a.ReplicaStatus, b.ReplicaStatus, StringComparison.Ordinal)
-            && string.Equals(a.ActiveReplica, b.ActiveReplica, StringComparison.Ordinal);
-    }
-
+        => ReferenceEquals(a, b) || (a is not null && b is not null
+            && Math.Abs(a.System1OffloadPercent - b.System1OffloadPercent) < 0.0001 && Math.Abs(a.FractalDimension - b.FractalDimension) < 0.0001
+            && a.PromotedRuleCount == b.PromotedRuleCount && a.KnotCount == b.KnotCount && Math.Abs(a.MeanGateLatencyMs - b.MeanGateLatencyMs) < 0.0001
+            && string.Equals(a.PinVaultStatus, b.PinVaultStatus, StringComparison.Ordinal) && a.ActiveCompartments == b.ActiveCompartments
+            && a.ParkedCompartments == b.ParkedCompartments && Math.Abs(a.PoolRamUsedMb - b.PoolRamUsedMb) < 0.0001
+            && Math.Abs(a.PoolRamLimitMb - b.PoolRamLimitMb) < 0.0001 && string.Equals(a.ReplicaStatus, b.ReplicaStatus, StringComparison.Ordinal)
+            && string.Equals(a.ActiveReplica, b.ActiveReplica, StringComparison.Ordinal));
 }

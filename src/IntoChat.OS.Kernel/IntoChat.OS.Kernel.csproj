@@ -36,9 +36,11 @@
     <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(PublishAot)' != 'true'">
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Orleans.Dashboard" />
+    <ProjectReference Include="../IntoChat.OS.Kernel.Observatory/IntoChat.OS.Kernel.Observatory.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="AspireServer/RelateStudio.html" LogicalName="IntoChat.OS.Kernel.AspireServer.RelateStudio.html" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Azure.Data.Tables" />
@@ -51,11 +53,7 @@
     <PackageReference Include="Grpc.AspNetCore" />
     <PackageReference Include="Grpc.AspNetCore.Web" />
     <PackageReference Include="Microsoft.Orleans.Clustering.AzureStorage" />
-    <PackageReference Include="Microsoft.Agents.AI.DevUI" />
-    <PackageReference Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" />
-    <PackageReference Include="Microsoft.Agents.AI.Hosting.OpenAI" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="QuikGraph" />
   </ItemGroup>
@@ -65,6 +63,7 @@
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="../IntoChat.OS.OrleansHost/IntoChat.OS.OrleansHost.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />

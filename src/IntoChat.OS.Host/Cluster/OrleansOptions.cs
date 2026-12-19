@@ -5,10 +5,8 @@ namespace IntoChat.OS.Host.Cluster;
 
 public sealed class OrleansOptions : IModuleOptions
 {
-    // The blob container both grain stores live in when the integration is present.
     public string GrainStateContainer { get; set; } = IntoChatOSNames.GrainStateContainer;
 
-    // A hosting choice: the AppHost provisions Azurite and projects it into the orleans integration.
     public AzuriteOptions Azurite { get; set; } = new();
 
     public void Validate()

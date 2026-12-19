@@ -11,8 +11,6 @@ internal sealed class SystemLocalProcessProbe(ILogger<SystemLocalProcessProbe> l
 
     public int CurrentProcessId => Environment.ProcessId;
 
-    // Native Windows is the supported proof boundary. Windows containers virtualize process IDs; the registry
-    // discriminator follows dotnet/runtime's PlatformDetection. Linux/macOS retain membership-only recovery.
     public string? Namespace
     {
         get

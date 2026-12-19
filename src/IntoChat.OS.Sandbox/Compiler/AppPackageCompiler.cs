@@ -1,39 +1,22 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
-using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
-using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Synapses;
-using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.Sdk;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>
-/// Compiles pure top-level C# Behavior Scripts (<see cref="OutputKind.ConsoleApplication"/>) alongside
-/// generated <c>DigitalBrainScriptBootstrap</c> ambient bindings, validates API safety and <c>[Neuron]</c>
-/// restrictions via Roslyn's <see cref="SemanticModel"/>, and extracts exact capability, signal, and
-/// <c>[PersonOnly]</c> metadata.
-/// </summary>
 internal sealed class AppPackageCompiler
 {
     internal static AppPackageCompiler Shared { get; } = new();
 
     private const int CacheCapacity = 256;
-
+    private const string GlobalUsingsPath = "BehaviorGlobalUsings.g.cs";
+    private const string ScriptGlobalsPath = "DigitalBrainScriptBootstrap.g.cs";
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Preview);
 
-    private const string GlobalUsingsPath = "BehaviorGlobalUsings.g.cs";
     private const string GlobalUsingsSource = """
         global using System;
         global using System.Collections.Generic;
@@ -57,7 +40,6 @@ internal sealed class AppPackageCompiler
         global using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
         """;
 
-    private const string ScriptGlobalsPath = "DigitalBrainScriptBootstrap.g.cs";
     private const string ScriptGlobalsSource = """
         global using static DigitalBrainScriptBootstrap;
 
@@ -84,11 +66,8 @@ internal sealed class AppPackageCompiler
         }
         """;
 
-    private static readonly SyntaxTree GlobalUsingsTree =
-        CSharpSyntaxTree.ParseText(GlobalUsingsSource, ParseOptions, GlobalUsingsPath, Encoding.UTF8);
-
-    private static readonly SyntaxTree ScriptGlobalsTree =
-        CSharpSyntaxTree.ParseText(ScriptGlobalsSource, ParseOptions, ScriptGlobalsPath, Encoding.UTF8);
+    private static readonly SyntaxTree GlobalUsingsTree = CSharpSyntaxTree.ParseText(GlobalUsingsSource, ParseOptions, GlobalUsingsPath, Encoding.UTF8);
+    private static readonly SyntaxTree ScriptGlobalsTree = CSharpSyntaxTree.ParseText(ScriptGlobalsSource, ParseOptions, ScriptGlobalsPath, Encoding.UTF8);
 
     private readonly IReadOnlyList<MetadataReference> _references;
     private readonly string _referencesFingerprint;
@@ -103,7 +82,7 @@ internal sealed class AppPackageCompiler
     {
         if (references is null)
         {
-            EnsureAdmittedContractAssembliesLoaded();
+            AppPackageCompilerRefs.EnsureAdmittedContractAssembliesLoaded();
         }
 
         var resolved = references ?? ReferenceSet.FromDefaultContext();
@@ -111,90 +90,29 @@ internal sealed class AppPackageCompiler
         _referencesFingerprint = resolved.Fingerprint;
     }
 
-    private static void EnsureAdmittedContractAssembliesLoaded()
-    {
-        var probeDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(AppContext.BaseDirectory) && Directory.Exists(AppContext.BaseDirectory))
-        {
-            probeDirs.Add(AppContext.BaseDirectory);
-        }
-
-        if (Environment.GetEnvironmentVariable("SANDBOX_CONTRACTS_DIR") is { Length: > 0 } envContracts && Directory.Exists(envContracts))
-        {
-            probeDirs.Add(envContracts);
-        }
-
-        foreach (var dir in probeDirs)
-        {
-            foreach (var dll in Directory.EnumerateFiles(dir, "*.dll", SearchOption.TopDirectoryOnly))
-            {
-                var simpleName = Path.GetFileNameWithoutExtension(dll);
-                if (!IntoChat.OS.Host.Surface.SandboxAdmittedReferences.IsAssemblyAllowed(simpleName)
-                    || (!simpleName.StartsWith("IntoChat.", StringComparison.OrdinalIgnoreCase)
-                        && !simpleName.StartsWith("DigitalBrain", StringComparison.OrdinalIgnoreCase)))
-                {
-                    continue;
-                }
-
-                if (AppDomain.CurrentDomain.GetAssemblies().Any(a => !a.IsDynamic && string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase)))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    _ = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
-                }
-                catch (Exception ex) when (ex is BadImageFormatException or FileLoadException or FileNotFoundException)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Skipped contract preload for '{dll}': {ex.Message}");
-                }
-            }
-        }
-    }
-
-    public static string ComputeSha256(string csharpSource)
-    {
-        ArgumentNullException.ThrowIfNull(csharpSource);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(csharpSource)));
-    }
+    public static string ComputeSha256(string csharpSource) => AppPackageCompilerRefs.ComputeSha256(csharpSource);
+    internal static Type? ResolveLoadedType(string fullName) => AppPackageCompilerRefs.ResolveLoadedType(fullName);
+    internal static string SignalAliasOf(Type signal) => AppPackageCompilerRefs.SignalAliasOf(signal);
+    internal static string FullTypeName(ITypeSymbol type) => AppPackageCompilerRefs.FullTypeName(type);
+    internal static string ClrTypeName(INamedTypeSymbol type) => AppPackageCompilerRefs.ClrTypeName(type);
 
     public CompiledAppPackage Compile(AppPackage package)
     {
         ArgumentNullException.ThrowIfNull(package);
-        var csFiles = package.SourceFiles
-            .Where(static file => file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(static file => file.Path, StringComparer.Ordinal)
-            .ToArray();
+        var csFiles = package.SourceFiles.Where(static file => file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).OrderBy(static file => file.Path, StringComparer.Ordinal).ToArray();
         if (csFiles.Length == 0)
         {
             return new CompiledAppPackage(false, [], null, ["Package contains no C# source files."]);
         }
 
-        var compilation = CompileTrees(
-            package.Key,
-            csFiles.Select(static f => (f.Path, f.Code)),
-            ComputeSha256(string.Join('\0', csFiles.Select(static f => f.Code))));
-
+        var compilation = CompileTrees(package.Key, csFiles.Select(static f => (f.Path, f.Code)), ComputeSha256(string.Join('\0', csFiles.Select(static f => f.Code))));
         if (!compilation.Succeeded)
         {
             return new CompiledAppPackage(false, [], null, compilation.Errors);
         }
 
-        var enriched = package with
-        {
-            Needs = new AppPackageNeeds(
-                [],
-                compilation.Capabilities.SubscribedSignals,
-                [],
-                []),
-        };
-        var digest = AppPackage.ComputeDigest(
-            enriched.Key,
-            enriched.Version,
-            enriched.SourceFiles,
-            enriched.DefaultSettingsJson);
-
+        var enriched = package with { Needs = new AppPackageNeeds([], compilation.Capabilities.SubscribedSignals, [], []) };
+        var digest = AppPackage.ComputeDigest(enriched.Key, enriched.Version, enriched.SourceFiles, enriched.DefaultSettingsJson);
         return new CompiledAppPackage(true, compilation.AssemblyBytes, enriched with { Digest = digest }, []);
     }
 
@@ -206,10 +124,9 @@ internal sealed class AppPackageCompiler
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         var source = csharpSource ?? string.Empty;
         var sha256 = ComputeSha256(source);
-
         if (string.IsNullOrWhiteSpace(source))
         {
-            var caps = new BehaviorCapabilities(scriptId, sha256, [], [], [], IsValid: false, ["Behavior script source cannot be empty."]);
+            var caps = new BehaviorCapabilities(scriptId, sha256, [], [], [], false, ["Behavior script source cannot be empty."]);
             return new BehaviorScriptCompilation(false, [], [], caps, caps.ValidationErrors);
         }
 
@@ -219,9 +136,7 @@ internal sealed class AppPackageCompiler
             return cached;
         }
 
-        var fileName = $"{SanitizeScriptFileName(scriptId)}.cs";
-        var result = CompileTrees(scriptId, [(fileName, source)], sha256);
-
+        var result = CompileTrees(scriptId, [($"{AppPackageCompilerRefs.SanitizeScriptFileName(scriptId)}.cs", source)], sha256);
         if (_cache.Count >= CacheCapacity)
         {
             _cache.Clear();
@@ -230,220 +145,104 @@ internal sealed class AppPackageCompiler
         return _cache.GetOrAdd(cacheKey, result);
     }
 
-    internal BehaviorScriptCompilation CompileFiles(
-        string scriptId,
-        IReadOnlyList<(string Path, string Source)> userFiles,
-        string sha256)
+    internal BehaviorScriptCompilation CompileFiles(string scriptId, IReadOnlyList<(string Path, string Source)> userFiles, string sha256)
         => CompileTrees(scriptId, userFiles, sha256);
 
-    private BehaviorScriptCompilation CompileTrees(
-        string scriptId,
-        IEnumerable<(string Path, string Source)> userFiles,
-        string sha256)
+    private BehaviorScriptCompilation CompileTrees(string scriptId, IEnumerable<(string Path, string Source)> userFiles, string sha256)
     {
-        var userTrees = userFiles
-            .Select(f => CSharpSyntaxTree.ParseText(f.Source, ParseOptions, f.Path, Encoding.UTF8))
-            .ToArray();
+        var userTrees = userFiles.Select(static f => CSharpSyntaxTree.ParseText(f.Source, ParseOptions, f.Path, Encoding.UTF8)).ToArray();
+        var assemblyName = $"behavior.{AppPackageCompilerRefs.SanitizeScriptFileName(scriptId)}.{sha256[..8]}";
+        var compilation = CSharpCompilation.Create(assemblyName, [.. userTrees, GlobalUsingsTree, ScriptGlobalsTree], _references, new CSharpCompilationOptions(OutputKind.ConsoleApplication, nullableContextOptions: NullableContextOptions.Enable, deterministic: true, allowUnsafe: false));
+        var (errors, scoped, signals, personOnly) = InspectTrees(compilation, userTrees);
+        if (AddCompilationDiagnostics(compilation, errors))
+        {
+            return BuildFailedResult(scriptId, sha256, scoped, signals, personOnly, errors);
+        }
 
-        var assemblyName = $"behavior.{SanitizeScriptFileName(scriptId)}.{sha256[..8]}";
-        var compilation = CSharpCompilation.Create(
-            assemblyName,
-            [.. userTrees, GlobalUsingsTree, ScriptGlobalsTree],
-            _references,
-            new CSharpCompilationOptions(
-                OutputKind.ConsoleApplication,
-                nullableContextOptions: NullableContextOptions.Enable,
-                deterministic: true,
-                allowUnsafe: false));
+        return EmitCompilation(compilation, scriptId, sha256, errors, scoped, signals, personOnly);
+    }
 
+    private static (HashSet<string> Errors, SortedSet<string> Scoped, SortedSet<string> Signals, SortedSet<string> PersonOnly) InspectTrees(
+        CSharpCompilation compilation,
+        SyntaxTree[] userTrees)
+    {
         var errors = new HashSet<string>(StringComparer.Ordinal);
-        var scopedContracts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var subscribedSignals = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var personOnlyCalls = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-
+        var scoped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var signals = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var personOnly = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var tree in userTrees)
         {
-            var semanticModel = compilation.GetSemanticModel(tree);
-            var inspector = new BehaviorScriptSemanticInspector(
-                semanticModel,
-                errors,
-                scopedContracts,
-                subscribedSignals,
-                personOnlyCalls);
-            inspector.Visit(tree.GetRoot());
+            new BehaviorScriptSemanticInspector(compilation.GetSemanticModel(tree), errors, scoped, signals, personOnly).Visit(tree.GetRoot());
         }
 
-        var compilerErrors = compilation.GetDiagnostics()
-            .Where(static d => d.Severity == DiagnosticSeverity.Error)
-            .Select(static d => FormatDiagnostic(d))
-            .ToArray();
+        return (errors, scoped, signals, personOnly);
+    }
 
-        if (compilerErrors.Length > 0)
+    private static bool AddCompilationDiagnostics(CSharpCompilation compilation, HashSet<string> errors)
+    {
+        var compilerErrors = compilation.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error).Select(AppPackageCompilerRefs.FormatDiagnostic).ToArray();
+        foreach (var err in compilerErrors)
         {
-            foreach (var err in compilerErrors)
-            {
-                errors.Add(err);
-            }
-
-            var failedCaps = new BehaviorCapabilities(
-                scriptId,
-                sha256,
-                [.. scopedContracts],
-                [.. subscribedSignals],
-                [.. personOnlyCalls],
-                IsValid: false,
-                [.. errors]);
-            return new BehaviorScriptCompilation(false, [], [], failedCaps, failedCaps.ValidationErrors);
+            errors.Add(err);
         }
 
+        return compilerErrors.Length > 0;
+    }
+
+    private static BehaviorScriptCompilation EmitCompilation(
+        CSharpCompilation compilation,
+        string scriptId,
+        string sha256,
+        HashSet<string> errors,
+        SortedSet<string> scoped,
+        SortedSet<string> signals,
+        SortedSet<string> personOnly)
+    {
         using var peStream = new MemoryStream();
         using var pdbStream = new MemoryStream();
-        var emitResult = compilation.Emit(
-            peStream,
-            pdbStream,
-            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
-
+        var emitResult = compilation.Emit(peStream, pdbStream, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         if (!emitResult.Success)
         {
-            foreach (var d in emitResult.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error))
-            {
-                errors.Add(FormatDiagnostic(d));
-            }
-
-            if (errors.Count == 0)
-            {
-                errors.Add("Behavior script compilation failed.");
-            }
-            else if (errors.Any(static e => e.Contains("CS5001", StringComparison.Ordinal)))
-            {
-                errors.Add("Hint: Behavior scripts are top-level C# programs (no wrapping class/Main needed) with pre-bound `Brain` and `ct` globals. Example: `await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id)); await conv.PostReply(\"ino\", \"hi\", ct: ct); }`");
-            }
-
-            var failedCaps = new BehaviorCapabilities(
-                scriptId,
-                sha256,
-                [.. scopedContracts],
-                [.. subscribedSignals],
-                [.. personOnlyCalls],
-                IsValid: false,
-                [.. errors]);
-            return new BehaviorScriptCompilation(false, [], [], failedCaps, failedCaps.ValidationErrors);
+            AddEmitFailureDiagnostics(emitResult, errors);
+            return BuildFailedResult(scriptId, sha256, scoped, signals, personOnly, errors);
         }
 
         var assemblyBytes = peStream.ToArray();
         var symbolsBytes = pdbStream.ToArray();
-
-        ValidateEmittedPePInvoke(assemblyBytes, errors);
-
+        AppPackageCompilerRefs.ValidateEmittedPePInvoke(assemblyBytes, errors);
         var finalErrors = errors.ToArray();
-        var capabilities = new BehaviorCapabilities(
-            scriptId,
-            sha256,
-            [.. scopedContracts],
-            [.. subscribedSignals],
-            [.. personOnlyCalls],
-            IsValid: finalErrors.Length == 0,
-            finalErrors);
-
+        var capabilities = new BehaviorCapabilities(scriptId, sha256, [.. scoped], [.. signals], [.. personOnly], finalErrors.Length == 0, finalErrors);
         return finalErrors.Length > 0
             ? new BehaviorScriptCompilation(false, [], [], capabilities, finalErrors)
             : new BehaviorScriptCompilation(true, assemblyBytes, symbolsBytes, capabilities, []);
     }
 
-    private static void ValidateEmittedPePInvoke(byte[] assemblyBytes, HashSet<string> errors)
+    private static void AddEmitFailureDiagnostics(EmitResult emitResult, HashSet<string> errors)
     {
-        using var pe = new PEReader(ImmutableArray.Create(assemblyBytes));
-        var reader = pe.GetMetadataReader();
-
-        foreach (var methodHandle in reader.MethodDefinitions)
+        foreach (var d in emitResult.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error))
         {
-            var method = reader.GetMethodDefinition(methodHandle);
-            if ((method.Attributes & MethodAttributes.PinvokeImpl) != 0 || !method.GetImport().Name.IsNil)
-            {
-                errors.Add($"P/Invoke '{reader.GetString(method.Name)}' is restricted in behavior scripts.");
-            }
+            errors.Add(AppPackageCompilerRefs.FormatDiagnostic(d));
+        }
+
+        if (errors.Count == 0)
+        {
+            errors.Add("Behavior script compilation failed.");
+        }
+        else if (errors.Any(static e => e.Contains("CS5001", StringComparison.Ordinal)))
+        {
+            errors.Add("Hint: Behavior scripts are top-level C# programs (no wrapping class/Main needed) with pre-bound `Brain` and `ct` globals. Example: `await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id)); await conv.PostReply(\"ino\", \"hi\", ct: ct); }`");
         }
     }
 
-    private static string FormatDiagnostic(Diagnostic d)
+    private static BehaviorScriptCompilation BuildFailedResult(
+        string scriptId,
+        string sha256,
+        SortedSet<string> scoped,
+        SortedSet<string> signals,
+        SortedSet<string> personOnly,
+        HashSet<string> errors)
     {
-        if (!d.Location.IsInSource)
-        {
-            return $"{d.Id}: {d.GetMessage()}";
-        }
-
-        var span = d.Location.GetLineSpan();
-        return $"{span.Path}({span.StartLinePosition.Line + 1}): {d.Id}: {d.GetMessage()}";
+        var caps = new BehaviorCapabilities(scriptId, sha256, [.. scoped], [.. signals], [.. personOnly], false, [.. errors]);
+        return new BehaviorScriptCompilation(false, [], [], caps, caps.ValidationErrors);
     }
-
-    private static string SanitizeScriptFileName(string scriptId)
-    {
-        var chars = scriptId.Trim().Select(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' ? ch : '_').ToArray();
-        return chars.Length == 0 ? "BehaviorScript" : new string(chars);
-    }
-
-    internal static Type? ResolveLoadedType(string fullName)
-    {
-        var normalized = NormalizeContractName(fullName);
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            if (assembly.IsDynamic || assembly.IsCollectible)
-            {
-                continue;
-            }
-
-            var direct = assembly.GetType(normalized, throwOnError: false);
-            if (direct is not null)
-            {
-                return direct;
-            }
-        }
-
-        return null;
-    }
-
-    private static string NormalizeContractName(string raw)
-    {
-        var comma = raw.IndexOf(',', StringComparison.Ordinal);
-        return (comma >= 0 ? raw[..comma] : raw).Trim();
-    }
-
-    internal static string SignalAliasOf(Type signal)
-        => signal.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signal.Name;
-
-    internal static string FullTypeName(ITypeSymbol type)
-    {
-        if (type is INamedTypeSymbol named)
-        {
-            var def = named.OriginalDefinition;
-            var name = def.Name;
-            for (var outer = def.ContainingType; outer is not null; outer = outer.ContainingType)
-            {
-                name = outer.Name + "." + name;
-            }
-
-            return def.ContainingNamespace is { IsGlobalNamespace: false } ns
-                ? ns.ToDisplayString() + "." + name
-                : name;
-        }
-
-        return type.ToDisplayString();
-    }
-
-    internal static string ClrTypeName(INamedTypeSymbol type)
-    {
-        var def = type.OriginalDefinition;
-        var leaf = def.Arity > 0 ? $"{def.Name}`{def.Arity}" : def.Name;
-        var name = leaf;
-        for (var outer = def.ContainingType; outer is not null; outer = outer.ContainingType)
-        {
-            var outerLeaf = outer.Arity > 0 ? $"{outer.Name}`{outer.Arity}" : outer.Name;
-            name = outerLeaf + "+" + name;
-        }
-
-        return def.ContainingNamespace is { IsGlobalNamespace: false } ns
-            ? ns.ToDisplayString() + "." + name
-            : name;
-    }
-
 }

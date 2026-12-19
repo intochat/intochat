@@ -1,4 +1,3 @@
-// os-only: Linux SO_PEERCRED peer UID/PID attestation and Kestrel Unix Domain Socket connection features.
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using DigitalBrain.Capabilities.Storage.Confinement;
@@ -47,18 +46,40 @@ public static partial class UnixSocketPeerCredentials
     {
         ArgumentNullException.ThrowIfNull(socket);
         identity = default;
-
         if (!OperatingSystem.IsLinux() || socket.AddressFamily != AddressFamily.Unix)
         {
             return false;
         }
 
         var handle = socket.SafeHandle;
-        if (handle.IsInvalid || handle.IsClosed)
-        {
-            return false;
-        }
+        return !handle.IsInvalid && !handle.IsClosed && TryReadFromHandle(handle, out identity);
+    }
 
+    public static void UseUnixPeerCredentialAttestation(
+        this IConnectionBuilder builder,
+        IReadOnlyCollection<uint>? allowedUserIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var allowed = ResolveAllowedUserIds(allowedUserIds);
+
+        builder.Use(next => async connection =>
+        {
+            var peer = ReadConnectionPeer(connection);
+            if (OperatingSystem.IsLinux() && allowed is not null && (peer is null || !allowed.Contains(peer.Value.UserId)))
+            {
+                connection.Abort(new ConnectionAbortedException(
+                    "Connection aborted: Unix Domain Socket SO_PEERCRED UID is not authorized for the Sovereign OS surface."));
+                return;
+            }
+
+            connection.Features.Set<IUnixPeerIdentityFeature>(new UnixPeerIdentityFeature(peer, isUnixDomainSocket: true));
+            await next(connection).ConfigureAwait(false);
+        });
+    }
+
+    private static bool TryReadFromHandle(SafeHandle handle, out UnixPeerIdentity identity)
+    {
+        identity = default;
         var added = false;
         try
         {
@@ -66,8 +87,7 @@ public static partial class UnixSocketPeerCredentials
             var fd = (int)handle.DangerousGetHandle();
             var cred = default(LinuxUcred);
             var len = Marshal.SizeOf<LinuxUcred>();
-            if (GetSockOptLinux(fd, SolSocketLinux, SoPeerCredLinux, ref cred, ref len) != 0
-                || len < Marshal.SizeOf<LinuxUcred>())
+            if (GetSockOptLinux(fd, SolSocketLinux, SoPeerCredLinux, ref cred, ref len) != 0 || len < Marshal.SizeOf<LinuxUcred>())
             {
                 return false;
             }
@@ -77,62 +97,31 @@ public static partial class UnixSocketPeerCredentials
         }
         finally
         {
-            if (added)
-            {
-                handle.DangerousRelease();
-            }
+            if (added) { handle.DangerousRelease(); }
         }
     }
 
-    public static void UseUnixPeerCredentialAttestation(
-        this IConnectionBuilder builder,
-        IReadOnlyCollection<uint>? allowedUserIds = null)
+    private static HashSet<uint>? ResolveAllowedUserIds(IReadOnlyCollection<uint>? allowedUserIds)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        HashSet<uint>? allowed = null;
         if (allowedUserIds is { Count: > 0 })
         {
-            allowed = [.. allowedUserIds];
-        }
-        else if (OperatingSystem.IsLinux())
-        {
-            var euid = GetEffectiveUidLinux();
-            allowed = [0u, euid];
+            return [.. allowedUserIds];
         }
 
-        builder.Use(next => async connection =>
-        {
-            UnixPeerIdentity? peer = null;
-            var socketFeature = connection.Features.Get<IConnectionSocketFeature>();
-            if (socketFeature?.Socket is { AddressFamily: AddressFamily.Unix } socket
-                && TryReadPeerIdentity(socket, out var attested))
-            {
-                peer = attested;
-            }
+        return OperatingSystem.IsLinux() ? [0u, GetEffectiveUidLinux()] : null;
+    }
 
-            if (OperatingSystem.IsLinux() && allowed is not null)
-            {
-                if (peer is null || !allowed.Contains(peer.Value.UserId))
-                {
-                    connection.Abort(new ConnectionAbortedException(
-                        "Connection aborted: Unix Domain Socket SO_PEERCRED UID is not authorized for the Sovereign OS surface."));
-                    return;
-                }
-            }
-
-            connection.Features.Set<IUnixPeerIdentityFeature>(new UnixPeerIdentityFeature(peer, isUnixDomainSocket: true));
-            await next(connection).ConfigureAwait(false);
-        });
+    private static UnixPeerIdentity? ReadConnectionPeer(ConnectionContext connection)
+    {
+        var socketFeature = connection.Features.Get<IConnectionSocketFeature>();
+        return socketFeature?.Socket is { AddressFamily: AddressFamily.Unix } socket && TryReadPeerIdentity(socket, out var attested)
+            ? attested
+            : null;
     }
 }
 
 public static class UnixSocketEndpointPreparer
 {
-    /// <summary>
-    /// Validates that <paramref name="socketPath"/> is a canonical rooted path without traversal, creates its parent
-    /// directory with owner-only (<c>0700</c>) permissions, refuses to overwrite a socket with a live listener, and
-    /// unlinks stale leftover socket files cleanly.
-    /// </summary>
     public static string PrepareDirectoryAndCleanStaleSocket(string socketPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
@@ -152,33 +141,13 @@ public static class UnixSocketEndpointPreparer
         }
 
         var confinedPath = PathConfinement.ResolveUnder(parentDir, cleanName, refuseLinks: false);
-        var fileInfo = new FileInfo(confinedPath);
-        if (fileInfo.LinkTarget is not null)
+        if (new FileInfo(confinedPath).LinkTarget is not null)
         {
             throw new ConfinementDenied(ConfinementReason.LinkEscape);
         }
 
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(parentDir);
-        }
-        else
-        {
-            const UnixFileMode ownerDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-            Directory.CreateDirectory(parentDir, ownerDir);
-            File.SetUnixFileMode(parentDir, ownerDir);
-        }
-
-        if (File.Exists(confinedPath))
-        {
-            if (UnixSocketReadinessProbe.IsListening(confinedPath))
-            {
-                throw new IOException($"Unix Domain Socket '{confinedPath}' is already owned by a live listening process.");
-            }
-
-            File.Delete(confinedPath);
-        }
-
+        EnsureOwnerDirectory(parentDir);
+        CleanStaleSocketFile(confinedPath);
         return confinedPath;
     }
 
@@ -190,5 +159,33 @@ public static class UnixSocketEndpointPreparer
         }
 
         File.SetUnixFileMode(socketPath, unixMode ?? (UnixFileMode.UserRead | UnixFileMode.UserWrite));
+    }
+
+    private static void EnsureOwnerDirectory(string parentDir)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(parentDir);
+            return;
+        }
+
+        const UnixFileMode ownerDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Directory.CreateDirectory(parentDir, ownerDir);
+        File.SetUnixFileMode(parentDir, ownerDir);
+    }
+
+    private static void CleanStaleSocketFile(string confinedPath)
+    {
+        if (!File.Exists(confinedPath))
+        {
+            return;
+        }
+
+        if (UnixSocketReadinessProbe.IsListening(confinedPath))
+        {
+            throw new IOException($"Unix Domain Socket '{confinedPath}' is already owned by a live listening process.");
+        }
+
+        File.Delete(confinedPath);
     }
 }

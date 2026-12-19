@@ -1,14 +1,16 @@
 using System.Reflection;
 using System.Runtime.Loader;
+using IntoChat.OS.Host.Surface;
 
 namespace IntoChat.OS.Sandbox;
 
-/// <summary>Collectible assembly load context that isolates sandboxed user apps and runtime synapses from host assemblies.</summary>
 internal sealed class AppLoadContext(string name, string? contractsDirectory = null) : AssemblyLoadContext(name, isCollectible: true)
 {
-    // Checked before the module contracts allowance below, so the identity module's contracts are refused too. The OS host
-    // layer (IntoChat.OS.Host) is ASP.NET and Orleans host code. Every IntoChat.OS name here must be a real project;
-    // SandboxGuardFacts fails when one goes stale.
+    private const string ModulePrefix = "IntoChat.OS.Modules.";
+    private const string ComponentPrefix = "IntoChat.";
+    private const string OsPrefix = "IntoChat.OS.";
+    private const string ContractsSuffix = ".Contracts";
+
     private static readonly string[] ForbiddenPrefixes =
     [
         "System.Diagnostics.Process",
@@ -28,13 +30,6 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
         "DigitalBrain.Runtime.Orleans",
         "DigitalBrain.Identity",
     ];
-
-    // A module or component reaches sandboxed code through its Contracts assembly only. Its implementation carries process,
-    // file, network and Orleans code, and the kernel's bin folder (the contracts directory) holds every one.
-    private const string ModulePrefix = "IntoChat.OS.Modules.";
-    private const string ComponentPrefix = "IntoChat.";
-    private const string OsPrefix = "IntoChat.OS.";
-    private const string ContractsSuffix = ".Contracts";
 
     private static string? _registeredContractsDirectory;
     private static int _resolverAttached;
@@ -56,25 +51,39 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
     internal static bool IsAssemblyAllowed(string? assemblyName)
         => !string.IsNullOrWhiteSpace(assemblyName)
             && !IsForbidden(assemblyName)
-            && (IsModuleContracts(assemblyName) || IntoChat.OS.Host.Surface.SandboxAdmittedReferences.IsAssemblyAllowed(assemblyName));
+            && (IsModuleContracts(assemblyName) || SandboxAdmittedReferences.IsAssemblyAllowed(assemblyName));
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         ArgumentNullException.ThrowIfNull(assemblyName);
-
         if (!IsAssemblyAllowed(assemblyName.Name))
         {
             throw new FileLoadException($"Assembly '{assemblyName.Name}' is not permitted in the app sandbox.");
         }
 
+        if (FindAlreadyLoaded(assemblyName.Name) is { } existing)
+        {
+            return existing;
+        }
+
+        return LoadFromDefaultOrProbe(assemblyName);
+    }
+
+    private Assembly? FindAlreadyLoaded(string? name)
+    {
         foreach (var loaded in Default.Assemblies)
         {
-            if (string.Equals(loaded.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(loaded.GetName().Name, name, StringComparison.OrdinalIgnoreCase))
             {
                 return loaded;
             }
         }
 
+        return null;
+    }
+
+    private Assembly? LoadFromDefaultOrProbe(AssemblyName assemblyName)
+    {
         try
         {
             return Default.LoadFromAssemblyName(assemblyName);
@@ -95,7 +104,6 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
         }
     }
 
-    // IntoChat.OS.Modules.<Module>.Contracts or IntoChat.<Component>.Contracts, with one module/component name between the prefix and the suffix.
     private static bool IsModuleContracts(string assemblyName)
     {
         if (!assemblyName.EndsWith(ContractsSuffix, StringComparison.OrdinalIgnoreCase))

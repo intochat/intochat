@@ -1,17 +1,5 @@
-#pragma warning disable ASPIREPIPELINES001
-using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Pipelines;
-using DigitalBrain.Capabilities.Http;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Release;
-using IntoChat.OS.Release.Distribution;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using System.Text.Json.Serialization;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
@@ -26,6 +14,10 @@ public sealed record CandidateVerificationReport(
     string[] Steps,
     string[] Warnings);
 
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
+[JsonSerializable(typeof(CandidateVerificationReport))]
+internal sealed partial class CandidateReportJsonContext : JsonSerializerContext;
+
 public static class CandidateReport
 {
     public static string Directory(string repoRoot) => Path.Combine(repoRoot, "artifacts", "candidate-verification");
@@ -37,7 +29,7 @@ public static class CandidateReport
         var dir = Directory(repoRoot);
         System.IO.Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "report.json");
-        var payload = JsonSerializer.Serialize(report, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
+        var payload = JsonSerializer.Serialize(report, CandidateReportJsonContext.Default.CandidateVerificationReport);
         File.WriteAllText(path, payload + Environment.NewLine);
         return path;
     }

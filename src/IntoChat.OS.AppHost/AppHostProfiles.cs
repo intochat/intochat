@@ -5,10 +5,6 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.AppHost;
 
-/// <summary>
-/// Predefined deployment profiles for IntoChat.OS AppHost.
-/// Provider credentials (e.g. OpenAI API key) and runtimes (e.g. Ollama) are auto-provisioned from the active <see cref="AIProfile"/>.
-/// </summary>
 internal static class AppHostProfiles
 {
     public static IResourceBuilder<IntoChatOSResource> AddIntoChatOS(
@@ -21,20 +17,15 @@ internal static class AppHostProfiles
         ArgumentNullException.ThrowIfNull(profile);
         if (string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"]))
         {
-            // Keep zero-Docker NativeFigCraftEngine & ArtCraftStudioNeuron hosted in local runs while ArtCraft container backing stays Off.
             builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "true";
         }
 
-        return OperatingSystemHosting.AddIntoChatOS(builder, name, hosting)
-            .UseProfile(profile);
+        return OperatingSystemHosting.AddIntoChatOS(builder, name, hosting).UseProfile(profile);
     }
 
     public static IResourceBuilder<IntoChatOSResource> UseLocalProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Local);
-
     public static IResourceBuilder<IntoChatOSResource> UseCloudProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Cloud);
-
     public static IResourceBuilder<IntoChatOSResource> UseHybridProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Hybrid);
-
     public static IResourceBuilder<IntoChatOSResource> UseSovereignJarvisProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.SovereignJarvis);
 
     public static IResourceBuilder<IntoChatOSResource> UseProfile(this IResourceBuilder<IntoChatOSResource> os, AIProfile profile) => os
@@ -46,6 +37,6 @@ internal static class AppHostProfiles
             .ClickHouse(ResourceBacking.Off)
             .Playwright(ResourceBacking.Off)
             .Azurite(ResourceBacking.Off)
-            .ArtCraft(ResourceBacking.Off)
+            .ArtCraft(ResourceBacking.LocalContainer)
             .Sandbox(ResourceBacking.Off));
 }

@@ -40,10 +40,10 @@ public sealed class SynapseCompiler
 #endif
 
     private readonly ReferenceSet references;
+    private int emits;
 #if !DIGITALBRAIN_AOT
     private readonly ImmutableArray<DiagnosticAnalyzer> analyzers;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SynapseBuild> cache = new(StringComparer.Ordinal);
-    private int emits;
 #endif
 
     private static readonly Lazy<SynapseCompiler> DefaultInstance = new(() => new SynapseCompiler(ReferenceSet.FromDefaultContext()));
@@ -58,6 +58,8 @@ public sealed class SynapseCompiler
         this.references = references;
 #if !DIGITALBRAIN_AOT
         analyzers = GetDefaultAnalyzers();
+#else
+        emits = 0;
 #endif
     }
 
@@ -72,11 +74,7 @@ public sealed class SynapseCompiler
     }
 #endif
 
-#if !DIGITALBRAIN_AOT
     internal int Emits => Volatile.Read(ref emits);
-#else
-    internal int Emits => 0;
-#endif
 
     public SynapseBuild Compile(SynapseSource source)
     {

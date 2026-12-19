@@ -1,5 +1,7 @@
 using DigitalBrain.Neurons;
 using IntoChat.OS.Contracts.Infra;
+using IntoChat.OS.Host.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Kernel.Infra;
 
@@ -8,13 +10,15 @@ public sealed class InfraNeuron(
     LocalSqliteInfraProvider sqlite,
     DockerInfraProvider? docker = null,
     AspireInfraProvider? aspire = null,
-    SovereignNativeInfraProvider? sovereignNative = null) : Neuron, IInfra
+    IConfiguration? configuration = null) : Neuron, IInfra
 {
+    private bool IsSovereign => IntoChatOSNames.IsSovereignTopology(configuration?[IntoChatOSNames.TopologyKey]);
+
     public async Task<InfraCapabilities> Capabilities(CancellationToken cancellationToken = default)
     {
-        if (sovereignNative is not null && aspire is null && docker is null)
+        if (IsSovereign && aspire is null && docker is null)
         {
-            var nativeReady = await sovereignNative.IsAvailableAsync(cancellationToken);
+            var nativeReady = await sqlite.IsAvailableAsync(cancellationToken);
             return new InfraCapabilities(AspireAttached: false, DockerAvailable: false, SqliteAvailable: nativeReady);
         }
 
@@ -29,13 +33,9 @@ public sealed class InfraNeuron(
         CancellationToken cancellationToken = default)
     {
         var caps = await Capabilities(cancellationToken);
-
-        if (engine == DatabaseEngine.Sqlite ||
-            (engine == DatabaseEngine.Auto && !caps.AspireAttached && !caps.DockerAvailable))
+        if (engine == DatabaseEngine.Sqlite || (engine == DatabaseEngine.Auto && !caps.AspireAttached && !caps.DockerAvailable))
         {
-            return sovereignNative is not null
-                ? await sovereignNative.CreateDatabaseAsync(name, cancellationToken)
-                : await sqlite.CreateDatabaseAsync(name, cancellationToken);
+            return await sqlite.CreateDatabaseAsync(name, cancellationToken);
         }
 
         if (caps.AspireAttached && aspire is not null)
@@ -48,12 +48,15 @@ public sealed class InfraNeuron(
             return await docker.CreateDatabaseAsync(name, cancellationToken);
         }
 
-        return new DatabaseResult(
+        return MissingPostgresResult();
+    }
+
+    private DatabaseResult MissingPostgresResult()
+        => new(
             Succeeded: false,
             Engine: DatabaseEngine.Postgres,
             ConnectionString: null,
-            Error: sovereignNative is not null
+            Error: IsSovereign
                 ? "Bare-metal Sovereign OS runs containerless without Docker; ask for a local SQLite or embedded RelateDB store instead."
                 : "Postgres requires Docker or AppHost. Install Docker, or ask me to create a local SQLite database instead.");
-    }
 }

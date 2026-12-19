@@ -3,11 +3,6 @@ using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.UI;
 
-/// <summary>
-/// Shared DDD WebSurface base class for full-bleed embedded browser apps
-/// (Orleans, Aspire, DevUI, ArtCraft).
-/// Eliminates duplicated AppShell + frameless WebBrowser boilerplate across apps.
-/// </summary>
 public abstract class EmbeddedWebApp<TState> : AggregateScreen<TState>
     where TState : class, new()
 {

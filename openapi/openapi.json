@@ -689,7 +689,7 @@
     "/api/marketplace/packages": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "MarketplacePackageEndpoints"
         ],
         "responses": {
           "200": {
@@ -699,7 +699,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "MarketplacePackageEndpoints"
         ],
         "responses": {
           "200": {
@@ -711,7 +711,7 @@
     "/api/marketplace/packages/{id}/index.json": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "MarketplacePackageEndpoints"
         ],
         "parameters": [
           {
@@ -733,7 +733,7 @@
     "/api/marketplace/skills": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "MarketplaceSkillEndpoints"
         ],
         "responses": {
           "200": {
@@ -930,7 +930,7 @@
     "/auth/webview-enter": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "WebViewTicketEndpoints"
         ],
         "responses": {
           "200": {
@@ -942,7 +942,7 @@
     "/auth/webview-ticket": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "WebViewTicketEndpoints"
         ],
         "responses": {
           "200": {
@@ -3685,7 +3685,7 @@
     "/edge/sandbox/invoke": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "SandboxEdgeEndpoints"
         ],
         "requestBody": {
           "content": {
@@ -3707,7 +3707,7 @@
     "/edge/sandbox/logs": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "SandboxEdgeEndpoints"
         ],
         "requestBody": {
           "content": {
@@ -3729,7 +3729,7 @@
     "/edge/sandbox/signals": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "SandboxEdgeEndpoints"
         ],
         "requestBody": {
           "content": {
@@ -4447,7 +4447,7 @@
     "/runtime/shutdown": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "RuntimeShutdownEndpoints"
         ],
         "responses": {
           "200": {
@@ -4459,7 +4459,7 @@
     "/runtime/status": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "RuntimeShutdownEndpoints"
         ],
         "responses": {
           "200": {
@@ -4503,7 +4503,7 @@
     "/system/v1/power": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "RuntimeShutdownEndpoints"
         ],
         "requestBody": {
           "content": {
@@ -6630,7 +6630,19 @@
       "name": "JournalTailEndpoints"
     },
     {
+      "name": "MarketplacePackageEndpoints"
+    },
+    {
+      "name": "MarketplaceSkillEndpoints"
+    },
+    {
       "name": "RuntimeManagementEndpoints"
+    },
+    {
+      "name": "RuntimeShutdownEndpoints"
+    },
+    {
+      "name": "SandboxEdgeEndpoints"
     },
     {
       "name": "SecretsEndpoints"
@@ -6643,6 +6655,9 @@
     },
     {
       "name": "Untyped"
+    },
+    {
+      "name": "WebViewTicketEndpoints"
     },
     {
       "name": "WindowsEndpoints"

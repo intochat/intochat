@@ -11,8 +11,6 @@ public sealed record SiloView(
 
 public sealed record ClusterSnapshot(SiloView[] Silos, long Version);
 
-// The membership of the cluster this brain runs on, as Orleans sees it. A roll or restart is the Aspire
-// module's act (IDeployment); this neuron only reports who is up.
 [NeuronAlias("orleans.cluster"), DefaultNeuronType("orleans.cluster")]
 public interface ICluster
 {

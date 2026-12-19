@@ -1,4 +1,3 @@
-using System.Security;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn.Tests;
@@ -42,7 +41,7 @@ public sealed class WorktreeRoslynAnalyzerFacts : IDisposable
     [Fact]
     public async Task InspectsSymbolsAppliesAstValidatedEditsAndDetectsSemanticDiagnostics()
     {
-        var roslyn = new WorktreeRoslynAnalyzer();
+        var roslyn = new WorktreeRoslynAdapter(new MSBuildSolutionLoader());
 
         var initialSymbols = await roslyn.InspectSymbolsAsync(_root, ct: Ct);
         Assert.Equal(2, initialSymbols.Count);
@@ -80,8 +79,15 @@ public sealed class WorktreeRoslynAnalyzerFacts : IDisposable
 
         Assert.True(editResult.Succeeded, editResult.Detail);
         Assert.Equal(["code/MathOps.cs", "code/SummaryFormatter.cs"], editResult.TouchedFiles);
-        Assert.Contains("+    public int Multiply(int a, int b)", editResult.Diff, StringComparison.Ordinal);
+        Assert.Contains("+++ b/code/MathOps.cs", editResult.Diff, StringComparison.Ordinal);
+        Assert.Contains("+++ b/code/SummaryFormatter.cs", editResult.Diff, StringComparison.Ordinal);
         Assert.DoesNotContain(editResult.Diagnostics, static d => d.Severity == "Error");
+
+        var updatedMathOps = await File.ReadAllTextAsync(Path.Combine(_root, "code", "MathOps.cs"), Ct);
+        Assert.Contains("using System.Globalization;", updatedMathOps, StringComparison.Ordinal);
+        Assert.Contains("public int Multiply(int a, int b)", updatedMathOps, StringComparison.Ordinal);
+        Assert.Contains("public int Manhattan =>", updatedMathOps, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_root, "code", "SummaryFormatter.cs")));
 
         // Invalid syntax member is rejected before touching disk
         var badSyntax = await roslyn.ApplyEditsAsync(
@@ -95,6 +101,7 @@ public sealed class WorktreeRoslynAnalyzerFacts : IDisposable
             ],
             Ct);
         Assert.False(badSyntax.Succeeded);
+        Assert.DoesNotContain("Broken", await File.ReadAllTextAsync(Path.Combine(_root, "code", "MathOps.cs"), Ct), StringComparison.Ordinal);
 
         // Semantic error in C# file is surfaced by AnalyzeAsync
         await File.WriteAllTextAsync(Path.Combine(_root, "code", "BrokenSemantic.cs"), """
@@ -113,13 +120,26 @@ public sealed class WorktreeRoslynAnalyzerFacts : IDisposable
     [Fact]
     public async Task RejectsTraversalDotfilesAndNonCSharpPaths()
     {
-        var roslyn = new WorktreeRoslynAnalyzer();
+        var roslyn = new WorktreeRoslynAdapter(new MSBuildSolutionLoader());
 
-        await Assert.ThrowsAsync<SecurityException>(() =>
-            roslyn.AnalyzeAsync(_root, ["../escape.cs"], Ct));
-        await Assert.ThrowsAsync<SecurityException>(() =>
-            roslyn.AnalyzeAsync(_root, [".git/HEAD.cs"], Ct));
-        await Assert.ThrowsAsync<SecurityException>(() =>
-            roslyn.ApplyEditsAsync(_root, [new WorktreeCSharpEdit(WorktreeCSharpEditKind.AddUsing, "README.md", NamespaceName: "System")], Ct));
+        var traversal = await roslyn.ApplyEditsAsync(
+            _root,
+            [new WorktreeCSharpEdit(WorktreeCSharpEditKind.AddUsing, "../escape.cs", NamespaceName: "System")],
+            Ct);
+        Assert.False(traversal.Succeeded);
+        Assert.Empty(traversal.TouchedFiles);
+
+        var nonCSharp = await roslyn.ApplyEditsAsync(
+            _root,
+            [new WorktreeCSharpEdit(WorktreeCSharpEditKind.AddUsing, "README.md", NamespaceName: "System")],
+            Ct);
+        Assert.False(nonCSharp.Succeeded);
+        Assert.Empty(nonCSharp.TouchedFiles);
+
+        Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        await File.WriteAllTextAsync(Path.Combine(_root, ".git", "HEAD.cs"), "public class Broken { => ; }", Ct);
+
+        var ignored = await roslyn.AnalyzeAsync(_root, ["../escape.cs", ".git/HEAD.cs"], Ct);
+        Assert.Empty(ignored);
     }
 }

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
-internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvider clock, ILogger<SolutionFileWatcher> logger) : IDisposable
+internal sealed class SolutionFileWatcher(WorkspaceEngine workspace, TimeProvider clock, ILogger<SolutionFileWatcher> logger) : IDisposable
 {
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(200);
     private static readonly string[] IgnoredSegments = ["/bin/", "/obj/", "/.git/", "/artifacts/", "/node_modules/"];
@@ -32,21 +32,7 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
 
             StopCore();
             _directory = directory;
-            _watcher = new FileSystemWatcher(directory) { IncludeSubdirectories = true, InternalBufferSize = 64 * 1024, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
-            _watcher.Changed += (_, args) => Enqueue(args.FullPath);
-            _watcher.Created += (_, args) => Enqueue(args.FullPath);
-            _watcher.Renamed += (_, args) =>
-            {
-                Enqueue(args.OldFullPath);
-                Enqueue(args.FullPath);
-            };
-            _watcher.Error += (_, args) =>
-            {
-                var error = args.GetException();
-                logger.LogWarning(error, "The file watcher for {Directory} reported an error.", directory);
-                workspace.MarkReloadNeeded("watcher: " + error.Message);
-            };
-            _watcher.EnableRaisingEvents = true;
+            _watcher = CreateWatcher(directory);
             _loop = new CancellationTokenSource();
             _ = DrainAsync(_loop.Token);
         }
@@ -69,6 +55,31 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
         }
     }
 
+    private FileSystemWatcher CreateWatcher(string directory)
+    {
+        var watcher = new FileSystemWatcher(directory)
+        {
+            IncludeSubdirectories = true,
+            InternalBufferSize = 64 * 1024,
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName,
+        };
+        watcher.Changed += (_, args) => Enqueue(args.FullPath);
+        watcher.Created += (_, args) => Enqueue(args.FullPath);
+        watcher.Renamed += (_, args) =>
+        {
+            Enqueue(args.OldFullPath);
+            Enqueue(args.FullPath);
+        };
+        watcher.Error += (_, args) =>
+        {
+            var error = args.GetException();
+            logger.LogWarning(error, "The file watcher for {Directory} reported an error.", directory);
+            workspace.MarkReloadNeeded("watcher: " + error.Message);
+        };
+        watcher.EnableRaisingEvents = true;
+        return watcher;
+    }
+
     private void Enqueue(string path)
     {
         if (IsIgnored(path))
@@ -76,8 +87,7 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
             return;
         }
 
-        var extension = Path.GetExtension(path);
-        if (extension is ".cs" or ".csproj" or ".props" or ".targets" or ".slnx" or ".sln")
+        if (Path.GetExtension(path) is ".cs" or ".csproj" or ".props" or ".targets" or ".slnx" or ".sln")
         {
             _pending[path] = clock.GetUtcNow();
         }
@@ -90,45 +100,43 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (_pending.IsEmpty)
-                {
-                    continue;
-                }
-
-                foreach (var (path, seen) in _pending.ToArray())
-                {
-                    if (clock.GetUtcNow() - seen < Settle || !_pending.TryRemove(new KeyValuePair<string, DateTimeOffset>(path, seen)))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        await ApplyAsync(path, cancellationToken).ConfigureAwait(false);
-                    }
-#pragma warning disable CA1031 // the watcher must outlive any single bad path
-                    catch (Exception error) when (error is not OperationCanceledException)
-#pragma warning restore CA1031
-                    {
-                        logger.LogWarning(error, "Could not process {Path}; the watcher continues.", path);
-                    }
-                }
+                await DrainPendingBatchAsync(cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
+            logger.LogDebug(ex, "Solution file watcher stopped.");
+        }
+    }
+
+    private async Task DrainPendingBatchAsync(CancellationToken cancellationToken)
+    {
+        if (_pending.IsEmpty)
+        {
+            return;
+        }
+
+        foreach (var (path, seen) in _pending.ToArray())
+        {
+            if (clock.GetUtcNow() - seen < Settle || !_pending.TryRemove(new KeyValuePair<string, DateTimeOffset>(path, seen)))
+            {
+                continue;
+            }
+
+            try
+            {
+                await ApplyAsync(path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                logger.LogWarning(error, "Could not process {Path}; the watcher continues.", path);
+            }
         }
     }
 
     private async Task ApplyAsync(string path, CancellationToken cancellationToken)
     {
-        if (!string.Equals(Path.GetExtension(path), ".cs", StringComparison.OrdinalIgnoreCase))
-        {
-            workspace.MarkReloadNeeded(path);
-            return;
-        }
-
-        if (!File.Exists(path))
+        if (!string.Equals(Path.GetExtension(path), ".cs", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
         {
             workspace.MarkReloadNeeded(path);
             return;
@@ -142,13 +150,9 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
                 logger.LogDebug("{Path} was not folded into the snapshot.", path);
             }
         }
-        catch (IOException error)
+        catch (Exception error) when (error is IOException or InvalidOperationException)
         {
-            logger.LogDebug(error, "Could not read {Path} after a save; waiting for the next one.", path);
-        }
-        catch (InvalidOperationException error)
-        {
-            logger.LogDebug(error, "Could not fold {Path}.", path);
+            logger.LogDebug(error, "Could not read or fold {Path}.", path);
         }
     }
 

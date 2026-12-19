@@ -9,16 +9,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Host.Modules;
 
-// The host's view of one composed module: a Framework module instance, or a [Module] DigitalBrain module.
-// Callers read id, contracts and topology from here. The module class itself is not a service locator.
 public sealed class OsModule
 {
     static OsModule() => InitializeConfigurationRoot();
 
-#pragma warning disable CA2255
-    [System.Runtime.CompilerServices.ModuleInitializer]
-#pragma warning restore CA2255
     public static void InitializeConfigurationRoot() => DigitalBrain.Modules.Configuration.ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
+
     private OsModule([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] Type type, ModuleId id, bool requiresContainer, int order, string? licenseProduct,
         Assembly? contracts, Type? neurons, IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> topologyProfiles,
         IReadOnlyList<IntegrationSchema>? integrationSchemas = null)
@@ -46,7 +42,6 @@ public sealed class OsModule
     public IReadOnlyList<IntegrationSchema> IntegrationSchemas { get; init; } = [];
     private object? _runtime;
 
-    // ConfigureServices and the HTTP surface share one instance. A DigitalBrain module has no host-held instance until first use.
     private object Runtime() => _runtime ??= Activator.CreateInstance(Type)!;
 
     [UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "OsModule itself has no dynamic module members requiring trimmer preservation.")]
@@ -87,7 +82,6 @@ public sealed class OsModule
         return [.. Declared(module, "Integration"), .. Declared(module, "Integrations")];
     }
 
-    // Absent LoadsUnder means the module loads under every topology. A cloud module returns false for local.
     public bool LoadsUnder(string? topology)
     {
         if (_runtime is IOsModule typed) { return typed.LoadsUnder(topology); }
@@ -110,12 +104,12 @@ public sealed class OsModule
         var two = Type.GetMethod("ConfigureServices", Flags, [typeof(IServiceCollection), typeof(IConfiguration)]);
         if (two is not null)
         {
-            two.Invoke(two.IsStatic ? null : Runtime(), [services, configuration]);
+            _ = two.Invoke(two.IsStatic ? null : Runtime(), [services, configuration]);
             return;
         }
         var one = Type.GetMethod("ConfigureServices", Flags, [typeof(IServiceCollection)]);
         if (one is null) { return; }
-        one.Invoke(one.IsStatic ? null : Runtime(), [services]);
+        _ = one.Invoke(one.IsStatic ? null : Runtime(), [services]);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "EnableConfigurationBindingGenerator intercepts BindConfiguration at compile time; module options records and properties are preserved on ModuleManifest.Setting.")]
@@ -131,8 +125,8 @@ public sealed class OsModule
             var optionsType = setting.OptionsType;
             var section = setting.Section;
             var moduleId = Id.Value;
-            services.AddOptions<Microsoft.Extensions.Options.ValidateOptionsResult>();
-            typeof(OsModule).GetMethod(nameof(Bind), BindingFlags.NonPublic | BindingFlags.Static)!
+            _ = services.AddOptions<Microsoft.Extensions.Options.ValidateOptionsResult>();
+            _ = typeof(OsModule).GetMethod(nameof(Bind), BindingFlags.NonPublic | BindingFlags.Static)!
                 .MakeGenericMethod(optionsType).Invoke(null, [services, section, moduleId]);
         }
     }
@@ -141,10 +135,10 @@ public sealed class OsModule
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "OptionsType is preserved via Setting.Of<TOptions>().")]
     private static void Bind<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TOptions>(IServiceCollection services, string section, string moduleId) where TOptions : class
     {
-        Action<IConfiguration, object?> bind = Microsoft.Extensions.Configuration.ConfigurationBinder.Bind;
+        Action<IConfiguration, object?> bind = ConfigurationBinder.Bind;
         var builder = services.AddOptions<TOptions>().Configure<IConfiguration>((options, config) => bind(config.GetSection(section), options));
         if (!typeof(IModuleOptions).IsAssignableFrom(typeof(TOptions))) { return; }
-        builder.Validate(options =>
+        _ = builder.Validate(options =>
         {
             ValidateOptions(options, moduleId);
             return true;
@@ -186,18 +180,18 @@ public sealed class OsModule
         ArgumentNullException.ThrowIfNull(services);
         if (Type.GetCustomAttribute<ModuleAttribute>() is null || !typeof(IHttpModule).IsAssignableFrom(Type)) { return; }
         var instance = Runtime();
-        services.AddSingleton(Type, instance);
-        services.AddSingleton(typeof(IHttpModule), instance);
+        _ = services.AddSingleton(Type, instance);
+        _ = services.AddSingleton(typeof(IHttpModule), instance);
     }
 
-    // Neuron modules the catalog does not already represent (authority, confirmations, a test WithNeuronModule).
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "NeuronModules come from compile-time module types.")]
     public static void HostIndependents(IServiceCollection services, IConfiguration configuration, IEnumerable<Type> neuronModules, IEnumerable<OsModule> selected)
     {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(neuronModules);
         ArgumentNullException.ThrowIfNull(selected);
-        var owned = selected.Select(module => module.Type).Concat(selected.Select(module => module.Neurons).OfType<Type>()).ToHashSet();
+        var owned = selected.Select(static module => module.Type).Concat(selected.Select(static module => module.Neurons).OfType<Type>()).ToHashSet();
         foreach (var type in neuronModules.Distinct())
         {
             if (!owned.Add(type) || !typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type)) { continue; }
@@ -221,7 +215,6 @@ public sealed class OsModule
     private static Assembly? ContractsOf([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
         => type.GetProperty("Contracts", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) as Assembly;
 
-    // A module may name a different [Module] type whose assembly holds its neurons. Absent means this type.
     private static Type NeuronsOf([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
         => type.GetProperty("Neurons", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) as Type ?? type;
 

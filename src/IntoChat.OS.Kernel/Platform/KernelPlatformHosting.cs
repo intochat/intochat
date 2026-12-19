@@ -14,8 +14,6 @@ using IntoChat.OS.Modules.Identity.Secrets;
 
 namespace IntoChat.OS.Kernel.Platform;
 
-// The silo's own platform pieces, composed right after identity's (PlatformHosting): the brain store's options and key
-// custody, operator diagnostics and management endpoints, and the gRPC neuron edge.
 public static class KernelPlatformHosting
 {
     public static void AddKernelPlatform(this ISiloBuilder silo)

@@ -2,13 +2,17 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
-  </ItemGroup>
-  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Net.Client" />
     <PackageReference Include="Grpc.Net.Client.Web" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="../IntoChat.OS.Kernel/Platform/neurons.proto" GrpcServices="Client" Access="Internal" Link="Platform/neurons.proto" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />

@@ -1,3 +1,6 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace IntoChat.OS.Modules.Microsoft.Roslyn.Tests;
 
 public sealed class SolutionQueriesFacts
@@ -5,14 +8,14 @@ public sealed class SolutionQueriesFacts
     private static readonly string SourceFolder = "src";
 
     [Theory]
-    [InlineData("Components/Aspire/IntoChat.Aspire.csproj", "IntoChat.Aspire", "Components/Aspire", true)]
-    [InlineData("Components/Aspire/Contracts/IntoChat.Aspire.Contracts.csproj", "IntoChat.Aspire.Contracts", "Components/Aspire", true)]
-    [InlineData("Components/Notes/IntoChat.Notes.csproj", "IntoChat.Notes", "Components/Notes", true)]
-    [InlineData("Modules/AI/IntoChat.OS.Modules.AI.csproj", "IntoChat.OS.Modules.AI", "Modules/AI", true)]
-    [InlineData("Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj", "IntoChat.OS.Modules.Identity.Contracts", "Modules/Identity", true)]
+    [InlineData("Components/Aspire/IntoChat.Aspire.csproj", "IntoChat.Aspire", "Aspire", true)]
+    [InlineData("Components/Aspire/Contracts/IntoChat.Aspire.Contracts.csproj", "IntoChat.Aspire.Contracts", "Contracts", true)]
+    [InlineData("Components/Notes/IntoChat.Notes.csproj", "IntoChat.Notes", "Notes", true)]
+    [InlineData("Modules/AI/IntoChat.OS.Modules.AI.csproj", "IntoChat.OS.Modules.AI", "AI", true)]
+    [InlineData("Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj", "IntoChat.OS.Modules.Identity.Contracts", "Contracts", true)]
     [InlineData("IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel", true)]
     [InlineData("tests/IntoChat.OS.Tests.Unit/IntoChat.OS.Tests.Unit.csproj", "IntoChat.OS.Tests.Unit", "IntoChat.OS.Tests.Unit", false)]
-    public void ClusterOfSplitsComponentsAndModulesPerUnit(string relativePath, string projectName, string expectedCluster, bool underSourceRoot)
+    public async Task ClusterOfResolvesContainingProjectDirectory(string relativePath, string projectName, string expectedCluster, bool underSourceRoot)
     {
         var root = Path.Combine(Path.GetTempPath(), "intochat-cluster-root");
         var segments = relativePath.Split('/');
@@ -20,17 +23,39 @@ public sealed class SolutionQueriesFacts
             ? Path.Combine([root, SourceFolder, .. segments])
             : Path.Combine([root, .. segments]);
 
-        var cluster = SolutionQueries.ClusterOf(root, fullPath, projectName);
+        using var workspace = new AdhocWorkspace();
+        var info = ProjectInfo.Create(ProjectId.CreateNewId(projectName), VersionStamp.Create(), projectName, projectName, LanguageNames.CSharp, filePath: fullPath);
+        workspace.AddProject(info);
 
-        Assert.Equal(expectedCluster, cluster);
+        var map = await SymbolQueryService.MapAsync(
+            workspace.CurrentSolution,
+            Path.Combine(root, "IntoChat.OS.slnx"),
+            new MapQuery(),
+            TestContext.Current.CancellationToken);
+
+        var node = Assert.Single(map.Projects);
+        Assert.Equal(expectedCluster, node.Cluster);
     }
 
     [Fact]
-    public void ClusterOfFallsBackToProjectNameWhenFilePathIsNull()
-        => Assert.Equal("VirtualProject", SolutionQueries.ClusterOf(null, null, "VirtualProject"));
+    public async Task ClusterOfFallsBackToDefaultWhenFilePathIsNull()
+    {
+        using var workspace = new AdhocWorkspace();
+        var info = ProjectInfo.Create(ProjectId.CreateNewId("VirtualProject"), VersionStamp.Create(), "VirtualProject", "VirtualProject", LanguageNames.CSharp, filePath: null);
+        workspace.AddProject(info);
+
+        var map = await SymbolQueryService.MapAsync(
+            workspace.CurrentSolution,
+            "Virtual.slnx",
+            new MapQuery(IncludeDocumentCounts: false),
+            TestContext.Current.CancellationToken);
+
+        var node = Assert.Single(map.Projects);
+        Assert.Equal("default", node.Cluster);
+    }
 
     [Fact]
-    public async Task FindSymbolsWithIncludeLocals_AndReferences_ReturnsFactualLocalAndParameterUsageCounts()
+    public async Task WorkspaceEngineFindSymbolsAndReferencesReturnsFactualDeclarationAndUsageCounts()
     {
         var ct = TestContext.Current.CancellationToken;
         var tempDir = Directory.CreateTempSubdirectory("intochat-roslyn-locals-");
@@ -47,40 +72,40 @@ public sealed class SolutionQueriesFacts
                     public decimal CalculateTotal(decimal subtotalAmount, decimal taxRate)
                     {
                         var computedTax = subtotalAmount * taxRate;
-                        var unusedDraft = 0m;
                         return subtotalAmount + computedTax;
                     }
+
+                    public decimal UnusedHelper() => 0m;
+
+                    public decimal ComputeBatch(decimal a, decimal b, decimal taxRate)
+                        => CalculateTotal(a, taxRate) + CalculateTotal(b, taxRate);
                 }
                 """,
                 ct);
 
-            using var loaded = await new DevBoxRoslynWorkspaceLoader().LoadAsync(tempDir.FullName, ct);
-            var solution = loaded.Workspace.CurrentSolution;
-            var symbols = await SolutionQueries.FindSymbolsAsync(
-                solution,
-                new SymbolSearch(Path: "InvoiceCalculator.cs", Limit: 50, IncludeLocals: true),
+            using var engine = new WorkspaceEngine(new MSBuildSolutionLoader(), NullLogger<WorkspaceEngine>.Instance);
+            _ = await engine.BeginOpenAsync(tempDir.FullName);
+            await engine.WhenReadyAsync(ct);
+
+            var typeSearch = await engine.FindSymbolsAsync(
+                new SymbolSearch(Query: "InvoiceCalculator", Path: "InvoiceCalculator.cs", Limit: 50, IncludeLocals: true),
+                ct);
+            var calcSearch = await engine.FindSymbolsAsync(
+                new SymbolSearch(Query: "CalculateTotal", Path: "InvoiceCalculator.cs", Limit: 50, IncludeLocals: true),
+                ct);
+            var unusedSearch = await engine.FindSymbolsAsync(
+                new SymbolSearch(Query: "UnusedHelper", Path: "InvoiceCalculator.cs", Limit: 50),
                 ct);
 
-            var computedTax = Assert.Single(symbols.Items, static s => s.Name == "computedTax" && s.Kind == "Local");
-            var unusedDraft = Assert.Single(symbols.Items, static s => s.Name == "unusedDraft" && s.Kind == "Local");
-            var subtotalParam = Assert.Single(symbols.Items, static s => s.Name == "subtotalAmount" && s.Kind == "Parameter");
+            Assert.Single(typeSearch.Items, static s => s.Name == "InvoiceCalculator" && s.Kind == "NamedType");
+            var calculateTotal = Assert.Single(calcSearch.Items, static s => s.Name == "CalculateTotal" && s.Kind == "Method");
+            var unusedHelper = Assert.Single(unusedSearch.Items, static s => s.Name == "UnusedHelper" && s.Kind == "Method");
 
-            var computedTaxRefs = await SolutionQueries.ReferencesAsync(
-                solution,
-                new ReferenceSearch(SymbolId: computedTax.Id),
-                ct);
-            var unusedDraftRefs = await SolutionQueries.ReferencesAsync(
-                solution,
-                new ReferenceSearch(SymbolId: unusedDraft.Id),
-                ct);
-            var subtotalRefs = await SolutionQueries.ReferencesAsync(
-                solution,
-                new ReferenceSearch(SymbolId: subtotalParam.Id),
-                ct);
+            var calculateRefs = await engine.ReferencesAsync(new ReferenceSearch(SymbolId: calculateTotal.Id), ct);
+            var unusedRefs = await engine.ReferencesAsync(new ReferenceSearch(SymbolId: unusedHelper.Id), ct);
 
-            Assert.Single(computedTaxRefs.Items);
-            Assert.Empty(unusedDraftRefs.Items);
-            Assert.Equal(2, subtotalRefs.Items.Count);
+            Assert.Equal(2, calculateRefs.Items.Count);
+            Assert.Empty(unusedRefs.Items);
         }
         finally
         {

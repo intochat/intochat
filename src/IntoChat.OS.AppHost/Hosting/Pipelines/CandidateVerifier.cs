@@ -1,40 +1,29 @@
-#pragma warning disable ASPIREPIPELINES001
+using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.Pipelines;
 using DigitalBrain.Capabilities.Http;
-using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Release;
 using IntoChat.OS.Release.Distribution;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
 public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRelease? release, IEgress? egress = null, ILogger? logger = null)
 {
-    private readonly ILogger _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
 
     public async Task<CandidateVerificationReport> VerifyAsync(string repoRoot, CancellationToken cancellationToken = default)
     {
-        var candidatePort = configuration.GetValue(CandidateHosting.CandidatePortKey, CandidateHosting.DefaultCandidatePort);
-        var candidateUrl = $"http://localhost:{candidatePort}";
+        var candidateUrl = $"http://localhost:{configuration.GetValue(CandidateHosting.CandidatePortKey, CandidateHosting.DefaultCandidatePort)}";
         var baselineUrl = configuration["IntoChatOS:Candidate:BaselineUrl"] ?? $"http://localhost:{configuration.GetValue("IntoChatOS:Http:UiPort", 5080)}";
         var steps = new List<string>();
         var warnings = new List<string>();
-        var passed = true;
-        var candidateScore = 0;
-        var candidateKnots = 0;
-        var baselineScore = 0;
-        var baselineKnots = 0;
-
         var buildExit = await BuildCandidateAsync(repoRoot, cancellationToken).ConfigureAwait(false);
         steps.Add($"build-candidate: {(buildExit == 0 ? "ok" : $"exit {buildExit}")}");
-        if (buildExit != 0) { passed = false; }
 
         var egressClient = egress ?? throw new InvalidOperationException("Candidate verification needs the declared candidate-verification egress client.");
         using var http = egressClient.Client(CandidateVerificationExtensions.CandidateEgressClient);
@@ -44,41 +33,58 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
         steps.Add($"candidate-health:{(candidateHealth ? "up" : "down")}");
         steps.Add($"baseline-health:{(baselineHealth ? "up" : "down")}");
 
+        var (candOk, candScore, candKnots) = await EvaluateCandidateAsync(http, candidateUrl, candidateHealth, steps, warnings, cancellationToken).ConfigureAwait(false);
+        var (baseScore, baseKnots) = await EvaluateBaselineAsync(http, baselineUrl, baselineHealth, steps, warnings, cancellationToken).ConfigureAwait(false);
+        var passed = buildExit == 0 && candOk && (!candidateHealth || candScore >= 0);
+        var summary = passed
+            ? string.Create(CultureInfo.InvariantCulture, $"candidate verified at {candidateUrl}: score {candScore} vs baseline {baseScore}, knots {candKnots} vs {baseKnots}.")
+            : string.Create(CultureInfo.InvariantCulture, $"candidate verification failed at {candidateUrl}: score {candScore} vs baseline {baseScore}.");
+        return new CandidateVerificationReport(passed, summary, candidateUrl, candScore, baseScore, candKnots, baseKnots, [.. steps], [.. warnings]);
+    }
+
+    private static async Task<(bool Ok, int Score, int Knots)> EvaluateCandidateAsync(
+        HttpClient http,
+        string candidateUrl,
+        bool candidateHealth,
+        List<string> steps,
+        List<string> warnings,
+        CancellationToken ct)
+    {
         if (!candidateHealth)
         {
             warnings.Add($"kernel-candidate is not running at {candidateUrl}; start it with the dashboard (it is WithExplicitStart) before re-running verify-candidate.");
-            passed = false;
-        }
-        else
-        {
-            var simulation = await RunMcpSimulationAsync(http, candidateUrl, cancellationToken).ConfigureAwait(false);
-            steps.Add($"mcp-simulation:{(simulation.Ok ? "ok" : "refused")}");
-            if (!simulation.Ok)
-            {
-                warnings.Add("MCP simulation refused: " + simulation.Detail);
-                passed = false;
-            }
-
-            (candidateScore, candidateKnots) = await ScorecardAsync(http, candidateUrl, cancellationToken).ConfigureAwait(false);
-            steps.Add(string.Create(CultureInfo.InvariantCulture, $"candidate-scorecard:score={candidateScore},knots={candidateKnots}"));
+            return (false, 0, 0);
         }
 
-        if (baselineHealth)
+        var simulation = await RunMcpSimulationAsync(http, candidateUrl, ct).ConfigureAwait(false);
+        steps.Add($"mcp-simulation:{(simulation.Ok ? "ok" : "refused")}");
+        if (!simulation.Ok)
         {
-            (baselineScore, baselineKnots) = await ScorecardAsync(http, baselineUrl, cancellationToken).ConfigureAwait(false);
-            steps.Add(string.Create(CultureInfo.InvariantCulture, $"baseline-scorecard:score={baselineScore},knots={baselineKnots}"));
+            warnings.Add("MCP simulation refused: " + simulation.Detail);
         }
-        else
+
+        var (score, knots) = await ScorecardAsync(http, candidateUrl, ct).ConfigureAwait(false);
+        steps.Add(string.Create(CultureInfo.InvariantCulture, $"candidate-scorecard:score={score},knots={knots}"));
+        return (simulation.Ok, score, knots);
+    }
+
+    private static async Task<(int Score, int Knots)> EvaluateBaselineAsync(
+        HttpClient http,
+        string baselineUrl,
+        bool baselineHealth,
+        List<string> steps,
+        List<string> warnings,
+        CancellationToken ct)
+    {
+        if (!baselineHealth)
         {
             warnings.Add($"stable baseline at {baselineUrl} is not running; comparison uses an empty baseline.");
+            return (0, 0);
         }
 
-        if (candidateHealth && candidateScore < 0) { passed = false; }
-
-        var summary = passed
-            ? string.Create(CultureInfo.InvariantCulture, $"candidate verified at {candidateUrl}: score {candidateScore} vs baseline {baselineScore}, knots {candidateKnots} vs {baselineKnots}.")
-            : string.Create(CultureInfo.InvariantCulture, $"candidate verification failed at {candidateUrl}: score {candidateScore} vs baseline {baselineScore}.");
-        return new CandidateVerificationReport(passed, summary, candidateUrl, candidateScore, baselineScore, candidateKnots, baselineKnots, [.. steps], [.. warnings]);
+        var (score, knots) = await ScorecardAsync(http, baselineUrl, ct).ConfigureAwait(false);
+        steps.Add(string.Create(CultureInfo.InvariantCulture, $"baseline-scorecard:score={score},knots={knots}"));
+        return (score, knots);
     }
 
     private async Task<int> BuildCandidateAsync(string repoRoot, CancellationToken ct)
@@ -91,23 +97,21 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
 
         var project = Path.Combine(repoRoot, "src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj");
         _logger.LogInformation("Building the candidate kernel {Project}...", project);
-        var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = repoRoot,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in (string[])["build", project, "-c", "Release", "--nologo", "-v", "q"]) { psi.ArgumentList.Add(arg); }
-        using var process = System.Diagnostics.Process.Start(psi);
+
+        using var process = Process.Start(psi);
         if (process is null) { return 1; }
+
         var output = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
         var error = await process.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
         await process.WaitForExitAsync(ct).ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            _logger.LogWarning("Candidate build failed: {Error}", (error + output).Length > 600 ? (error + output)[..600] : error + output);
+            var detail = error + output;
+            _logger.LogWarning("Candidate build failed: {Error}", detail.Length > 600 ? detail[..600] : detail);
         }
+
         return process.ExitCode;
     }
 
@@ -128,11 +132,15 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
     {
         try
         {
-            var init = await PostRpcAsync(http, baseUrl, "initialize", new JsonObject { ["protocolVersion"] = "2025-03-26", ["clientInfo"] = new JsonObject { ["name"] = "verify-candidate", ["version"] = "1.0" }, ["capabilities"] = new JsonObject() }, ct).ConfigureAwait(false);
-            if (!init.Ok) { return (false, init.Detail); }
+            var initParams = new JsonObject { ["protocolVersion"] = "2025-03-26", ["clientInfo"] = new JsonObject { ["name"] = "verify-candidate", ["version"] = "1.0" }, ["capabilities"] = new JsonObject() };
+            var init = await PostRpcAsync(http, baseUrl, "initialize", initParams, ct).ConfigureAwait(false);
+            if (!init.Ok)
+            {
+                return (false, init.Detail);
+            }
+
             var tools = await PostRpcAsync(http, baseUrl, "tools/list", new JsonObject(), ct).ConfigureAwait(false);
-            if (!tools.Ok) { return (false, tools.Detail); }
-            return (true, "initialized");
+            return tools.Ok ? (true, "initialized") : (false, tools.Detail);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -145,7 +153,11 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
         try
         {
             using var response = await http.GetAsync(baseUrl + "/ai/gi/scorecard", ct).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) { return (0, 0); }
+            if (!response.IsSuccessStatusCode)
+            {
+                return (0, 0);
+            }
+
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             var score = json.RootElement.TryGetProperty("score", out var s) && s.TryGetInt32(out var value) ? value : 0;
             var knots = json.RootElement.TryGetProperty("knotCount", out var k) && k.TryGetInt32(out var kv) ? kv : 0;
@@ -162,7 +174,7 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
         var body = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = method, ["params"] = parameters };
         using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/mcp")
         {
-            Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Accept.ParseAdd("text/event-stream");

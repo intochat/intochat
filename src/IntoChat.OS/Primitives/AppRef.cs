@@ -1,18 +1,19 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using DigitalBrain;
 
 namespace IntoChat.OS.Host.Primitives;
 
-/// <summary>
-/// Canonical reference to an app scoped within a <see cref="BrainId"/>,
-/// replacing raw <c>"{brain}/apps/{name}"</c> string interpolation.
-/// </summary>
 public readonly record struct AppRef
 {
     private const int MaxNameLength = 200;
 
-    // An app's screen neuron type is this prefix and the app's name.
     public const string ScreenTypePrefix = "app.";
+
+    private static readonly SearchValues<char> InvalidNameChars = SearchValues.Create(
+        [.. Enumerable.Range(0, char.MaxValue + 1)
+            .Select(static i => (char)i)
+            .Where(static c => c is '/' or '\\' or '#' or '?' || char.IsControl(c) || char.IsWhiteSpace(c))]);
 
     private AppRef(BrainId brain, string name)
     {
@@ -37,29 +38,12 @@ public readonly record struct AppRef
     public NeuronId ScreenNeuron => new(Brain, ScreenTypePrefix + Name, "default");
 
     public static bool IsValidName([NotNullWhen(true)] string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > MaxNameLength)
-        {
-            return false;
-        }
+        => !string.IsNullOrWhiteSpace(name)
+            && name.Length <= MaxNameLength
+            && name is not ("." or "..")
+            && !name.Contains("..", StringComparison.Ordinal)
+            && !name.AsSpan().ContainsAny(InvalidNameChars);
 
-        if (name is "." or ".." || name.Contains("..", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        foreach (var ch in name)
-        {
-            if (ch is '/' or '\\' or '#' or '?' || char.IsControl(ch) || char.IsWhiteSpace(ch))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // The app's name when an instance key is one of this brain's apps; null otherwise (another brain, not an app, or malformed).
     public static string? NameOf(string brainId, string key) =>
         BrainId.IsValid(brainId) && TryParse(new BrainId(brainId), key, out var app) ? app.Name : null;
 

@@ -4,13 +4,9 @@ using DigitalBrain.Modules;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Http;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Kernel;
 
-// The operating system's module list: every module type discovered at compile time across the kernel and its
-// referenced module/component assemblies. External hosts can compose additional modules via RegisteredModuleAttribute
-// or explicit module types without runtime GetExportedTypes / DependencyContext scanning.
 public static partial class OperatingSystemModules
 {
     public const string ModuleMetadataKey = "IntoChat.OS.Module";
@@ -20,16 +16,11 @@ public static partial class OperatingSystemModules
 
     public static IReadOnlyList<OsModule> Modules { get; } = BuildCatalog(BuiltInModuleTypes());
 
-    // The composition a test process can host by itself: every module that needs no container and loads under local.
     public static IReadOnlyList<OsModule> InProcessModules { get; } = [.. Modules.Where(module => !module.RequiresContainer && module.LoadsUnder("local"))];
 
-    // Component assemblies (IntoChat.<Name>, excluding IntoChat.OS*) derived from the single compile-time module catalog.
     public static IReadOnlyList<Assembly> ComponentAssemblies { get; } =
     [
-        .. Modules
-            .Select(static module => module.Type.Assembly)
-            .Distinct()
-            .Where(IsComponentAssembly),
+        .. Modules.Select(static module => module.Type.Assembly).Distinct().Where(IsComponentAssembly),
     ];
 
     public static bool DeclaresModule(Assembly assembly)
@@ -39,21 +30,14 @@ public static partial class OperatingSystemModules
             .Any(entry => entry.Key == ModuleMetadataKey && string.Equals(entry.Value, "true", StringComparison.Ordinal));
     }
 
-    // Module types that are deliberately not in the portable composition: the Windows edge
-    // (added by WithWindowsEdge) and the template sample.
     internal static bool IsExcluded(Type type)
         => type == typeof(IntoChat.OS.Modules.Microsoft.Windows.WindowsModule) || type.Name == "SampleModule";
 
     public static IReadOnlyList<OsModule> Discover(Assembly? root = null)
     {
         var self = typeof(OperatingSystemModules).Assembly;
-        if (root is null || root == self)
-        {
-            return Modules;
-        }
-
-        var extra = root.GetCustomAttributes<RegisteredModuleAttribute>()
-            .Select(static attribute => attribute.ModuleType);
+        if (root is null || root == self) { return Modules; }
+        var extra = root.GetCustomAttributes<RegisteredModuleAttribute>().Select(static attribute => attribute.ModuleType);
         return BuildCatalog(BuiltInModuleTypes().Concat(extra));
     }
 
@@ -70,16 +54,14 @@ public static partial class OperatingSystemModules
         var seen = new HashSet<Type>();
         foreach (var type in candidateTypes)
         {
-            if (!seen.Add(type) || type.IsAbstract || !IsProductModule(type) || IsExcluded(type))
+            if (seen.Add(type) && !type.IsAbstract && IsProductModule(type) && !IsExcluded(type))
             {
-                continue;
+                modules.Add(OsModule.FromDigital(type));
             }
-
-            modules.Add(OsModule.FromDigital(type));
         }
 
         var companions = modules.Where(module => module.Neurons is { } neurons && neurons != module.Type).Select(module => module.Neurons!).ToHashSet();
-        modules.RemoveAll(module => companions.Contains(module.Type));
+        _ = modules.RemoveAll(module => companions.Contains(module.Type));
         return [.. modules.OrderBy(module => module.Order).ThenBy(module => module.Id.Value, StringComparer.Ordinal)];
     }
 
@@ -92,15 +74,16 @@ public static partial class OperatingSystemModules
     private static bool IsProductModule(Type type)
     {
         if (!typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type) || type.GetCustomAttribute<ModuleAttribute>() is null) { return false; }
-        // The kernel composition carries three product modules of its own: Orleans, the http@1 connector, and Identity.
-        if (type == typeof(IntoChat.OS.Kernel.Composition.OrleansModule)) { return true; }
-        if (type == typeof(IntoChat.OS.Kernel.Composition.Capabilities.HttpModule)) { return true; }
-        if (type == typeof(IntoChat.OS.Modules.Identity.IdentityModule)) { return true; }
+        if (type == typeof(Composition.OrleansModule)
+            || type == typeof(Composition.Capabilities.HttpModule)
+            || type == typeof(IntoChat.OS.Modules.Identity.IdentityModule))
+        {
+            return true;
+        }
+
         return DeclaresModule(type.Assembly);
     }
 
-    // The Windows edge: the composition plus desktop automation of the Windows machine the host runs on.
-    // Only a host on Windows opts in; the portable composition never carries it.
     public static IReadOnlyList<OsModule> WithWindowsEdge(Assembly? root = null)
     {
         var baseModules = root is null ? Modules : Discover(root);
@@ -108,21 +91,16 @@ public static partial class OperatingSystemModules
         return baseModules.Any(module => module.Type == windows.Type) ? baseModules : [.. baseModules, windows];
     }
 
-    // Composes the given modules (the portable composition by default) and the OS apps.
     public static IntoChatOSServerBuilder AddOperatingSystem(this IntoChatOSServerBuilder server, IReadOnlyList<OsModule>? modules = null)
     {
         ArgumentNullException.ThrowIfNull(server);
         var selected = modules ?? Modules;
-        foreach (var module in selected) { server.AddModule(module); }
-        server.AddNeuronModule(typeof(IntoChat.OS.Apps.ShippedShellAppsModule));
-        server.AddNeuronModule(typeof(IntoChat.CreativeStudio.CreativeStudioModule));
-        server.AddNeuronModule(typeof(IntoChat.Markdraw.MarkdrawModule));
-        server.AddNeuronModule(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule));
-        server.ConfigureServices(services =>
-        {
-            services.AddMeteredHttpPipelines(selected);
-            services.AddOperatingSystemApps();
-        });
+        foreach (var module in selected) { _ = server.AddModule(module); }
+        _ = server.AddNeuronModule(typeof(IntoChat.OS.Apps.ShippedShellAppsModule));
+        _ = server.AddNeuronModule(typeof(IntoChat.CreativeStudio.CreativeStudioModule));
+        _ = server.AddNeuronModule(typeof(IntoChat.Markdraw.MarkdrawModule));
+        _ = server.AddNeuronModule(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule));
+        _ = server.ConfigureServices(services => { _ = services.AddMeteredHttpPipelines(selected); _ = services.AddOperatingSystemApps(); });
         return server;
     }
 }

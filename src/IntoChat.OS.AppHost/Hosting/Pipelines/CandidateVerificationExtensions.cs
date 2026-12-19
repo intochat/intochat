@@ -1,17 +1,11 @@
-#pragma warning disable ASPIREPIPELINES001
-using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
 using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Release;
-using IntoChat.OS.Release.Distribution;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
@@ -24,39 +18,9 @@ public static class CandidateVerificationExtensions
     public static IDistributedApplicationBuilder AddCandidateVerificationPipeline(this IDistributedApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-
         builder.Services.AddOsEgressHost(builder.Configuration);
         _ = builder.Services.AddEgressClient(CandidateEgressClient, EgressPolicy.LoopbackAllowed);
-
-        builder.Pipeline.AddStep(VerifyCandidateStepName, async context =>
-        {
-            await using var task = await context.ReportingStep.CreateTaskAsync(
-                "Verifying the isolated candidate kernel against the stable baseline (:5082 vs :5080)",
-                context.CancellationToken);
-
-            CandidateVerificationReport report;
-            try
-            {
-                var verifier = context.Services.GetService<CandidateVerifier>()
-                    ?? new CandidateVerifier(builder.Configuration, context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
-                report = await verifier.VerifyAsync(RepoRoot(builder), context.CancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                await task.FailAsync(error.Message, context.CancellationToken);
-                throw;
-            }
-
-            var reportPath = CandidateReport.Write(RepoRoot(builder), report);
-            if (!report.Passed)
-            {
-                await task.FailAsync(report.Summary, context.CancellationToken);
-                throw new InvalidOperationException($"Candidate verification failed: {report.Summary} (report: {reportPath})");
-            }
-
-            await task.SucceedAsync(report.Summary + $" Report: {reportPath}", context.CancellationToken);
-        }, requiredBy: WellKnownPipelineSteps.Publish);
-
+        builder.Pipeline.AddStep(VerifyCandidateStepName, context => RunVerifyStepAsync(builder, context), requiredBy: WellKnownPipelineSteps.Publish);
         return builder;
     }
 
@@ -65,20 +29,11 @@ public static class CandidateVerificationExtensions
     {
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(annotation);
-
         return candidate.WithGovernedCommand(
             "verify-candidate",
             "Verify Candidate",
             CommandAudience.GuardedConfirmation,
-            async context =>
-            {
-                var verifier = context.Services.GetService<CandidateVerifier>()
-                    ?? new CandidateVerifier(new ConfigurationBuilder().Build(), context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
-                var report = await verifier.VerifyAsync(RepoRootFromOutput(), context.CancellationToken).ConfigureAwait(false);
-                return report.Passed
-                    ? CommandResults.Success(report.Summary)
-                    : CommandResults.Failure(report.Summary);
-            },
+            RunVerifyCommandAsync,
             new CommandOptions
             {
                 IconName = "ShieldCheckmark",
@@ -91,17 +46,55 @@ public static class CandidateVerificationExtensions
             });
     }
 
+    private static async Task RunVerifyStepAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)
+    {
+        await using var task = await context.ReportingStep.CreateTaskAsync(
+            "Verifying the isolated candidate kernel against the stable baseline (:5082 vs :5080)",
+            context.CancellationToken);
+        CandidateVerificationReport report;
+        try
+        {
+            var verifier = context.Services.GetService<CandidateVerifier>()
+                ?? new CandidateVerifier(builder.Configuration, context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
+            report = await verifier.VerifyAsync(RepoRoot(builder), context.CancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            await task.FailAsync(error.Message, context.CancellationToken);
+            throw;
+        }
+
+        var reportPath = CandidateReport.Write(RepoRoot(builder), report);
+        if (!report.Passed)
+        {
+            await task.FailAsync(report.Summary, context.CancellationToken);
+            throw new InvalidOperationException($"Candidate verification failed: {report.Summary} (report: {reportPath})");
+        }
+
+        await task.SucceedAsync($"{report.Summary} Report: {reportPath}", context.CancellationToken);
+    }
+
+    private static async Task<ExecuteCommandResult> RunVerifyCommandAsync(ExecuteCommandContext context)
+    {
+        var verifier = context.Services.GetService<CandidateVerifier>()
+            ?? new CandidateVerifier(new ConfigurationBuilder().Build(), context.Services.GetService<ISovereignRelease>(), context.Services.GetService<IEgress>(), context.Logger);
+        var report = await verifier.VerifyAsync(RepoRootFromOutput(), context.CancellationToken).ConfigureAwait(false);
+        return report.Passed ? CommandResults.Success(report.Summary) : CommandResults.Failure(report.Summary);
+    }
+
     private static string RepoRoot(IDistributedApplicationBuilder builder)
         => Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
 
     private static string RepoRootFromOutput()
     {
-        var cwd = new DirectoryInfo(AppContext.BaseDirectory);
-        while (cwd is not null)
+        for (var cwd = new DirectoryInfo(AppContext.BaseDirectory); cwd is not null; cwd = cwd.Parent)
         {
-            if (File.Exists(Path.Combine(cwd.FullName, "Intochat.OS.slnx"))) { return cwd.FullName; }
-            cwd = cwd.Parent;
+            if (File.Exists(Path.Combine(cwd.FullName, "Intochat.OS.slnx")))
+            {
+                return cwd.FullName;
+            }
         }
+
         return Directory.GetCurrentDirectory();
     }
 }

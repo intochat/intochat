@@ -1,23 +1,21 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
-using IntoChat.OS;
-using Microsoft.Extensions.Configuration;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-// The deployment states its identity under IntoChatOS:Identity; the AppHost projects those
-// keys to every resource that serves or shares the session, so silo and clients agree.
 internal static class HttpIdentityProjection
 {
     public static IdentityHostOptions FromConfiguration(IConfiguration configuration)
     {
-        // Absent section: the brand-neutral defaults apply; a distribution pins its own names under this section.
         var identity = configuration.GetSection(IdentityHostOptions.SectionName).Get<IdentityHostOptions>() ?? new();
         if (!identity.Validate())
-        { throw new InvalidOperationException($"{IdentityHostOptions.SectionName} must name a cookie, protection application, protection container and session claims."); }
+        {
+            throw new InvalidOperationException($"{IdentityHostOptions.SectionName} must name a cookie, protection application, protection container and session claims.");
+        }
+
         return identity;
     }
 

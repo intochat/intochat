@@ -5,8 +5,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Kernel.Composition.Machine;
 
-// Every OS host has one MachineId. Its file is the IntoChatOS:Machine:IdFile setting, else the per-OS default the
-// OS has always used; moving the default would give existing installs a new id and orphan what the old one addresses.
 internal static class MachineHosting
 {
     public const string IdFileKey = "IntoChatOS:Machine:IdFile";
@@ -18,8 +16,6 @@ internal static class MachineHosting
         return services;
     }
 
-    // Windows: %LOCALAPPDATA%\IntoChatOS; macOS: Application Support/IntoChatOS; Linux and containers:
-    // $XDG_DATA_HOME/intochat-os, falling back to ~/.local/share/intochat-os.
     internal static string IdFile(string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured)) { return configured; }

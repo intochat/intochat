@@ -1,3 +1,9 @@
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using IntoChat.OS.Aspire.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
@@ -6,7 +12,6 @@ internal sealed class FlutterHotReloadWatch : IDisposable
 {
     private static readonly object Gate = new();
     private static FlutterHotReloadWatch? Active;
-
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly Lock _reloadGate = new();
     private readonly ILogger _logger;
@@ -24,48 +29,103 @@ internal sealed class FlutterHotReloadWatch : IDisposable
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public static void Start(
-        IReadOnlyList<string> watchRoots,
-        int ddsPort,
-        ILogger logger,
-        CancellationToken applicationStopping,
-        TimeProvider? timeProvider = null)
+    public static void Arm(IDistributedApplicationBuilder appHost, IResourceBuilder<ExecutableResource> host, string resourceName, string workingDirectory)
+    {
+        var ddsPort = ShellNames.FlutterDdsPort;
+        var vmCheck = resourceName + "-vm";
+        appHost.Services.AddHealthChecks().Add(new HealthCheckRegistration(vmCheck, sp => new FlutterVmHealthCheck(ddsPort, sp.GetService<ILogger<FlutterVmHealthCheck>>()), null, null));
+        host.WithHealthCheck(vmCheck)
+            .WithArgs($"--dds-port={ddsPort}", $"--host-vmservice-port={ShellNames.FlutterVmServicePort}", "--disable-service-auth-codes")
+            .WithUrl("http://127.0.0.1:" + ddsPort + "/devtools", "DevTools")
+            .WithGovernedCommand("hot-reload", "Hot Reload", CommandAudience.GuardedConfirmation, context => RunHotReloadCommandAsync(ddsPort, context), new CommandOptions
+            {
+                IconName = "ArrowSync",
+                UpdateState = static context => string.Equals(context.ResourceSnapshot.State?.Text, "Running", StringComparison.Ordinal) ? ResourceCommandState.Enabled : ResourceCommandState.Disabled,
+            });
+        var watchRoots = ResolveWatchRoots(workingDirectory);
+        host.OnResourceReady((_, evt, _) =>
+        {
+            Start(watchRoots, ddsPort, evt.Services.GetRequiredService<ILoggerFactory>().CreateLogger("IntoChat.OS.FlutterHotReload"), evt.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+            return Task.CompletedTask;
+        });
+    }
+
+    public static void Start(IReadOnlyList<string> watchRoots, int ddsPort, ILogger logger, CancellationToken applicationStopping, TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(watchRoots);
         ArgumentNullException.ThrowIfNull(logger);
-
         lock (Gate)
         {
             Active?.Dispose();
             var watch = new FlutterHotReloadWatch(ddsPort, logger, timeProvider);
             applicationStopping.Register(watch.Dispose);
-            watch.Arm(watchRoots);
+            watch.ArmWatchers(watchRoots);
             Active = watch;
             _ = watch.RunAsync();
         }
     }
 
-    private void Arm(IReadOnlyList<string> watchRoots)
+    public void Dispose()
     {
-        foreach (var root in watchRoots)
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
         {
-            if (!Directory.Exists(root))
-            {
-                continue;
-            }
+            return;
+        }
 
+        _lifetime.Cancel();
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        foreach (var watcher in _watchers)
+        {
+            watcher.EnableRaisingEvents = false;
+            watcher.Dispose();
+        }
+
+        _watchers.Clear();
+        _lifetime.Dispose();
+    }
+
+    private static async Task<ExecuteCommandResult> RunHotReloadCommandAsync(int ddsPort, ExecuteCommandContext context)
+    {
+        try
+        {
+            await FlutterVmService.ReloadAsync(ddsPort, context.CancellationToken).ConfigureAwait(false);
+            return CommandResults.Success();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException or System.Net.WebSockets.WebSocketException or System.Net.Sockets.SocketException)
+        {
+            context.Logger.LogWarning(ex, "Flutter hot reload command failed.");
+            return CommandResults.Failure(ex.Message);
+        }
+    }
+
+    private static string[] ResolveWatchRoots(string workingDirectory)
+    {
+        for (var directory = new DirectoryInfo(workingDirectory); directory is not null; directory = directory.Parent)
+        {
+            var manifest = Path.Combine(directory.FullName, "pubspec.yaml");
+            if (File.Exists(manifest) && File.ReadLines(manifest).Any(static line => line.TrimEnd() == "workspace:"))
+            {
+                return [directory.FullName];
+            }
+        }
+
+        return [Path.Combine(workingDirectory, "lib")];
+    }
+
+    private void ArmWatchers(IReadOnlyList<string> watchRoots)
+    {
+        foreach (var root in watchRoots.Where(Directory.Exists))
+        {
             var watcher = new FileSystemWatcher(root)
             {
                 Filter = "*.dart",
                 IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName
-                    | NotifyFilters.LastWrite
-                    | NotifyFilters.CreationTime
-                    | NotifyFilters.Size,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size,
             };
-            watcher.Changed += OnChanged;
-            watcher.Created += OnChanged;
-            watcher.Renamed += OnRenamed;
+            watcher.Changed += (_, args) => Queue(args.FullPath);
+            watcher.Created += (_, args) => Queue(args.FullPath);
+            watcher.Renamed += (_, args) => Queue(args.FullPath);
             watcher.EnableRaisingEvents = true;
             _watchers.Add(watcher);
             _logger.LogInformation("Watching Flutter sources at {Root}", root);
@@ -76,22 +136,14 @@ internal sealed class FlutterHotReloadWatch : IDisposable
     {
         try
         {
-            await FlutterVmService
-                .WaitUntilReadyAsync(_ddsPort, TimeSpan.FromMinutes(2), _lifetime.Token, _logger, _timeProvider)
-                .ConfigureAwait(false);
-            _logger.LogInformation(
-                "Flutter hot reload is armed on 127.0.0.1:{Port}. Dart edits under lib/ reload the running window.",
-                _ddsPort);
+            await FlutterVmService.WaitUntilReadyAsync(_ddsPort, TimeSpan.FromMinutes(2), _lifetime.Token, _logger, _timeProvider).ConfigureAwait(false);
+            _logger.LogInformation("Flutter hot reload is armed on 127.0.0.1:{Port}. Dart edits under lib/ reload the running window.", _ddsPort);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Flutter VM service did not become ready; file-watch hot reload is idle.");
         }
     }
-
-    private void OnRenamed(object sender, RenamedEventArgs args) => Queue(args.FullPath);
-
-    private void OnChanged(object sender, FileSystemEventArgs args) => Queue(args.FullPath);
 
     private void Queue(string path)
     {
@@ -107,8 +159,7 @@ internal sealed class FlutterHotReloadWatch : IDisposable
             _debounce?.Cancel();
             _debounce?.Dispose();
             _debounce = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            var token = _debounce.Token;
-            _ = DebounceAsync(token);
+            _ = DebounceAsync(_debounce.Token);
         }
     }
 
@@ -121,8 +172,9 @@ internal sealed class FlutterHotReloadWatch : IDisposable
         }
         catch (OperationCanceledException)
         {
+            _logger.LogTrace("Flutter hot reload debounce superseded.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Flutter hot reload failed.");
         }
@@ -154,23 +206,11 @@ internal sealed class FlutterHotReloadWatch : IDisposable
         }
     }
 
-    public void Dispose()
+    private sealed class FlutterVmHealthCheck(int ddsPort, ILogger<FlutterVmHealthCheck>? logger = null) : IHealthCheck
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 1)
-        {
-            return;
-        }
-
-        _lifetime.Cancel();
-        _debounce?.Cancel();
-        _debounce?.Dispose();
-        foreach (var watcher in _watchers)
-        {
-            watcher.EnableRaisingEvents = false;
-            watcher.Dispose();
-        }
-
-        _watchers.Clear();
-        _lifetime.Dispose();
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+            => await FlutterVmService.IsReadyAsync(ddsPort, cancellationToken, logger).ConfigureAwait(false)
+                ? HealthCheckResult.Healthy()
+                : HealthCheckResult.Unhealthy("Waiting for the Flutter desktop window and Dart VM service.");
     }
 }

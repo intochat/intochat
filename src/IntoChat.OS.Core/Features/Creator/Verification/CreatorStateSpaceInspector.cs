@@ -17,10 +17,86 @@ namespace IntoChat.OS.Apps.Creator;
 /// </summary>
 public static class CreatorStateSpaceInspector
 {
-    private static readonly Lazy<StateGraph<CreatorWorkspaceState>> CachedCreatorGraph = new(() =>
-        AggregateExplorer<CreatorWorkspaceState>.Explore(maxStates: 24));
+    private static readonly Lazy<StateGraph> CachedCreatorGraph = new(BuildCreatorGraph);
 
-    public static StateGraph<CreatorWorkspaceState> CreatorGraph => CachedCreatorGraph.Value;
+    public static StateGraph CreatorGraph => CachedCreatorGraph.Value;
+
+    private static StateGraph BuildCreatorGraph()
+    {
+        var initial = new CreatorWorkspaceState();
+        var states = new List<StateGraphNode>();
+        var stateIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var transitions = new List<StateGraphTransition>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var violations = new List<ExplorerViolation>();
+        var queue = new Queue<(StateGraphNode Node, CreatorWorkspaceState State)>();
+
+        string Fingerprint(CreatorWorkspaceState s) => $"{s.InspectorTab}|{s.CanvasMode}|{s.ShowStateGraph}|{s.ReplayCursor}|{s.ReplayStepCount}|{s.SkillTab}";
+        string Label(CreatorWorkspaceState s) => $"{s.CanvasMode}/{s.InspectorTab}";
+
+        var s0 = new StateGraphNode("s0", 0, 0, Label(initial), Fingerprint(initial));
+        states.Add(s0);
+        stateIds[s0.Fingerprint] = s0.Id;
+        queue.Enqueue((s0, initial));
+
+        while (queue.Count > 0)
+        {
+            var (curNode, curState) = queue.Dequeue();
+            if (!curState.ValidReplayCursor || !curState.ValidInspectorTab || !curState.ValidCanvasMode || !curState.ConsistentStateGraphFlag)
+            {
+                violations.Add(new ExplorerViolation(curNode.Id, curNode.Label, "Invariant", "CreatorWorkspaceState", "Creator state invariant violated."));
+            }
+
+            (string Cmd, Decision<CreatorWorkspaceState> Outcome)[] steps =
+            [
+                ("ToggleStateGraph()", curState.ToggleStateGraph()),
+                ("SelectInspectorTab(\"state\")", curState.SelectInspectorTab("state")),
+                ("SelectInspectorTab(\"source\")", curState.SelectInspectorTab("source")),
+                ("SelectInspectorTab(\"signals\")", curState.SelectInspectorTab("signals")),
+                ("SelectInspectorTab(\"state-graph\")", curState.SelectInspectorTab("state-graph")),
+                ("SelectInspectorTab(\"scenarios\")", curState.SelectInspectorTab("scenarios")),
+                ("SelectInspectorTab(\"invalid\")", curState.SelectInspectorTab("invalid")),
+                ("SwitchCanvasMode(\"skills\")", curState.SwitchCanvasMode("skills")),
+                ("SwitchCanvasMode(\"brain\")", curState.SwitchCanvasMode("brain")),
+                ("SwitchCanvasMode(\"state\")", curState.SwitchCanvasMode("state")),
+                ("SwitchCanvasMode(\"live\")", curState.SwitchCanvasMode("live")),
+                ("SwitchCanvasMode(\"invalid\")", curState.SwitchCanvasMode("invalid")),
+                ("StepTimeline(\"next\", 0)", curState.StepTimeline("next", 0)),
+                ("StepTimeline(\"next\", 4)", curState.StepTimeline("next", 4)),
+            ];
+
+            foreach (var (cmd, outcome) in steps)
+            {
+                if (outcome.IsRefused)
+                {
+                    if (seen.Add($"{curNode.Id}|{cmd}|refused"))
+                    {
+                        transitions.Add(new StateGraphTransition(curNode.Id, curNode.Id, cmd, false, [], outcome.Rejection.Rules, outcome.Rejection.Messages));
+                    }
+                    continue;
+                }
+
+                var next = outcome.Next!;
+                var fp = Fingerprint(next);
+                if (!stateIds.TryGetValue(fp, out var targetId))
+                {
+                    if (states.Count >= 24) { continue; }
+                    targetId = $"s{states.Count}";
+                    var nextNode = new StateGraphNode(targetId, states.Count, curNode.Depth + 1, Label(next), fp);
+                    states.Add(nextNode);
+                    stateIds[fp] = targetId;
+                    queue.Enqueue((nextNode, next));
+                }
+
+                if (seen.Add($"{curNode.Id}|{cmd}|{targetId}"))
+                {
+                    transitions.Add(new StateGraphTransition(curNode.Id, targetId, cmd, true, [], [], []));
+                }
+            }
+        }
+
+        return new StateGraph(nameof(CreatorWorkspaceState), typeof(CreatorWorkspaceState).FullName!, states, transitions, violations, false);
+    }
 
     /// <summary>
     /// Inspects a C# behavior script using <see cref="BehaviorCapabilities"/> from <see cref="IBehaviorHost.InspectCapabilities"/>

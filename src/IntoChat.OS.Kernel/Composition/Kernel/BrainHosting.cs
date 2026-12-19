@@ -27,11 +27,10 @@ public static class BrainHosting
     {
         ArgumentNullException.ThrowIfNull(silo);
         var selected = modules.ToArray();
-        // The host registers what became of every module it was given; a bare silo reports its modules Active.
-        silo.Services.AddSingleton(provider => new ModuleInventory(selected, provider.GetService<IReadOnlyList<ModuleStatus>>()));
+        _ = silo.Services.AddSingleton(provider => new ModuleInventory(selected, provider.GetService<IReadOnlyList<ModuleStatus>>()));
         silo.Services.TryAddSingleton<DigitalBrain.Runtime.Http.Surface.IContractAssemblySource>(provider => provider.GetRequiredService<ModuleInventory>());
         foreach (var module in selected) { module.BindOptions(silo.Services); }
-        silo.Services.AddMachineId();
+        _ = silo.Services.AddMachineId();
         silo.Services.TryAddSingleton(provider => new CompiledTypes(
             provider.GetRequiredService<ModuleInventory>(),
             provider.GetServices<IModuleTypeSource>(),
@@ -42,22 +41,24 @@ public static class BrainHosting
             silo.Services,
             typeof(DigitalBrain.Confirmation.ConfirmationRequested).Assembly,
             typeof(IntoChat.Sdk.NotificationSent).Assembly);
+        ConfigureFiltersAndKernelObserver(silo);
+        return silo;
+    }
+
+    private static void ConfigureFiltersAndKernelObserver(ISiloBuilder silo)
+    {
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, PlainInstanceRegistration>());
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, IntoChat.OS.Modules.Identity.Grants.SiloAccessCallFilter>());
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, TraceOutgoingFilter>());
         silo.Services.TryAddSingleton<OsKernel>();
         silo.Services.TryAddSingleton<IKernel>(sp => sp.GetRequiredService<OsKernel>());
-        // AddDigitalBrainRuntime registers ClusterBrainObserver first. The product kernel replaces it: it sees
-        // feature types and connection contracts, which the runtime-only observer does not.
-        silo.Services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainObserver>(sp => sp.GetRequiredService<OsKernel>()));
-        // Ledger 38: bound each "{brain}/{type}" instance directory so a brain's core does not grow without bound.
-        silo.Services.AddOptions<InstanceDirectoryOptions>().BindConfiguration(InstanceDirectoryOptions.Key)
+        _ = silo.Services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainObserver>(sp => sp.GetRequiredService<OsKernel>()));
+        _ = silo.Services.AddOptions<InstanceDirectoryOptions>().BindConfiguration(InstanceDirectoryOptions.Key)
             .Validate(options => options.Limit > 0, "The instance directory limit must be positive.").ValidateOnStart();
-        silo.Configure<GrainVersioningOptions>(options =>
+        _ = silo.Configure<GrainVersioningOptions>(options =>
         {
             options.DefaultCompatibilityStrategy = nameof(BackwardCompatible);
             options.DefaultVersionSelectorStrategy = nameof(LatestVersion);
         });
-        return silo;
     }
 }

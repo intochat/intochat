@@ -42,8 +42,6 @@ try
 }
 catch (Exception ex) when (ex is not OutOfMemoryException)
 {
-    // Return a clean non-zero exit code instead of letting an unhandled exception hit CoreCLR's
-    // PROCAbort -> glibc abort() path, which on Linux x86_64 PID 1 degrades into SIGSEGV (exit 139).
     await Console.Error.WriteLineAsync($"Fatal startup error: {ex}");
     await Console.Error.FlushAsync();
     try

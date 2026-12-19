@@ -1,0 +1,48 @@
+using Orleans.Configuration;
+using Orleans.Hosting;
+
+namespace IntoChat.OS.OrleansHost;
+
+public interface IOrleansHostModule
+{
+    void Configure(ISiloBuilder silo);
+}
+
+public static class OrleansHostHostingExtensions
+{
+    public static ISiloBuilder AddIntoChatOrleansHost(
+        this ISiloBuilder silo,
+        IEnumerable<IOrleansHostModule>? modules = null)
+    {
+        ArgumentNullException.ThrowIfNull(silo);
+        if (modules is not null)
+        {
+            foreach (var module in modules)
+            {
+                module.Configure(silo);
+            }
+        }
+
+        return silo;
+    }
+
+    public static void ConfigureSingleSiloMembership(
+        ClusterMembershipOptions membership,
+        bool isDevelopment,
+        bool isLocalhostSingleSilo = false)
+    {
+        ArgumentNullException.ThrowIfNull(membership);
+        membership.IAmAliveTablePublishTimeout = TimeSpan.FromSeconds(10);
+        membership.NumMissedTableIAmAliveLimit = 2;
+        membership.TableRefreshTimeout = isLocalhostSingleSilo ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(15);
+        membership.MaxJoinAttemptTime = isLocalhostSingleSilo ? TimeSpan.FromSeconds(5) : TimeSpan.FromMinutes(2);
+        if (isLocalhostSingleSilo)
+        {
+            membership.ProbeTimeout = TimeSpan.FromMilliseconds(250);
+            membership.NumVotesForDeathDeclaration = 1;
+        }
+
+        membership.DefunctSiloCleanupPeriod = isDevelopment ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(5);
+        membership.DefunctSiloExpiration = isDevelopment ? TimeSpan.FromMinutes(5) : TimeSpan.FromHours(1);
+    }
+}

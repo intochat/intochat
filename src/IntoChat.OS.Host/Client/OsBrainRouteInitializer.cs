@@ -3,14 +3,9 @@ using DigitalBrain.Brains;
 using DigitalBrain.Runtime.Http;
 using IntoChat.OS.Host.Brains;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Client;
 
-// A brain in use is a created brain: a development owner never registers, and creating
-// provisions the OS defaults into it. Every request to the brain waits for the same creation,
-// so none sees a half-provisioned brain. Once per brain per host; the call is idempotent, so a
-// retry after a failure is harmless.
 internal sealed partial class OsBrainRouteInitializer(
     IIntoChatOSBrains brains,
     IBrainResidencyRegistry residencyRegistry,
@@ -28,12 +23,11 @@ internal sealed partial class OsBrainRouteInitializer(
                 ? brain.CreateEphemeral(new Owner(accountId), ephemeral)
                 : brain.Create(new Owner(accountId));
         }));
-        // Best effort: the request itself is already allowed, and the next one retries.
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             Warn_best_effort_brain_EnsureCreated(logger, error);
-            _created.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, creating));
+            _ = _created.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, creating));
         }
     }
 

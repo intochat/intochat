@@ -1,11 +1,8 @@
 namespace IntoChat.OS.UI;
 
-// The one name an app shows for who did or owns something: a guest visitor is "You (Guest)", the brain's owner "You", Ino "@Ino".
 public static class ActorDisplay
 {
     public const string You = "You", Guest = "You (Guest)", Ino = "@Ino", Unassigned = "Unassigned";
-
-    // "owner" is the placeholder apps store for the brain's own person; the guest prefix matches GuestSurface.BrainPrefix.
     private const string OwnerPlaceholder = "owner", GuestPrefix = "try-";
 
     public static string Name(string? principal, string? ownerPrincipal = null)

@@ -16,11 +16,6 @@ internal sealed class SandboxEdgeSocketFeature : ISandboxEdgeSocketFeature
     public bool IsSandboxEdgeSocket => true;
 }
 
-/// <summary>
-/// Tracks and enforces route isolation for the dedicated Sandbox callback Unix Domain Socket (<c>edge.sock</c>).
-/// Any HTTP or gRPC request arriving on <c>edge.sock</c> outside <c>/edge/sandbox/invoke</c>, <c>/edge/sandbox/signals</c>,
-/// or <c>/edge/sandbox/logs</c> is immediately rejected with HTTP 404 before reaching Owner UI or Brain endpoints.
-/// </summary>
 internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath, bool deleteParentDirectoryOnDispose = false) : IDisposable
 {
     private static readonly string[] AllowedEdgePaths =
@@ -35,27 +30,12 @@ internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath, bool del
     public string? ActiveUnixCallbackUri => EdgeSocketPath is null ? null : UnixSocketReadinessProbe.ToUnixUri(EdgeSocketPath);
 
     public static bool IsPermittedSandboxEdgePath(PathString path)
-    {
-        if (!path.HasValue)
-        {
-            return false;
-        }
-
-        foreach (var allowed in AllowedEdgePaths)
-        {
-            if (path.Equals(allowed, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => path.HasValue && AllowedEdgePaths.Any(allowed => path.Equals(allowed, StringComparison.OrdinalIgnoreCase));
 
     public static void MarkSandboxEdgeConnection(IConnectionBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Use(next => connection =>
+        _ = builder.Use(next => connection =>
         {
             connection.Features.Set<ISandboxEdgeSocketFeature>(SandboxEdgeSocketFeature.Instance);
             return next(connection);
@@ -65,7 +45,7 @@ internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath, bool del
     public static void UseSandboxEdgeSocketRouteIsolation(IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.Use(static (context, next) =>
+        _ = app.Use(static (context, next) =>
         {
             if (context.Features.Get<ISandboxEdgeSocketFeature>() is { IsSandboxEdgeSocket: true }
                 && !IsPermittedSandboxEdgePath(context.Request.Path))
@@ -80,28 +60,18 @@ internal sealed class SandboxEdgeUnixSocketHost(string? edgeSocketPath, bool del
 
     public void Dispose()
     {
-        if (!string.IsNullOrWhiteSpace(EdgeSocketPath))
+        if (string.IsNullOrWhiteSpace(EdgeSocketPath)) { return; }
+        try
         {
-            try
+            if (File.Exists(EdgeSocketPath)) { File.Delete(EdgeSocketPath); }
+            if (deleteParentDirectoryOnDispose && Path.GetDirectoryName(EdgeSocketPath) is { Length: > 0 } parentDir && Directory.Exists(parentDir))
             {
-                if (File.Exists(EdgeSocketPath))
-                {
-                    File.Delete(EdgeSocketPath);
-                }
-
-                if (deleteParentDirectoryOnDispose
-                    && Path.GetDirectoryName(EdgeSocketPath) is { Length: > 0 } parentDir
-                    && Directory.Exists(parentDir))
-                {
-                    Directory.Delete(parentDir, recursive: true);
-                }
+                Directory.Delete(parentDir, recursive: true);
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Sandbox edge unix socket cleanup skipped for '{EdgeSocketPath}': {ex.Message}");
         }
     }
 }

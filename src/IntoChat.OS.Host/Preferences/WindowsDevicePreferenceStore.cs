@@ -2,10 +2,6 @@ using System.Collections.Concurrent;
 
 namespace IntoChat.OS.Host.Preferences;
 
-/// <summary>
-/// Abstraction over Windows MSIX <c>ApplicationData.Current.LocalSettings.Values</c>
-/// so MSIX limit enforcement and branching are 100% testable without requiring package identity.
-/// </summary>
 public interface IMsixLocalSettingsContainer
 {
     bool TryGetValue(string key, out string? value);
@@ -17,9 +13,6 @@ public interface IMsixLocalSettingsContainer
     IReadOnlyDictionary<string, string> Snapshot();
 }
 
-/// <summary>
-/// In-memory container used for MSIX unit tests or when running without a WinRT projection.
-/// </summary>
 public sealed class InMemoryMsixLocalSettingsContainer : IMsixLocalSettingsContainer
 {
     private readonly ConcurrentDictionary<string, string> _values = new(StringComparer.Ordinal);
@@ -34,12 +27,6 @@ public sealed class InMemoryMsixLocalSettingsContainer : IMsixLocalSettingsConta
         => new Dictionary<string, string>(_values, StringComparer.Ordinal);
 }
 
-/// <summary>
-/// Windows Plane 3 device preference store.
-/// Branches via <see cref="RuntimeHelper.IsMSIX"/> between MSIX <c>LocalSettings</c>
-/// and unpackaged <c>%LOCALAPPDATA%\IntoChat\device-preferences.json</c>.
-/// Enforces Windows <c>ApplicationData</c> limits (<c>&lt;= 255</c> chars key, <c>&lt;= 8192</c> bytes value).
-/// </summary>
 public sealed class WindowsDevicePreferenceStore : IDevicePreferenceStore, IDisposable
 {
     public const string DefaultFileName = "device-preferences.json";

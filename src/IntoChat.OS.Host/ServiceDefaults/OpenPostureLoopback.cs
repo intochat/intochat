@@ -9,15 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.ServiceDefaults;
 
-// Open posture resolves every anonymous caller as the owner, so on IntoChatOS:Topology local or local+cloud (unset means local)
-// on the host it may listen on loopback only (D-21; this replaced the retired run-mode marker). Cloud and containers are out of
-// this check's scope: they already require an explicit posture (IdentityHosting), and the isolated candidate containers opt in
-// explicitly. An IntoChatOS:Bind beyond loopback does not lift the rule: Open posture there still needs AllowOpenOnNetwork=true.
-// Whatever the posture and the topology, a kernel beyond loopback also answers to NetworkSignIn.
-//
-// Two layers: Validate reads the URLs Kestrel will read from configuration and throws before anything binds;
-// the backstop inspects the addresses the server actually bound (code-level UseUrls/ListenAnyIP are invisible
-// to configuration) and stops the host.
 public static class OpenPostureLoopback
 {
     public const string PostureKey = "IntoChatOS:Auth:Posture";
@@ -27,7 +18,6 @@ public static class OpenPostureLoopback
     private static readonly string[] PortKeys =
         ["ASPNETCORE_HTTP_PORTS", "ASPNETCORE_HTTPS_PORTS", "DOTNET_HTTP_PORTS", "DOTNET_HTTPS_PORTS", "HTTP_PORTS", "HTTPS_PORTS"];
 
-    // True when the check applies: local topology on the host (BindPolicy), Open posture, no explicit opt-in.
     public static bool Applies(IConfiguration configuration)
         => BindPolicy.IsLocal(configuration)
             && string.Equals(configuration[PostureKey], "Open", StringComparison.OrdinalIgnoreCase)
@@ -57,12 +47,11 @@ public static class OpenPostureLoopback
         {
             if (endpoint["Url"] is { Length: > 0 } url && !IsLoopbackUrl(url)) { found.Add(url); }
         }
-        // A bare port binds every interface.
         foreach (var key in PortKeys)
         {
             if (configuration[key] is { Length: > 0 } ports) { found.Add($"{key}={ports} (all interfaces)"); }
         }
-        return found.Distinct(StringComparer.Ordinal).ToArray();
+        return [.. found.Distinct(StringComparer.Ordinal)];
     }
 
     public static bool IsLoopbackUrl(string url)
@@ -79,7 +68,6 @@ public static class OpenPostureLoopback
         return IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
     }
 
-    // Registers the post-bind backstop. The exit is replaceable so a test host does not end the test process.
     public static IServiceCollection AddOpenPostureBackstop(this IServiceCollection services)
     {
         services.TryAddSingleton<OpenPostureExit>();
@@ -107,8 +95,7 @@ public static class OpenPostureLoopback
             if (addresses is null) { return Task.CompletedTask; }
             if (addresses.Length == 0)
             {
-                // Some servers publish addresses only once the application has started.
-                lifetime.ApplicationStarted.Register(() => Inspect(services.GetService<IServer>()?.Features.Get<IServerAddressesFeature>()?.Addresses.ToArray() ?? []));
+                _ = lifetime.ApplicationStarted.Register(() => Inspect(services.GetService<IServer>()?.Features.Get<IServerAddressesFeature>()?.Addresses.ToArray() ?? []));
                 return Task.CompletedTask;
             }
             Inspect(addresses);
@@ -117,7 +104,7 @@ public static class OpenPostureLoopback
 
         private void Inspect(string[] addresses)
         {
-            var exposed = addresses.Where(address => !IsLoopbackUrl(address)).ToArray();
+            var exposed = addresses.Where(static address => !IsLoopbackUrl(address)).ToArray();
             if (exposed.Length > 0 && !configuration.GetValue(AllowOpenOnNetworkKey, false))
             {
                 logger.LogError("Open posture serves every anonymous caller as the owner and may listen on loopback only on a local topology; bound {Urls}. Bind loopback or set {Key}=true.",

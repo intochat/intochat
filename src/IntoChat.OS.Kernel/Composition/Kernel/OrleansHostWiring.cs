@@ -8,12 +8,8 @@ using IntoChat.OS.Host.Cluster;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
-// The Orleans host wiring the former Microsoft/Orleans module carried (06-02, R4-12): the cloud topology implementation,
-// the deployment's grain-state container on cloud, and the legacy cluster neuron's membership feed until 06-03 moves it.
 public static class OrleansHostWiring
 {
-    // The cloud topology comes from DigitalBrain.Runtime.Orleans.Azure, which only the composition references. The production
-    // path never replaces the Key Vault source (T-03-59).
     public static IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> TopologyProfiles { get; } =
         [new DigitalBrain.Runtime.Orleans.Azure.CloudProfile(OsRuntimeOptions.Value, null)];
 

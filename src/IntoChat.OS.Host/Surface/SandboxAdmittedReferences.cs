@@ -1,11 +1,7 @@
+using System.Collections.Frozen;
+
 namespace IntoChat.OS.Host.Surface;
 
-/// <summary>
-/// Canonical sandbox assembly admission policy shared by the compiler boundary (<c>AppPackageCompiler</c> and
-/// <c>AppLoadContext</c> in <c>IntoChat.OS.Sandbox</c>) and the Kernel-side PE re-verifier (<c>PeMetadataSafetyVerifier</c>
-/// in the Workspace module). Only OS contract assemblies, UI primitives, DigitalBrain, and safe BCL assemblies are
-/// admitted; module implementation DLLs and host/process/network assemblies are strictly forbidden.
-/// </summary>
 public static class SandboxAdmittedReferences
 {
     public static readonly string[] ForbiddenPrefixes =
@@ -28,6 +24,20 @@ public static class SandboxAdmittedReferences
         "DigitalBrain.Identity",
     ];
 
+    private static readonly FrozenSet<string> ExactAllowed = FrozenSet.ToFrozenSet(
+    [
+        "IntoChat.OS",
+        "IntoChat.OS.Contracts",
+        "IntoChat.OS.UI",
+        "IntoChat.OS.Modules.UI",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "netstandard",
+        "mscorlib",
+        "System.Private.CoreLib",
+        "DigitalBrain",
+        "System",
+    ], StringComparer.OrdinalIgnoreCase);
+
     private const string ModulePrefix = "IntoChat.OS.Modules.";
     private const string ComponentPrefix = "IntoChat.";
     private const string OsPrefix = "IntoChat.OS.";
@@ -35,42 +45,15 @@ public static class SandboxAdmittedReferences
 
     public static bool IsAssemblyAllowed(string? assemblyName)
     {
-        if (string.IsNullOrWhiteSpace(assemblyName))
+        if (string.IsNullOrWhiteSpace(assemblyName) || IsForbidden(assemblyName))
         {
             return false;
         }
 
-        if (IsForbidden(assemblyName))
-        {
-            return false;
-        }
-
-        if (string.Equals(assemblyName, "IntoChat.OS", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "IntoChat.OS.Contracts", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "IntoChat.OS.UI", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "IntoChat.OS.Modules.UI", StringComparison.OrdinalIgnoreCase)
+        return ExactAllowed.Contains(assemblyName)
             || IsModuleContracts(assemblyName)
-            || string.Equals(assemblyName, "Microsoft.Extensions.Logging.Abstractions", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "netstandard", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "mscorlib", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(assemblyName, "System.Private.CoreLib", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (string.Equals(assemblyName, "DigitalBrain", StringComparison.OrdinalIgnoreCase)
-            || assemblyName.StartsWith("DigitalBrain.", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (string.Equals(assemblyName, "System", StringComparison.OrdinalIgnoreCase)
-            || assemblyName.StartsWith("System.", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return false;
+            || assemblyName.StartsWith("DigitalBrain.", StringComparison.OrdinalIgnoreCase)
+            || assemblyName.StartsWith("System.", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsForbidden(string assemblyName)

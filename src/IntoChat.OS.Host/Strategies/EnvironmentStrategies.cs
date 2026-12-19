@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Host.Strategies;
 
-/// <summary>Physical persistence & sovereignty posture of the current host environment.</summary>
 public enum SovereignPersistenceMode
 {
     PortableStateful = 0,
@@ -16,7 +15,6 @@ public enum SovereignPersistenceMode
     Cloud = 3,
 }
 
-/// <summary>Workload isolation tier matching IntoChat's 3-tier execution model.</summary>
 public enum WorkloadIsolationTier
 {
     CoreNative = 0,
@@ -24,18 +22,6 @@ public enum WorkloadIsolationTier
     OciContainer = 2,
 }
 
-/// <summary>Voice & realtime call transport tier across offline, Mesh P2P, and multi-party SFU rooms.</summary>
-public enum CallTransportTier
-{
-    DirectLocalTalk = 0,
-    MeshDirectWebRtc = 1,
-    MeshOrCloudSfu = 2,
-}
-
-/// <summary>
-/// Single-root canonical resolution of <c>&lt;Home&gt;</c> across Portable Stateful USB (<c>F:\IntoChat\state</c>),
-/// Portable Amnesic RAM (<c>:amnesic:</c> / <c>:memory:</c>), Installed Main OS, and Cloud.
-/// </summary>
 public sealed record SovereignHome(
     SovereignPersistenceMode Mode,
     string RootPath,
@@ -47,7 +33,6 @@ public sealed record SovereignHome(
 
     public string SystemVaultDbPath => Path.Combine(RootPath, "system.vault.db");
 
-    /// <summary>Default desktop WDDM / display / local voice VRAM headroom bytes on the current host platform.</summary>
     public static long DefaultHostGpuDesktopReserveBytes
         => OperatingSystem.IsWindows() ? 4_608L * 1024L * 1024L : 2_048L * 1024L * 1024L;
 
@@ -86,40 +71,19 @@ public sealed record SovereignHome(
         var rawBootMode = configuration[IntoChatOSNames.BootModeKey]?.Trim();
         var topology = configuration[IntoChatOSNames.TopologyKey]?.Trim();
 
-        if (IsAmnesicToken(rawHome)
-            || string.Equals(rawBootMode, "ephemeral", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(rawBootMode, "amnesic", StringComparison.OrdinalIgnoreCase))
+        if (IsAmnesicRequest(rawHome, rawBootMode))
         {
-            var ramRoot = Directory.Exists("/run/intochat")
-                ? "/run/intochat/amnesic"
-                : Path.Combine(Path.GetTempPath(), "intochat-amnesic-ram");
-            return new SovereignHome(
-                SovereignPersistenceMode.PortableAmnesic,
-                ramRoot,
-                IsInMemory: true,
-                MasterKeyCustodyKind.EphemeralRam);
+            return ResolveAmnesic();
         }
 
         if (string.Equals(topology, IntoChatOSNames.TopologyCloud, StringComparison.OrdinalIgnoreCase))
         {
-            var cloudScratch = !string.IsNullOrWhiteSpace(rawHome)
-                ? Path.GetFullPath(rawHome)
-                : Path.Combine(Path.GetTempPath(), "intochat-cloud-cache");
-            return new SovereignHome(
-                SovereignPersistenceMode.Cloud,
-                cloudScratch,
-                IsInMemory: false,
-                MasterKeyCustodyKind.Configured);
+            return ResolveCloud(rawHome);
         }
 
-        var resolvedPath = !string.IsNullOrWhiteSpace(rawHome)
-            ? ExpandHomePath(rawHome)
-            : DefaultInstalledHomePath();
-
+        var resolvedPath = !string.IsNullOrWhiteSpace(rawHome) ? ExpandHomePath(rawHome) : DefaultInstalledHomePath();
         var removableCheck = isRemovableDriveProbe ?? IsPathOnRemovableDrive;
-        var isPortableUsb = string.Equals(rawBootMode, "portable", StringComparison.OrdinalIgnoreCase)
-            || removableCheck(resolvedPath);
-
+        var isPortableUsb = string.Equals(rawBootMode, "portable", StringComparison.OrdinalIgnoreCase) || removableCheck(resolvedPath);
         return new SovereignHome(
             isPortableUsb ? SovereignPersistenceMode.PortableStateful : SovereignPersistenceMode.InstalledMainOs,
             resolvedPath,
@@ -151,6 +115,27 @@ public sealed record SovereignHome(
         }
     }
 
+    private static bool IsAmnesicRequest(string? rawHome, string? rawBootMode)
+        => IsAmnesicToken(rawHome)
+            || string.Equals(rawBootMode, "ephemeral", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(rawBootMode, "amnesic", StringComparison.OrdinalIgnoreCase);
+
+    private static SovereignHome ResolveAmnesic()
+    {
+        var ramRoot = Directory.Exists("/run/intochat")
+            ? "/run/intochat/amnesic"
+            : Path.Combine(Path.GetTempPath(), "intochat-amnesic-ram");
+        return new SovereignHome(SovereignPersistenceMode.PortableAmnesic, ramRoot, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
+    }
+
+    private static SovereignHome ResolveCloud(string? rawHome)
+    {
+        var cloudScratch = !string.IsNullOrWhiteSpace(rawHome)
+            ? Path.GetFullPath(rawHome)
+            : Path.Combine(Path.GetTempPath(), "intochat-cloud-cache");
+        return new SovereignHome(SovereignPersistenceMode.Cloud, cloudScratch, IsInMemory: false, MasterKeyCustodyKind.Configured);
+    }
+
     private static string ExpandHomePath(string raw)
     {
         if (raw == "~" || raw.StartsWith("~/", StringComparison.Ordinal) || raw.StartsWith("~\\", StringComparison.Ordinal))
@@ -174,7 +159,6 @@ public sealed record SovereignHome(
     }
 }
 
-/// <summary>Process entrypoint bootstrap lifecycle (manifest daemon vs. standard host).</summary>
 public interface IBootstrapStrategy : IAsyncDisposable
 {
     string Name { get; }
@@ -186,7 +170,6 @@ public interface IBootstrapStrategy : IAsyncDisposable
     void MarkIntentionalShutdown();
 }
 
-/// <summary>3-tier workload confinement (Native AOT core, C#/WASM micro-sandbox, Rootless OCI / Mesh Remote OCI).</summary>
 public interface IIsolationStrategy
 {
     string Name { get; }
@@ -198,7 +181,6 @@ public interface IIsolationStrategy
     void Register(IServiceCollection services, IConfiguration configuration);
 }
 
-/// <summary>Optional verifiable provenance anchor for 32-byte signed CommitCid Merkle roots (zero PII on-chain).</summary>
 public interface ILedgerAnchorStrategy
 {
     string LedgerId { get; }
@@ -211,7 +193,6 @@ public interface ILedgerAnchorStrategy
         CancellationToken ct = default);
 }
 
-/// <summary>Compile-time environment profile uniting host bootstrap, storage, and workload isolation.</summary>
 public sealed record EnvironmentProfile(
     string Name,
     SovereignHome Home,
@@ -220,7 +201,6 @@ public sealed record EnvironmentProfile(
     IIsolationStrategy? Isolation = null,
     ILedgerAnchorStrategy? LedgerAnchor = null);
 
-/// <summary>Standard host-process / Portable USB / Aspire Dev / Cloud bootstrap strategy.</summary>
 public sealed class StandardHostBootstrapStrategy(Action<WebApplicationBuilder>? configureManifest = null) : IBootstrapStrategy
 {
     public string Name => "host-daemon";

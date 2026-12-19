@@ -2,9 +2,6 @@ using DigitalBrain.UI;
 
 namespace IntoChat.OS.UI;
 
-/// <summary>
-/// Canonical bundled Lottie asset paths for <see cref="Kit.Lottie"/>.
-/// </summary>
 public static class MotionAssets
 {
     public const string InoThinking = "assets/lottie/ino_thinking.json";
@@ -20,9 +17,6 @@ public static class MotionAssets
 
 public static partial class Kit
 {
-    // ── Motion & Vector Animations ───────────────────────────────────────────
-
-    /// <summary>Declarative Lottie vector animation (<see cref="LottieNode"/>) with reduced-motion fallback icon.</summary>
     [DesignComponent(
         "Media/Lottie",
         flutterSymbol: "UiLottie",

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
@@ -7,6 +6,11 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.State;
 using DigitalBrain.UI;
+using IntoChat.Aspire.Screens;
+using IntoChat.Markdraw;
+using IntoChat.Markdraw.Screens;
+using IntoChat.OS.Apps.Creator;
+using IntoChat.OS.Apps.DevUI;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
@@ -27,10 +31,13 @@ internal sealed partial record UiIntrospectorState
 // Reads screens only through the brain's screen directory, which draws each child in place under its child key path; a brain without
 // one shows no screens.
 [Neuron(IUiIntrospector.NeuronType, State = "ui-introspector")]
-internal sealed partial class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger = null)
+internal sealed partial class UiIntrospectorNeuron(
+    ILogger<UiIntrospectorNeuron>? logger = null,
+    IEnumerable<IStateGraphExplorer>? explorers = null)
     : Neuron<UiIntrospectorState>, IUiIntrospector
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<UiIntrospectorNeuron>.Instance;
+    private readonly IStateGraphExplorer[] _explorers = explorers is null ? [] : [.. explorers];
     private const int MaxStoredStateGraphs = 32;
     private const int MaxOpenScreens = 8;
     private const int MaxViewJsonChars = 4_000;
@@ -95,17 +102,18 @@ internal sealed partial class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>
     public async Task<UiStateGraphSnapshot> ExploreStateGraph(string stateOrScreenTypeName, int maxStates = 32)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateOrScreenTypeName);
+        var targetName = stateOrScreenTypeName.Trim();
         var clampedMax = Math.Clamp(maxStates, 1, 128);
-        var resolvedType = ResolveTargetType(stateOrScreenTypeName.Trim());
+        var graph = TryExploreInjected(targetName, clampedMax) ?? TryExploreBuiltin(targetName, clampedMax);
         await Check(
             "ExploreStateGraph",
             Decision.Rule(
                 "resolvable_state_or_screen_type",
-                resolvedType,
-                static t => t is null,
+                graph,
+                static g => g is null,
                 $"Could not resolve Aggregate state or AggregateScreen type '{stateOrScreenTypeName}'."));
 
-        var snapshot = UnfoldStateGraph(resolvedType!, clampedMax);
+        var snapshot = ToSnapshot(graph!);
         await UpsertStateGraphAsync(snapshot).ConfigureAwait(true);
         return snapshot;
     }
@@ -197,152 +205,213 @@ internal sealed partial class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>
         return key.StartsWith(prefix, StringComparison.Ordinal) ? key[prefix.Length..] : key;
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator on all module assemblies.")]
-    private static Type? ResolveTargetType(string name)
+    private StateGraph? TryExploreInjected(string targetName, int maxStates)
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        foreach (var explorer in _explorers)
         {
-            if (assembly.IsDynamic)
+            if (explorer.Explore(targetName, maxStates) is { } graph)
             {
-                continue;
-            }
-
-            var direct = assembly.GetType(name, throwOnError: false, ignoreCase: false);
-            if (direct is not null)
-            {
-                return direct;
-            }
-        }
-
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            if (assembly.IsDynamic)
-            {
-                continue;
-            }
-
-            Type[] candidates;
-            try
-            {
-                candidates = assembly.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                candidates = ex.Types.OfType<Type>().ToArray();
-            }
-
-            var match = candidates.FirstOrDefault(t =>
-                string.Equals(t.FullName, name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-            {
-                return match;
+                return graph;
             }
         }
 
         return null;
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2076", Justification = "Screen and state types inspected via UiIntrospectorNeuron are preserved by AotPreservationGenerator.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2111", Justification = "AggregateExplorer methods are preserved on closed generic instantiations.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "AggregateExplorer state-graph unfolding is an optional developer/Creator diagnostic tool; runtime throws NotSupportedException cleanly if closed generic was not pre-compiled.")]
-    private static UiStateGraphSnapshot UnfoldStateGraph(Type targetType, int maxStates)
+    private static StateGraph? TryExploreBuiltin(string targetName, int maxStates)
     {
-        var screenStateType = FindAggregateScreenStateType(targetType);
-        if (screenStateType is not null)
+        if (MatchesType(targetName, typeof(DevUiAppState), typeof(DevUiApp)))
         {
-            if (!targetType.IsAbstract)
-            {
-                var explorerType = typeof(AggregateExplorer<>).MakeGenericType(screenStateType);
-                var createDetached = explorerType.GetMethod(nameof(AggregateExplorer<object>.CreateDetachedScreen), [typeof(Type)])!;
-                var screenInstance = createDetached.Invoke(null, [targetType])!;
-                var exploreScreen = explorerType
-                    .GetMethods(BindingFlags.Public | BindingFlags.Static)
-                    .Single(m => m.Name == nameof(AggregateExplorer<object>.ExploreScreen) && !m.IsGenericMethodDefinition);
-                var graphObj = exploreScreen.Invoke(null, [screenInstance, null, maxStates, null])!;
-                return ExtractGraphSnapshot(targetType.Name, targetType.FullName ?? targetType.Name, screenStateType, graphObj);
-            }
-
-            targetType = screenStateType;
+            return UnfoldDevUi(maxStates);
         }
 
-        if (!targetType.IsClass || targetType.IsAbstract || targetType.GetConstructor(Type.EmptyTypes) is null)
+        if (MatchesType(targetName, typeof(MarkdrawAppState), typeof(MarkdrawApp)))
         {
-            throw new ArgumentException($"Type '{targetType.FullName}' must be a concrete reference type with a public parameterless constructor to unfold its StateGraph.");
+            return UnfoldMarkdraw(maxStates);
         }
 
-        var stateExplorer = typeof(AggregateExplorer<>).MakeGenericType(targetType);
-        var exploreMethod = stateExplorer
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == nameof(AggregateExplorer<object>.Explore));
-        var stateGraph = exploreMethod.Invoke(null, [null, null, maxStates, null])!;
-        return ExtractGraphSnapshot(targetType.Name, targetType.FullName ?? targetType.Name, targetType, stateGraph);
-    }
-
-    private static Type? FindAggregateScreenStateType(Type type)
-    {
-        for (var cur = type; cur is not null; cur = cur.BaseType)
+        if (MatchesType(targetName, typeof(AspireAppState), typeof(AspireApp)))
         {
-            if (cur.IsGenericType && cur.GetGenericTypeDefinition() == typeof(AggregateScreenBase<>))
-            {
-                return cur.GetGenericArguments()[0];
-            }
+            return UnfoldAspire(maxStates);
         }
+
+        if (MatchesType(targetName, typeof(CreatorWorkspaceState), typeof(CreatorApp)))
+        {
+            return CreatorStateSpaceInspector.CreatorGraph;
+        }
+
         return null;
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "AggregateExplorer state-graph unfolding is an optional developer/Creator diagnostic tool.")]
-    private static UiStateGraphSnapshot ExtractGraphSnapshot(string name, string fullTypeName, Type stateType, object graphObj)
+    private static bool MatchesType(string targetName, Type stateType, Type screenType)
+        => string.Equals(targetName, stateType.FullName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(targetName, stateType.Name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(targetName, screenType.FullName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(targetName, screenType.Name, StringComparison.OrdinalIgnoreCase);
+
+    private static StateGraph UnfoldDevUi(int maxStates) => UnfoldTyped(
+        nameof(DevUiAppState),
+        typeof(DevUiAppState).FullName!,
+        new DevUiAppState(),
+        maxStates,
+        static s => $"{s.Section}|{s.DashboardBase}|{s.GrainFilter}|{s.ReloadRevision}|{s.NavigationLocked}",
+        static s => s.Status,
+        static s =>
+        [
+            ("SelectSection(\"runtime\")", s.SelectSection("runtime")),
+            ("SelectSection(\"overview\")", s.SelectSection("overview")),
+            ("SelectSection(\"grains\")", s.SelectSection("grains")),
+            ("SelectSection(\"silos\")", s.SelectSection("silos")),
+            ("SelectSection(\"reminders\")", s.SelectSection("reminders")),
+            ("SelectSection(\"invalid-tab\")", s.SelectSection("invalid-tab")),
+            ("FilterByGrain(\"AgentNeuron\")", s.FilterByGrain("AgentNeuron")),
+            ("FilterByGrain(\"bad/grain?filter\")", s.FilterByGrain("bad/grain?filter")),
+            ("ClearGrainFilter()", s.ClearGrainFilter()),
+            ("Reload()", s.Reload()),
+        ],
+        static s => s.ValidDashboardBaseInvariant && s.ValidSectionInvariant && s.ValidGrainFilterInvariant && s.BoundedReloadInvariant && s.ValidTransitionInvariant);
+
+    private static StateGraph UnfoldMarkdraw(int maxStates) => UnfoldTyped(
+        nameof(MarkdrawAppState),
+        typeof(MarkdrawAppState).FullName!,
+        new MarkdrawAppState(),
+        maxStates,
+        static s => $"{s.ActiveDocument}|{s.ActiveTool}|{s.ZoomPercent}|{s.ActiveLayer}|{s.Revision}",
+        static s => $"{s.ActiveTool} {s.ZoomPercent}% L{s.ActiveLayer}",
+        static s =>
+        [
+            ("SelectTool(\"select\")", s.SelectTool("select")),
+            ("SelectTool(\"rect\")", s.SelectTool("rect")),
+            ("SelectTool(\"diamond\")", s.SelectTool("diamond")),
+            ("SelectTool(\"arrow\")", s.SelectTool("arrow")),
+            ("SelectTool(\"laser-invalid\")", s.SelectTool("laser-invalid")),
+            ("SetZoom(100)", s.SetZoom(100)),
+            ("SetZoom(150)", s.SetZoom(150)),
+            ("SetZoom(10)", s.SetZoom(10)),
+            ("SelectLayer(1)", s.SelectLayer(1)),
+            ("SelectLayer(2)", s.SelectLayer(2)),
+            ("SelectLayer(0)", s.SelectLayer(0)),
+            ("SwitchTemplate(\"pipeline\")", s.SwitchTemplate("pipeline")),
+            ("SwitchTemplate(\"unknown\")", s.SwitchTemplate("unknown")),
+        ],
+        static s => s.PositiveRevision && s.ValidSceneFormat && s.NonNullScene && s.ValidActiveTool && s.ValidZoomBounds && s.ValidLayerBounds && s.ValidViewLens);
+
+    private static StateGraph UnfoldAspire(int maxStates) => UnfoldTyped(
+        nameof(AspireAppState),
+        typeof(AspireAppState).FullName!,
+        new AspireAppState(),
+        maxStates,
+        static s => $"{s.Section}|{s.BaseUrl}|{s.TraceId}|{s.ReloadRevision}|{s.IsConfiguredEndpoint}",
+        static s => s.Status,
+        static s =>
+        [
+            ("SelectSection(\"resources\")", s.SelectSection("resources")),
+            ("SelectSection(\"traces\")", s.SelectSection("traces")),
+            ("SelectSection(\"structuredlogs\")", s.SelectSection("structuredlogs")),
+            ("SelectSection(\"consolelogs\")", s.SelectSection("consolelogs")),
+            ("SelectSection(\"metrics\")", s.SelectSection("metrics")),
+            ("SelectSection(\"invalid-section\")", s.SelectSection("invalid-section")),
+            ("FocusTrace(\"4bf92f3577b34da6a3ce929d0e0e4736\")", s.FocusTrace("4bf92f3577b34da6a3ce929d0e0e4736")),
+            ("FocusTrace(\"bad/trace?id\")", s.FocusTrace("bad/trace?id")),
+            ("ConnectEndpoint(\"http://localhost:18888\")", s.ConnectEndpoint("http://localhost:18888")),
+            ("ConnectEndpoint(\"ftp://invalid.example\")", s.ConnectEndpoint("ftp://invalid.example")),
+            ("Reload()", s.Reload()),
+        ],
+        static s => s.ValidBaseUrlInvariant && s.ValidSectionInvariant && s.ValidTraceDeepLinkInvariant && s.BoundedReloadInvariant && s.ValidTransitionInvariant);
+
+    private static StateGraph UnfoldTyped<TState>(
+        string name,
+        string typeName,
+        TState initial,
+        int maxStates,
+        Func<TState, string> fingerprint,
+        Func<TState, string> label,
+        Func<TState, IEnumerable<(string Command, Decision<TState> Outcome)>> commands,
+        Func<TState, bool> checkInvariants) where TState : class
     {
-        var graphType = typeof(StateGraph<>).MakeGenericType(stateType);
-        var isHealthy = (bool)graphType.GetProperty(nameof(StateGraph<object>.IsHealthy))!.GetValue(graphObj)!;
-        var truncated = (bool)graphType.GetProperty(nameof(StateGraph<object>.Truncated))!.GetValue(graphObj)!;
-        var dot = (string)graphType.GetMethod(nameof(StateGraph<object>.ToDot))!.Invoke(graphObj, null)!;
+        var states = new List<StateGraphNode>();
+        var stateIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var transitions = new List<StateGraphTransition>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var violations = new List<ExplorerViolation>();
+        var queue = new Queue<(StateGraphNode Node, TState State)>();
+        var truncated = false;
 
-        var rawStates = (System.Collections.IEnumerable)graphType.GetProperty(nameof(StateGraph<object>.States))!.GetValue(graphObj)!;
-        var stateNodeType = typeof(StateGraphState<>).MakeGenericType(stateType);
-        var idProp = stateNodeType.GetProperty("Id")!;
-        var depthProp = stateNodeType.GetProperty("Depth")!;
-        var labelProp = stateNodeType.GetProperty("Label")!;
+        var s0 = new StateGraphNode("s0", 0, 0, label(initial), fingerprint(initial));
+        states.Add(s0);
+        stateIds[s0.Fingerprint] = s0.Id;
+        queue.Enqueue((s0, initial));
 
-        var nodes = new List<UiStateGraphNode>();
-        foreach (var item in rawStates)
+        while (queue.Count > 0)
         {
-            nodes.Add(new UiStateGraphNode(
-                (string)idProp.GetValue(item)!,
-                (int)depthProp.GetValue(item)!,
-                (string)labelProp.GetValue(item)!));
+            var (curNode, curState) = queue.Dequeue();
+            if (!checkInvariants(curState))
+            {
+                violations.Add(new ExplorerViolation(curNode.Id, curNode.Label, "Invariant", name, $"Invariant check failed for {name}."));
+            }
+
+            foreach (var (cmd, outcome) in commands(curState))
+            {
+                if (outcome.IsRefused)
+                {
+                    if (seen.Add($"{curNode.Id}|{cmd}|refused"))
+                    {
+                        transitions.Add(new StateGraphTransition(curNode.Id, curNode.Id, cmd, false, [], outcome.Rejection.Rules, outcome.Rejection.Messages));
+                    }
+                    continue;
+                }
+
+                var next = outcome.Next!;
+                var fp = fingerprint(next);
+                if (!stateIds.TryGetValue(fp, out var targetId))
+                {
+                    if (states.Count >= maxStates)
+                    {
+                        truncated = true;
+                        continue;
+                    }
+                    targetId = $"s{states.Count}";
+                    var nextNode = new StateGraphNode(targetId, states.Count, curNode.Depth + 1, label(next), fp);
+                    states.Add(nextNode);
+                    stateIds[fp] = targetId;
+                    queue.Enqueue((nextNode, next));
+                }
+
+                if (seen.Add($"{curNode.Id}|{cmd}|{targetId}"))
+                {
+                    transitions.Add(new StateGraphTransition(curNode.Id, targetId, cmd, true, [], [], []));
+                }
+            }
         }
 
-        var transitions = ((IReadOnlyList<StateGraphTransition>)graphType.GetProperty(nameof(StateGraph<object>.Transitions))!.GetValue(graphObj)!)
-            .Select(t => new UiStateGraphEdge
-            {
-                FromId = t.FromId,
-                ToId = t.ToId,
-                Command = t.Command,
-                Accepted = t.Accepted,
-                Signals = [.. t.Signals],
-                BrokenRules = [.. t.BrokenRules],
-                Messages = [.. t.Messages],
-            })
-            .ToArray();
+        return new StateGraph(name, typeName, states, transitions, violations, truncated);
+    }
 
-        var violations = ((IReadOnlyList<ExplorerViolation>)graphType.GetProperty(nameof(StateGraph<object>.Violations))!.GetValue(graphObj)!)
-            .Select(v => $"[{v.StateId}] {v.Kind} '{v.Name}': {v.Message}")
-            .ToArray();
+    private static UiStateGraphSnapshot ToSnapshot(StateGraph graph)
+    {
+        var nodes = graph.States.Select(static s => new UiStateGraphNode(s.Id, s.Depth, s.Label)).ToArray();
+        var transitions = graph.Transitions.Select(static t => new UiStateGraphEdge
+        {
+            FromId = t.FromId,
+            ToId = t.ToId,
+            Command = t.Command,
+            Accepted = t.Accepted,
+            Signals = [.. t.Signals],
+            BrokenRules = [.. t.BrokenRules],
+            Messages = [.. t.Messages],
+        }).ToArray();
+        var violations = graph.Violations.Select(static v => $"[{v.StateId}] {v.Kind} '{v.Name}': {v.Message}").ToArray();
 
         return new UiStateGraphSnapshot
         {
-            Name = name,
-            TypeName = fullTypeName,
-            IsHealthy = isHealthy,
-            Truncated = truncated,
-            States = [.. nodes],
+            Name = graph.Name,
+            TypeName = graph.TypeName,
+            IsHealthy = graph.IsHealthy,
+            Truncated = graph.Truncated,
+            States = nodes,
             Transitions = transitions,
             Violations = violations,
-            Dot = dot,
+            Dot = graph.ToDot(),
         };
     }
 

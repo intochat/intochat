@@ -5,9 +5,6 @@ namespace IntoChat.OS.UI;
 
 public static partial class Kit
 {
-    // ── Rich Cards & Conversation ────────────────────────────────────────────
-
-    /// <summary>Pre-filled inline approval card (<see cref="ApprovalCardNode"/>).</summary>
     public static ApprovalCardNode ApprovalCard(
         string key,
         string id,
@@ -24,7 +21,6 @@ public static partial class Kit
         string automationName = "")
         => new(key, id, title, summary, rows, valueLabel, systemName, status, resolve, sourceNeuronUri, icon, capabilityLabel, automationName);
 
-    /// <summary>Disambiguation choice card (<see cref="ChoiceCardNode"/>).</summary>
     public static ChoiceCardNode ChoiceCard(
         string id,
         string question,
@@ -32,8 +28,7 @@ public static partial class Kit
         int? pickedIndex = null)
         => new(id, question, options, pickedIndex);
 
-    /// <summary>Conversation timeline and composer (<see cref="DigitalBrain.UI.Conversation"/>).</summary>
-    public static DigitalBrain.UI.Conversation Conversation(
+    public static Conversation Conversation(
         string key,
         IReadOnlyList<MessageNode> messages,
         ComposerNode composer,
@@ -45,7 +40,6 @@ public static partial class Kit
         string automationName = "")
         => new(key, messages, composer, waiting, status, error, stop, empty, automationName);
 
-    /// <summary>Structured code diff preview card (<see cref="DiffCardNode"/>).</summary>
     public static DiffCardNode DiffCard(
         string id,
         string repo,
@@ -57,7 +51,6 @@ public static partial class Kit
         IReadOnlyList<DiffFileNode> files)
         => Ui.DiffCard(id, repo, targetBranch, headSha, filesChanged, additions, deletions, files);
 
-    /// <summary>Pre-filled outbound message draft card (<see cref="DraftCardNode"/>).</summary>
     public static DraftCardNode DraftCard(
         string id,
         string channel,
@@ -70,14 +63,12 @@ public static partial class Kit
         DigitalBrain.UI.Button? discard = null)
         => new(id, channel, to, body, from, subject, status, send, discard);
 
-    /// <summary>Inline recoverable error line (<see cref="ErrorLineNode"/>).</summary>
     public static ErrorLineNode ErrorLine(
         string what,
         string? detail = null,
         DigitalBrain.UI.Button? action = null)
         => new(what, detail, action);
 
-    /// <summary>Multi-step background job progress card (<see cref="JobCardNode"/>).</summary>
     public static JobCardNode JobCard(
         string title,
         IReadOnlyList<JobStepNode> steps,
@@ -87,7 +78,6 @@ public static partial class Kit
         DigitalBrain.UI.Button? cancel = null)
         => new(title, steps, progress, status, resultText, cancel);
 
-    /// <summary>Micro-app telemetry tile (<see cref="MetricTileNode"/>).</summary>
     [DesignComponent(
         "Display/MetricTile",
         flutterSymbol: "UiMetricTile",
@@ -108,7 +98,6 @@ public static partial class Kit
         IReadOnlyList<DigitalBrain.UI.Button>? actions = null)
         => Ui.MetricTile(id, appId, title, value, delta, deltaTone, statusLabel, statusTone, sparkline, threshold, actions);
 
-    /// <summary>Structured record summary card (<see cref="RecordCardNode"/>).</summary>
     public static RecordCardNode RecordCard(
         string objectLabel,
         string name,
@@ -118,7 +107,6 @@ public static partial class Kit
         DigitalBrain.UI.Button? open = null)
         => new(objectLabel, name, fields, subtitle, linkLabel, open);
 
-    /// <summary>Secure credential request card (<see cref="SecretCardNode"/>).</summary>
     public static SecretCardNode SecretCard(
         string name,
         string why,
@@ -128,12 +116,6 @@ public static partial class Kit
         DigitalBrain.UI.Button? skip = null)
         => new(name, why, savedIn, status, enter, skip);
 
-    // ── Composition (Embed) ──────────────────────────────────────────────────
-
-    /// <summary>
-    /// Mounts another live neuron's view or surface inside this tree (<see cref="NeuronRef"/>),
-    /// enabling recursive micro-frontend composition across compiled and runtime units.
-    /// </summary>
     public static NeuronRef Embed(string neuronUri, string refKind = "view")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(neuronUri);
@@ -141,9 +123,6 @@ public static partial class Kit
         return new NeuronRef(refKind, neuronUri);
     }
 
-    // ── Data & Topology ──────────────────────────────────────────────────────
-
-    /// <summary>Sortable tabular data card (<see cref="DataTable"/>).</summary>
     public static DataTable Table(
         string title,
         IReadOnlyList<string> columns,
@@ -155,7 +134,6 @@ public static partial class Kit
         return new DataTable(title, columns, rows, sourceNeuronUri);
     }
 
-    /// <summary>Single-series or comparison line chart (<see cref="Chart"/> with <c>chartKind: "line"</c>).</summary>
     public static Chart LineChart(
         string title,
         IReadOnlyList<(string Label, double Value)> points,
@@ -163,10 +141,9 @@ public static partial class Kit
         string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(points);
-        return new Chart("line", title, [.. points.Select(p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
+        return new Chart("line", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
 
-    /// <summary>Column / bar chart (<see cref="Chart"/> with <c>chartKind: "columns"</c>).</summary>
     public static Chart BarChart(
         string title,
         IReadOnlyList<(string Label, double Value)> points,
@@ -174,23 +151,18 @@ public static partial class Kit
         string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(points);
-        return new Chart("columns", title, [.. points.Select(p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
+        return new Chart("columns", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
 
-    /// <summary>
-    /// Renders an unfolded <see cref="StateGraph{TState}"/> produced by <see cref="AggregateExplorer{TState}"/>
-    /// as an interactive <see cref="BrainSceneNode"/> graph view.
-    /// </summary>
-    public static BrainSceneNode StateGraphView<TState>(
-        StateGraph<TState> graph,
+    public static BrainSceneNode StateGraphView(
+        StateGraph graph,
         string? selectedStateId = null,
-        bool includeRejectedSelfLoops = true) where TState : class
+        bool includeRejectedSelfLoops = true)
     {
         ArgumentNullException.ThrowIfNull(graph);
         return graph.ToScene(selectedStateId, includeRejectedSelfLoops);
     }
 
-    /// <summary>Normalizes any pending <see cref="Emit.Owner"/> placeholders inside <paramref name="node"/> to <paramref name="owner"/>.</summary>
     public static Node BindOwner(Node node, string owner)
     {
         ArgumentNullException.ThrowIfNull(node);

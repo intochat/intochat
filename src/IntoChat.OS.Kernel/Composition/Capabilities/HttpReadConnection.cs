@@ -14,12 +14,9 @@ using IntoChat.OS.Host.Connections;
 
 namespace IntoChat.OS.Kernel.Composition.Capabilities;
 
-// The http@1 connector: a brain connects one with its allow-list (auth method "allowed-hosts", value comma-separated hosts or a JSON
-// array) and a unit's http slot binds it. Composed with the kernel; OperatingSystemModules lists it beside OrleansModule.
 [Module(Id)]
 public sealed class HttpModule : Module
 {
-    // "web", not "http": the composition README documents its first module by id, and that is Orleans.
     public const string Id = "web";
     public const string AuthMethod = "allowed-hosts";
     public const string ClientName = "IntoChat.OS.Kernel.Http";
@@ -53,7 +50,6 @@ public sealed record HttpConnectionState : ConnectionState
     [Id(0)] public string[] AllowedHosts { get; set; } = [];
 }
 
-// One http@1 connection, keyed {brain}/connection/http/{id}. Every request, and every redirect hop, is held to the allow-list.
 [Neuron(IHttpConnection.TypeName, State = "http")]
 internal sealed class HttpReadConnection(
     IHttpClientFactory? clients = null,
@@ -92,7 +88,6 @@ internal sealed class HttpReadConnection(
         }
     }
 
-    // The connect value is the allow-list; it is kept in the state too, so reads and the build flow's matching need no credential.
     protected override async Task OnConnectedAsync()
     {
         string[] hosts = [];
@@ -113,7 +108,6 @@ internal sealed class HttpReadConnection(
         => Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed : throw new HostNotAllowedException(url);
 }
 
-// IConnectionHosts over the brain's own http connections: their AllowedHosts; any other connection keeps no allow-list.
 internal sealed class KernelConnectionHosts(IServiceProvider plain) : IConnectionHosts
 {
     public async Task<IReadOnlyList<string>?> AllowedHosts(BrainId brain, string connectionKey, CancellationToken ct)

@@ -3,9 +3,6 @@ using Microsoft.CodeAnalysis.CodeFixes;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
-// The C# code fixers ship as MEF exports in Microsoft.CodeAnalysis.CSharp.Features. This host has no MEF
-// composition for them, so the ones with a parameterless constructor are built by reflection; fixers that
-// import services are skipped, and a fixer that throws while registering is skipped by the editor.
 internal sealed class CodeFixCatalog
 {
     private readonly Lazy<IReadOnlyList<CodeFixProvider>> _providers = new(Discover);
@@ -18,42 +15,52 @@ internal sealed class CodeFixCatalog
     private static IReadOnlyList<CodeFixProvider> Discover()
     {
         var assembly = Assembly.Load("Microsoft.CodeAnalysis.CSharp.Features");
-        Type?[] types;
-        try
-        {
-            types = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException partial)
-        {
-            types = partial.Types;
-        }
-
+        var types = LoadTypes(assembly);
         var providers = new List<CodeFixProvider>();
         foreach (var type in types)
         {
-            if (type is null || type.IsAbstract || !typeof(CodeFixProvider).IsAssignableFrom(type)
-                || type.GetCustomAttribute<ExportCodeFixProviderAttribute>() is null)
+            if (TryCreateProvider(type) is { } provider)
             {
-                continue;
-            }
-
-            var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes);
-            if (constructor is null)
-            {
-                continue;
-            }
-
-            try
-            {
-                providers.Add((CodeFixProvider)constructor.Invoke(null));
-            }
-            catch (TargetInvocationException)
-            {
-                // A fixer whose constructor needs the IDE host is not usable here.
-                continue;
+                providers.Add(provider);
             }
         }
 
         return providers;
+    }
+
+    private static Type?[] LoadTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException partial)
+        {
+            return partial.Types;
+        }
+    }
+
+    private static CodeFixProvider? TryCreateProvider(Type? type)
+    {
+        if (type is null || type.IsAbstract || !typeof(CodeFixProvider).IsAssignableFrom(type)
+            || type.GetCustomAttribute<ExportCodeFixProviderAttribute>() is null)
+        {
+            return null;
+        }
+
+        var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes);
+        if (constructor is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return (CodeFixProvider)constructor.Invoke(null);
+        }
+        catch (TargetInvocationException)
+        {
+            return null;
+        }
     }
 }

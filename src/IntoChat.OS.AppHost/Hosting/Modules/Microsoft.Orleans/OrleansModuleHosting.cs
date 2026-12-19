@@ -37,17 +37,7 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         if (brain.Storage is not null) { return; }
 
         var builder = brain.ApplicationBuilder;
-        var persist = azurite.PersistentStorage;
-        var isCloud = brain.Profile?.Cloud ?? true;
-        var storage = builder.AddAzureStorage(brain.ResourceName(IntoChatOSNames.Storage))
-            .RunAsEmulator(emulator =>
-            {
-                emulator.WithArgs("--silent");
-                if (persist) { emulator.WithLifetime(ContainerLifetime.Persistent); }
-                if (azurite.DataVolume is { } volume) { emulator.WithDataVolume(volume); }
-                else if (persist) { emulator.WithDataVolume(LegacyNames.DataVolume(builder, LegacyNames.Resource(IntoChatOSNames.Storage))); }
-            })
-            .WithParentRelationship(brain.GetOrAddModuleNode(OrleansIntegrationNames.Id));
+        var storage = AddEmulatorStorage(builder, brain, azurite);
         var clustering = storage.AddTables(brain.ResourceName(IntoChatOSNames.Clustering));
         var reminders = storage.AddTables(brain.ResourceName(IntoChatOSNames.Reminders));
         var grainState = storage.AddBlobs(brain.ResourceName(IntoChatOSNames.GrainState));
@@ -56,14 +46,23 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         brain.Clustering = clustering;
         brain.Reminders = reminders;
         brain.ClusteringResourceName = clustering.Resource.Name;
-        foreach (var resource in new IResource[] { storage.Resource, clustering.Resource, reminders.Resource, grainState.Resource })
-        { brain.RequireHealthyBeforeStart(resource); }
-        var accountConnectionString = EmulatorAccountConnectionString(storage.Resource, grainState.Resource);
-        if (isCloud)
+        foreach (var resource in new IResource[] { storage.Resource, clustering.Resource, reminders.Resource, grainState.Resource }) { brain.RequireHealthyBeforeStart(resource); }
+        if (brain.Profile?.Cloud ?? true)
         {
-            brain.AddProjection(new CloudTopology(accountConnectionString, HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
+            brain.AddProjection(new CloudTopology(EmulatorAccountConnectionString(storage.Resource, grainState.Resource), HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
         }
     }
+
+    private static IResourceBuilder<AzureStorageResource> AddEmulatorStorage(IDistributedApplicationBuilder builder, IntoChatOSBuilder brain, AzuriteOptions azurite)
+        => builder.AddAzureStorage(brain.ResourceName(IntoChatOSNames.Storage))
+            .RunAsEmulator(emulator =>
+            {
+                emulator.WithArgs("--silent");
+                if (azurite.PersistentStorage) { emulator.WithLifetime(ContainerLifetime.Persistent); }
+                if (azurite.DataVolume is { } volume) { emulator.WithDataVolume(volume); }
+                else if (azurite.PersistentStorage) { emulator.WithDataVolume(ResourceNames.LegacyDataVolume(builder, ResourceNames.LegacyResource(IntoChatOSNames.Storage))); }
+            })
+            .WithParentRelationship(brain.GetOrAddModuleNode(OrleansIntegrationNames.Id));
 
     internal static ReferenceExpression EmulatorAccountConnectionString(
         AzureStorageResource storage,

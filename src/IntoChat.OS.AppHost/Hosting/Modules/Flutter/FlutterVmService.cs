@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,18 +25,14 @@ internal static class FlutterVmService
         }
     }
 
-    public static async Task WaitUntilReadyAsync(
-        int ddsPort,
-        TimeSpan timeout,
-        CancellationToken cancellationToken,
-        ILogger? logger = null,
-        TimeProvider? timeProvider = null)
+    public static async Task WaitUntilReadyAsync(int ddsPort, TimeSpan timeout, CancellationToken cancellationToken, ILogger? logger = null, TimeProvider? timeProvider = null)
     {
         var log = logger ?? NullLogger.Instance;
         var clock = timeProvider ?? TimeProvider.System;
         var deadline = clock.GetUtcNow() + timeout;
-        Exception? last = null;
-        while (clock.GetUtcNow() < deadline)
+        Exception? last;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500), clock);
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -50,40 +45,26 @@ internal static class FlutterVmService
             {
                 last = ex;
                 log.LogDebug(ex, "Waiting for Flutter VM service on 127.0.0.1:{Port}.", ddsPort);
-                await Task.Delay(TimeSpan.FromMilliseconds(500), clock, cancellationToken).ConfigureAwait(false);
             }
         }
+        while (clock.GetUtcNow() < deadline && await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
 
-        throw new TimeoutException(
-            $"Flutter VM service on 127.0.0.1:{ddsPort} was not ready within {timeout.TotalSeconds:0}s.",
-            last);
+        throw new TimeoutException($"Flutter VM service on 127.0.0.1:{ddsPort} was not ready within {timeout.TotalSeconds:0}s.", last);
     }
 
     public static async Task ReloadAsync(int ddsPort, CancellationToken cancellationToken)
     {
         await using var session = await Session.ConnectAsync(ddsPort, cancellationToken).ConfigureAwait(false);
         var isolateId = await session.GetMainIsolateIdAsync(cancellationToken).ConfigureAwait(false);
-        var result = await session.CallAsync(
-            "reloadSources",
-            new
-            {
-                isolateId,
-                force = false,
-                pause = false,
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        if (result.TryGetProperty("type", out var type)
-            && string.Equals(type.GetString(), "Sentinel", StringComparison.Ordinal))
+        var result = await session.CallAsync("reloadSources", new { isolateId, force = false, pause = false }, cancellationToken).ConfigureAwait(false);
+        if (result.TryGetProperty("type", out var type) && string.Equals(type.GetString(), "Sentinel", StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Flutter isolate is not ready for reload.");
         }
 
         if (result.TryGetProperty("success", out var success) && success.ValueKind is JsonValueKind.False)
         {
-            var notices = result.TryGetProperty("notices", out var rawNotices)
-                ? rawNotices.ToString()
-                : result.ToString();
+            var notices = result.TryGetProperty("notices", out var rawNotices) ? rawNotices.ToString() : result.ToString();
             throw new InvalidOperationException($"Flutter hot reload was rejected: {notices}");
         }
     }
@@ -97,9 +78,7 @@ internal static class FlutterVmService
         {
             var session = new Session();
             session._socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-            await session._socket
-                .ConnectAsync(new Uri($"ws://127.0.0.1:{ddsPort}/ws"), cancellationToken)
-                .ConfigureAwait(false);
+            await session._socket.ConnectAsync(new Uri($"ws://127.0.0.1:{ddsPort}/ws"), cancellationToken).ConfigureAwait(false);
             return session;
         }
 
@@ -113,14 +92,8 @@ internal static class FlutterVmService
 
             foreach (var isolate in isolates.EnumerateArray())
             {
-                var system = isolate.TryGetProperty("isSystemIsolate", out var flag) && flag.GetBoolean();
-                if (system)
-                {
-                    continue;
-                }
-
-                var id = isolate.GetProperty("id").GetString();
-                if (!string.IsNullOrWhiteSpace(id))
+                if ((!isolate.TryGetProperty("isSystemIsolate", out var flag) || !flag.GetBoolean())
+                    && isolate.GetProperty("id").GetString() is { Length: > 0 } id)
                 {
                     return id;
                 }
@@ -129,24 +102,18 @@ internal static class FlutterVmService
             throw new InvalidOperationException("Flutter VM reported no application isolate.");
         }
 
-        public async Task<JsonElement> CallAsync(
-            string method,
-            object? parameters,
-            CancellationToken cancellationToken)
+        public async Task<JsonElement> CallAsync(string method, object? parameters, CancellationToken cancellationToken)
         {
             var id = Interlocked.Increment(ref _nextId).ToString();
             byte[] bytes = parameters is null
                 ? JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method })
                 : JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", id, method, @params = parameters });
-            await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, cancellationToken)
-                .ConfigureAwait(false);
-
+            await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
             while (true)
             {
                 using var document = await ReceiveAsync(cancellationToken).ConfigureAwait(false);
                 var root = document.RootElement;
-                if (!root.TryGetProperty("id", out var replyId)
-                    || !string.Equals(replyId.ToString(), id, StringComparison.Ordinal))
+                if (!root.TryGetProperty("id", out var replyId) || !string.Equals(replyId.ToString(), id, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -156,9 +123,7 @@ internal static class FlutterVmService
                     throw new InvalidOperationException($"Flutter VM service {method} failed: {error}");
                 }
 
-                return root.TryGetProperty("result", out var result)
-                    ? result.Clone()
-                    : default;
+                return root.TryGetProperty("result", out var result) ? result.Clone() : default;
             }
         }
 
@@ -189,12 +154,10 @@ internal static class FlutterVmService
             {
                 try
                 {
-                    await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None)
-                        .ConfigureAwait(false);
+                    await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (WebSocketException)
                 {
-                    // The peer is gone without a close handshake; abort releases the socket.
                     _socket.Abort();
                 }
             }
