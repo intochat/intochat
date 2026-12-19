@@ -2,12 +2,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-public sealed record ImportRecognition(
-    bool Matched,
-    string? ImporterId,
-    int Total,
-    string[] Tables,
-    string Noun = "records")
+public sealed record ImportRecognition(bool Matched, string? ImporterId, int Total, string[] Tables, string Noun = "records")
 {
     public string Explain(string file) => Matched
         ? $"Importing **{file}** into memory: {Total} {Noun}. I'll tell you when it's done."
@@ -15,19 +10,9 @@ public sealed record ImportRecognition(
 }
 
 public sealed record SqliteImportStepResult(
-    string AttachmentId,
-    string FileName,
-    string ImporterId,
-    string ConversationKey,
-    string OwnerScriptId,
-    int Done,
-    int Total,
-    bool HasMore,
-    bool Cancelled = false);
+    string AttachmentId, string FileName, string ImporterId, string ConversationKey, string OwnerScriptId,
+    int Done, int Total, bool HasMore, bool Cancelled = false);
 
-/// <summary>
-/// Typed SQLite memory importer registry backing native <c>MemoryIngestionNeuron</c> bounded page-per-turn pumping.
-/// </summary>
 [NeuronAlias("ai.sqlite-importers"), DefaultNeuronType("ai.sqlite-importers"), DefaultNeuronKey(DefaultKey)]
 public interface ISqliteImporters
 {
@@ -35,22 +20,7 @@ public interface ISqliteImporters
     const string CalendarId = "calendar";
     const string PlaudId = "plaud";
 
-    [ReadOnlyCall]
-    Task<ImportRecognition> Recognize(string attachmentId, string? expectedImporterId = null, CancellationToken ct = default);
-
-    Task<SqliteImportStepResult> ImportPage(
-        string attachmentId,
-        string fileName,
-        string importerId,
-        string conversationKey,
-        string? ownerScriptId = null,
-        CancellationToken ct = default);
-
-    Task<int> Import(
-        string attachmentId,
-        string fileName,
-        string importerId,
-        string conversationKey,
-        string? ownerScriptId = null,
-        CancellationToken ct = default);
+    [ReadOnlyCall] Task<ImportRecognition> Recognize(string attachmentId, string? expectedImporterId = null, CancellationToken ct = default);
+    Task<SqliteImportStepResult> ImportPage(string attachmentId, string fileName, string importerId, string conversationKey, string? ownerScriptId = null, CancellationToken ct = default);
+    Task<int> Import(string attachmentId, string fileName, string importerId, string conversationKey, string? ownerScriptId = null, CancellationToken ct = default);
 }

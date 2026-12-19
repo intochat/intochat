@@ -1,30 +1,41 @@
+using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Contracts;
 
-namespace IntoChat.OS.Modules.AI.SystemOne;
-
-// A System One model (TypeSafe Jev): state in, typed decisions out. Not a chat model: it never
-// generates strings, so it cannot be asked through ILLM. It decides, and code branches on the answer.
-[NeuronAlias("ai.systemone"), DefaultNeuronType("ai.systemone")]
-public interface ISystemOne
+namespace IntoChat.OS.Modules.AI.SystemOne
 {
-    // One System One neuron per brain (R4-19: a brain-scoped singleton is keyed main).
-    static string Key(string brainId) => $"{brainId}/main";
+    [NeuronAlias("ai.systemone"), DefaultNeuronType("ai.systemone")]
+    public interface ISystemOne
+    {
+        static string Key(string brainId) => $"{brainId}/main";
+        [Interleaves] Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default);
+        [Interleaves] Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default);
+    }
 
-    [DigitalBrain.Contracts.Interleaves] Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default);
+    public sealed record ConversationRouteRequest(string ConversationKey, string UserMessage, string[] AvailableAgents);
+    public sealed record ConversationRouteDecision(string RouteKind, string? TargetAgent = null, double Confidence = 1.0, string Model = "venn-local");
+    public sealed record SystemOneRequest(string State, Dictionary<string, SystemOneQuestion> Questions, string? Model = null);
+    public sealed record SystemOneResult(string Model, Dictionary<string, SystemOneAnswer> Answers, int InputTokens = 0, int OutputTokens = 0);
 
-    /// <summary>
-    /// Fast System-1 conversation router combining &lt;1ms VENN precedent lookup and Jev classification.
-    /// </summary>
-    [DigitalBrain.Contracts.Interleaves] Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default);
+    [JsonPolymorphic, JsonDerivedType(typeof(Choice), "choice"), JsonDerivedType(typeof(Score), "score"), JsonDerivedType(typeof(Noul), "noul")]
+    public abstract record SystemOneQuestion
+    {
+        public sealed record Choice(string Instructions, Dictionary<string, string?> Criteria) : SystemOneQuestion;
+        public sealed record Score(string Instructions, string[] Criteria) : SystemOneQuestion;
+        public sealed record Noul(string Instructions) : SystemOneQuestion;
+    }
+
+    [JsonPolymorphic, JsonDerivedType(typeof(Choice), "choice"), JsonDerivedType(typeof(Score), "score"), JsonDerivedType(typeof(Noul), "noul")]
+    public abstract record SystemOneAnswer
+    {
+        public sealed record Choice(string Value, Dictionary<string, double> Probabilities, double Confidence) : SystemOneAnswer;
+        public sealed record Score(double Value, Dictionary<string, double> Probabilities, double Confidence) : SystemOneAnswer;
+        public sealed record Noul(double Value) : SystemOneAnswer;
+    }
 }
 
-public sealed record ConversationRouteRequest(
-    string ConversationKey,
-    string UserMessage,
-    string[] AvailableAgents);
-
-public sealed record ConversationRouteDecision(
-    string RouteKind,
-    string? TargetAgent = null,
-    double Confidence = 1.0,
-    string Model = "venn-local");
+namespace IntoChat.OS.Modules.AI.SystemOne.Signals
+{
+    [Signal("ai.systemone-decided")]
+    public sealed record SystemOneDecided(string RequestSummary, Dictionary<string, SystemOneAnswer> Answers, double Confidence) : Signal;
+}

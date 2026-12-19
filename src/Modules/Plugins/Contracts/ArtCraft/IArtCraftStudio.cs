@@ -3,12 +3,9 @@ using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
-// One per brain, keyed {brain}/artcraft. Open connects the brain to the app's MCP server and answers where the app's own
-// page is served for the shell's browser; ListTools and RunTool invoke any studio's native MCP tools on demand.
 [NeuronAlias("artcraft.studio"), DefaultNeuronType("artcraft.studio"), DefaultNeuronKey(StudioKey)]
 public interface IArtCraftStudio
 {
-    // The studio neuron's key within a brain.
     const string StudioKey = "artcraft";
 
     [CallTimeout(120000)] Task<ArtCraftSession> Open(string app, CancellationToken ct = default);
@@ -28,7 +25,6 @@ public interface IArtCraftStudio
         CancellationToken ct = default);
 }
 
-// McpKey is the brain's IMcpServer for the app; WebUrl is null when the deployment serves no page for it.
 [GenerateSerializer, Alias("artcraft.session")]
 public sealed record ArtCraftSession(
     [property: Id(0)] string App,

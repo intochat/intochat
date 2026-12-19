@@ -2,8 +2,10 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>true</IntoChatOSContractsHost>
+    <IsIntoChatOSModule Condition="!$(MSBuildProjectName.EndsWith('.Contracts')) And !$(MSBuildProjectName.EndsWith('.Generators'))">true</IsIntoChatOSModule>
+    <IsIntoChatOSModule Condition="$(MSBuildProjectName.EndsWith('.Contracts')) Or $(MSBuildProjectName.EndsWith('.Generators'))">false</IsIntoChatOSModule>
+    <IntoChatOSContractsHost Condition="!$(MSBuildProjectName.EndsWith('.Contracts')) And !$(MSBuildProjectName.EndsWith('.Generators'))">true</IntoChatOSContractsHost>
+    <IntoChatOSContractsHost Condition="$(MSBuildProjectName.EndsWith('.Contracts')) Or $(MSBuildProjectName.EndsWith('.Generators'))">false</IntoChatOSContractsHost>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>

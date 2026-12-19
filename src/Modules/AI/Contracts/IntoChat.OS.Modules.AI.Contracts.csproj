@@ -3,8 +3,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <PackageId>IntoChat.OS.Modules.AI.Contracts</PackageId>
     <NoWarn>$(NoWarn);MEAI001;CS1591;ORLEANSEXP005</NoWarn>
     <Description>The AI context's published contracts: agents, memory, models, inference, media, voice, devices, device link, enrollment and connected-compute routing.</Description>

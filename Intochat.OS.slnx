@@ -36,6 +36,7 @@
   <Folder Name="/src/">
     <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
     <Project Path="src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
+    <Project Path="src/IntoChat.OS.CloudProvisioning/IntoChat.OS.CloudProvisioning.csproj" />
     <Project Path="src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <Project Path="src/IntoChat.OS.Core/IntoChat.OS.Core.csproj" />
     <Project Path="src/Contexts/IntoChat.Mesh/IntoChat.Mesh.csproj" />
@@ -62,9 +63,11 @@
   </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
+    <Project Path="src/Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Infrastructure/">
     <Project Path="src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
+    <Project Path="src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Plugins/">
     <Project Path="src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />

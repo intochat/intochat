@@ -3,7 +3,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Devices;
 
-/// <summary>Canonical device consent capability keys governed by <see cref="IDeviceAuthority"/>.</summary>
 public static class DeviceConsentKeys
 {
     public const string AllowClientCodeSandbox = "allow-client-code-sandbox";
@@ -13,9 +12,6 @@ public static class DeviceConsentKeys
     public const string AllowLanMobile = "allow-lan-mobile";
 }
 
-/// <summary>
-/// Persisted device consent authority state for a brain (Plane 4 — strictly separated from <c>os.settings</c>).
-/// </summary>
 public sealed record DeviceConsentState(
     bool AllowClientCodeSandbox = false,
     bool AllowWindowsFolderGateway = false,
@@ -35,10 +31,6 @@ public sealed record DeviceConsentChanged(
     bool AllowConnectedEngineering,
     bool AllowLanMobile) : Signal;
 
-/// <summary>
-/// Plane 4 device consent authority governed by IdentityModule.
-/// Replaces legacy <c>IUserSettings.Variables</c> (<c>settings.toggle.*</c>) consent writes.
-/// </summary>
 [NeuronAlias("identity.device-consent"), DefaultNeuronType("identity.device-consent"), DefaultNeuronKey(DefaultKey)]
 public interface IDeviceAuthority
 {
@@ -51,8 +43,5 @@ public interface IDeviceAuthority
 
     Task<DeviceConsentState> SetConsent(string consentKey, bool allowed);
 
-    /// <summary>
-    /// Idempotent one-time migration from legacy consent state. Subsequent calls after migration are no-ops.
-    /// </summary>
     Task<DeviceConsentState> MigrateFromLegacy(DeviceConsentState legacySnapshot);
 }

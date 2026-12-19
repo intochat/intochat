@@ -53,9 +53,6 @@ public sealed record ArtCraftAppDescriptor(
         : $"https://github.com/storytold/{Id}/releases/download/v{WebReleaseVersion}/{Id}-web-{WebReleaseVersion}.zip";
 }
 
-/// <summary>
-/// Validated value object representing a canonical ArtCraft studio identifier from <see cref="ArtCraftCatalog"/>.
-/// </summary>
 public readonly record struct StudioId
 {
     public string Value { get; }
@@ -85,13 +82,8 @@ public readonly record struct StudioId
     public override string ToString() => Value ?? string.Empty;
 }
 
-/// <summary>
-/// Single source of truth for the getartcraft.com (storytold) open-source Rust creative and productivity suite.
-/// Eliminates hardcoded app names, ports, file extensions, and capabilities across the OS kernel, Aspire hosting, and UI.
-/// </summary>
 public static class ArtCraftCatalog
 {
-    // The suite hub: it launches every other studio and routes a document to the studio that opens its extension.
     public const string HubId = "artcraft";
 
     public static readonly IReadOnlyList<ArtCraftAppDescriptor> All =

@@ -1,8 +1,8 @@
+using System.Globalization;
 using DigitalBrain;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-/// <summary>Key builder and parser for <see cref="IGitHubIssue"/> twin neurons (<c>owner/repo#number</c>).</summary>
 public static class GitHubIssueKey
 {
     public static string Of(string ownerRepo, int number)
@@ -16,7 +16,6 @@ public static class GitHubIssueKey
         => GitHubPullRequestKey.TryParse(key, out owner, out repo, out number);
 }
 
-/// <summary>Key builder and parser for <see cref="IGitHubPullRequest"/> twin neurons (<c>owner/repo#number</c>).</summary>
 public static class GitHubPullRequestKey
 {
     public static string Of(string ownerRepo, int number)
@@ -31,28 +30,18 @@ public static class GitHubPullRequestKey
         owner = "";
         repo = "";
         number = 0;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return false;
-        }
+        if (string.IsNullOrWhiteSpace(key)) { return false; }
 
         var hashIndex = key.LastIndexOf('#');
-        if (hashIndex <= 0 || hashIndex >= key.Length - 1)
-        {
-            return false;
-        }
-
-        if (!int.TryParse(key.AsSpan(hashIndex + 1), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out number) || number < 1)
+        if (hashIndex <= 0 || hashIndex >= key.Length - 1) { return false; }
+        if (!int.TryParse(key.AsSpan(hashIndex + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out number) || number < 1)
         {
             return false;
         }
 
         var slug = key[..hashIndex].Trim();
         var slashIndex = slug.IndexOf('/');
-        if (slashIndex <= 0 || slashIndex >= slug.Length - 1 || slug.IndexOf('/', slashIndex + 1) >= 0)
-        {
-            return false;
-        }
+        if (slashIndex <= 0 || slashIndex >= slug.Length - 1 || slug.IndexOf('/', slashIndex + 1) >= 0) { return false; }
 
         owner = slug[..slashIndex];
         repo = slug[(slashIndex + 1)..];
@@ -60,7 +49,6 @@ public static class GitHubPullRequestKey
     }
 }
 
-/// <summary>Typed <see cref="IBrain"/> navigation helpers for GitHub DDD aggregate twins.</summary>
 public static class GitHubBrainExtensions
 {
     public static IGitHubRepo GitHubRepo(this IBrain brain, string ownerRepo)

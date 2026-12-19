@@ -1,0 +1,126 @@
+using DigitalBrain;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Orleans.Capabilities;
+
+namespace IntoChat.OS.Modules.Microsoft.Playwright;
+
+[Neuron("playwright"), Reentrant(Justification = "Browser session operations are guarded by monotonic _generation counters and ITimers keep-alive lifetimes across concurrent turns.")]
+internal sealed class PlaywrightNeuron(IBrowserSessionProvider provider) : Neuron, IPlaywright
+{
+    private const string KeepAlive = "playwright.session";
+    private static readonly TimeSpan ManagedLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan AttachedRenewal = TimeSpan.FromHours(1);
+
+    private readonly BrowserSessionOwner _owner = new(provider);
+    private long _generation;
+    private string? _managedAccount;
+    private string? _managedSessionId;
+
+    public async Task Start(CancellationToken ct = default)
+    {
+        var account = RequiredAccount();
+        AuthorizeManaged();
+        ct.ThrowIfCancellationRequested();
+        if (_owner.Read() is { Ready: true } current && current.SessionId == _managedSessionId) { return; }
+        var generation = ++_generation;
+        _managedAccount = account;
+        var sessionId = Guid.NewGuid().ToString("N");
+        _managedSessionId = sessionId;
+        HoldFor(ManagedLifetime, null);
+        await RunSessionStartAsync(sessionId, generation, () => _owner.Start(account, sessionId, ct), releaseOnFailure: true).ConfigureAwait(true);
+    }
+
+    public Task Stop(CancellationToken ct = default)
+    {
+        AuthorizeManaged();
+        ct.ThrowIfCancellationRequested();
+        return _owner.Read().SessionId is { } id ? Detach(id, ct) : Task.CompletedTask;
+    }
+
+    public async Task Attach(BrowserAttachment attachment, CancellationToken ct = default)
+    {
+        AuthorizeManaged();
+        BrowserSessionOwner.Validate(attachment);
+        ct.ThrowIfCancellationRequested();
+        if (_owner.Read() is { Ready: true } current && current.SessionId == attachment.SessionId) { return; }
+        var generation = ++_generation;
+        HoldFor(AttachedRenewal, AttachedRenewal);
+        await RunSessionStartAsync(attachment.SessionId, generation, () => _owner.Attach(attachment, ct), releaseOnFailure: false).ConfigureAwait(true);
+    }
+
+    public async Task Detach(string sessionId, CancellationToken ct = default)
+    {
+        AuthorizeManaged();
+        ct.ThrowIfCancellationRequested();
+        if (_owner.Read().SessionId != sessionId) { return; }
+        ++_generation;
+        var detach = _owner.Detach(sessionId, ct);
+        Release();
+        await Publish(new BrowserUnavailable(sessionId));
+        await detach;
+    }
+
+    public Task<BrowserObservation> Navigate(string url, CancellationToken ct = default) => Run(() => _owner.Navigate(url, ct));
+    public Task<BrowserObservation> Snapshot(CancellationToken ct = default) => Run(() => _owner.Snapshot(ct));
+    public Task<BrowserObservation> Click(string selector, CancellationToken ct = default) => Run(() => _owner.Click(selector, ct));
+    public Task<BrowserObservation> Fill(string selector, string value, CancellationToken ct = default) => Run(() => _owner.Fill(selector, value, ct));
+    public Task<string> Evaluate(string expression, CancellationToken ct = default) => Run(() => _owner.Evaluate(expression, ct));
+    public Task<BrowserSession> Read() { AuthorizeManaged(); return Task.FromResult(_owner.Read()); }
+
+    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
+    {
+        var session = _owner.Read().SessionId;
+        ++_generation;
+        await _owner.DisposeAsync();
+        if (session is not null) { await Publish(new BrowserUnavailable(session)); }
+    }
+
+    private async Task RunSessionStartAsync(string sessionId, long generation, Func<Task> connect, bool releaseOnFailure)
+    {
+        try
+        {
+            await connect();
+            if (generation == _generation && _owner.Read().Ready) { await Publish(new BrowserReady(sessionId)); }
+        }
+        catch
+        {
+            if (generation == _generation)
+            {
+                if (releaseOnFailure || !_owner.Read().Connected) { Release(); }
+                await Publish(new BrowserUnavailable(sessionId));
+            }
+            throw;
+        }
+    }
+
+    private async Task<T> Run<T>(Func<Task<T>> action)
+    {
+        AuthorizeManaged();
+        var generation = _generation;
+        var before = _owner.Read();
+        var session = before.SessionId;
+        try { return await action(); }
+        finally
+        {
+            if (before.Ready && generation == _generation && session is not null && !_owner.Read().Connected)
+            {
+                await Detach(session);
+            }
+        }
+    }
+
+    private void AuthorizeManaged()
+    {
+        if (_managedAccount is not null && RequiredAccount() != _managedAccount)
+        {
+            throw new UnauthorizedAccessException("The managed browser belongs to another account.");
+        }
+    }
+
+    private string RequiredAccount()
+        => Context.Caller?.For?.Account ?? throw new UnauthorizedAccessException("The managed browser is started only for a person.");
+
+    private void HoldFor(TimeSpan due, TimeSpan? period) => Context.Timers.Start(KeepAlive, due, period, keepAlive: true);
+
+    private void Release() => Context.Timers.Stop(KeepAlive);
+}

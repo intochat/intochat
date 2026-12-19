@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Sandbox.Wire;
@@ -27,16 +28,17 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(RoslynWireJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
-        services.AddOptions<RoslynModuleOptions>()
+        _ = services.AddOptions<RoslynModuleOptions>()
             .Validate(options => !string.IsNullOrWhiteSpace(options.WorkspaceKey), "Roslyn workspace key must not be empty.")
             .ValidateOnStart();
         services.TryAddSingleton<IRoslynSandboxBridge>(static _ =>
             IRoslynSandboxBridge.TestDefault is { } shared
                 ? new NonOwningRoslynSandboxBridge(shared)
                 : UnconfiguredRoslynSandboxBridge.Instance);
-        services.TryAddSingleton<IDevBoxRoslynEngine, SandboxBridgeDevBoxRoslyn>();
-        services.TryAddSingleton<IWorktreeRoslyn, SandboxBridgeWorktreeRoslyn>();
-        services.AddHostedService<WorkspaceWarmup>();
+        services.TryAddSingleton<SandboxBridgeWorktreeRoslyn>();
+        services.TryAddSingleton<IDevBoxRoslynEngine>(static sp => sp.GetRequiredService<SandboxBridgeWorktreeRoslyn>());
+        services.TryAddSingleton<IWorktreeRoslyn>(static sp => sp.GetRequiredService<SandboxBridgeWorktreeRoslyn>());
+        _ = services.AddHostedService<WorkspaceWarmup>();
     }
 
     private sealed class NonOwningRoslynSandboxBridge(IRoslynSandboxBridge inner) : IRoslynSandboxBridge
@@ -44,8 +46,8 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
         public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
             string operation,
             TRequest request,
-            System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRequest> requestTypeInfo,
-            System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResponse> responseTypeInfo,
+            JsonTypeInfo<TRequest> requestTypeInfo,
+            JsonTypeInfo<TResponse> responseTypeInfo,
             CancellationToken ct = default)
             => inner.CallRoslynAsync(operation, request, requestTypeInfo, responseTypeInfo, ct);
 

@@ -38,6 +38,8 @@ internal static class SovereignStorageHosting
         var suite = SovereignStorageSuites.ForHome(home);
         _ = silo.Services.AddDigitalBrain().UseStorageSuite(suite);
         silo.Services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
+        silo.Services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
+            new BrainStateDataProtectionRepository(sp.GetRequiredService<SqliteBrainStateStore>()));
 
         _ = silo.Services.AddSingleton(new SovereignJournalingPreConfigured());
         _ = silo.AddJournalStorage<SqliteJournalStorageProvider>(
@@ -58,6 +60,8 @@ internal static class SovereignStorageHosting
             var suite = SovereignStorageSuites.ForHome(home);
             _ = services.AddDigitalBrain().UseStorageSuite(suite);
             services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
+            services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
+                new BrainStateDataProtectionRepository(sp.GetRequiredService<SqliteBrainStateStore>()));
         }
 
         RegisterSqliteGrainStores(services, ResolvePlatformStoreNames(services));

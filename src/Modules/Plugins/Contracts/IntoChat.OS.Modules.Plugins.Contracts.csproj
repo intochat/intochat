@@ -2,8 +2,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.OS.Modules.Plugins.Contracts</PackageId>
     <Description>The Plugins context's published contracts: MCP tool connections and tool sources, GitHub repositories and work trees, Playwright, web search and read, Gmail, Salesforce, ArtCraft, Muncly and Treg.</Description>

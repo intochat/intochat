@@ -1,8 +1,9 @@
+using System.Text.Json.Serialization.Metadata;
 using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
-internal sealed class SandboxBridgeWorktreeRoslyn(IRoslynSandboxBridge bridge) : IWorktreeRoslyn
+internal sealed class SandboxBridgeWorktreeRoslyn(IRoslynSandboxBridge bridge) : IWorktreeRoslyn, IDevBoxRoslynEngine
 {
     public async Task<IReadOnlyList<WorktreeSymbolInfo>> InspectSymbolsAsync(
         string worktreeRoot,
@@ -36,10 +37,7 @@ internal sealed class SandboxBridgeWorktreeRoslyn(IRoslynSandboxBridge bridge) :
             RoslynWireJsonContext.Default.WorktreeApplyEditsWireRequest,
             RoslynWireJsonContext.Default.WorktreeEditSummary,
             ct);
-}
 
-internal sealed class SandboxBridgeDevBoxRoslyn(IRoslynSandboxBridge bridge) : IDevBoxRoslynEngine
-{
     public Task<RoslynSolutionStateSnapshot> GetStateAsync(string worktreeRoot, CancellationToken ct = default)
         => bridge.CallRoslynAsync(
             RoslynBridgeOperations.DevBoxState,
@@ -104,8 +102,8 @@ internal sealed class UnconfiguredRoslynSandboxBridge : IRoslynSandboxBridge
     public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
         string operation,
         TRequest request,
-        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRequest> requestTypeInfo,
-        System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResponse> responseTypeInfo,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
         CancellationToken ct = default)
     {
         if (operation == RoslynBridgeOperations.WorkspaceStatus

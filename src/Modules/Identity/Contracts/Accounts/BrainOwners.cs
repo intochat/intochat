@@ -4,10 +4,6 @@ using DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
-/// <summary>
-/// Strongly-typed DDD Value Object representing the verified owner principal, account, and brain scope of a brain.
-/// Prevents conflating <see cref="PrincipalId"/> (<c>ext-*</c>), <see cref="AccountId"/> (<c>account-*</c>), and <see cref="Brain"/> (<c>brain-*</c> / <c>try-*</c>).
-/// </summary>
 public sealed record BrainOwnerStamp(string PrincipalId, string AccountId, BrainId Brain)
 {
     public Caller ToPersonCaller(EdgeAuthority edge)
@@ -29,8 +25,6 @@ public sealed record BrainOwnerStamp(string PrincipalId, string AccountId, Brain
     }
 }
 
-// The brain's owner as the directory records it: the owner account, whose owner principal is an Owner member of that brain under
-// that account. Null when the brain has no owner or the records disagree. Read from the directory, never from a trace or request.
 public static class BrainOwners
 {
     public static async Task<Account?> VerifiedOwnerAsync(IIdentityClient identity, string brainId, CancellationToken cancellationToken = default)
@@ -56,9 +50,7 @@ public static class BrainOwners
         }
 
         var owner = await identity.OwnerOfBrain(brain.Value).WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (owner is null
-            || string.IsNullOrWhiteSpace(owner.OwnerPrincipalId)
-            || string.IsNullOrWhiteSpace(owner.AccountId))
+        if (owner is null || string.IsNullOrWhiteSpace(owner.OwnerPrincipalId) || string.IsNullOrWhiteSpace(owner.AccountId))
         {
             return null;
         }

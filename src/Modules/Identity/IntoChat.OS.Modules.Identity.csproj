@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Contracts\**" />
+    <EmbeddedResource Remove="Contracts\**" />
+    <None Remove="Contracts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Contracts\IntoChat.OS.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Infrastructure\Contracts\IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Identity.Local\DigitalBrain.Identity.Local.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Http\DigitalBrain.Runtime.Http.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS\IntoChat.OS.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS.Contracts\IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS.Host\IntoChat.OS.Host.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+
+</Project>

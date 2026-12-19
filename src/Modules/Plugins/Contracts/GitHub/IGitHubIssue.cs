@@ -3,7 +3,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-/// <summary>1:1 DDD aggregate twin for a GitHub issue, keyed by <c>{owner}/{repo}#{number}</c>.</summary>
 [NeuronAlias("github.issue"), DefaultNeuronType("github.issue")]
 [Shareable]
 public interface IGitHubIssue
@@ -28,7 +27,6 @@ public interface IGitHubIssue
     Task Reopen(CancellationToken ct = default);
 }
 
-/// <summary>Internal module-only synchronization face for <see cref="IGitHubIssue"/>.</summary>
 [DigitalBrain.Access.Internal, DefaultNeuronType("github.issue")]
 public interface IGitHubIssueSync
 {

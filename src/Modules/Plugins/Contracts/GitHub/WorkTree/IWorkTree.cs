@@ -86,10 +86,7 @@ public interface IWorkTree
         CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(instanceCount, 0);
-        if (instanceCount == 1)
-        {
-            return [await PrepareAsync(repositoryId, runId, goal, baseBranch, ct).ConfigureAwait(false)];
-        }
+        if (instanceCount == 1) { return [await PrepareAsync(repositoryId, runId, goal, baseBranch, ct).ConfigureAwait(false)]; }
 
         var leases = new List<WorkTreeLease>(instanceCount);
         try
@@ -98,24 +95,12 @@ public interface IWorkTree
             {
                 var shardRunId = string.Create(CultureInfo.InvariantCulture, $"w{i + 1}-{runId}");
                 var prepared = await PrepareAsync(repositoryId, shardRunId, goal, baseBranch, ct).ConfigureAwait(false);
-                leases.Add(prepared with
-                {
-                    LeaseId = WorkTreeLease.BuildLeaseId(prepared.RepositoryId, runId, i),
-                    InstanceIndex = i,
-                });
+                leases.Add(prepared with { LeaseId = WorkTreeLease.BuildLeaseId(prepared.RepositoryId, runId, i), InstanceIndex = i });
             }
 
             return leases;
         }
-        catch
-        {
-            foreach (var lease in leases)
-            {
-                await CleanupAsync(lease, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            throw;
-        }
+        catch { await CleanupParallelAsync(leases, CancellationToken.None).ConfigureAwait(false); throw; }
     }
 
     Task<ChangeSet> VerifyAndCommitAsync(

@@ -13,7 +13,6 @@ public enum McpConfirmationMode
     None = 0,
     OncePerSession = 1,
     EveryCall = 2,
-    // Every call to a tool that is not read-only (the server's readOnlyHint) asks first; read-only tools run freely.
     Changes = 3,
 }
 
@@ -46,8 +45,6 @@ public sealed record McpToolRan(string Tool, bool IsError, int ElapsedMs) : Sign
 [Signal("mcp.server-changed")]
 public sealed record McpServerChanged(McpServerState State) : Signal;
 
-// A connection neuron representing an external MCP tool source offering tool@1 capability.
-// Keyed {brain}/connection/mcp/{name}; owns its optional sealed token and cached MCP client session.
 [NeuronAlias(TypeName, Formerly = ["IntoChat.OS.Modules.Mcp.IMcpServer"]), DefaultNeuronType(TypeName)]
 public interface IMcpToolConnection : ITool, IToolSource
 {

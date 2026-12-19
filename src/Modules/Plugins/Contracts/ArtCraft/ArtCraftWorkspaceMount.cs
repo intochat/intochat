@@ -3,11 +3,6 @@ using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
-/// <summary>
-/// Anti-corruption layer translating Brain-scoped workspace document paths (<c>/work/portrait.png</c> or <c>reports/deck.pptx</c>)
-/// to physical container mount paths (<c>{mountRoot}/brains/{brainId}/workspace/{relative}</c>) inside the unified ArtCraft MCP suite container.
-/// Enforces strict per-Brain confinement via <see cref="SafeRelativePath"/> so no Brain can construct a path outside its own workspace root.
-/// </summary>
 public static class ArtCraftWorkspaceMount
 {
     public const string DefaultMountRoot = "/workspaces";
@@ -18,34 +13,35 @@ public static class ArtCraftWorkspaceMount
         if (rawPath is null) { throw new ArgumentNullException(nameof(rawPath)); }
         if (rawPath.Contains('\0', StringComparison.Ordinal)) { throw new ArgumentException("The path is not valid.", nameof(rawPath)); }
 
-        var text = rawPath.Trim().Replace('\\', '/');
-        if (text.StartsWith("neuron://", StringComparison.OrdinalIgnoreCase))
-        {
-            var schemeSplit = text.IndexOf('/', "neuron://".Length);
-            text = schemeSplit >= 0 ? text[schemeSplit..] : string.Empty;
-        }
-
-        if (text.StartsWith('/'))
-        {
-            text = text.TrimStart('/');
-            var first = text.Split('/', 2)[0];
-            if (string.Equals(first, LegacyMount, StringComparison.OrdinalIgnoreCase))
-            {
-                text = text.Length > first.Length ? text[(first.Length + 1)..] : string.Empty;
-            }
-            else if (first is "local" or "drive" or "workspaces")
-            {
-                throw new ArgumentException($"'/{first}' is not a valid workspace document path.", nameof(rawPath));
-            }
-        }
-
-        text = text.Trim('/');
+        var text = StripSchemeAndPrefix(rawPath.Trim().Replace('\\', '/')).Trim('/');
         if (text.Length == 0)
         {
             throw new ArgumentException("The path names no file.", nameof(rawPath));
         }
 
         return SafeRelativePath.Parse(text).Value;
+    }
+
+    private static string StripSchemeAndPrefix(string text)
+    {
+        if (text.StartsWith("neuron://", StringComparison.OrdinalIgnoreCase))
+        {
+            var schemeSplit = text.IndexOf('/', "neuron://".Length);
+            text = schemeSplit >= 0 ? text[schemeSplit..] : string.Empty;
+        }
+
+        if (!text.StartsWith('/')) { return text; }
+
+        text = text.TrimStart('/');
+        var first = text.Split('/', 2)[0];
+        if (string.Equals(first, LegacyMount, StringComparison.OrdinalIgnoreCase))
+        {
+            return text.Length > first.Length ? text[(first.Length + 1)..] : string.Empty;
+        }
+
+        return first is "local" or "drive" or "workspaces"
+            ? throw new ArgumentException($"'/{first}' is not a valid workspace document path.", "rawPath")
+            : text;
     }
 
     public static string ToStoredPath(string rawPath)

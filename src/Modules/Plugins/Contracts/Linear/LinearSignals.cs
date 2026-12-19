@@ -1,6 +1,5 @@
 namespace IntoChat.OS.Modules.Linear.Signals;
 
-/// <summary>Published when a Linear issue is created (via webhook, sync, or <see cref="ILinearTeam.CreateIssue"/>).</summary>
 [DigitalBrain.Signal("linear.issue.created")]
 public sealed record LinearIssueCreated(
     string IssueId,
@@ -19,7 +18,6 @@ public sealed record LinearIssueCreated(
     string SubjectKey = "",
     string Version = "") : DigitalBrain.Signal;
 
-/// <summary>Published when a Linear issue transitions between workflow states.</summary>
 [DigitalBrain.Signal("linear.issue.transitioned")]
 public sealed record LinearIssueTransitioned(
     string IssueId,
@@ -35,7 +33,6 @@ public sealed record LinearIssueTransitioned(
     string SubjectKey = "",
     string Version = "") : DigitalBrain.Signal;
 
-/// <summary>Published when a Linear issue's specification, assignment, priority, relations, or removal changes.</summary>
 [DigitalBrain.Signal("linear.issue.updated")]
 public sealed record LinearIssueUpdated(
     string IssueId,
@@ -55,7 +52,6 @@ public sealed record LinearIssueUpdated(
     string SubjectKey = "",
     string Version = "") : DigitalBrain.Signal;
 
-// The comment text is untrusted workspace content and is not carried; Author is the commenter's display name.
 [DigitalBrain.Signal("linear.comment.added")]
 public sealed record LinearCommentAdded(
     string CommentId,

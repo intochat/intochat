@@ -1,0 +1,24 @@
+using DigitalBrain.Modules.Configuration;
+using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Plugins.ConnectorKit;
+
+namespace IntoChat.OS.Modules.Linear;
+
+public sealed class LinearOptions : IModuleOptions
+{
+    public static readonly string SectionName = ModuleConfiguration.ModuleOptionsSection(new ModuleId(LinearModule.ManifestName));
+
+    [Setting] public Uri ApiUrl { get; set; } = new("https://api.linear.app/graphql");
+    [Setting] public string McpUrl { get; set; } = "https://mcp.linear.app/mcp";
+    [Setting] public string SignIn { get; set; } = CloudBrokerSignIn;
+
+    public const string LoopbackSignIn = "loopback";
+    public const string CloudBrokerSignIn = "cloud-broker";
+
+    public void Validate()
+    {
+        if (!ApiUrl.IsAbsoluteUri) { throw new ArgumentException("The Linear API URL must be absolute."); }
+        if (!HttpsEndpoint.TryParseHttp(McpUrl, out _)) { throw new ArgumentException("The Linear MCP URL must be an absolute HTTP(S) URL."); }
+        if (SignIn is not (LoopbackSignIn or CloudBrokerSignIn)) { throw new ArgumentException("Linear SignIn is loopback or cloud-broker."); }
+    }
+}

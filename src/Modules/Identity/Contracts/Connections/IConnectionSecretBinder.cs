@@ -2,15 +2,11 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Connections;
 
-/// <summary>
-/// Opens a vault secret reference without exposing plaintext to callers, binds it to a connection neuron
-/// via <see cref="IConnection.Connect"/> or <see cref="IConnectionInbound.AcceptGrant"/>, and optionally probes it.
-/// </summary>
 [Internal]
 public interface IConnectionSecretBinder
 {

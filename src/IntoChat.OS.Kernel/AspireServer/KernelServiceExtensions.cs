@@ -14,6 +14,7 @@ using IntoChat.ComputeFabric.Domain.Backends;
 using IntoChat.OS.Host.Client;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.ServiceDefaults;
@@ -158,9 +159,12 @@ public static partial class ServerHostingExtensions
         _ = silo.AddOrleansDashboard(definition.Dashboard);
 #endif
         _ = silo.AddIntoChatOS(modules);
+        SecretsBackendHosting.RegisterPinVaultProvider(PinVaultHostingRegistration.RegisterServices);
         SecretsBackendHosting.AddSecretsBackend(silo.Services, silo.Configuration);
         SecretsBackendHosting.AddOnePasswordCredentialVault(silo.Services, silo.Configuration);
         SecretsBackendHosting.AddVaultwardenCredentialVault(silo.Services, silo.Configuration);
+        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, IntoChat.OS.Modules.Postgres.Tables.TableStorageHook>());
+        silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.OS.Modules.Microsoft.Windows.WindowsConsentedFolderRootProvider>();
         _ = silo.AddIntoChatOSConnections();
         foreach (var module in modules) { module.ConfigureServices(silo.Services, silo.Configuration); module.Register(silo.Services); }
         OsModule.HostIndependents(silo.Services, silo.Configuration, neuronModules, modules);

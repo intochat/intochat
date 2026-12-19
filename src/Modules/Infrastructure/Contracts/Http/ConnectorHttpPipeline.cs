@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 
 public sealed class BoundedResponseDelegatingHandler : DelegatingHandler
 {
-    public const int DefaultMaxBytes = 131_072; // 128 KiB
+    public const int DefaultMaxBytes = 131_072;
     private readonly int _maxBytes;
     private readonly bool _ownsInner;
 

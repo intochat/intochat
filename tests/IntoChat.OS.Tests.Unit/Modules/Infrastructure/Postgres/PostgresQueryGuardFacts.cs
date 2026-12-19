@@ -1,3 +1,5 @@
+using IntoChat.OS.Modules.Infrastructure.Common;
+
 namespace IntoChat.OS.Modules.Postgres.Tests.Unit;
 
 public sealed class PostgresQueryGuardFacts
@@ -28,7 +30,17 @@ public sealed class PostgresQueryGuardFacts
 
     [Fact]
     public void MaskingKeepsIdentifiersVisibleAndHidesLiteralText()
-        => Assert.Equal("SELECT  ?  FROM  col ", PostgresQueryGuard.MaskQuoted("SELECT 'DROP' FROM \"col\""));
+        => Assert.Equal(
+            "SELECT  ?  FROM  col ",
+            SqlReadOnlyGuard.MaskSqlSyntax(
+                "SELECT 'DROP' FROM \"col\"",
+                new SqlMaskOptions(
+                    AllowBacktick: false,
+                    AllowBackslashEscapeInQuotes: false,
+                    RejectBackslashOutsideQuotes: true,
+                    RejectDollarExceptPositionalParam: true,
+                    PreserveDoubleQuotedIdentifierText: true),
+                PostgresQueryGuard.Reason));
 
     [Fact]
     public void AnOverlongQueryIsRejectedWithTheReason()

@@ -5,8 +5,7 @@ using IntoChat.OS.Modules.AI.Inference;
 namespace IntoChat.OS.Modules.AI.Models;
 
 [NeuronAlias("ai.llm"), DefaultNeuronType("ai.llm"), DefaultNeuronKey(DefaultKey)]
-// One model serves every brain; each caller is metered and granted as its own brain.
-[DigitalBrain.Access.Shared]
+[Shared]
 public interface ILLM
 {
     const string DefaultKey = "models";
@@ -20,15 +19,9 @@ public interface ILLM
     }
 
     Task<ModelDescriptor> Describe(ModelSelection? selection = null);
-    [DigitalBrain.Contracts.CallTimeout(600000)] Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default);
-    [DigitalBrain.Contracts.CallTimeout(600000)] IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, CancellationToken cancellationToken = default);
-
-    [DigitalBrain.Contracts.CallTimeout(600000)]
-    Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
-
-    [DigitalBrain.Contracts.CallTimeout(600000)]
-    IAsyncEnumerable<string> StreamAsync(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
-
-    [DigitalBrain.Contracts.CallTimeout(600000)]
-    Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
+    [CallTimeout(600000)] Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default);
+    [CallTimeout(600000)] IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, CancellationToken cancellationToken = default);
+    [CallTimeout(600000)] Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
+    [CallTimeout(600000)] IAsyncEnumerable<string> StreamAsync(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
+    [CallTimeout(600000)] Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
 }

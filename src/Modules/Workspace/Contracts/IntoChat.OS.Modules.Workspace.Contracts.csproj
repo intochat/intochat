@@ -3,8 +3,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>false</IsIntoChatOSModule>
-    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <PackageId>IntoChat.OS.Modules.Workspace.Contracts</PackageId>
     <Description>The Workspace context's published contracts: apps, flows, Ino, packages, social, files, the Flutter shell wire and the paired-PC engineering wire.</Description>
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
