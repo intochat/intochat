@@ -120,7 +120,6 @@ void main() {
         'https://app.intochat.test/artcraft/solidcraft/index.html',
       );
 
-      // Native desktop (isWeb: false) keeps raw URL unchanged.
       expect(
         resolveArtCraftWebUrl(
           'http://localhost:18082/',
@@ -130,7 +129,6 @@ void main() {
         'http://localhost:18082/',
       );
 
-      // Non-local external URLs are not rewritten.
       expect(
         resolveArtCraftWebUrl(
           'https://external.example/photocraft',

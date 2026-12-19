@@ -19,7 +19,6 @@ void main() {
         return {'delivered': true};
       },
     );
-    // Harness: the Button model gains `command` later; a button that carries one calls act.
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -113,8 +112,6 @@ void main() {
     ]);
   });
 
-  // There is no key activation: every view's button sends its command to
-  // POST /act, for the neuron that drew the view, whatever kind it is.
   for (final (view, neuron) in [
     ('local/apps/creator/view', 'local/apps/creator'),
     ('local/apps/sandboxed/view', 'local/apps/sandboxed'),
@@ -412,7 +409,6 @@ void main() {
 
     expect(kinds[child], 'child');
 
-    // A slot child has no watchable name: it reloads on its refresh timer.
     on = true;
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();

@@ -5,19 +5,13 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Loads the bundled OFL fonts so goldens render real glyphs instead of Ahem.
-/// Registered under both the bare family and the package-qualified family
-/// (`UiType.sans` / `UiType.mono`). v1 families (Segoe UI, Cascadia Mono)
-/// are not loaded and fall back to the test font. The Lucide icon font is
-/// loaded from the pub cache so kit icons render as glyphs.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  // `flutter test` runs with the package root as cwd.
   final root = Directory.current.path;
   Future<void> load(String family, String path, {bool bundled = true}) async {
     final file = File(bundled ? '$root/$path' : path);
     if (!file.existsSync()) {
-      if (!bundled) return; // SDK-provided icon font; optional.
+      if (!bundled) return;
       throw StateError(
         'Bundled font missing for "$family": ${file.path}. '
         'Goldens and text metrics need the files under ui/assets/fonts.',
@@ -47,8 +41,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   await testMain();
 }
 
-/// Root directory of [package] from the nearest `package_config.json`
-/// (the workspace keeps it above the package), or null when not found.
 String? _packageRoot(String start, String package) {
   for (Directory? dir = Directory(start); dir != null;) {
     final config = File('${dir.path}/.dart_tool/package_config.json');

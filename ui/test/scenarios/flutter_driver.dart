@@ -1,9 +1,3 @@
-// The in-memory Flutter scenario driver: runs `UiScenario` steps directly on
-// the real `ViewHost` and `NodeRenderer` (zero static `scenarios.json` or view
-// JSON dumps on disk). A target is a key path resolved through children first
-// (the child's view host), then node keys (the node's keyed widget); "." is the
-// page root; an expect reads the text drawn under the target; an expectShown
-// holds when a widget is drawn for the target.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -11,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// One step of a scenario: `act`, `expect` or `expectShown` by its `step` discriminator.
 class ScenarioStep {
   ScenarioStep(this.json);
 
@@ -34,9 +27,6 @@ class UiScenario {
   final List<ScenarioStep> steps;
 }
 
-/// A page as the kernel showed it: its top-level view and the root view of
-/// every child it shows, keyed by the child's key path
-/// (`{"view": {...}, "children": {"nav": {"root": ...}, "a/b": ...}}`).
 class PageViews {
   PageViews(this.view, this.children);
 
@@ -44,8 +34,6 @@ class PageViews {
   final Map<String, dynamic> children;
 }
 
-/// Replays in-memory page snapshots for one scenario as `{afterIndex: PageViews}`:
-/// the page before step 0 (`afterIndex` -1) and after every act that changed it.
 class ReplayHost {
   ReplayHost(this.scenario, this.recorded) {
     if (!recorded.containsKey(-1)) {
@@ -56,33 +44,24 @@ class ReplayHost {
   final UiScenario scenario;
   final Map<int, PageViews> recorded;
 
-  /// The wire events the scenario's acts sent.
   final List<Map<String, dynamic>> sent = [];
 
-  /// The events the drawn widgets sent by themselves (a table asking for its
-  /// page): the kernel answers these with views already recorded.
   final List<Map<String, dynamic>> drawn = [];
 
-  /// True while the driver acts; any other event came from a drawn widget.
   bool acting = false;
 
-  /// Why the last act was refused, or null.
   String? refusal;
   int _shown = -1;
   int _next = 0;
 
-  /// How many acts have changed the page so far (the host's revision).
   int revision = 0;
 
   PageViews get page => recorded[_shown]!;
 
-  /// Serves the view host: the top-level view, or a child's view.
   Future<Map<String, dynamic>> load(String kind, String name) async {
     if (name == viewName(scenario.appId)) {
       return {'generation': revision, 'view': page.view};
     }
-    // A child is read by its app's key path (`{root}/children/{path}`), as
-    // `GET /apps/{app}/children/{path}` serves it; the recording keys children by path.
     final prefix =
         '${viewName(scenario.appId).replaceFirst(RegExp(r'/view$'), '')}/children/';
     if (kind != 'child' || !name.startsWith(prefix)) {
@@ -97,7 +76,6 @@ class ReplayHost {
     throw StateError('${scenario.name} recorded no view "$name".');
   }
 
-  /// Receives the wire event the view host's `NodeContext.act` posts.
   Future<Object?> send(Map<String, dynamic> event) async {
     if (!acting) {
       drawn.add(event);
@@ -145,9 +123,6 @@ class ReplayHost {
   static String viewName(String appId) => 'local/apps/$appId/view';
 }
 
-/// Runs scenario steps on the real [ViewHost] and [NodeRenderer], fed by a
-/// [ReplayHost]. Acts go through the root view's [NodeContext.act]; reads
-/// collect what is drawn under the target's widget.
 class FlutterDriver {
   FlutterDriver(this.tester, this.host);
 
@@ -160,7 +135,6 @@ class FlutterDriver {
 
   String get name => 'flutter';
 
-  /// Pumps the host for the replayed page; call once before the first step.
   Future<void> start() async {
     ViewHost.debugOnContext = (name, ctx) {
       if (name == ReplayHost.viewName(host.scenario.appId)) _root = ctx;
@@ -217,7 +191,6 @@ class FlutterDriver {
     await _pump();
   }
 
-  /// The text drawn under the target; throws when no widget is drawn for it.
   Future<String> read(String target) async {
     final scope = _find(target);
     if (scope == null) {
@@ -257,9 +230,6 @@ class FlutterDriver {
 
   String? evidence(int index) => _lastRead.isEmpty ? null : _lastRead;
 
-  // Child keys first: while the leading segment names a child drawn here,
-  // descend into that child's view host; the last segment is a child, else
-  // the node drawn with that key in the current view.
   Finder? _find(String target) {
     final root = find.byKey(rootKey, skipOffstage: false);
     if (target == '.') return root.evaluate().isEmpty ? null : root;
@@ -292,7 +262,6 @@ class FlutterDriver {
   }
 }
 
-/// How a run ended: the C# `RunVerdict`.
 class RunVerdict {
   const RunVerdict(
     this.passed, {
@@ -314,7 +283,6 @@ class RunVerdict {
   };
 }
 
-/// A run's journal: the C# `ScenarioRunState` plus its `StepTaken` signals.
 class ScenarioRun {
   ScenarioRun(this.scenario, this.driver);
 
@@ -332,8 +300,6 @@ class ScenarioRun {
   };
 }
 
-/// Runs every step in order and stops at the first failing step, as the C#
-/// `ScenarioRunner` does: outcomes are `acted`, `held` or `failed: <why>`.
 Future<ScenarioRun> runScenario(
   UiScenario scenario,
   FlutterDriver driver,

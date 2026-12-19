@@ -59,7 +59,6 @@ void main() {
       expect(browserSize.width, equals(1200));
       expect(browserSize.height, equals(800));
 
-      // Frameless mode must not render the redundant title/refresh header row.
       expect(find.text('PhotoCraft WASM Studio'), findsNothing);
       expect(find.byIcon(Icons.refresh), findsNothing);
     },

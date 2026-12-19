@@ -91,7 +91,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Unbound button is disabled; bound button is enabled.
       final unbound = tester.widget<UiMixButton>(
         find.byKey(const ValueKey('button:unbound')),
       );
@@ -103,7 +102,6 @@ void main() {
       expect(bound.enabled, isTrue);
       expect(bound.onPressed, isNotNull);
 
-      // Direct invalid dispatch through the host's send callback fails closed.
       expect(captured, isNotNull);
       await captured!.send!(
         const ActAction(neuron: 'demo', target: ' ', signal: 'run'),
@@ -116,7 +114,6 @@ void main() {
       );
       expect(sent, isEmpty);
 
-      // Valid bound button tap dispatches normally.
       await tester.tap(find.byKey(const ValueKey('button:bound')));
       await tester.pumpAndSettle();
       expect(sent, hasLength(1));

@@ -19,7 +19,6 @@ class _Host extends StatefulWidget {
 class _HostState extends State<_Host> {
   late Map<String, dynamic> props = widget.props;
 
-  // The parent re-renders the slot with new props, as a controlled parent does.
   void render(Map<String, dynamic> next) => setState(() => props = next);
 
   @override

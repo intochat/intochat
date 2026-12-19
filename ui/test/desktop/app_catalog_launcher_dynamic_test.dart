@@ -38,7 +38,6 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Filter to Workspace so the unseen entry is clearly in view.
         await tester.tap(find.byKey(const ValueKey('all-apps-cat-Workspace')));
         await tester.pumpAndSettle();
 

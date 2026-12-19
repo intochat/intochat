@@ -226,7 +226,6 @@ void main() {
               BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
             );
 
-        // 1. Inside UiSeedThemeScope (MixScope override wins).
         await tester.pumpWidget(
           MaterialApp(
             home: UiSeedThemeScope(
@@ -251,7 +250,6 @@ void main() {
           BorderRadius.circular(compactTokens.controlRadius),
         );
 
-        // 2. Without MixScope (ContextToken falls back to UiColors/UiTokens).
         await tester.pumpWidget(
           MaterialApp(
             theme: UiTheme.light(null),

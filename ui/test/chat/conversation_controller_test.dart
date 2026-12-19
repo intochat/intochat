@@ -314,7 +314,6 @@ void main() {
         expect(spoken, ['Hello']);
         expect(out.playedClips.length, 1);
 
-        // Switching to another message stops the first clip before playing the second.
         final secondPlay = controller.toggleReadAloud('m2', 'World');
         await Future<void>.delayed(Duration.zero);
         await firstPlay;
@@ -322,7 +321,6 @@ void main() {
         expect(out.stopCalls, greaterThanOrEqualTo(1));
         expect(out.playedClips.length, 2);
 
-        // Second tap on active message stops playback.
         await controller.toggleReadAloud('m2', 'World');
         await secondPlay;
         expect(controller.readingMessageId, isNull);
@@ -376,7 +374,6 @@ void main() {
         expect(controller.voiceSession!.conversation, 'c-1');
         expect(identical(controller.voiceSession!.out, voiceOut), isTrue);
 
-        // Clearing talkConversation closes the voice session.
         controller.update(
           messages: const [],
           talk: null,

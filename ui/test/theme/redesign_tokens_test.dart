@@ -87,8 +87,6 @@ void main() {
   test('focus halo, accent border and accentCopy contrast on surface', () {
     for (final c in [UiColors.intochatLight, UiColors.intochatDark]) {
       final focus = Color.alphaBlend(c.focus, c.surface);
-      // The Figma focus halo is translucent by design (about 1.7:1 alone);
-      // it is always paired with the opaque accent border checked below.
       expect(_contrast(focus, c.surface), greaterThanOrEqualTo(1.5));
       expect(_contrast(c.accent, c.surface), greaterThanOrEqualTo(3));
       expect(_contrast(c.accentCopy, c.surface), greaterThanOrEqualTo(3));

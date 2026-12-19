@@ -149,7 +149,6 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
 
-      // Full-bleed #272729 background on voice stage
       final stageMaterial = tester.widget<Material>(
         find
             .descendant(
@@ -160,17 +159,14 @@ void main() {
       );
       expect(stageMaterial.color, const Color(0xFF272729));
 
-      // Centered InoOrbV2
       expect(find.byType(InoOrbV2), findsOneWidget);
 
-      // Live captions / transcript ON by default
       expect(
         find.byKey(const ValueKey('call-transcript-rail')),
         findsOneWidget,
       );
       expect(find.text('Ready when you are.'), findsWidgets);
 
-      // 44x44px circular controls
       final micControl = find.byKey(const ValueKey('call-mic-control'));
       final leaveControl = find.byKey(const ValueKey('call-leave-control'));
       expect(tester.getSize(micControl), const Size(44, 44));

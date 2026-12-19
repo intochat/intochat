@@ -2,11 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The DESIGN.md / IcFoundation type scale is closed:
-/// micro 11, group 11.5, labelSm 12, caption 12.5, compact 13, input 13.5,
-/// body 14, documentBody 14.5, cardTitle 15, approvalTitle 16, popoverTitle 17,
-/// sheetTitle 20, heroTitle 28, pageTitle 30, displayNum 40.
-/// Any other literal size is a bug.
 const _typeScale = {
   '11',
   '11.5',
@@ -25,7 +20,6 @@ const _typeScale = {
   '40',
 };
 
-/// Colours are tokens (src/theme). All legacy literal colours have been migrated.
 const _legacyColourFiles = <String>{};
 
 Iterable<(String, String)> _sources() sync* {
@@ -81,7 +75,6 @@ void main() {
         isEmpty,
         reason: 'Literal colours outside src/theme:\n${offenders.join('\n')}',
       );
-      // A file that no longer holds a literal colour leaves the list.
       expect(
         _legacyColourFiles.difference(stillListed),
         isEmpty,

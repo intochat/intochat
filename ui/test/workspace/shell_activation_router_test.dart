@@ -60,7 +60,6 @@ void main() {
       final uri =
           'os://window/open?app=aspire&args=${Uri.encodeQueryComponent(argsJson)}&transition=shared-axis-z';
 
-      // 1. Opening a new window dispatches ui.navigate-to once.
       final first = await router.activate(
         OpenWindowActivation(uri: uri),
         sourceAppId: 'engineer',
@@ -79,7 +78,6 @@ void main() {
       expect(firstArgs['fromNeuron'], 'brain-1/apps/engineer');
       expect(navigatedReloads, [(null, 'aspire')]);
 
-      // 2. Focusing an already-open window dispatches ui.navigate-to once more (total 2, never double).
       final second = await router.activate(
         const OpenWindowActivation(
           uri: 'os://window/open?app=aspire&input=trace-456',
@@ -143,7 +141,6 @@ void main() {
       expect(switchedTo, isEmpty);
       expect(actEvents.where((e) => e.signal == 'ui.navigate-to'), isEmpty);
 
-      // Now fail open when handler is unsupported.
       blockWithRule = false;
       final allowed = await router.activate(
         const OpenWindowActivation(
@@ -262,7 +259,6 @@ void main() {
         ),
       );
 
-      // Mirrors WorkspaceApp's CommandPalette.onAskIno activation.
       final nonEmpty = await router.activate(
         const WorkspaceAppActivation(
           application: 'ino',
@@ -284,7 +280,6 @@ void main() {
       );
       expect(appRequests, isEmpty);
 
-      // Blank prompt does not dispatch ui.navigate-to and falls back to requestApp.
       final blank = await router.activate(
         const WorkspaceAppActivation(
           application: 'ino',

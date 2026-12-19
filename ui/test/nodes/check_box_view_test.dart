@@ -31,7 +31,6 @@ Future<void> _pump(WidgetTester tester, Node node, NodeContext ctx) =>
 const _parent = 'local/apps/settings/view';
 const _child = 'local/apps/settings/children/terms';
 
-// A parent view whose slot carries [props], and the check box child's own view.
 Widget _host(Map<String, dynamic> props, List<Map<String, dynamic>> sent) =>
     MaterialApp(
       theme: UiTheme.intochat(Brightness.light),
@@ -160,7 +159,6 @@ void main() {
     await tester.tap(find.byKey(const Key('terms')));
     await tester.pumpAndSettle();
     expect(sent.single['target'], 'terms');
-    // The child draws it checked, so the tap asks for unchecked.
     expect(sent.single['signal'], 'control.setChecked');
     expect(sent.single['args'], {'isOn': false});
   });

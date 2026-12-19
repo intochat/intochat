@@ -101,7 +101,6 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      // Allow async settings read -> presence subscription to attach for brain-1.
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
@@ -143,15 +142,12 @@ void main() {
       expect(controller.unreadNotifications, 1);
       expect(controller.presenceState, PresenceState.waiting);
 
-      // Switch brain while brain-1's initial projection request is still in-flight!
       controller.switchBrain('brain-2', desktopEnabled: true);
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      // ALL 5 brain-1 subscriptions MUST have been cancelled!
       expect(cancelledKeys, containsAll(brain1Subs));
 
-      // Brain-2 subscriptions are now active and brain-2 projection is loaded.
       expect(controller.brainId, 'brain-2');
       expect(controller.projection?.openWidgets, ['brain-2']);
       final brain2Subs = openedKeys.skip(brain1Subs.length).toList();
@@ -185,7 +181,6 @@ void main() {
         isTrue,
       );
 
-      // Complete the stale brain-1 in-flight future -> MUST NOT overwrite brain-2 projection!
       brain1LoadCompleter.complete(
         const DesktopShellProjection(
           windows: [],
@@ -197,7 +192,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(controller.projection?.openWidgets, ['brain-2']);
 
-      // Dispose cancels all brain-2 subscriptions cleanly.
       controller.dispose();
       await Future<void>.delayed(Duration.zero);
       expect(cancelledKeys, containsAll(brain2Subs));
@@ -231,7 +225,6 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      // Fire 3 reloads while the first is still in flight.
       final f1 = controller.reloadDesktop();
       final f2 = controller.reloadDesktop();
       final f3 = controller.reloadDesktop();
@@ -247,7 +240,6 @@ void main() {
       );
       await Future.wait([f1, f2, f3]);
 
-      // Exactly 2 loads ran: the initial load + 1 coalesced trailing reload.
       expect(loadCount, 2);
       expect(controller.projection?.openWidgets, ['rev-2']);
     });

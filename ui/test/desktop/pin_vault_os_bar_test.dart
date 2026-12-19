@@ -11,7 +11,6 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      // 1. Null snapshot hides chip cleanly
       await tester.pumpWidget(
         MaterialApp(
           theme: UiTheme.dark('fluent-acrylic'),
@@ -20,7 +19,6 @@ void main() {
       );
       expect(find.byKey(const ValueKey('os-bar-pin-vault-chip')), findsNothing);
 
-      // 2. All locked entries -> idle StatusChip with lock count
       await tester.pumpWidget(
         MaterialApp(
           theme: UiTheme.dark('fluent-acrylic'),
@@ -51,7 +49,6 @@ void main() {
       );
       expect(find.text('Locked (2)'), findsOneWidget);
 
-      // 3. Unlocked in RAM -> done StatusChip with RAM count
       await tester.pumpWidget(
         MaterialApp(
           theme: UiTheme.dark('fluent-acrylic'),

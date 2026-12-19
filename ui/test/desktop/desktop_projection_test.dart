@@ -4,7 +4,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 void main() {
   group('DesktopShellProjection wire alignment', () {
     test('parses C# System.Text.Json Web camelCase JSON including integer AppLaunch enum', () {
-      // Exact payload shape emitted by AppUiEndpoints.ReadDesktopProjection (JsonSerializerDefaults.Web)
       final payload = <String, dynamic>{
         'windows': [
           {
@@ -40,7 +39,7 @@ void main() {
             'icon': 'calculator',
             'category': 'Tools',
             'dock': 4,
-            'launch': 0, // AppLaunch.Windowed
+            'launch': 0,
             'kind': 'compiled',
             'description': 'Quick math',
           },
@@ -50,7 +49,7 @@ void main() {
             'icon': 'artcraft:photocraft',
             'category': 'ArtCraft Studio',
             'dock': 5,
-            'launch': 1, // AppLaunch.Maximized
+            'launch': 1,
             'kind': 'compiled',
           },
           {
@@ -100,7 +99,6 @@ void main() {
       expect(projection.tiles[2].launch, AppLaunch.maximized);
       expect(projection.tiles[2].kind, 'unit');
 
-      // Round-trip through toJson -> fromJson preserves every field.
       final roundTrip = DesktopShellProjection.fromJson(projection.toJson());
       expect(roundTrip.focusedViewId, projection.focusedViewId);
       expect(roundTrip.openWidgets, projection.openWidgets);

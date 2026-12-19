@@ -121,7 +121,6 @@ void main() {
       expect((removedTop - firstAddedTop).abs(), lessThan(2.0));
       expect(secondAddedTop, greaterThan(firstAddedTop));
 
-      // Both old line 11 and new line 11 appear on the paired row, plus new line 12 and 13.
       expect(find.text('11'), findsNWidgets(2));
       expect(find.text('12'), findsNWidgets(2));
       expect(find.text('13'), findsOneWidget);

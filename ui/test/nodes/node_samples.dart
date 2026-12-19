@@ -1,4 +1,3 @@
-/// One sample per generated node kind, as `DigitalBrain.UI` serialises it.
 const _emit = {'target': '.', 'signal': 'picked'};
 const _command = {'target': '.', 'signal': 'picked'};
 const _button = {

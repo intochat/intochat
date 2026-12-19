@@ -13,9 +13,6 @@ void main() {
           .whereType<File>()
           .where((f) => f.path.endsWith('.dart'));
 
-      // Mix 2.5's `MixToken<double>.call()` returns an erased negative float
-      // sentinel (`-0.000001`). Any `+`, `-`, `*`, `/`, or `.clamp(` on it
-      // corrupts the sentinel and produces negative padding/sizes.
       final forbiddenPattern = RegExp(
         r'UiMixTokens\.(spaceSmall|spaceMedium|spaceLarge)\(\)\s*([+\-*/%]|\.clamp\()',
       );

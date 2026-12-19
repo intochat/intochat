@@ -70,7 +70,6 @@ void main() {
       },
     );
   }
-  // A settings activation names a brain: membership is checked before switching, as for any other.
   for (final allowed in [false, true]) {
     testWidgets('settings activation checks brain membership $allowed', (
       tester,
@@ -105,7 +104,6 @@ void main() {
       await f.dispose();
     });
   }
-  // Install, update and remove name a brain: membership is checked first; the space does not switch.
   for (final allowed in [false, true]) {
     testWidgets('app activations check brain membership $allowed', (
       tester,

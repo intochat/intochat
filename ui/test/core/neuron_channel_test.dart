@@ -320,7 +320,6 @@ void main() {
         mux.watch(b).listen((_) {});
         await pump();
         expect(link.opened, hasLength(2));
-        // Published while the new stream has not yet yielded: only the old stream carries it.
         link.emitOn(0, signal('owner/a', 'AChanged'));
         await pump();
         expect(seen, hasLength(1));

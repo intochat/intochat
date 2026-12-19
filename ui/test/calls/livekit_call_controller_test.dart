@@ -150,7 +150,6 @@ void main() {
       final connectFuture = controller.connect(includeIno: true, mode: 'auto');
       expect(controller.isConnecting, isTrue);
 
-      // Dispose while connect() is still awaiting startCall().
       controller.dispose();
       expect(controller.isDisposed, isTrue);
 
@@ -195,8 +194,6 @@ void main() {
         }),
       );
 
-      // No `capabilities` data event has arrived: the kernel never told this client the room can
-      // answer, and the ticket says the agent was not dispatched. Summoning is still offered.
       expect(controller.agentDispatched, isFalse);
       expect(controller.canSummonIno, isTrue);
 
@@ -282,19 +279,16 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      // Identity helper checks
       expect(isInoIdentity('agent-ino'), isTrue);
       expect(isInoIdentity('agent-worker-42'), isTrue);
       expect(isInoIdentity('user-vlad'), isFalse);
 
-      // State event
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
         data: utf8.encode(jsonEncode({'type': 'state', 'state': 'thinking'})),
       );
       expect(controller.inoState, 'thinking');
 
-      // Tool event running -> done
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
         data: utf8.encode(
@@ -325,7 +319,6 @@ void main() {
       expect(controller.activeTools.length, 1);
       expect(controller.activeTools.first.status, 'done');
 
-      // Error event
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
         data: utf8.encode(
@@ -334,7 +327,6 @@ void main() {
       );
       expect(controller.inoError, 'STT timeout');
 
-      // Capabilities: a room that cannot answer never offers Ask Ino, and one that can restores it.
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
         data: utf8.encode(
@@ -361,13 +353,11 @@ void main() {
       );
       expect(controller.capabilities.canPushToAsk, isTrue);
 
-      // Audio playback status
       controller.handleAudioPlaybackStatusChanged(false);
       expect(controller.canPlaybackAudio, isFalse);
       controller.handleAudioPlaybackStatusChanged(true);
       expect(controller.canPlaybackAudio, isTrue);
 
-      // Control publishing
       await controller.sendPushToAsk(active: true);
       await controller.sendInterrupt();
       expect(published.length, 2);
@@ -439,7 +429,6 @@ void main() {
           client: client,
         );
 
-        // 1:1 person DM -> a call still includes Ino; the avatar kind describes the chat.
         await tester.pumpWidget(
           MaterialApp(
             theme: UiTheme.light(null),
@@ -466,7 +455,6 @@ void main() {
         expect(startRequests.first['videoEnabled'], isFalse);
         expect(find.text('LiveKit offline'), findsWidgets);
 
-        // Agent thread -> includeIno == true, websocket_talk routes through unified CallStageView overlay
         final talkClient = MockClient((request) async {
           startRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
           return http.Response(
@@ -681,7 +669,7 @@ void main() {
         identity: 'agent-AJ_999',
         name: 'Ino',
         micEnabled:
-            false, // TrackSource.unknown -> isMicrophoneEnabled() is false
+            false,
         audioTrackPublications: [
           _StubRemoteAudioPublication(muted: false, subscribed: true),
         ],

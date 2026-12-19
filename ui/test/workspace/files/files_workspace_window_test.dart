@@ -48,17 +48,14 @@ void main() {
       expect(find.text('Documents'), findsWidgets);
       expect(find.text('README.md'), findsOneWidget);
 
-      // Toggle to Grid view
       await tester.tap(find.byKey(const ValueKey('files-view-toggle')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('files-grid-view')), findsOneWidget);
 
-      // Toggle back to List view
       await tester.tap(find.byKey(const ValueKey('files-view-toggle')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('files-list-view')), findsOneWidget);
 
-      // Select README.md and open QuickView via Space key
       await tester.tap(find.byKey(const ValueKey('files-row:readme')));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
@@ -69,7 +66,6 @@ void main() {
       expect(find.byKey(const ValueKey('files-quick-view')), findsOneWidget);
       expect(find.text('# Hello IntoChat'), findsOneWidget);
 
-      // Close QuickView via Escape
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('files-quick-view')), findsNothing);
@@ -93,12 +89,10 @@ void main() {
     await tester.pumpWidget(_wrap(FilesWorkspaceWindow(controller: ctrl)));
     await tester.pumpAndSettle();
 
-    // Tapping disabled New button does not open the menu.
     await tester.tap(find.byKey(const ValueKey('files-new-menu')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('files-menu-new-folder')), findsNothing);
 
-    // Direct controller calls at synthetic storage root do not send empty parentFolderId.
     await ctrl.createFolder('BlockedFolder');
     await ctrl.createTextFile('blocked.txt', 'hello');
     expect(client.calls.where((c) => c.startsWith('CreateFolder:')), isEmpty);

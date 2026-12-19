@@ -27,7 +27,6 @@ void main() {
       'toggle',
       'chat',
       'composer',
-      // A field's text travels with its command; no field neuron is watched.
       'field',
       'person',
       'collection',

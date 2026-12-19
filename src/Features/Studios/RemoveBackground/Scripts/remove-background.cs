@@ -5,7 +5,6 @@ using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-// @remove-background: 0-token Marketplace skill powered by IEntityPerception + IDecisionGate + PhotoCraft MCP (IArtCraftStudio).
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;

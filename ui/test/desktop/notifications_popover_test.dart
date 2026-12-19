@@ -210,7 +210,6 @@ void main() {
       await tester.pumpWidget(wrapShell(session));
       await tester.pumpAndSettle();
 
-      // Badge shows 2 unread notifications.
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('os-bar-notifications')),
@@ -219,13 +218,11 @@ void main() {
         findsOneWidget,
       );
 
-      // Open popover and verify real items render.
       await tester.tap(find.byKey(const ValueKey('os-bar-notifications')));
       await tester.pumpAndSettle();
       expect(find.text('Build #42 passed'), findsOneWidget);
       expect(find.text('Backup complete'), findsOneWidget);
 
-      // Tap first notification -> marks read, closes popover, badge drops to 1.
       await tester.tap(find.byKey(const ValueKey('popover-notification-n-1')));
       await tester.pumpAndSettle();
       expect(requests, contains('POST /brains/brain-1/notifications/n-1/read'));
@@ -237,7 +234,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Re-open popover -> tap Mark all as read -> badge clears to 0.
       await tester.tap(find.byKey(const ValueKey('os-bar-notifications')));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -253,7 +249,6 @@ void main() {
         findsNothing,
       );
 
-      // Re-open popover -> tap Clear all -> shows empty state.
       await tester.tap(find.byKey(const ValueKey('os-bar-notifications')));
       await tester.pumpAndSettle();
       await tester.tap(

@@ -207,7 +207,6 @@ void main() {
             serverTimeMs: Int64(2000),
           );
 
-          // Send frame 1 split across two chunks to verify incremental framing.
           final frame1 = _dataFrame(env1.writeToBuffer());
           request.response.add(frame1.sublist(0, 7));
           await request.response.flush();
@@ -215,7 +214,6 @@ void main() {
           request.response.add(frame1.sublist(7));
           await request.response.flush();
 
-          // Send frame 2 + trailers.
           await Future<void>.delayed(const Duration(milliseconds: 20));
           request.response.add(_dataFrame(env2.writeToBuffer()));
           request.response.add(_trailerFrame({'grpc-status': '0'}));
@@ -266,7 +264,6 @@ void main() {
           request.response.add(_dataFrame(env.writeToBuffer()));
           await request.response.flush();
           firstSent.complete();
-          // Keep stream open until client disconnects or server closes.
         });
 
         final channel = NeuronChannel(

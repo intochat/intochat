@@ -73,12 +73,10 @@ void main() {
         expect(controller.isInoPlayoutBlockedByInterrupt, isTrue);
         expect(published.last['type'], 'interrupt');
 
-        // Stale speaking event for epoch 1 must be ignored.
         sendState('speaking', 1);
         expect(controller.inoState, 'listening');
         expect(controller.isInoPlayoutBlockedByInterrupt, isTrue);
 
-        // Newer speaking event for epoch 2 unblocks playout.
         sendState('speaking', 2);
         expect(controller.currentTurnEpoch, 2);
         expect(controller.inoState, 'speaking');
@@ -112,23 +110,19 @@ void main() {
 
         await controller.connect();
 
-        // Turn 1 speaking
         serverToClient.local.sink.add(
           jsonEncode({'type': 'state', 'state': 'speaking'}),
         );
         serverToClient.local.sink.add(Uint8List.fromList([1, 2, 3, 4]));
         expect(out.pushed.length, 1);
 
-        // Interrupt -> flush + gate subsequent PCM
         await controller.sendInterrupt();
         expect(out.flushCount, 1);
         expect(controller.isAudioGated, isTrue);
 
-        // In-flight PCM from interrupted turn must be dropped
         serverToClient.local.sink.add(Uint8List.fromList([5, 6, 7, 8]));
         expect(out.pushed.length, 1);
 
-        // Next speaking turn opens the gate
         serverToClient.local.sink.add(
           jsonEncode({'type': 'state', 'state': 'speaking'}),
         );

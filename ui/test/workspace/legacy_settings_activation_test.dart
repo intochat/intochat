@@ -9,8 +9,6 @@ import 'package:intochat_os_flutter_shell/workspace/workspace_app.dart'
 import '../application_fixture.dart';
 
 void main() {
-  // An older button (an R4 Ino card or a 0.2 Desktop) still hands the shell {kind: settings, tab}: the shell
-  // translates it to the Settings app's workspace activation, which the root's receiver opens on that tab.
   testWidgets('legacy_settings_activation_opens_the_settings_app', (
     tester,
   ) async {

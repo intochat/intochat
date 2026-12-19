@@ -8,7 +8,6 @@ import 'package:test/test.dart';
 class TailServer extends http.BaseClient {
   TailServer(this.connections);
 
-  /// One entry per connection: the events it sends before it ends, or a status to refuse it with.
   final List<Object> connections;
   final requested = <Uri>[];
 
@@ -156,7 +155,6 @@ void main() {
   });
 }
 
-/// Answers every connection with a frame whose data is not JSON.
 class _Malformed extends http.BaseClient {
   final requested = <Uri>[];
 

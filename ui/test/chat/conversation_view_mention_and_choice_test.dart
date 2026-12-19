@@ -72,7 +72,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Escape dismisses at current @ offset.
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(
@@ -80,7 +79,6 @@ void main() {
         findsNothing,
       );
 
-      // Typing resets dismiss offset so mention pills reappear.
       await tester.enterText(field, 'Hello @a');
       await tester.pump();
       expect(
@@ -88,7 +86,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Clicking a pill inserts the handle.
       await tester.tap(find.byKey(const ValueKey('composer-mention-alice')));
       await tester.pump();
       final tf = tester.widget<TextField>(field);

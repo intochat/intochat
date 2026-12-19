@@ -311,14 +311,12 @@ void main() {
           expect(find.text('@vhorb'), findsOneWidget);
           expect(find.text('Sam Rivera'), findsOneWidget);
 
-          // Switch to Requests tab at compact 640x420
           await tester.tap(find.text('Requests (2)'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.textContaining('Leila Haddad'), findsOneWidget);
           expect(find.textContaining('Theo Kim'), findsOneWidget);
 
-          // Switch to Friend codes tab at compact 640x420
           await tester.tap(find.text('Friend codes (1)'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
@@ -400,7 +398,6 @@ void main() {
         await tester.pump();
         expect(videoCalled?.handle, 'sam');
 
-        // Open overflow menu and confirm unfriend
         await tester.tap(find.byTooltip('More actions').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Remove friend…'));
@@ -475,7 +472,6 @@ void main() {
         expect(fake.log, contains('LookupHandle:@maya'));
         expect(find.text('Maya Chen'), findsOneWidget);
 
-        // Send friend request
         await tester.tap(find.text('Send request').last);
         await tester.pumpAndSettle();
         expect(fake.log.any((e) => e.startsWith('SendFriendRequest:')), isTrue);
@@ -503,12 +499,10 @@ void main() {
       await tester.tap(find.text('Friend codes (1)'));
       await tester.pumpAndSettle();
 
-      // Revoke existing code
       await tester.tap(find.text('Revoke'));
       await tester.pumpAndSettle();
       expect(fake.log, contains('Revoke:ABCD-1234'));
 
-      // Redeem inline code
       await tester.enterText(find.byType(EditableText).last, 'ZXCV-9876');
       await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();

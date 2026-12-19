@@ -49,7 +49,6 @@ void main() {
         ),
       );
 
-      // 1. Unavailable on Web/Windows/macOS -> zero Sovereign widgets in OsBar
       final unavailableCtrl = SovereignHardwareController(
         channel: channel,
         initialSnapshot: SovereignHardwareSnapshot.unavailable,
@@ -67,7 +66,6 @@ void main() {
         findsNothing,
       );
 
-      // 2. Sovereign Ephemeral Amnesic RAM mode -> badge + battery + Control Center
       final hw = SovereignHardwareController(
         channel: channel,
         initialSnapshot: const SovereignHardwareSnapshot(
@@ -119,7 +117,6 @@ void main() {
       );
       expect(find.text('87%'), findsOneWidget);
 
-      // Open Control Center
       await tester.tap(find.byKey(const ValueKey('os-bar-sovereign-hardware')));
       await tester.pumpAndSettle();
       expect(
@@ -127,12 +124,10 @@ void main() {
         findsOneWidget,
       );
 
-      // Adjust brightness & mute toggle
       await tester.tap(find.byKey(const ValueKey('sovereign-cc-mute-toggle')));
       await tester.pump();
       expect(calls.any((c) => c.method == 'setAudioVolume'), isTrue);
 
-      // Join WPA3 Wi-Fi
       await tester.tap(find.byKey(const ValueKey('sovereign-cc-wifi-button')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Sovereign-Mesh-5G'), findsOneWidget);
@@ -149,7 +144,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(hw.snapshot.wifiSsid, 'Sovereign-Mesh-5G');
 
-      // Bluetooth pairing window toggles discoverable ONLY while open
       expect(hw.snapshot.bluetoothDiscoverable, isFalse);
       await tester.tap(
         find.byKey(const ValueKey('sovereign-cc-bluetooth-button')),
@@ -162,7 +156,6 @@ void main() {
       expect(hw.snapshot.bluetoothDiscoverable, isFalse);
       expect(hw.snapshot.connectedBluetoothAudio, 'Sovereign Studio Headset');
 
-      // Power Off confirmation dispatches graceful Kernel drain over MethodChannel
       await tester.tap(
         find.byKey(const ValueKey('sovereign-cc-poweroff-button')),
       );

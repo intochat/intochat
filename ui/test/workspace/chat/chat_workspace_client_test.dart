@@ -288,7 +288,6 @@ void main() {
                 'title': 'Design sprint',
               };
             case 'ClearTodaySessions':
-              // C# returns a JSON int decoded by NeuronChannel.call as {'value': 3}.
               return {'value': 3};
             default:
               return const {};
@@ -381,7 +380,6 @@ void main() {
       final markReadCall = calls.singleWhere((c) => c.$3 == 'MarkRead');
       expect(markReadCall.$4, ['dm-sam', 19]);
 
-      // Signal watch keys must use `conversations/$threadId` on contract `conversation`
       final subs = [
         client.watchShelfChanges().listen((_) {}),
         client.watchConversationChanged('dm-sam').listen((_) {}),
@@ -481,7 +479,6 @@ void main() {
       await ctrl.initialize();
       expect(ctrl.activeModelLabel, 'Claude Sonnet 4');
 
-      // Single-account typing signal `{ id, account, isTyping }`
       typingCtrl.add({'id': 'dm-sam', 'account': 'acct-sam', 'isTyping': true});
       await Future<void>.delayed(Duration.zero);
       expect(ctrl.typingNames, ['Sam Rivera']);
@@ -494,7 +491,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(ctrl.typingNames, isEmpty);
 
-      // Streaming delta `{ id, entry, delta, at }` cleared on conversation.changed with hasActiveRun: false
       deltaCtrl.add({
         'id': 'dm-sam',
         'entry': 'e-9',
@@ -541,7 +537,6 @@ void main() {
         ),
       );
 
-      // Encoded JSON args emitted by ThreadDirectoryNeuron
       await router.activate(
         const OpenWindowActivation(
           uri: 'os://window/open?app=ino&args=%7B%22threadId%22%3A%22dm-sam-42%22%7D',
@@ -550,11 +545,9 @@ void main() {
       expect(openedApps, contains('ino'));
       expect(navigated.last, ('thread', 'dm-sam-42', null));
 
-      // Plain string input also works
       await router.launchOrFocusApp('ino', openInput: 'room-design-7');
       expect(navigated.last, ('thread', 'room-design-7', null));
 
-      // Friends deep-link routes to unified Chat window in People mode
       await router.activate(
         const OpenWindowActivation(
           uri: 'os://window/open?app=friends&section=requests',

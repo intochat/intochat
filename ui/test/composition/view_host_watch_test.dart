@@ -80,7 +80,6 @@ void _resubscribe() {
                   },
                 });
               },
-              // Each subscription delivers one event and ends, as a proxy idle-close would.
               watch: (kind, name) {
                 subscriptions++;
                 return Stream<void>.fromIterable([null]);

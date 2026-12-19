@@ -8,7 +8,6 @@ void main() {
       r'UiPalette\b|UiType\.(title|heading|cardTitle|metric|body|bodyMuted|meta|metaStrong|empty)\b',
     );
     final offenders = <String>[];
-    // flutter test runs with the package root (app/ui) as cwd.
     final base = Directory.current.path;
     final roots = Directory('$base/../shell/lib').existsSync()
         ? ['$base/lib', '$base/../shell/lib']

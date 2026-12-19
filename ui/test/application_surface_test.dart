@@ -173,7 +173,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Allow NeuronWatchMux's 50ms chunk debounce to open the Watch stream.
       await tester.pump(const Duration(milliseconds: 60));
 
       expect(find.text('Stage:plan'), findsOneWidget);
@@ -189,32 +188,27 @@ void main() {
         isTrue,
       );
 
-      // A state change without a ViewChanged push: no timer reloads the IScreen.
       activeStage = 'verify';
       await tester.pump(const Duration(milliseconds: 500));
       expect(nodeReads, 1);
       expect(find.text('Stage:plan'), findsOneWidget);
 
-      // Hold reload #2 in flight and emit a second ViewChanged push mid-reload.
       final gate = Completer<void>();
       holdNextRead = gate;
       link.emitScreenChanged('owner/app.engineer/default', sequence: 2);
       await tester.pump();
       expect(nodeReads, 2);
 
-      // Second ViewChanged arrives while reload #2 is still in flight.
       activeStage = 'pr';
       link.emitScreenChanged('owner/app.engineer/default', sequence: 3);
       await tester.pump();
       expect(nodeReads, 2);
 
-      // Release reload #2 -> ViewHost completes #2 and immediately fetches #3 ('Stage:pr').
       gate.complete();
       await tester.pumpAndSettle();
       expect(nodeReads, 3);
       expect(find.text('Stage:pr'), findsOneWidget);
 
-      // Dispose ApplicationSurface: NeuronWatchMux closes its stream with zero leaks.
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(client.watches('owner').openStreams, 0);

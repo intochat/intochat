@@ -63,7 +63,6 @@ void main() {
         generation: 1,
         actNeuron: 'local/apps/settings',
         childPath: 'devices/allow-console',
-        // A controlled switch: the parent owns the value and its change is the parent's command.
         childProps: const {'label': '', 'isOn': false},
         send: (event) {
           sent.add(event.toJson());
@@ -85,7 +84,6 @@ void main() {
       await tester.tap(find.byType(UiMixToggle));
       await tester.pump();
       expect(sent, hasLength(1));
-      // In flight: disabled, and still the server's value.
       var toggle = tester.widget<UiMixToggle>(find.byType(UiMixToggle));
       expect(toggle.enabled, isFalse);
       expect(toggle.value, isFalse);
@@ -93,7 +91,6 @@ void main() {
       await tester.pump();
       expect(sent, hasLength(1));
 
-      // Refused (the server value did not change): enabled again, drawing the value it had.
       answer.complete({'delivered': true});
       await tester.pumpAndSettle();
       toggle = tester.widget<UiMixToggle>(find.byType(UiMixToggle));

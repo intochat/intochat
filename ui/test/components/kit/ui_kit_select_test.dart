@@ -102,7 +102,6 @@ void main() {
   });
 }
 
-/// Mix `Box` renders its style through the first [Container] under its key.
 Container mixBox(WidgetTester tester, Finder box) => tester.widget<Container>(
   find.descendant(of: box, matching: find.byType(Container)).first,
 );

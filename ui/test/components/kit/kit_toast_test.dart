@@ -95,7 +95,6 @@ void main() {
     await tester.pump();
     expect(find.text('Leaving'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
-    // No pending timer is left, and a later toast in a new host works.
     final next = await host(tester);
     showKitToast(next, 'Again');
     await tester.pump();
@@ -105,7 +104,6 @@ void main() {
   });
 }
 
-/// Mix `Box` renders its style through the first [Container] under its key.
 Container mixBox(WidgetTester tester, Finder box) => tester.widget<Container>(
   find.descendant(of: box, matching: find.byType(Container)).first,
 );

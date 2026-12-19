@@ -233,7 +233,6 @@ void main() {
       'readme',
     ]);
 
-    // Sort by size descending (folders still first)
     ctrl.setSort(FilesSortField.size);
     ctrl.setSort(FilesSortField.size);
     expect(ctrl.sortedItems.map((e) => e.id).toList(), [
@@ -242,14 +241,12 @@ void main() {
       'notes',
     ]);
 
-    // Multi-selection & range
     ctrl.selectSingle('f-docs');
     ctrl.selectRange('notes');
     expect(ctrl.selectedIds, {'f-docs', 'readme', 'notes'});
     ctrl.clearSelection();
     expect(ctrl.selectedIds, isEmpty);
 
-    // Navigate into folder, then back and forward
     await ctrl.browse('local', folderId: 'f-docs');
     expect(ctrl.activeFolderId, 'f-docs');
     expect(ctrl.canGoBack, isTrue);
@@ -272,12 +269,10 @@ void main() {
     });
 
     await ctrl.initialize();
-    // At synthetic storage root (activeFolderId == null), creation is guarded.
     expect(ctrl.canCreateInCurrentFolder, isFalse);
     await ctrl.createFolder('BlockedAtRoot');
     expect(client.calls, isNot(contains('CreateFolder:local:BlockedAtRoot')));
 
-    // Inside a real folder, creation succeeds.
     await ctrl.browse('local', folderId: 'f-docs');
     expect(ctrl.canCreateInCurrentFolder, isTrue);
     await ctrl.createFolder('NewDir');
@@ -302,7 +297,6 @@ void main() {
     expect(client.calls, contains('Transfer:readme->local:copy'));
     expect(client.calls, contains('Trash:readme'));
 
-    // Live signal refreshes active listing
     final before = client.calls.length;
     client.changesController.add({'kind': 'changed'});
     await Future<void>.delayed(const Duration(milliseconds: 20));

@@ -5,7 +5,6 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.UI.Controls;
 
-// @brand-designer: synthesizes warm DESIGN.md visual identity via ILLM, IArtCraftEngine, and IMarkdrawCanvas.
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;

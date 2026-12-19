@@ -75,7 +75,6 @@ void main() {
                 ],
               };
             case 'MintShortCode':
-              // Mirrors NeuronChannel.call decoding a plain JSON string `"ABCD-EFGH-JKMN"` into `{'value': ...}`.
               return {'value': 'ABCD-EFGH-JKMN'};
             case 'Redeem':
               return {
@@ -177,7 +176,6 @@ void main() {
       await client.cancelFriendRequest('req-out-1');
       await client.unfriend('acct-bob');
 
-      // Watch friends.changed signal with { action, subjectId } payload
       final events = <Map<String, dynamic>>[];
       final sub = client.watchChanges().listen(events.add);
       signalController.add({'action': 'accepted', 'subjectId': 'req-in-1'});
@@ -189,7 +187,6 @@ void main() {
       expect(events.single['action'], 'accepted');
       expect(events.single['subjectId'], 'req-in-1');
 
-      // Verify all 10 calls targeted contract 'friends' and key 'friends'
       expect(calls.map((c) => c.$3).toList(), [
         'GetDirectory',
         'MintShortCode',

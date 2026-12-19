@@ -2,7 +2,6 @@ using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-// @creative-director: decomposes campaign briefs via ILLM and dispatches disjoint specialist tracks.
 HashSet<string> allowedSpecialists = new(["brand-designer", "motion-director", "deck-producer"], StringComparer.OrdinalIgnoreCase);
 HashSet<string> seenEntries = new(StringComparer.Ordinal);
 const string PlanSchema = """{"type":"object","properties":{"summary":{"type":"string"},"tracks":{"type":"array","items":{"type":"object","properties":{"specialist":{"type":"string"},"brief":{"type":"string"}}}}}}""";

@@ -8,9 +8,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'flutter_driver.dart';
 
-// Code-first Flutter scenario and UI Control Neuron tests: exercises the real
-// ViewHost, NodeRenderer, ReplayHost, and FlutterDriver using typed in-memory
-// views (and showcase_catalog.json) with zero committed static view JSON dumps.
 
 PageViews _galleryPage({
   required String heading,
@@ -110,7 +107,6 @@ void main() {
     File('lib/src/generated/showcase_catalog.json').readAsStringSync(),
   ) as List).cast<Map<String, dynamic>>();
 
-  // Code-first verification of all 16 UI Control Neurons through ViewHost + NodeRenderer + FlutterDriver.
   const requiredControlNeurons = <String>[
     'control.button',
     'chatThread',

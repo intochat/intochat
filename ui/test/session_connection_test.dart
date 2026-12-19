@@ -127,7 +127,6 @@ void main() {
       await tester.tap(find.text('Save My Brain'));
       await tester.pumpAndSettle();
 
-      // Crucial invariant: /identity/logout MUST NOT be called when saving a guest brain!
       expect(logoutCalls, 0);
       expect(find.text('Save your Brain to an account'), findsOneWidget);
 

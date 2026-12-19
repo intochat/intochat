@@ -121,7 +121,6 @@ void main() {
         expect(find.text('Details'), findsOneWidget);
         expect(find.byKey(const ValueKey('stall-details-body')), findsNothing);
 
-        // Expand collapsed Details
         await tester.tap(find.byKey(const ValueKey('stall-details-toggle')));
         await tester.pumpAndSettle();
         expect(
@@ -130,13 +129,11 @@ void main() {
         );
         expect(find.textContaining('ResponseTimeoutException'), findsOneWidget);
 
-        // Tap Switch to Free Spark
         await tester.tap(find.byKey(const ValueKey('stall-switch-to-spark')));
         await tester.pumpAndSettle();
         expect(dispatched, isNotEmpty);
         expect(dispatched.first, contains('intochat/spark-free'));
 
-        // Tap Retry
         await tester.tap(find.byKey(const ValueKey('stall-retry')));
         await tester.pumpAndSettle();
         expect(retryTapped, isTrue);
@@ -203,7 +200,6 @@ void main() {
         expect(find.text('Do it differently'), findsOneWidget);
         expect(find.text('Export skill'), findsOneWidget);
 
-        // Trigger 1-turn -1.0f inhibition + LLM re-run
         await tester.tap(
           find.byKey(const ValueKey('gi-receipt-inhibit:msg-42')),
         );
@@ -216,7 +212,6 @@ void main() {
         );
         expect(commands.any((c) => c.contains('chat.regenerate')), isTrue);
 
-        // Trigger 1-click Export skill -> CreatorApp pre-filled
         await tester.tap(
           find.byKey(const ValueKey('gi-receipt-export:msg-42')),
         );

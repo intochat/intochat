@@ -184,14 +184,12 @@ void main() {
       expect(updatedCallback?.displayName, 'Volodymyr Horban');
       expect(profileClient.profile.displayName, 'Volodymyr Horban');
 
-      // Switch to Friends tab
       await tester.tap(
         find.byKey(const ValueKey('personal-profile-tab-friends')),
       );
       await tester.pumpAndSettle();
       expect(find.text('Alice Wonderland'), findsOneWidget);
 
-      // Switch to Posts tab & publish a new post
       await tester.tap(
         find.byKey(const ValueKey('personal-profile-tab-posts')),
       );

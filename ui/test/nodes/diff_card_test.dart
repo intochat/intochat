@@ -81,7 +81,6 @@ void main() {
       );
       expect(find.text('+var expiry = plan.RequiresPerson'), findsOneWidget);
 
-      // Collapse file hunks locally on click.
       await tester.tap(
         find.byKey(
           const ValueKey(
@@ -92,7 +91,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('@@ -84,3 +84,4 @@'), findsNothing);
 
-      // Re-expand file hunks.
       await tester.tap(
         find.byKey(
           const ValueKey(

@@ -107,7 +107,6 @@ void main() {
       backend.calls.clear();
       out.flush();
 
-      // Click-free fade & scheduled stop on old handle — never hard-cut stop().
       expect(backend.fades, [
         (handle: 'handle-1', to: 0.0, time: const Duration(milliseconds: 25)),
       ]);
@@ -116,7 +115,6 @@ void main() {
       ]);
       expect(backend.stoppedHandles, isEmpty);
 
-      // Buffer stream source is reset in place and reused without dispose or setBufferStream.
       expect(backend.resetSources, ['stream-source-1']);
       expect(backend.disposedSources, isEmpty);
       expect(backend.calls, [
@@ -126,7 +124,6 @@ void main() {
         'play(stream-source-1)->handle-2',
       ]);
 
-      // Subsequent pushes continue targeting the same reset source.
       out.push(Uint8List.fromList([5, 6]));
       expect(backend.calls.last, 'addAudioDataStream(stream-source-1,2)');
     });

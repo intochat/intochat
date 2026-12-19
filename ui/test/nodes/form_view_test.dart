@@ -16,7 +16,6 @@ const _props = {
   'isEnabled': true,
 };
 
-/// One call of the context's secret store: what the vault was handed.
 typedef _Stored = ({String name, String label, String value});
 
 Future<List<Map<String, dynamic>>> _pump(
@@ -118,7 +117,6 @@ void main() {
         'secretRefs': {'token': 'secret://ada/1'},
       });
       expect(sent.single.toString(), isNot(contains('sk-live-123')));
-      // The typed secret is not kept on screen after it is stored.
       expect(find.text('sk-live-123'), findsNothing);
     },
   );

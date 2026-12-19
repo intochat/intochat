@@ -137,14 +137,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Trigger video call -> receives 4 KB HTTP 500 ASP.NET stack trace + headers.
       await tester.tap(find.byKey(const ValueKey('thread-header-video-call')));
       await tester.pumpAndSettle();
 
-      // Zero RenderFlex / layout overflow exceptions.
       expect(tester.takeException(), isNull);
 
-      // Bounded banner is shown with plain-English copy (no raw exception or headers).
       final banner = find.byKey(const ValueKey('call-plan-error-banner'));
       expect(banner, findsOneWidget);
       expect(tester.getSize(banner).height, lessThanOrEqualTo(108));
@@ -159,10 +156,8 @@ void main() {
         findsNothing,
       );
       expect(find.textContaining('HEADERS'), findsNothing);
-      // No duplicate raw SnackBar dump.
       expect(find.byType(SnackBar), findsNothing);
 
-      // Clicking Details opens scrollable diagnostics dialog with the raw trace.
       await tester.tap(find.byKey(const ValueKey('friendly-error-details')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -179,7 +174,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Close diagnostics modal.
       await tester.tap(find.byKey(const ValueKey('error-diagnostics-close')));
       await tester.pumpAndSettle();
       expect(
@@ -187,7 +181,6 @@ void main() {
         findsNothing,
       );
 
-      // Dismiss banner cleanly.
       await tester.tap(find.byKey(const ValueKey('friendly-error-dismiss')));
       await tester.pumpAndSettle();
       expect(
@@ -341,10 +334,8 @@ void main() {
       final pill = find.byType(MinimizedCallPill);
       expect(pill, findsOneWidget);
       final rect = tester.getRect(pill);
-      // 640 viewport height - bottom edge must be >= 48px (clears 32px OS bottom bar).
       expect(640 - rect.bottom, closeTo(48, 0.5));
 
-      // Clean up overlay entry before test ends.
       await tester.tap(find.byTooltip('End call'));
       await tester.pumpAndSettle();
     },

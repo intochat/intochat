@@ -66,7 +66,6 @@ void main() {
       expect(find.byKey(const ValueKey('items-table/rows')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Empty state
       final emptyTable = Node.fromJson({
         'kind': 'queryTableView',
         'key': 'empty-table',

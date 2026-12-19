@@ -93,7 +93,6 @@ QueryTableViewNode _node({required bool loaded, int page = 1}) =>
       selectedRowId: null,
     );
 
-// A table over inline rows: the view carries the query only.
 QueryTableViewNode _inline({
   String filter = '',
   String? sortBy,

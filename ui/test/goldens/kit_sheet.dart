@@ -1,14 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// A fixed sheet of kit components for golden comparison across palettes,
-/// mirroring the Figma `ComponentsPage` sections. Kit primitives are used
-/// directly; each overlay demo gets its own [Overlay] so the open menu stays
-/// inside its section.
 class KitSheet extends StatelessWidget {
   const KitSheet({super.key});
 
-  /// Semantics label of the menu trigger the golden test opens.
   static const menuTrigger = 'Chat actions';
 
   static Map<String, dynamic> _button(
@@ -281,8 +276,6 @@ class KitSheet extends StatelessWidget {
   }
 }
 
-/// A value-node tree drawn with the value-node widgets inside a private
-/// [Overlay], so overlay kinds draw within this box.
 class _ValueTree extends StatelessWidget {
   const _ValueTree(this.root);
   final Map<String, dynamic> root;

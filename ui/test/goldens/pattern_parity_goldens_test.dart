@@ -5,9 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-// Reads the PNG IHDR: bytes 16-19 hold the width, 20-23 the height, both
-// big-endian. This runs on every platform, so a deleted or resized golden
-// fails even where the Windows-only pixel net is skipped.
 void _expectGoldenSize(String path, int width, int height) {
   final file = File(path);
   expect(file.existsSync(), isTrue, reason: 'missing golden $path');
@@ -23,8 +20,6 @@ int _bigEndian(List<int> bytes, int offset) =>
     (bytes[offset + 2] << 8) |
     bytes[offset + 3];
 
-// The captured RepaintBoundary is 712 px wide (the SizedBox below); its height
-// follows the pattern's content, so each golden has its own committed height.
 const _goldenSizes = <String, (int, int)>{
   'settings_page': (712, 372),
   'session_rows': (712, 372),
@@ -33,9 +28,6 @@ const _goldenSizes = <String, (int, int)>{
   'composer': (712, 46),
 };
 
-/// Design-parity goldens: each ported pattern drawn the way the prototype
-/// draws it (E:\intochat\design), on the warm Ink & Paper theme, light and
-/// dark. A pattern that drifts from the design shows here first.
 Future<void> _loadInter() async {
   for (final (family, file) in [
     ('Inter', 'Inter-Regular'),

@@ -213,7 +213,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(submittedEmail, 'user@intochat.io');
 
-      // Render OTP verification step.
       await tester.pumpWidget(
         MaterialApp(
           home: LoginScreen(

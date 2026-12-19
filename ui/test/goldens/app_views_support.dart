@@ -6,9 +6,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../application_fixture.dart' show RecordingLink;
 
-/// Serves a C# `ViewFixture` JSON map (`appId`, `scenario`, `side`, `main`) as
-/// the app's published view: the `DigitalBrain.UI.View` JSON goes to the client
-/// unchanged, as `GET /apps/node?kind=view` answers `{generation, view}`.
 ({IntoChatOSUiClient client, Map<String, dynamic> surface})
 surfaceClientFromFixture(Map<String, dynamic> fixture) {
   final appId = (fixture['appId'] as String? ?? 'app').trim();
@@ -28,14 +25,11 @@ surfaceClientFromFixture(Map<String, dynamic> fixture) {
     client: IntoChatOSUiClient(
       baseUri: Uri.parse('http://localhost:8080/'),
       httpClient: mockHttp,
-      // Watches go to a link that never connects: a golden draws a still view.
     )..link = RecordingLink(),
     surface: {'kind': 'view', 'name': viewName},
   );
 }
 
-/// The fixture's main view; with a side view, the two side by side as the
-/// shell lays out `{app}/side` beside `{app}/view`.
 Map<String, dynamic> viewFromFixture(Map<String, dynamic> fixture) {
   final main = Map<String, dynamic>.from(fixture['main'] as Map);
   final side = fixture['side'];

@@ -6,7 +6,6 @@ using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.SoftwareEngineering.Contracts;
 
-// 0-token procedural ISkill circuit: pre-turn architecture plan gate validating scope fan-out and owned-path readiness.
 await foreach (var ev in Brain.On<DecisionStimulus>(ct: ct))
 {
     var stimulus = ev.Signal;

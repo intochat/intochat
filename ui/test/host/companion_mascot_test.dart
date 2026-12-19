@@ -157,7 +157,6 @@ void main() {
       );
       expect(dragStarted, isTrue);
 
-      // Clicking [✎] expands inline prompt bar and resizes to 340x176.
       await tester.tap(find.byKey(const ValueKey('companion-pill-chat')));
       await tester.pump();
       expect(
@@ -166,7 +165,6 @@ void main() {
       );
       expect(resizedTo.last, kCompanionMascotExpandedSize);
 
-      // Submitting prompt sends text and collapses back to 148x164.
       await tester.enterText(
         find.byKey(const ValueKey('companion-inline-prompt-input')),
         'Summarize my notes',
@@ -454,7 +452,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Right-click orb and switch to Sizzy.
       final orbCenter = tester.getCenter(
         find.byKey(const ValueKey('companion-mascot-root')),
       );
@@ -482,7 +479,6 @@ void main() {
         isTrue,
       );
 
-      // Right-click orb and switch to Yasya.
       await tester.tapAt(orbCenter, buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Switch Mascot: Yasya'));
@@ -499,7 +495,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Tap [✎] expands inline prompt bar and resizes orb window (does not jump straight to openChat).
       await tester.tap(find.byKey(const ValueKey('companion-pill-chat')));
       await tester.pump();
       expect(
@@ -517,7 +512,6 @@ void main() {
       );
       expect(calls.any((c) => c.method == 'openChat'), isFalse);
 
-      // Collapse inline prompt bar and tap orb to open Chat.
       await tester.tap(
         find.byKey(const ValueKey('companion-inline-prompt-close')),
       );
@@ -526,7 +520,6 @@ void main() {
       await tester.pump();
       expect(calls.any((c) => c.method == 'openChat'), isTrue);
 
-      // Tap [🎙] Live Voice pill button.
       await tester.tap(find.byKey(const ValueKey('companion-pill-voice')));
       await tester.pump();
       expect(calls.any((c) => c.method == 'startVoiceRecord'), isTrue);

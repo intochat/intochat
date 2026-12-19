@@ -258,12 +258,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Zone 1 SpaceRail starts in My Brain mode preserving @Ino / DMs
       expect(find.byKey(const ValueKey('space-rail')), findsOneWidget);
       expect(find.byKey(const ValueKey('space-rail-my-brain')), findsOneWidget);
       expect(find.text('Ino'), findsWidgets);
 
-      // Select Core Engineering Space -> switches to 4-zone Spaces layout
       await tester.tap(find.byKey(const ValueKey('space-rail-item:core-eng')));
       await tester.pumpAndSettle();
       expect(
@@ -272,7 +270,6 @@ void main() {
       );
       expect(find.text('Pairing Lounge'), findsOneWidget);
 
-      // Verify inline SkillBundleCard renders & 1-click Install transitions to Installed
       expect(find.byType(SkillBundleCard), findsOneWidget);
       expect(find.text('Install Skill'), findsOneWidget);
       await tester.tap(
@@ -281,7 +278,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Installed'), findsOneWidget);
 
-      // Switch to 📢 announcements (IPosts FeedChannelView) & publish a post
       await tester.tap(
         find.byKey(const ValueKey('space-channel:announcements')),
       );
@@ -292,7 +288,6 @@ void main() {
       );
       expect(find.text('v1.0 Spaces Shipped'), findsOneWidget);
 
-      // Join 🔊 Pairing Lounge -> persistent Discord-style VoiceDockBar appears at bottom
       await tester.tap(
         find.byKey(const ValueKey('space-channel:pairing-lounge')),
       );
@@ -302,7 +297,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Switch back to #general while VoiceDockBar stays docked; toggle mute & screen share
       await tester.tap(find.byKey(const ValueKey('space-channel:general')));
       await tester.pumpAndSettle();
       expect(
@@ -315,7 +309,6 @@ void main() {
       expect(spacesCtrl.voiceLounge?.muted, isTrue);
       expect(spacesCtrl.voiceLounge?.screenSharing60Fps, isTrue);
 
-      // Open 320px Zone 4 ChatRightDrawer via sub-thread reply pill & inspect tabs
       await tester.tap(
         find.byKey(const ValueKey('open-sub-thread:post:root-1')),
       );
@@ -334,7 +327,6 @@ void main() {
       expect(find.text('OWNERS'), findsOneWidget);
       expect(find.text('BUILDERS & AGENTS'), findsOneWidget);
 
-      // Disconnect voice lounge -> VoiceDockBar disappears
       await tester.tap(find.byKey(const ValueKey('voice-dock-disconnect-btn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('space-voice-dock-bar')), findsNothing);

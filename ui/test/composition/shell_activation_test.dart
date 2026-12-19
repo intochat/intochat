@@ -117,8 +117,6 @@ void main() {
     });
 
     test('derives hasNavigationPayload by default and preserves toWireMap/fromWireMap round-trip fidelity', () {
-      // Navigation-payload activations derive hasNavigationPayload = true
-      // from non-empty input, argsJson, or rawTransition.
       const withInput = WorkspaceAppActivation(
         brainId: 'b-1',
         application: 'ino',
@@ -153,8 +151,6 @@ void main() {
       expect(roundTrippedArgs.fromNeuron, 'b-1/apps/engineer');
       expect(roundTrippedArgs.toWireMap(), withArgsAndTransition.toWireMap());
 
-      // Non-navigation-payload activations (omitted or whitespace-only payload)
-      // derive hasNavigationPayload = false and round-trip identically.
       const bareOpen = WorkspaceAppActivation(
         brainId: 'b-1',
         application: 'notes',
@@ -181,14 +177,12 @@ void main() {
       expect(roundTrippedWhitespace.hasNavigationPayload, isFalse);
       expect(roundTrippedWhitespace.toWireMap(), whitespaceInput.toWireMap());
 
-      // Explicit override (legacy settings tab) stays false even with non-empty input.
       final legacySettings = WorkspaceAppActivation.settings(
         brainId: 'b-1',
         tab: 'keys',
       );
       expect(legacySettings.hasNavigationPayload, isFalse);
 
-      // ShowNeuronActivation derives hasNavigationPayload consistently too.
       const neuronWithInput = ShowNeuronActivation(
         brainId: 'b-1',
         neuron: 'b-1/apps/ino',

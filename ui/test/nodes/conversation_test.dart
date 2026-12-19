@@ -160,8 +160,6 @@ void main() {
     expect(events, isEmpty);
   });
 
-  // POST /act has no generation to be stale against: a refused send is sent
-  // once, keeps the draft, and the host shows the refusal.
   testWidgets('a refused send is not repeated and the draft survives', (
     tester,
   ) async {

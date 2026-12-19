@@ -128,7 +128,6 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Always-expanded card details are NOT shown in default chat.
         expect(find.text('4 Zettels'), findsNothing);
         expect(find.text('2188.8 ms'), findsNothing);
         expect(find.text('Pending'), findsNothing);
@@ -137,14 +136,12 @@ void main() {
           findsNothing,
         );
 
-        // Whisper-quiet micro-pill is present in the footer.
         expect(find.text('S2'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('gi-receipt-toggle:turn-99')),
           findsOneWidget,
         );
 
-        // Tapping the micro-pill opens the full receipt popover on demand.
         await tester.tap(
           find.byKey(const ValueKey('gi-receipt-toggle:turn-99')),
         );

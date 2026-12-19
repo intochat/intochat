@@ -17,7 +17,6 @@ const assistantSummary = {
   'operations': ['open'],
 };
 
-/// GET /brains/{b}/apps/assistant: the view the dock reads its toolbar from.
 const assistantView = {
   'name': 'assistant',
   'manifest': {
@@ -38,10 +37,6 @@ const assistantView = {
   },
 };
 
-/// A surface composed entirely from generic declared primitives.
-///
-/// Also answers an app request the way the kernel does: the request is accepted
-/// at once with its id, and the app answers through neurons, never here.
 Map<String, dynamic>? applicationResponse(http.BaseRequest request) {
   final segments = request.url.pathSegments;
   if (segments.length < 2 || segments.first != 'brains') return null;
@@ -63,7 +58,6 @@ Map<String, dynamic>? applicationResponse(http.BaseRequest request) {
   };
 }
 
-/// The typed desktop projection the host publishes: one Ino window pinned in the dock.
 Map<String, dynamic> desktopPublishedProjection(String brain) => {
   'windows': [
     {
@@ -91,7 +85,6 @@ Map<String, dynamic> desktopPublishedProjection(String brain) => {
   'isNarrow': false,
 };
 
-/// The assistant's published view: prompts, the draft field and Send.
 Map<String, dynamic> assistantPublishedView(String root) {
   final owner = root.substring(root.indexOf('/') + 1);
   Map<String, dynamic> button(String key, String label) => {
@@ -133,7 +126,6 @@ Map<String, dynamic> assistantPublishedView(String root) {
   };
 }
 
-/// One request the fake kernel received, in arrival order.
 class RecordedAppRequest {
   RecordedAppRequest(this.path, this.body);
 

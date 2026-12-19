@@ -12,7 +12,6 @@ List<Map<String, dynamic>> _catalog() => (jsonDecode(
   File('lib/src/generated/showcase_catalog.json').readAsStringSync(),
 ) as List).cast<Map<String, dynamic>>();
 
-// A legacy emit ({owner, signal}) or a command ({target, signal}).
 bool _isEmit(Object? v) =>
     v is Map &&
     (v['owner'] is String || v['target'] is String) &&
@@ -20,7 +19,6 @@ bool _isEmit(Object? v) =>
 
 final _models = File('lib/src/generated/node_models.dart').readAsStringSync();
 
-/// kind -> field names, for every generated `Node` model (read from the source of truth).
 Map<String, Set<String>> _modelFields() {
   final result = <String, Set<String>>{};
   final classes = RegExp(
@@ -44,8 +42,6 @@ Map<String, Set<String>> _modelFields() {
 
 final _fields = _modelFields();
 
-/// Kinds a control neuron draws: their accessible name comes from the slot's
-/// props (see `NodeContext.childProps`), not from a field of the node.
 final _controlViewKinds = {
   for (final entry in _catalog())
     if (entry['isNeuron'] == true)
@@ -57,12 +53,8 @@ final _keyedKinds = {
     if (e.value.contains('key')) e.key,
 };
 
-/// Keyed kinds whose generated model has no `automationName` yet. It may only shrink:
-/// the test fails when a listed kind gains the field, so the entry must then be removed.
 const knownWithoutAutomationName = <String>{};
 
-/// Every keyed node inside an example (a map whose kind declares a `key` field),
-/// separating items expected to overflow inside an `actionRow` (`index >= maxVisible`).
 void _keyed(
   Object? json,
   List<Map<String, dynamic>> into, {
@@ -114,7 +106,6 @@ Future<List<Map<String, dynamic>>> _pump(
   final ctx = NodeContext(
     view: 'local/apps/showcase/view',
     generation: 1,
-    // A control neuron's example carries its slot's props beside its node.
     childProps: props is Map ? props.cast<String, dynamic>() : const {},
     send: (event) async {
       sent.add(event.toJson());
@@ -133,7 +124,6 @@ Future<List<Map<String, dynamic>>> _pump(
       ),
     ),
   );
-  // An indeterminate example (a spinning ring) never settles; a few frames show it.
   await tester
       .pumpAndSettle(
         const Duration(milliseconds: 100),
@@ -144,13 +134,11 @@ Future<List<Map<String, dynamic>>> _pump(
   return sent;
 }
 
-/// Taps, toggles or submits the control found by [finder].
 Future<void> _trigger(WidgetTester tester, Finder finder) async {
   final field = find.descendant(
     of: finder,
     matching: find.byType(EditableText),
   );
-  // A closable control (an info bar) is triggered by its dismiss control.
   final dismiss = find.descendant(
     of: finder,
     matching: find.byTooltip('Dismiss'),
@@ -179,8 +167,6 @@ Future<void> _check(WidgetTester tester, Map<String, dynamic> example) async {
     final overflowLabel = overflowLabels[key];
 
     if (overflowLabel != null) {
-      // Overflowed actions are hidden from the inline row and exposed inside
-      // the "More" (···) UiMenu.
       expect(
         find.byKey(Key(key)),
         findsNothing,
@@ -243,8 +229,6 @@ Future<void> _check(WidgetTester tester, Map<String, dynamic> example) async {
     if (emit == null) continue;
     sent.clear();
     await _trigger(tester, find.byKey(Key(key)));
-    // Every control sends its own command (a button's command, an info bar's
-    // close, a field's onSubmit) through /act, with that command's signal.
     final signal = emit['signal'];
     final hit = sent
         .where((e) => e['kind'] == 'act' && e['signal'] == signal)

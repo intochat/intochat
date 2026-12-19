@@ -185,8 +185,6 @@ void main() {
       final manager = HostWindowManager(backend: backend, brainId: 'local');
       expect(manager.restorePreviousWindowsOnStartup, isFalse);
 
-      // Initial startup projection with previously persisted windows:
-      // must NOT spawn native OS windows by default (Chat-only startup).
       await manager.syncFromProjection(
         const DesktopShellProjection(
           windows: [
@@ -209,7 +207,6 @@ void main() {
       );
       expect(backend.opened, isEmpty);
 
-      // Subsequent projection adding a newly opened window spawns it.
       await manager.syncFromProjection(
         const DesktopShellProjection(
           windows: [
@@ -321,7 +318,6 @@ void main() {
       );
       expect(find.byKey(const ValueKey('host-primary-chat')), findsOneWidget);
 
-      // Ctrl+N -> new session
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyN);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyN);
@@ -329,7 +325,6 @@ void main() {
       await tester.pump();
       expect(newSessionCalls, 1);
 
-      // Ctrl+K -> Console
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
@@ -337,7 +332,6 @@ void main() {
       await tester.pump();
       expect(paletteToggles, 1);
 
-      // Ctrl+, -> Settings native window
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.comma);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.comma);
@@ -345,7 +339,6 @@ void main() {
       await tester.pump();
       expect(backend.opened.any((w) => w.appId == 'settings'), isTrue);
 
-      // Ctrl+Shift+N -> New native Chat window
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyN);

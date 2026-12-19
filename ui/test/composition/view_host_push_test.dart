@@ -78,20 +78,17 @@ void main() {
       expect(activeViewListeners, 0);
       expect(activeScreenListeners, 1);
 
-      // Without a ViewChanged push nothing reloads: no timers.
       activeTab = 'pr';
       await tester.pump(const Duration(seconds: 1));
       expect(viewLoads, 1, reason: 'ViewHost must never poll on timers');
       expect(find.text('Pane:plan'), findsOneWidget);
 
-      // Pushing ViewChanged from app.engineer reloads ViewHost immediately with zero timers.
       screenEvents.add(null);
       await tester.pump();
       await tester.pump();
       expect(viewLoads, 2);
       expect(find.text('Pane:pr'), findsOneWidget);
 
-      // Server-initiated IScreen state change reloads ViewHost immediately too.
       activeTab = 'verify';
       screenEvents.add(null);
       await tester.pump();
@@ -99,7 +96,6 @@ void main() {
       expect(viewLoads, 3);
       expect(find.text('Pane:verify'), findsOneWidget);
 
-      // Immediate dispose cancels the active stream subscription with zero pending timers.
       await tester.pumpWidget(const SizedBox());
       expect(activeViewListeners, 0);
       expect(activeScreenListeners, 0);
@@ -152,17 +148,14 @@ void main() {
         ),
       );
 
-      // Initial _reload() #1 is in flight and already subscribed to ('screen', 'owner/app.creator/default').
       expect(pendingLoads, hasLength(1));
       expect(watchedTargets, [('screen', 'owner/app.creator/default')]);
       expect(activeScreenListeners, 1);
 
-      // A ViewChanged push arrives while initial _reload() #1 is still in flight.
       screenEvents.add(null);
       await tester.pump();
       expect(pendingLoads, hasLength(1));
 
-      // Once initial _reload() #1 settles, ViewHost immediately issues follow-up reload #2.
       pendingLoads[0].complete(payload(1, 'State'));
       await tester.pump();
       expect(pendingLoads, hasLength(2));
@@ -171,7 +164,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Inspector:Source#2'), findsOneWidget);
 
-      // Now trigger reload #3 and emit two rapid ViewChanged pushes while reload #3 is in flight.
       screenEvents.add(null);
       await tester.pump();
       expect(pendingLoads, hasLength(3));
@@ -197,7 +189,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Inspector:Scenarios#4'), findsOneWidget);
 
-      // Dispose while reload #5 is still in flight: zero leaked subscriptions or setState-after-dispose.
       screenEvents.add(null);
       await tester.pump();
       expect(pendingLoads, hasLength(5));

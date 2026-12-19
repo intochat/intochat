@@ -152,18 +152,15 @@ void main() {
         );
         await tester.pump();
 
-        // Tab strip rendered below floating title bar
         expect(find.byType(WindowTabStrip), findsOneWidget);
         expect(find.text('Home'), findsOneWidget);
         expect(find.text('Recent'), findsOneWidget);
 
-        // Short tap on reload increments reloadEpoch exactly once
         await tester.tap(find.byKey(const ValueKey('window-reload-btn-11')));
         await tester.pump();
         expect(state.reloadEpoch, 1);
         expect(calls.where((c) => c == 'reload').length, 1);
 
-        // Long press on reload increments reloadEpoch once more and emits toast
         final reloadCenter = tester.getCenter(
           find.byKey(const ValueKey('window-reload-btn-11')),
         );
@@ -175,7 +172,6 @@ void main() {
         expect(calls.where((c) => c == 'hard-restart').length, 1);
         expect(toasts, ['Hard-restarted isolated sandbox for Files']);
 
-        // Open popover via settings button and dismiss by tapping window body
         await tester.tap(find.byKey(const ValueKey('window-settings-btn-11')));
         await tester.pump();
         expect(
@@ -190,7 +186,6 @@ void main() {
           findsNothing,
         );
 
-        // Re-open popover and switch execution mode -> updates state, emits toast, dismisses
         await tester.tap(find.byKey(const ValueKey('window-settings-btn-11')));
         await tester.pump();
         expect(
@@ -207,7 +202,6 @@ void main() {
           findsNothing,
         );
 
-        // Re-open popover and click Reset Sandbox -> single increment
         await tester.tap(find.byKey(const ValueKey('window-settings-btn-11')));
         await tester.pump();
         await tester.tap(
@@ -220,7 +214,6 @@ void main() {
           findsNothing,
         );
 
-        // Traffic lights & pin button dispatch through actions
         await tester.tap(find.byKey(const ValueKey('window-pin-btn-11')));
         await tester.pump();
         expect(state.isPinned, isTrue);

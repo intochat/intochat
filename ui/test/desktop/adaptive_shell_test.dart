@@ -142,13 +142,11 @@ void main() {
       );
       expect(compactScope.seeds.density, UiDensity.spacious);
 
-      // Apps is a page, not a sheet.
       await tester.tap(find.byKey(const ValueKey('ui_nav_item_apps')));
       await tester.pumpAndSettle();
       expect(find.byType(UiSheet), findsNothing);
       expect(find.text('Apps'), findsWidgets);
 
-      // You is a page; appearance now lives in Settings, not a floating Theme Studio sheet.
       await tester.tap(find.byKey(const ValueKey('ui_nav_item_you')));
       await tester.pumpAndSettle();
       expect(find.text('You'), findsWidgets);

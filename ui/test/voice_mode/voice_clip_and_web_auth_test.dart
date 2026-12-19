@@ -78,7 +78,6 @@ void main() {
       expect(find.text('Transcript'), findsOneWidget);
       expect(find.text('Redacted voice note summary.'), findsNothing);
 
-      // Expand transcript.
       await tester.tap(
         find.byKey(
           const ValueKey(
@@ -90,7 +89,6 @@ void main() {
       expect(find.text('Redacted voice note summary.'), findsOneWidget);
       expect(find.text('Hide transcript'), findsOneWidget);
 
-      // Play voice clip.
       await tester.tap(
         find.byKey(
           const ValueKey('voice-clip-play:0123456789abcdef0123456789abcdef'),
@@ -192,7 +190,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Both VoiceClipCard and AttachmentPreviewCard render inside the message bubble.
       expect(
         find.byKey(
           const ValueKey('voice-clip-card:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
@@ -207,7 +204,6 @@ void main() {
       );
       expect(find.text('architecture.pdf'), findsOneWidget);
 
-      // Mic-to-draft dictation and the held voice-note mic are both present with distinct tooltips.
       expect(find.byTooltip('Record a voice draft'), findsOneWidget);
       expect(find.byTooltip('Hold to record a voice note'), findsOneWidget);
     },
@@ -282,8 +278,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // A held mic records a clip; releasing it stages and sends the voice
-      // note at once, while talkConversation is null.
       final voiceNoteInput = tester.widget<UiVoiceInput>(
         find.byKey(const ValueKey('composer-voice-note')),
       );

@@ -206,7 +206,6 @@ void main() {
 
         expect(requests.length, 2);
 
-        // Step 1: Authenticated POST to upload-ticket
         final step1 = requests[0];
         expect(step1.method, 'POST');
         expect(
@@ -217,7 +216,6 @@ void main() {
         expect(step1.headers['X-IntoChat-Presence'], 'presence-xyz');
         expect(step1.bodyBytes, isEmpty);
 
-        // Step 2: Authenticated PUT to resolved content URL with raw bytes
         final step2 = requests[1];
         expect(step2.method, 'PUT');
         expect(
@@ -318,7 +316,6 @@ void main() {
         final session = BrainSessionController(brainId: 'brain-1');
         addTearDown(session.dispose);
 
-        // 409 Conflict with planId
         final conflictClient = BrainFilesBrowserClient(
           session: session,
           httpClient: MockClient((request) async {
@@ -348,7 +345,6 @@ void main() {
           ),
         );
 
-        // 500 Internal Server Error
         final errorClient = BrainFilesBrowserClient(
           session: session,
           httpClient: MockClient((request) async {

@@ -88,7 +88,6 @@ void main() {
 
   testWidgets('unresolvedTargetFallsBackToWindowThenToast', (tester) async {
     final h = Harness();
-    // The component is not registered, but its app's window is.
     await tester.pumpWidget(h.build(target: 'window:files'));
     await tester.pump(const Duration(milliseconds: 16));
     await emit(tester, h, presence(PresenceState.working, focus: _focus));

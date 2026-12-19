@@ -109,7 +109,6 @@ void main() {
       ),
     );
     addTearDown(client.close);
-    // Constructing a channel before sign-in must not freeze anonymous metadata.
     final channel = client.channel;
     await client.signIn('vlad', 'test-password');
     await channel.call('personal-brain', 'Contract', 'key', 'Read', []);

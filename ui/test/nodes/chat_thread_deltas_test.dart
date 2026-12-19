@@ -192,7 +192,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Accepts both plain String entry and {value: ...} object entry.
     deltas
       ..add(_delta('r1/reply', 'ab', 0))
       ..add(_delta('r1/reply', 'bc', 1, mapEntry: true))
@@ -253,7 +252,6 @@ void main() {
     expect(find.textContaining('final'), findsOneWidget);
     expect(find.textContaining('streaming pending draft'), findsNothing);
 
-    // A late delta arriving after completion does not resurrect pending text.
     deltas.add(_delta('r1/reply', ' late', 23));
     await tester.pumpAndSettle();
     expect(find.textContaining('late'), findsNothing);

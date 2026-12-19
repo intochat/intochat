@@ -57,7 +57,6 @@ void main() {
         expect(NodeRenderer.fills(refNode), isTrue, reason: refKind);
       }
 
-      // A ui.* control kind is gone: it no longer fills.
       final oldControl = Node.fromJson({
         'kind': 'neuronRef',
         'refKind': 'ui.code-editor',
@@ -65,7 +64,6 @@ void main() {
       });
       expect(NodeRenderer.fills(oldControl), isFalse);
 
-      // Single filling viewport wrapped inside Column / Surface / Card fills:
       final columnWithViewport = Node.fromJson({
         'kind': 'column',
         'children': [
@@ -92,7 +90,6 @@ void main() {
       });
       expect(NodeRenderer.fills(surfaceWithScene), isTrue);
 
-      // Ordinary multi-card scrolling Column stays false so scroll views remain safe:
       final ordinaryColumn = Node.fromJson({
         'kind': 'column',
         'children': [
@@ -188,7 +185,6 @@ void main() {
         expect(browserRect.height, greaterThanOrEqualTo(900 * 0.80));
         expect(browserRect.width, greaterThanOrEqualTo(1400));
 
-        // Unbounded scroll container falls back to declared node.height (520):
         await pumpShellSurface(
           tester,
           SingleChildScrollView(
@@ -271,7 +267,6 @@ void main() {
         expect(tester.getSize(sidebarPane).width, 256);
         expect(tester.getSize(inspectorPane).width, 320);
 
-        // Drag sidebar sash right (+80px -> widens past 300px) and clamp at 360px:
         final sideSash = find.byKey(const ValueKey('shell_sidebar_sash'));
         await tester.drag(sideSash, const Offset(80, 0));
         await tester.pumpAndSettle();
@@ -282,14 +277,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getSize(sidebarPane).width, 360);
 
-        // Drag inspector sash left (-120px -> widens right inspector past 410px, clamped <= 640px):
         final inspSash = find.byKey(const ValueKey('shell_inspector_sash'));
         await tester.drag(inspSash, const Offset(-120, 0));
         await tester.pumpAndSettle();
         expect(tester.getSize(inspectorPane).width, greaterThan(410));
         expect(tester.getSize(inspectorPane).width, lessThanOrEqualTo(640));
 
-        // 1-click collapse inspector via key:shell-toggle-inspector semantics/key:
         final toggleInspector = find.byKey(
           const ValueKey('shell-toggle-inspector'),
         );
@@ -301,7 +294,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(inspectorPane, findsNothing);
 
-        // 1-click collapse sidebar via key:shell-toggle-sidebar -> body gets ~100% width!
         final toggleSidebar = find.byKey(
           const ValueKey('shell-toggle-sidebar'),
         );
@@ -316,7 +308,6 @@ void main() {
         final fullBodyRect = tester.getRect(find.byType(UiMixSurface));
         expect(fullBodyRect.width, greaterThanOrEqualTo(1420));
 
-        // Re-expand both panes:
         await tester.tap(toggleSidebar);
         await tester.tap(toggleInspector);
         await tester.pumpAndSettle();
@@ -342,7 +333,6 @@ void main() {
           );
           await tester.pump();
 
-          // Update body target -> triggers 180ms ticker animation:
           await pumpShellSurface(
             tester,
             NodeRenderer.render(
@@ -358,7 +348,6 @@ void main() {
           expect(tester.takeException(), isNull);
         }
 
-        // Reduced motion (`disableAnimations: true`) settles immediately in 1 frame:
         await pumpShellSurface(
           tester,
           NodeRenderer.render(

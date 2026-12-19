@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-// A chat is a view: its transcript a column of cards, its composer a keyed field that submits to the app.
 const _view = 'local/apps/ino/view';
 
 Map<String, dynamic> _chat(List<(String, String)> entries) => {

@@ -5,8 +5,6 @@ import 'package:http/testing.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:test/test.dart';
 
-// A person's action is a command on `POST /act`; a confirmation answer and a
-// browser report have their own routes; there is no other UI event route.
 void main() {
   late List<http.Request> sent;
   late IntoChatOSUiClient client;

@@ -6,9 +6,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'kit_sheet.dart';
 
-// Reads the PNG IHDR: bytes 16-19 hold the width, 20-23 the height, both
-// big-endian. This runs on every platform, so a deleted or resized golden
-// fails even where the Windows-only pixel net is skipped.
 void _expectGoldenSize(String path, int width, int height) {
   final file = File(path);
   expect(file.existsSync(), isTrue, reason: 'missing golden $path');
@@ -44,9 +41,6 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      // flutter_test draws shadows unblurred by default; goldens need the
-      // real Figma elevation.
-      // The framework checks the flag before tear-downs, so reset it here.
       debugDisableShadows = false;
       try {
         await tester.pumpWidget(
@@ -63,7 +57,6 @@ void main() {
           find.byType(KitSheet),
           matchesGoldenFile('kit_${entry.key}.png'),
         );
-        // Let the toast's 4 s timer finish before the test ends.
         await tester.pump(const Duration(seconds: 5));
       } finally {
         debugDisableShadows = true;

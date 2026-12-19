@@ -202,7 +202,6 @@ void main() {
     (tester) async {
       await _openPicker(tester);
 
-      // Row 1: Recommended (Auto: Local <2s else Spark)
       expect(
         find.byKey(const ValueKey('model-picker-recommended-row')),
         findsOneWidget,
@@ -210,21 +209,18 @@ void main() {
       expect(find.text('Recommended'), findsOneWidget);
       expect(find.text('Auto: Local <2s else Spark'), findsOneWidget);
 
-      // Row 2: Installed Local Models
       expect(find.text('Installed Local Models'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('model-row:qwen3.5:4b')),
         findsOneWidget,
       );
 
-      // Row 3: Cloud / BYOK collapsed by default behind quiet disclosure link
       expect(
         find.byKey(const ValueKey('model-picker-cloud-disclosure')),
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('model-row:gpt-5.4')), findsNothing);
 
-      // Expanding Cloud / BYOK reveals cloud models
       await tester.tap(
         find.byKey(const ValueKey('model-picker-cloud-disclosure')),
       );

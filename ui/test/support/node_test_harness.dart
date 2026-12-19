@@ -5,9 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-/// Concise typed builders & widget test pump harness for SDUI [Node] trees.
-/// Replaces hand-written untyped `Map<String, dynamic>` JSON literals in widget tests
-/// with compile-time checked Dart constructors on the generated `node_models.dart` classes.
 abstract final class TestNodes {
   static Command cmd(
     String signal, {
@@ -142,7 +139,6 @@ abstract final class TestNodes {
   );
 }
 
-/// Captured UI actions emitted while pumping a [Node] inside [NodeTestPump.pumpTypedNode].
 final class CapturedNodeActions {
   final List<UiAction> all = <UiAction>[];
 
@@ -156,8 +152,6 @@ final class CapturedNodeActions {
 }
 
 extension NodeTestPump on WidgetTester {
-  /// Pumps a strongly-typed [Node] tree inside [ViewHost] + [UiTheme.intochat]
-  /// without round-tripping untyped JSON maps by hand.
   Future<CapturedNodeActions> pumpTypedNode(
     Node root, {
     String viewName = 'local/apps/sample/view',

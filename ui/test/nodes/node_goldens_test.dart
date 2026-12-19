@@ -7,9 +7,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'node_samples.dart';
 
-// Reads the PNG IHDR: bytes 16-19 hold the width, 20-23 the height, both
-// big-endian. This runs on every platform, so a deleted or resized golden
-// fails even where the Windows-only pixel net is skipped.
 void _expectGoldenSize(String path, int width, int height) {
   final file = File(path);
   expect(file.existsSync(), isTrue, reason: 'missing golden $path');

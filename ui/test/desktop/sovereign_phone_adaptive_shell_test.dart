@@ -104,7 +104,6 @@ void main() {
         expect(find.textContaining('On-Device'), findsWidgets);
       }
 
-      // Transition through Tier 1 (Home RTX $0) and Tier 2 (Attested Cloud TEE)
       hw.setActiveComputeTier(ActiveMobileComputeTier.homeRtxZeroCost);
       await tester.pump();
       expect(find.textContaining('Home RTX · \$0'), findsWidgets);
@@ -113,7 +112,6 @@ void main() {
       await tester.pump();
       expect(find.textContaining('Attested Cloud TEE'), findsWidgets);
 
-      // Toggle Airplane Mode on CompactYouPage
       await tester.tap(
         find.byKey(const ValueKey('compact-you-airplane-toggle')),
       );
@@ -121,7 +119,6 @@ void main() {
       expect(hw.snapshot.airplaneMode, isTrue);
       expect(hw.snapshot.cellularDataConnected, isFalse);
 
-      // Camera stops -> privacy dot immediately disappears from Phone status bar and OsBar tray pill
       hw.setPrivacyCaptureState(cameraActive: false, microphoneActive: false);
       await tester.pump();
       expect(
@@ -156,7 +153,6 @@ void main() {
       );
       addTearDown(hw.dispose);
 
-      // Desktop OsBar tray pill also shows green privacy dot when camera active
       await tester.pumpWidget(
         MaterialApp(
           home: UiSeedThemeScope(
@@ -183,7 +179,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Engage 1-tap Lockdown -> biometric button vanishes immediately!
       await hw.engageLockdownRequirePin();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));

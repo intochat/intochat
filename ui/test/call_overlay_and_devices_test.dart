@@ -125,13 +125,11 @@ void main() {
     );
     const devices = [virtualMic, osDefaultMic, usbMic];
 
-    // No preference -> picks OS default device instead of first enumerated virtual device.
     expect(
       MediaDeviceController.resolvePreferredOrDefaultDevice(devices),
       osDefaultMic,
     );
 
-    // Saved preference present -> picks saved preference.
     expect(
       MediaDeviceController.resolvePreferredOrDefaultDevice(
         devices,
@@ -140,7 +138,6 @@ void main() {
       usbMic,
     );
 
-    // Saved preference unplugged -> falls back to OS default device.
     expect(
       MediaDeviceController.resolvePreferredOrDefaultDevice(
         devices,
@@ -149,7 +146,6 @@ void main() {
       osDefaultMic,
     );
 
-    // Label-based OS default fallback when deviceId is platform-specific.
     const winDefaultSpeaker = MediaDevice(
       '{0.0.0.00000000}.{abc}',
       'Default - Realtek Speakers',
@@ -225,18 +221,15 @@ void main() {
       await tester.tap(find.text('Minimize'));
       await tester.pumpAndSettle();
 
-      // Minimized pill is shown and underlying app remains interactive.
       expect(find.byType(MinimizedCallPill), findsOneWidget);
       await tester.tap(find.text('Underlying Action'));
       expect(underlyingClicks, 1);
 
-      // Expanding reuses the exact same CallStageView State (preserves devices/timer).
       await tester.tap(find.byTooltip('Expand call'));
       await tester.pumpAndSettle();
       final stateAfterExpand = tester.state(find.byType(CallStageView));
       expect(identical(stateBeforeMinimize, stateAfterExpand), isTrue);
 
-      // Hanging up invokes onClosed.
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       expect(closedCount, 1);

@@ -64,8 +64,6 @@ void main() {
         ),
       ];
 
-      // Confirm Uri.base-like file:/// URI actually has hasAuthority == true
-      // (which previously caused .origin to throw StateError).
       final desktopFileUri = Uri.parse('file:///E:/intochat/intochat/ui/');
       expect(desktopFileUri.hasAuthority, isTrue);
 
@@ -215,7 +213,6 @@ void main() {
               child: Builder(builder: (_) => NodeRenderer.render(node, ctx)),
             ),
           );
-          // Synchronous Frame 1 assertion (no pumpAndSettle needed for HTTP fetch).
           expect(referenceInvoked, isFalse);
           expect(find.byKey(const ValueKey('embed-skeleton')), findsNothing);
           expect(
@@ -344,7 +341,6 @@ void main() {
 
           expect(find.byType(UiErrorBoundaryCard), findsOneWidget);
           expect(find.textContaining('Could not load'), findsOneWidget);
-          // Sanitized FriendlyError must never leak raw C# stack traces inline.
           expect(find.textContaining('System.TimeoutException'), findsNothing);
           expect(find.text('Retry'), findsOneWidget);
 
@@ -662,7 +658,7 @@ Feature: Workspace action row
       Size(1024, 768),
       Size(800, 600),
       Size(390, 844),
-      Size(420, 800), // <480px mobile breakpoint
+      Size(420, 800),
     ];
 
     for (final mode in ['light', 'dark']) {
@@ -779,7 +775,6 @@ Feature: Workspace action row
       arrived.clear();
 
       final backFuture = nav.navigateBack();
-      // While departure guard is awaiting, clear() bumps _epoch and resets stack.
       nav.clear();
       expect(nav.entries, isEmpty);
       expect(nav.currentIndex, -1);
@@ -1062,16 +1057,12 @@ Feature: Workspace action row
               findsOneWidget,
             );
 
-            // Switch from DockedPromptComposer to the chat composer so both
-            // PromptWaitingBanner ('Needs your response') and the active voice
-            // recorder render together at 320px/390px.
             final chatAboutThis = find.text('Chat about this');
             if (chatAboutThis.evaluate().isNotEmpty) {
               await tester.tap(chatAboutThis);
               await tester.pumpAndSettle();
             }
 
-            // Activate voice recording so timer + cancel + stop icons all render at 320px/390px.
             await tester.tap(find.byKey(const Key('workspace_voice')));
             for (var i = 0; i < 100; i++) {
               await tester.pump();
@@ -1106,7 +1097,6 @@ Feature: Workspace action row
                   'ChatThreadView must not overflow at $size during active voice recording',
             );
 
-            // Cancel recording cleanly before next viewport pass.
             final cancelBtn = find.byTooltip('Cancel recording');
             if (cancelBtn.evaluate().isNotEmpty) {
               await tester.tap(cancelBtn);

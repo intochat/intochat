@@ -259,16 +259,13 @@ void main() {
     test('migrates legacy systemTemp file once non-destructively on macOS/Linux', () async {
       final legacyPrefsDir = Directory('${legacyTempDir.path}/IntoChat.OS/preferences');
       await legacyPrefsDir.create(recursive: true);
-      // Write a legacy file using the same key encoding.
       debugOverridePreferencesDirectoryProvider = () async => legacyTempDir;
       await writePreferences('legacy.key', '{"tone":"sand"}');
-      // Restore primary appSupport provider.
       debugOverridePreferencesDirectoryProvider = () async => appSupportDir;
 
       final migrated = await readPreferences('legacy.key');
       expect(migrated, '{"tone":"sand"}');
 
-      // Primary file now exists in appSupportDir, and legacy file is untouched (non-destructive).
       final primaryFiles = await (await resolvePreferencesDirectory()).list().toList();
       expect(primaryFiles, isNotEmpty);
       final legacyFiles = await legacyPrefsDir.list().toList();

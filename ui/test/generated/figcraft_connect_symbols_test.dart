@@ -1,4 +1,3 @@
-// Verified FigCraft CodeConnect bindings against public Flutter barrel types.
 
 import 'dart:convert';
 import 'dart:io';

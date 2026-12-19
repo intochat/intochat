@@ -3,7 +3,6 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-// @deck-producer: generates slide outline via ILLM and compiles DeckCraft, DesignCraft, and PdfCraft outputs.
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;

@@ -9,9 +9,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
 
-/// Authoritative `UK-5` conformance suite locking 1:1 hex, geometry, motion,
-/// and typography parity with `E:\intochat\design\DESIGN.md` (§1–§7) on the
-/// unified `UiColors` / `UiTokens` / `UiType` stack.
 void main() {
   group('DESIGN.md §2 Colour Tokens — Light (Warm Paper)', () {
     const u = UiColors.intochatLight;
@@ -88,7 +85,6 @@ void main() {
       expect(u.surfaceSunk, const Color(0xFF110F0B));
       expect(u.surfaceCard, const Color(0xFF2A251E));
       expect(u.surfaceInk, const Color(0xFF110F0B));
-      // Warm brown-black invariant: red channel strictly exceeds blue channel.
       expect(u.surfacePage.r, greaterThan(u.surfacePage.b));
       expect(u.surfaceCard.r, greaterThan(u.surfaceCard.b));
       expect(wp, u);
@@ -511,7 +507,6 @@ void main() {
       );
       expect(arrived, ['app://b']);
 
-      // Concurrent double navigateBack() before first departure guard resolves.
       final back1 = nav.navigateBack();
       final back2 = nav.navigateBack();
       gate2.complete(true);
@@ -523,7 +518,6 @@ void main() {
       expect(nav.current?.targetUri, 'app://a');
       expect(arrived, ['app://b', 'app://a']);
 
-      // clear() during an in-flight navigateTo cancels stale continuation.
       final clearGate = Completer<bool>();
       final nav2 = NavigationCoordinator(
         onNavigate: (entry) async => arrived.add(entry.targetUri),

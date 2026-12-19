@@ -3,9 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-// A control's label, header, content and enabled are its slot's props
-// (NodeContext.childProps). Without props a control draws safe defaults, and
-// props never leak to the nodes nested inside a control.
 NodeContext _ctx(
   List<Map<String, dynamic>> sent, [
   Map<String, dynamic> props = const {},

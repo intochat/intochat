@@ -88,11 +88,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Self message is right-aligned without other-human avatar.
       expect(find.text('Welcome everyone!'), findsOneWidget);
       expect(find.byKey(const ValueKey('msg-human:room-msg-1')), findsNothing);
 
-      // Other human message is left-aligned with initials avatar and display name.
       expect(
         find.byKey(const ValueKey('msg-human:room-msg-2')),
         findsOneWidget,
@@ -111,7 +109,6 @@ void main() {
       );
       expect(selfRect.left, greaterThan(otherRect.left));
 
-      // Room agent message shows distinct @Ino · Room only badge.
       expect(
         find.byKey(const ValueKey('msg-agent-badge:room-msg-3')),
         findsOneWidget,
@@ -122,7 +119,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Personal 1:1 Ino reply (roomScoped: false/omitted) must NOT show the room badge.
       expect(
         find.byKey(const ValueKey('msg-agent-badge:personal-msg-4')),
         findsNothing,

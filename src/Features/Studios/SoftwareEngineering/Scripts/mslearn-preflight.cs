@@ -6,7 +6,6 @@ using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 
-// 0-token procedural ISkill circuit: inspects codebase/task SDKs (<1ms) and prefetches official docs via IDocumentationEntity.
 await foreach (var ev in Brain.On<DecisionStimulus>(ct: ct))
 {
     var stimulus = ev.Signal;

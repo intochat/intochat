@@ -186,7 +186,6 @@ void main() {
       expect(send.flagsCollection.isButton, isTrue);
       expect(send.flagsCollection.isEnabled, Tristate.isFalse);
 
-      // No node above the retry is a disabled button: the send button's state stays on its own node.
       var node = tester.getSemantics(find.text('Try again')).parent;
       while (node != null) {
         final flags = node.flagsCollection;
@@ -336,7 +335,6 @@ void main() {
 
     final regen = find.byKey(const ValueKey('regenerate:m2'));
     expect(regen, findsOneWidget);
-    // An icon in the reply's hover bar; its label is the hint and the button's name.
     expect(find.bySemanticsLabel('Regenerate'), findsOneWidget);
     expect(find.byIcon(LucideIcons.refreshCw), findsOneWidget);
     expect(find.byIcon(LucideIcons.rotateCcw), findsNothing);
@@ -444,7 +442,6 @@ void main() {
       createAudioOut: () => out,
     );
     expect(find.byKey(const ValueKey('message-read-aloud:m2')), findsOneWidget);
-    // Running assistant reply does not show read-aloud.
     expect(find.byKey(const ValueKey('message-read-aloud:m3')), findsNothing);
 
     await t.tap(find.byKey(const ValueKey('message-read-aloud:m2')));
@@ -452,7 +449,6 @@ void main() {
     expect(spoken, ['Hello there.']);
     expect(out.clips, 1);
 
-    // Second tap stops playback instead of calling speak again.
     await t.tap(find.byKey(const ValueKey('message-read-aloud:m2')));
     await t.pump();
     expect(spoken, ['Hello there.']);

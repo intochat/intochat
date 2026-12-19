@@ -158,7 +158,6 @@ void main() {
     expect(failed.label, isNull);
     expect(failed.displayLabel, 'files_write');
 
-    // Missing optional fields and unknown future status do not crash.
     final minimal = TalkEvent.fromJson({
       'type': 'tool',
       'status': 'streaming_partial',

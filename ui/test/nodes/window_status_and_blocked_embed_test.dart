@@ -58,7 +58,6 @@ void main() {
         ),
       );
 
-      // A view that leaves its window clears what it asked for.
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
       await tester.pump();
       expect(reported.last, WindowAppStatus.none);

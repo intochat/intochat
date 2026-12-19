@@ -122,13 +122,11 @@ void main() {
         expect(find.text('launch-trailer.mp4'), findsOneWidget);
         expect(find.text('product-scene.glb'), findsOneWidget);
 
-        // Filter to 3D & CAD
         await tester.tap(find.byKey(const ValueKey('media-filter-threeDCad')));
         await tester.pump();
         expect(find.text('product-scene.glb'), findsOneWidget);
         expect(find.text('portrait.png'), findsNothing);
 
-        // Open Lightbox for product-scene.glb and click 1-click Edit in SolidCraft
         await tester.tap(find.byKey(const ValueKey('media-card-local:4')));
         await tester.pump();
         expect(
@@ -144,7 +142,6 @@ void main() {
         await tester.pump();
         expect(launchedStudio, ('solidcraft', '/work/product-scene.glb'));
 
-        // Close lightbox & test search query
         await tester.tap(find.byKey(const ValueKey('media-lightbox-close')));
         await tester.pump();
         await tester.tap(find.byKey(const ValueKey('media-filter-all')));

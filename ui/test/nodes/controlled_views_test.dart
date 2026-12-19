@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-// A controlled control's props carry the value the parent owns: the view draws
-// it instead of the neuron's own state.
 Future<List<Map<String, dynamic>>> _pump(
   WidgetTester tester,
   Node node,

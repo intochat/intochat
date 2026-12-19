@@ -170,7 +170,6 @@ void main() {
     expect(callInviteCodeFromInput('/join/$code'), code);
     expect(callInviteCodeFromInput('#/join/$code'), code);
     expect(callInviteCodeFromInput(code), code);
-    // Anything a host cannot mint is a typo, not a code: the dialog says so instead of opening a call.
     expect(callInviteCodeFromInput('aaaaaaaa'), isNull);
     expect(callInviteCodeFromInput('bad!'), isNull);
     expect(callInviteCodeFromInput('https://os.test.io/settings'), isNull);

@@ -40,7 +40,6 @@ void main() {
     expect(FocusRegistry.instance.resolve('a'), isNotNull);
     FocusRegistry.instance.unregister('a');
     expect(FocusRegistry.instance.resolve('a'), isNull);
-    // A key whose widget left the tree resolves to null too.
     FocusRegistry.instance.register('b', key);
     await tester.pumpWidget(const SizedBox());
     expect(FocusRegistry.instance.resolve('b'), isNull);

@@ -3,7 +3,6 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-// @motion-director: generates storyboard beats via ILLM and directs FilmCraft, SoundCraft, and SolidCraft outputs.
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;

@@ -53,7 +53,6 @@ void main() {
     expect(isDeveloperOrOnDemandApp('artcraft'), isFalse);
     expect(isDeveloperOrOnDemandApp('creator'), isFalse);
     expect(isDeveloperOrOnDemandApp('browser'), isFalse);
-    // True infra tools stay behind Developer toggle.
     expect(isDeveloperOrOnDemandApp('devui'), isTrue);
     expect(isDeveloperOrOnDemandApp('aspire'), isTrue);
     expect(isDeveloperOrOnDemandApp('installer'), isTrue);

@@ -82,7 +82,6 @@ void main() {
                       'root': {'kind': 'text', 'value': 'Summary slot live'},
                     },
                   },
-                  // A bare-key slot is the view's child, read through its app's key path.
                   'local/apps/dashboard/children/orders.live' => {
                     'generation': 3,
                     'view': {
@@ -135,7 +134,6 @@ void main() {
       expect(find.text('Ledger unit slot live'), findsOneWidget);
       expect(find.text('Metrics empty-kind live'), findsOneWidget);
 
-      // 'browser' and 'confirmation' render display-only URI chips and never mount ViewHost.
       expect(find.text('local/browser/tab-1'), findsOneWidget);
       expect(find.text('local/confirmations'), findsOneWidget);
       expect(
@@ -195,7 +193,6 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // While pending, EmbedSkeleton renders with warm surfaceSunk bars (#F2EFE9 in light).
       expect(find.byType(EmbedSkeleton), findsOneWidget);
       final bars = tester
           .widgetList<Container>(
@@ -211,14 +208,12 @@ void main() {
           });
       expect(bars, isNotEmpty);
 
-      // Complete first attempt with an error -> renders crisp ErrorLineView with Retry.
       slotLoad.completeError(StateError('offline'));
       await tester.pumpAndSettle();
 
       expect(find.byType(ErrorLineView), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
 
-      // Tap Retry -> loads slot cleanly.
       failSlot = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
@@ -325,7 +320,6 @@ void main() {
       });
       expect(find.text('Count: 11'), findsOneWidget);
 
-      // Push an external reactive signal on the child slot's watch stream.
       counter = 25;
       slotGen = 44;
       childWatch.add(null);
@@ -338,7 +332,6 @@ void main() {
   testWidgets(
     'cycle guard on neuronUri and recursion depth cap of 4 prevent infinite slot loops',
     (tester) async {
-      // 1. Cycle A -> B -> A.
       await tester.pumpWidget(
         wrap(
           ViewHost(
@@ -397,7 +390,6 @@ void main() {
       expect(find.byType(EmbedGuardNotice), findsOneWidget);
       expect(find.text('This component cannot be displayed.'), findsOneWidget);
 
-      // 2. Chain of 6 slots: depth 0 -> 1 -> 2 -> 3 -> 4 render, 5th nested slot halts at cap=4.
       await tester.pumpWidget(
         wrap(
           ViewHost(

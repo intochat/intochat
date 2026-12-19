@@ -41,12 +41,10 @@ void main() {
         expect(find.byType(NakedTabBar), findsOneWidget);
         expect(find.byType(NakedTab), findsNWidgets(3));
 
-        // Tapping disabled tab does nothing.
         await tester.tap(find.text('Disabled'));
         await tester.pumpAndSettle();
         expect(current, 0);
 
-        // Focus first tab and arrowRight skips disabled tab 1 to select tab 2.
         final firstTabFocus = Focus.of(
           tester.element(find.byKey(const ValueKey('ui_mix_tab_0'))),
         );
@@ -56,7 +54,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(current, 2);
 
-        // arrowLeft skips disabled tab 1 back to tab 0.
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
         await tester.pumpAndSettle();
         expect(current, 0);
@@ -112,8 +109,6 @@ void main() {
           ),
         );
 
-        // UiMixButton delegates button Semantics solely to NakedButton (no
-        // extra button:true wrapper on semanticsId or around NakedButton).
         final idSemantics = tester
             .widgetList<Semantics>(
               find.descendant(
@@ -135,7 +130,6 @@ void main() {
             .toList();
         expect(nakedButtonSemantics, hasLength(1));
 
-        // Hover changes primary background from accent to accentHover.
         final gesture = await tester.createGesture(
           kind: PointerDeviceKind.mouse,
         );
@@ -154,7 +148,6 @@ void main() {
         );
         expect((hoveredBox.decoration as BoxDecoration).color, c.accentHover);
 
-        // Press applies 1px downward translate and invokes callback on release.
         final pressGesture = await tester.startGesture(
           tester.getCenter(find.byType(UiMixButton)),
         );
@@ -172,7 +165,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(taps, 1);
 
-        // Focus activates focus border.
         focusNode.requestFocus();
         await tester.pumpAndSettle();
         final focusedBox = tester.widget<DecoratedBox>(
@@ -252,13 +244,11 @@ void main() {
         expect(expanded, isFalse);
         expect(find.byKey(bodyKey), findsNothing);
 
-        // Tapping header expands UiMixExpander.
         await tester.tap(find.text('Advanced'));
         await tester.pumpAndSettle();
         expect(expanded, isTrue);
         expect(find.byKey(bodyKey), findsOneWidget);
 
-        // Expanded body is strictly outside the header's NakedButton.
         expect(
           find.ancestor(
             of: find.byKey(bodyKey),
@@ -277,13 +267,11 @@ void main() {
           findsNothing,
         );
 
-        // Tapping interactive child invokes child without collapsing expander.
         await tester.tap(find.text('Inner Action'));
         await tester.pumpAndSettle();
         expect(childTaps, 1);
         expect(expanded, isTrue);
 
-        // Tapping header again collapses UiMixExpander.
         await tester.tap(find.text('Advanced'));
         await tester.pumpAndSettle();
         expect(expanded, isFalse);

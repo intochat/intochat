@@ -82,11 +82,9 @@ void main() {
         for (final s in w.$2) s.key,
     };
     expect(watched, contains('brain-1/apps/assistant/surface'));
-    // A field's text travels with its command: no field neuron is watched.
     expect(watched, isNot(contains('brain-1/apps/assistant/draft')));
     int reads() => server.requestsTo('/brains/brain-1/apps/node').length;
     final settled = reads();
-    // Ten former poll periods: no node is read again without a change signal.
     await tester.pump(const Duration(seconds: 20));
     expect(reads(), settled);
     fixture.link.events.add(
@@ -105,7 +103,6 @@ void main() {
     await fixture.dispose();
   });
 
-  // The layout switch hands the shell {kind: reconnect}: it connects again and mounts the new root.
   testWidgets('reconnect activation connects again and mounts the new root', (
     tester,
   ) async {
@@ -127,7 +124,6 @@ void main() {
     await fixture.dispose();
   });
 
-  // LiveDesktopShell handles narrow/wide layout responsively on the client without spamming POST /act on removed apps/desktop.
   testWidgets(
     'desktop root adapts responsively on resize without sending dead /act desktop.narrow RPCs',
     (tester) async {
