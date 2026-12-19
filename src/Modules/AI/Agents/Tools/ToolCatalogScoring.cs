@@ -89,8 +89,20 @@ internal static class ToolCatalogScoring
             {
                 AddHints(terms, "members", "types", "inspect");
             }
+            if (IsAntigravityHint(term))
+            {
+                AddHints(terms, "antigravity", "ask", "prompt", "delegate", "agent");
+            }
         }
     }
+
+    private static bool IsAntigravityHint(string term)
+        => term.Equals("antigravity", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("agy", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("neon", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("carbon", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("helium", StringComparison.OrdinalIgnoreCase)
+            || term.Equals("hydrogen", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsManagedHint(string term)
         => term.Equals("dll", StringComparison.OrdinalIgnoreCase)

@@ -16,6 +16,8 @@ final class UiLottie extends StatefulWidget {
     this.loop = true,
     this.autoplay = true,
     this.speed = 1.0,
+    this.markerName,
+    this.delegates,
     this.fallbackIcon,
     this.fallbackColor,
     this.semanticsLabel,
@@ -27,6 +29,8 @@ final class UiLottie extends StatefulWidget {
   final bool loop;
   final bool autoplay;
   final double speed;
+  final String? markerName;
+  final LottieDelegates? delegates;
   final String? fallbackIcon;
   final Color? fallbackColor;
   final String? semanticsLabel;
@@ -38,6 +42,7 @@ final class UiLottie extends StatefulWidget {
 class _UiLottieState extends State<UiLottie>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this);
+  LottieComposition? _composition;
   bool _loaded = false;
 
   bool get _isTestBinding =>
@@ -64,11 +69,28 @@ class _UiLottieState extends State<UiLottie>
       if (_controller.isAnimating) _controller.stop();
       return;
     }
+    final marker = _resolveMarker();
+    if (marker != null) {
+      final minVal = marker.start.clamp(0.0, 1.0);
+      final maxVal = marker.end.clamp(minVal, 1.0);
+      if (widget.loop) {
+        _controller.repeat(min: minVal, max: maxVal);
+      } else {
+        _controller.animateTo(maxVal, duration: _controller.duration);
+      }
+      return;
+    }
     if (widget.loop) {
       if (!_controller.isAnimating) _controller.repeat();
     } else if (!_controller.isAnimating && _controller.value == 0) {
       _controller.forward();
     }
+  }
+
+  Marker? _resolveMarker() {
+    final name = widget.markerName?.trim();
+    if (name == null || name.isEmpty) return null;
+    return _composition?.getMarker(name);
   }
 
   @override
@@ -115,6 +137,7 @@ class _UiLottieState extends State<UiLottie>
   }
 
   void _onLoaded(LottieComposition composition) {
+    _composition = composition;
     final safeSpeed = widget.speed <= 0 ? 1.0 : widget.speed;
     final scaledMs = (composition.duration.inMilliseconds / safeSpeed)
         .round()
@@ -150,6 +173,7 @@ class _UiLottieState extends State<UiLottie>
               width: widget.width,
               height: widget.height,
               controller: _controller,
+              delegates: widget.delegates,
               onLoaded: _onLoaded,
               errorBuilder: (c, _, _) => _buildFallback(c),
             );
@@ -163,6 +187,7 @@ class _UiLottieState extends State<UiLottie>
         width: widget.width,
         height: widget.height,
         controller: _controller,
+        delegates: widget.delegates,
         onLoaded: _onLoaded,
         errorBuilder: (c, _, _) => _buildFallback(c),
       );

@@ -16,5 +16,5 @@ public enum AiProvider
     Device,
     AzureFoundry,
     LlamaCpp,
-    GeminiCli,
+    Antigravity,
 }

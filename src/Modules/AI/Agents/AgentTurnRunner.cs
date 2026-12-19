@@ -61,6 +61,15 @@ internal sealed partial class AgentTurnRunner(
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
 
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
+        if (resolved.Provider == AiProvider.Antigravity)
+        {
+            await foreach (var ev in ExternalAgentTurnDispatcher.RunAntigravityAsync(services, new DigitalBrain.BrainId(brain), effectivePlan, resolved, ct))
+            {
+                yield return ev;
+            }
+            yield break;
+        }
+
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
         var (historyMessages, knowledgeMessages, inputMessage) = BuildTurnMessages(contexts, effectivePlan, toolSurface.ActiveTools, turn);
         var compactionBudget = BuildCompactionBudget(resolved, selectedDescriptor, effectivePlan, options, toolSurface.ActiveTools, knowledgeMessages);

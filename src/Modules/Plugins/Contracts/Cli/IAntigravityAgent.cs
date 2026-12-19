@@ -1,0 +1,57 @@
+using System.ComponentModel;
+using DigitalBrain;
+using DigitalBrain.Contracts;
+
+namespace IntoChat.OS.Modules.Cli;
+
+public sealed record AgentTurn(
+    string Prompt,
+    string? Model = null,
+    string? Effort = null,
+    string? WorkingDirectory = null,
+    int TimeoutSeconds = 180);
+
+public sealed record AgentReply(
+    string Text,
+    string? ConversationId,
+    int ExitCode,
+    string StandardError,
+    int ElapsedMs)
+{
+    public bool Succeeded => ExitCode == 0;
+}
+
+[Signal("agent.external-replied")]
+public sealed record ExternalAgentReplied(
+    string Agent,
+    string? ConversationId,
+    int ExitCode,
+    int ElapsedMs,
+    bool Succeeded) : Signal;
+
+public interface IExternalAgent
+{
+    Task<AgentReply> RunTurnAsync(AgentTurn turn, string? conversationId = null, CancellationToken ct = default);
+}
+
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
+public interface IAntigravityAgent
+{
+    const string TypeName = "antigravity";
+    const string DefaultKey = "agent/antigravity";
+
+    [CallTimeout(300_000)]
+    Task<AgentReply> Ask(AgentTurn turn, CancellationToken ct = default);
+
+    [Description("Delegate a task or question to the Antigravity agent CLI (agy). Accepts model names: neon, carbon, helium, hydrogen (or full IDs like gemini-4-neon-low, gemini-4-carbon-low, gemini-helium-low, gemini-4-hydrogen-low) and optional effort (low, medium, high, xhigh).")]
+    [CallTimeout(300_000)]
+    Task<AgentReply> AskPrompt(
+        [Description("The prompt or task to send to Antigravity.")] string prompt,
+        [Description("Optional model: neon, carbon, helium, hydrogen, or an exact agy model ID.")] string? model = null,
+        [Description("Optional reasoning effort: low, medium, high, xhigh.")] string? effort = null,
+        [Description("Optional working directory path.")] string? workingDirectory = null,
+        CancellationToken ct = default);
+
+    [Description("Reset the Antigravity agent conversation session so the next prompt starts fresh.")]
+    Task ResetSession(CancellationToken ct = default);
+}

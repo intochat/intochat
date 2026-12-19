@@ -24,5 +24,6 @@ public sealed class CliModule : Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.TryAddSingleton<ICliExecutor, HostProcessCliExecutor>();
+        services.TryAddSingleton<IExternalAgent, AntigravityAgent>();
     }
 }

@@ -34,7 +34,7 @@ public static class AIHostingExtensions
     {
         var module = new IntoChatOSModuleBuilder<AIModuleHosting>(brain);
         var state = State(module);
-        state.EnableSensitiveData = options.Telemetry.EnableSensitiveData ?? false;
+        state.EnableSensitiveData = options.Telemetry.EnableSensitiveData ?? brain.ApplicationBuilder.ExecutionContext.IsRunMode;
         state.Reasoning = options.Reasoning;
         state.AzureFoundryEndpoint = options.AzureFoundry.Endpoint;
         state.SetRoles(options.Roles);

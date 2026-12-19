@@ -58,6 +58,19 @@ const _kSuggestedLocalGgufs = <_SuggestedLocalGguf>[
 
 bool _isCloudSparkModel(ModelChoice choice) => isCloudSparkModelChoice(choice);
 
+const Set<String> _kAntigravityModelIds = <String>{
+  'gemini-4-neon-low',
+  'gemini-4-carbon-low',
+  'gemini-helium-low',
+  'gemini-4-hydrogen-low',
+};
+
+bool _isAntigravityModel(ModelChoice choice) {
+  final lower = choice.id.toLowerCase();
+  return _kAntigravityModelIds.contains(lower) ||
+      lower.startsWith('antigravity/');
+}
+
 typedef ProviderKeySaver = Future<void> Function(
   String providerId,
   String apiKey,

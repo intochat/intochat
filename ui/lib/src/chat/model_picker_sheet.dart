@@ -46,7 +46,8 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
           (m) =>
               m.id == activeId &&
               parseModelSection(m.section) == WireModelSection.cloud &&
-              !_isCloudSparkModel(m),
+              !_isCloudSparkModel(m) &&
+              !_isAntigravityModel(m),
         );
     _cloudExpanded = activeIsCloudByok || !hasLocal;
   }
@@ -137,10 +138,15 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
       for (final choice in widget.models)
         if (parseModelSection(choice.section) == WireModelSection.local) choice,
     ];
+    final antigravity = [
+      for (final choice in widget.models)
+        if (_isAntigravityModel(choice)) choice,
+    ];
     final byok = [
       for (final choice in widget.models)
         if (parseModelSection(choice.section) == WireModelSection.cloud &&
-            !_isCloudSparkModel(choice))
+            !_isCloudSparkModel(choice) &&
+            !_isAntigravityModel(choice))
           choice,
     ];
 
@@ -210,6 +216,28 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                         ? null
                         : () => widget.onSelect!(gguf.id),
                   ),
+
+              if (antigravity.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Container(height: 1, color: c.borderHairline),
+                ),
+                const _SectionHeader(
+                  key: ValueKey('model-picker-antigravity-section'),
+                  title: 'Antigravity',
+                ),
+                for (final choice in antigravity)
+                  _ModelChoiceRow(
+                    choice: choice,
+                    active: choice.id == widget.activeModelId,
+                    onSelect: widget.onSelect,
+                    onPin: widget.onPin,
+                    onUnlockKey: null,
+                  ),
+              ],
 
               Padding(
                 padding: const EdgeInsets.symmetric(
