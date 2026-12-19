@@ -6,8 +6,6 @@ using DigitalBrain.Testing;
 
 namespace DigitalBrain.Tests.Unit.Access;
 
-// Standing and agency on the stamped caller (item 857, step 1a, shadow mode): what the edge mints, what Stand proves, how a hop
-// downgrades, and the owner predicates read from them.
 public sealed class AuthorityFacts
 {
     private static readonly BrainId Brain = new("alice-brain");
@@ -30,7 +28,6 @@ public sealed class AuthorityFacts
         DisplayName = principal,
     };
 
-    // What the edge does after its membership decision (BrainRouteGroups.Stood).
     private static Caller Stood(Caller caller, Member? member, bool presentEdgeApp = false)
         => Edge.Stand(caller, BrainRouteGroups.StandingOf(caller, member), presentEdgeApp);
 
@@ -63,10 +60,8 @@ public sealed class AuthorityFacts
         Assert.Equal(Standing.Member, Stood(person, Membership("alice", MemberRole.Member)).Standing);
         Assert.Equal(Standing.None, Stood(person, Membership("alice", MemberRole.App)).Standing);
         Assert.Equal(Standing.None, Stood(person, null).Standing);
-        // Someone else's membership proves nothing for this caller.
         Assert.Equal(Standing.None, Stood(person, Membership("bob", MemberRole.Owner)).Standing);
         Assert.Equal(Standing.Guest, Stood(Edge.Guest("try-1", "try-1", new BrainId("try-1")), Membership("try-1", MemberRole.Owner)).Standing);
-        // Stand replaces: a later edge with no membership leaves no standing behind.
         Assert.Equal(Standing.None, Stood(Stood(person, Membership("alice", MemberRole.Owner)), null).Standing);
     }
 
@@ -96,11 +91,9 @@ public sealed class AuthorityFacts
         Assert.True(cli.HumanPresent);
         Assert.True(cli.IsOwnerPresent);
 
-        // Not asked for, a member's session, or an agent: never present.
         Assert.False(Stood(Edge.App("cli", alice, Brain), Membership("alice", MemberRole.Owner)).IsOwnerPresent);
         Assert.False(Stood(Edge.App("cli", alice, Brain), Membership("alice", MemberRole.Member), presentEdgeApp: true).IsOwnerPresent);
         Assert.False(Stood(Edge.Agent(alice, Brain), Membership("alice", MemberRole.Owner), presentEdgeApp: true).IsOwnerPresent);
-        // An app whose agency names another app's edge surface is not present.
         var forged = TestCallers.With(Edge.App("notes", alice, Brain), Standing.Owner, new Agency.OwnerSurface("edge:cli"));
         Assert.False(forged.HumanPresent);
     }
@@ -121,7 +114,6 @@ public sealed class AuthorityFacts
         Assert.False(throughPlain.IsOwnerPresent);
         Assert.False(throughPlain.IsOwnerAct("any"));
 
-        // Delegated never rises again, a surface of another brain or an unloaded class is no surface.
         Assert.False(TestCallers.Hop(throughPlain, Neuron("app.surface"), typeof(SurfaceScreen)).IsOwnerPresent);
         Assert.False(TestCallers.Hop(owner, Neuron("app.surface", Other), typeof(SurfaceScreen)).IsOwnerPresent);
         Assert.False(TestCallers.Hop(owner, Neuron("app.surface"), fromClass: null).IsOwnerPresent);
@@ -132,13 +124,10 @@ public sealed class AuthorityFacts
     {
         var owner = Stood(Edge.Person("alice", "alice", Brain), Membership("alice", MemberRole.Owner));
 
-        // A call that reached a neuron inside the cluster with no sending neuron (a resolver proxy, a direct grain call) is not
-        // the person in person, though the agency it carried said Direct.
         var inside = TestCallers.Hop(owner, from: null, fromClass: null, inside: true);
         Assert.Equal(Agency.Delegated.Undeclared("inside"), inside.Agency);
         Assert.False(inside.IsOwnerPresent);
 
-        // Direct with an intermediary, a surface named by another neuron, or an edge surface inside the cluster: all delegated.
         var relayed = Edge.RelayedPerson("alice", "alice", Brain, Neuron("relay"));
         Assert.False(TestCallers.With(relayed, Standing.Owner, new Agency.Direct()).IsOwnerPresent);
         Assert.False(TestCallers.With(relayed, Standing.Owner, new Agency.OwnerSurface("app.surface")).IsOwnerPresent);
@@ -168,7 +157,6 @@ public sealed class AuthorityFacts
     [Fact]
     public void AClassFromACollectibleLoadContextIsNeverAnOwnerSurface()
     {
-        // A synapse unit or runtime-authored code loads collectible: whatever it declares, it is not a surface of the owner.
         var context = new System.Runtime.Loader.AssemblyLoadContext("authority-facts", isCollectible: true);
         try
         {

@@ -19,7 +19,6 @@ public sealed class RetentionPolicyFacts
 
     private static readonly RetentionOptions Thousand = new() { HistoryWindowSignals = 1000 };
 
-    // Ages of the entries, newest last; countNewerThan counts entries younger than the window (unknown time counts as newer).
     private static Func<TimeSpan, long> Ages(IReadOnlyList<TimeSpan?> ages) => window => ages.Count(a => a is null || a < window);
 
     private static Func<TimeSpan, long> NoAge => _ => 0;

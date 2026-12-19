@@ -15,7 +15,6 @@ public interface IOpWriter
 
 public sealed record WriteRequest(string Kind, string? Source, string? Folder, string? Name, string? Text, ConflictPolicy Conflict, bool DryRun);
 
-/// <summary>Starts a write plan through injected IOperations and returns the result kind and code.</summary>
 [Neuron("test.op-writer")]
 public sealed class OpWriterNeuron(IOperations operations) : Neuron, IOpWriter
 {
@@ -40,7 +39,6 @@ public sealed class OpWriterNeuron(IOperations operations) : Neuron, IOpWriter
     }
 }
 
-// 05-11: TestOS Context.Operations has the runtime operation semantics (shared StorageWriteRunner, operation signals in order).
 public sealed class TestOSOperationsFacts : IAsyncLifetime
 {
     private static readonly BrainId Brain = new("ada");
@@ -95,9 +93,8 @@ public sealed class TestOSOperationsFacts : IAsyncLifetime
         using var platform = TestStamp.Kernel();
         var file = _a.AddFile(_a.Root, "doc.txt", "hello"u8.ToArray());
 
-        // 07-02: a move between connections is destructive, so the default policy asks a person first.
         var moving = Writer.Run(new("move", file.Value, _b.Root.Value, null, null, ConflictPolicy.Fail, false));
-        while (_os.Confirmations.Waiting.Count == 0) { await Task.Delay(10, TestContext.Current.CancellationToken); }
+        await AsyncWait.EventuallyAsync(() => _os.Confirmations.Waiting.Count > 0, ct: TestContext.Current.CancellationToken);
         await _os.Confirmations.Approve(_os.Confirmations.Waiting[0].PlanId);
         Assert.Equal("succeeded", await moving);
 

@@ -10,7 +10,6 @@ public sealed class HttpCapabilityFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // The smallest provider: the allow-list check, then a canned answer. No network.
     private sealed class FakeHttp(HttpConnectionOptions options) : IHttpRead
     {
         public Task<JsonElement> GetJson(string url, CancellationToken ct)

@@ -60,26 +60,17 @@ public sealed class DigitalBrainBuilderFacts
             .WithReasoning<TestReasoningModel>()
             .WithSpeech<TestHearCard, TestSpeakCard>()
             .UseStorageSuite(suite)
-            .WithResonanceEngine(o =>
-            {
-                o.MaxPropagationHops = 4;
-                o.RowWeightBudget = 5.0f;
-            });
+            .WithResonanceEngine(o => { o.MaxPropagationHops = 4; o.RowWeightBudget = 5.0f; });
 
         Assert.True(suite.Registered);
         using var provider = services.BuildServiceProvider();
         var blueprint = provider.GetRequiredService<DigitalBrainBlueprint>();
 
         Assert.Equal("jarvis", blueprint.Name);
-        Assert.Equal(2, blueprint.Compasses.Count);
-        Assert.Equal(("qwen3.5:4b", 768), blueprint.Compasses[0]);
-        Assert.Equal(("embeddinggemma", 768), blueprint.Compasses[1]);
+        Assert.Equal([("qwen3.5:4b", 768), ("embeddinggemma", 768)], blueprint.Compasses);
         Assert.Equal(("openai", "gpt-5.4-nano"), blueprint.Models[CognitiveModelRole.Fast]);
         Assert.Equal(("openai", "gpt-5.4"), blueprint.Models[CognitiveModelRole.Reasoning]);
-        Assert.Equal("whisper-large-v3-turbo", blueprint.HearModelId);
-        Assert.Equal("kokoro-24k", blueprint.SpeakModelId);
-        Assert.Equal("amnesic-ram", blueprint.StorageSuiteName);
-        Assert.Equal(4, blueprint.Resonance.MaxPropagationHops);
-        Assert.Equal(5.0f, blueprint.Resonance.RowWeightBudget);
+        Assert.Equal(("whisper-large-v3-turbo", "kokoro-24k"), (blueprint.HearModelId, blueprint.SpeakModelId));
+        Assert.Equal(("amnesic-ram", 4, 5.0f), (blueprint.StorageSuiteName, blueprint.Resonance.MaxPropagationHops, blueprint.Resonance.RowWeightBudget));
     }
 }

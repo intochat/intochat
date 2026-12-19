@@ -7,8 +7,6 @@ using Xunit;
 
 namespace DigitalBrain.Tests.Unit.Operations;
 
-// An approved operation must still run after a restart: its small inline payload is kept in state, restored only when it matches
-// the planned hash, and dropped once the operation is done.
 public sealed class OperationPayloadFacts
 {
     private static readonly byte[] Content = "hi"u8.ToArray();

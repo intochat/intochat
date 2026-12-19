@@ -14,7 +14,6 @@ public static class Dashboard
     public static Dash Count(SignalEnvelope s, Dash d) => d with { Count = s.Payload.GetProperty("count").GetInt32() };
 }
 
-// Unattributed: the fact passes the attribute so the assembly-wide scan does not trip on the refused shape.
 public static class TypedOnAlias
 {
     public static Dash Count(Charging s, Dash d) => d;

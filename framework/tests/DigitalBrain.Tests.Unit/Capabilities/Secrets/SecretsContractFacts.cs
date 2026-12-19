@@ -15,7 +15,6 @@ public sealed class SecretsCapabilityFacts
         Assert.Equal(Capability.Secrets.V1, attribute.Id);
     }
 
-    // D-15: the caller comes from the runtime context, never from a parameter.
     [Fact]
     public void No_member_takes_a_caller()
     {
@@ -84,7 +83,6 @@ public sealed class SecretsCapabilityFacts
     }
 }
 
-// 09-03: the sealed form and named references.
 public sealed class SealedSecretFacts
 {
     [Fact]
@@ -123,7 +121,6 @@ public sealed class SealedSecretFacts
         Assert.DoesNotContain(parameters, parameter => parameter.ParameterType.Name.Contains("Caller", StringComparison.Ordinal));
     }
 
-    // A port written before 09-03: only Set, Remove and Resolve.
     private sealed class LegacyPort : ISecretVaultPort
     {
         public Task<SecretVaultResult> Set(string name, string label, string value, CancellationToken cancellationToken) => Task.FromResult(SecretVaultResult.Denied);

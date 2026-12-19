@@ -4,7 +4,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Capabilities;
 
-// A caller is the stamp the kernel carries, never strings someone set on the request context.
 public sealed class RuntimeCallerRequestKeyFacts
 {
     [Fact]

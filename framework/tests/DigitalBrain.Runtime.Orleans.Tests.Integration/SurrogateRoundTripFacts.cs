@@ -62,125 +62,66 @@ public sealed class SurrogateRoundTripFacts
         var ct = TestContext.Current.CancellationToken;
         await using var host = await SiloHost.Local(ct: ct);
         var grain = host.Services.GetRequiredService<IGrainFactory>().GetGrain<ISurrogateEchoGrain>("echo-1");
-
         var now = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
 
-        var view = new ConnectionView(
-            "github",
-            "conn-1",
-            "oauth",
-            ConnectionStatus.Connected,
-            "octocat",
-            now.AddHours(1),
-            now,
-            "All good");
+        await EchoConnectionRecordsAsync(grain, now);
+        await EchoTraceAndBrainRecordsAsync(grain, now);
+        await EchoIdentityAndGrantRecordsAsync(grain, now);
+    }
+
+    private static async Task EchoConnectionRecordsAsync(ISurrogateEchoGrain grain, DateTimeOffset now)
+    {
+        var view = new ConnectionView("github", "conn-1", "oauth", ConnectionStatus.Connected, "octocat", now.AddHours(1), now, "All good");
         Assert.Equal(view, await grain.EchoConnectionView(view));
-
-        var grant = new OAuthGrant(
-            "oauth",
-            "access-token-123",
-            "refresh-token-456",
-            now.AddHours(2),
-            "repo read:user",
-            "https://github.com/octocat",
-            "{\"access_token\":\"access-token-123\"}");
+        var grant = new OAuthGrant("oauth", "access-token-123", "refresh-token-456", now.AddHours(2), "repo read:user", "https://github.com/octocat", "{\"access_token\":\"access-token-123\"}");
         Assert.Equal(grant, await grain.EchoOAuthGrant(grant));
-
         var probe = ConnectionProbeResult.Connected("Healthy");
         Assert.Equal(probe, await grain.EchoProbeResult(probe));
-
-        var snapshot = new IntegrationSnapshot
-        {
-            IntegrationId = "github",
-            Status = IntegrationStatus.Partial,
-            MissingFields = ["client_secret"],
-            Settings = new Dictionary<string, string>(StringComparer.Ordinal) { ["client_id"] = "abc" },
-            Revision = 3,
-        };
+        var snapshot = new IntegrationSnapshot { IntegrationId = "github", Status = IntegrationStatus.Partial, MissingFields = ["client_secret"], Settings = new Dictionary<string, string>(StringComparer.Ordinal) { ["client_id"] = "abc" }, Revision = 3 };
         var echoedSnapshot = await grain.EchoIntegrationSnapshot(snapshot);
-        Assert.Equal(snapshot.IntegrationId, echoedSnapshot.IntegrationId);
-        Assert.Equal(snapshot.Status, echoedSnapshot.Status);
+        Assert.Equal((snapshot.IntegrationId, snapshot.Status, snapshot.Revision), (echoedSnapshot.IntegrationId, echoedSnapshot.Status, echoedSnapshot.Revision));
         Assert.Equal(snapshot.MissingFields, echoedSnapshot.MissingFields);
         Assert.Equal(snapshot.Settings, echoedSnapshot.Settings);
-        Assert.Equal(snapshot.Revision, echoedSnapshot.Revision);
-
-        var configure = new ConfigureIntegration
-        {
-            Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["client_secret"] = "xyz" },
-        };
-        var echoedConfigure = await grain.EchoConfigureIntegration(configure);
-        Assert.Equal(configure.Values, echoedConfigure.Values);
-
-        var released = new ReleasedIntegration
-        {
-            Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["client_id"] = "abc", ["client_secret"] = "xyz" },
-            Snapshot = snapshot,
-        };
+        var configure = new ConfigureIntegration { Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["client_secret"] = "xyz" } };
+        Assert.Equal(configure.Values, (await grain.EchoConfigureIntegration(configure)).Values);
+        var released = new ReleasedIntegration { Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["client_id"] = "abc", ["client_secret"] = "xyz" }, Snapshot = snapshot };
         var echoedReleased = await grain.EchoReleasedIntegration(released);
         Assert.Equal(released.Values, echoedReleased.Values);
-        Assert.Equal(snapshot.IntegrationId, echoedReleased.Snapshot.IntegrationId);
-        Assert.Equal(snapshot.Revision, echoedReleased.Snapshot.Revision);
+        Assert.Equal((snapshot.IntegrationId, snapshot.Revision), (echoedReleased.Snapshot.IntegrationId, echoedReleased.Snapshot.Revision));
+    }
 
-        var trace = new Trace
-        {
-            TraceId = "trace-123",
-            PayerAccountId = "acc-1",
-            BrainId = "brain-1",
-            Origin = new NeuronId(new BrainId("brain-1"), "edge", "request"),
-            BudgetMicros = 50_000,
-        };
+    private static async Task EchoTraceAndBrainRecordsAsync(ISurrogateEchoGrain grain, DateTimeOffset now)
+    {
+        var trace = new Trace { TraceId = "trace-123", PayerAccountId = "acc-1", BrainId = "brain-1", Origin = new NeuronId(new BrainId("brain-1"), "edge", "request"), BudgetMicros = 50_000 };
         Assert.Equal(trace, await grain.EchoTrace(trace));
-
-        using (TraceContext.Enter(trace))
-        {
-            Assert.Equal(trace, await grain.ReadAmbientTrace());
-        }
-
+        using (TraceContext.Enter(trace)) { Assert.Equal(trace, await grain.ReadAmbientTrace()); }
         var owner = new Owner("acc-1");
         Assert.Equal(owner, await grain.EchoOwner(owner));
-
         var brainState = new BrainState(owner, now);
         Assert.Equal(brainState, await grain.EchoBrainState(brainState));
+        var ephemeral = brainState with { Residency = new BrainResidency.Ephemeral(8 * 1024 * 1024, TimeSpan.FromHours(12), 10) };
+        Assert.Equal(ephemeral, await grain.EchoBrainState(ephemeral));
+        var persistent = brainState with { Residency = new BrainResidency.Persistent("ada") };
+        Assert.Equal(persistent, await grain.EchoBrainState(persistent));
+    }
 
-        var ephemeralBrainState = new BrainState(owner, now)
-        {
-            Residency = new BrainResidency.Ephemeral(8 * 1024 * 1024, TimeSpan.FromHours(12), 10),
-        };
-        Assert.Equal(ephemeralBrainState, await grain.EchoBrainState(ephemeralBrainState));
-
-        var persistentBrainState = new BrainState(owner, now)
-        {
-            Residency = new BrainResidency.Persistent("ada"),
-        };
-        Assert.Equal(persistentBrainState, await grain.EchoBrainState(persistentBrainState));
-
+    private static async Task EchoIdentityAndGrantRecordsAsync(ISurrogateEchoGrain grain, DateTimeOffset now)
+    {
         var secret = new SealedSecret { Cipher = "cipher-base64", KeyId = "key-1" };
         Assert.Equal(secret, await grain.EchoSealedSecret(secret));
-
         var secretRef = new SecretRef { Reference = "secret://acc-1/api-key", Label = "API Key", Status = SecretStatus.Set };
         Assert.Equal(secretRef, await grain.EchoSecretRef(secretRef));
-
         var account = new Account { AccountId = "acc-1", Name = "Ada", OwnerPrincipalId = "ada", CreatedAt = now };
         Assert.Equal(account, await grain.EchoAccount(account));
-
         var member = new Member { PrincipalId = "ada", AccountId = "acc-1", BrainId = "brain-1", Role = MemberRole.Owner, DisplayName = "Ada", JoinedAt = now };
         Assert.Equal(member, await grain.EchoMember(member));
-
         var brainEntry = new DigitalBrain.Capabilities.Identity.BrainEntry("brain-1", BrainKind.Circle);
         Assert.Equal(brainEntry, await grain.EchoBrainEntry(brainEntry));
-
         var provision = new BrainProvision(member, NewBrain: true);
         Assert.Equal(provision, await grain.EchoBrainProvision(provision));
-
         var callDecision = new CallDecision { Allowed = false, Denial = CallDenial.MissingGrant, Explanation = "missing", ConsumesOnce = true };
         Assert.Equal(callDecision, await grain.EchoCallDecision(callDecision));
-
-        var identityGrant = Grant.Tuple("brain:brain-1", "app:notes", "notes/*", "read", expires: now.AddDays(1), delegable: true) with
-        {
-            Mode = GrantMode.ThisChat,
-            ConversationId = "conv-1",
-            GrantedAt = now,
-        };
+        var identityGrant = Grant.Tuple("brain:brain-1", "app:notes", "notes/*", "read", expires: now.AddDays(1), delegable: true) with { Mode = GrantMode.ThisChat, ConversationId = "conv-1", GrantedAt = now };
         Assert.Equal(identityGrant, await grain.EchoGrant(identityGrant));
     }
 }

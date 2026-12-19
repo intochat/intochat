@@ -5,8 +5,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Synapses;
 
-// A unit whose view counts polls and offers a refresh button it owns, one owned by another alias, one whose reaction fails, and
-// one that emits nothing; the refresh button's args carry a "key" that names no node.
 [State("vw")]
 public sealed record ViewBoard(int Polls, int Refreshes, string? Value, string? TraceId, string? CausationId, string? By = null)
 {
@@ -47,7 +45,6 @@ public static class ViewBoardUnit
     ]));
 }
 
-// A unit whose view declares the host-reserved "by" in a command's args: the view is refused at publish.
 [State("vwb")]
 public sealed record SpoofBoard(int Polls)
 {
@@ -87,12 +84,7 @@ public sealed class StateViewFacts
     public async Task StateAndViewReadersCommandsRefusalsByStampingAndDeactivationHold()
     {
         using var platform = TestStamp.Kernel();
-        await using var cold = OS.Local().Register(typeof(StateViewFacts).Assembly);
-        cold.Confirmations.ApproveAll();
-        await cold.Get<IInstalls>(Installs).Install(new InstallRequest("vw", new Dictionary<string, string>()), Ct);
-        await cold.Idle();
-        var reader = cold.Get<IStateReader>(Board);
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await reader.Read("vw")).ValueKind);
+        await AssertColdStateIsNullAsync();
 
         await using var os = await Started();
         var published = await os.Get<IViewReader>(Board).Read("vw");
@@ -101,6 +93,22 @@ public sealed class StateViewFacts
         Assert.Equal("1", published.View.GetProperty("root").GetProperty("children")[0].GetProperty("label").GetString());
         Assert.Contains(os.Journal(Board.Brain).Signals(Board), item => item.Signal is ViewChanged { Alias: "vw" } changed && changed.Generation == published.Generation);
 
+        await AssertCommandsAndCallerStampingAsync(os);
+        await AssertCommandRefusalsAndFailureAsync(os);
+        await AssertViewHeldAcrossDeactivationAndRestartAsync(os);
+    }
+
+    private static async Task AssertColdStateIsNullAsync()
+    {
+        await using var cold = OS.Local().Register(typeof(StateViewFacts).Assembly);
+        cold.Confirmations.ApproveAll();
+        await cold.Get<IInstalls>(Installs).Install(new InstallRequest("vw", new Dictionary<string, string>()), Ct);
+        await cold.Idle();
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await cold.Get<IStateReader>(Board).Read("vw")).ValueKind);
+    }
+
+    private static async Task AssertCommandsAndCallerStampingAsync(OS os)
+    {
         var views = os.Get<IScreen>(Board);
         var before = (await views.Read("vw"))!;
         await views.Click("refresh", "now");
@@ -110,12 +118,14 @@ public sealed class StateViewFacts
         Assert.Equal(System.Text.Json.JsonValueKind.Null, state?.GetProperty("by").ValueKind);
         Assert.True((await views.Read("vw"))!.Generation > before.Generation);
 
-        // Acting person stamped as "by"
         using (os.Edge.Enter(os.Edge.Person("p1", "p1-account", Board.Brain))) { await views.Click("refresh"); }
         await os.Idle();
         Assert.Equal("p1", (await ((IBrainObserver)os).State(Board, Ct))?.GetProperty("by").GetString());
+    }
 
-        // Refusals: child command, unknown node, intent-only node, hidden key in args, forged unit.answered
+    private static async Task AssertCommandRefusalsAndFailureAsync(OS os)
+    {
+        var views = os.Get<IScreen>(Board);
         Assert.Equal(ActivationRefusedException.UnknownChild, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("foreign"))).Reason);
         Assert.Equal(ActivationRefusedException.UnknownNode, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("missing"))).Reason);
         Assert.Equal(ActivationRefusedException.NoEmit, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("plain"))).Reason);
@@ -127,7 +137,6 @@ public sealed class StateViewFacts
         await os.Idle();
         Assert.Equal(refreshesBeforeForge, (await ((IBrainObserver)os).State(Board, Ct))?.GetProperty("refreshes").GetInt32());
 
-        // Failing reaction leaves emit journaled
         var finished = new System.Collections.Concurrent.ConcurrentQueue<SynapseFinished>();
         await using var listener = await os.ClusterListeners.Listen<SynapseFinished>("finished", (_, signal, _) => { finished.Enqueue(signal); return Task.CompletedTask; });
         await Assert.ThrowsAsync<InvalidOperationException>(() => views.Click("boom"));
@@ -135,8 +144,10 @@ public sealed class StateViewFacts
         Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "x.boom");
         Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "synapse.failed");
         Assert.Contains(finished, f => f.Function.EndsWith(".Boom", StringComparison.Ordinal) && f.Outcome == "failed");
+    }
 
-        // Deactivation and restart preserve published view
+    private static async Task AssertViewHeldAcrossDeactivationAndRestartAsync(OS os)
+    {
         var genBeforeRestart = (await os.Get<IViewReader>(Board).Read("vw"))!;
         await os.Deactivate(Board);
         await os.Idle();

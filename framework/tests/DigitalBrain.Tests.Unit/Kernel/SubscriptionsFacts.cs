@@ -32,11 +32,9 @@ public sealed class SubscriptionsFacts
         Assert.Equal(2, entry.Aliases.Count);
         Assert.Equal(new Position(10), entry.Cursor);
 
-        // Add subset: no change
         var subs2 = subs.Add(Source1, ["a1"], new Position(15), now);
         Assert.Same(subs, subs2);
 
-        // Add union
         var subs3 = subs.Add(Source1, ["a3"], new Position(15), now);
         Assert.Equal(3, subs3.Of(Source1)!.Aliases.Count);
     }
@@ -49,19 +47,15 @@ public sealed class SubscriptionsFacts
             .Add(Source1, ["a1", "a2"], new Position(1), now)
             .Add(Source2, ["a1"], new Position(2), now);
 
-        // Brain wide takes a1
         var withWide = subs.AddBrainWide(["a1"], new Position(5), now);
 
-        // Source2 had only a1, so it is eliminated
         Assert.Null(withWide.Of(Source2));
 
-        // Source1 had a1 and a2, so it keeps only a2
         var s1 = withWide.Of(Source1);
         Assert.NotNull(s1);
         Assert.Single(s1.Aliases);
         Assert.Contains("a2", s1.Aliases);
 
-        // Brain wide holds a1
         var wide = withWide.Of(null);
         Assert.NotNull(wide);
         Assert.Contains("a1", wide.Aliases);
@@ -77,10 +71,8 @@ public sealed class SubscriptionsFacts
         var advanced = subs.Advance(entry, new Position(20), now);
         Assert.Equal(new Position(20), advanced.Of(Source1)!.Cursor);
 
-        // Advance to same is idempotent
         Assert.Same(advanced, advanced.Advance(advanced.Of(Source1)!, new Position(20), now));
 
-        // Move backwards throws
         Assert.Throws<InvalidOperationException>(() => advanced.Advance(advanced.Of(Source1)!, new Position(15), now));
     }
 

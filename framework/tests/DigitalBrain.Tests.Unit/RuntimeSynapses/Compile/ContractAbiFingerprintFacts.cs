@@ -21,28 +21,37 @@ public sealed class ContractAbiFingerprintFacts
         var v2Path = ContractAssembly("public interface IThing { int Size(); }");
         try
         {
-            var v1 = new SynapseCompiler(WithContract(references, v1Path));
-            var first = v1.Compile(source);
-            var firstAgain = v1.Compile(source);
-            Assert.True(first.Success, string.Join("\n", first.Diagnostics));
-            Assert.Same(first, firstAgain);
-            Assert.Equal(1, v1.Emits);
-            Assert.NotEqual(baseline.ContractAbiHash, v1.ContractAbiHash);
-            Assert.NotEqual(baseline.Hash, first.Hash);
-            Assert.EndsWith(first.Hash[..8], first.AssemblyName, StringComparison.Ordinal);
-
-            var v2 = new SynapseCompiler(WithContract(references, v2Path));
-            var changed = v2.Compile(source);
-            Assert.True(changed.Success, string.Join("\n", changed.Diagnostics));
-            Assert.NotEqual(first.ContractAbiHash, v2.ContractAbiHash);
-            Assert.NotEqual(first.Hash, changed.Hash);
-            Assert.Equal(first.Hash, new SynapseCompiler(WithContract(references, v1Path)).Compile(source).Hash);
+            var first = AssertContractV1Hash(references, source, baseline, v1Path);
+            AssertContractV2ChangesHash(references, source, v1Path, v2Path, first);
         }
         finally
         {
             File.Delete(v1Path);
             File.Delete(v2Path);
         }
+    }
+
+    private static SynapseBuild AssertContractV1Hash(ReferenceSet references, SynapseSource source, SynapseBuild baseline, string v1Path)
+    {
+        var v1 = new SynapseCompiler(WithContract(references, v1Path));
+        var first = v1.Compile(source);
+        Assert.True(first.Success, string.Join("\n", first.Diagnostics));
+        Assert.Same(first, v1.Compile(source));
+        Assert.Equal(1, v1.Emits);
+        Assert.NotEqual(baseline.ContractAbiHash, v1.ContractAbiHash);
+        Assert.NotEqual(baseline.Hash, first.Hash);
+        Assert.EndsWith(first.Hash[..8], first.AssemblyName, StringComparison.Ordinal);
+        return first;
+    }
+
+    private static void AssertContractV2ChangesHash(ReferenceSet references, SynapseSource source, string v1Path, string v2Path, SynapseBuild first)
+    {
+        var v2 = new SynapseCompiler(WithContract(references, v2Path));
+        var changed = v2.Compile(source);
+        Assert.True(changed.Success, string.Join("\n", changed.Diagnostics));
+        Assert.NotEqual(first.ContractAbiHash, v2.ContractAbiHash);
+        Assert.NotEqual(first.Hash, changed.Hash);
+        Assert.Equal(first.Hash, new SynapseCompiler(WithContract(references, v1Path)).Compile(source).Hash);
     }
 
     [Fact]
@@ -77,13 +86,11 @@ public sealed class ContractAbiFingerprintFacts
         Assert.Equal(StoredBuild.ContractAbiChanged, marked.Value.Reason);
         Assert.Equal(StoredBuild.ContractAbiChanged, marked.Value.State.Live!.RebuildReason);
 
-        // Already marked with the reason: a second look reports the same reason without rewriting the state.
         var again = marked.Value.State.MarkStale("abi-2");
         Assert.NotNull(again);
         Assert.Equal(StoredBuild.ContractAbiChanged, again.Value.Reason);
         Assert.Same(marked.Value.State, again.Value.State);
 
-        // Fresh: nothing to do.
         Assert.Null(new DeploymentState(Live: build, Staged: null, At: DateTimeOffset.UtcNow).MarkStale("abi-1"));
         Assert.Null(new DeploymentState().MarkStale("abi-2"));
     }

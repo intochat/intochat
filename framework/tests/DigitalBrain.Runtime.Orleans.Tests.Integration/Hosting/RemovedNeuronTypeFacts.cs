@@ -24,7 +24,6 @@ public interface IKeeper
     Task<string[]> Heard();
 }
 
-/// <summary>A subscriber that stays hosted while the class of one of its publishers is removed from the host.</summary>
 [Neuron("probe.keeper", State = "heard")]
 public sealed class KeeperNeuron : Neuron<KeeperState>, IKeeper
 {
@@ -45,10 +44,6 @@ public sealed class KeeperNeuron : Neuron<KeeperState>, IKeeper
     private Task Record(string item) => Save(State with { Heard = [.. State.Heard, item] }, new Noted(item));
 }
 
-// What a brain goes through when a release deletes a neuron class: the brain still holds that type's stored state, its journaled
-// signals and the wires other neurons hold on it. The first silo hosts the type (e2e.source, from the conformance assembly), the
-// second silo opens the same Home without that assembly. Unknown-alias handling exists only in the Orleans storage, so the silo
-// fact is the one that describes a real brain; the TestOS fact states what TestOS can and cannot show.
 public sealed class RemovedNeuronTypeFacts
 {
     private const string Removed = "b1/e2e.source/gone";
@@ -62,46 +57,46 @@ public sealed class RemovedNeuronTypeFacts
         var ct = TestContext.Current.CancellationToken;
         using var home = new TempHome();
 
-        await using (var before = await Start(home.Path, [typeof(HostingModule), typeof(Conformance.FrameworkModule)], ct))
-        {
-            var keeper = NeuronHosting.Get<IKeeper>(before.Services, NeuronId.Parse(Keeper));
-            await keeper.FollowNumbers(Removed);
-            await keeper.FollowCounter(Counter);
-            var source = NeuronHosting.Get<Conformance.ISource>(before.Services, NeuronId.Parse(Removed));
-            await source.Emit(7);
-            await source.Emit(8);
-            await HeardUntil(() => NeuronHosting.Get<IKeeper>(before.Services, NeuronId.Parse(Keeper)).Heard(), 2, ct);
-            Assert.Equal(["number:7", "number:8"], await keeper.Heard());
-            Assert.Equal(2, await source.Count());
-        }
+        await SeedRemovedSourceAndKeeperAsync(home.Path, ct);
 
         await using var after = await Start(home.Path, [typeof(HostingModule)], ct);
         var types = after.Services.GetRequiredService<NeuronTypeRegistry>();
         Assert.False(types.IsHosted("e2e.source"));
         Assert.True(types.IsHosted("probe.keeper"));
+        await VerifyKeeperStillWorksAndRemovedSourceInertAsync(after, ct);
+    }
 
-        // 1. The subscriber of the removed type activates with its state and its wires.
+    private static async Task SeedRemovedSourceAndKeeperAsync(string homePath, CancellationToken ct)
+    {
+        await using var before = await Start(homePath, [typeof(HostingModule), typeof(Conformance.FrameworkModule)], ct);
+        var keeper = NeuronHosting.Get<IKeeper>(before.Services, NeuronId.Parse(Keeper));
+        await keeper.FollowNumbers(Removed);
+        await keeper.FollowCounter(Counter);
+        var source = NeuronHosting.Get<Conformance.ISource>(before.Services, NeuronId.Parse(Removed));
+        await source.Emit(7);
+        await source.Emit(8);
+        await HeardUntil(() => NeuronHosting.Get<IKeeper>(before.Services, NeuronId.Parse(Keeper)).Heard(), 2, ct);
+        Assert.Equal(["number:7", "number:8"], await keeper.Heard());
+        Assert.Equal(2, await source.Count());
+    }
+
+    private static async Task VerifyKeeperStillWorksAndRemovedSourceInertAsync(IInProcessHost after, CancellationToken ct)
+    {
         var kept = NeuronHosting.Get<IKeeper>(after.Services, NeuronId.Parse(Keeper));
         Assert.Equal(["number:7", "number:8"], await kept.Heard());
-
-        // 2. It still hears a publisher that is hosted: the dead wire does not stall catch-up.
         Assert.Equal(1, await NeuronHosting.Get<ICounter>(after.Services, NeuronId.Parse(Counter)).Add(1));
         await HeardUntil(kept.Heard, 3, ct);
         Assert.Equal(["number:7", "number:8", "counted:1"], await kept.Heard());
 
-        // 3. A call to the removed type fails with a binding error that names it; nothing else is touched.
         var error = await Assert.ThrowsAnyAsync<Exception>(() => NeuronHosting.Get<Conformance.ISource>(after.Services, NeuronId.Parse(Removed)).Count());
         Assert.Contains("e2e.source", error.ToString(), StringComparison.Ordinal);
 
-        // 4. Signal history reads without throwing. The removed publisher's signals have an alias the host no longer knows:
-        //    they are skipped, not decoded and not an error.
         var history = after.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1");
         Assert.Empty((await history.Read(NeuronId.Parse(Removed), 0, 100, ct)).Signals);
         var brainWide = await history.Read(0, 100, ct);
         Assert.Contains(brainWide.Signals, signal => signal.Signal is Counted);
         Assert.DoesNotContain(brainWide.Signals, signal => signal.Publisher == NeuronId.Parse(Removed));
 
-        // 5. The wire can be removed by id alone, without the type.
         await kept.Unfollow(Removed);
         Assert.Equal(2, await NeuronHosting.Get<ICounter>(after.Services, NeuronId.Parse(Counter)).Add(1));
         await HeardUntil(kept.Heard, 4, ct);
@@ -125,8 +120,6 @@ public sealed class RemovedNeuronTypeFacts
         await os.Idle();
         Assert.Equal(["counted:1"], await keeper.Heard());
 
-        // TestOS has no unknown-type path: a call and a new wire are both refused before any class is looked up (a person's call
-        // fails the owner check), so an old wire on a removed type cannot be reproduced here. The silo fact above covers it.
         await Assert.ThrowsAnyAsync<Exception>(() => ada.Get<Conformance.ISource>(removed).Count());
         await Assert.ThrowsAnyAsync<Exception>(() => keeper.FollowNumbers(removed.ToString()));
 

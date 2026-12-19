@@ -5,7 +5,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Synapses;
 
-// Unit A: a neuron that publishes Polled. Unit B (below) names the signal only by its alias.
 [Signal("x.polled")]
 public sealed record Polled(int Count) : Signal;
 
@@ -37,7 +36,6 @@ public static class Dash
     public static DashBoard Seen(SignalEnvelope s, DashBoard d) => new(s.Payload.GetProperty("count").GetInt32(), s.TraceId, s.Alias);
 }
 
-// A payload that cannot be serialised: its getter throws, so the alias reaction's envelope cannot be built.
 [Signal("x.unserialisable")]
 public sealed record Unserialisable(int Count) : Signal
 {
@@ -127,7 +125,7 @@ public sealed class AliasReactionFacts
         _ = await os.Get<IInstalls>(Installs).Install(new InstallRequest("bad.dash", new Dictionary<string, string>()), Ct);
         await os.Idle();
 
-        try { await os.Get<IBadPoller>(NeuronId.Parse("ar/bad.poller/a")).Poll(); } catch (InvalidOperationException) { }
+        _ = await Record.ExceptionAsync(() => os.Get<IBadPoller>(NeuronId.Parse("ar/bad.poller/a")).Poll());
         await os.Idle();
 
         Assert.Contains(finished, f => f.Outcome == "failed" && f.Function.EndsWith(".Seen", StringComparison.Ordinal) && f.Neuron == "ar/bad.dash/default");

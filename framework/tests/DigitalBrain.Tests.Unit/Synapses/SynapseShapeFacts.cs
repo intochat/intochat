@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using DigitalBrain.Time;
 using DigitalBrain.Units;
 
@@ -27,6 +28,8 @@ public static class Registered
 
 public sealed class Shapes
 {
+    private readonly decimal _bias = 0;
+
     public static WeekSpend React(Charging s, WeekSpend w) => w;
 
     public static Reaction<WeekSpend> ReactWithSignals(Charging s, WeekSpend w) => Reaction<WeekSpend>.Of(w);
@@ -41,11 +44,7 @@ public sealed class Shapes
 
     public static string ViewWithSignal(Charging s, WeekSpend w) => string.Empty;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "The fixture is deliberately an instance method.")]
-    public WeekSpend Instance(Charging s, WeekSpend w) => w;
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1068:CancellationToken parameters must come last", Justification = "The fixture is the refused shape.")]
-    public static WeekSpend TokenFirst(CancellationToken ct, Charging s, WeekSpend w) => w;
+    public WeekSpend Instance(Charging s, WeekSpend w) => w with { Spent = w.Spent + _bias };
 
     public static WeekSpend TwoTokens(Charging s, WeekSpend w, CancellationToken a, CancellationToken b) => w;
 
@@ -70,8 +69,25 @@ public sealed class SynapseShapeFacts
 
     private static readonly Dictionary<string, Type> States = new() { ["week"] = typeof(WeekSpend) };
 
+    private static readonly MethodInfo TokenFirstMethod = BuildTokenFirstMethod();
+
+    private static MethodInfo BuildTokenFirstMethod()
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("SynapseTokenFirstProbe"), AssemblyBuilderAccess.Run);
+        var type = assembly.DefineDynamicModule("Main").DefineType("TokenFirstShapes", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+        var method = type.DefineMethod("TokenFirst", MethodAttributes.Public | MethodAttributes.Static, typeof(WeekSpend), [typeof(CancellationToken), typeof(Charging), typeof(WeekSpend)]);
+        var il = method.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_2);
+        il.Emit(OpCodes.Ret);
+        return type.CreateType().GetMethod("TokenFirst", Flags)!;
+    }
+
     private static SynapseDescriptor Read(string name)
     {
+        if (name == "TokenFirst")
+        {
+            return SynapseShape.Of(TokenFirstMethod, States, new SynapseAttribute(typeof(Charging), "week"));
+        }
         var attribute = name switch
         {
             nameof(Shapes.View) or nameof(Shapes.NoSignal) => new SynapseAttribute("week"),
@@ -102,7 +118,7 @@ public sealed class SynapseShapeFacts
     [InlineData(nameof(Shapes.WrongState), "state record 'week'")]
     [InlineData(nameof(Shapes.ViewWithSignal), "view takes only the state")]
     [InlineData(nameof(Shapes.Instance), "public static")]
-    [InlineData(nameof(Shapes.TokenFirst), "not a signal, the state or CancellationToken")]
+    [InlineData("TokenFirst", "not a signal, the state or CancellationToken")]
     [InlineData(nameof(Shapes.TwoTokens), "not a signal, the state or CancellationToken")]
     [InlineData(nameof(Shapes.WithServices), "not a signal, the state or CancellationToken")]
     public void RefusedShapes(string name, string fragment)

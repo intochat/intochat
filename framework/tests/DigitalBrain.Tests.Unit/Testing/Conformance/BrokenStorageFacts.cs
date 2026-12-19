@@ -4,8 +4,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 
 namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 
-// The kit tests itself: each deliberately broken subject must fail the fact aimed at its fault, and the unbroken
-// decorator must pass the same facts (so a failure is the fault, not the harness).
 public sealed class BrokenStorageFacts
 {
     [Fact]
@@ -44,7 +42,6 @@ public sealed class BrokenStorageFacts
         public async Task<StorageDescriptor> Describe(CancellationToken ct = default)
         {
             var descriptor = await inner.Describe(ct);
-            // A Known quota with a null Total cannot even be constructed: the contract type rejects it, so the fact fails.
             return fault == Fault.KnownQuotaWithoutTotal ? descriptor with { Quota = new Quota(QuotaState.Known, 5, null) } : descriptor;
         }
 
@@ -78,7 +75,6 @@ public sealed class BrokenStorageFacts
         };
     }
 
-    // Commits even when aborted or disposed: an uncommitted write becomes visible.
     private sealed class CommitAlways(InMemoryStorage inner, WritePlan plan) : StorageWriteStream(new MemoryStream())
     {
         protected override async Task<ItemId> CommitCore(CancellationToken ct)

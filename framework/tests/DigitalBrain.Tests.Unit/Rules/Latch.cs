@@ -2,8 +2,6 @@ using DigitalBrain.Rules;
 
 namespace DigitalBrain.Tests.Unit.Rules;
 
-// The smallest aggregate in the house style: a closed union of phases, each phase owning only its legal moves,
-// and one data-dependent refusal. The facts in this folder and the property harness use it.
 internal sealed record Unlocked(int Opens);
 
 internal sealed record Locked(int Opens, string Code);

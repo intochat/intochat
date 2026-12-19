@@ -64,7 +64,6 @@ public sealed class OperationNeuronFacts
     public async Task PreparedWithApprovalEntersAwaitingApproval()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        // The operation asks its brain's confirmations as the turn's caller; a reaction runs as the brain's scheduler.
         context.Caller = DigitalBrain.Access.Caller.OfScheduler(new BrainId("b1"));
         var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
@@ -88,7 +87,6 @@ public sealed class OperationNeuronFacts
     public async Task OnResolvedIgnoresMismatchedPlanOrNonAwaitingPhase()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        // The operation asks its brain's confirmations as the turn's caller; a reaction runs as the brain's scheduler.
         context.Caller = DigitalBrain.Access.Caller.OfScheduler(new BrainId("b1"));
         var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
@@ -97,27 +95,17 @@ public sealed class OperationNeuronFacts
             OperationPhase.Running, false, 0d, null, context.Time.GetUtcNow(), context.Time.GetUtcNow());
         await neuron.Begin(initial);
 
-        var resolved = new ConfirmationResolved(
-            "cf-1", ConfirmationAction.Delete, "target",
-            ConfirmationPrincipal.App("requester"),
+        var resolved = new ConfirmationResolved("cf-1", ConfirmationAction.Delete, "target", ConfirmationPrincipal.App("requester"),
             null, ConfirmationPolicy.Always, ConfirmationOutcome.Approved, ConfirmationDenyReason.None, false, context.Time.GetUtcNow());
-
-        // Phase is Running, not AwaitingApproval -> OnResolved must be a no-op
         await neuron.OnResolved(resolved);
-        var state = (await neuron.Get())!;
-        Assert.Equal(OperationPhase.Running, state.Phase);
+        Assert.Equal(OperationPhase.Running, (await neuron.Get())!.Phase);
 
-        // Enter AwaitingApproval for cf-1
         var question = new ConfirmationPlan("cf-1", ConfirmationAction.Delete, true, "Title", "Body", "Yes", "No", "Target");
         await neuron.Prepared(new OperationApproval(question, "guard-1"));
-
-        // Receive OnResolved for cf-different -> must be a no-op
-        var mismatchedResolved = resolved with { PlanId = "cf-different" };
-        await neuron.OnResolved(mismatchedResolved);
+        await neuron.OnResolved(resolved with { PlanId = "cf-different" });
 
         var stateStillAwaiting = (await neuron.Get())!;
-        Assert.Equal(OperationPhase.AwaitingApproval, stateStillAwaiting.Phase);
-        Assert.Equal("cf-1", stateStillAwaiting.ApprovalPlanId);
+        Assert.Equal((OperationPhase.AwaitingApproval, "cf-1"), (stateStillAwaiting.Phase, stateStillAwaiting.ApprovalPlanId));
     }
 
     [Fact]
@@ -157,7 +145,6 @@ public sealed class OperationNeuronFacts
         var done = Assert.Single(context.Published.OfType<OperationDone>());
         Assert.IsType<OperationResult.Succeeded>(done.Result);
 
-        // Second Complete call returns existing state without new signals
         var completedAgain = await neuron.Complete(new OperationResult.Failed("err", "ignored"));
         Assert.Equal(OperationPhase.Done, completedAgain.Phase);
         Assert.IsType<OperationResult.Succeeded>(completedAgain.Result);

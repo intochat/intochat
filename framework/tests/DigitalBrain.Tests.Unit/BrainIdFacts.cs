@@ -4,7 +4,6 @@ namespace DigitalBrain.Tests.Unit;
 
 public sealed class BrainIdFacts
 {
-    // Samples of the legacy NeuronAddress.IsBrainId rule (os d9615c0d).
     [Theory]
     [InlineData("b1", true)]
     [InlineData("brain-42", true)]

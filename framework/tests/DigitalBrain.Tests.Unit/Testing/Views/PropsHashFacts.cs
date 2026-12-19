@@ -2,7 +2,6 @@ using DigitalBrain.UI;
 
 namespace DigitalBrain.Testing.Tests.Unit.Views;
 
-// Props hash their items in order, so two lists of one length with different items do not collide by construction.
 public sealed class PropsHashFacts
 {
     [Fact]

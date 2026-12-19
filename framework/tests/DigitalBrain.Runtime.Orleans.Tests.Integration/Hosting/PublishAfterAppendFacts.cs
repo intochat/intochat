@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-// 04 D-01, T-04-34: a signal is sent only for a durable entry.
 public sealed class PublishAfterAppendFacts(StatefulSilo silo) : IClassFixture<StatefulSilo>
 {
     [Fact]
@@ -55,7 +54,7 @@ public sealed class PublishAfterAppendFacts(StatefulSilo silo) : IClassFixture<S
 
         var page = await silo.History("b1").Read(NeuronId.Parse("b1/probe.counter/faulted"), 0, 10, ct);
         Assert.Equal(1, ((Counted)Assert.Single(page.Signals).Signal).Value);
-        await Task.Delay(500, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(500), ct);
         Assert.Empty(items);
     }
 }

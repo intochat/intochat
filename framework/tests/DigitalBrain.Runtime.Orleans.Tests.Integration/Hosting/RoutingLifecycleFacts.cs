@@ -22,30 +22,14 @@ public sealed class RoutingLifecycleFacts
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
         var entered = new TaskCompletionSource<IGrainContext>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var host = await new LocalSiloHostFactory(new HostedSilo.Hosted(), services =>
-        {
-            services.Configure<OrleansSdk.Configuration.SiloMessagingOptions>(options => options.ResponseTimeout = TimeSpan.FromSeconds(3));
-            services.AddSingleton<IIncomingGrainCallFilter>(new Admitted(entered));
-        }).Start(new InProcessHostOptions(), ct);
+        var host = await StartLifecycleHostAsync(entered, ct);
         var id = NeuronId.Parse("b1/probe.lifecycle/" + Guid.NewGuid().ToString("N"));
-        var probe = NeuronHosting.Get<ILifecycleProbe>(host.Services, id);
         var gate = id + "#held";
-        var held = probe.Hold(gate, retire: !external);
+        var held = NeuronHosting.Get<ILifecycleProbe>(host.Services, id).Hold(gate, retire: !external);
         Task<int> queued = Task.FromResult(0);
         try
         {
-            await ProbeLog.Until(() => TurnLog.Held.ContainsKey(gate), ct);
-            if (queuedCatchUp)
-            {
-                await host.Services.GetRequiredService<IGrainFactory>()
-                    .GetGrain<global::DigitalBrain.Runtime.Orleans.Synapses.ISynapseHost>(GrainId.Create("neuron.host", id.ToString())).CatchUp();
-            }
-            queued = probe.Touch();
-            var dispatch = host.Services.GetRequiredService<IGrainFactory>().GetGrain<INeuronHost>(GrainId.Create("neuron.host", id.ToString()));
-            Assert.False(await dispatch.IsInterleaved(new RuntimeInvocation("", NeuronProxy.ContractName(typeof(ILifecycleProbe)), id.ToString(), nameof(ILifecycleProbe.Touch), [])));
-            var context = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
-            if (external) { context.Deactivate(new DeactivationReason(DeactivationReasonCode.ShuttingDown, "Lifecycle regression"), ct); }
-            ProbeLog.Gate(gate).TrySetResult();
+            queued = await RunAdmittedCallDuringHoldAsync(host, id, gate, entered, external, queuedCatchUp, ct);
             await held.WaitAsync(TimeSpan.FromSeconds(5), ct);
             Assert.Equal(1, await queued.WaitAsync(TimeSpan.FromSeconds(5), ct));
         }
@@ -55,6 +39,31 @@ public sealed class RoutingLifecycleFacts
             try { await Task.WhenAll(held, queued).WaitAsync(TimeSpan.FromSeconds(5), ct); }
             finally { await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), ct); }
         }
+    }
+
+    private static Task<IInProcessHost> StartLifecycleHostAsync(TaskCompletionSource<IGrainContext> entered, CancellationToken ct)
+        => new LocalSiloHostFactory(new HostedSilo.Hosted(), services =>
+        {
+            services.Configure<OrleansSdk.Configuration.SiloMessagingOptions>(options => options.ResponseTimeout = TimeSpan.FromSeconds(3));
+            services.AddSingleton<IIncomingGrainCallFilter>(new Admitted(entered));
+        }).Start(new InProcessHostOptions(), ct);
+
+    private static async Task<Task<int>> RunAdmittedCallDuringHoldAsync(
+        IInProcessHost host, NeuronId id, string gate, TaskCompletionSource<IGrainContext> entered, bool external, bool queuedCatchUp, CancellationToken ct)
+    {
+        await ProbeLog.Until(() => TurnLog.Held.ContainsKey(gate), ct);
+        if (queuedCatchUp)
+        {
+            await host.Services.GetRequiredService<IGrainFactory>()
+                .GetGrain<global::DigitalBrain.Runtime.Orleans.Synapses.ISynapseHost>(GrainId.Create("neuron.host", id.ToString())).CatchUp();
+        }
+        var queued = NeuronHosting.Get<ILifecycleProbe>(host.Services, id).Touch();
+        var dispatch = host.Services.GetRequiredService<IGrainFactory>().GetGrain<INeuronHost>(GrainId.Create("neuron.host", id.ToString()));
+        Assert.False(await dispatch.IsInterleaved(new RuntimeInvocation("", NeuronProxy.ContractName(typeof(ILifecycleProbe)), id.ToString(), nameof(ILifecycleProbe.Touch), [])));
+        var context = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        if (external) { context.Deactivate(new DeactivationReason(DeactivationReasonCode.ShuttingDown, "Lifecycle regression"), ct); }
+        ProbeLog.Gate(gate).TrySetResult();
+        return queued;
     }
 
     private sealed class Admitted(TaskCompletionSource<IGrainContext> entered) : IIncomingGrainCallFilter

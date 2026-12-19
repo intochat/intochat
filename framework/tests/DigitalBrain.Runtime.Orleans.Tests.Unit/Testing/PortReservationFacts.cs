@@ -62,7 +62,6 @@ public sealed class PortReservationFacts
             gatewayPort = lease.GatewayPort;
         }
 
-        // Lock files are now released.
         var lockDir = Path.Combine(Path.GetTempPath(), "digitalbrain-port-locks");
         Assert.False(File.Exists(Path.Combine(lockDir, $"{siloPort}.lock")));
         Assert.False(File.Exists(Path.Combine(lockDir, $"{gatewayPort}.lock")));

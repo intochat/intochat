@@ -63,7 +63,7 @@ public sealed class MachineKeyFacts : IDisposable
     }
 
     [Fact]
-    [SupportedOSPlatform("windows")] // Skipped elsewhere.
+    [SupportedOSPlatform("windows")]
     public void The_earlier_text_format_opens_to_its_exact_text()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
@@ -151,7 +151,7 @@ public sealed class MachineKeyFacts : IDisposable
     }
 
     [Fact]
-    [UnsupportedOSPlatform("windows")] // Skipped there.
+    [UnsupportedOSPlatform("windows")]
     public void On_unix_the_key_file_is_0600()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix-only; Windows uses DPAPI and the protected ACL.");

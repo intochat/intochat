@@ -5,7 +5,6 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Testing.Tests.Unit.Hosting;
 
-// What a test sees of the neurons it hosts: a log, gates the test opens and points the neurons report reaching.
 public sealed class Probe : IServiceProvider
 {
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _gates = new(StringComparer.Ordinal);
@@ -135,7 +134,6 @@ public abstract class ProbeNeuron(Probe probe) : Neuron<Tally>, ITurnProbe
 
     public Task DeferEcho(string tag)
     {
-        // A call to itself would wait behind this turn; deferred, it runs once the turn has ended.
         Defer(async () => Probe.Write($"deferred:{await Get<ITurnProbe>(Id).Echo(tag)}"));
         Probe.Write($"turn:{tag}");
         return Task.CompletedTask;
@@ -164,7 +162,6 @@ public abstract class ProbeNeuron(Probe probe) : Neuron<Tally>, ITurnProbe
 [Neuron("turn.probe")]
 public sealed class TurnProbe(Probe probe) : ProbeNeuron(probe);
 
-// Calls whose tag starts with "q" interleave; every other call takes the turn.
 [InterleavesWhen(nameof(QuickTag))]
 public abstract class WhenProbeBase(Probe probe) : ProbeNeuron(probe)
 {
@@ -172,7 +169,6 @@ public abstract class WhenProbeBase(Probe probe) : ProbeNeuron(probe)
         => call.Arguments is [{ ValueKind: System.Text.Json.JsonValueKind.String } tag] && tag.GetString()!.StartsWith('q');
 }
 
-// [InterleavesWhen] is inherited from the base.
 [Neuron("turn.when")]
 public sealed class WhenProbe(Probe probe) : WhenProbeBase(probe);
 

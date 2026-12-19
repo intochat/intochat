@@ -29,17 +29,9 @@ public sealed class DddDomainModelFacts
     public void PoliciesState_evaluates_rules_and_sliding_windows_purely()
     {
         var now = DateTimeOffset.Parse("2026-11-10T12:00:00Z", CultureInfo.InvariantCulture);
-        var rule = new PolicyRule(
-            "r-1",
-            "payments.send",
-            PolicyMeasure.Sum,
-            new PolicyWindow(PolicyWindowKind.Day, null),
-            100m,
-            new PolicyCondition("currency", PolicyOp.Equals, "USD"),
-            "Allow at most 100 USD of payments.send per day when currency Equals USD",
-            now);
+        var rule = new PolicyRule("r-1", "payments.send", PolicyMeasure.Sum, new PolicyWindow(PolicyWindowKind.Day, null), 100m,
+            new PolicyCondition("currency", PolicyOp.Equals, "USD"), "Allow at most 100 USD of payments.send per day when currency Equals USD", now);
         var state = new PoliciesState([rule], [], []);
-
         var usdFacts = new Dictionary<string, string> { ["currency"] = "USD" };
         var eurFacts = new Dictionary<string, string> { ["currency"] = "EUR" };
 
@@ -48,7 +40,6 @@ public sealed class DddDomainModelFacts
         Assert.NotNull(afterFirst);
 
         var (_, overCapViolated) = afterFirst!.TryReserve("res-2", "payments.send", 50m, usdFacts, now.AddHours(1));
-        Assert.NotNull(overCapViolated);
         Assert.Equal("r-1", overCapViolated!.Id);
 
         var (unmatchedNext, unmatchedViolated) = afterFirst.TryReserve("res-3", "payments.send", 50m, eurFacts, now.AddHours(1));
@@ -56,8 +47,6 @@ public sealed class DddDomainModelFacts
         Assert.Null(unmatchedNext);
 
         var released = afterFirst.ReleaseReservation("res-1", now.AddHours(1));
-        Assert.NotNull(released);
-
         var (afterRelease, afterReleaseViolated) = released!.TryReserve("res-4", "payments.send", 50m, usdFacts, now.AddHours(1));
         Assert.Null(afterReleaseViolated);
         Assert.NotNull(afterRelease);

@@ -23,7 +23,6 @@ public sealed class BrainProbeState
     public int Value { get; set; }
 }
 
-/// <summary>A probe neuron keyed by a BrainId; its state lives in the platform store.</summary>
 public sealed class BrainProbeGrain([PersistentState("probe", "platform")] IPersistentState<BrainProbeState> state)
     : Grain, IBrainProbeGrain
 {
@@ -38,7 +37,6 @@ public sealed class BrainProbeGrain([PersistentState("probe", "platform")] IPers
     public Task<int> Recall() => Task.FromResult(state.State.Value);
 }
 
-// Orleans-only: the probe is a grain reached through the silo's own grain factory, so it stays beside the Orleans targets.
 public sealed class BrainActivationFacts(AzuriteFixture azurite)
 {
     public static TheoryData<string> Targets => new(LocalOrleansTarget.TargetName, AzuriteOrleansTarget.TargetName);

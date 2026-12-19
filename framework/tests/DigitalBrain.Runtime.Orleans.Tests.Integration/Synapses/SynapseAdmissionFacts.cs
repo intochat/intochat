@@ -3,7 +3,6 @@ using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
-// 04 D-08, D-12, T-04-36, T-04-37: subscribe-time admission and the explicit subscription.
 public sealed class SynapseAdmissionFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     [Fact]

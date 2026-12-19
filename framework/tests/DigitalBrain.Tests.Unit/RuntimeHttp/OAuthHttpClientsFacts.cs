@@ -6,8 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Tests.Unit.RuntimeHttp;
 
-// OAuth token and device endpoints come from connector definitions and integration settings, and every request carries a client
-// secret, a code or a refresh token, so no OAuth client may follow a redirect or reach the host's own network.
 public sealed class OAuthHttpClientsFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -41,7 +39,6 @@ public sealed class OAuthHttpClientsFacts
         using var provider = Services(allowLoopback: true);
         using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OAuthConnectionsOptions.DefaultHttpClientName);
 
-        // Port 9 (discard) is closed: the request gets as far as a refused socket instead of a refusal before any socket.
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.PostAsync(new Uri("http://127.0.0.1:9/token"), null, Ct));
         Assert.IsNotType<HostNotAllowedException>(error.InnerException);
     }

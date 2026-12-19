@@ -86,7 +86,7 @@ public sealed class NeuronProxyCancellationFacts
         var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("CollectibleProxyContract"), AssemblyBuilderAccess.RunAndCollect);
         var module = assembly.DefineDynamicModule("Main");
         var contract = module.DefineType("ICollectibleProbe", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
-        contract.DefineMethod("Ping", MethodAttributes.Public | TypeAttributes.Abstract | MethodAttributes.Virtual, typeof(Task<int>), Type.EmptyTypes);
+        contract.DefineMethod("Ping", MethodAttributes.Public | MethodAttributes.Abstract | MethodAttributes.Virtual, typeof(Task<int>), Type.EmptyTypes);
         var interfaceType = contract.CreateType();
 
         Assert.True(interfaceType.IsCollectible);

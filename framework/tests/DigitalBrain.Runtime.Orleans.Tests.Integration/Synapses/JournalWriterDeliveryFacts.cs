@@ -25,7 +25,7 @@ public sealed class JournalWriterDeliveryFacts(SynapseSilo silo) : IClassFixture
         await writer.Append("b1", null, Source, [Write("probe.counted", """{"value":8}""")], ct);
 
         await Heard.Until(Listener, 2, ct);
-        await Task.Delay(300, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
         Assert.Equal(["counted:7", "counted:8"], Heard.Of(Listener));
     }
 }

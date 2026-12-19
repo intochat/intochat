@@ -10,11 +10,9 @@ namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
 public interface IForger
 {
-    /// <summary>Asks for a synapse while naming a caller in its own arguments, as a forging module would.</summary>
     Task FollowClaiming(string source, string principal, string brain);
 }
 
-/// <summary>A subscriber that puts a caller in the call body; the runtime must not read it.</summary>
 [Neuron("probe.forger")]
 public sealed class ForgerNeuron : Neuron, IForger
 {
@@ -32,7 +30,6 @@ public interface IScoped
     Task<int> Ping();
 }
 
-/// <summary>A source that admits only a call stamped with principal <c>alice</c> of its own brain, recording what it saw.</summary>
 [Neuron("probe.scoped")]
 public sealed class ScopedNeuron : Neuron, IScoped
 {
@@ -52,7 +49,6 @@ public sealed class ScopedNeuron : Neuron, IScoped
     }
 }
 
-// 04-19, R4-19: AdmitSynapse sees the caller the kernel stamped (Context.Caller), never a caller the subscriber sends.
 public sealed class AdmissionCallerFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     private const string Source = "ac/probe.scoped/s";
@@ -76,7 +72,6 @@ public sealed class AdmissionCallerFacts(SynapseSilo silo) : IClassFixture<Synap
     public async Task A_caller_forged_in_the_call_body_is_ignored_and_an_unstamped_call_is_refused()
     {
         var subscriber = "ac/probe.forger/forged";
-        // Unstamped, the subscribing call itself is refused before the forger runs.
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => silo.Get<IForger>(subscriber).FollowClaiming(Source, "alice", "ac"));
         Assert.False(ForgerNeuron.Claimed.ContainsKey(subscriber));
         Assert.False(ScopedNeuron.Seen.ContainsKey(subscriber));

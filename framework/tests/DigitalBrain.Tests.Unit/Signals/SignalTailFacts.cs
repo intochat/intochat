@@ -15,12 +15,8 @@ public sealed class SignalTailFacts
         List<long> seen = [];
         using var stop = new CancellationTokenSource();
 
-        // Read 7 finds one signal; every other read is empty.
-        Task<SignalPage> Read(long since, int limit, CancellationToken ct)
-        {
-            IReadOnlyList<JournaledSignal> held = ++reads == 7 ? [new JournaledSignal(Publisher, 1, new StateChanged("n", "c"), DateTimeOffset.UnixEpoch)] : [];
-            return Task.FromResult(new SignalPage(0, 1, held));
-        }
+        Task<SignalPage> Read(long since, int limit, CancellationToken ct) => Task.FromResult(new SignalPage(0, 1,
+            ++reads == 7 ? [new JournaledSignal(Publisher, 1, new StateChanged("n", "c"), DateTimeOffset.UnixEpoch)] : []));
 
         Task Delay(TimeSpan wait, CancellationToken ct)
         {

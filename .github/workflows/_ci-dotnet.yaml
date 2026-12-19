@@ -67,7 +67,7 @@ jobs:
           if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
             dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
           else
-            for pkg in DigitalBrain DigitalBrain.Simulation DigitalBrain.Testing DigitalBrain.Testing.Silo DigitalBrain.Runtime.Orleans DigitalBrain.Identity.Local; do
+            for pkg in DigitalBrain DigitalBrain.Runtime.Synapses DigitalBrain.Simulation DigitalBrain.Testing DigitalBrain.Testing.Silo DigitalBrain.Runtime.Orleans DigitalBrain.Identity.Local; do
               dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
             done
           fi

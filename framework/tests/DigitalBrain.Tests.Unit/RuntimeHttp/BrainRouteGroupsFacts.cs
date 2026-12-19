@@ -57,16 +57,13 @@ public sealed class BrainRouteGroupsFacts
             },
             app => BrainRouteGroups.Brain(app, "/items").MapGet("", () => Results.Ok("ok")));
 
-        // No caller -> 401, initializer not invoked.
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.Send(HttpMethod.Get, "/brains/b1/items", null, Ct)).StatusCode);
         Assert.Empty(initializer.Calls);
 
-        // Denied by IBrainAccess -> 403, initializer not invoked.
         access.Allow = false;
         Assert.Equal(HttpStatusCode.Forbidden, (await host.Send(HttpMethod.Get, "/brains/b1/items", "ada", Ct)).StatusCode);
         Assert.Empty(initializer.Calls);
 
-        // Admitted by IBrainAccess -> 200, initializer invoked with (accountId, brainId).
         access.Allow = true;
         Assert.Equal(HttpStatusCode.OK, (await host.Send(HttpMethod.Get, "/brains/b1/items", "ada", Ct)).StatusCode);
         Assert.Equal([("ada", "b1")], initializer.Calls);
@@ -87,16 +84,13 @@ public sealed class BrainRouteGroupsFacts
 
         var http = new DefaultHttpContext { RequestServices = services };
 
-        // No ambient caller and no http.User -> 401.
         var unauth = await BrainRouteGroups.Decide(http, "b1");
         Assert.Equal(StatusCodes.Status401Unauthorized, Assert.IsAssignableFrom<IStatusCodeHttpResult>(unauth).StatusCode);
 
-        // Scheduler caller with For == null -> 403.
         ambient.Current = edge.Scheduler(new BrainId("b1"));
         var denied = await BrainRouteGroups.Decide(http, "b1");
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsAssignableFrom<IStatusCodeHttpResult>(denied).StatusCode);
 
-        // Person caller -> admitted, initializer called with account & brain.
         ambient.Current = edge.Person("ada", "acct-ada", new BrainId("b1"));
         var admitted = await BrainRouteGroups.Decide(http, "b1");
         Assert.Null(admitted);

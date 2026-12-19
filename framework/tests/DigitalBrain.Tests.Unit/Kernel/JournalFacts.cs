@@ -37,7 +37,6 @@ public sealed class JournalFacts
         var state = new RecordWrite("state", StateChange.Write, bytes, null);
         journal.Apply(journal.Decide("brain/test/1", state, null, "", [], 1000));
 
-        // Now expected version is 1, but we pass 99
         var staleWrite = new RecordWrite("state", StateChange.Write, bytes, 99);
         var ex = Assert.Throws<StaleVersionException>(() => journal.Decide("brain/test/1", staleWrite, null, "", [], 2000));
         Assert.Equal("brain/test/1", ex.Owner);
@@ -50,7 +49,7 @@ public sealed class JournalFacts
     public void Non_contiguous_apply_throws_InvalidDataException()
     {
         var journal = new Journal<string>();
-        var entry = new JournalEntry<string>(5, "owner", null, null, "", [], 1, 1, 1000); // Sequence should be 1
+        var entry = new JournalEntry<string>(5, "owner", null, null, "", [], 1, 1, 1000);
         Assert.Throws<InvalidDataException>(() => journal.Apply(entry));
     }
 

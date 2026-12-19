@@ -39,7 +39,6 @@ public sealed class CheckCounter : Neuron<CheckCounterState>, ICheckCounter
     public Task<int> Total() => Task.FromResult(State.Total);
 }
 
-// Ephemeral signals reach cluster listeners, not synapses (TestNeuronContext.PublishEphemeral), so the listener is one.
 public sealed class NeuronCheckFacts
 {
     private static readonly NeuronId Counter = NeuronId.Parse("b/check.counter/c");

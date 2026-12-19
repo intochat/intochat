@@ -80,7 +80,7 @@ public sealed class StorageConfirmationPromptFacts
             foreach (var connection in connections)
             {
                 try { _ = await connection.Capability.Stat(item, ct); return connection; }
-                catch (StorageException) { }
+                catch (StorageException ex) { _ = ex; }
             }
             throw new NotFound(item);
         },
@@ -88,7 +88,7 @@ public sealed class StorageConfirmationPromptFacts
 
     private static async Task<ConfirmationRequested> WaitAny(TestConfirmations confirmations)
         => (await AsyncWait.ForValueAsync(
-            () => Task.FromResult(confirmations.Waiting.FirstOrDefault()),
+            () => Task.FromResult(confirmations.Waiting.Count > 0 ? confirmations.Waiting[0] : null),
             found => found is not null,
             message: "Nothing was asked.",
             ct: Ct))!;
@@ -218,7 +218,7 @@ public sealed class StorageConfirmationPromptFacts
             foreach (var connection in connections)
             {
                 try { _ = await connection.Capability.Stat(item, ct); return connection; }
-                catch (NotFound) { }
+                catch (NotFound ex) { _ = ex; }
             }
             throw new NotFound(item);
         }, (_, _, _) => throw new InvalidOperationException("Prompt rendering must not execute storage writes."));

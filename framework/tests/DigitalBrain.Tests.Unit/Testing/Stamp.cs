@@ -2,8 +2,6 @@ using DigitalBrain.Access;
 
 namespace DigitalBrain.Testing.Tests.Unit;
 
-// Stamps a caller on the TestOS ambient, which every TestOS shares. A fact that drives the kernel's own machinery (installs,
-// deliveries, turns, state views) runs as the kernel; a fact about a person or an app stamps that caller instead.
 internal static class TestStamp
 {
     private static readonly EdgeAuthority Edge = new(TestCallerAmbient.Instance);

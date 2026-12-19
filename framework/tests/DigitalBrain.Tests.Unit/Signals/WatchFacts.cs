@@ -1,6 +1,7 @@
 using DigitalBrain.Neurons;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Signals.Watch;
+using DigitalBrain.Testing;
 
 namespace DigitalBrain.Tests.Unit.Signals;
 
@@ -8,7 +9,6 @@ public sealed class WatchFacts
 {
     public sealed record Changed(int Value) : Signal;
 
-    // Serves each neuron its prepared signals after reporting the subscription, then keeps the stream open.
     private sealed class FakeWatch(Dictionary<string, int[]> signals) : ISignalWatch
     {
         public List<string> Subscribed { get; } = [];
@@ -19,7 +19,7 @@ public sealed class WatchFacts
             Subscribed.Add((string)neuron);
             await onSubscribed();
             foreach (var value in signals[(string)neuron]) { yield return (T)(Signal)new Changed(value); }
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await WaitUntilCanceledAsync(cancellationToken);
         }
     }
 
@@ -69,8 +69,6 @@ public sealed class WatchFacts
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
-    // One channel per neuron that the test publishes into. DeliveredAsync reports a publish as delivered once the
-    // pump has moved it on, so a coalescing reader sees the whole burst queued.
     private sealed class ControlledWatch : ISignalWatch, ISignalDelivery
     {
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.Channels.Channel<Signal>> channels = new();
@@ -98,10 +96,8 @@ public sealed class WatchFacts
             }
         }
 
-        public async Task DeliveredAsync(CancellationToken cancellationToken)
-        {
-            while (Volatile.Read(ref moved) < Volatile.Read(ref published)) { await Task.Delay(1, cancellationToken); }
-        }
+        public Task DeliveredAsync(CancellationToken cancellationToken)
+            => AsyncWait.EventuallyAsync(() => Volatile.Read(ref moved) >= Volatile.Read(ref published), Patience, ct: cancellationToken);
     }
 
     private sealed class FailingWatch(bool afterSubscribed) : ISignalWatch
@@ -126,27 +122,27 @@ public sealed class WatchFacts
         var sources = Sources.Named<string, RegistryChanged, string>("registry", (_, _) => Task.FromResult(members));
         await using var stream = Sources.Stream<Changed>(watch, sources, null, () => reselected.Release(), ct).GetAsyncEnumerator(ct);
 
-        async Task<int> Next()
-        {
-            Assert.True(await stream.MoveNextAsync().AsTask().WaitAsync(Patience, ct));
-            return stream.Current.Value;
-        }
-
         watch.Publish("a", new Changed(1));
-        Assert.Equal(1, await Next());
+        Assert.Equal(1, await NextChangedValueAsync(stream, ct));
 
         members = ["a", "b"];
         watch.Publish("registry", new RegistryChanged());
         Assert.True(await reselected.WaitAsync(Patience, ct));
         watch.Publish("b", new Changed(2));
-        Assert.Equal(2, await Next());
+        Assert.Equal(2, await NextChangedValueAsync(stream, ct));
 
         members = ["b"];
         watch.Publish("registry", new RegistryChanged());
         Assert.True(await reselected.WaitAsync(Patience, ct));
         watch.Publish("a", new Changed(9));
         watch.Publish("b", new Changed(3));
-        Assert.Equal(3, await Next());
+        Assert.Equal(3, await NextChangedValueAsync(stream, ct));
+    }
+
+    private static async Task<int> NextChangedValueAsync(IAsyncEnumerator<Changed> stream, CancellationToken ct)
+    {
+        Assert.True(await stream.MoveNextAsync().AsTask().WaitAsync(Patience, ct));
+        return stream.Current.Value;
     }
 
     [Fact]
@@ -165,7 +161,6 @@ public sealed class WatchFacts
             }
             return Task.CompletedTask;
         }, cts.Token).WaitAsync(Patience, TestContext.Current.CancellationToken);
-        // Once when registered, once for the five queued signals, once for the one posted during that rebuild.
         Assert.Equal(3, rebuilds);
     }
 
@@ -192,8 +187,24 @@ public sealed class WatchFacts
 
     private static async IAsyncEnumerable<int> Never([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        await WaitUntilCanceledAsync(cancellationToken);
         yield break;
+    }
+
+    private static Task WaitUntilCanceledAsync(CancellationToken cancellationToken)
+    {
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = cancellationToken.Register(static s => ((TaskCompletionSource)s!).TrySetCanceled(), waiting);
+        return waiting.Task.ContinueWith(
+            static (task, state) =>
+            {
+                ((CancellationTokenRegistration)state!).Dispose();
+                return task;
+            },
+            registration,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default).Unwrap();
     }
 
     private sealed class Handle(Action release) : IAsyncDisposable

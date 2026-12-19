@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using DigitalBrain.Runtime.Orleans.Placement;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Orleans.Hosting;
@@ -8,12 +9,8 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-// Two in-process silos of one cluster on loopback. Start returns once each silo sees both silos active and holds both silos'
-// grain manifests: placement chooses among the silos of the local manifest, so before that a silo places on itself alone.
 internal sealed class TwoSiloCluster : IAsyncDisposable
 {
-    // Membership and manifest gossip between two in-process silos; generous because a loaded CI runner is slow, and nothing
-    // here measures how fast a silo joins.
     private static readonly TimeSpan JoinBudget = TimeSpan.FromSeconds(60);
 
     private TwoSiloCluster(IHost first, IHost second)
@@ -47,11 +44,9 @@ internal sealed class TwoSiloCluster : IAsyncDisposable
         }
     }
 
-    // The silo the brain-affine director picks for a brain: the same rendezvous hash over the two active silos.
     public string SiloOf(string brain)
         => Silos().MaxBy(silo => BrainAffinePlacementDirector.ComputeWeight(brain, silo.ToParsableString()))!.ToString();
 
-    // Brains named prefix0, prefix1, ... until each silo is the affine silo of at least perSilo of them.
     public IReadOnlyList<string> BrainsOnBothSilos(string prefix, int perSilo)
     {
         var silos = Silos().Select(silo => silo.ToString()).ToArray();
@@ -90,15 +85,8 @@ internal sealed class TwoSiloCluster : IAsyncDisposable
             .Where(member => member.Status == SiloStatus.Active)
             .Select(member => member.SiloAddress)];
 
-    private async Task UntilJoined(CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(JoinBudget);
-        while (!(Joined(First) && Joined(Second)))
-        {
-            await Task.Delay(50, limit.Token);
-        }
-    }
+    private Task UntilJoined(CancellationToken ct)
+        => AsyncWait.EventuallyAsync(() => Joined(First) && Joined(Second), JoinBudget, ct: ct);
 
     private static bool Joined(IHost silo)
     {

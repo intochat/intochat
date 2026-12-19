@@ -1,6 +1,7 @@
 using DigitalBrain.Neurons;
 using DigitalBrain.Tests.Unit.Neurons;
 using DigitalBrain.UI;
+using DigitalBrain.Units;
 using static DigitalBrain.Tests.Unit.Screens.ScreenSlotFacts;
 
 namespace DigitalBrain.Tests.Unit.Screens;

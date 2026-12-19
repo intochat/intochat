@@ -48,7 +48,7 @@ public sealed class ScheduleFacts
     public void WeeklyNextAfterLandsOnTheDay()
     {
         var s = Schedule.Parse("Mon 00:00");
-        var now = new DateTimeOffset(2026, 11, 4, 0, 0, 0, TimeSpan.Zero); // a Wednesday
+        var now = new DateTimeOffset(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
         Assert.Equal(DayOfWeek.Monday, s.NextAfter(now).DayOfWeek);
         Assert.Equal(new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero), s.NextAfter(now));
     }
@@ -56,14 +56,14 @@ public sealed class ScheduleFacts
     [Fact]
     public void WeeklyNextAfterExactlyOnTheOccurrenceYieldsTheNextWeek()
     {
-        var now = new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero); // a Monday
+        var now = new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero);
         Assert.Equal(new DateTimeOffset(2026, 11, 16, 0, 0, 0, TimeSpan.Zero), Schedule.Parse("Mon 00:00").NextAfter(now));
     }
 
     [Fact]
     public void WeeklyNextAfterWrapsFromSunday()
     {
-        var now = new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero); // a Sunday
+        var now = new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
         Assert.Equal(new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero), Schedule.Parse("Mon 00:00").NextAfter(now));
     }
 

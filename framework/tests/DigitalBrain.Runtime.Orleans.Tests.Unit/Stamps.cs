@@ -3,7 +3,6 @@ using DigitalBrain.Runtime.Orleans.Access;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 
-// Stamps a caller on the Orleans ambient the way the kernel and its edge do (this assembly cannot construct a Caller itself).
 internal static class Stamps
 {
     public static Caller Person(string principal, string account, string brain, string? conversation = null)

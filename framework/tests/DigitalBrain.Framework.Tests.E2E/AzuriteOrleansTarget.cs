@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using DigitalBrain.Hosting;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Azure;
 using DigitalBrain.Runtime.Orleans.Azure.Tests.Integration;
-using DigitalBrain.Hosting;
+using DigitalBrain.Testing;
 using DigitalBrain.Testing.Conformance.Host;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,10 +13,6 @@ using Microsoft.Extensions.Hosting;
 
 namespace DigitalBrain.Framework.Tests.E2E;
 
-/// <summary>
-/// The cloud topology (CloudProfile: Azure table clustering and reminders, blob storage) against Azurite. No Key Vault is
-/// configured (04-06 R4-08): the profile falls back to the machine-key secrets source.
-/// </summary>
 public sealed class AzuriteOrleansTarget(AzuriteFixture azurite) : OrleansFrameworkTarget
 {
     public const string TargetName = "azurite-orleans";
@@ -72,12 +69,7 @@ public sealed class AzuriteOrleansTarget(AzuriteFixture azurite) : OrleansFramew
         public async ValueTask DisposeAsync()
         {
             await Stop(CancellationToken.None);
-            for (var attempt = 0; Directory.Exists(Home); attempt++)
-            {
-                try { Directory.Delete(Home, recursive: true); }
-                catch (IOException) when (attempt < 10) { await Task.Delay(100); }
-                catch (UnauthorizedAccessException) when (attempt < 10) { await Task.Delay(100); }
-            }
+            TempDirectory.DeleteIfPresent(Home);
         }
 
         private async Task Stop(CancellationToken ct)
@@ -99,10 +91,22 @@ public sealed class AzuriteOrleansTarget(AzuriteFixture azurite) : OrleansFramew
                 [RuntimeOptions.Default.CloudStorageKey] = storage,
                 [TopologyContext.SiloPortKey] = FreePort().ToString(CultureInfo.InvariantCulture),
             };
-            // The 03-09 probe host keeps its vault URL with the in-memory master key; framework hosts run with no vault at all.
             if (modules is null) { values[RuntimeOptions.Default.CloudKeyVaultKey] = "https://e2e-vault.vault.azure.net/"; }
             foreach (var (key, value) in configuration ?? new Dictionary<string, string?>()) { values[key] = value; }
             builder.Configuration.AddInMemoryCollection(values);
+            ConfigureCloud(builder);
+            builder.UseOrleans(silo =>
+            {
+                silo.ConfigureTopologySilo();
+                silo.Configure<Orleans.Configuration.ClusterOptions>(o => { o.ClusterId = _clusterId; o.ServiceId = _clusterId; });
+                silo.Configure<Orleans.Configuration.EndpointOptions>(o => o.AdvertisedIPAddress = IPAddress.Loopback);
+                configureServices?.Invoke(silo.Services);
+            });
+            return builder.Build();
+        }
+
+        private void ConfigureCloud(HostApplicationBuilder builder)
+        {
             if (modules is null)
             {
                 builder.UseClusterStore(_ => { });
@@ -115,14 +119,6 @@ public sealed class AzuriteOrleansTarget(AzuriteFixture azurite) : OrleansFramew
                 builder.UseClusterStore(new BrainStorageRegistration([.. modules.Select(module => module.Assembly).Distinct()]));
                 builder.UseModuleTopology(modules, [], new CloudProfile());
             }
-            builder.UseOrleans(silo =>
-            {
-                silo.ConfigureTopologySilo();
-                silo.Configure<Orleans.Configuration.ClusterOptions>(o => { o.ClusterId = _clusterId; o.ServiceId = _clusterId; });
-                silo.Configure<Orleans.Configuration.EndpointOptions>(o => o.AdvertisedIPAddress = IPAddress.Loopback);
-                configureServices?.Invoke(silo.Services);
-            });
-            return builder.Build();
         }
 
         private static int FreePort()

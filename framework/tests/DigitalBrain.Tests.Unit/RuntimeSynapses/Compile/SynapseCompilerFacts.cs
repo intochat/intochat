@@ -9,7 +9,6 @@ namespace DigitalBrain.Runtime.Synapses.Tests.Unit.Compile;
 
 public sealed class SynapseCompilerFacts
 {
-    // Plan 1's weekly-cap file (tests/DigitalBrain.Framework.Tests.E2E/WeeklyCap), as a synapse author writes it.
     internal const string Budget = """
         namespace Me.Budget;
 
@@ -71,7 +70,11 @@ public sealed class SynapseCompilerFacts
         var smaller = new ReferenceSet(refs.References.Skip(1).ToArray());
         Assert.NotEqual(refs.Fingerprint, smaller.Fingerprint);
         Assert.NotEqual(first.Hash, new SynapseCompiler(smaller).Compile(Source(Budget)).Hash);
+        AssertConcurrentCompilation(refs);
+    }
 
+    private static void AssertConcurrentCompilation(ReferenceSet refs)
+    {
         var concurrentCompiler = new SynapseCompiler(refs);
         Parallel.For(0, 12, i =>
         {
@@ -90,42 +93,33 @@ public sealed class SynapseCompilerFacts
     {
         var refs = ReferenceSet.FromDefaultContext();
         var compiler = new SynapseCompiler(refs);
+        AssertSyntaxAndDiagnosticRules(compiler);
+        AssertCrashSizeAndCrossAssemblyRules(refs, compiler);
+    }
 
+    private static void AssertSyntaxAndDiagnosticRules(SynapseCompiler compiler)
+    {
         var syntax = compiler.Compile(Source("namespace Me.Budget;\n\npublic static class Broken\n{\n    public static int X() => ;\n}\n"));
         Assert.False(syntax.Success);
         var cs1525 = Assert.Single(syntax.Diagnostics, d => d.Id == "CS1525");
         Assert.Equal(("Budget.cs", 5), (cs1525.File, cs1525.Line));
 
-        var db0041 = compiler.Compile(Source("""
-            namespace Me.Budget;
-            [Signal("payments.charging")] public sealed record Charging(decimal Amount) : Signal;
-            public static class Gates { [Synapse(typeof(Charging), "week")] public static WeekSpend Cap(Charging s, string t) => new(); }
-            """));
+        var db0041 = compiler.Compile(Source("namespace Me.Budget;\n[Signal(\"payments.charging\")] public sealed record Charging(decimal Amount) : Signal;\npublic static class Gates { [Synapse(typeof(Charging), \"week\")] public static WeekSpend Cap(Charging s, string t) => new(); }"));
         Assert.False(db0041.Success);
         Assert.Single(db0041.Diagnostics, d => d.Id == "DB0041");
 
-        var db0043 = compiler.Compile(Source("""
-            namespace Me.Budget;
-            [Signal("payments.charging")] public sealed record Charging(decimal Amount) : Signal;
-            [State("week")] public sealed record WeekSpend(decimal Spent = 0, string Status = "") { public WeekSpend() : this(0, "") { } }
-            public static class Reactions { [Synapse(typeof(Charging), "week")] public static WeekSpend Charge(Charging s, WeekSpend t) => t; }
-            """));
+        var db0043 = compiler.Compile(Source("namespace Me.Budget;\n[Signal(\"payments.charging\")] public sealed record Charging(decimal Amount) : Signal;\n[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string Status = \"\") { public WeekSpend() : this(0, \"\") { } }\npublic static class Reactions { [Synapse(typeof(Charging), \"week\")] public static WeekSpend Charge(Charging s, WeekSpend t) => t; }"));
         Assert.True(db0043.Success);
         Assert.Single(db0043.Diagnostics, d => d.Id == "DB0043");
 
-        var db0044 = compiler.Compile(Source("""
-            namespace Me.Budget;
-            using DigitalBrain.Neurons;
-            [State("week")] public sealed record WeekSpend(decimal Spent = 0) { public WeekSpend() : this(0) { } }
-            public static class Reactions { [On] public static void Roll() { } }
-            """));
+        var db0044 = compiler.Compile(Source("namespace Me.Budget;\nusing DigitalBrain.Neurons;\n[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { public WeekSpend() : this(0) { } }\npublic static class Reactions { [On] public static void Roll() { } }"));
         Assert.False(db0044.Success);
         Assert.Contains(db0044.Diagnostics, d => d.Id == "DB0044");
+    }
 
-        var noSpec = compiler.Compile(Source("""
-            namespace Me.Budget;
-            public sealed class Sneaky : Screen<object> { protected override View Render(object state) => new("test", new Column([])); }
-            """));
+    private static void AssertCrashSizeAndCrossAssemblyRules(ReferenceSet refs, SynapseCompiler compiler)
+    {
+        var noSpec = compiler.Compile(Source("namespace Me.Budget;\npublic sealed class Sneaky : Screen<object> { protected override View Render(object state) => new(\"test\", new Column([])); }"));
         Assert.False(noSpec.Success);
         Assert.Contains(noSpec.Diagnostics, d => d.Id.StartsWith("DB00", StringComparison.Ordinal));
 
@@ -141,17 +135,18 @@ public sealed class SynapseCompilerFacts
         Assert.False(oversized.Success);
         Assert.Single(oversized.Diagnostics, d => d.Id == "DB0048");
 
+        AssertCrossAssemblyRejected(refs, compiler);
+    }
+
+    private static void AssertCrossAssemblyRejected(ReferenceSet refs, SynapseCompiler compiler)
+    {
         var library = compiler.Compile(Source(Budget, "Me.Library"));
         var libraryPath = Path.Combine(Path.GetTempPath(), $"synapse.Me.Library.{Guid.NewGuid():N}.dll");
         File.WriteAllBytes(libraryPath, library.Assembly.ToArray());
         try
         {
             var withLib = new ReferenceSet([.. refs.References, MetadataReference.CreateFromImage(library.Assembly, filePath: libraryPath)]);
-            var db0042 = new SynapseCompiler(withLib).Compile(Source("""
-                namespace Me.Other;
-                using Me.Budget;
-                public static class Gates { [Synapse(typeof(Charging), "week")] public static WeekSpend Cap(Charging s, WeekSpend t) => t; }
-                """, "Me.Other"));
+            var db0042 = new SynapseCompiler(withLib).Compile(Source("namespace Me.Other;\nusing Me.Budget;\npublic static class Gates { [Synapse(typeof(Charging), \"week\")] public static WeekSpend Cap(Charging s, WeekSpend t) => t; }", "Me.Other"));
             Assert.False(db0042.Success);
             Assert.Contains(db0042.Diagnostics, d => d.Id == "DB0042");
         }

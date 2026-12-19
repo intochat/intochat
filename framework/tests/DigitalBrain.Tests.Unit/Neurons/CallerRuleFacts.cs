@@ -15,7 +15,6 @@ public sealed class CallerRuleProbe : Neuron
     public bool IsSameBrain() => IsSameBrainCaller();
 }
 
-// One caller rule on the neuron base: no caller means refused, never "treated as the owner".
 public sealed class CallerRuleFacts
 {
     private static readonly BrainId Brain = new("alice");
@@ -66,7 +65,6 @@ public sealed class CallerRuleFacts
         Assert.False(probe.IsSameBrain());
     }
 
-    // The kernel of the system brain acts in a person's brain but is not of it; the rule does not widen for it.
     [Fact]
     public void The_kernel_of_another_brain_is_not_of_this_brain()
     {

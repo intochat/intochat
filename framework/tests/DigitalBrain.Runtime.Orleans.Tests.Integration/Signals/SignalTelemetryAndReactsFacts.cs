@@ -4,13 +4,10 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 using DigitalBrain.Signals;
+using DigitalBrain.Testing;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Signals;
 
-/// <summary>
-/// Proves first-class <c>DigitalBrain.Signals</c> spans and declarative <c>[Reacts]</c>
-/// lazy-activation wiring end-to-end on the Orleans runtime (<c>BrainLog</c> + <c>GrainNudge</c>).
-/// </summary>
 public sealed class SignalTelemetryAndReactsFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     private const string SecretPayload = "ORLEANS_SECRET_PAYLOAD_DO_NOT_LEAK_42";
@@ -35,64 +32,71 @@ public sealed class SignalTelemetryAndReactsFacts(SynapseSilo silo) : IClassFixt
         const string OtherSource = $"{Brain}/probe.os09.orleans.other/o1";
         const string Reactor = $"{Brain}/probe.os09.orleans.reactor/default";
 
-        // Non-matching source must not deliver to [Reacts(typeof(IOrleansPingSource), ...)].
         await silo.Get<IOrleansOtherPingSource>(OtherSource).Emit(99, "ignored");
-
-        // Matching source lazy-activates the never-activated reactor neuron via BrainLog + GrainNudge.
         await silo.Get<IOrleansPingSource>(Source).Emit(1, SecretPayload);
 
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        int[] received;
-        while ((received = await silo.Get<IOrleansPingReactor>(Reactor).Received()).Length < 1 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, Ct);
-        }
-        Assert.Equal([1], received);
+        Assert.Equal<int[]>([1], await WaitReceivedAsync(Reactor, 1));
+        var activities = await WaitAckActivitiesAsync(captured, Source, Reactor);
+        AssertTelemetrySpans(activities, Source, Reactor);
+    }
 
-        // Wait briefly for downstream publish span of OrleansPingAck to complete.
-        var spanDeadline = DateTime.UtcNow.AddSeconds(10);
-        Activity[] activities;
-        while (true)
+    private async Task<int[]> WaitReceivedAsync(string reactor, int minCount)
+    {
+        int[] received = [];
+        await AsyncWait.EventuallyAsync(async () =>
+        {
+            received = await silo.Get<IOrleansPingReactor>(reactor).Received();
+            return received.Length >= minCount;
+        }, TimeSpan.FromSeconds(20), ct: Ct);
+        return received;
+    }
+
+    private static async Task<Activity[]> WaitAckActivitiesAsync(ConcurrentQueue<Activity> captured, string source, string reactor)
+    {
+        Activity[] activities = [];
+        await AsyncWait.EventuallyAsync(() =>
         {
             activities = captured
-                .Where(a => string.Equals(a.GetTagItem(SignalTelemetry.PublisherTag) as string, Source, StringComparison.Ordinal)
-                         || string.Equals(a.GetTagItem(SignalTelemetry.PublisherTag) as string, Reactor, StringComparison.Ordinal))
+                .Where(a => string.Equals(a.GetTagItem(SignalTelemetry.PublisherTag) as string, source, StringComparison.Ordinal)
+                         || string.Equals(a.GetTagItem(SignalTelemetry.PublisherTag) as string, reactor, StringComparison.Ordinal))
                 .ToArray();
-            if (activities.Any(a => a.OperationName == SignalTelemetry.PublishSpanName
-                                 && string.Equals(a.GetTagItem(SignalTelemetry.AliasTag) as string, "probe.os09.orleans.ack", StringComparison.Ordinal))
-                || DateTime.UtcNow >= spanDeadline)
-            {
-                break;
-            }
-            await Task.Delay(25, Ct);
-        }
+            return activities.Any(a => a.OperationName == SignalTelemetry.PublishSpanName
+                                    && string.Equals(a.GetTagItem(SignalTelemetry.AliasTag) as string, "probe.os09.orleans.ack", StringComparison.Ordinal));
+        }, TimeSpan.FromSeconds(10), ct: Ct);
+        return activities;
+    }
 
+    private static void AssertTelemetrySpans(Activity[] activities, string source, string reactor)
+    {
         var publishPing = Assert.Single(activities, a =>
             a.OperationName == SignalTelemetry.PublishSpanName
             && string.Equals(a.GetTagItem(SignalTelemetry.AliasTag) as string, "probe.os09.orleans.ping", StringComparison.Ordinal));
         Assert.Equal(ActivityKind.Producer, publishPing.Kind);
-        Assert.Equal(Source, publishPing.GetTagItem(SignalTelemetry.PublisherTag));
+        Assert.Equal(source, publishPing.GetTagItem(SignalTelemetry.PublisherTag));
         Assert.Equal(1L, publishPing.GetTagItem(SignalTelemetry.SequenceTag));
 
         var reactPing = Assert.Single(activities, a =>
             a.OperationName == SignalTelemetry.ReactSpanName
             && string.Equals(a.GetTagItem(SignalTelemetry.AliasTag) as string, "probe.os09.orleans.ping", StringComparison.Ordinal));
         Assert.Equal(ActivityKind.Consumer, reactPing.Kind);
-        Assert.Equal(Source, reactPing.GetTagItem(SignalTelemetry.PublisherTag));
-        Assert.Equal(Reactor, reactPing.GetTagItem(SignalTelemetry.SubscriberTag));
-        // Brain-wide subscriptions carry the brain position (2, after OtherSource emitted at position 1).
+        Assert.Equal(source, reactPing.GetTagItem(SignalTelemetry.PublisherTag));
+        Assert.Equal(reactor, reactPing.GetTagItem(SignalTelemetry.SubscriberTag));
         var reactSeq = Assert.IsType<long>(reactPing.GetTagItem(SignalTelemetry.SequenceTag));
         Assert.Equal(2L, reactSeq);
-        Assert.Equal(Causation.Address(NeuronId.Parse(Source), reactSeq), reactPing.GetTagItem(SignalTelemetry.CausationIdTag));
+        Assert.Equal(Causation.Address(NeuronId.Parse(source), reactSeq), reactPing.GetTagItem(SignalTelemetry.CausationIdTag));
 
+        AssertAckSpanAndSafety(activities, source, reactor, reactSeq);
+    }
+
+    private static void AssertAckSpanAndSafety(Activity[] activities, string source, string reactor, long reactSeq)
+    {
         var publishAck = Assert.Single(activities, a =>
             a.OperationName == SignalTelemetry.PublishSpanName
             && string.Equals(a.GetTagItem(SignalTelemetry.AliasTag) as string, "probe.os09.orleans.ack", StringComparison.Ordinal));
-        Assert.Equal(Reactor, publishAck.GetTagItem(SignalTelemetry.PublisherTag));
+        Assert.Equal(reactor, publishAck.GetTagItem(SignalTelemetry.PublisherTag));
         Assert.Equal(1L, publishAck.GetTagItem(SignalTelemetry.SequenceTag));
-        Assert.Equal(Causation.Address(NeuronId.Parse(Source), reactSeq), publishAck.GetTagItem(SignalTelemetry.CausationIdTag));
+        Assert.Equal(Causation.Address(NeuronId.Parse(source), reactSeq), publishAck.GetTagItem(SignalTelemetry.CausationIdTag));
 
-        // Strict PII/payload safety check across all emitted spans.
         foreach (var activity in activities)
         {
             Assert.DoesNotContain(SecretPayload, activity.DisplayName, StringComparison.Ordinal);
@@ -114,25 +118,11 @@ public sealed class SignalTelemetryAndReactsFacts(SynapseSilo silo) : IClassFixt
         const string Reactor = $"{Brain}/probe.os09.orleans.reactor/default";
 
         await silo.Get<IOrleansPingSource>(Source).Emit(10, "first");
+        Assert.Equal<int[]>([10], await WaitReceivedAsync(Reactor, 1));
 
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        int[] received;
-        while ((received = await silo.Get<IOrleansPingReactor>(Reactor).Received()).Length < 1 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, Ct);
-        }
-        Assert.Equal([10], received);
-
-        // Force grain deactivation, then emit a second signal: reactor must re-activate without replaying 10.
         await silo.DeactivateAll();
         await silo.Get<IOrleansPingSource>(Source).Emit(20, "second");
-
-        deadline = DateTime.UtcNow.AddSeconds(20);
-        while ((received = await silo.Get<IOrleansPingReactor>(Reactor).Received()).Length < 2 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, Ct);
-        }
-        Assert.Equal([10, 20], received);
+        Assert.Equal<int[]>([10, 20], await WaitReceivedAsync(Reactor, 2));
     }
 }
 

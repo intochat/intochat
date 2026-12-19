@@ -10,50 +10,37 @@ public sealed class ExternalCallHandlerFacts
     {
         var ct = TestContext.Current.CancellationToken;
         var registry = new ModulePriceListRegistry(
-        [
-            new ModulePriceListRegistration("gmail", typeof(DummyPriceList),
-            [
-                new ExternalOperationDescriptor("gmail.messages.list", "google", "request"),
-            ]),
-        ]);
+            [new ModulePriceListRegistration("gmail", typeof(DummyPriceList), [new ExternalOperationDescriptor("gmail.messages.list", "google", "request")])]);
         var meter = new FakeCostMeter();
         var accessor = new FakeContextAccessor("trace-1");
 
-        using var okTransport = new StubTransport(HttpStatusCode.OK);
-        using var okHandler = new ExternalCallHandler(meter, registry, accessor) { InnerHandler = okTransport };
-        using var okClient = new HttpClient(okHandler);
-
-        using var okRequest = new HttpRequestMessage(HttpMethod.Get, "https://api.example.test/messages");
-        okRequest.SetExternalCall(new ExternalCallMetadata("gmail.messages.list", Funding.OwnConnection, new CostSubject(App: "mail"), "inv-1"));
-
-        using var okResponse = await okClient.SendAsync(okRequest, ct);
+        using var okResponse = await SendExternalRequestAsync(meter, registry, accessor, HttpStatusCode.OK, "inv-1", new CostSubject(App: "mail"), ct);
         Assert.Equal(HttpStatusCode.OK, okResponse.StatusCode);
-        Assert.Single(meter.Begun);
-        Assert.Equal("gmail.messages.list", meter.Begun[0].Operation);
-        Assert.Equal("inv-1", meter.Begun[0].InvocationId);
-        Assert.Single(meter.Dispatched);
+        Assert.Equal(("gmail.messages.list", "inv-1"), (meter.Begun[0].Operation, meter.Begun[0].InvocationId));
         var okCompleted = Assert.Single(meter.Completed);
-        Assert.Equal(ExternalCallOutcomeKind.Succeeded, okCompleted.Outcome.Kind);
-        Assert.Equal(200, okCompleted.Outcome.HttpStatusCode);
-        Assert.NotNull(okResponse.GetExternalAccounting());
+        Assert.Equal((ExternalCallOutcomeKind.Succeeded, 200), (okCompleted.Outcome.Kind, okCompleted.Outcome.HttpStatusCode));
         Assert.Equal(ExternalAccountingStatus.Settled, okResponse.GetExternalAccounting()!.Status);
 
         meter.Reset();
-
-        using var failTransport = new StubTransport(HttpStatusCode.InternalServerError);
-        using var failHandler = new ExternalCallHandler(meter, registry, accessor) { InnerHandler = failTransport };
-        using var failClient = new HttpClient(failHandler);
-
-        using var failRequest = new HttpRequestMessage(HttpMethod.Get, "https://api.example.test/messages");
-        failRequest.SetExternalCall(new ExternalCallMetadata("gmail.messages.list", Funding.OwnConnection, null, "inv-2"));
-
-        using var failResponse = await failClient.SendAsync(failRequest, ct);
+        using var failResponse = await SendExternalRequestAsync(meter, registry, accessor, HttpStatusCode.InternalServerError, "inv-2", null, ct);
         Assert.Equal(HttpStatusCode.InternalServerError, failResponse.StatusCode);
+        var failCompleted = Assert.Single(meter.Completed);
+        Assert.Equal((ExternalCallOutcomeKind.HttpFailed, 500), (failCompleted.Outcome.Kind, failCompleted.Outcome.HttpStatusCode));
+    }
+
+    private static async Task<HttpResponseMessage> SendExternalRequestAsync(
+        FakeCostMeter meter, ModulePriceListRegistry registry, FakeContextAccessor accessor,
+        HttpStatusCode status, string invocationId, CostSubject? subject, CancellationToken ct)
+    {
+        using var transport = new StubTransport(status);
+        using var handler = new ExternalCallHandler(meter, registry, accessor) { InnerHandler = transport };
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.test/messages");
+        request.SetExternalCall(new ExternalCallMetadata("gmail.messages.list", Funding.OwnConnection, subject, invocationId));
+        var response = await client.SendAsync(request, ct);
         Assert.Single(meter.Begun);
         Assert.Single(meter.Dispatched);
-        var failCompleted = Assert.Single(meter.Completed);
-        Assert.Equal(ExternalCallOutcomeKind.HttpFailed, failCompleted.Outcome.Kind);
-        Assert.Equal(500, failCompleted.Outcome.HttpStatusCode);
+        return response;
     }
 
     private sealed class DummyPriceList : IPriceList

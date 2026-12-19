@@ -8,8 +8,6 @@ using Xunit;
 
 namespace DigitalBrain.Tests.Unit.Operations;
 
-// After a restart an approved operation is settled twice, by Reconcile on activation and by the ConfirmationResolved signal.
-// The handler must still run once: a second run (without the payload) used to fail and report its failure first.
 public sealed class OperationSettleOnceFacts
 {
     public sealed record CountedPlan() : OperationPlan(false);
@@ -20,7 +18,6 @@ public sealed class OperationSettleOnceFacts
 
         public int Runs => Volatile.Read(ref _runs);
 
-        // A real run is detached and slow: the operation stays Running while the second settle arrives.
         public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<OperationApproval?> Describe(CountedPlan plan, OperationScope scope, CancellationToken ct) => Task.FromResult<OperationApproval?>(null);
@@ -33,7 +30,6 @@ public sealed class OperationSettleOnceFacts
         }
     }
 
-    // Holds every Outcome until released, so both settle paths are past their phase check before either settles.
     private sealed class ApprovedRequests : IConfirmationRequests
     {
         public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

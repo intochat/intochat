@@ -107,6 +107,11 @@ public sealed class OperationRecoveryFacts
         await neuron.Reconcile();
         await neuron.Reconcile();
 
+        await AssertRecoveryOutcome(neuron, context, lifetime, interrupted);
+    }
+
+    private static async Task AssertRecoveryOutcome(OperationNeuron neuron, FakeNeuronContext context, Lifetime lifetime, bool interrupted)
+    {
         Assert.Equal(interrupted ? OperationPhase.Done : OperationPhase.Running, (await neuron.Get())!.Phase);
         Assert.Equal("exact-process", lifetime.Observed);
         if (interrupted)

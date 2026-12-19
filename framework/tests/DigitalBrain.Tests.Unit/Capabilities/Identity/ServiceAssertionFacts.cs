@@ -3,8 +3,6 @@ using System.Text;
 
 namespace DigitalBrain.Capabilities.Identity.Tests.Unit;
 
-// A service assertion: the trusted issuer's signed word for one HTTP request it makes to an install. It is bound to the
-// install (audience), the operation and the exact request, lives at most 60 seconds, and is never a sign-in ticket.
 public sealed class ServiceAssertionFacts
 {
     private const string Audience = "https://os.example";
@@ -132,7 +130,6 @@ public sealed class ServiceAssertionFacts
     }
 }
 
-// A guest ticket: the trusted issuer's word that a visitor may try this install as a guest for a bounded time.
 public sealed class GuestTicketFacts
 {
     private const string Audience = "https://os.example";

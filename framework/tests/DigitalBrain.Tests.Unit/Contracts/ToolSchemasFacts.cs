@@ -11,7 +11,6 @@ public sealed class ToolSchemasFacts
     {
         var screenTools = ToolSchemas.Of(typeof(IScreen));
         Assert.Contains(screenTools, static t => t.Name == "screen_open" && t.ReadOnly);
-        // A screen takes commands only through Dispatch: no tool acts on it by node key.
         Assert.DoesNotContain(screenTools, static t => t.Name == "screen_act");
         var dispatch = screenTools.Single(static t => t.Name == "screen_dispatch");
         Assert.False(dispatch.ReadOnly);

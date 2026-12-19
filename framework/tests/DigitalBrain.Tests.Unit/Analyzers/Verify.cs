@@ -4,8 +4,6 @@ using Microsoft.CodeAnalysis.CSharp.Testing;
 
 namespace DigitalBrain.Analyzers.Tests.Unit;
 
-// Default verifier only (never Verifiers.XUnit). The DigitalBrain and Orleans attributes are stubs declared in
-// test source, so the tests reference neither package; the analyzers match by full metadata name.
 internal static class Verify<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer, new()
 {
     internal const string Stubs = """

@@ -92,7 +92,6 @@ public sealed class TurnContinuationAnalyzerFacts
         }
         """);
 
-    // The framework's kernel code a neuron's turn runs through (subscribing, delivery) is marked [TurnBound].
     [Fact]
     public Task ReportsInsideATurnBoundType() => Diagnostics("""
         using System.Threading.Tasks;

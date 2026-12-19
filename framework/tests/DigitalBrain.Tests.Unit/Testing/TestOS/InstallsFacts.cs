@@ -7,7 +7,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Installs;
 
-// Records every hook call as "<verb> <state>".
 internal sealed class RecordingHooks : IInstallHooks, IServiceProvider
 {
     public ConcurrentQueue<string> Calls { get; } = new();
@@ -41,7 +40,6 @@ public sealed class InstallsFacts
 
     private static OS Start(RecordingHooks hooks) => OS.Local(o => o.Services = hooks).Register(typeof(StateNeuronOnTestOSFacts).Assembly);
 
-    // Install returns Pending with the plan id at once; the person answers; the resolution completes the install.
     private static async Task<InstallRecord?> Answer(OS os, string alias, bool approve)
     {
         var outcome = await os.Get<IInstalls>(Installs).Install(new InstallRequest(alias, None), Ct);
@@ -168,7 +166,6 @@ public sealed class InstallsFacts
         using var platform = TestStamp.Kernel();
         await using var os = Start(new RecordingHooks { FailEdges = true });
         Assert.NotNull(await Answer(os, "week", approve: true));
-        // The next install of the same needs runs the hooks again and reports their failure.
         var again = await os.Get<IInstalls>(Installs).Install(new InstallRequest("week", None), Ct);
         Assert.Equal(InstallStatus.Unchanged, again.Status);
         Assert.Equal("hooks failed: edges down", again.Reason);

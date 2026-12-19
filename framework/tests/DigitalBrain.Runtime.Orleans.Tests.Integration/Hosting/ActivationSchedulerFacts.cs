@@ -3,7 +3,6 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-// 04-20: activation (load, OnActivate) runs on the grain scheduler, so grain-context APIs work there.
 public sealed class ActivationSchedulerFacts(StatefulSilo silo) : IClassFixture<StatefulSilo>
 {
     [Fact]
@@ -13,7 +12,6 @@ public sealed class ActivationSchedulerFacts(StatefulSilo silo) : IClassFixture<
         var id = "b1/probe.activating/" + Guid.NewGuid().ToString("N");
         Assert.Equal("reminders:1;saved:1", await silo.Get<IActivatingProbe>(id).Seen());
 
-        // A restart makes the next activation load stored state, which completes asynchronously: the continuation must stay on the grain.
         await silo.Restart(TestContext.Current.CancellationToken);
 
         Assert.Equal("reminders:1;saved:2", await silo.Get<IActivatingProbe>(id).Seen());

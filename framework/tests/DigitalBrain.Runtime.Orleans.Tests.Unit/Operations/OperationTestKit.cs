@@ -7,7 +7,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Operations;
 
-/// <summary>An operation handle that records reports and lets a fact cancel it, optionally from inside a report.</summary>
 internal sealed class RecordingOperation : IOperation, IDisposable
 {
     private readonly CancellationTokenSource _cancellation = new();
@@ -19,7 +18,6 @@ internal sealed class RecordingOperation : IOperation, IDisposable
 
     public IReadOnlyList<double> Reports => [.. _reports];
 
-    /// <summary>Called on each report; return true to cancel right after it.</summary>
     public Func<double, int, bool>? CancelWhen { get; init; }
 
     public Func<double, Task>? Reported { get; init; }
@@ -41,27 +39,18 @@ internal sealed class RecordingOperation : IOperation, IDisposable
     public void Dispose() => _cancellation.Dispose();
 }
 
-/// <summary>
-/// A storage@1 decorator over <see cref="InMemoryStorage"/> for fault injection: corrupt committed writes, refuse deletes, slow
-/// writes, and a shared call log (<c>label:Member[:kind]</c>) to check ordering across connections.
-/// </summary>
 internal sealed class FaultyStorage(InMemoryStorage inner, ConcurrentQueue<string>? log = null) : IStorage
 {
     public InMemoryStorage Inner { get; } = inner;
 
     public ConcurrentQueue<string> Log { get; } = log ?? new ConcurrentQueue<string>();
 
-    /// <summary>Flip the first byte of every committed streaming write.</summary>
     public bool CorruptWrites { get; set; }
 
-    /// <summary>Refuse deletes with <see cref="Unavailable"/>.</summary>
     public bool FailDeletes { get; set; }
     public bool HideHashes { get; set; }
     public bool RefuseWholeReads { get; set; }
     public bool FailReads { get; set; }
-
-    /// <summary>Delay before each streaming write opens.</summary>
-    public TimeSpan WriteDelay { get; set; }
 
     private void Record(string member) => Log.Enqueue($"{Inner.Label}:{member}");
 
@@ -101,7 +90,6 @@ internal sealed class FaultyStorage(InMemoryStorage inner, ConcurrentQueue<strin
     public async Task<StorageWriteStream> OpenWrite(WritePlan plan, CancellationToken ct = default)
     {
         Record("OpenWrite");
-        if (WriteDelay > TimeSpan.Zero) { await Task.Delay(WriteDelay, ct); }
         var write = await Inner.OpenWrite(plan, ct);
         return CorruptWrites ? new Corrupting(write) : write;
     }
@@ -120,7 +108,6 @@ internal sealed class FaultyStorage(InMemoryStorage inner, ConcurrentQueue<strin
     }
 }
 
-/// <summary>Named storage connections for the runner: owner by Stat, results from the in-memory operations.</summary>
 internal sealed class Connections
 {
     private readonly List<CapabilityConnection<IStorage>> _all = [];
@@ -140,8 +127,9 @@ internal sealed class Connections
                 _ = await Unwrap(connection.Capability).Stat(item, ct);
                 return connection;
             }
-            catch (NotFound)
+            catch (NotFound ex)
             {
+                _ = ex;
             }
         }
         throw new NotFound(item);

@@ -143,17 +143,14 @@ public sealed class AccessGateFacts
             await offers.RevokeAll("bob", ct);
         }
 
-        using (os.Edge.Enter(os.Edge.Agent(alice, Alice)))
-        {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                async () => await offers.Offer(sharedResource, "bob", DigitalBrain.Components.Role.Viewer, ct));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                async () => await offers.Revoke(sharedResource, "bob", ct));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(
-                async () => await offers.RevokeAll("bob", ct));
-        }
+        await AssertOffersDeniedAsync(os, os.Edge.Agent(alice, Alice), offers, sharedResource, ct);
+        await AssertOffersDeniedAsync(os, os.Edge.App("notes", alice, Alice), offers, sharedResource, ct);
+    }
 
-        using (os.Edge.Enter(os.Edge.App("notes", alice, Alice)))
+    private static async Task AssertOffersDeniedAsync(
+        TestOS os, Caller caller, DigitalBrain.Components.IOffers offers, NeuronId sharedResource, CancellationToken ct)
+    {
+        using (os.Edge.Enter(caller))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(
                 async () => await offers.Offer(sharedResource, "bob", DigitalBrain.Components.Role.Viewer, ct));

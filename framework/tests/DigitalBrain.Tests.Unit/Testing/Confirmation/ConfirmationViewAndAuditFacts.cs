@@ -22,8 +22,11 @@ public sealed class ConfirmationViewAndAuditFacts
         var request = await ConfirmationFacts.Waiting(os.Confirmations, "p5");
         Assert.Equal(os.Clock.GetUtcNow() + TimeSpan.FromMinutes(5), request.ExpiresAt);
 
-        os.Clock.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(59));
-        await os.Idle();
+        await os.Clock.AdvanceWhenScheduledAsync(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(59), Ct);
+        for (var i = 0; i < 4; i++)
+        {
+            await Task.Yield();
+        }
         Assert.False(asked.IsCompleted);
         os.Clock.Advance(TimeSpan.FromSeconds(1));
 

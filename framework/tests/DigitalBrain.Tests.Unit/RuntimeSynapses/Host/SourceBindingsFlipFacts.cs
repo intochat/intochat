@@ -50,7 +50,6 @@ public sealed class SourceBindingsFlipFacts
         Assert.Equal(DeployStatus.Deployed, first.Status);
         Assert.Equal(1, deployment.ProposeCalls);
 
-        // A hook flips mid-install, causing the deployment aggregate to refuse the update
         deployment.RefuseNext = "the hook flipped";
         var again = await deployer.Deploy(Brain, source with { Bindings = Both("b") }, new Dictionary<string, IReadOnlyDictionary<string, string>>(), Ct);
 

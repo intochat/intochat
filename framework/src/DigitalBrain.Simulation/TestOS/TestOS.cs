@@ -72,7 +72,7 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
             var cat = Source.Static;
             foreach (var live in _liveCatalogs.Values)
             {
-                if (!ReferenceEquals(live, Source.Static))
+                if (!ReferenceEquals(live, Source.Static) && !live.States.Keys.Any(cat.States.ContainsKey))
                 {
                     cat = cat.Merge(live);
                 }

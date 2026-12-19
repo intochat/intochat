@@ -11,18 +11,11 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-/// <summary>
-/// End-to-end silo smoke facts verifying that the Microsoft Orleans virtual actor runtime
-/// adapter is correctly wired and integrated on this hosting topology.
-/// Covers: 1) Hosting, 2) Activation, 3) Turn Dispatch, 4) Signal Delivery, 5) Persistence, 6) Shutdown.
-/// Pure kernel domain rules are tested deterministically in fast unit tests (DigitalBrain.Testing.Tests.Unit / DigitalBrain.Simulation).
-/// </summary>
 public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSilo>
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    // 1. HOSTING: Proves that the silo boots, registers runtime modules/types in DI, and provides valid grain factory & typed proxy resolution.
     [Fact]
     public async Task Silo_HostsAndResolvesCoreServices()
     {
@@ -41,7 +34,6 @@ public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.Equal(0, await counter.Value());
     }
 
-    // 2. ACTIVATION: Proves that addressing an un-activated grain transparently triggers OnActivateAsync, binds HostNeuronContext, and loads initial state.
     [Fact]
     public async Task Grain_ActivatesOnFirstAddressAndInitializesContext()
     {
@@ -57,7 +49,6 @@ public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.NotNull(caller);
     }
 
-    // 3. TURN DISPATCH: Proves that incoming method calls route through CallCatalog, execute sequentially within turn boundaries, and return outcomes.
     [Fact]
     public async Task TurnDispatch_ExecutesInvocationThroughCatalogAndReturnsOutcome()
     {
@@ -73,7 +64,6 @@ public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.Equal(20, await counter.Value());
     }
 
-    // 4. SIGNAL DELIVERY: Proves that a turn-emitted signal is journaled and delivered via [OneWay] nudge to cluster listeners without polling.
     [Fact]
     public async Task SignalDelivery_DeliversCommittedSignalToClusterListener()
     {
@@ -101,7 +91,6 @@ public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.Equal("silo-signal-received", signal.Text);
     }
 
-    // 5. PERSISTENCE: Proves atomic journal commits survive grain collection and full silo restart.
     [Fact]
     public async Task Persistence_StateAndCommittedSignalsSurviveSiloRestart()
     {
@@ -125,7 +114,6 @@ public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.Equal(50, await counterAfter.Value());
     }
 
-    // 6. SHUTDOWN: Proves clean silo shutdown, grain deactivation, and release of all file locks and temporary directories.
     [Fact]
     public async Task Shutdown_SiloTerminatesCleanlyAndReleasesResources()
     {

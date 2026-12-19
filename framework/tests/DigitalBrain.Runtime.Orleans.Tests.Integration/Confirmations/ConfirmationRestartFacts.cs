@@ -14,37 +14,32 @@ public sealed class ConfirmationRestartFacts(StatefulSilo silo) : IClassFixture<
         var ct = TestContext.Current.CancellationToken;
         var brain = new BrainId("cf-restart");
         var id = IConfirmationRequests.Of(brain);
-        var requests = NeuronHosting.Get<IConfirmationRequests>(silo.Services, id);
-        var plan = new ConfirmationPlan(
-            "cf-restart-exp",
-            ConfirmationAction.Delete,
-            Destructive: true,
-            "Delete item?",
-            "Permanent delete",
-            "Delete",
-            "Keep",
-            "item.txt")
-        {
-            Expiry = TimeSpan.FromSeconds(3),
-        };
+        var plan = CreateExpiringPlan();
 
-        Assert.Null(await requests.Request(plan));
-        Assert.Null(await requests.Outcome(plan.Id));
+        Assert.Null(await NeuronHosting.Get<IConfirmationRequests>(silo.Services, id).Request(plan));
+        Assert.Null(await NeuronHosting.Get<IConfirmationRequests>(silo.Services, id).Outcome(plan.Id));
 
         await silo.Restart(ct);
 
-        var expired = (await AsyncWait.ForValueAsync(
-            async () => (await silo.History(brain.Value).Read(id, 0, 20, ct)).Signals.Select(entry => entry.Signal)
-                .OfType<ConfirmationResolved>().FirstOrDefault(signal => signal.PlanId == plan.Id),
-            signal => signal is not null,
-            TimeSpan.FromSeconds(60),
-            ct: ct))!;
-
+        var expired = await WaitExpiredSignalAsync(brain, id, plan.Id, ct);
         Assert.Equal(ConfirmationOutcome.Expired, expired.Outcome);
         Assert.Equal(ConfirmationDenyReason.Expired, expired.Reason);
-
         var postRestartOutcome = await NeuronHosting.Get<IConfirmationRequests>(silo.Services, id).Outcome(plan.Id);
         Assert.NotNull(postRestartOutcome);
         Assert.Equal(ConfirmationOutcome.Expired, postRestartOutcome.Outcome);
     }
+
+    private static ConfirmationPlan CreateExpiringPlan()
+        => new("cf-restart-exp", ConfirmationAction.Delete, Destructive: true, "Delete item?", "Permanent delete", "Delete", "Keep", "item.txt")
+        {
+            Expiry = TimeSpan.FromSeconds(3),
+        };
+
+    private async Task<ConfirmationResolved> WaitExpiredSignalAsync(BrainId brain, NeuronId id, string planId, CancellationToken ct)
+        => (await AsyncWait.ForValueAsync(
+            async () => (await silo.History(brain.Value).Read(id, 0, 20, ct)).Signals.Select(entry => entry.Signal)
+                .OfType<ConfirmationResolved>().FirstOrDefault(signal => signal.PlanId == planId),
+            signal => signal is not null,
+            TimeSpan.FromSeconds(60),
+            ct: ct))!;
 }

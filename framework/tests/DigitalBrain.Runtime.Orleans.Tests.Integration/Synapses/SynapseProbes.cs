@@ -6,6 +6,7 @@ using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Hosting;
 using DigitalBrain.Kernel;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Configuration;
@@ -14,7 +15,6 @@ using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
-/// <summary>What listeners received, by listener id, in arrival order.</summary>
 internal static class Heard
 {
     public static readonly ConcurrentDictionary<string, ConcurrentQueue<string>> Items = new();
@@ -24,11 +24,8 @@ internal static class Heard
 
     public static string[] Of(string listener) => Items.TryGetValue(listener, out var queue) ? [.. queue] : [];
 
-    public static async Task Until(string listener, int count, CancellationToken ct, int seconds = 20)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(seconds);
-        while (Of(listener).Length < count && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
-    }
+    public static Task Until(string listener, int count, CancellationToken ct, int seconds = 20)
+        => AsyncWait.EventuallyAsync(() => Of(listener).Length >= count, TimeSpan.FromSeconds(seconds), ct: ct);
 }
 
 public interface IListener
@@ -42,7 +39,6 @@ public interface IListener
     Task<int> Ping();
 }
 
-/// <summary>A plain subscriber: records each [On] reaction as text.</summary>
 [Neuron("probe.listener")]
 public sealed class ListenerNeuron : Neuron, IListener
 {
@@ -97,7 +93,6 @@ public interface IGuarded
     Task<int> Add(int by);
 }
 
-/// <summary>A source that admits only subscribers whose key starts with "ok".</summary>
 [Neuron("probe.guarded", State = "count")]
 public sealed class GuardedNeuron : Neuron<CounterState>, IGuarded
 {
@@ -114,7 +109,6 @@ public sealed class GuardedNeuron : Neuron<CounterState>, IGuarded
     }
 }
 
-/// <summary>A local silo with BrainLog as the cluster store and optional configuration (retention options path).</summary>
 public class SynapseSilo : IAsyncLifetime
 {
     private readonly TempHome _home = new();
@@ -122,7 +116,6 @@ public class SynapseSilo : IAsyncLifetime
 
     protected virtual IReadOnlyDictionary<string, string?> Configuration { get; } = new Dictionary<string, string?>();
 
-    /// <summary>Extra silo services, applied again on every <see cref="Restart"/>.</summary>
     protected virtual Action<IServiceCollection>? ConfigureServices => null;
 
     public IServiceProvider Services => (_host ?? throw new InvalidOperationException("Not started.")).Services;
@@ -139,7 +132,6 @@ public class SynapseSilo : IAsyncLifetime
 
     internal PublishFaults Faults => Services.GetRequiredService<PublishFaults>();
 
-    /// <summary>Subscriptions of <paramref name="listener"/> on the signal of <paramref name="alias"/>.</summary>
     public Task<int> Subscriptions(string listener, string alias)
     {
         var id = NeuronId.Parse(listener);
@@ -149,7 +141,6 @@ public class SynapseSilo : IAsyncLifetime
         return Task.FromResult(sub.Entries.Count(e => e.Aliases.Contains(alias) || e.IsBrainWide));
     }
 
-    /// <summary>Sends a nudge by hand, as a duplicate or forged nudge would arrive.</summary>
     internal Task Nudge(string publisher, long sequence, string alias)
     {
         var id = NeuronId.Parse(publisher);
@@ -159,7 +150,6 @@ public class SynapseSilo : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    /// <summary>Deactivates every idle activation.</summary>
     public Task DeactivateAll() => Services.GetRequiredService<IGrainFactory>().GetGrain<IManagementGrain>(0).ForceActivationCollection(TimeSpan.Zero);
 
     public async ValueTask InitializeAsync()
@@ -185,7 +175,6 @@ public class SynapseSilo : IAsyncLifetime
     }
 }
 
-/// <summary>Retention through the options path: keep two signals, nothing by age, no cursor stays live.</summary>
 public sealed class ShortRetentionSilo : SynapseSilo
 {
     protected override IReadOnlyDictionary<string, string?> Configuration { get; } = new Dictionary<string, string?>

@@ -99,7 +99,11 @@ public sealed class TestNeuronSeatLifecycleFacts
 
         await RestartAndActivateAsync(os, ProbeAlpha);
         Assert.Equal((5, "first-step"), (await probe.GetCounter(), await probe.GetMessage()));
+        await AssertClearAndDirectSaveAcrossRestartAsync(os, probe);
+    }
 
+    private static async Task AssertClearAndDirectSaveAcrossRestartAsync(DigitalBrain.Testing.TestOS os, ISeatProbe probe)
+    {
         await probe.ClearSeat();
         await os.Idle();
         Assert.Null(await probe.DirectLoad());

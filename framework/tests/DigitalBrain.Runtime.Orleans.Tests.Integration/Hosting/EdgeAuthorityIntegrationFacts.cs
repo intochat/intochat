@@ -98,7 +98,6 @@ public sealed class EdgeAuthorityIntegrationFacts(EdgeAuthorityIntegrationFacts.
         var host = grains.GetGrain<INeuronHost>(GrainId.Create("neuron.host", id.ToString()));
         var call = new RuntimeInvocation("", NeuronProxy.ContractName(typeof(IEdgeAuthorityProbe)), id.ToString(), nameof(IEdgeAuthorityProbe.DescribeInternal), []);
 
-        // Bypass OrleansInvocationSink intentionally to prove EnterKernel itself satisfies CallerEdgeFilter.
         using (edge.EnterKernel(brain))
         {
             Assert.True(edge.IsKernelActive);
@@ -107,8 +106,11 @@ public sealed class EdgeAuthorityIntegrationFacts(EdgeAuthorityIntegrationFacts.
         }
 
         Assert.False(edge.IsKernelActive);
+        await AssertSpoofedKernelRequestDeniedAsync(host, brain, call);
+    }
 
-        // Without EnterKernel, a forged RequestContext Kernel wire must fail at CallerEdgeFilter.
+    private static async Task AssertSpoofedKernelRequestDeniedAsync(INeuronHost host, BrainId brain, RuntimeInvocation call)
+    {
         RequestContext.Set(OrleansCallerAmbient.Key, new CallerWire
         {
             Actor = CallerWire.ActorKernel,
@@ -135,7 +137,12 @@ public sealed class EdgeAuthorityIntegrationFacts(EdgeAuthorityIntegrationFacts.
         var probe = SiloNeurons.Get<IEdgeAuthorityProbe>(fixture.Services, id);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => probe.Describe());
+        await AssertPersonAndForeignBoundariesAsync(edge, probe, brain, otherBrain);
+        await AssertGuestRelayedAndModuleCallersAsync(edge, probe, brain);
+    }
 
+    private static async Task AssertPersonAndForeignBoundariesAsync(EdgeAuthority edge, IEdgeAuthorityProbe probe, BrainId brain, BrainId otherBrain)
+    {
         using (edge.Enter(edge.Person("alice", "acct-1", brain)))
         {
             Assert.False(edge.IsKernelActive);
@@ -147,7 +154,10 @@ public sealed class EdgeAuthorityIntegrationFacts(EdgeAuthorityIntegrationFacts.
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => probe.Describe());
         }
+    }
 
+    private static async Task AssertGuestRelayedAndModuleCallersAsync(EdgeAuthority edge, IEdgeAuthorityProbe probe, BrainId brain)
+    {
         using (edge.Enter(edge.Guest("try-9", "try-9", brain)))
         {
             Assert.Equal($"App:{brain.Value}:direct=True:inside=False:via=none", await probe.Describe());

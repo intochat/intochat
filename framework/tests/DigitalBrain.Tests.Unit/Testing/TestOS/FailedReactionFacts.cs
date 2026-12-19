@@ -30,7 +30,6 @@ public static class FrUnit
     [Synapse(typeof(SynapseFailed), "fr.echo")]
     public static FrEcho Echo(SynapseFailed f, FrEcho e) => throw new InvalidOperationException("echo");
 
-    // fr.echo also counts the pokes: its failure on synapse.failed (journaled nowhere) must not block what comes after it.
     [Synapse(typeof(FrPoke), "fr.echo")]
     public static FrEcho Heard(FrPoke p, FrEcho e) => e with { Value = e.Value + 1 };
 
@@ -75,10 +74,7 @@ public sealed class FailedReactionFacts
         Assert.Equal(("fr.count", "test.fr.poke", "InvalidOperationException", "boom"), (fact.Alias, fact.Cause, fact.Error, fact.Message));
         Assert.EndsWith(".Count", fact.Function, StringComparison.Ordinal);
         Assert.NotNull(fact.CauseId);
-        // Read through the state reader: after Restart the neuron is not active, and IBrainObserver.State reads live activations only.
         Assert.Equal(1, (await os.Get<IStateReader>(Unit).Read("fr.count")).GetProperty("value").GetInt32());
-        // fr.echo failed on synapse.failed itself: that failure is not journaled, so the two units do not feed each other,
-        // and it still heard both pokes: the failed signal was not left in front of the second one.
         var echo = NeuronId.Parse("fr/fr.echo/default");
         Assert.DoesNotContain(os.Journal(Unit.Brain).Signals(echo), s => s.Signal is SynapseFailed);
         Assert.Equal(2, (await os.Get<IStateReader>(echo).Read("fr.echo")).GetProperty("value").GetInt32());

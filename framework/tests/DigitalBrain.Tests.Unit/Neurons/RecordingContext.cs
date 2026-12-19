@@ -4,7 +4,6 @@ using DigitalBrain.Neurons;
 
 namespace DigitalBrain.Tests.Unit.Neurons;
 
-// Records what a neuron asks of its runtime: state writes, publishes and Get calls.
 internal sealed class RecordingContext(NeuronId id) : INeuronContext, INeuronSeat, IWires, ISignalHistory
 {
     private object? _stored;
@@ -81,7 +80,6 @@ internal sealed class RecordingContext(NeuronId id) : INeuronContext, INeuronSea
         return stopping?.IsCancellationRequested == true;
     }
 
-    /// <summary>When set, <see cref="Load{T}"/> completes later on a thread-pool thread, as a real store's read can.</summary>
     public bool LoadsOffThread { get; set; }
 
     public Task<T?> Load<T>() where T : class
@@ -96,13 +94,11 @@ internal sealed class RecordingContext(NeuronId id) : INeuronContext, INeuronSea
             value = System.Text.Json.JsonSerializer.Deserialize<T>(utf8, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(T)));
         }
 
-        return LoadsOffThread ? Task.Run(async () => { await Task.Delay(20); return value; }) : Task.FromResult(value);
+        return LoadsOffThread ? Task.Run(async () => { await Task.Yield(); return value; }) : Task.FromResult(value);
     }
 
     public Task Save<T>(T next, IReadOnlyList<Signal> signals) where T : class
     {
-        // A unit neuron stores its record with its view beside it: the record is what a write is about. A save that only journals a
-        // stored view (ViewChanged) is recorded in ViewWrites, so the facts about state writes count state changes only.
         _stored = next;
         object state = next is { } value && value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(DigitalBrain.Units.StoredUnit<>)
             ? type.GetProperty(nameof(DigitalBrain.Units.StoredUnit<object>.State))!.GetValue(value)!

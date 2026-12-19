@@ -9,7 +9,6 @@ public sealed class RendezvousHashingFacts
     private static SiloAddress CreateSilo(int port, int generation = 1)
         => SiloAddress.New(new IPEndPoint(IPAddress.Loopback, port), generation);
 
-    // Canonical Rendezvous (Highest Random Weight) implementation for independent oracle verification
     private static SiloAddress OracleRendezvous(string brainId, SiloAddress[] silos)
     {
         SiloAddress bestSilo = silos[0];
@@ -110,10 +109,9 @@ public sealed class RendezvousHashingFacts
             counts[chosen]++;
         }
 
-        const double expected = (double)numBrains / numSilos; // 1000
+        const double expected = (double)numBrains / numSilos;
         foreach (var (silo, count) in counts)
         {
-            // Verify each silo receives within 25% of the fair mean (750 to 1250)
             Assert.InRange(count, (int)(expected * 0.75), (int)(expected * 1.25));
         }
     }
@@ -121,59 +119,41 @@ public sealed class RendezvousHashingFacts
     [Fact]
     public void MinimalReshuffle_AddingOneSiloMovesApproximatelyOneOverNPlusOne()
     {
-        // Start with N = 4 silos
         const int initialSiloCount = 4;
         const int numBrains = 5000;
         var initialSilos = Enumerable.Range(1, initialSiloCount).Select(i => CreateSilo(11000 + i)).ToArray();
-
-        // Initial mapping
-        var initialMapping = new Dictionary<string, SiloAddress>(numBrains);
-        for (var i = 0; i < numBrains; i++)
-        {
-            var brain = $"resilience-brain-{i}";
-            initialMapping[brain] = OracleRendezvous(brain, initialSilos);
-        }
-
-        // Expand cluster to N + 1 = 5 silos
+        var initialMapping = MapBrains(numBrains, initialSilos);
         var newSilo = CreateSilo(11005);
-        var expandedSilos = initialSilos.Append(newSilo).ToArray();
+        var (movedToNew, movedBetweenExisting, stayed) = MeasureReshuffle(initialMapping, newSilo, [.. initialSilos, newSilo]);
 
-        var movedToNewSilo = 0;
-        var movedBetweenExistingSilos = 0;
-        var stayedOnSameSilo = 0;
+        Assert.Equal(0, movedBetweenExisting);
+        Assert.InRange((double)movedToNew / numBrains, 0.15, 0.25);
+        Assert.InRange((double)stayed / numBrains, 0.75, 0.85);
+        Assert.Equal(numBrains, movedToNew + stayed);
+    }
 
+    private static Dictionary<string, SiloAddress> MapBrains(int numBrains, SiloAddress[] silos)
+    {
+        var map = new Dictionary<string, SiloAddress>(numBrains);
         for (var i = 0; i < numBrains; i++)
         {
             var brain = $"resilience-brain-{i}";
-            var oldSilo = initialMapping[brain];
-            var newChoice = OracleRendezvous(brain, expandedSilos);
-
-            if (newChoice == newSilo)
-            {
-                movedToNewSilo++;
-            }
-            else if (newChoice == oldSilo)
-            {
-                stayedOnSameSilo++;
-            }
-            else
-            {
-                movedBetweenExistingSilos++;
-            }
+            map[brain] = OracleRendezvous(brain, silos);
         }
+        return map;
+    }
 
-        // 1. In Highest Random Weight hashing, NO brains ever move between existing silos
-        Assert.Equal(0, movedBetweenExistingSilos);
-
-        // 2. Expected migration to the new silo is ~ 1 / (N + 1) = 1/5 = 20% (1000 +/- tolerance)
-        var migrationFraction = (double)movedToNewSilo / numBrains;
-        Assert.InRange(migrationFraction, 0.15, 0.25);
-
-        // 3. Expected unchanged fraction is ~ N / (N + 1) = 4/5 = 80% (4000 +/- tolerance)
-        var retainedFraction = (double)stayedOnSameSilo / numBrains;
-        Assert.InRange(retainedFraction, 0.75, 0.85);
-
-        Assert.Equal(numBrains, movedToNewSilo + stayedOnSameSilo);
+    private static (int MovedToNew, int MovedBetweenExisting, int Stayed) MeasureReshuffle(Dictionary<string, SiloAddress> initialMapping, SiloAddress newSilo, SiloAddress[] expanded)
+    {
+        int movedToNew = 0, movedBetweenExisting = 0, stayed = 0;
+        foreach (var (brain, oldSilo) in initialMapping)
+        {
+            var next = OracleRendezvous(brain, expanded);
+            if (next == newSilo) { movedToNew++; }
+            else if (next == oldSilo) { stayed++; }
+            else { movedBetweenExisting++; }
+        }
+        return (movedToNew, movedBetweenExisting, stayed);
     }
 
     [Fact]

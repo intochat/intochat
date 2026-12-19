@@ -50,7 +50,6 @@ public sealed class LoadedContractsFacts
         var found = LoadedContracts.Find(typeof(IStorage).FullName!, ["CustomAssembly", "DigitalBrain"]);
         Assert.Equal(typeof(IStorage), found);
 
-        // Exact-name matching must NOT treat "DigitalBrain" as a prefix matching "DigitalBrain.Tests.Unit".
         Assert.Null(LoadedContracts.TryFind(typeof(IFormerProbe).FullName!, ["DigitalBrain"]));
         Assert.Null(LoadedContracts.TryFind(typeof(IStorage).FullName!, ["DigitalBrainX"]));
         Assert.Throws<TypeLoadException>(() => LoadedContracts.Find(typeof(IFormerProbe).FullName!, ["DigitalBrain"]));

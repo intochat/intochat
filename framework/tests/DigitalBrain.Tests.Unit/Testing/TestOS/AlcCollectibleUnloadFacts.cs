@@ -53,17 +53,16 @@ public sealed class AlcCollectibleUnloadFacts
 
         var (weakAlc, inspectedJson) = RunInspectAndTriggerUnload(loader, build);
 
-        // Verify state was inspected accurately via IStateInspectable
         Assert.NotNull(inspectedJson);
         Assert.Equal(42m, inspectedJson.Value.GetProperty("spent").GetDecimal());
 
-        for (var i = 0; i < 10 && !IsDead(weakAlc); i++)
+        await DigitalBrain.Testing.AsyncWait.EventuallyAsync(() =>
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-        }
+            return IsDead(weakAlc);
+        }, ct: TestContext.Current.CancellationToken);
         Assert.True(IsDead(weakAlc), "The collectible ALC must unload cleanly after IStateInspectable.InspectState was invoked.");
     }
 
@@ -80,10 +79,9 @@ public sealed class AlcCollectibleUnloadFacts
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
+            await Task.Yield();
         }
 
-        // The ALC is pinned in the process-wide RuntimeProtocol.Json cache, so unload MUST fail!
         Assert.False(IsDead(weakAlc), "WeakReference to AssemblyLoadContext must still be alive (pinned).");
     }
 
@@ -95,35 +93,26 @@ public sealed class AlcCollectibleUnloadFacts
     {
         var image = new BuildImage(new BuildRef("Me.TestAlcClean", build.Hash), build.AssemblyName, build.Assembly, build.Symbols, build.ContractAbiHash);
         var handle = loader.Acquire(image);
+        var element = AttachPrimeAndInspect(loader, handle);
         var weakAlc = GetWeak(handle);
-
-        var stateType = handle.Catalog.States["alc.week"];
-        var neuronType = typeof(UnitNeuron<>).MakeGenericType(stateType);
-        var catalogSource = new SynapseCatalogSource(SynapseCatalog.Scan(), loader);
-
-        var neuron = (Neuron)Activator.CreateInstance(neuronType, catalogSource, NullLoggerFactory.Instance)!;
-
-        var neuronId = new NeuronId(new BrainId("alice"), "alc.week", "default");
-        var context = new FakeNeuronContext(neuronId);
-        NeuronAttachment.Attach(neuron, context);
-
-        // Prime state with Spent = 42
-        var storedType = typeof(StoredUnit<>).MakeGenericType(stateType);
-        var initialCustomState = Activator.CreateInstance(stateType, 42m)!;
-        var storedUnit = Activator.CreateInstance(storedType, initialCustomState, null)!;
-        context.MemoryState.Save(storedUnit, []).GetAwaiter().GetResult();
-        NeuronAttachment.Activate(neuron, CancellationToken.None).GetAwaiter().GetResult();
-
-        // Inspect state using IStateInspectable (which internally calls RuntimeProtocol.OptionsFor)
-        var inspectable = (IStateInspectable)neuron;
-        var element = inspectable.InspectState(CancellationToken.None).GetAwaiter().GetResult();
-
-        NeuronAttachment.Deactivate(neuron, DeactivationCause.Shutdown, CancellationToken.None).GetAwaiter().GetResult();
-        context.MemoryState.Clear().GetAwaiter().GetResult();
-
-        // Trigger unload
         handle.Dispose();
         return (weakAlc, element);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static JsonElement? AttachPrimeAndInspect(UnitLoader loader, UnitHandle handle)
+    {
+        var stateType = handle.Catalog.States["alc.week"];
+        var neuron = (Neuron)Activator.CreateInstance(typeof(UnitNeuron<>).MakeGenericType(stateType), new SynapseCatalogSource(SynapseCatalog.Scan(), loader), NullLoggerFactory.Instance)!;
+        var context = new FakeNeuronContext(new NeuronId(new BrainId("alice"), "alc.week", "default"));
+        NeuronAttachment.Attach(neuron, context);
+        var storedUnit = Activator.CreateInstance(typeof(StoredUnit<>).MakeGenericType(stateType), Activator.CreateInstance(stateType, 42m)!, null)!;
+        context.MemoryState.Save(storedUnit, []).GetAwaiter().GetResult();
+        NeuronAttachment.Activate(neuron, CancellationToken.None).GetAwaiter().GetResult();
+        var element = ((IStateInspectable)neuron).InspectState(CancellationToken.None).GetAwaiter().GetResult();
+        NeuronAttachment.Deactivate(neuron, DeactivationCause.Shutdown, CancellationToken.None).GetAwaiter().GetResult();
+        context.MemoryState.Clear().GetAwaiter().GetResult();
+        return element;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -140,7 +129,6 @@ public sealed class AlcCollectibleUnloadFacts
         var stateType = handle.Catalog.States["alc.week"];
         var initialCustomState = Activator.CreateInstance(stateType, 99m)!;
 
-        // Deliberately serialize using the global static RuntimeProtocol.Json instead of OptionsFor(stateType)
         _ = JsonSerializer.SerializeToElement(initialCustomState, stateType, RuntimeProtocol.Json);
 
         handle.Dispose();

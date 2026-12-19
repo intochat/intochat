@@ -66,17 +66,14 @@ public sealed class GeneratedSourceFacts
 
     private static readonly TimeSpan UnloadBudget = TimeSpan.FromSeconds(30);
 
-    private static async Task Collect(IUnitLoader loader, CancellationToken ct)
-    {
-        var start = System.Diagnostics.Stopwatch.GetTimestamp();
-        while (loader.Lingering().Count > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(start) < UnloadBudget)
+    private static Task Collect(IUnitLoader loader, CancellationToken ct) =>
+        AsyncWait.EventuallyAsync(() =>
         {
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-            await Task.Delay(10, ct);
-        }
-    }
+            return loader.Lingering().Count == 0;
+        }, UnloadBudget, ct: ct);
 
     [Fact]
     public async Task ThePromiseHoldsFromTextToExecution()

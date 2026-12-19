@@ -4,11 +4,11 @@ using DigitalBrain.Runtime.Orleans.Storage;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 using DigitalBrain.Kernel;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Signals;
 
-/// <summary>Every journaled signal carries a trace id, and a reaction's signals name the signal that caused them.</summary>
 public sealed class TraceStampingFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -43,9 +43,12 @@ public sealed class TraceStampingFacts(SynapseSilo silo) : IClassFixture<Synapse
             for (var n = 0; n < 7; n++) { await silo.Get<ICounter>(Source).Add(1); }
         }
 
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        JournaledSignal[] relayed;
-        while ((relayed = await Journal(Relay)).Length < 7 && DateTime.UtcNow < deadline) { await Task.Delay(50, Ct); }
+        JournaledSignal[] relayed = [];
+        await AsyncWait.EventuallyAsync(async () =>
+        {
+            relayed = await Journal(Relay);
+            return relayed.Length >= 7;
+        }, TimeSpan.FromSeconds(20), ct: Ct);
         var seventh = Assert.Single(relayed, item => item.Signal is Noted { Text: "relayed:7" });
         Assert.Equal(trace.TraceId, seventh.TraceId);
         Assert.Equal($"{Source}:7", seventh.CausationId);
@@ -56,14 +59,16 @@ public sealed class TraceStampingFacts(SynapseSilo silo) : IClassFixture<Synapse
     public async Task CalledNeuronInheritsTraceAndCausationFromReaction()
     {
         using var platform = TestStamp.Kernel();
-        // No request trace: the source save gets a fresh one, which the reaction carries into the neuron it calls.
         const string Source = "b1/probe.counter/trace-call", Caller = "b1/probe.caller/trace-call", Called = "b1/probe.counter/trace-call-called";
         await silo.Get<ICaller>(Caller).Follow(Source);
         await silo.Get<ICounter>(Source).Add(1);
 
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        JournaledSignal[] called;
-        while ((called = await Journal(Called)).Length < 1 && DateTime.UtcNow < deadline) { await Task.Delay(50, Ct); }
+        JournaledSignal[] called = [];
+        await AsyncWait.EventuallyAsync(async () =>
+        {
+            called = await Journal(Called);
+            return called.Length >= 1;
+        }, TimeSpan.FromSeconds(20), ct: Ct);
         var cause = Assert.Single(await Journal(Source));
         var effect = Assert.Single(called);
         Assert.NotNull(cause.TraceId);
@@ -111,7 +116,6 @@ public interface IRelay
     Task Follow(string source);
 }
 
-/// <summary>Reacts to each <see cref="Counted"/> by saving a <see cref="Noted"/> of its own.</summary>
 [Neuron("probe.relay", State = "relay")]
 public sealed class RelayNeuron : Neuron<CounterState>, IRelay
 {
@@ -126,7 +130,6 @@ public interface ICaller
     Task Follow(string source);
 }
 
-/// <summary>Reacts to each <see cref="Counted"/> by calling the counter keyed <c>{its key}-called</c>, which saves in the reaction's trace.</summary>
 [Neuron("probe.caller")]
 public sealed class CallerNeuron : Neuron, ICaller
 {

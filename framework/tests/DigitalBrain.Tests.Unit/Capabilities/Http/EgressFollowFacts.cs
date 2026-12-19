@@ -4,8 +4,6 @@ using DigitalBrain.Testing;
 
 namespace DigitalBrain.Capabilities.Http.Tests.Unit;
 
-// Egress.Follow is the one redirect walker: every hop is vetted before it is asked, the limit is the caller's, and a redirect it
-// will not follow is an HttpRequestException carrying that redirect's status.
 public sealed class EgressFollowFacts
 {
     private const string Name = "facts.follow";
@@ -113,7 +111,6 @@ public sealed class EgressFollowFacts
 
     private static HttpResponseMessage Redirect(string to) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(to) } };
 
-    // The header's own text, so a bare "/path" stays relative on every platform.
     private static HttpResponseMessage RedirectText(string to)
     {
         var response = new HttpResponseMessage(HttpStatusCode.Found);

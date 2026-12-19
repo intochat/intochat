@@ -6,7 +6,6 @@ using DigitalBrain.Testing;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Signals;
 
-// A book a person of another brain may sign: Shared on a Shareable contract that is not Offered.
 [Shareable, DefaultNeuronType("facts.guestbook")]
 public interface IGuestbook
 {
@@ -34,7 +33,6 @@ public interface IGuestbookReader
     [ReadOnlyCall] Task<string[]> Heard();
 }
 
-// What was heard, and who the reaction ran as: "{actor}@{brain}".
 public sealed record GuestbookReaderState(string[] Heard)
 {
     public GuestbookReaderState() : this([]) { }
@@ -59,8 +57,6 @@ public sealed class ForeignCallerSignalsModule : Module
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }
 
-// A brain's own signals reach its own subscribers whoever's call made the neuron publish. A person of another brain
-// signs the book; the book's brain delivers the signal to its reader as its own scheduler, never as the visitor.
 public sealed class ForeignCallerSignalFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -81,7 +77,6 @@ public sealed class ForeignCallerSignalFacts
         Assert.Equal([$"bob was here as {nameof(Actor.Scheduler)}@{ada.Brain.Value}"], await HeardWithin(reader, 1));
     }
 
-    // The brain's own caller is not replaced: its reactions keep running as the caller that made the neuron publish.
     [Theory]
     [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
     public async Task ASignalPublishedForTheBrainsOwnCaller_IsDeliveredAsThatCaller(NeuronRuntimeKind kind)
@@ -99,12 +94,12 @@ public sealed class ForeignCallerSignalFacts
 
     private static async Task<string[]> HeardWithin(IGuestbookReader reader, int count)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (true)
+        string[] heard = [];
+        await DigitalBrain.Testing.AsyncWait.EventuallyAsync(async () =>
         {
-            var heard = await reader.Heard();
-            if (heard.Length >= count || DateTimeOffset.UtcNow > deadline) { return heard; }
-            await Task.Delay(50, Ct);
-        }
+            heard = await reader.Heard();
+            return heard.Length >= count;
+        }, TimeSpan.FromSeconds(10), ct: Ct);
+        return heard;
     }
 }

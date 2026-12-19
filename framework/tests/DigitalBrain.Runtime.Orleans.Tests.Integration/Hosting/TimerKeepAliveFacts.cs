@@ -9,7 +9,6 @@ using Orleans.Configuration;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
-// 04-18: an opt-in keep-alive timer holds its activation past the idle window until it fires.
 public sealed class TimerKeepAliveFacts
 {
     [Fact]
@@ -17,7 +16,6 @@ public sealed class TimerKeepAliveFacts
     {
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
-        // The same local host SiloHost.Local() starts, with a one-second collection age so an idle activation is collected quickly.
         await using var host = await new LocalSiloHostFactory(null, services => services.Configure<GrainCollectionOptions>(options =>
         {
             options.CollectionAge = TimeSpan.FromSeconds(1);

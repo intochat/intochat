@@ -8,7 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Capabilities;
 
-// 09-03 (T-09-08): identity@1 sessions are fail closed in the runtime.
 public sealed class SessionsCapabilityFacts
 {
     [Fact]

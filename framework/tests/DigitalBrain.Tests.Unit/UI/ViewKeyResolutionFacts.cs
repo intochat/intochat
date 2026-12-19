@@ -16,8 +16,6 @@ public sealed class ViewKeyResolutionFacts
         return ViewNodes.CommandOf(node.Value)!.Signal;
     }
 
-    // Views stored before tabs and selects became control children still hold keyed items without a "kind", and their legacy emits:
-    // loaded (LegacyViewJson), they stay addressable and send their emit as a command.
     [Fact]
     public void FindResolvesAStoredTabItemByKey()
     {
@@ -73,7 +71,6 @@ public sealed class ViewKeyResolutionFacts
 
         Assert.Equal("send", send.GetProperty("key").GetString());
         Assert.Equal("draft.send", send.GetProperty("command").GetProperty("signal").GetString());
-        // A slot declared Button (not Node) is written without the polymorphic discriminator; that is why Find keys on the action member.
         Assert.False(send.TryGetProperty("kind", out _));
     }
 }

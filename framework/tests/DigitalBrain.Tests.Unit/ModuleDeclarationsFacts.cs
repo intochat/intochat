@@ -3,7 +3,6 @@ using DigitalBrain.Capabilities;
 
 namespace DigitalBrain.Tests.Unit;
 
-// 09-03 (T-09-08): privileged grants and secret declarations come from the manifest and fail closed.
 public sealed class ModuleDeclarationsFacts
 {
     private static ModuleManifest Manifest(string id, IReadOnlyList<PrivilegedGrant> privileged, params string[] secrets)

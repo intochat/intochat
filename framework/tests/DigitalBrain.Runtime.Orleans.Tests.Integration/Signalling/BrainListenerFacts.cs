@@ -7,6 +7,7 @@ using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Orleans;
@@ -26,14 +27,10 @@ internal static class Listening
             return Task.CompletedTask;
         });
 
-    public static async Task Until(ConcurrentQueue<string> queue, int count, CancellationToken ct)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (queue.Count < count && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
-    }
+    public static Task Until(ConcurrentQueue<string> queue, int count, CancellationToken ct)
+        => AsyncWait.EventuallyAsync(() => queue.Count >= count, TimeSpan.FromSeconds(20), ct: ct);
 }
 
-// 04 D-02, R4-03, T-04-43, RESEARCH Pitfall 8: silo-local typed listeners over one brain-wide synapse.
 public sealed class BrainListenerFacts(SessionSilo silo) : IClassFixture<SessionSilo>
 {
     [Fact]
@@ -41,7 +38,7 @@ public sealed class BrainListenerFacts(SessionSilo silo) : IClassFixture<Session
     {
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
-        await silo.Get<ICounter>("bl-order/probe.counter/early").Add(100); // before the listener: never replayed
+        await silo.Get<ICounter>("bl-order/probe.counter/early").Add(100);
         var heard = new ConcurrentQueue<string>();
         await using var registration = await silo.Listeners().Record("bl-order", heard);
         Assert.Equal(1, await silo.Subscriptions("bl-order/runtime.listener/bl-order", "probe.counted"));
@@ -53,7 +50,7 @@ public sealed class BrainListenerFacts(SessionSilo silo) : IClassFixture<Session
         await a.Add(1);
         await b.Add(10);
         await Listening.Until(heard, 4, ct);
-        await Task.Delay(500, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(500), ct);
         Assert.Equal(["counted:1", "counted:10", "counted:2", "counted:20"], heard);
     }
 
@@ -74,7 +71,7 @@ public sealed class BrainListenerFacts(SessionSilo silo) : IClassFixture<Session
         await one.DisposeAsync();
         await counter.Add(1);
         await Listening.Until(second, 2, ct);
-        await Task.Delay(300, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
         Assert.Equal(["counted:1"], first);
         Assert.Equal(["counted:1", "counted:2"], second);
     }
@@ -93,7 +90,7 @@ public sealed class BrainListenerFacts(SessionSilo silo) : IClassFixture<Session
         await silo.Get<ICounter>("bl-b/probe.counter/other").Add(5);
         await silo.Get<ICounter>("bl-a/probe.counter/mine").Add(7);
         await Listening.Until(heard, 1, ct);
-        await Task.Delay(500, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(500), ct);
         Assert.Equal(["counted:7"], heard);
         Assert.True(((BrainListeners)listeners).Failures > failures);
     }
@@ -113,7 +110,6 @@ public sealed class BrainListenerFacts(SessionSilo silo) : IClassFixture<Session
     }
 }
 
-// The listener's synapse survives a silo restart: it resumes from its brain cursor with no duplicates.
 public sealed class BrainListenerRestartFacts(SessionSilo silo) : IClassFixture<SessionSilo>
 {
     [Fact]
@@ -135,12 +131,11 @@ public sealed class BrainListenerRestartFacts(SessionSilo silo) : IClassFixture<
         Assert.Equal(1, await silo.Subscriptions("bl-restart/runtime.listener/bl-restart", "probe.counted"));
         await silo.Get<ICounter>("bl-restart/probe.counter/c").Add(1);
         await Listening.Until(after, 1, ct);
-        await Task.Delay(500, ct);
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(500), ct);
         Assert.Equal(["counted:2"], after);
     }
 }
 
-// SessionTtl with no handler: the listener removes its synapse.
 public sealed class BrainListenerTtlFacts(SessionTtlSilo silo) : IClassFixture<SessionTtlSilo>
 {
     [Fact]
@@ -152,20 +147,18 @@ public sealed class BrainListenerTtlFacts(SessionTtlSilo silo) : IClassFixture<S
         var registration = await silo.Listeners().Record("bl-sweep", new ConcurrentQueue<string>());
         Assert.Equal(1, await silo.Subscriptions(Listener, "probe.counted"));
 
-        RuntimeTestHooks.Advance(silo.Services, TimeSpan.FromMinutes(11)); // a handler is still registered: kept
-        await Task.Delay(1000, ct);
+        RuntimeTestHooks.Advance(silo.Services, TimeSpan.FromMinutes(11));
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromSeconds(1), ct);
         Assert.Equal(1, await silo.Subscriptions(Listener, "probe.counted"));
 
         await registration.DisposeAsync();
-        await Task.Delay(1000, ct); // a sweep sees no handler and starts counting
+        await ProbeLog.WaitWindowAsync(TimeSpan.FromSeconds(1), ct);
         RuntimeTestHooks.Advance(silo.Services, TimeSpan.FromMinutes(11));
         await Sessions.Until(async () => await silo.Subscriptions(Listener, "probe.counted") == 0, ct);
         Assert.Equal(0, await silo.Subscriptions(Listener, "probe.counted"));
     }
 }
 
-// The placement rule: in a cluster the listener neuron of a brain runs on that brain's affine silo, so delivery goes to the
-// handlers registered there. Two silos, brains affine to each: the listener and a neuron of the same brain share that silo.
 public sealed class BrainListenerPlacementFacts
 {
     [Fact]

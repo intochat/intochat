@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
-// 04 D-04, D-12, R4-02, contract "Write-then-crash window": synapses survive deactivation and silo restart.
 public sealed partial class SynapseResumeFacts(SynapseSilo silo) : IClassFixture<SynapseSilo>
 {
     [Fact]
@@ -20,7 +19,7 @@ public sealed partial class SynapseResumeFacts(SynapseSilo silo) : IClassFixture
             await silo.DeactivateAll();
             await silo.Get<ICounter>(Source).Add(1);
             await Heard.Until(Listener, round, ct);
-            await Task.Delay(300, ct);
+            await ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(300), ct);
             Assert.Equal(round, Heard.Of(Listener).Length);
             Assert.Equal(1, await silo.Subscriptions(Listener, "probe.counted"));
         }

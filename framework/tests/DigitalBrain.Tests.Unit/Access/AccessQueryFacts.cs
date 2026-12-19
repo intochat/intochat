@@ -172,7 +172,6 @@ public sealed class AccessQueryFacts
             Assert.False(AccessQuery.CanCall(edge.Scheduler(Alice), AliceTarget, contract, mutate));
         }
 
-        // Only the person-only member is gated; the other method keeps its normal access.
         var methodContract = typeof(IPersonOnlyMethodContract);
         Assert.True(AccessQuery.CanCall(edge.Agent(person, Alice), AliceTarget, methodContract, Method(methodContract, nameof(IPersonOnlyMethodContract.Touch))));
     }
@@ -183,20 +182,17 @@ public sealed class AccessQueryFacts
         var edge = EdgeAuthority.CreateInternal();
         var bobAgent = edge.Agent(new Actor.Person("bob-p", "acct_b"), Bob);
 
-        // Public/Shared on a non-[Shareable] interface: AccessPolicy allows the access level, the wall refuses the cross-brain call.
         foreach (var contract in new[] { typeof(IPublicContract), typeof(ISharedContract) })
         {
             Assert.False(AccessQuery.CanCall(bobAgent, AliceTarget, contract, Method(contract)));
             Assert.True(AccessQuery.CanCall(bobAgent, BobTarget, contract, Method(contract)));
         }
 
-        // [Shareable] Public/Shared crosses to a foreign brain for an agent.
         var shareablePublic = typeof(IShareablePublicContract);
         Assert.True(AccessQuery.CanCall(bobAgent, AliceTarget, shareablePublic, Method(shareablePublic)));
         var shareableShared = typeof(IShareableSharedContract);
         Assert.True(AccessQuery.CanCall(bobAgent, AliceTarget, shareableShared, Method(shareableShared)));
 
-        // A foreign caller still cannot call an owner contract across brains.
         Assert.False(AccessQuery.CanCall(bobAgent, AliceTarget, typeof(IOwnerContract), Method(typeof(IOwnerContract))));
     }
 
@@ -207,10 +203,8 @@ public sealed class AccessQueryFacts
         var bobAgent = edge.Agent(new Actor.Person("bob-p", "acct_b"), Bob);
         var derived = typeof(IDerivedSharedContract);
 
-        // Own method declared on the [Shareable] interface crosses.
         Assert.True(AccessQuery.CanCall(bobAgent, AliceTarget, derived, Method(derived, nameof(IDerivedSharedContract.Own))));
 
-        // Inherited [Shared] method whose declaring interface is not [Shareable] does not cross, matching AccessGate.EnsureCrossBrainWall.
         var inherited = typeof(IBaseSharedContract).GetMethod(nameof(IBaseSharedContract.Touch))!;
         Assert.Equal(typeof(IBaseSharedContract), inherited.DeclaringType);
         Assert.False(AccessQuery.CanCall(bobAgent, AliceTarget, derived, inherited));

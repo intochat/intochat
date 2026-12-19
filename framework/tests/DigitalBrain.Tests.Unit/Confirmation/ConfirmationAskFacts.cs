@@ -36,16 +36,13 @@ public sealed class ConfirmationAskFacts
             state.Request(plan, requester, "worker-1", ConfirmationPolicy.DestructiveOnly, T0).Value);
         state = requested.Next;
 
-        // Non-person callers (agent / app) are strictly refused with PersonOnly.
         var agentAttempt = state.AnswerOption("ask-1", 0, Answerer.Agent("spoof"), T0.AddSeconds(5));
         Assert.IsType<ConfirmationRefusals.PersonOnly>(agentAttempt.Value);
 
-        // Out-of-range option is refused with InvalidOption.
         var person = Answerer.Person("owner");
         var badOption = state.AnswerOption("ask-1", 9, person, T0.AddSeconds(6));
         Assert.IsType<ConfirmationRefusals.InvalidOption>(badOption.Value);
 
-        // Human person selecting option 1 succeeds and records SelectedOptionIndex + SelectedOption.
         var answered = Assert.IsType<Transition<ConfirmationState>>(
             state.AnswerOption("ask-1", 1, person, T0.AddSeconds(10)).Value);
         var result = answered.Next.Known("ask-1");
@@ -72,13 +69,11 @@ public sealed class ConfirmationAskFacts
             Assert.Null(await requests.Request(plan));
         }
 
-        // Agent attempting to resolve option is rejected with UnauthorizedAccessException.
         using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), Brain)))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbox.ResolveOption("ask-runtime-1", 0));
         }
 
-        // The brain's owner, in person, resolves option 1 cleanly.
         ConfirmationResult? outcome;
         using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {

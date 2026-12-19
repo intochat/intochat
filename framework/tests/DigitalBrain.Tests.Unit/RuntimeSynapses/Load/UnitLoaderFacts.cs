@@ -71,14 +71,12 @@ public sealed class UnitLoaderFacts
         var handle2 = loader.Acquire(image);
 
         handle1.Dispose();
-        // Still held by handle2
         using (var extra = loader.TryAcquire(image.Ref))
         {
             Assert.NotNull(extra);
         }
 
         handle2.Dispose();
-        // Count reaches zero, slot removed
         Assert.Null(loader.TryAcquire(image.Ref));
     }
 
@@ -108,7 +106,6 @@ public sealed class UnitLoaderFacts
         var catalog = loader.CatalogOf(stateType);
         Assert.Same(handle.Catalog, catalog);
 
-        // Non-collectible type returns null
         Assert.Null(loader.CatalogOf(typeof(string)));
     }
 
@@ -159,8 +156,6 @@ public sealed class UnitLoaderFacts
         var lingering = loader.Lingering();
         Assert.Contains(image.Ref, lingering);
 
-        // An unloaded collectible context clears only once no thread still runs its code and no finalizer holds it, which
-        // takes longer under parallel load; collect until nothing lingers, within a budget so a real leak still fails the assertion.
         Collect(loader);
 
         Assert.Empty(loader.Lingering());
@@ -176,7 +171,7 @@ public sealed class UnitLoaderFacts
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
-            Thread.Sleep(10);
+            Thread.Yield();
         }
     }
 

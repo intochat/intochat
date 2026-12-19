@@ -205,7 +205,10 @@ public sealed partial class TestOS
     }
 
     private Type? FindLiveCatalogSignalType(string alias)
-        => Catalog.Synapses.Select(d => d.Signal).FirstOrDefault(signalType => signalType is not null && SignalAliases.Of(signalType) == alias);
+        => Source.Static.Synapses
+            .Concat(_liveCatalogs.Values.SelectMany(c => c.Synapses))
+            .Select(d => d.Signal)
+            .FirstOrDefault(signalType => signalType is not null && SignalAliases.Of(signalType) == alias);
 
     private static bool IsCacheable(Assembly assembly) => !assembly.IsDynamic && !assembly.IsCollectible;
 

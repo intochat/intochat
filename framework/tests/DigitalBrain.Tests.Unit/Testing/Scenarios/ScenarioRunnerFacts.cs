@@ -30,7 +30,6 @@ public sealed class ScenarioRunnerFacts
 
         Assert.Equal(new RunVerdict(true), verdict);
         Assert.Equal(["nav:control.select"], driver.Acts);
-        // The journal alone reconstructs the run: each step with its target, signal or expected text, what was shown and the evidence.
         var signals = os.Journal(RunId.Brain).Signals(RunId).Select(entry => entry.Signal).ToArray();
         Assert.Equal<Signal>(
         [

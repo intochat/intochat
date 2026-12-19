@@ -66,7 +66,6 @@ public sealed class StateNeuronOnTestOSFacts
         return os;
     }
 
-    // Reaction edges come from the install: each fact installs the aliases it charges.
     internal static async Task Install(OS os, string alias)
     {
         await os.Get<IInstalls>(NeuronId.Parse("b/synapse.installs/default")).Install(new(alias, new Dictionary<string, string>()), TestContext.Current.CancellationToken);

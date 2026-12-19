@@ -17,7 +17,6 @@ public sealed class ObserverFacts
         await using var os = OS.Local(options => options.Services = probe).Register(typeof(NumberSink).Assembly);
         var seen = new List<SignalDelivery>();
         var token = TestContext.Current.CancellationToken;
-        // Subscribe synchronously before Task.Run so threadpool scheduling never races ahead of Emit.
         var deliveries = os.Deliveries(token);
         var reading = Task.Run(async () =>
         {
@@ -50,7 +49,6 @@ public sealed class ObserverFacts
         await os.Get<INumberSink>(Sink).Subscribe(Source);
         var deliveries = os.Deliveries(token);
 
-        // Emit and settle completely before GetAsyncEnumerator / MoveNextAsync is ever touched.
         await os.Get<INumberSource>(Source).Emit(7);
         await os.Idle();
 

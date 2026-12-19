@@ -106,30 +106,15 @@ public sealed class ConversationNodeFacts
     [Fact]
     public void DiffCardRoundTripsThroughViewJson()
     {
-        var diff = Ui.DiffCard(
-            "pr-42",
-            "example/app",
-            "main",
-            "a1b2c3d",
-            filesChanged: 1,
-            additions: 3,
-            deletions: 1,
-            files:
-            [
-                new DiffFileNode(
-                    "src/App.cs",
-                    "modified",
-                    Additions: 3,
-                    Deletions: 1,
-                    Hunks: [new DiffHunkNode("@@ -1,2 +1,4 @@", ["-old", "+new1", "+new2", "+new3"])]),
-            ]);
+        var diff = Ui.DiffCard("pr-42", "example/app", "main", "a1b2c3d", filesChanged: 1, additions: 3, deletions: 1, files:
+        [
+            new DiffFileNode("src/App.cs", "modified", Additions: 3, Deletions: 1, Hunks: [new DiffHunkNode("@@ -1,2 +1,4 @@", ["-old", "+new1", "+new2", "+new3"])]),
+        ]);
 
         var view = new View("Feature to PR", diff);
         var wire = JsonSerializer.SerializeToElement(view, Json);
-        var back = JsonSerializer.Deserialize<View>(wire.GetRawText(), Json);
-
         Assert.Equal("diffCard", wire.GetProperty("root").GetProperty("kind").GetString());
-        Assert.Equal(view, back);
+        Assert.Equal(view, JsonSerializer.Deserialize<View>(wire.GetRawText(), Json));
 
         var presented = PresentedView.From(new PublishedView("app.f2pr", 1, wire));
         Assert.Contains("example/app", presented.Texts);

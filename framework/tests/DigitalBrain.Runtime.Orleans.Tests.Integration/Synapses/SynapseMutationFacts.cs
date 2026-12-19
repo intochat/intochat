@@ -1,5 +1,6 @@
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
+using DigitalBrain.Testing;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 
@@ -17,7 +18,7 @@ public sealed class SynapseMutationFacts(SynapseSilo silo) : IClassFixture<Synap
         await HeldReactionNeuron.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
         var mutation = listener.Mutate();
         bool enteredBeforeReactionCompleted;
-        try { enteredBeforeReactionCompleted = await Task.WhenAny(mutation, Task.Delay(200, ct)) == mutation; }
+        try { enteredBeforeReactionCompleted = await Task.WhenAny(mutation, ProbeLog.WaitWindowAsync(TimeSpan.FromMilliseconds(200), ct)) == mutation; }
         finally { HeldReactionNeuron.Release.TrySetResult(); }
         await Task.WhenAll(publishing, mutation).WaitAsync(TimeSpan.FromSeconds(5), ct);
         Assert.False(enteredBeforeReactionCompleted);
@@ -33,9 +34,10 @@ public sealed class SynapseMutationFacts(SynapseSilo silo) : IClassFixture<Synap
         await listener.Follow(Source);
         var failures = silo.Counters.ReactionFailures;
         await silo.Get<ICounter>(Source).Add(1);
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (await listener.Stage() < 3 && silo.Counters.ReactionFailures == failures && DateTime.UtcNow < deadline)
-        { await Task.Delay(20, ct); }
+        await AsyncWait.EventuallyAsync(
+            async () => await listener.Stage() >= 3 || silo.Counters.ReactionFailures > failures,
+            TimeSpan.FromSeconds(5),
+            ct: ct);
         Assert.Equal(3, await listener.Stage());
         Assert.Equal(failures, silo.Counters.ReactionFailures);
 

@@ -53,16 +53,25 @@ public sealed class JournalTailEndpointFacts
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(streamCts.Token));
 
         var first = await NextEvent(reader);
-        // Append Tick(2), wait until the 100ms batch window timer registers, advance 60ms (< 100ms), append Tick(3), then complete the 100ms window!
+        var second = await ReadBatchedSecondEventAsync(history, clock, reader);
+        streamCts.Cancel();
+        response.Dispose();
+
+        AssertBatchedEvents(first, second);
+    }
+
+    private static async Task<(string Type, JsonDocument Data)> ReadBatchedSecondEventAsync(LockedHistory history, DigitalBrain.Testing.TestClock clock, StreamReader reader)
+    {
         history.Append(new Tick(2));
         await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromMilliseconds(100), advanceBy: TimeSpan.FromMilliseconds(60), ct: Ct);
         history.Append(new Tick(3));
         await AsyncWait.EventuallyAsync(() => history.IdleCursor >= 3, ct: Ct);
         clock.Advance(TimeSpan.FromMilliseconds(40));
-        var second = await NextEvent(reader);
-        streamCts.Cancel();
-        response.Dispose();
+        return await NextEvent(reader);
+    }
 
+    private static void AssertBatchedEvents((string Type, JsonDocument Data) first, (string Type, JsonDocument Data) second)
+    {
         Assert.Equal("journaled-signal", first.Type);
         Assert.Equal([1L], Sequences(first.Data));
         Assert.Equal("journaled-signal", second.Type);
@@ -124,7 +133,7 @@ public sealed class JournalTailEndpointFacts
         });
         builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddKeyedSingleton<IIdentity>(Capability.Identity.V1Id, new StorageContentEndpointFacts.FakeIdentity());
+        builder.Services.AddKeyedSingleton<IIdentity>(Capability.Identity.V1Id, new StorageContentHost.FakeIdentity());
         builder.Services.AddSingleton<Func<BrainId, ISignalHistory>>(_ => history);
         if (clock is not null) { builder.Services.AddKeyedSingleton<TimeProvider>(typeof(JournalTailEndpoints), clock); }
         var app = builder.Build();
@@ -142,8 +151,6 @@ public sealed class JournalTailEndpointFacts
         return app;
     }
 
-    // The in-memory history behind a lock, so the test appends while the tail reads; its tail wakes on every append, so the
-    // timing of a batch is the endpoint's window alone.
     private sealed class LockedHistory : ISignalHistory, IDisposable
     {
         private readonly Lock _gate = new();

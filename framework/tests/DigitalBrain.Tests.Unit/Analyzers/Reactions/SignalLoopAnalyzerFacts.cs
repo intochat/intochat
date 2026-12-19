@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -59,9 +60,28 @@ public sealed class SignalLoopAnalyzerFacts
         }
         """);
 
-    // T-04-07: both reaction analyzers over a generated 2 000-line neuron file finish well inside the test timeout.
     [Fact]
     public async Task Both_analyzers_handle_a_2000_line_neuron_file()
+    {
+        var (text, loops) = Build2000LineNeuronSource();
+        var references = await Microsoft.CodeAnalysis.Testing.ReferenceAssemblies.Net.Net80
+            .ResolveAsync(LanguageNames.CSharp, TestContext.Current.CancellationToken);
+        await WarmupAnalyzerAsync(references);
+
+        var compilation = CSharpCompilation.Create("Big", [CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)],
+            references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.Empty(compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        var watch = Stopwatch.StartNew();
+        var diagnostics = await compilation.WithAnalyzers([new SignalLoopAnalyzer()])
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+        watch.Stop();
+
+        Assert.Equal(loops, diagnostics.Count(d => d.Id == "DB0013"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"analysis took {watch.Elapsed}");
+    }
+
+    private static (string Source, int Loops) Build2000LineNeuronSource()
     {
         var source = new StringBuilder(Prelude).Append(Verify<SignalLoopAnalyzer>.Stubs).AppendLine();
         source.AppendLine("public sealed class Big : Neuron {");
@@ -83,24 +103,14 @@ public sealed class SignalLoopAnalyzerFacts
         source.AppendLine("}");
         var text = source.ToString();
         Assert.True(text.Split('\n').Length >= 2000);
+        return (text, loops);
+    }
 
-        var references = await Microsoft.CodeAnalysis.Testing.ReferenceAssemblies.Net.Net80
-            .ResolveAsync(LanguageNames.CSharp, TestContext.Current.CancellationToken);
-        var warmup = CSharpCompilation.Create("Warmup", [CSharpSyntaxTree.ParseText(Prelude + Verify<SignalLoopAnalyzer>.Stubs + "\npublic sealed class W : Neuron { }", cancellationToken: TestContext.Current.CancellationToken)],
+    private static async Task WarmupAnalyzerAsync(ImmutableArray<MetadataReference> references)
+    {
+        var warmup = CSharpCompilation.Create("Warmup",
+            [CSharpSyntaxTree.ParseText(Prelude + Verify<SignalLoopAnalyzer>.Stubs + "\npublic sealed class W : Neuron { }", cancellationToken: TestContext.Current.CancellationToken)],
             references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        _ = await warmup.WithAnalyzers([new SignalLoopAnalyzer()])
-            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
-
-        var compilation = CSharpCompilation.Create("Big", [CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)],
-            references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        Assert.Empty(compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error));
-
-        var watch = Stopwatch.StartNew();
-        var diagnostics = await compilation.WithAnalyzers([new SignalLoopAnalyzer()])
-            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
-        watch.Stop();
-
-        Assert.Equal(loops, diagnostics.Count(d => d.Id == "DB0013"));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"analysis took {watch.Elapsed}");
+        _ = await warmup.WithAnalyzers([new SignalLoopAnalyzer()]).GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
     }
 }

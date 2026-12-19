@@ -5,7 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Signalling;
 
-/// <summary>A session silo with a tiny pending queue for testing full-session backpressure.</summary>
 public sealed class SmallQueueSessionSilo : SessionSilo
 {
     protected override IReadOnlyDictionary<string, string?> Configuration { get; } = new Dictionary<string, string?>
@@ -16,7 +15,6 @@ public sealed class SmallQueueSessionSilo : SessionSilo
     };
 }
 
-// The csharp runtime hears plain sources through a session neuron: a signal published after the subscription is in its next batch.
 public sealed class SessionDeliveryFacts(SessionSilo silo) : IClassFixture<SessionSilo>
 {
     [Fact]
@@ -95,16 +93,8 @@ public sealed class SessionQueueLimitFacts(SmallQueueSessionSilo silo) : IClassF
 
         var counter = silo.Get<ICounter>(source.ToString());
         for (var i = 0; i < 3; i++) { await counter.Add(1); }
+        await WaitCursorCaughtUpAsync(sessionId, source, ct);
 
-        // Wait until all 3 journaled signals have been delivered into the session queue (filling MaxPendingSignals = 3).
-        var journal = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1");
-        await Sessions.Until(() =>
-        {
-            var entry = journal.Subscriptions.Of(sessionId)?.Of(source);
-            return Task.FromResult(entry is not null && entry.Cursor.Value >= journal.LastOf(source).Value && journal.LastOf(source).Value > 0);
-        }, ct);
-
-        // Offer an ephemeral signal to the full session: must not throw and must not displace queued signals.
         await counter.PingEphemeral("overflow");
         await Sessions.Until(() => Task.FromResult(silo.Counters.EphemeralOffersDropped > 0), ct, seconds: 5);
 
@@ -115,5 +105,15 @@ public sealed class SessionQueueLimitFacts(SmallQueueSessionSilo silo) : IClassF
         Assert.NotNull(batch);
         Assert.Equal(3, batch.Signals.Count);
         Assert.All(batch.Signals, s => Assert.Equal("probe.counted", s.Alias));
+    }
+
+    private Task WaitCursorCaughtUpAsync(NeuronId sessionId, NeuronId source, CancellationToken ct)
+    {
+        var journal = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1");
+        return Sessions.Until(() =>
+        {
+            var entry = journal.Subscriptions.Of(sessionId)?.Of(source);
+            return Task.FromResult(entry is not null && entry.Cursor.Value >= journal.LastOf(source).Value && journal.LastOf(source).Value > 0);
+        }, ct);
     }
 }

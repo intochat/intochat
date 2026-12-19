@@ -105,7 +105,11 @@ public sealed class AzuriteFixture : IAsyncLifetime
                 await client.GetPropertiesAsync(cts.Token);
                 return;
             }
-            catch (Exception) when (!cts.IsCancellationRequested && await timer.WaitForNextTickAsync(cts.Token)) { }
+            catch (Exception ex) when (!cts.IsCancellationRequested)
+            {
+                _ = ex;
+                if (!await timer.WaitForNextTickAsync(cts.Token)) { throw; }
+            }
         }
     }
 

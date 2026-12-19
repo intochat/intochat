@@ -4,7 +4,6 @@ using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Hosting;
 
-// 05-01: ICapabilityBroker.ResolveAll (many connections, binding order) and single-connection Resolve.
 public sealed class CapabilityBrokerFacts
 {
     private static readonly BrainId Ada = new("ada");

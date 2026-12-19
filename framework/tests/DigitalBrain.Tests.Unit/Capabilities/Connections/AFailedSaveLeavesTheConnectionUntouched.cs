@@ -13,37 +13,25 @@ public sealed class AFailedSaveLeavesTheConnectionUntouched
     [Fact]
     public async Task WhenSaveThrowsInMemoryStateRemainsIntact()
     {
-        var services = new DemoServices(
-            new FakeSecretSealer(),
-            [new ConnectorDefinition("faulty", "Faulty", ["api-key"], [])]);
+        var services = new DemoServices(new FakeSecretSealer(), [new ConnectorDefinition("faulty", "Faulty", ["api-key"], [])]);
         await using var os = TestOS.Local(options => options.Services = services);
         os.Register<ConnectionCatalogNeuron>();
         os.Register<FaultyConnectionNeuron>();
 
-        var key = ConnectionKeys.For("b", "faulty", "1");
-        var connection = os.Get<IConnection>(ConnectionKeys.IdFor(key));
-
+        var connection = os.Get<IConnection>(ConnectionKeys.IdFor(ConnectionKeys.For("b", "faulty", "1")));
         using var _ = os.Edge.Enter(os.Edge.Person("ada", "ada", new BrainId("b")));
 
-        // First connect succeeds
         FaultyConnectionNeuron.FailSave = false;
-        var connected = await connection.Connect("api-key", "secret-value");
-        Assert.Equal(ConnectionStatus.Connected, connected.Status);
+        Assert.Equal(ConnectionStatus.Connected, (await connection.Connect("api-key", "secret-value")).Status);
 
-        // Disconnect fails during save
         FaultyConnectionNeuron.FailSave = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() => connection.Disconnect());
-
-        // State remains untouched (still Connected with credentials intact)
         var read = await connection.Read();
-        Assert.Equal(ConnectionStatus.Connected, read.Status);
-        Assert.Equal("api-key", read.AuthMethodId);
+        Assert.Equal((ConnectionStatus.Connected, "api-key"), (read.Status, read.AuthMethodId));
 
-        // When save succeeds again, disconnect finishes cleanly
         FaultyConnectionNeuron.FailSave = false;
         await connection.Disconnect();
-        var readDisconnected = await connection.Read();
-        Assert.Equal(ConnectionStatus.Disconnected, readDisconnected.Status);
+        Assert.Equal(ConnectionStatus.Disconnected, (await connection.Read()).Status);
     }
 
     private sealed record DemoConnectionState : ConnectionState;

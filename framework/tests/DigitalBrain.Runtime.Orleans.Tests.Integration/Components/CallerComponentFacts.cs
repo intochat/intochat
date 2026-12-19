@@ -73,7 +73,6 @@ public sealed class CallerComponentFacts
         var direct = await caller.CallProbe("p1");
         Assert.Equal("app.test-component", direct);
 
-        // An unregistered neuron inherits the calling component rather than wiping it.
         var relayed = await caller.CallThroughRelay("r1", "p2");
         Assert.Equal("app.test-component", relayed);
     }

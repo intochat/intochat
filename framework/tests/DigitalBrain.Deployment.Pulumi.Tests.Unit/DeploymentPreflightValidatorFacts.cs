@@ -18,25 +18,25 @@ public sealed class DeploymentPreflightValidatorFacts
                 OptionalSecrets: []),
         ]);
 
+    private static PreflightValidationOptions CreateMissingGitHubKeyOptions() => new()
+    {
+        Environment = "test",
+        CoreRequiredSettings = ["AZURE_LOCATION"],
+        EnabledIntegrations = ["github", "linear"],
+        Registry = CreateSampleRegistry(),
+        Variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["AZURE_LOCATION"] = "westeurope",
+            ["OPT_GITHUB_APP_ID"] = "12345",
+            ["OPT_LINEAR_CLIENT_ID"] = "linear-client",
+            ["KV_INTEGRATIONS_LINEAR_CLIENT_SECRET"] = "linear-secret-value",
+        },
+    };
+
     [Fact]
     public void MissingGitHubPrivateKeyFailsFastWithMarkdownTableAndGhSecretSetCommand()
     {
-        var options = new PreflightValidationOptions
-        {
-            Environment = "test",
-            CoreRequiredSettings = ["AZURE_LOCATION"],
-            EnabledIntegrations = ["github", "linear"],
-            Registry = CreateSampleRegistry(),
-            Variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["AZURE_LOCATION"] = "westeurope",
-                ["OPT_GITHUB_APP_ID"] = "12345",
-                ["OPT_LINEAR_CLIENT_ID"] = "linear-client",
-                ["KV_INTEGRATIONS_LINEAR_CLIENT_SECRET"] = "linear-secret-value",
-            },
-        };
-
-        var result = DeploymentPreflightValidator.Validate(options);
+        var result = DeploymentPreflightValidator.Validate(CreateMissingGitHubKeyOptions());
 
         Assert.False(result.IsValid);
         Assert.True(result.Elapsed < TimeSpan.FromMilliseconds(50), $"Preflight took {result.Elapsed.TotalMilliseconds}ms.");

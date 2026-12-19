@@ -58,7 +58,6 @@ public sealed class EdgeAuthorityFacts
     public async Task TestOS_Edge_SupportsKernelAndTypedCallers_AndNeuronServicesShareTheSameEdge()
     {
         await using var os = global::DigitalBrain.Testing.TestOS.Local().Register<EdgeProbeNeuron>();
-        // Like the Orleans silo, neuron services resolve the one edge the host enters callers through.
         Assert.Same(os.Edge, os.Services.GetService(typeof(EdgeAuthority)));
         Assert.False(os.Edge.IsKernelActive);
 
@@ -74,23 +73,27 @@ public sealed class EdgeAuthorityFacts
         }
 
         Assert.False(os.Edge.IsKernelActive);
+        await AssertGuestAndRelayedAndDirectPersonAsync(os.Edge, proxy);
+    }
 
-        using (os.Edge.Enter(os.Edge.Guest("try-1", "try-1", Brain)))
+    private static async Task AssertGuestAndRelayedAndDirectPersonAsync(EdgeAuthority edge, IEdgeProbeNeuron proxy)
+    {
+        using (edge.Enter(edge.Guest("try-1", "try-1", Brain)))
         {
-            Assert.False(os.Edge.IsKernelActive);
+            Assert.False(edge.IsKernelActive);
             Assert.Equal("App", await proxy.Ping());
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => proxy.InternalPing());
         }
 
-        using (os.Edge.Enter(os.Edge.RelayedPerson("alice", "acct-1", Brain)))
+        using (edge.Enter(edge.RelayedPerson("alice", "acct-1", Brain)))
         {
-            Assert.False(os.Edge.IsKernelActive);
+            Assert.False(edge.IsKernelActive);
             Assert.Equal("Person", await proxy.InternalPing());
         }
 
-        using (os.Edge.Enter(os.Edge.Person("alice", "acct-1", Brain)))
+        using (edge.Enter(edge.Person("alice", "acct-1", Brain)))
         {
-            Assert.False(os.Edge.IsKernelActive);
+            Assert.False(edge.IsKernelActive);
             Assert.Equal("Person", await proxy.Ping());
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => proxy.InternalPing());
         }
