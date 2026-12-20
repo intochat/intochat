@@ -24,6 +24,7 @@ import 'screen_share_picker_dialog.dart';
 import 'talk_call_session_controller.dart';
 
 part 'call_stage_panels.dart';
+part 'call_stage_panels_rail.dart';
 part 'call_stage_controls.dart';
 part 'call_stage_view_snapshot.dart';
 part 'call_stage_view_layout.dart';
