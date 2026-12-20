@@ -127,7 +127,7 @@ internal static class BrainMindConsolidationEngine
         if (externalCandidateRules is not null)
         {
             var defaultKnots = mind.Arena.ConsolidatedPatterns.FirstOrDefault()?.KnotIds ?? ["knot:root"];
-            foreach (var ext in externalCandidateRules) { candidates.Add(new SynthesizedRuleCandidate(ext, defaultKnots)); }
+            foreach (var ext in externalCandidateRules) { candidates.Add(new SynthesizedRuleCandidate(ext, [.. defaultKnots])); }
         }
 
         var promotedCount = 0;

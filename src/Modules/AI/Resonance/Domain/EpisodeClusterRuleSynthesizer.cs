@@ -172,7 +172,7 @@ public static class EpisodeClusterRuleSynthesizer
     private static string[] ExtractGovernedKnots(CognitiveEpisodeTrace[] cluster)
     {
         var knots = cluster
-            .SelectMany(static ep => ep.ConceptKnots)
+            .SelectMany(static ep => ep.ActiveKnotIds)
             .Where(static k => !string.IsNullOrWhiteSpace(k) && (k.StartsWith("knot:", StringComparison.Ordinal) || k.StartsWith("tool:", StringComparison.Ordinal)))
             .Distinct(StringComparer.Ordinal)
             .Take(16)
