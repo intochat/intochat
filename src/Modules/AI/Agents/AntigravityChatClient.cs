@@ -27,7 +27,7 @@ internal sealed class AntigravityChatClient(
         var model = EnforceModelPolicy(rawModel);
         var msgList = messages as IReadOnlyList<ChatMessage> ?? messages.ToArray();
         var prompt = BuildPromptEnvelope(msgList, options);
-        var reply = await _agent.Ask(new AgentTurn(prompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory), cancellationToken).ConfigureAwait(false);
+        var reply = await _agent.Ask(new AgentTurn(prompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300), cancellationToken).ConfigureAwait(false);
         if (!reply.Succeeded)
         {
             var detail = string.IsNullOrWhiteSpace(reply.StandardError) ? reply.Text : reply.StandardError.Trim();

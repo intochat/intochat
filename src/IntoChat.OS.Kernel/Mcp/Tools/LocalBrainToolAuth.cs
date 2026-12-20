@@ -42,10 +42,8 @@ internal static class LocalBrainToolAuth
         }
 
         if (EdgeSession.Current(http) is not { Proof: var proof }
-            || !string.Equals(proof, CallerProofKinds.Presence, StringComparison.Ordinal))
-        {
-            return false;
-        }
+            || (!string.Equals(proof, CallerProofKinds.Presence, StringComparison.Ordinal)
+                && !string.Equals(proof, CallerProofKinds.Loopback, StringComparison.Ordinal))) { return false; }
 
         if (http.Request.Headers.ContainsKey("Forwarded")
             || http.Request.Headers.ContainsKey("CF-Connecting-IP")
