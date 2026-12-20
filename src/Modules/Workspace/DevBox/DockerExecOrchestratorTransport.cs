@@ -24,7 +24,7 @@ internal sealed class DockerExecOrchestratorTransport(
         var args = BuildCliArguments(method, payload, out var stdinData);
         var target = _resolvedContainer ?? containerName;
         var response = await ExecuteForContainerAsync(method, target, args, stdinData, ct).ConfigureAwait(false);
-        if (!response.Ok && response.Error?.Contains("No such container", StringComparison.OrdinalIgnoreCase) == true)
+        if (!response.Ok && response.Error?.Message?.Contains("No such container", StringComparison.OrdinalIgnoreCase) == true)
         {
             var discovered = await DiscoverContainerAsync(ct).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(discovered) && !string.Equals(discovered, target, StringComparison.Ordinal))
