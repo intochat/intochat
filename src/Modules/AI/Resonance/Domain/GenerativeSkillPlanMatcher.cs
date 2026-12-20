@@ -185,7 +185,8 @@ internal static class GenerativeSkillPlanMatcher
         if (anchors.Length == 0) { return true; }
         var hasSlots = int.TryParse(bindings.GetValueOrDefault("__slot_count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sc) && sc > 0;
         var matchedAnchors = anchors.Count(a => utterance.Contains(a, StringComparison.OrdinalIgnoreCase));
-        var minRequired = (!hasSlots && anchors.Length >= 4) ? 2 : 1;
+        var minRequired = int.TryParse(bindings.GetValueOrDefault("__min_anchors"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ma) && ma > 0
+            ? Math.Min(anchors.Length, ma) : (!hasSlots && anchors.Length >= 4) ? 2 : 1;
         return matchedAnchors >= minRequired;
     }
 

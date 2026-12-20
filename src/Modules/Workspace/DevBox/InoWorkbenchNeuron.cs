@@ -45,9 +45,14 @@ internal sealed class InoWorkbenchNeuron(
     {
         WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
-        var session = await _slots.ShouldUseOrchestratedSlotAsync(State.Worktrees, ct).ConfigureAwait(true)
-            ? await _slots.PrepareSlotWorktreeAsync(Id.Brain, goal, repositoryPath, baseRef, State.DefaultRepositoryPath, ct).ConfigureAwait(true)
-            : await _cmd.PrepareLocalWorktreeAsync(goal, repositoryPath, baseRef, State.DefaultRepositoryPath, ct).ConfigureAwait(true);
+        InoWorktreeSession session;
+        if (await _slots.ShouldUseOrchestratedSlotAsync(State.Worktrees, ct).ConfigureAwait(true))
+        {
+            try { session = await _slots.PrepareSlotWorktreeAsync(Id.Brain, goal, repositoryPath, baseRef, State.DefaultRepositoryPath, ct).ConfigureAwait(true); }
+            catch (OrchestratorIpcException ex) when (ex.Code is "ERR_PROJECT_NOT_FOUND" or "ERR_INTERNAL" && ex.Message.Contains("ERR_PROJECT_NOT_FOUND", StringComparison.Ordinal))
+            { session = await _cmd.PrepareLocalWorktreeAsync(goal, repositoryPath, baseRef, State.DefaultRepositoryPath, ct).ConfigureAwait(true); }
+        }
+        else { session = await _cmd.PrepareLocalWorktreeAsync(goal, repositoryPath, baseRef, State.DefaultRepositoryPath, ct).ConfigureAwait(true); }
         var updated = State.Worktrees.Where(w => !string.Equals(w.WorktreeId, session.WorktreeId, StringComparison.OrdinalIgnoreCase)).Append(session).ToArray();
         await Store(State with { Worktrees = updated, DefaultRepositoryPath = State.DefaultRepositoryPath ?? session.RepositoryPath }).ConfigureAwait(true);
         await Publish(new DevBoxGitChanged(Id.Key, "prepare-worktree", session.BranchName, session.BaseSha, session.WorktreeId, _clock.GetUtcNow())).ConfigureAwait(true);

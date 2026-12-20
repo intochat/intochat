@@ -31,7 +31,10 @@ internal static class WorkbenchNeuronHelpers
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var rel = WorkbenchTextAndGitHelpers.NormalizeRelative(relativePath);
         if (string.IsNullOrWhiteSpace(worktreeId) && await slots.ShouldUseOrchestratedSlotAsync(state.Worktrees, ct).ConfigureAwait(false))
-        { return await slots.ReadMainFileAsync(null, state.DefaultRepositoryPath, rel, ct).ConfigureAwait(false); }
+        {
+            try { return await slots.ReadMainFileAsync(null, state.DefaultRepositoryPath, rel, ct).ConfigureAwait(false); }
+            catch (OrchestratorIpcException ex) when (ex.Message.Contains("ERR_PROJECT_NOT_FOUND", StringComparison.Ordinal)) { }
+        }
         if (slots.TryFindSlotSession(state.Worktrees, worktreeId, out var slot)) { return await slots.ReadFileAsync(brain, slot!, rel, ct).ConfigureAwait(false); }
         var root = cmd.ResolveTargetDirectory(state.Worktrees, state.DefaultRepositoryPath, worktreeId, false);
         var full = PathConfinement.ResolveUnder(root, rel, refuseLinks: true);
