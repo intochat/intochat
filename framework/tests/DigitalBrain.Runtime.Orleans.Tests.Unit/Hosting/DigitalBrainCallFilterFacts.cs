@@ -154,6 +154,36 @@ public sealed class DigitalBrainCallFilterFacts
         Assert.True(invoked);
     }
 
+    [Fact]
+    public async Task IncomingFilter_DisposesStartedActivityAfterInvoke()
+    {
+        var filter = new DigitalBrainCallFilter();
+        var previous = Activity.Current;
+        Activity.Current = null;
+        RequestContext.Set("digitalbrain.activity-id", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+        try
+        {
+            Activity? observedDuringInvoke = null;
+            var context = new MockIncomingGrainCallContext(
+                targetGrainId: GrainId.Create("neuron", "brain-alpha/apps/files"),
+                onInvoke: () =>
+                {
+                    observedDuringInvoke = Activity.Current;
+                    return Task.CompletedTask;
+                });
+
+            await filter.Invoke(context);
+
+            Assert.NotNull(observedDuringInvoke);
+            Assert.Null(Activity.Current);
+        }
+        finally
+        {
+            RequestContext.Remove("digitalbrain.activity-id");
+            Activity.Current = previous;
+        }
+    }
+
     private sealed class MockIncomingGrainCallContext(GrainId targetGrainId, Func<Task>? onInvoke = null, MethodInfo? method = null) : IIncomingGrainCallContext
     {
         public GrainId TargetId => targetGrainId;

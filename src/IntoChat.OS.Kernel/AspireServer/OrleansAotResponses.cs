@@ -43,6 +43,7 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.AI.Memory.MemorySourceKind>(services);
         AddEnum<IntoChat.OS.Modules.AI.Memory.MemoryTrustLevel>(services);
         AddEnum<IntoChat.OS.Modules.AI.Memory.MemoryTrust>(services);
+        AddEnum<IntoChat.OS.Modules.AI.Memory.EpistemicRelationKind>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.AiProvider>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.Where>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.Abilities>(services);

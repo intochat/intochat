@@ -6,6 +6,16 @@ public abstract record Actor
 {
     private Actor() { }
 
+    public bool IsPlatform => this is Kernel or Scheduler or Module;
+
+    public Person? ResolvePerson() => this switch
+    {
+        Person person => person,
+        Agent agent => agent.For,
+        App app => app.For,
+        _ => null,
+    };
+
     public sealed record Person(string Principal, string Account) : Actor;
 
     public sealed record Agent(Person For) : Actor;

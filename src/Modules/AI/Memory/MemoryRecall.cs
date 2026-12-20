@@ -42,22 +42,26 @@ internal static class MemoryRecall
         return null;
     }
 
-    internal static Candidate[] Candidates(MemoryAggregate aggregate, MemoryScope readScope, string query, float[] queryEmbedding)
+    internal static Candidate[] Candidates(MemoryAggregate aggregate, MemoryScope readScope, string query, float[] queryEmbedding, bool ownScopeOnly = false)
     {
         var terms = HybridMemoryScorer.Tokenize(query);
         var queryLocal = queryEmbedding.Length == HybridMemoryEmbedder.LocalDimension ? queryEmbedding : HybridMemoryEmbedder.LocalDeterministicEmbed(query);
-        var activated = ComputeEntityActivation(aggregate.EdgesVisibleTo(readScope), terms, queryLocal);
+        var activated = ComputeEntityActivation(ownScopeOnly ? aggregate.EdgesIn(readScope) : aggregate.EdgesVisibleTo(readScope), terms, queryLocal);
         var inferredScope = InferRepoScope(query);
+        var scopes = ownScopeOnly ? [readScope] : aggregate.AllScopes().Where(readScope.MayRead).ToArray();
         var hits = new List<Candidate>();
 
-        CollectNoteCandidates(aggregate.NotesVisibleTo(readScope), terms, queryEmbedding, queryLocal, activated, inferredScope, hits);
-        CollectEpisodeCandidates(aggregate.EpisodesVisibleTo(readScope), terms, queryLocal, activated, hits);
-        CollectFactCandidates(aggregate.FactsVisibleTo(readScope), terms, queryLocal, activated, hits);
+        foreach (var targetScope in scopes)
+        {
+            CollectNoteCandidates(targetScope, aggregate.NotesIn(targetScope), terms, queryEmbedding, queryLocal, activated, inferredScope, hits);
+            CollectEpisodeCandidates(targetScope, aggregate.EpisodesIn(targetScope), terms, queryLocal, activated, hits);
+            CollectFactCandidates(targetScope, aggregate.FactsIn(targetScope), terms, queryLocal, activated, hits);
+        }
         return [.. hits];
     }
 
     private static void CollectNoteCandidates(
-        MemoryNote[] notes, string[] terms, float[] queryEmbedding, float[] queryLocal,
+        MemoryScope itemScope, MemoryNote[] notes, string[] terms, float[] queryEmbedding, float[] queryLocal,
         Dictionary<string, double> activated, string? inferredScope, List<Candidate> hits)
     {
         foreach (var note in notes)
@@ -71,12 +75,12 @@ internal static class MemoryRecall
 
             var raw = (0.45 * lexical) + (0.40 * (cosine >= MinSemanticThreshold ? cosine : 0)) + (0.20 * reached);
             var score = raw * (1.0 + (note.Importance / 20.0)) * (HybridMemoryScorer.ScopeMatches(note.Scope, inferredScope) ? 1.25 : 0.9);
-            if (score > 0.08) { hits.Add(new Candidate(note.Id, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", score, note.RecordedAt, note.Trust == MemoryTrust.Owner)); }
+            if (score > 0.08) { hits.Add(new Candidate(itemScope, note.Id, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", score, note.RecordedAt, note.Trust == MemoryTrust.Owner)); }
         }
     }
 
     private static void CollectEpisodeCandidates(
-        MemoryEpisode[] episodes, string[] terms, float[] queryLocal, Dictionary<string, double> activated, List<Candidate> hits)
+        MemoryScope itemScope, MemoryEpisode[] episodes, string[] terms, float[] queryLocal, Dictionary<string, double> activated, List<Candidate> hits)
     {
         foreach (var ep in episodes)
         {
@@ -88,12 +92,12 @@ internal static class MemoryRecall
 
             var raw = lexical > 0 ? Math.Max(lexical, (0.55 * lexical) + (0.30 * Math.Max(0, cosine)) + (0.15 * reached)) : (0.70 * Math.Max(0, cosine)) + (0.30 * reached);
             var score = raw * (1.0 + (ep.Importance / 20.0));
-            if (score > 0.08) { hits.Add(new Candidate(ep.Id, "episode", ep.Summary, score, ep.RecordedAt, Owner: false)); }
+            if (score > 0.08) { hits.Add(new Candidate(itemScope, ep.Id, "episode", ep.Summary, score, ep.RecordedAt, Owner: false)); }
         }
     }
 
     private static void CollectFactCandidates(
-        MemoryFact[] facts, string[] terms, float[] queryLocal, Dictionary<string, double> activated, List<Candidate> hits)
+        MemoryScope itemScope, MemoryFact[] facts, string[] terms, float[] queryLocal, Dictionary<string, double> activated, List<Candidate> hits)
     {
         foreach (var fact in facts)
         {
@@ -105,7 +109,7 @@ internal static class MemoryRecall
 
             var raw = lexical > 0 ? Math.Max(lexical, (0.55 * lexical) + (0.30 * Math.Max(0, cosine)) + (0.15 * reached)) : (0.60 * Math.Max(0, cosine)) + (0.40 * reached);
             var score = raw * (1.0 + (fact.Importance / 20.0));
-            if (score > 0.08) { hits.Add(new Candidate(fact.Id, "fact", doc, score, fact.RecordedAt, Owner: false)); }
+            if (score > 0.08) { hits.Add(new Candidate(itemScope, fact.Id, "fact", doc, score, fact.RecordedAt, Owner: false)); }
         }
     }
 
@@ -155,5 +159,5 @@ internal static class MemoryRecall
         return best;
     }
 
-    internal sealed record Candidate(string Id, string Kind, string Text, double Score, DateTimeOffset RecordedAt, bool Owner);
+    internal sealed record Candidate(MemoryScope Scope, string Id, string Kind, string Text, double Score, DateTimeOffset RecordedAt, bool Owner);
 }

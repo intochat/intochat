@@ -26,9 +26,12 @@ public partial class NeuronProxy
             _token = Array.IndexOf(_parameters, typeof(CancellationToken));
             ArgumentCount = _parameters.Count(static type => type != typeof(CancellationToken));
             Shape = new CallShape(method.GetCustomAttribute<CallTimeoutAttribute>()?.Timeout, method.Name);
+            IsDeclaredInterleaved = method.IsDefined(typeof(ReadOnlyCallAttribute), false) || method.IsDefined(typeof(InterleavesAttribute), false);
         }
 
         public int ArgumentCount { get; }
+
+        public bool IsDeclaredInterleaved { get; }
 
         public CallShape Shape { get; }
 

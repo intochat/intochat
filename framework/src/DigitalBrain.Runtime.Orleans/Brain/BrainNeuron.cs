@@ -28,22 +28,19 @@ public sealed class BrainNeuron(
     public Task Create(Owner owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        return CreateCore(owner, new BrainResidency.Persistent(owner.AccountId));
-    }
-
-    public Task CreateEphemeral(Owner owner, BrainResidency.Ephemeral residency)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(residency);
+        var residency = residencyRegistry is not null && residencyRegistry.TryGetEphemeral(BrainId, out var ephemeral)
+            ? (BrainResidency)ephemeral
+            : new BrainResidency.Persistent(owner.AccountId);
         return CreateCore(owner, residency);
     }
 
     public async Task<BrainState> Claim(string ownerPrincipalId, string? accountId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerPrincipalId);
-        if (ownerPrincipalId.StartsWith("try-", StringComparison.OrdinalIgnoreCase))
+        if (residencyRegistry?.TryGetEphemeral(ownerPrincipalId, out _) == true
+            || (State.Residency is BrainResidency.Ephemeral && string.Equals(ownerPrincipalId, BrainId, StringComparison.Ordinal)))
         {
-            throw new ArgumentException("An ephemeral try identity cannot claim a brain into persistent storage.", nameof(ownerPrincipalId));
+            throw new ArgumentException("An ephemeral identity cannot claim a brain into persistent storage.", nameof(ownerPrincipalId));
         }
 
         RequireClaimer(ownerPrincipalId, accountId);

@@ -17,7 +17,7 @@ public sealed record Caller
         Inside = inside;
         Component = component;
         RemoteVerified = remoteVerified;
-        var platform = actor is Actor.Kernel or Actor.Scheduler or Actor.Module;
+        var platform = actor.IsPlatform;
         Standing = platform ? Standing.None : standing;
         Agency = platform ? new Agency.Platform() : Consistent(agency ?? Agency.Of(actor, via, inside), via, inside);
     }
@@ -108,13 +108,7 @@ public sealed record Caller
 
     public bool Direct => Via is null && !Inside;
 
-    public Actor.Person? For => Actor switch
-    {
-        Actor.Person person => person,
-        Actor.Agent agent => agent.For,
-        Actor.App app => app.For,
-        _ => null
-    };
+    public Actor.Person? For => Actor.ResolvePerson();
 
     internal static Caller OfKernel(BrainId brain, NeuronId? via = null) => new(new Actor.Kernel(), brain, null, via, inside: true);
 

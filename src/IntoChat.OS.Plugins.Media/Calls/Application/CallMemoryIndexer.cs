@@ -46,8 +46,9 @@ internal sealed partial class CallMemoryIndexer(INeuronProxies brains, ILogger<C
                 OccurredAt: line.At))
             .ToArray();
 
+        var episodeId = record.Participants.Length > 1 ? $"call-{record.CallId}" : $"call-{record.CallId}-{brain.Value}";
         return new MemoryEpisodeInput(
-            EpisodeId: $"call-{record.CallId}-{brain.Value}",
+            EpisodeId: episodeId,
             ConversationId: record.ConversationId,
             Kind: MemorySourceKind.VoiceVideoCall,
             Trust: trust,

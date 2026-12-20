@@ -119,7 +119,11 @@ public partial class NeuronProxy : DispatchProxy
     {
         ArgumentNullException.ThrowIfNull(method);
         var bound = Bind(method);
-        return (bound, new RuntimeInvocation(string.Empty, _contract, _key, method.Name, bound.Encode(args)));
+        var call = new RuntimeInvocation(string.Empty, _contract, _key, method.Name, bound.Encode(args))
+        {
+            DeclaredInterleaved = bound.IsDeclaredInterleaved ? true : null,
+        };
+        return (bound, call);
     }
 
     private static ProxyMethod Bind(MethodInfo method)

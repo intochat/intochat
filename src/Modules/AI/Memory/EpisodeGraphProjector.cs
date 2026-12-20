@@ -45,6 +45,7 @@ internal sealed partial class EpisodeGraphProjector(ILogger logger)
             await UpsertMemoryAndEpisodeAsync(graph, memoryId, epKey, kindTag, episode.Title, episode.ConversationId, summaryText, occurredAt, ct).ConfigureAwait(false);
             await UpsertParticipantsAsync(graph, epKey, participants, ct).ConfigureAwait(false);
             await UpsertDecisionsAndActionsAsync(graph, epKey, decisions, actions, ct).ConfigureAwait(false);
+            await UpsertEpistemicClaimsAsync(graph, brainId, epKey, episode, participants, decisions, occurredAt, ct).ConfigureAwait(false);
             await UpsertOwnerPreferencesAsync(graph, brainId, ownerPreferences, occurredAt.ToString("O"), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { LogEpisodeGraphUpsertSkipped(logger, ex); }
@@ -67,6 +68,7 @@ internal sealed partial class EpisodeGraphProjector(ILogger logger)
         var parameters = new Dictionary<string, object?> { ["tokens"] = tokens };
         await CollectEpisodeFactsAsync(graph, parameters, facts, ct).ConfigureAwait(false);
         await CollectMeetingFactsAsync(graph, parameters, facts, ct).ConfigureAwait(false);
+        await CollectEpistemicFactsAsync(graph, parameters, facts, ct).ConfigureAwait(false);
     }
 
     private static async Task CollectEpisodeFactsAsync(IRelateGraph graph, Dictionary<string, object?> parameters, List<string> facts, CancellationToken ct)
@@ -107,6 +109,41 @@ internal sealed partial class EpisodeGraphProjector(ILogger logger)
             if (string.IsNullOrWhiteSpace(title)) { continue; }
             var clipped = !string.IsNullOrWhiteSpace(summary) && summary.Length > 200 ? summary[..200] + "…" : summary;
             AddUniqueFact(facts, string.IsNullOrWhiteSpace(clipped) ? title! : $"{title}: {clipped}");
+        }
+    }
+
+    private static async Task CollectEpistemicFactsAsync(IRelateGraph graph, Dictionary<string, object?> parameters, List<string> facts, CancellationToken ct)
+    {
+        var claimRes = await graph.QueryRead(
+            """
+            MATCH (c:Claim)
+            WHERE NOT EXISTS { MATCH (:Claim)-[:REPLACES]->(c) }
+              AND ANY(tok IN $tokens WHERE toLower(c.statement) CONTAINS tok OR toLower(coalesce(c.topic, '')) CONTAINS tok)
+            RETURN c.topic AS topic, c.statement AS statement
+            ORDER BY c.recordedAtMs DESC LIMIT 4
+            """, parameters, maxRows: 4, ct: ct).ConfigureAwait(false);
+        if (claimRes.Succeeded)
+        {
+            foreach (var row in claimRes.Rows)
+            {
+                var (topic, stmt) = (row.GetValueOrDefault("topic")?.ToString(), row.GetValueOrDefault("statement")?.ToString());
+                if (!string.IsNullOrWhiteSpace(stmt)) { AddUniqueFact(facts, string.IsNullOrWhiteSpace(topic) ? stmt : $"{topic}: {stmt}"); }
+            }
+        }
+    }
+
+    private static async Task UpsertEpistemicClaimsAsync(
+        IRelateGraph graph, string brainId, string epKey, MemoryEpisodeInput episode, string[] participants, string[] decisions, DateTimeOffset occurredAt, CancellationToken ct)
+    {
+        if (decisions.Length == 0) { return; }
+        var scope = participants.Length > 1 && !string.IsNullOrWhiteSpace(episode.ConversationId)
+            ? MemoryScope.Space(episode.ConversationId)
+            : MemoryScope.Brain;
+        var change = EpistemicClaimGraph.BuildMeetingChangeRecord(scope.ToString(), episode.EpisodeId, brainId, episode.Title, decisions, [], occurredAt);
+        await EpistemicClaimGraph.ApplyChangeAsync(graph, change, ct).ConfigureAwait(false);
+        foreach (var claim in change.Claims)
+        {
+            await graph.UpsertRelationshipAsync("Episode", "id", epKey, "PRODUCED_CLAIM", "Claim", "id", claim.ClaimId, ct: ct).ConfigureAwait(false);
         }
     }
 

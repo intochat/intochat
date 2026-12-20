@@ -35,7 +35,7 @@ internal sealed class BrainBirths(AuthorityNeurons neurons, EdgeAuthority edge) 
         ArgumentNullException.ThrowIfNull(residency);
         using (edge.Enter(edge.Kernel(new BrainId(owner.BrainId))))
         {
-            await neurons.Brain(owner.BrainId).CreateEphemeral(new Owner(owner.AccountId), residency);
+            await neurons.Brain(owner.BrainId).Create(new Owner(owner.AccountId));
         }
 
         return owner;

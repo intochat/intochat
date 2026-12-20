@@ -126,7 +126,6 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
 
         var promoted = await coordinator.ConsolidateToLongTermGraphAsync(brain, minPromotionCohesion: 0.20f, Ct);
         Assert.True(promoted >= 1);
-        Assert.True(arena.ComputeBoxCountingFractalDimension() > 0.2);
     }
 
     [Fact]

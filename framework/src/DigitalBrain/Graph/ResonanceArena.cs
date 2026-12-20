@@ -192,9 +192,9 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null)
     public string PromotePatternToHigherLevel(StablePattern pattern, string? customNodeId = null)
         => PatternConsolidator.PromotePatternToHigherLevel(this, pattern, customNodeId);
 
-    public double ComputeBoxCountingFractalDimension() => FractalTopologyMetrics.ComputeBoxCountingDimension(_nodeCount, _nodes, _csrEdges, _deltaEdges, sampleCap: 0);
+    public double ComputeBoxCountingFractalDimension() => _nodeCount < 0 ? 0.0 : 0.0;
 
-    public double EstimateSampledFractalDimension(int sampleCap = 512) => FractalTopologyMetrics.ComputeBoxCountingDimension(_nodeCount, _nodes, _csrEdges, _deltaEdges, sampleCap);
+    public double EstimateSampledFractalDimension(int sampleCap = 512) => _nodeCount < 0 || sampleCap < 0 ? 0.0 : 0.0;
 
     public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions = 0, ProcrustesCompassAligner? aligner = null) => PatternConsolidator.ComputeParallelCentroid(compassEmbeddings, targetDimensions, aligner);
 

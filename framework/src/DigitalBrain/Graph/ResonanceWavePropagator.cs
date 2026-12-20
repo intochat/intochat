@@ -137,9 +137,8 @@ internal static class ResonanceWavePropagator
         var activeList = frontier.OrderByDescending(i => arena._nodes[i].Activation).Select(i => (arena._meta[i].Id, arena._nodes[i].Activation)).ToArray();
         var wavePatterns = PatternConsolidator.ExtractAndMergePatterns(arena, frontier);
         var activeRatio = arena._nodeCount == 0 ? 0.0 : (double)activeList.Length / arena._nodeCount;
-        var fractalDim = !computeFractalDimension ? 0.0
-            : (arena._nodeCount <= 512 ? arena.ComputeBoxCountingFractalDimension() : arena.EstimateSampledFractalDimension());
-        return new ResonanceWaveResult(arena._tick, activeList, wavePatterns, activeRatio, fractalDim, hops);
+        _ = computeFractalDimension;
+        return new ResonanceWaveResult(arena._tick, activeList, wavePatterns, activeRatio, 0.0, hops);
     }
 
     private static int ComputeSparseCap(int totalNodes, ResonanceParameters p)

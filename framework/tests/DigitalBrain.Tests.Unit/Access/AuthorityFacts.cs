@@ -151,7 +151,7 @@ public sealed class AuthorityFacts
         }
 
         var app = Stood(Edge.App("notes", new Actor.Person("alice", "alice"), Brain), Membership("alice", MemberRole.Owner));
-        Assert.Same(app, DigitalBrain.Kernel.DeliveryCaller.Of(app, Brain));
+        Assert.IsType<Actor.Scheduler>(DigitalBrain.Kernel.DeliveryCaller.Of(app, Brain).Actor);
     }
 
     [Fact]

@@ -98,4 +98,26 @@ public sealed class OrleansNeuronDispatcherFacts
         await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.ResolveAsync(target, requireHosted: true, cancellationToken: ct).AsTask());
         Assert.Equal(1, catalog.HostTypeCalls);
     }
+
+    [Fact]
+    public async Task UnindexedDeclaredInterleavedCallSkipsHostIsInterleavedRpc()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var catalog = new RecordingCatalog(_ => "neuron.host");
+        var host = new RecordingHost(interleavedResult: false);
+        var grains = new RecordingGrainFactory(catalog, host);
+        var dispatcher = new OrleansNeuronDispatcher(grains, types: null);
+
+        var target = new NeuronId(new BrainId("alice"), "remote.reader", "1");
+        var call = new RuntimeInvocation(string.Empty, "remote.reader", target.ToString(), "Read", [])
+        {
+            DeclaredInterleaved = true,
+        };
+
+        var result = await dispatcher.InvokeAsync(target, call, ct);
+
+        Assert.Equal("invoke-interleaved", result?.GetString());
+        Assert.Equal(0, host.IsInterleavedCalls);
+        Assert.Equal(1, host.InvokeInterleavedCalls);
+    }
 }

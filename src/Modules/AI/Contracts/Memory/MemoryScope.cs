@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 
 public readonly partial record struct MemoryScope
 {
-    public enum Variant : byte { Brain = 0, Agent = 1, Squad = 2, App = 3 }
+    public enum Variant : byte { Brain = 0, Agent = 1, Squad = 2, App = 3, Space = 4, Pack = 5 }
 
     private MemoryScope(Variant kind, string owner)
     {
@@ -16,16 +16,20 @@ public readonly partial record struct MemoryScope
     public static MemoryScope Agent(string appId) => new(Variant.Agent, NormalizeAppId(appId));
     public static MemoryScope Squad(string conversationId) => new(Variant.Squad, NormalizeConversationId(conversationId));
     public static MemoryScope App(string appId) => new(Variant.App, NormalizeAppId(appId));
+    public static MemoryScope Space(string spaceId) => new(Variant.Space, NormalizeConversationId(spaceId));
+    public static MemoryScope Pack(string packId) => new(Variant.Pack, NormalizeAppId(packId));
 
     public Variant Kind { get; }
     public string Owner { get; }
     public bool IsAgentAssignable => Kind is Variant.Agent or Variant.App;
-    public bool ReadsBrainBaseline => Kind is Variant.Agent or Variant.Squad;
+    public bool IsSharedSpace => Kind == Variant.Space;
+    public bool IsPublicPack => Kind == Variant.Pack;
+    public bool ReadsBrainBaseline => Kind is Variant.Agent or Variant.Squad or Variant.Space;
 
     public MemoryScope[] ReadLattice() => Kind switch
     {
-        Variant.Agent or Variant.Squad => [this, Brain],
-        Variant.App => [this],
+        Variant.Agent or Variant.Squad or Variant.Space => [this, Brain],
+        Variant.App or Variant.Pack => [this],
         _ => [this],
     };
 
@@ -36,6 +40,8 @@ public readonly partial record struct MemoryScope
         Variant.Agent => "memory/bots/" + Owner,
         Variant.Squad => "memory/squads/" + Owner,
         Variant.App => "memory/apps/" + Owner,
+        Variant.Space => "memory/spaces/" + Owner,
+        Variant.Pack => "memory/packs/" + Owner,
         _ => "memory",
     };
 
@@ -54,6 +60,8 @@ public readonly partial record struct MemoryScope
         if (TryTail(key, "memory/bots/", AgentIdPattern(), out var appId)) { scope = new(Variant.Agent, appId); isCanonical = true; return true; }
         if (TryTail(key, "memory/squads/", ConversationPattern(), out var convId)) { scope = new(Variant.Squad, convId); isCanonical = true; return true; }
         if (TryTail(key, "memory/apps/", AgentIdPattern(), out var owner)) { scope = new(Variant.App, owner); isCanonical = true; return true; }
+        if (TryTail(key, "memory/spaces/", ConversationPattern(), out var spaceId)) { scope = new(Variant.Space, spaceId); isCanonical = true; return true; }
+        if (TryTail(key, "memory/packs/", AgentIdPattern(), out var packId)) { scope = new(Variant.Pack, packId); isCanonical = true; return true; }
         return false;
     }
 

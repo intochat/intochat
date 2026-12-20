@@ -8,7 +8,6 @@ namespace IntoChat.OS.Host.Client;
 
 internal sealed partial class OsBrainRouteInitializer(
     IIntoChatOSBrains brains,
-    IBrainResidencyRegistry residencyRegistry,
     ILogger<OsBrainRouteInitializer> logger) : IBrainRouteInitializer
 {
     private readonly ConcurrentDictionary<string, Lazy<Task>> _created = new(StringComparer.Ordinal);
@@ -19,9 +18,7 @@ internal sealed partial class OsBrainRouteInitializer(
         var creating = _created.GetOrAdd(scope, _ => new Lazy<Task>(() =>
         {
             var brain = brains.Get<DigitalBrain.Brains.IBrain>(DigitalBrain.Brains.IBrain.Key(scope));
-            return residencyRegistry is not null && residencyRegistry.TryGetEphemeral(scope, out var ephemeral)
-                ? brain.CreateEphemeral(new Owner(accountId), ephemeral)
-                : brain.Create(new Owner(accountId));
+            return brain.Create(new Owner(accountId));
         }));
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)

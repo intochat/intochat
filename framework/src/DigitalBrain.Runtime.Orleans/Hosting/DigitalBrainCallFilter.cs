@@ -25,10 +25,9 @@ public sealed class DigitalBrainCallFilter(IBrainActivityTap? activityTap = null
     public async Task Invoke(IIncomingGrainCallContext context)
     {
         var traceId = RequestContext.Get(ActivityIdKey) as string ?? RequestContext.Get(TraceparentKey) as string;
-        if (!string.IsNullOrWhiteSpace(traceId) && Activity.Current is null)
-        {
-            _ = new Activity("Orleans.GrainCall").SetParentId(traceId).Start();
-        }
+        using var startedActivity = !string.IsNullOrWhiteSpace(traceId) && Activity.Current is null
+            ? new Activity("Orleans.GrainCall").SetParentId(traceId).Start()
+            : null;
 
         ValidateCallerBrainBoundary(context);
 

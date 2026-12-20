@@ -20,13 +20,13 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        var preErrors = PrecheckSource(rule.RuleId, rule.CSharpExpressionSource);
-        if (preErrors.Length > 0) { return (false, null, preErrors); }
-
         if (GenerativeSkillPlanMatcher.HasDeclarativePlan(rule))
         {
             return (true, GenerativeSkillPlanMatcher.ComputeSourceSha256(rule.CSharpExpressionSource), []);
         }
+
+        var preErrors = PrecheckSource(rule.RuleId, rule.CSharpExpressionSource);
+        if (preErrors.Length > 0) { return (false, null, preErrors); }
 
         var bridge = ResolveBridge();
         if (bridge is null)
@@ -50,12 +50,12 @@ public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandb
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        var preErrors = PrecheckSource(rule.RuleId, rule.CSharpExpressionSource);
-        if (preErrors.Length > 0) { return FailResponse(preErrors); }
-
         var merged = new Dictionary<string, string>(rule.ContextBindings, StringComparer.Ordinal);
         if (extraBindings is not null) { foreach (var (k, v) in extraBindings) { merged[k] = v; } }
         if (GenerativeSkillPlanMatcher.HasDeclarativePlan(rule)) { return GenerativeSkillPlanMatcher.EvaluateDeclarative(rule, merged, utterance ?? string.Empty); }
+
+        var preErrors = PrecheckSource(rule.RuleId, rule.CSharpExpressionSource);
+        if (preErrors.Length > 0) { return FailResponse(preErrors); }
 
         var bridge = ResolveBridge();
         if (bridge is null) { return FailResponse(["IRoslynSandboxBridge is required to evaluate non-declarative C# RuleExpressions."]); }

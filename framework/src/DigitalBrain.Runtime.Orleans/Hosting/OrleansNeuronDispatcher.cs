@@ -100,6 +100,11 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
             return ValueTask.FromResult(CallPolicy.MayInterleave(neuronClass, NeuronHostGrainBase.Bind(neuronClass, call), call));
         }
 
+        if (call.DeclaredInterleaved == true)
+        {
+            return ValueTask.FromResult(true);
+        }
+
         _ = continueOnCapturedContext;
         return new ValueTask<bool>(ct.CanBeCanceled ? resolved.Host.IsInterleaved(call).WaitAsync(ct) : resolved.Host.IsInterleaved(call));
     }

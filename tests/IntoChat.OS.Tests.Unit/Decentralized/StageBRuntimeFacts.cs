@@ -1,5 +1,4 @@
 using IntoChat.OS.Modules.Infrastructure.Storage;
-using IntoChat.OS.Sandbox.Wasm;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -7,8 +6,6 @@ namespace IntoChat.OS.Tests.Unit.Decentralized;
 
 public sealed class StageBRuntimeFacts
 {
-    private static readonly byte[] ValidWasmHeader = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00];
-
     [Fact]
     public async Task AtomicSqliteNeuronStore_CommitsAllFourTablesAtomicallyInWalMode()
     {
@@ -98,64 +95,6 @@ public sealed class StageBRuntimeFacts
         {
             CleanupSqliteFiles(dbPath);
         }
-    }
-
-    [Fact]
-    public void WasmSynapseSandboxRunner_RejectsInvalidMagicHeader()
-    {
-        var request = new WasmSynapseExecutionRequest(
-            "bad-mod",
-            new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x00, 0x00, 0x00 },
-            "run",
-            1_000);
-
-        var result = WasmSynapseSandboxRunner.ExecuteGuarded(request, _ => 1d);
-
-        Assert.False(result.Succeeded);
-        Assert.Contains("magic", result.FailureReason, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void WasmSynapseSandboxRunner_RejectsFuelExhaustion()
-    {
-        var request = new WasmSynapseExecutionRequest("fuel-mod", ValidWasmHeader, "run", 25);
-
-        var result = WasmSynapseSandboxRunner.ExecuteGuarded(
-            request,
-            meter =>
-            {
-                meter.ConsumeOrThrow(20);
-                return 42d;
-            });
-
-        Assert.False(result.Succeeded);
-        Assert.Equal(WasmSynapseSandboxRunner.InstantiationFuelCost, result.FuelConsumed);
-        Assert.Contains("Fuel exhausted", result.FailureReason, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void WasmSynapseSandboxRunner_CanonicalizesFloat32AndFloat64NaN()
-    {
-        var signalingNan32 = BitConverter.Int32BitsToSingle(0x7F800001);
-        var canonical32 = WasmSynapseSandboxRunner.CanonicalizeNanFloat32(signalingNan32);
-        Assert.Equal(WasmSynapseSandboxRunner.CanonicalFloat32NanBits, BitConverter.SingleToInt32Bits(canonical32));
-
-        var payloadNan64 = BitConverter.Int64BitsToDouble(0x7FF8000000000005L);
-        var request = new WasmSynapseExecutionRequest("nan-mod", ValidWasmHeader, "run", 1_000);
-
-        var result = WasmSynapseSandboxRunner.ExecuteGuarded(
-            request,
-            meter =>
-            {
-                meter.ConsumeOrThrow(5);
-                return payloadNan64;
-            });
-
-        Assert.True(result.Succeeded);
-        Assert.Equal(15UL, result.FuelConsumed);
-        Assert.Equal(
-            WasmSynapseSandboxRunner.CanonicalFloat64NanBits,
-            BitConverter.DoubleToInt64Bits(result.CanonicalNumericOutput));
     }
 
     private static void CleanupSqliteFiles(string dbPath)

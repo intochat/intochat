@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Compiler;
 using IntoChat.OS.Sandbox.DevBox;
 using IntoChat.OS.Sandbox.Roslyn;
-using IntoChat.OS.Sandbox.Wasm;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -51,7 +50,6 @@ internal static class SandboxHostSetup
             sp.GetRequiredService<ILogger<AppSandboxHost>>()));
         builder.Services.AddSingleton<SandboxScriptCompiler>();
         builder.Services.AddSingleton<SandboxRuleExecutor>(sp => new SandboxRuleExecutor(sp.GetRequiredService<SandboxScriptCompiler>()));
-        builder.Services.AddSingleton<WasmSynapseSandboxRunner>();
         builder.Services.AddSingleton<MSBuildSolutionLoader>();
         builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(
             solutionLoader: sp.GetRequiredService<MSBuildSolutionLoader>(),

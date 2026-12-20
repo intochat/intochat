@@ -70,6 +70,8 @@ public static class MemoryScopeRecord
             MemoryScope.Variant.Agent => MemoryScope.Agent(owner ?? string.Empty),
             MemoryScope.Variant.Squad => MemoryScope.Squad(owner ?? string.Empty),
             MemoryScope.Variant.App => MemoryScope.App(owner ?? string.Empty),
+            MemoryScope.Variant.Space => MemoryScope.Space(owner ?? string.Empty),
+            MemoryScope.Variant.Pack => MemoryScope.Pack(owner ?? string.Empty),
             _ => MemoryScope.Brain,
         };
 

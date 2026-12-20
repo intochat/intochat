@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Graph;
 using IntoChat.Mesh.Domain;
 using Xunit;
 
@@ -75,32 +74,6 @@ public sealed class StageBWave4Facts
         Assert.Equal(1, result.DeletedCount);
         Assert.Equal(4096, result.ReclaimedBytes);
         Assert.Equal(["cid-expired-orphan"], result.DeletedCids);
-    }
-
-    [Fact]
-    public async Task TwoTierKnowledgeOverlayGraph_MergesTiersAndAppliesSupersedesSuppression()
-    {
-        var graph = new TwoTierKnowledgeOverlayGraph(
-            csrTierQuery: static (_, _, _, _) => ValueTask.FromResult<IReadOnlyList<GraphEdgeHit>>(
-            [
-                new GraphEdgeHit("n1", "KNOWS", "n2", 0.9, "csr"),
-                new GraphEdgeHit("n1", "KNOWS", "n3", 0.8, "csr"),
-            ]),
-            relateDbTierQuery: static (_, _, _, _) => ValueTask.FromResult<IReadOnlyList<GraphEdgeHit>>(
-            [
-                new GraphEdgeHit("n1", "SUPERSEDES", "n2", 1.0, "relatedb"),
-                new GraphEdgeHit("n1", "KNOWS", "n4", 0.95, "relatedb"),
-            ]));
-
-        List<GraphEdgeHit> hits = [];
-        await foreach (var hit in graph.QueryNeighborsAsync("n1", "KNOWS", 1, TestContext.Current.CancellationToken))
-        {
-            hits.Add(hit);
-        }
-
-        Assert.Equal(2, hits.Count);
-        Assert.Equal("n4", hits[0].TargetNodeId);
-        Assert.Equal("n3", hits[1].TargetNodeId);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

@@ -141,11 +141,10 @@ internal sealed class MemoryNeuronScopedOps(MemoryNeuron owner, MemoryScope scop
     public Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false)
         => owner.Tracked(nameof(Search), BrainActivityKind.MemoryRead, async () =>
         {
-            _ = ownScopeOnly;
             if (string.IsNullOrWhiteSpace(query) || limit <= 0) { return []; }
             var (now, queryEmbedding) = (owner.NowUtc, await owner.Embedder.EmbedAsync(query));
-            return MemoryRecall.Candidates(owner.Aggregate, scope, query, queryEmbedding)
-                .Select(c => new MemorySearchHit(MemoryRecall.RefOf(scope.ToString(), c.Id), scope.ToString(), c.Kind,
+            return MemoryRecall.Candidates(owner.Aggregate, scope, query, queryEmbedding, ownScopeOnly)
+                .Select(c => new MemorySearchHit(MemoryRecall.RefOf(c.Scope.ToString(), c.Id), c.Scope.ToString(), c.Kind,
                     MemoryRecall.Snippet(c.Text), MemoryRecall.Ranked(c.Score, c.Owner, c.RecordedAt, now), c.RecordedAt))
                 .OrderByDescending(static h => h.Score).ThenBy(static h => h.Ref, StringComparer.Ordinal).Take(Math.Min(limit, 32)).ToArray();
         });

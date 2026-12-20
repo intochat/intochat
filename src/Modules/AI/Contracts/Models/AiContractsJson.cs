@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Entities;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 
@@ -25,4 +26,12 @@ namespace IntoChat.OS.Modules.AI.Models;
 [JsonSerializable(typeof(DocumentationSearchHit))]
 [JsonSerializable(typeof(DocumentationSearchHit[]))]
 [JsonSerializable(typeof(DocumentationPageSnapshot))]
+[JsonSerializable(typeof(EpistemicClaim))]
+[JsonSerializable(typeof(EpistemicClaim[]))]
+[JsonSerializable(typeof(EpistemicQuestion))]
+[JsonSerializable(typeof(EpistemicQuestion[]))]
+[JsonSerializable(typeof(EpistemicEdge))]
+[JsonSerializable(typeof(EpistemicEdge[]))]
+[JsonSerializable(typeof(EpistemicChangeRecord))]
+[JsonSerializable(typeof(EpistemicContextSnapshot))]
 public sealed partial class AiContractsJson : JsonSerializerContext;

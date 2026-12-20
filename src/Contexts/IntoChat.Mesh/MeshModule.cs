@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
@@ -93,7 +92,6 @@ public sealed class MeshModule : Module
         services.TryAddSingleton<FeldmanVssRecovery>();
         services.TryAddSingleton<CasRepairCoordinator>();
         services.TryAddSingleton<SovereignCasGarbageCollector>();
-        services.TryAddSingleton<IKnowledgeOverlayGraph>(_ => new TwoTierKnowledgeOverlayGraph());
     }
 
     private static void RegisterMeshClientAndSupervisors(IServiceCollection services)
