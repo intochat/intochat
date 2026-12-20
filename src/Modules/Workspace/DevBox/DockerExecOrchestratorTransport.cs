@@ -17,20 +17,49 @@ internal sealed class DockerExecOrchestratorTransport(
         "elif command -v python3 >/dev/null 2>&1; then exec python3 -c \"import socket,sys; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); s.shutdown(socket.SHUT_WR); print(s.makefile('rb').readline().decode(), end='')\" \"$1\"; " +
         "else echo 'No stdio UNIX socket relay (socat, nc, node, python3) found in container.' >&2; exit 127; fi";
 
+    private string? _resolvedContainer;
+
     public async Task<OrchestratorIpcEnvelopeResponse> CallAsync(string method, JsonElement? payload, CancellationToken ct)
     {
         var args = BuildCliArguments(method, payload, out var stdinData);
-        var dockerArgs = args.Count > 0 && string.Equals(args[0], "sh", StringComparison.Ordinal)
-            ? new List<string> { "exec", "-i", containerName }
-            : new List<string> { "exec", "-i", containerName, "devcontainer-orchestrator" };
-        dockerArgs.AddRange(args);
+        var target = _resolvedContainer ?? containerName;
+        var response = await ExecuteForContainerAsync(method, target, args, stdinData, ct).ConfigureAwait(false);
+        if (!response.Ok && response.Error?.Contains("No such container", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var discovered = await DiscoverContainerAsync(ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(discovered) && !string.Equals(discovered, target, StringComparison.Ordinal))
+            {
+                _resolvedContainer = discovered;
+                return await ExecuteForContainerAsync(method, discovered, args, stdinData, ct).ConfigureAwait(false);
+            }
+        }
+        return response;
+    }
 
+    private async Task<OrchestratorIpcEnvelopeResponse> ExecuteForContainerAsync(
+        string method, string targetContainer, List<string> args, string? stdinData, CancellationToken ct)
+    {
+        var dockerArgs = args.Count > 0 && string.Equals(args[0], "sh", StringComparison.Ordinal)
+            ? new List<string> { "exec", "-i", targetContainer }
+            : new List<string> { "exec", "-i", targetContainer, "devcontainer-orchestrator" };
+        dockerArgs.AddRange(args);
         if (stdinData is null)
         {
             var result = await processes.RunAsync("docker", [.. dockerArgs], Directory.GetCurrentDirectory(), null, ct).ConfigureAwait(false);
             return ParseCliResponse(method, result.ExitCode, result.Output, result.Error);
         }
         return await RunWithStdinAsync(method, dockerArgs, stdinData, ct).ConfigureAwait(false);
+    }
+
+    private async Task<string?> DiscoverContainerAsync(CancellationToken ct)
+    {
+        var res = await processes.RunAsync("docker", ["ps", "--filter", $"name=^{containerName}", "--format", "{{.Names}}"], Directory.GetCurrentDirectory(), null, ct).ConfigureAwait(false);
+        if (res.ExitCode != 0 || string.IsNullOrWhiteSpace(res.Output)) { return null; }
+        foreach (var line in res.Output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (line.StartsWith(containerName, StringComparison.OrdinalIgnoreCase)) { return line; }
+        }
+        return null;
     }
 
     private static async Task<OrchestratorIpcEnvelopeResponse> RunWithStdinAsync(

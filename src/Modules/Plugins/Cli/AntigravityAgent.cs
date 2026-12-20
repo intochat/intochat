@@ -15,7 +15,7 @@ public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
         var args = useStreamStdin ? BuildStreamArguments(turn, conversationId) : BuildArguments(turn, conversationId);
         var stdin = useStreamStdin ? BuildStreamInputLine(turn.Prompt) : null;
         var result = await _cli.ExecuteAsync(
-            new CliCommandRequest(BinaryName, args, turn.WorkingDirectory, turn.TimeoutSeconds, MaxOutputChars: 1_048_576, StandardInput: stdin),
+            new CliCommandRequest(BinaryName, args, turn.WorkingDirectory, turn.TimeoutSeconds, MaxOutputChars: 4_194_304, StandardInput: stdin),
             ct).ConfigureAwait(false);
         return AntigravityJson.Parse(result);
     }
