@@ -1,11 +1,11 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/widgets/ino/ino_orb_v2.dart';
+import '../../src/widgets/ino/living_mascot.dart';
 import '../windowing/host_window_manager.dart';
 import 'host_tray_and_orb_controller.dart';
 
@@ -344,7 +344,7 @@ class _MascotPickerCard extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              InoOrbV2(
+              LivingMascot(
                 mascot: persona.id,
                 matchPersonalityFlavor: matchFlavor,
                 size: 56,

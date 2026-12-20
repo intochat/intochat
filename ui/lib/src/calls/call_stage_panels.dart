@@ -124,7 +124,7 @@ class _AudioOrbStage extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (includeIno)
-                        InoOrbV2(
+                        LivingMascot(
                           personaState: _personaState,
                           size: orbSize,
                           audioLevel: level,

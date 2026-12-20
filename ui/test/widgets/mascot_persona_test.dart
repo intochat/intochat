@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/ino/ino_orb_v2.dart';
+import 'package:intochat_os_flutter_shell/src/widgets/ino/living_mascot.dart';
 
 void main() {
   group('Living Mascots Lottie asset budget & schema', () {
@@ -74,7 +74,7 @@ void main() {
     });
   });
 
-  group('InoOrbV2 Living Mascot widget rendering', () {
+  group('LivingMascot Living Mascot widget rendering', () {
     testWidgets('renders all 3 mascots across all 8 states', (tester) async {
       for (final mascot in MascotId.values) {
         for (final state in InoPersonaState.values) {
@@ -82,7 +82,7 @@ void main() {
             MaterialApp(
               home: Scaffold(
                 body: Center(
-                  child: InoOrbV2(
+                  child: LivingMascot(
                     mascot: mascot,
                     personaState: state,
                     audioLevel: state == InoPersonaState.listening ? 0.65 : 0.0,
@@ -92,7 +92,7 @@ void main() {
             ),
           );
           await tester.pump();
-          expect(find.byType(InoOrbV2), findsOneWidget);
+          expect(find.byType(LivingMascot), findsOneWidget);
         }
       }
     });
@@ -111,7 +111,7 @@ void main() {
           home: MediaQuery(
             data: const MediaQueryData(disableAnimations: true),
             child: Scaffold(
-              body: Center(child: InoOrbV2(controller: controller)),
+              body: Center(child: LivingMascot(controller: controller)),
             ),
           ),
         ),
@@ -127,7 +127,7 @@ void main() {
       expect(controller.mascot, MascotId.sizzy);
       expect(controller.personaState, InoPersonaState.happy);
       expect(controller.matchPersonalityFlavor, isFalse);
-      expect(find.byType(InoOrbV2), findsOneWidget);
+      expect(find.byType(LivingMascot), findsOneWidget);
     });
   });
 }

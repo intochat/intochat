@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/src/calls/call_session_controller.dart';
 import 'package:intochat_os_flutter_shell/src/calls/call_stage_view.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/ino/ino_orb_v2.dart';
+import 'package:intochat_os_flutter_shell/src/widgets/ino/living_mascot.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 class _FakeCallSessionController extends ChangeNotifier
@@ -122,7 +122,7 @@ class _FakeCallSessionController extends ChangeNotifier
 
 void main() {
   testWidgets(
-    'CallStageView renders full-bleed #272729 voice stage with centered InoOrbV2, live captions ON by default, and 44x44 circular controls',
+    'CallStageView renders full-bleed #272729 voice stage with centered LivingMascot, live captions ON by default, and 44x44 circular controls',
     (tester) async {
       tester.view.physicalSize = const Size(960, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -159,7 +159,7 @@ void main() {
       );
       expect(stageMaterial.color, const Color(0xFF272729));
 
-      expect(find.byType(InoOrbV2), findsOneWidget);
+      expect(find.byType(LivingMascot), findsOneWidget);
 
       expect(
         find.byKey(const ValueKey('call-transcript-rail')),

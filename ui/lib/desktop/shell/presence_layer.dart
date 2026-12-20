@@ -6,7 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/widgets/ino/ino_orb_v2.dart';
+import '../../src/widgets/ino/living_mascot.dart';
 
 const presenceFlight = Duration(milliseconds: 420);
 
@@ -331,7 +331,7 @@ class PresenceLayerState extends State<PresenceLayer>
                                 widget.onHoldToTalkChanged?.call(false);
                               }
                             },
-                            child: InoOrbV2(
+                            child: LivingMascot(
                               state: _holdingToTalk
                                   ? PresenceState.searching
                                   : state,

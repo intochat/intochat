@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/ino/ino_orb_v2.dart';
+import 'package:intochat_os_flutter_shell/src/widgets/ino/living_mascot.dart';
 
 void main() {
-  testWidgets('InoOrbV2 renders all 8 PresenceStates and fires onTap', (
+  testWidgets('LivingMascot renders all 8 PresenceStates and fires onTap', (
     tester,
   ) async {
     var tapped = 0;
@@ -17,7 +17,7 @@ void main() {
           home: Scaffold(
             backgroundColor: Colors.transparent,
             body: Center(
-              child: InoOrbV2(
+              child: LivingMascot(
                 state: state,
                 size: 80,
                 audioLevel: state == PresenceState.listening ? 0.8 : 0.0,
@@ -28,14 +28,14 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byType(InoOrbV2), findsOneWidget);
-      final asset = InoOrbV2.defaultAssetFor(state);
+      expect(find.byType(LivingMascot), findsOneWidget);
+      final asset = LivingMascot.defaultAssetFor(state);
       expect(asset, startsWith('assets/lottie/ino_'));
       expect(asset, endsWith('.json'));
-      expect(InoOrbV2.fallbackIconFor(state), isNotEmpty);
+      expect(LivingMascot.fallbackIconFor(state), isNotEmpty);
     }
 
-    await tester.tap(find.byType(InoOrbV2));
+    await tester.tap(find.byType(LivingMascot));
     await tester.pump();
     expect(tapped, equals(1));
   });
@@ -69,13 +69,13 @@ void main() {
       await tester.pump();
 
       expect(find.text('Inspecting Auth…'), findsOneWidget);
-      final initialPos = tester.getTopLeft(find.byType(InoOrbV2));
+      final initialPos = tester.getTopLeft(find.byType(LivingMascot));
 
-      await tester.tap(find.byType(InoOrbV2));
+      await tester.tap(find.byType(LivingMascot));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      final flownPos = tester.getTopLeft(find.byType(InoOrbV2));
+      final flownPos = tester.getTopLeft(find.byType(LivingMascot));
       expect(flownPos.dx - initialPos.dx, closeTo(260, 20));
     },
   );

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../src/widgets/ino/ino_orb_v2.dart';
+import '../../src/widgets/ino/living_mascot.dart';
 import '../windowing/host_window_manager.dart';
 import 'companion_mascot_widget.dart';
 

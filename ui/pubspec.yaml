@@ -61,6 +61,14 @@ flutter:
     - assets/lottie/mascots/ino/
     - assets/lottie/mascots/sizzy/
     - assets/lottie/mascots/yasya/
+    - assets/lottie/mascots/vex/
+    - assets/lottie/mascots/ember/
+    - assets/lottie/mascots/mochi/
+    - assets/lottie/mascots/nyx/
+    - assets/lottie/mascots/pip/
+    - assets/lottie/mascots/bramble/
+    - assets/lottie/mascots/kumo/
+    - assets/lottie/mascots/shared/
     - lib/src/generated/showcase_catalog.json
   fonts:
     - family: Inter

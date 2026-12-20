@@ -7,7 +7,7 @@ import 'package:intochat_os_flutter_shell/host/host_chat_first_shell.dart';
 import 'package:intochat_os_flutter_shell/host/windowing/host_window_manager.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/ino/ino_orb_v2.dart';
+import 'package:intochat_os_flutter_shell/src/widgets/ino/living_mascot.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_sidebar.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_client.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_controller.dart';

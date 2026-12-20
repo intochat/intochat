@@ -69,13 +69,13 @@ class _UiLottieState extends State<UiLottie>
       if (_controller.isAnimating) _controller.stop();
       return;
     }
-    final marker = _resolveMarker();
-    if (marker != null) {
-      final minVal = marker.start.clamp(0.0, 1.0);
-      final maxVal = marker.end.clamp(minVal, 1.0);
+    final range = _resolveMarkerRange();
+    if (range != null) {
+      final (minVal, maxVal) = range;
       if (widget.loop) {
         _controller.repeat(min: minVal, max: maxVal);
       } else {
+        _controller.value = minVal;
         _controller.animateTo(maxVal, duration: _controller.duration);
       }
       return;
@@ -87,10 +87,25 @@ class _UiLottieState extends State<UiLottie>
     }
   }
 
-  Marker? _resolveMarker() {
+  (double, double)? _resolveMarkerRange() {
+    final comp = _composition;
     final name = widget.markerName?.trim();
-    if (name == null || name.isEmpty) return null;
-    return _composition?.getMarker(name);
+    if (comp == null || name == null || name.isEmpty) return null;
+    final marker = comp.getMarker(name);
+    if (marker == null) return null;
+    final minVal = marker.start.clamp(0.0, 1.0);
+    double maxVal = marker.end.clamp(minVal, 1.0);
+    if (maxVal <= minVal + 0.0001) {
+      // Point marker (dr == 0): span to the next marker's start, or 1.0 if last.
+      final nextStarts = comp.markers
+          .map((m) => m.start)
+          .where((s) => s > minVal + 0.0001)
+          .toList()
+        ..sort();
+      maxVal = nextStarts.isNotEmpty ? nextStarts.first.clamp(minVal, 1.0) : 1.0;
+    }
+    if (maxVal <= minVal + 0.0001) return null;
+    return (minVal, maxVal);
   }
 
   @override

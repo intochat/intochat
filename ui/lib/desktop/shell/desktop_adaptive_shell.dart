@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/widgets/ino/ino_orb_v2.dart';
+import '../../src/widgets/ino/living_mascot.dart';
 import 'compact_places.dart';
 import '../bar/desktop_overlays.dart';
 import 'empty_home.dart';
@@ -335,7 +335,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
                         Positioned(
                           right: 12,
                           bottom: 12,
-                          child: InoOrbV2(
+                          child: LivingMascot(
                             state: presenceState ?? PresenceState.idle,
                             size: 48,
                             semanticsId: 'compact:ino-orb',

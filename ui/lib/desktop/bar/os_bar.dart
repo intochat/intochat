@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/widgets/ino/ino_orb_v2.dart';
+import '../../src/widgets/ino/living_mascot.dart';
 import 'sovereign_control_center_popover.dart';
 
 part 'os_bar_dock.dart';

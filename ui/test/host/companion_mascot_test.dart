@@ -9,7 +9,7 @@ import 'package:intochat_os_flutter_shell/host/host_chat_first_shell.dart';
 import 'package:intochat_os_flutter_shell/host/windowing/host_window_manager.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/src/calls/call_session_controller.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/ino/ino_orb_v2.dart';
+import 'package:intochat_os_flutter_shell/src/widgets/ino/living_mascot.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_client.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_controller.dart';
 import 'package:intochat_os_flutter_shell/workspace/shell_activation_router.dart';
@@ -444,7 +444,7 @@ void main() {
       await tester.pump();
 
       expect(
-        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectiveMascot,
+        tester.widget<LivingMascot>(find.byType(LivingMascot)).effectiveMascot,
         MascotId.ino,
       );
       expect(
@@ -461,7 +461,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectiveMascot,
+        tester.widget<LivingMascot>(find.byType(LivingMascot)).effectiveMascot,
         MascotId.sizzy,
       );
       expect(
@@ -485,7 +485,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectiveMascot,
+        tester.widget<LivingMascot>(find.byType(LivingMascot)).effectiveMascot,
         MascotId.yasya,
       );
       expect(
@@ -524,7 +524,7 @@ void main() {
       await tester.pump();
       expect(calls.any((c) => c.method == 'startVoiceRecord'), isTrue);
       expect(
-        tester.widget<InoOrbV2>(find.byType(InoOrbV2)).effectivePersonaState,
+        tester.widget<LivingMascot>(find.byType(LivingMascot)).effectivePersonaState,
         InoPersonaState.listening,
       );
     },

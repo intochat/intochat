@@ -8,10 +8,10 @@ namespace IntoChat.OS.Apps.Settings.Sections;
 internal static class SettingsProviderProjection
 {
     public static readonly AiProvider[] DisplayedProviders =
-        [AiProvider.Ollama, AiProvider.LlamaCpp, AiProvider.FoundryLocal, AiProvider.OpenAI, AiProvider.Anthropic, AiProvider.Google, AiProvider.XAI, AiProvider.OpenRouter];
+        [.. ProviderTable.All.Where(static p => p.Id != AiProvider.SherpaOnnx && p.Id != AiProvider.AzureFoundry).Select(static p => p.Id)];
 
     public static readonly AiProvider[] CloudDisplayedProviders =
-        [AiProvider.AzureFoundry, AiProvider.OpenAI, AiProvider.Anthropic, AiProvider.Google, AiProvider.XAI, AiProvider.OpenRouter];
+        ProviderTable.ProvidersIn(ModelSection.Agent, ModelSection.Cloud);
 
     public static SettingsRoleRow[] BuildRoleRows(
         IReadOnlyList<ModelCard> cards, IReadOnlyDictionary<string, ModelAvailability> availability, RoleMap roleMap, string? personModel)
@@ -109,14 +109,16 @@ internal static class SettingsProviderProjection
         AiProvider.Ollama => "Ollama",
         AiProvider.LlamaCpp => "llama.cpp (GGUF)",
         AiProvider.FoundryLocal => "Foundry Local",
+        AiProvider.Antigravity => "Antigravity",
         AiProvider.AzureFoundry => "Azure AI Foundry (Cloud Platform)",
-        _ => fallback,
+        _ => ProviderTable.Get(provider)?.DisplayName ?? fallback,
     };
 
     private static string ResolveProviderStatus(
         AiProvider provider, DeviceView? deviceView, string localEndpoint, int readyLocalOllamaCount, Func<AiProvider, bool> isCloudProviderReady) => provider switch
         {
             AiProvider.AzureFoundry => isCloudProviderReady(provider) ? "Ready · Managed Entra ID" : "Not configured",
+            AiProvider.Antigravity => isCloudProviderReady(provider) ? "Ready · agy CLI" : "Not detected (install agy CLI)",
             AiProvider.FoundryLocal => FormatDeviceRuntime(deviceView, RuntimeId.FoundryLocal, "Not available"),
             AiProvider.LlamaCpp => FormatDeviceRuntime(deviceView, RuntimeId.LlamaCpp, "On-demand · 0 installed"),
             AiProvider.Ollama => FormatOllamaStatus(deviceView, localEndpoint, readyLocalOllamaCount),

@@ -14,7 +14,7 @@ import '../theme/colors/ui_colors.dart';
 import '../theme/mix/ui_theme.dart';
 import '../theme/tokens/ui_shadows.dart';
 import '../theme/tokens/ui_tokens.dart';
-import '../widgets/ino/ino_orb_v2.dart';
+import '../widgets/ino/living_mascot.dart';
 import 'call_api.dart';
 import 'domain/call_turn_model.dart';
 import 'livekit_call_controller.dart';

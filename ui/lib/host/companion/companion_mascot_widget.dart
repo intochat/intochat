@@ -2,13 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-import '../../src/widgets/ino/ino_orb_v2.dart';
+import '../../src/widgets/ino/living_mascot.dart';
 
 const Size kCompanionMascotSize = Size(148, 164);
 
 const Size kCompanionMascotExpandedSize = Size(340, 176);
 
-const List<String> kCompanionMascotIds = <String>['ino', 'sizzy', 'yasya'];
+const List<String> kCompanionMascotIds = <String>[
+  'ino',
+  'sizzy',
+  'yasya',
+  'vex',
+  'ember',
+  'mochi',
+  'nyx',
+  'pip',
+  'bramble',
+  'kumo',
+];
 
 class CompanionMascotWidget extends StatefulWidget {
   const CompanionMascotWidget({
@@ -64,11 +75,8 @@ class CompanionMascotWidget extends StatefulWidget {
       stateName == 'acting' ||
       stateName == 'speaking';
 
-  static String displayNameFor(String mascotId) => switch (mascotId) {
-    'sizzy' => 'Sizzy',
-    'yasya' => 'Yasya',
-    _ => 'Ino',
-  };
+  static String displayNameFor(String mascotId) =>
+      MascotPersonas.of(MascotId.fromId(mascotId)).displayName;
 
   @override
   State<CompanionMascotWidget> createState() => _CompanionMascotWidgetState();
@@ -243,7 +251,7 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
                               opacity: widget.stateName == 'sleeping'
                                   ? 0.78
                                   : 1.0,
-                              child: InoOrbV2(
+                              child: LivingMascot(
                                 mascot: MascotId.fromId(widget.mascotId),
                                 personaState: personaState,
                                 audioLevel: widget.audioLevel,

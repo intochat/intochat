@@ -85,7 +85,7 @@ class _PinnedInoBarButtonState extends State<_PinnedInoBarButton> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    InoOrbV2(
+                    LivingMascot(
                       state: _talking
                           ? PresenceState.listening
                           : widget.presence,

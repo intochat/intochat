@@ -184,6 +184,28 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                 child: Container(height: 1, color: c.borderHairline),
               ),
 
+              if (antigravity.isNotEmpty) ...[
+                const _SectionHeader(
+                  key: ValueKey('model-picker-antigravity-section'),
+                  title: 'Antigravity',
+                ),
+                for (final choice in antigravity)
+                  _ModelChoiceRow(
+                    choice: choice,
+                    active: choice.id == widget.activeModelId,
+                    onSelect: widget.onSelect,
+                    onPin: widget.onPin,
+                    onUnlockKey: null,
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Container(height: 1, color: c.borderHairline),
+                ),
+              ],
+
               const _SectionHeader(
                 key: ValueKey('model-picker-local-section'),
                 title: 'Installed Local Models',
@@ -216,28 +238,6 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                         ? null
                         : () => widget.onSelect!(gguf.id),
                   ),
-
-              if (antigravity.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: Container(height: 1, color: c.borderHairline),
-                ),
-                const _SectionHeader(
-                  key: ValueKey('model-picker-antigravity-section'),
-                  title: 'Antigravity',
-                ),
-                for (final choice in antigravity)
-                  _ModelChoiceRow(
-                    choice: choice,
-                    active: choice.id == widget.activeModelId,
-                    onSelect: widget.onSelect,
-                    onPin: widget.onPin,
-                    onUnlockKey: null,
-                  ),
-              ],
 
               Padding(
                 padding: const EdgeInsets.symmetric(
