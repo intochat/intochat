@@ -1,5 +1,6 @@
-using IntoChat.OS.AI.Memory;
-using IntoChat.OS.AI.Resonance.Domain;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.AI.Resonance.Domain;
 using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Resonance;
