@@ -49,10 +49,12 @@ internal static class SelfHostingFactoryScripts
             var slotCount = route == "parallel-orchestrated-slots" ? 2 : 1;
             var implIds = new string[slotCount];
             for (var i = 0; i < slotCount; i++) { var wi = await work.Begin(owner, $"stage:2:implement:{i}", $"Stage 2 Implement Slot {i + 1}: {goal}", 1, convKey, ct); implIds[i] = wi.WorkId; }
-            await work.Begin(owner, "stage:3:guardian", $"Stage 3 Guardian: {goal}", 1, convKey, ct);
-            await work.Begin(owner, "stage:4:aspire-verify", $"Stage 4 Aspire Verify: {goal}", 1, convKey, ct);
+            var w3 = await work.Begin(owner, "stage:3:guardian", $"Stage 3 Guardian: {goal}", 1, convKey, ct);
+            await work.Block(w3.WorkId, new WorkBlockReason.DependencyBlock(implIds), 0, ct);
+            var w4 = await work.Begin(owner, "stage:4:aspire-verify", $"Stage 4 Aspire Verify: {goal}", 1, convKey, ct);
+            await work.Block(w4.WorkId, new WorkBlockReason.DependencyBlock([w3.WorkId]), 0, ct);
             await work.Complete(w1.WorkId, ct);
-            await Brain.Get<IConversation>(new ConversationId(convKey)).PostReply("ino", $"Stage 1 done (route={route}, slots={implIds.Length}, docs={docs.Length}, tools={prep.PreferredTools.Length}).", ct: ct);
+            await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply("ino", $"Stage 1 done (route={route}, slots={implIds.Length}, docs={docs.Length}, tools={prep.PreferredTools.Length}).", ct: ct);
         }
         """;
 
