@@ -82,7 +82,7 @@ public partial class NeuronProxy
         if (shape.Timeout is not { } timeout) { return await _sink.Invoke(Target, call, cancellationToken).ConfigureAwait(false); }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
-        try { return await _sink.Invoke(Target, call, limit.Token).ConfigureAwait(false); }
+        try { return await _sink.Invoke(Target, call, timeout, limit.Token).ConfigureAwait(false); }
         catch (OperationCanceledException error) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"{_contract}.{shape.Method} on {Target} did not answer within {timeout}.", error);

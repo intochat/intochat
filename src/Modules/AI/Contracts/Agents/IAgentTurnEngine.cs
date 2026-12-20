@@ -7,7 +7,7 @@ public interface IAgentTurnEngine
 {
     const string DefaultKey = "default";
 
-    [Interleaves]
+    [Interleaves, CallTimeout(900_000)]
     Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default);
 
     [Interleaves, OneWayCall]

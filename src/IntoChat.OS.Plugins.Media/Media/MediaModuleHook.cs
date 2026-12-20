@@ -34,7 +34,7 @@ public sealed class MediaModuleHook : DigitalBrain.Modules.Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddEgressClient(GeminiHttpClientName, EgressPolicy.Public);
-        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.Public);
+        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.TryAddSingleton<ISherpaVoiceEngine, SherpaVoiceEngine>();
         services.TryAddSingleton<IRealtimeClientProvider, RealtimeClientProvider>();
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();

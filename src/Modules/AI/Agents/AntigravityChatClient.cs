@@ -57,6 +57,12 @@ internal sealed class AntigravityChatClient(
             }
         }
 
+        if (!assistantMessage.Contents.OfType<FunctionCallContent>().Any()
+            && assistantMessage.Text.Contains("<tool_call", StringComparison.OrdinalIgnoreCase))
+        {
+            assistantMessage = new ChatMessage(ChatRole.Assistant, StripToolCallMarkup(assistantMessage.Text));
+        }
+
         return new ChatResponse(assistantMessage)
         {
             ModelId = model,
@@ -204,4 +210,11 @@ internal sealed class AntigravityChatClient(
 
     private static string Clip(string value, int maxChars)
         => value.Length <= maxChars ? value : value[..maxChars] + "…";
+
+    internal static string StripToolCallMarkup(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("<tool_call", StringComparison.OrdinalIgnoreCase)) { return text ?? string.Empty; }
+        var pattern = "<tool_call\\b[^>]*>[\\s\\S]*?(?:</" + "tool_call>|$)";
+        return System.Text.RegularExpressions.Regex.Replace(text, pattern, string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+    }
 }

@@ -161,6 +161,40 @@ internal sealed class WorkbenchCommandService(
         return r.ExitCode == 0 && r.Output.Trim() is { Length: > 0 } b && b != "HEAD" ? b : "HEAD";
     }
 
+    public async Task<InoWorktreeMergeResult> MergeAndCleanupLocalAsync(InoWorktreeSession session, string? targetBranch, bool deleteBranch, CancellationToken ct)
+    {
+        var target = string.IsNullOrWhiteSpace(targetBranch) ? session.BaseRef : WorkbenchTextAndGitHelpers.ValidateGitRef(targetBranch);
+        if (string.Equals(target, "HEAD", StringComparison.Ordinal)) { target = await ReadCurrentBranchOrHeadAsync(session.RepositoryPath, ct).ConfigureAwait(false); }
+        var cur = await ReadCurrentBranchOrHeadAsync(session.RepositoryPath, ct).ConfigureAwait(false);
+        if (!string.Equals(cur, target, StringComparison.Ordinal)) { return new InoWorktreeMergeResult(false, target, "", false, $"Repository is on '{cur}', expected '{target}'."); }
+        var merge = await RunGitAsync(session.RepositoryPath, ["merge", "--ff-only", session.BranchName], ct).ConfigureAwait(false);
+        if (merge.ExitCode != 0) { merge = await RunGitAsync(session.RepositoryPath, ["merge", "--no-edit", session.BranchName], ct).ConfigureAwait(false); }
+        if (merge.ExitCode != 0)
+        {
+            _ = await RunGitAsync(session.RepositoryPath, ["merge", "--abort"], ct).ConfigureAwait(false);
+            return new InoWorktreeMergeResult(false, target, "", false, string.IsNullOrWhiteSpace(merge.Error) ? merge.Output.Trim() : merge.Error.Trim());
+        }
+        var shaRes = await RunGitAsync(session.RepositoryPath, ["rev-parse", "HEAD"], ct).ConfigureAwait(false);
+        var sha = shaRes.ExitCode == 0 ? shaRes.Output.Trim() : "";
+        await CleanupLocalWorktreeAsync(session, ct).ConfigureAwait(false);
+        if (deleteBranch && session.BranchName.StartsWith("ino/", StringComparison.Ordinal)) { _ = await RunGitAsync(session.RepositoryPath, ["branch", "-D", session.BranchName], ct).ConfigureAwait(false); }
+        return new InoWorktreeMergeResult(true, target, sha, true, $"Merged {session.BranchName} into {target}.");
+    }
+
+    public async Task<(InoWorktreeSession[] Remaining, int PrunedCount)> PruneStaleLocalWorktreesAsync(InoWorktreeSession[] tracked, string? defaultRepoPath, CancellationToken ct)
+    {
+        var remaining = new List<InoWorktreeSession>(tracked.Length);
+        var pruned = 0;
+        foreach (var w in tracked)
+        {
+            if (!WorkbenchSlotService.IsSlotSession(w) && !Directory.Exists(w.WorktreePath)) { pruned++; }
+            else { remaining.Add(w); }
+        }
+        var repos = tracked.Select(w => w.RepositoryPath).Append(defaultRepoPath).Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var repo in repos) { _ = await RunGitAsync(repo!, ["worktree", "prune"], ct).ConfigureAwait(false); }
+        return (remaining.ToArray(), pruned);
+    }
+
     private Task<HostProcessResult> RunGitAsync(string workDir, string[] args, CancellationToken ct, int timeoutSeconds = 120)
         => RunProcessAsync("git", args, workDir, timeoutSeconds, ct);
 

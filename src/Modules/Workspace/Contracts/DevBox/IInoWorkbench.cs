@@ -53,6 +53,17 @@ public sealed record InoWorktreeCommitResult(
     public InoWorktreeCommitResult() : this(false, "", "", [], "", false, null, null) { }
 }
 
+[GenerateSerializer, Alias("ino.workbench.merge-result")]
+public sealed record InoWorktreeMergeResult(
+    [property: Id(0)] bool Succeeded,
+    [property: Id(1)] string TargetBranch,
+    [property: Id(2)] string CommitSha,
+    [property: Id(3)] bool WorktreeCleaned,
+    [property: Id(4)] string Detail)
+{
+    public InoWorktreeMergeResult() : this(false, "", "", false, "") { }
+}
+
 [GenerateSerializer, Alias("ino.workbench.delegated-mission")]
 public sealed record InoDelegatedMissionResult(
     [property: Id(0)] bool Routed,
@@ -122,6 +133,14 @@ public interface IInoWorkbench
 
     [Description("Stage changes in an isolated 'ino/...' worktree, create a verified git commit, and optionally push the feature branch to the 'origin' remote.")]
     Task<InoWorktreeCommitResult> CommitAndPushWorktree(string worktreeId, string commitMessage, bool pushToRemote = true, CancellationToken ct = default);
+
+    [Description("Fast-forward or merge a committed worktree branch into targetBranch (defaults to base ref), remove the worktree, and optionally delete the feature branch.")]
+    Task<InoWorktreeMergeResult> MergeAndCleanupWorktree(string worktreeId, string? targetBranch = null, bool deleteBranch = true, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [Description("Prune stale or missing worktree entries and remove orphaned git worktrees.")]
+    Task<int> PruneStaleWorktrees(CancellationToken ct = default)
+        => Task.FromResult(0);
 
     [Description("Delegate a multi-file (>=3 files) software engineering feature, architectural refactor, or creative campaign to the mounted specialist pipeline ('software-engineering' / '@architect' -> '@scrum-master' -> '@developer' -> '@qa', or 'creative-studio' / '@creative-director') tracked durably by IWork.")]
     [CoreTool]

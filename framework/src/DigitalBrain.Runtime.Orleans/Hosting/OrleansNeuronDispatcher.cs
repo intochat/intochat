@@ -54,13 +54,27 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
         ResolvedNeuronHost resolved,
         RuntimeInvocation call,
         bool continueOnCapturedContext = false,
+        TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
         var interleaved = await IsInterleavedAsync(resolved, call, continueOnCapturedContext, cancellationToken).ConfigureAwait(continueOnCapturedContext);
-        var result = await (interleaved
-            ? resolved.Host.InvokeInterleaved(call, cancellationToken)
-            : resolved.Host.Invoke(call, cancellationToken)).ConfigureAwait(false);
-        return UnwrapOutcome(result);
+        var previousTimeout = timeout is not null ? RequestContext.Get("digitalbrain.call-timeout-ms") : null;
+        if (timeout is { } t) { RequestContext.Set("digitalbrain.call-timeout-ms", (long)t.TotalMilliseconds); }
+        try
+        {
+            var result = await (interleaved
+                ? resolved.Host.InvokeInterleaved(call, cancellationToken)
+                : resolved.Host.Invoke(call, cancellationToken)).ConfigureAwait(false);
+            return UnwrapOutcome(result);
+        }
+        finally
+        {
+            if (timeout is not null)
+            {
+                if (previousTimeout is null) { RequestContext.Remove("digitalbrain.call-timeout-ms"); }
+                else { RequestContext.Set("digitalbrain.call-timeout-ms", previousTimeout); }
+            }
+        }
     }
 
     public static async Task PostAsync(

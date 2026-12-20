@@ -101,6 +101,7 @@ internal static class AgentTurnOptionsBuilder
     public static async Task<ResolvedRoleClient?> TryResolveSummarizerAsync(
         ModelCatalog catalog,
         string scopeId,
+        ResolvedModel primaryResolved,
         List<ChatMessage> historyMessages,
         TurnCompactionBudget compactionBudget,
         ILogger logger,
@@ -113,7 +114,13 @@ internal static class AgentTurnOptionsBuilder
         try
         {
             var scopeBrain = BrainScope.IsValidId(scopeId) ? new BrainId(scopeId) : (BrainId?)null;
-            return await catalog.ResolveRoleClientAsync(scopeBrain, ModelRole.Fast, requiresTools: false, ct: ct).ConfigureAwait(false);
+            var resolved = await catalog.ResolveRoleClientAsync(scopeBrain, ModelRole.Fast, requiresTools: false, ct: ct).ConfigureAwait(false);
+            if (resolved is not null && !IsLocalProvider(primaryResolved.Provider) && IsLocalProvider(resolved.Model.Provider))
+            {
+                resolved.Dispose();
+                return null;
+            }
+            return resolved;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -121,4 +128,7 @@ internal static class AgentTurnOptionsBuilder
             return null;
         }
     }
+
+    private static bool IsLocalProvider(AiProvider provider) =>
+        provider is AiProvider.Device or AiProvider.Ollama or AiProvider.LlamaCpp or AiProvider.FoundryLocal;
 }

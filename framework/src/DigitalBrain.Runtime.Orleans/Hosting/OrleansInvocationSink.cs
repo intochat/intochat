@@ -37,11 +37,14 @@ internal sealed class OrleansInvocationSink(
     internal static bool IsObservingHop => ObservingHop.Value;
 
     public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken) =>
+        Invoke(target, call, null, cancellationToken);
+
+    public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, TimeSpan? timeout, CancellationToken cancellationToken) =>
         DispatchObservedAsync(
             target,
             call,
             static (tr, id, stamped, ct) => tr.InvokeRemoteAsync(id, stamped, ct),
-            static (resolved, stamped, ct) => OrleansNeuronDispatcher.InvokeAsync(resolved, stamped, cancellationToken: ct),
+            (resolved, stamped, ct) => OrleansNeuronDispatcher.InvokeAsync(resolved, stamped, cancellationToken: ct, timeout: timeout),
             cancellationToken);
 
     public Task Post(NeuronId target, RuntimeInvocation call) =>

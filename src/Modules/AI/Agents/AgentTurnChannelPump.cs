@@ -78,7 +78,7 @@ internal static class AgentTurnChannelPump
         {
             var agentResponse = await agent.RunAsync([inputMessage], session, options: null, runCt).ConfigureAwait(false);
             var response = new ChatResponse([.. agentResponse.Messages]) { Usage = agentResponse.Usage };
-            await emitTextAsync(response.Text, response.ModelId).ConfigureAwait(false);
+            await emitTextAsync(AntigravityChatClient.StripToolCallMarkup(response.Text), response.ModelId).ConfigureAwait(false);
             return response;
         }
 
@@ -86,7 +86,7 @@ internal static class AgentTurnChannelPump
         await foreach (var update in agent.RunStreamingAsync([inputMessage], session, options: null, runCt).ConfigureAwait(false))
         {
             updates.Add(update);
-            await emitTextAsync(update.Text, update.AsChatResponseUpdate().ModelId).ConfigureAwait(false);
+            await emitTextAsync(AntigravityChatClient.StripToolCallMarkup(update.Text), update.AsChatResponseUpdate().ModelId).ConfigureAwait(false);
         }
 
         return updates.Select(static u => u.AsChatResponseUpdate()).ToChatResponse();
@@ -101,7 +101,7 @@ internal static class AgentTurnChannelPump
 
         if (finalResponse.Messages.LastOrDefault()?.Contents.OfType<FunctionCallContent>().Any() == true)
         {
-            throw new InvalidOperationException("The agent reached its model-call budget.");
+            finalResponse.Messages.Add(new ChatMessage(ChatRole.Assistant, "[Reached step budget for this turn; send 'continue' to resume from current progress.]"));
         }
     }
 

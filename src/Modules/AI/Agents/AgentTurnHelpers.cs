@@ -32,18 +32,17 @@ internal static class AgentTurnHelpers
             return "The assistant took too long to respond. Please try again.";
         }
 
-        if (trimmed.Contains('\n')
-            || trimmed.Contains("IsAlwaysInterleave", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("neuron.host/", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("Orleans.", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("System.", StringComparison.Ordinal)
-            || trimmed.Contains("Microsoft.", StringComparison.Ordinal)
-            || trimmed.Contains("   at ", StringComparison.Ordinal))
+        var firstLine = trimmed.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? string.Empty;
+        var isInternalDump = firstLine.Length == 0
+            || firstLine.StartsWith("at ", StringComparison.Ordinal)
+            || firstLine.Contains("IsAlwaysInterleave", StringComparison.OrdinalIgnoreCase)
+            || firstLine.Contains("neuron.host/", StringComparison.OrdinalIgnoreCase);
+        if (isInternalDump)
         {
             return "The assistant ran into a temporary error. Please try again.";
         }
 
-        return trimmed;
+        return firstLine.Length > 240 ? $"Turn error: {firstLine[..240]}..." : firstLine;
     }
 
     internal static string NormalizeContextKey(string key, string brainId)

@@ -74,6 +74,29 @@ internal sealed class InoWorkbenchNeuron(
         return true;
     }
 
+    public async Task<InoWorktreeMergeResult> MergeAndCleanupWorktree(string worktreeId, string? targetBranch = null, bool deleteBranch = true, CancellationToken ct = default)
+    {
+        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); ArgumentException.ThrowIfNullOrWhiteSpace(worktreeId);
+        var session = WorkbenchNeuronHelpers.RequireWorktreeSession(State.Worktrees, worktreeId);
+        if (!session.BranchName.StartsWith("ino/", StringComparison.Ordinal)) { throw new SecurityException($"Refusing to merge branch '{session.BranchName}': branch must start with 'ino/'."); }
+        if (WorkbenchSlotService.IsSlotSession(session)) { return new InoWorktreeMergeResult(false, targetBranch ?? session.BaseRef, "", false, "Local merge is not supported for remote slot sessions."); }
+        var result = await _cmd.MergeAndCleanupLocalAsync(session, targetBranch, deleteBranch, ct).ConfigureAwait(true);
+        if (result.WorktreeCleaned)
+        {
+            await Store(State with { Worktrees = [.. State.Worktrees.Where(w => !string.Equals(w.WorktreeId, session.WorktreeId, StringComparison.OrdinalIgnoreCase))] }).ConfigureAwait(true);
+            await Publish(new DevBoxGitChanged(Id.Key, "merge-worktree", result.TargetBranch, result.CommitSha, session.WorktreeId, _clock.GetUtcNow())).ConfigureAwait(true);
+        }
+        return result;
+    }
+
+    public async Task<int> PruneStaleWorktrees(CancellationToken ct = default)
+    {
+        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
+        var (remaining, pruned) = await _cmd.PruneStaleLocalWorktreesAsync(State.Worktrees, State.DefaultRepositoryPath, ct).ConfigureAwait(true);
+        if (pruned > 0) { await Store(State with { Worktrees = remaining }).ConfigureAwait(true); }
+        return pruned;
+    }
+
     public async Task<InoWorktreeCommitResult> CommitAndPushWorktree(string worktreeId, string commitMessage, bool pushToRemote = true, CancellationToken ct = default)
     {
         WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); ArgumentException.ThrowIfNullOrWhiteSpace(worktreeId); ArgumentException.ThrowIfNullOrWhiteSpace(commitMessage);

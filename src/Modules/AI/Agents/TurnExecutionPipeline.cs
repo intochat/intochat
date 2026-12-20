@@ -31,7 +31,7 @@ internal sealed class TurnExecutionPipeline(
     ILoggerFactory? loggerFactory,
     ConcurrentDictionary<string, CancellationTokenSource> activeTurns)
 {
-    private const int DefaultMaxModelCalls = 32;
+    private const int DefaultMaxModelCalls = 64;
 
     public async Task<AgentTurnOutcome> ExecuteTurnCoreAsync(AgentTurnRequest request, string conversationKey, CancellationToken ct)
     {

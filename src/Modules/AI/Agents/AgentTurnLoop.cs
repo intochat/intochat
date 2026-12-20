@@ -69,7 +69,7 @@ internal sealed partial class AgentTurnLoop(
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
         var (historyMessages, knowledgeMessages, inputMessage) = BuildTurnMessages(contexts, effectivePlan, toolSurface.ActiveTools, turn);
         var compactionBudget = BuildCompactionBudget(resolved, selectedDescriptor, effectivePlan, options, toolSurface.ActiveTools, knowledgeMessages);
-        using var summarizerLease = await AgentTurnOptionsBuilder.TryResolveSummarizerAsync(catalog, effectivePlan.ScopeId, historyMessages, compactionBudget, _logger, ct).ConfigureAwait(false);
+        using var summarizerLease = await AgentTurnOptionsBuilder.TryResolveSummarizerAsync(catalog, effectivePlan.ScopeId, resolved, historyMessages, compactionBudget, _logger, ct).ConfigureAwait(false);
 
         await foreach (var ev in ExecutePipelineAsync(
             client, catalog, effectivePlan, selection, settings, resolved, selectedDescriptor, compactionBudget,

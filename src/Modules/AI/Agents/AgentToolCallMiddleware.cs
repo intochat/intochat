@@ -39,8 +39,8 @@ internal static class AgentToolCallMiddleware
         CancellationToken invCt)
     {
         var src = fault.SourceException;
-        var cancelled = src is OperationCanceledException;
-        var recoverable = src is FileNotFoundException or DirectoryNotFoundException or ArgumentException or JsonException or InvalidOperationException;
+        var cancelled = src is OperationCanceledException && invCt.IsCancellationRequested;
+        var recoverable = src is FileNotFoundException or DirectoryNotFoundException or IOException or KeyNotFoundException or HttpRequestException or System.Net.Sockets.SocketException or TimeoutException or OperationCanceledException or ArgumentException or JsonException or InvalidOperationException;
         if (cancelled || src is UnauthorizedAccessException || src.Message.Contains("stamped caller", StringComparison.OrdinalIgnoreCase) || !recoverable)
         {
             if (!cancelled) { src.Data["AgentToolFailed"] = true; }
