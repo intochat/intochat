@@ -12,7 +12,7 @@ internal sealed class AntigravityChatClient(
     string? workingDirectory = null) : IChatClient
 {
     public const string DefaultModelId = "gemini-4-neon-low";
-    private const int MaxToolSchemas = 12;
+    private const int MaxToolSchemas = 32;
     private const int MaxContextChars = 16_000;
 
     private readonly IAntigravityAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
@@ -35,10 +35,26 @@ internal sealed class AntigravityChatClient(
         }
 
         var assistantMessage = new ChatMessage(ChatRole.Assistant, reply.Text);
-        if (options?.Tools is { Count: > 0 } tools
-            && ToolCallRecoveryParser.TryRecover(reply.Text, tools, static _ => { }, out var calls, out var clean))
+        if (options?.Tools is { Count: > 0 } tools)
         {
-            ToolCallRecoveryParser.Apply(assistantMessage, calls, clean);
+            if (ToolCallRecoveryParser.TryRecover(reply.Text, tools, static _ => { }, out var calls, out var clean))
+            {
+                ToolCallRecoveryParser.Apply(assistantMessage, calls, clean);
+            }
+            else if (ToolCallRecoveryParser.IsBareToolNameOrPseudoCall(reply.Text, tools))
+            {
+                var retryPrompt = BuildPromptEnvelope([.. msgList, assistantMessage, ToolCallRecoveryParser.Feedback(tools)], options);
+                var retryReply = await _agent.Ask(new AgentTurn(retryPrompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300), cancellationToken).ConfigureAwait(false);
+                if (retryReply.Succeeded)
+                {
+                    reply = retryReply;
+                    assistantMessage = new ChatMessage(ChatRole.Assistant, retryReply.Text);
+                    if (ToolCallRecoveryParser.TryRecover(retryReply.Text, tools, static _ => { }, out var retryCalls, out var retryClean))
+                    {
+                        ToolCallRecoveryParser.Apply(assistantMessage, retryCalls, retryClean);
+                    }
+                }
+            }
         }
 
         return new ChatResponse(assistantMessage)
