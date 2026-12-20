@@ -54,7 +54,10 @@ public static class EpisodeClusterRuleSynthesizer
     {
         var threshold = Math.Max(2, minClusterEpisodes);
         var groups = mind.Episodes
-            .Where(static ep => ep.ToolCalls.Count > 0)
+            .Where(static ep => ep is not null
+                && ep.ToolCalls is { Count: >= 1 and <= 4 }
+                && ep.ToolCalls.All(static t => !string.IsNullOrWhiteSpace(t.ToolName))
+                && !string.IsNullOrWhiteSpace(ep.Utterance))
             .GroupBy(static ep => BuildToolSignature(ep.ToolCalls), StringComparer.Ordinal);
 
         var results = new List<SynthesizedRuleCandidate>();
@@ -172,7 +175,7 @@ public static class EpisodeClusterRuleSynthesizer
     private static string[] ExtractGovernedKnots(CognitiveEpisodeTrace[] cluster)
     {
         var knots = cluster
-            .SelectMany(static ep => ep.ActiveKnotIds)
+            .SelectMany(static ep => ep.ActiveKnotIds ?? [])
             .Where(static k => !string.IsNullOrWhiteSpace(k) && (k.StartsWith("knot:", StringComparison.Ordinal) || k.StartsWith("tool:", StringComparison.Ordinal)))
             .Distinct(StringComparer.Ordinal)
             .Take(16)
@@ -180,8 +183,8 @@ public static class EpisodeClusterRuleSynthesizer
         return knots.Length > 0 ? knots : ["knot:root"];
     }
 
-    private static string BuildToolSignature(IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> calls)
-        => string.Join('|', calls.Select(static c => c.ToolName.Trim().ToLowerInvariant()));
+    private static string BuildToolSignature(IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)>? calls)
+        => calls is not { Count: > 0 } ? string.Empty : string.Join('|', calls.Where(static c => !string.IsNullOrWhiteSpace(c.ToolName)).Select(static c => c.ToolName.Trim().ToLowerInvariant()));
 
     private static string ComputeShortHash(string value)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..12];

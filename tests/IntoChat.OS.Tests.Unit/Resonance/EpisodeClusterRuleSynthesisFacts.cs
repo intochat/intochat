@@ -47,6 +47,19 @@ public sealed class EpisodeClusterRuleSynthesisFacts
         Assert.Equal(0, scorecard.PromotedRuleCount);
     }
 
+    [Fact]
+    public async Task SynthesizeCandidates_IgnoresEpisodesWithNullToolCallsOrBlankToolNames()
+    {
+        var mind = new BrainMindAggregate(new BrainId("brain-m02b-null-guard"));
+        var embedding = HybridMemoryEmbedder.LocalDeterministicEmbed("legacy wal episode probe");
+        mind.Episodes.Add(new CognitiveEpisodeTrace("ep-null", "legacy wal episode probe", "ok", null!, ["knot:root"], embedding, DateTimeOffset.UtcNow));
+        mind.Episodes.Add(new CognitiveEpisodeTrace("ep-blank", "legacy wal episode probe", "ok", [("", "{}", "{}"), (null!, "{}", "{}")], ["knot:root"], embedding, DateTimeOffset.UtcNow));
+
+        var candidates = EpisodeClusterRuleSynthesizer.SynthesizeCandidates(mind, minClusterEpisodes: 2);
+        Assert.Empty(candidates);
+        await Task.CompletedTask;
+    }
+
     private static async Task SeedClusterAsync(BrainResonanceCoordinator coordinator)
     {
         string[] utterances =
