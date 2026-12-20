@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using DigitalBrain;
+using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
@@ -10,10 +12,25 @@ public sealed class EpisodeClusterRuleSynthesisFacts
 {
     private static readonly BrainId Brain = new("brain-m02-synthesis");
 
+    private sealed class TestCasStore : IBrainCasStore
+    {
+        private readonly Dictionary<string, byte[]> _blobs = new(StringComparer.Ordinal);
+        public ValueTask<string> PutContentAsync(BrainId brain, ReadOnlyMemory<byte> content, CancellationToken ct = default)
+        {
+            var sha = Convert.ToHexStringLower(SHA256.HashData(content.Span));
+            _blobs[sha] = content.ToArray();
+            return ValueTask.FromResult(sha);
+        }
+        public ValueTask<byte[]?> GetContentAsync(BrainId brain, string sha256Hex, CancellationToken ct = default) => ValueTask.FromResult(_blobs.GetValueOrDefault(sha256Hex));
+        public ValueTask<bool> HasShardAsync(string shardCid, CancellationToken ct = default) => ValueTask.FromResult(_blobs.ContainsKey(shardCid));
+        public ValueTask PutShardAsync(string shardCid, ReadOnlyMemory<byte> sealedBytes, CancellationToken ct = default) { _blobs[shardCid] = sealedBytes.ToArray(); return ValueTask.CompletedTask; }
+        public ValueTask<byte[]?> GetShardAsync(string shardCid, CancellationToken ct = default) => ValueTask.FromResult(_blobs.GetValueOrDefault(shardCid));
+    }
+
     [Fact]
     public async Task SleepConsolidation_PromotesRule_HitsFastPath_RejectsAll32Foils_AndRollsBack()
     {
-        var coordinator = new BrainResonanceCoordinator(casStore: new InMemoryBrainCasStore());
+        var coordinator = new BrainResonanceCoordinator(casStore: new TestCasStore());
         var baseline = await coordinator.RunSleepConsolidationAsync(Brain, minClusterEpisodes: 3, ct: TestContext.Current.CancellationToken);
         var parentCid = baseline.CommitCid!;
         await SeedClusterAsync(coordinator);
