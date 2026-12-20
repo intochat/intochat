@@ -18,6 +18,9 @@ public sealed record OsInstallerGenerateRecoveryKit : Signal;
 [Signal("installer.acknowledge-recovery-kit")]
 public sealed record OsInstallerAcknowledgeRecoveryKit : Signal;
 
+[Signal("installer.select-layout-mode")]
+public sealed record OsInstallerSelectLayoutMode(OsInstallLayoutMode LayoutMode = OsInstallLayoutMode.WholeDiskAppliance) : Signal;
+
 [Signal("installer.set-custody-options")]
 public sealed record OsInstallerSetCustodyOptions(
     string BootPin = "",

@@ -1,10 +1,12 @@
 using System.Reflection;
 using IntoChat.OS.Contracts.Platform;
+using IntoChat.OS.Host.Boot;
 
 namespace IntoChat.SystemLifecycle.Domain;
 
 public sealed record HostBootPosture(
     string CurrentVersion,
+    SovereignBootMode BootMode,
     OsSlot ActiveSlot,
     string ActiveDmVerityRootHash,
     bool SecureBootActive,
@@ -19,6 +21,7 @@ public static class HostBootAttestationProbe
             ? File.ReadAllText("/proc/cmdline")
             : string.Empty;
 
+        var mode = ParseBootModeFromCmdline(cmdline);
         var slot = ParseSlotFromCmdline(cmdline);
         var verityHash = ParseVerityRootFromCmdline(cmdline);
         var secureBoot = ProbeEfiSecureBootState();
@@ -26,10 +29,30 @@ public static class HostBootAttestationProbe
 
         return new HostBootPosture(
             version,
+            mode,
             slot,
             verityHash,
             secureBoot,
             tpm2Sealed);
+    }
+
+    public static SovereignBootMode ParseBootModeFromCmdline(string cmdline)
+    {
+        if (string.IsNullOrWhiteSpace(cmdline))
+        {
+            return SovereignBootMode.DesktopHost;
+        }
+
+        foreach (var token in cmdline.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token.StartsWith("intochat.mode=", StringComparison.OrdinalIgnoreCase)
+                && SovereignBootModes.TryParse(token.AsSpan("intochat.mode=".Length), out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return SovereignBootMode.DesktopHost;
     }
 
     public static OsSlot ParseSlotFromCmdline(string cmdline)

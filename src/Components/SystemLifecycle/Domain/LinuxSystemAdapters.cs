@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -18,6 +19,38 @@ public interface ISupervisedProcessSpawner
 {
     IDisposable? TrySpawn(SupervisedServiceSpec spec);
     void StopProcess(string serviceName, IDisposable? handle);
+}
+
+public sealed class LinuxEfivarfsStore(string efivarsDirectory = "/sys/firmware/efi/efivars") : IEfiVariableStore
+{
+    public const uint DefaultNvBsRtAttributes = 0x00000007U;
+
+    public string EfivarsDirectory { get; } = efivarsDirectory;
+
+    public void WriteVariable(Guid vendorGuid, string variableName, ReadOnlySpan<byte> payload, bool clearVariable = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(variableName);
+        if (!Directory.Exists(EfivarsDirectory))
+        {
+            return;
+        }
+
+        var path = Path.Combine(EfivarsDirectory, $"{variableName}-{vendorGuid:D}");
+        if (clearVariable)
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            return;
+        }
+
+        var buf = new byte[4 + payload.Length];
+        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(0, 4), DefaultNvBsRtAttributes);
+        payload.CopyTo(buf.AsSpan(4));
+        File.WriteAllBytes(path, buf);
+    }
 }
 
 internal sealed class PosixOrFailClosedMountSyscall : IMountSyscall

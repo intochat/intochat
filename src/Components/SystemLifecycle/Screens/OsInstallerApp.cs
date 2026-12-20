@@ -43,6 +43,7 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
             new("select-disk", "Select a non-USB internal NVMe disk and advance to Step 2."),
             new("generate-recovery-kit", "Generate a one-time 24-word Split-Knowledge Emergency Recovery Kit."),
             new("acknowledge-recovery-kit", "Confirm recovery kit backup and scrub plaintext mnemonic from RAM."),
+            new("select-layout-mode", "Switch between whole-disk appliance GPT or dual-boot coexistence."),
             new("set-custody-options", "Configure Boot PIN and UEFI Secure Boot enrollment options."),
             new("flash-and-seal", "Require human owner confirmation and flash 4-partition GPT + dm-verity + LUKS2."),
         ]);
@@ -128,6 +129,18 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
             StatusMessage = "Recovery Kit acknowledged and scrubbed from UI state.",
             ErrorMessage = null,
         });
+    }
+
+    [On]
+    public Task SelectLayoutMode(OsInstallerSelectLayoutMode request)
+    {
+        RequirePresentHumanOwner();
+        ArgumentNullException.ThrowIfNull(request);
+        var enrollPk = request.LayoutMode != OsInstallLayoutMode.AlongsideExistingOs && State.EnrollCustomSecureBootKeys;
+        var msg = request.LayoutMode == OsInstallLayoutMode.AlongsideExistingOs
+            ? "Selected Dual-Boot coexistence (existing ESP & Windows Secure Boot PK preserved)."
+            : "Selected Whole-Disk Sovereign Appliance layout.";
+        return Store(State with { LayoutMode = request.LayoutMode, EnrollCustomSecureBootKeys = enrollPk, StatusMessage = msg, ErrorMessage = null });
     }
 
     [On]

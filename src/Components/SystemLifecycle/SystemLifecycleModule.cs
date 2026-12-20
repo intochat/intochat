@@ -93,6 +93,12 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         _ = services.AddOptions<SystemLifecycleOptions>().BindConfiguration(section);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<SystemLifecycleOptions>>().Value);
         _ = services.AddEgressClient(SystemUpdateDownloader.PublicUpdateEgressClient, EgressPolicy.Public);
+        RegisterCoreDomainServices(services);
+        RegisterHostedUpdateServices(services, configuration);
+    }
+
+    private static void RegisterCoreDomainServices(IServiceCollection services)
+    {
         services.TryAddSingleton(static _ => new Ed25519ReleaseVerifier());
         services.TryAddSingleton(sp => new SystemUpdateDownloader(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<UefiSecureBootKeyEnroller>();
@@ -101,17 +107,33 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         services.TryAddSingleton<SovereignSiliconDiagnosticRunner>();
         services.TryAddSingleton<SovereignImageContainerBuilder>();
         services.TryAddSingleton<LoaderEntryOneShotPlanner>();
+        services.TryAddSingleton<IEfiVariableStore, LinuxEfivarfsStore>();
+        services.TryAddSingleton<IPartitionLayoutProbe, LinuxDiskPartitionLayoutProbe>();
         services.TryAddSingleton(static _ => new Tpm2PolicyAuthorizePlan());
         services.TryAddSingleton(static _ => new Pid1Supervisor(
             Pid1Supervisor.CreateDefaultSovereignServices(),
             spawner: OperatingSystem.IsLinux() ? Pid1Supervisor.CreateLinuxDaemonSpawner() : null));
-        services.TryAddSingleton<IKernelSupervisor, KernelSupervisor>();
+    }
 
+    private static void RegisterHostedUpdateServices(IServiceCollection services, IConfiguration configuration)
+    {
         var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
+        if (isSovereign || OperatingSystem.IsLinux())
+        {
+            services.TryAddSingleton(sp => new InactiveSlotBlockWriter(
+                sp.GetRequiredService<Ed25519ReleaseVerifier>(),
+                sp.GetRequiredService<IPartitionLayoutProbe>(),
+                espBootRoot: sp.GetRequiredService<SystemLifecycleOptions>().EspMountPath,
+                oneShotPlanner: sp.GetRequiredService<LoaderEntryOneShotPlanner>(),
+                efiVariables: sp.GetRequiredService<IEfiVariableStore>()));
+        }
+
         services.TryAddSingleton<ISystemUpdateApplier>(sp => CreateApplier(sp, configuration, isSovereign));
         services.TryAddSingleton<IUpdateIdleActivityGuard, DelegateUpdateIdleActivityGuard>();
         services.TryAddSingleton<BackgroundUpdateScheduler>();
+        services.TryAddSingleton<TrialBootCommitHostedService>();
         _ = services.AddHostedService(sp => sp.GetRequiredService<BackgroundUpdateScheduler>());
+        _ = services.AddHostedService(sp => sp.GetRequiredService<TrialBootCommitHostedService>());
     }
 
     private static ISystemUpdateApplier CreateApplier(IServiceProvider sp, IConfiguration configuration, bool isSovereign)
@@ -119,13 +141,22 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         var verifier = sp.GetRequiredService<Ed25519ReleaseVerifier>();
         var slotWriter = sp.GetService<InactiveSlotBlockWriter>();
         var payloadSource = sp.GetService<ISystemUpdatePayloadSource>();
-        if (isSovereign || slotWriter is not null || payloadSource is not null)
+        var lifetime = sp.GetService<IHostApplicationLifetime>();
+        if (isSovereign || payloadSource is not null || (OperatingSystem.IsLinux() && HostBootAttestationProbe.ProbeCurrentHost().BootMode != IntoChat.OS.Host.Boot.SovereignBootMode.DesktopHost))
         {
-            return new BareMetalAbSlotUpdateApplier(verifier, payloadSource, slotWriter);
+            return new BareMetalAbSlotUpdateApplier(
+                verifier,
+                payloadSource,
+                slotWriter,
+                rebootActuator: (_, _) =>
+                {
+                    Environment.SetEnvironmentVariable("INTOCHAT_PENDING_POWER_INTENT", "RebootIntoUpdatedSlot");
+                    lifetime?.StopApplication();
+                    return Task.CompletedTask;
+                });
         }
 
         var home = sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration);
-        var lifetime = sp.GetService<IHostApplicationLifetime>();
         return new VelopackDesktopUpdateApplier(
             sp.GetRequiredService<IEgress>(),
             home,

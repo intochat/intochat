@@ -33,46 +33,6 @@ public interface IBareMetalBlockTarget
     Task InstallEspBootloaderAndNvramEntryAsync(string targetDiskDevicePath, CancellationToken ct);
 }
 
-public sealed class UefiSecureBootKeyEnroller
-{
-    public const string IntoChatPkSubject = "CN=IntoChat Sovereign OS Platform Key (PK)";
-    public const string IntoChatKekSubject = "CN=IntoChat Sovereign OS Key Exchange Key (KEK)";
-    public const string IntoChatUkiDbSubject = "CN=IntoChat Sovereign OS UKI Signer (db)";
-    public const string MicrosoftUefiOptionRomCaSubject = "CN=Microsoft Corporation UEFI CA 2011 (Option ROM Compatibility)";
-
-    public sealed record SecureBootEnrollmentReceipt(bool EnrolledCustomPk, string[] EnrolledDbCertificates, bool PreservedOptionRomDisplaySafety);
-
-    public SecureBootEnrollmentReceipt BuildDbEnrollmentPlan(
-        bool setupModeAvailable, bool discreteGpuOptionRomPresent, bool allowOptionRomCaWhenNeeded = true)
-    {
-        if (!setupModeAvailable)
-        {
-            throw new InvalidOperationException("UEFI firmware is not in Secure Boot Setup Mode. Clear PK in UEFI setup or disable custom PK enrollment.");
-        }
-
-        if (discreteGpuOptionRomPresent && !allowOptionRomCaWhenNeeded)
-        {
-            throw new InvalidOperationException("SAFETY REFUSAL: Discrete PCIe GPU Option ROM detected; enrolling custom PK without UEFI Option ROM CA in db risks black-screen video bricking.");
-        }
-
-        string[] dbCerts = discreteGpuOptionRomPresent ? [IntoChatUkiDbSubject, MicrosoftUefiOptionRomCaSubject] : [IntoChatUkiDbSubject];
-        return new SecureBootEnrollmentReceipt(true, dbCerts, true);
-    }
-}
-
-public sealed class PortablePartitionExpander
-{
-    public sealed record ExpansionResult(bool Expanded, long NewCapacityBytes, bool SealedWithMotherboardTpm2);
-
-    public ExpansionResult ExpandAndInitializePortableStateIfNeeded(
-        long totalUsbDiskBytes, long reservedSystemBytes, bool alreadyInitializedLuks2)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(totalUsbDiskBytes, reservedSystemBytes);
-        var stateBytes = totalUsbDiskBytes - reservedSystemBytes;
-        return new ExpansionResult(!alreadyInitializedLuks2, stateBytes, SealedWithMotherboardTpm2: false);
-    }
-}
-
 public sealed class BareMetalNvmeInstaller(
     IBareMetalBlockTarget? blockTarget = null,
     UefiSecureBootKeyEnroller? secureBootEnroller = null)
@@ -221,10 +181,36 @@ public sealed class BareMetalNvmeInstaller(
                 var model = ReadSysfsTrimmed(Path.Combine(dir, "device", "model")) ?? "PCIe NVMe SSD";
                 var serial = ReadSysfsTrimmed(Path.Combine(dir, "device", "serial")) ?? name;
                 var removable = ReadSysfsTrimmed(Path.Combine(dir, "removable")) == "1";
-                list.Add(new CandidateNvmeDisk($"/dev/{name}", model, serial, sectors * 512L, IsBootSourceUsb: removable));
+                var totalBytes = sectors * 512L;
+                var (hasPartitions, allocatedBytes) = ProbeAllocatedPartitions(dir, name);
+                list.Add(new CandidateNvmeDisk(
+                    $"/dev/{name}",
+                    model,
+                    serial,
+                    totalBytes,
+                    IsBootSourceUsb: removable,
+                    HasExistingEsp: hasPartitions,
+                    UnallocatedBytes: Math.Max(0L, totalBytes - allocatedBytes)));
             }
 
             return [.. list];
+        }
+
+        private static (bool HasPartitions, long AllocatedBytes) ProbeAllocatedPartitions(string diskSysDir, string diskName)
+        {
+            long allocatedSectors = 0;
+            var partCount = 0;
+            foreach (var partDir in Directory.EnumerateDirectories(diskSysDir, $"{diskName}p*"))
+            {
+                var szPath = Path.Combine(partDir, "size");
+                if (File.Exists(szPath) && long.TryParse(File.ReadAllText(szPath).Trim(), out var partSectors) && partSectors > 0)
+                {
+                    partCount++;
+                    allocatedSectors += partSectors;
+                }
+            }
+
+            return (partCount > 0, allocatedSectors * 512L);
         }
 
         private static string? ReadSysfsTrimmed(string path)

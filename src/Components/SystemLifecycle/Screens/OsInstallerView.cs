@@ -111,6 +111,7 @@ internal static class OsInstallerView
             return;
         }
 
+        bodyItems.Add(RenderLayoutModeCard(state));
         bodyItems.Add(VaultCustodyPrompt(
             "TPM 2.0 & Recovery Custody",
             $"Target {state.SelectedDiskPath} (Serial {state.SelectedDiskSerial}). Seal INTOCHAT-STATE (LUKS2 aes-xts-plain64) to PCR 7+11.",
@@ -122,6 +123,26 @@ internal static class OsInstallerView
             keyPrefix: "installer-custody"));
 
         bodyItems.Add(RenderRecoveryKitCard(state));
+    }
+
+    private static Node RenderLayoutModeCard(OsInstallerState state)
+    {
+        var isDual = state.LayoutMode == OsInstallLayoutMode.AlongsideExistingOs;
+        var wholeBtn = (!isDual ? PrimaryButton("Whole-Disk Appliance (Wipe NVMe)", "hard-drive") : SoftButton("Whole-Disk Appliance (Wipe NVMe)", "hard-drive"))
+            .Key("installer:layout:whole")
+            .Small()
+            .Sends(new OsInstallerSelectLayoutMode(OsInstallLayoutMode.WholeDiskAppliance))
+            .ToNode();
+        var dualBtn = (isDual ? PrimaryButton("Dual-Boot Alongside Windows / Linux", "layers") : SoftButton("Dual-Boot Alongside Windows / Linux", "layers"))
+            .Key("installer:layout:dual")
+            .Small()
+            .Sends(new OsInstallerSelectLayoutMode(OsInstallLayoutMode.AlongsideExistingOs))
+            .ToNode();
+        var desc = isDual
+            ? "Preserves existing EFI System Partition, Windows Boot Manager, and BitLocker UEFI PK; allocates OS-A/B + LUKS2 in free space."
+            : "Formats a clean 4-partition Sovereign GPT layout (ESP, OS-A, OS-B, INTOCHAT-STATE LUKS2) across the entire target NVMe drive.";
+        return Card("Installation Layout Mode", desc)
+            .Style(OsMixStyles.Card())[OverflowSafeActionRow([wholeBtn, dualBtn], maxVisible: 2, automationName: "Installation layout mode")];
     }
 
     private static Node RenderRecoveryKitCard(OsInstallerState state)
@@ -151,11 +172,15 @@ internal static class OsInstallerView
             return;
         }
 
+        var isDual = state.LayoutMode == OsInstallLayoutMode.AlongsideExistingOs;
+        var flashLabel = isDual ? "Install Alongside Existing OS (Preserve ESP)" : "Erase & Install Sovereign IntoChat OS";
+        var cardTitle = isDual ? "Step 3 · Free-Space Coexistence Flash & LUKS2 Seal" : "Step 3 · Atomic 4-Partition GPT Flash & LUKS2 Seal";
         var flashBtn = state.Phase != OsInstallPhase.Completed
-            ? DangerPrimaryButton("Erase & Install Sovereign IntoChat OS", "hard-drive")
-                .Key("installer:flash").Sends(new OsInstallerFlashAndSeal(state.SelectedDiskSerial ?? string.Empty)).ToNode()
+            ? (isDual
+                ? PrimaryButton(flashLabel, "layers").Key("installer:flash").Sends(new OsInstallerFlashAndSeal(state.SelectedDiskSerial ?? string.Empty)).ToNode()
+                : DangerPrimaryButton(flashLabel, "hard-drive").Key("installer:flash").Sends(new OsInstallerFlashAndSeal(state.SelectedDiskSerial ?? string.Empty)).ToNode())
             : null;
-        bodyItems.Add(Card("Step 3 · Atomic 4-Partition GPT Flash & LUKS2 Seal")
+        bodyItems.Add(Card(cardTitle)
             .Style(OsMixStyles.Card())[VStack(Space.Sm, RenderPhaseMotion(state), flashBtn)]);
     }
 

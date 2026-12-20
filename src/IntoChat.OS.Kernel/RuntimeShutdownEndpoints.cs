@@ -18,7 +18,17 @@ public static class RuntimeShutdownEndpoints
     private static volatile string? s_pendingPid1PowerIntent;
 
     public static string? ConsumePendingPid1PowerIntent()
-        => Interlocked.Exchange(ref s_pendingPid1PowerIntent, null);
+    {
+        var explicitIntent = Interlocked.Exchange(ref s_pendingPid1PowerIntent, null);
+        if (!string.IsNullOrWhiteSpace(explicitIntent))
+        {
+            return explicitIntent;
+        }
+
+        var envIntent = Environment.GetEnvironmentVariable("INTOCHAT_PENDING_POWER_INTENT");
+        Environment.SetEnvironmentVariable("INTOCHAT_PENDING_POWER_INTENT", null);
+        return envIntent;
+    }
 
     public static void ExecutePid1PowerSyscallIfLinux(string? powerIntent)
     {

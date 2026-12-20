@@ -231,6 +231,47 @@ public sealed class SystemLifecycleFacts
         Assert.False(target.WipedWholeGpt);
     }
 
+    [Fact]
+    public void TrialBootCommitHostedService_CommitsAssessmentUkiWritesLoaderConfAndClearsLoaderEntryOneShot()
+    {
+        var espRoot = Path.Combine(Path.GetTempPath(), $"intochat-esp-commit-{Guid.NewGuid():N}");
+        var efiVarsDir = Path.Combine(Path.GetTempPath(), $"intochat-efivars-{Guid.NewGuid():N}");
+        try
+        {
+            var linuxEfi = Path.Combine(espRoot, "EFI", "Linux");
+            Directory.CreateDirectory(linuxEfi);
+            Directory.CreateDirectory(efiVarsDir);
+
+            var assessmentUki = Path.Combine(linuxEfi, "intochat-b+3-0.efi");
+            File.WriteAllBytes(assessmentUki, "SIGNED-UKI-SLOT-B"u8);
+
+            var efiStore = new LinuxEfivarfsStore(efiVarsDir);
+            var vendorGuid = Guid.Parse(LoaderEntryOneShotPlanner.SystemdBootVendorGuid);
+            efiStore.WriteVariable(vendorGuid, LoaderEntryOneShotPlanner.LoaderEntryOneShotVariableName, "intochat-b.conf\0"u8, clearVariable: false);
+            var oneShotFile = Path.Combine(efiVarsDir, $"{LoaderEntryOneShotPlanner.LoaderEntryOneShotVariableName}-{vendorGuid:D}");
+            Assert.True(File.Exists(oneShotFile));
+
+            var service = new TrialBootCommitHostedService(
+                new LoaderEntryOneShotPlanner(),
+                new SystemLifecycleOptions { EspMountPath = espRoot },
+                efiVariables: efiStore,
+                postureProbe: () => new HostBootPosture("1.2.0", SovereignBootMode.Installed, OsSlot.SlotB, new string('b', 64), true, true));
+
+            Assert.True(service.TryCommitHealthyTrialSlot());
+            Assert.False(File.Exists(assessmentUki));
+            Assert.True(File.Exists(Path.Combine(linuxEfi, "intochat-b.efi")));
+            Assert.False(File.Exists(oneShotFile));
+
+            var loaderConf = File.ReadAllText(Path.Combine(espRoot, "loader", "loader.conf"));
+            Assert.Contains("default intochat-b.conf", loaderConf, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(espRoot)) { Directory.Delete(espRoot, recursive: true); }
+            if (Directory.Exists(efiVarsDir)) { Directory.Delete(efiVarsDir, recursive: true); }
+        }
+    }
+
     private sealed class StubDualBootTarget(CandidateNvmeDisk disk) : IBareMetalBlockTarget
     {
         public bool WipedWholeGpt { get; private set; }
