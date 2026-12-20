@@ -4,6 +4,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -11,12 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
-internal sealed record TurnDispatchResult(
-    string? SingleTool,
-    string? ActualModelId,
-    string? FailureError,
-    GiTurnReceipt? GiReceipt,
-    bool CancelledByStop);
+internal sealed record TurnDispatchResult(string? SingleTool, string? ActualModelId, string? FailureError, GiTurnReceipt? GiReceipt, bool CancelledByStop);
 
 internal static class TurnCommitter
 {
@@ -26,32 +22,26 @@ internal static class TurnCommitter
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "SetTyping(false) skipped for {ReplyId}.", replyId); }
     }
 
-    public static async Task<AgentTurnOutcome> CommitTurnAsync(
-        IBrain brain, INeuronContext context, BrainId brainId, IConversation conversation, ReplyHandle replyHandle,
-        string? turnWorkId, TurnDispatchResult result, bool isSharedRoom, ILogger logger, CancellationToken ct)
+    public static async Task<AgentTurnOutcome> CommitTurnAsync(IBrain brain, INeuronContext context, BrainId brainId, IConversation conversation, ReplyHandle replyHandle, string? turnWorkId, TurnDispatchResult result, bool isSharedRoom, ILogger logger, CancellationToken ct)
     {
         if (result.CancelledByStop)
         {
             await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "cancelled", error: null, logger, CancellationToken.None).ConfigureAwait(false);
             return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: null);
         }
-
         if (result.FailureError is not null)
         {
             await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "failed", result.FailureError, logger, CancellationToken.None).ConfigureAwait(false);
             await conversation.FailReply(replyHandle.ReplyId, result.FailureError, ct).ConfigureAwait(false);
             return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: result.FailureError);
         }
-
         await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "completed", error: null, logger, CancellationToken.None).ConfigureAwait(false);
         await AttachReceiptsAsync(brain, context, brainId, conversation, replyHandle.ReplyId, result.GiReceipt, isSharedRoom, logger, ct).ConfigureAwait(false);
         await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: result.SingleTool, ct: ct, modelId: result.ActualModelId).ConfigureAwait(false);
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
     }
 
-    public static async Task<TurnDispatchResult> ConsumeStreamAsync(
-        IAsyncEnumerable<AgentTurnEvent> stream, IBrain brain, INeuronContext context, IConversation conversation, string replyId,
-        string? turnWorkId, EdgeAuthority? edge, Caller? capturedCaller, ResonanceContextProvider provider, string? actualModelId, ILogger logger, CancellationToken turnCt)
+    public static async Task<TurnDispatchResult> ConsumeStreamAsync(IAsyncEnumerable<AgentTurnEvent> stream, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId, EdgeAuthority? edge, Caller? capturedCaller, ResonanceContextProvider provider, string? actualModelId, ILogger logger, CancellationToken turnCt)
     {
         var completedTools = new List<string>();
         var deltaBuffer = new StringBuilder();
@@ -61,10 +51,8 @@ internal static class TurnCommitter
         await using var enumerator = stream.GetAsyncEnumerator(turnCt);
         while (await MoveNextScopedAsync(enumerator, edge, capturedCaller).ConfigureAwait(false))
         {
-            (actualModelId, failureError, giReceipt, cancelledByStop) = await HandleEventAsync(
-                enumerator.Current, brain, context, conversation, replyId, turnWorkId, deltaBuffer, completedTools, actualModelId, failureError, giReceipt, cancelledByStop, logger, turnCt).ConfigureAwait(false);
+            (actualModelId, failureError, giReceipt, cancelledByStop) = await HandleEventAsync(enumerator.Current, brain, context, conversation, replyId, turnWorkId, deltaBuffer, completedTools, actualModelId, failureError, giReceipt, cancelledByStop, logger, turnCt).ConfigureAwait(false);
         }
-
         await FlushDeltaAsync(conversation, replyId, deltaBuffer, turnCt).ConfigureAwait(false);
         giReceipt ??= provider.CurrentReceipt;
         if (giReceipt is { UsedSystemOneFastPath: true } && !string.IsNullOrWhiteSpace(provider.FastPathModelId)) { actualModelId = provider.FastPathModelId; }
@@ -84,9 +72,7 @@ internal static class TurnCommitter
         await conversation.StreamDelta(replyId, batch, turnCt).ConfigureAwait(false);
     }
 
-    private static async Task<(string? ActualModelId, string? FailureError, GiTurnReceipt? GiReceipt, bool CancelledByStop)> HandleEventAsync(
-        AgentTurnEvent ev, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId, StringBuilder deltaBuffer,
-        List<string> completedTools, string? actualModelId, string? failureError, GiTurnReceipt? giReceipt, bool cancelledByStop, ILogger logger, CancellationToken turnCt)
+    private static async Task<(string? ActualModelId, string? FailureError, GiTurnReceipt? GiReceipt, bool CancelledByStop)> HandleEventAsync(AgentTurnEvent ev, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId, StringBuilder deltaBuffer, List<string> completedTools, string? actualModelId, string? failureError, GiTurnReceipt? giReceipt, bool cancelledByStop, ILogger logger, CancellationToken turnCt)
     {
         switch (ev)
         {
@@ -102,9 +88,7 @@ internal static class TurnCommitter
         }
     }
 
-    private static async Task<(string? ActualModelId, string? FailureError, GiTurnReceipt? GiReceipt, bool CancelledByStop)> HandleNonTextEventAsync(
-        AgentTurnEvent ev, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId,
-        List<string> completedTools, string? actualModelId, string? failureError, GiTurnReceipt? giReceipt, bool cancelledByStop, ILogger logger, CancellationToken turnCt)
+    private static async Task<(string? ActualModelId, string? FailureError, GiTurnReceipt? GiReceipt, bool CancelledByStop)> HandleNonTextEventAsync(AgentTurnEvent ev, IBrain brain, INeuronContext context, IConversation conversation, string replyId, string? turnWorkId, List<string> completedTools, string? actualModelId, string? failureError, GiTurnReceipt? giReceipt, bool cancelledByStop, ILogger logger, CancellationToken turnCt)
     {
         switch (ev)
         {
