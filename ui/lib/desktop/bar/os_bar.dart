@@ -10,6 +10,7 @@ import 'sovereign_control_center_popover.dart';
 
 part 'os_bar_dock.dart';
 part 'os_bar_tray.dart';
+part 'os_bar_dock_items.dart';
 
 const double kOsBarHeight = IcFoundation.osBarHeight;
 
