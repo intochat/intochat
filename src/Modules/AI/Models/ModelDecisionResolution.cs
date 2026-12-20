@@ -158,6 +158,11 @@ internal static partial class ModelDecisionResolution
                     ? HostFallback(modelId, profileName, declared, preset, reasoning, maxTokens)
                     : new ModelDecision(Model: null, MissingCredentialProvider: provider);
             }
+            if (ProviderTable.Get(provider)?.Section == ModelSection.Agent)
+            {
+                endpoint ??= $"cli://{provider.ToString().ToLowerInvariant()}";
+                return null;
+            }
             endpoint ??= Clean(configuration.Provider(provider).Endpoint);
             if (endpoint is not null) { endpoint = NormalizeEndpoint(endpoint, provider); }
             return null;

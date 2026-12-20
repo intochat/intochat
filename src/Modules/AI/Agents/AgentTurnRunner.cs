@@ -61,9 +61,9 @@ internal sealed partial class AgentTurnRunner(
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
 
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
-        if (resolved.Provider == AiProvider.Antigravity)
+        if (ResolveTurnExecutor(resolved) is { } turnExecutor)
         {
-            await foreach (var ev in ExternalAgentTurnDispatcher.RunAntigravityAsync(services, new DigitalBrain.BrainId(brain), effectivePlan, resolved, ct))
+            await foreach (var ev in turnExecutor.ExecuteAsync(services, new DigitalBrain.BrainId(brain), effectivePlan, resolved, ct))
             {
                 yield return ev;
             }
@@ -82,6 +82,16 @@ internal sealed partial class AgentTurnRunner(
         {
             yield return ev;
         }
+    }
+
+    private ITurnExecutor? ResolveTurnExecutor(ResolvedModel resolved)
+    {
+        foreach (var executor in services.GetServices<ITurnExecutor>())
+        {
+            if (executor.CanExecute(resolved)) { return executor; }
+        }
+
+        return AntigravityTurnExecutor.Instance.CanExecute(resolved) ? AntigravityTurnExecutor.Instance : null;
     }
 
     private static (ModelSelection? Selection, InferenceOptions? Settings) MergeSelection(TurnPlan plan, InferenceOverride[] overrides)

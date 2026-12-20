@@ -61,6 +61,31 @@ public sealed class ExternalAgentTurnDispatcherFacts
         Assert.Empty(events.OfType<AgentTurnEvent.Completed>());
     }
 
+    [Fact]
+    public void ModelDecisionPolicyResolvesAntigravityWithoutHostedProviderSettings()
+    {
+        var readiness = new ProviderReadiness(
+            [AiProvider.Antigravity],
+            TypeSafeReady: false,
+            HasHostChatClient: false);
+        var decision = ModelDecisionPolicy.Resolve(
+            ModelRole.Chat,
+            new ModelSelection(Model: "gemini-4-neon-low"),
+            hasTools: true,
+            new AIOptions(),
+            LocalRuntimeSnapshot.Empty,
+            readiness);
+
+        Assert.NotNull(decision.Model);
+        Assert.Equal(AiProvider.Antigravity, decision.Model!.Provider);
+        Assert.Equal("gemini-4-neon-low", decision.Model.Model);
+        Assert.Equal("cli://antigravity", decision.Model.Endpoint);
+        Assert.True(AntigravityTurnExecutor.Instance.CanExecute(decision.Model));
+
+        var ollamaModel = new ResolvedModel(AiProvider.Ollama, "qwen3", null, null, "http://127.0.0.1:11434", Abilities.Text, null, null);
+        Assert.False(AntigravityTurnExecutor.Instance.CanExecute(ollamaModel));
+    }
+
     private sealed class StubAntigravityAgent(AgentReply reply) : IAntigravityAgent
     {
         public AgentTurn? LastTurn { get; private set; }
