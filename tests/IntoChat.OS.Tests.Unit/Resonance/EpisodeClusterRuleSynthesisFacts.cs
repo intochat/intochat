@@ -13,7 +13,7 @@ public sealed class EpisodeClusterRuleSynthesisFacts
     [Fact]
     public async Task SleepConsolidation_PromotesRule_HitsFastPath_RejectsAll32Foils_AndRollsBack()
     {
-        var coordinator = new BrainResonanceCoordinator(casStore: new DigitalBrain.State.InMemoryBrainCasStore());
+        var coordinator = new BrainResonanceCoordinator(casStore: new InMemoryBrainCasStore());
         var baseline = await coordinator.RunSleepConsolidationAsync(Brain, minClusterEpisodes: 3, ct: TestContext.Current.CancellationToken);
         var parentCid = baseline.CommitCid!;
         await SeedClusterAsync(coordinator);
