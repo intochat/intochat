@@ -131,41 +131,9 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
   }
 
   Future<void> _showContextMenu(Offset globalPosition) async {
-    final selected = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        globalPosition.dx,
-        globalPosition.dy,
-        globalPosition.dx + 1,
-        globalPosition.dy + 1,
-      ),
-      items: <PopupMenuEntry<String>>[
-        for (final id in kCompanionMascotIds)
-          PopupMenuItem<String>(
-            value: 'mascot:$id',
-            child: Text(
-              'Switch Mascot: ${CompanionMascotWidget.displayNameFor(id)}',
-            ),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(value: 'sleep', child: Text('Sleep')),
-        const PopupMenuItem<String>(value: 'hide', child: Text('Hide to Tray')),
-        const PopupMenuItem<String>(value: 'settings', child: Text('Settings')),
-      ],
-    );
-    if (!mounted || selected == null) return;
-    if (selected.startsWith('mascot:')) {
-      widget.onSwitchMascot?.call(selected.substring('mascot:'.length));
-      return;
-    }
-    switch (selected) {
-      case 'sleep':
-        widget.onSleep?.call();
-      case 'hide':
-        widget.onHideToTray?.call();
-      case 'settings':
-        widget.onOpenSettings?.call();
-    }
+    // Open the full Settings Companion & Mascot picker instead of clipping a
+    // Material PopupMenu inside the 148x164 frameless companion window.
+    widget.onOpenSettings?.call();
   }
 
   void _handlePanStart(DragStartDetails details) {

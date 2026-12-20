@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../src/widgets/ino/living_mascot.dart';
 import '../windowing/host_window_manager.dart';
+import 'companion_local_cache.dart';
 import 'companion_mascot_widget.dart';
 
 class HostTrayAndOrbController extends ChangeNotifier {
@@ -17,11 +18,13 @@ class HostTrayAndOrbController extends ChangeNotifier {
     this.onSwitchMascot,
     this.onSnapOrbToEdge,
     this.onDeepLink,
+    this.localCache = const CompanionLocalCache(),
   }) {
     channel.setMethodCallHandler(_handleNativeCall);
   }
 
   final MethodChannel channel;
+  final CompanionLocalCache localCache;
   final VoidCallback? onStartVoiceRecord;
   final VoidCallback? onOpenChat;
   final VoidCallback? onOpenConsole;
@@ -64,11 +67,32 @@ class HostTrayAndOrbController extends ChangeNotifier {
     await _invokeSafe('updatePresenceState', {'state': state.name});
   }
 
+  /// Hydrates companion enabled/mascot state from local cache on startup so
+  /// preferences survive rebuilds and restarts without waiting for Kernel.
+  Future<void> hydrateFromCache() async {
+    final cached = await localCache.read();
+    if (cached == null) return;
+    final nextMascot = normalizeMascotId(cached.mascotId);
+    final changed =
+        _companionOrbEnabled != cached.enabled || _mascotId != nextMascot;
+    _companionOrbEnabled = cached.enabled;
+    _mascotId = nextMascot;
+    if (changed) notifyListeners();
+    await _invokeSafe('setMascot', {'mascot': _mascotId});
+    await _invokeSafe('setCompanionOrbVisible', {
+      'visible': _companionOrbEnabled,
+      'enabled': _companionOrbEnabled,
+    });
+  }
+
   Future<void> setCompanionOrbEnabled(bool enabled) async {
     if (_companionOrbEnabled == enabled) return;
     _companionOrbEnabled = enabled;
     notifyListeners();
     onCompanionOrbToggled?.call(enabled);
+    await localCache.write(
+      CompanionLocalConfig(enabled: _companionOrbEnabled, mascotId: _mascotId),
+    );
     await _invokeSafe('setCompanionOrbVisible', {
       'visible': enabled,
       'enabled': enabled,
@@ -81,6 +105,9 @@ class HostTrayAndOrbController extends ChangeNotifier {
     _mascotId = normalized;
     notifyListeners();
     onSwitchMascot?.call(normalized);
+    await localCache.write(
+      CompanionLocalConfig(enabled: _companionOrbEnabled, mascotId: _mascotId),
+    );
     await _invokeSafe('setMascot', {'mascot': normalized});
   }
 

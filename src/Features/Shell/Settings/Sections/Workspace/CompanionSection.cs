@@ -31,7 +31,18 @@ internal sealed class CompanionSection : ISettingsSection
         [
             new("companion-persona", "Companion Mascot", [
                 new("companion:persona", "Active mascot", "Choose the floating desktop companion persona shown on your desktop.",
-                    Control: _ => OverflowSafeActionRow([PersonaButton("ino", "Ino", persona), PersonaButton("sizzy", "Sizzy", persona), PersonaButton("yasya", "Yasya", persona)], maxVisible: 3, automationName: "Companion mascot persona")),
+                    Control: _ => OverflowSafeActionRow([
+                        PersonaButton("ino", "Ino", persona),
+                        PersonaButton("sizzy", "Sizzy", persona),
+                        PersonaButton("yasya", "Yasya", persona),
+                        PersonaButton("vex", "Vex", persona),
+                        PersonaButton("ember", "Ember", persona),
+                        PersonaButton("mochi", "Mochi", persona),
+                        PersonaButton("nyx", "Nyx", persona),
+                        PersonaButton("pip", "Pip", persona),
+                        PersonaButton("bramble", "Bramble", persona),
+                        PersonaButton("kumo", "Kumo", persona),
+                    ], maxVisible: 10, automationName: "Companion mascot persona")),
                 new("companion:floating-orb", "Floating Companion Orb", "Keep the floating companion orb available above desktop windows.", Control: _ => ToggleButton("companion:floating-orb-btn", FloatingOrbVariable, floatingOrb)),
                 new("companion:match-flavor", "Match desktop theme flavor", "Adapt the companion orb palette to your active desktop theme.", Control: _ => ToggleButton("companion:match-flavor-btn", MatchFlavorVariable, matchFlavor)),
             ]),
