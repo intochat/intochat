@@ -24,6 +24,7 @@ using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Browser.Scenarios;
@@ -85,6 +86,8 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
             args.AddRange(DefaultDisabledModules.Select(module => $"--{ModuleConfiguration.ModuleSection(module)}:Enabled=false"));
 
             _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_OS_AppHost>([.. args]);
+            _builder.RemoveResources<QdrantResource>();
+            _builder.RemoveResources<LiveKitResource>();
             if (_builder.Resources.OfType<ProjectResource>().FirstOrDefault(r => r.Name == "os") is { } kernelResource)
             {
                 _builder.CreateResourceBuilder(kernelResource)

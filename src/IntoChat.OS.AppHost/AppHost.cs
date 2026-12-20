@@ -8,8 +8,17 @@ using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
 
-var qdrant = builder.AddQdrant("qdrant").WithExplicitStart();
-var livekit = builder.AddLiveKit("livekit").WithExplicitStart();
+var qdrant = builder.AddQdrant("qdrant");
+if (string.Equals(builder.Configuration["IntoChatOS:Qdrant:ExplicitStart"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    qdrant.WithExplicitStart();
+}
+
+var livekit = builder.AddLiveKit("livekit");
+if (string.Equals(builder.Configuration["IntoChatOS:LiveKit:ExplicitStart"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    livekit.WithExplicitStart();
+}
 var orchestrator = builder.AddDevContainerOrchestrator();
 var ciRunners = builder.AddSelfHostedCiRunners();
 
@@ -26,7 +35,7 @@ var replicas = hasExplicitReplicas
         : ["a"];
 
 var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj", replicas)
-    .Select(k => k.WithSovereignDeveloperCommands())
+    .Select(k => k.WithSovereignDeveloperCommands().WithReference(qdrant).WithReference(livekit))
     .ToArray();
 
 if (isCluster || kernels.Length > 1)
@@ -45,7 +54,9 @@ if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", Strin
 
 if (CandidateHosting.ShouldStartCandidate(builder))
 {
-    builder.AddIntoChatKernelCandidate(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj");
+    builder.AddIntoChatKernelCandidate(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
+        .WithReference(qdrant)
+        .WithReference(livekit);
 }
 
 builder.Build().Run();
