@@ -78,6 +78,7 @@ internal static class AgentTurnOptionsBuilder
         var preferred = hasEngIntent
             ? [.. (effectivePlan.PreferredToolNames ?? []).Concat(ToolBelt.EngineeringBaselineTools).Distinct(StringComparer.Ordinal)]
             : effectivePlan.PreferredToolNames;
+        var addedDynamic = false;
         if (toolSurface.RoutableTools.Count > toolSurface.ActiveTools.OfType<AIFunction>().Count()
             && (toolSurface.Meta.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0 || toolSurface.RoutableTools.Count > cap))
         {
@@ -85,6 +86,7 @@ internal static class AgentTurnOptionsBuilder
             toolSurface.AllTools.Add(searchFn);
             toolSurface.ActiveTools.Add(searchFn);
             additionalTools.Add(searchFn);
+            addedDynamic = true;
         }
 
         if (toolSurface.Restricted is not null
@@ -96,9 +98,14 @@ internal static class AgentTurnOptionsBuilder
             toolSurface.AllTools.Add(activateStudioFn);
             toolSurface.ActiveTools.Add(activateStudioFn);
             additionalTools.Add(activateStudioFn);
+            addedDynamic = true;
         }
 
-        ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
+        if (addedDynamic && toolSurface.ActiveTools.Count > cap)
+        {
+            ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
+        }
+
         options.Tools = [.. toolSurface.ActiveTools];
         options.ToolMode = toolSurface.ActiveTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
     }

@@ -39,8 +39,24 @@ internal static class ToolCatalogScoring
             .ToArray();
     }
 
+    private static readonly FrozenSet<string> TierZeroToolNames = new[]
+    {
+        "ai_brain_memory_search_memory",
+        "ai_brain_memory_read_memory_detail",
+        "ai_brain_memory_remember_fact_or_rule",
+        "ai_brain_memory_person_brief",
+        "files_read",
+        "files_list",
+        "tasks_list",
+        "tasks_create",
+        "web_search",
+        "web_read",
+        "ino_workbench_delegate_mission",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     public static bool IsCoreTool(AIFunction tool)
-        => tool.AdditionalProperties is { } properties && properties.TryGetValue(AgentToolSet.CoreToolProperty, out var core) && core is true;
+        => (tool.AdditionalProperties is { } properties && properties.TryGetValue(AgentToolSet.CoreToolProperty, out var core) && core is true)
+            || (!string.IsNullOrEmpty(tool.Name) && TierZeroToolNames.Contains(tool.Name));
 
     public static bool IsTierZeroCoreTool(AIFunction tool)
         => IsCoreTool(tool)

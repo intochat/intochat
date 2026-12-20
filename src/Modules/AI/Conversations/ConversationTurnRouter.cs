@@ -42,7 +42,7 @@ internal sealed class DirectConversationTurnRouter(ILogger<DirectConversationTur
             agentId = target;
         }
 
-        var dispatch = brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+        var dispatch = brain.Get<IAgentRuntime>().ExecuteConversationTurnAsync(
             new AgentTurnRequest(agentId, conversationKey, signal.Text, signal.EntryId.Value, ModelId: signal.ModelId, OriginPersonAccount: signal.AuthorAccount));
         _ = dispatch.ContinueWith(
             t => _logger.LogWarning(t.Exception?.GetBaseException(), "DirectConversationTurnRouter dispatch failed for {ConversationKey}.", conversationKey),

@@ -16,10 +16,12 @@ namespace IntoChat.OS.Modules.AI.Models;
 
 internal sealed partial class LocalRuntimeInventory
 {
+    private static readonly TimeSpan ProbeCacheTtl = TimeSpan.FromSeconds(5);
     private readonly IServiceProvider? _services;
     private readonly IEnumerable<ILocalRuntime>? _localRuntimes;
     private readonly IDeviceChatRoute? _deviceRoute;
     private readonly ILogger _logger;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long ExpiresTicks, Task<LocalRuntimeSnapshot> ProbeTask)> _probeCache = new(StringComparer.Ordinal);
 
     internal static readonly AiProvider[] CloudChatProviders =
     [
@@ -83,7 +85,22 @@ internal sealed partial class LocalRuntimeInventory
 
     internal Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct) => ProbeAsync(brain: null, ct);
 
-    internal async Task<LocalRuntimeSnapshot> ProbeAsync(BrainId? brain, CancellationToken ct)
+    internal Task<LocalRuntimeSnapshot> ProbeAsync(BrainId? brain, CancellationToken ct)
+    {
+        if (_localRuntimes is not null) { return ProbeCoreAsync(brain, ct); }
+        var cacheKey = brain?.Value ?? "__system__";
+        var nowTicks = (_services?.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().UtcTicks;
+        if (_probeCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresTicks > nowTicks && !cached.ProbeTask.IsFaulted && !cached.ProbeTask.IsCanceled)
+        {
+            return cached.ProbeTask.WaitAsync(ct);
+        }
+
+        var task = ProbeCoreAsync(brain, CancellationToken.None);
+        _probeCache[cacheKey] = (nowTicks + ProbeCacheTtl.Ticks, task);
+        return task.WaitAsync(ct);
+    }
+
+    private async Task<LocalRuntimeSnapshot> ProbeCoreAsync(BrainId? brain, CancellationToken ct)
     {
         var runtimes = ActiveRuntimes();
         var (cards, indexById) = SeedCatalogCards(IsCloudOnlyTopology && runtimes.Length == 0);
@@ -172,22 +189,15 @@ internal sealed partial class LocalRuntimeInventory
         return client is not null ? (client, null) : (null, "offline");
     }
 
-    internal Task<LocalModelReadinessSnapshot> EvaluateReadinessAsync(
-        Hardware? hardware = null,
-        IVoiceActivityDetector? vad = null,
-        string? sherpaModelDirectory = null,
-        int contextWindowTokens = 16_384,
-        BrainId? brain = null,
-        CancellationToken ct = default)
+    internal Task<LocalModelReadinessSnapshot> EvaluateReadinessAsync(Hardware? hardware = null, IVoiceActivityDetector? vad = null, string? sherpaModelDirectory = null, int contextWindowTokens = 16_384, BrainId? brain = null, CancellationToken ct = default)
         => LocalRuntimeReadinessEvaluator.EvaluateAsync(this, _services, hardware, vad, sherpaModelDirectory, contextWindowTokens, brain, ct);
 
     private static (List<ModelCard> Cards, Dictionary<string, int> IndexById) SeedCatalogCards(bool omitUnbackedDeviceCatalog)
     {
         var cards = new List<ModelCard>(KnownModels.All.Count + 8);
         var indexById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var card in KnownModels.All)
+        foreach (var card in KnownModels.All.Where(c => !omitUnbackedDeviceCatalog || c.Where != Where.Device))
         {
-            if (omitUnbackedDeviceCatalog && card.Where == Where.Device) { continue; }
             indexById[card.Id.Value] = cards.Count;
             cards.Add(card);
         }
@@ -195,14 +205,7 @@ internal sealed partial class LocalRuntimeInventory
         return (cards, indexById);
     }
 
-    private static void RecordRuntimeSurveyEntry(
-        ILocalRuntime runtime,
-        RuntimeStatus probe,
-        IReadOnlyList<ModelCard> installed,
-        List<ModelCard> cards,
-        Dictionary<string, int> indexById,
-        ImmutableDictionary<string, InstalledLocalModel>.Builder installedById,
-        ImmutableDictionary<AiProvider, ProviderProbeState>.Builder providerProbes)
+    private static void RecordRuntimeSurveyEntry(ILocalRuntime runtime, RuntimeStatus probe, IReadOnlyList<ModelCard> installed, List<ModelCard> cards, Dictionary<string, int> indexById, ImmutableDictionary<string, InstalledLocalModel>.Builder installedById, ImmutableDictionary<AiProvider, ProviderProbeState>.Builder providerProbes)
     {
         var runtimeProvider = ProviderOf(runtime.Id);
         providerProbes[runtimeProvider] = providerProbes.TryGetValue(runtimeProvider, out var existing)
@@ -219,12 +222,7 @@ internal sealed partial class LocalRuntimeInventory
                 effectiveCard = localCard.Bytes is { } bytes && cards[existingIndex].Bytes != bytes ? cards[existingIndex] with { Bytes = bytes } : cards[existingIndex];
                 cards[existingIndex] = effectiveCard;
             }
-            else
-            {
-                effectiveCard = localCard;
-                indexById[localCard.Id.Value] = cards.Count;
-                cards.Add(effectiveCard);
-            }
+            else { effectiveCard = localCard; indexById[localCard.Id.Value] = cards.Count; cards.Add(effectiveCard); }
 
             var entry = new InstalledLocalModel(runtime, probe, effectiveCard);
             installedById.TryAdd(lookupId, entry);

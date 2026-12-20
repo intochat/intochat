@@ -22,12 +22,21 @@ internal static partial class ChatWorkspaceQueryService
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var active = await TryReadAsync(() => listThreadsAsync(false), [], logger, "active-threads").ConfigureAwait(true);
-        var archived = includeArchived ? await TryReadAsync(() => listThreadsAsync(true), [], logger, "archived-threads").ConfigureAwait(true) : [];
-        var friends = await TryReadAsync(listFriendsAsync, [], logger, "friends").ConfigureAwait(true);
-        var pendingRequests = await TryReadAsync(countPendingFriendRequestsAsync, 0, logger, "pending-requests").ConfigureAwait(true);
-        var settings = await TryReadAsync(readSettingsAsync, null, logger, "user-settings").ConfigureAwait(true);
-        var (cards, availability) = await TryReadAsync(readCatalogAsync, ([], []), logger, "model-catalog").ConfigureAwait(true);
+        var activeTask = TryReadAsync(() => listThreadsAsync(false), [], logger, "active-threads");
+        var archivedTask = includeArchived ? TryReadAsync(() => listThreadsAsync(true), [], logger, "archived-threads") : Task.FromResult(Array.Empty<ThreadEntry>());
+        var friendsTask = TryReadAsync(listFriendsAsync, [], logger, "friends");
+        var pendingRequestsTask = TryReadAsync(countPendingFriendRequestsAsync, 0, logger, "pending-requests");
+        var settingsTask = TryReadAsync(readSettingsAsync, null, logger, "user-settings");
+        var catalogTask = TryReadAsync(readCatalogAsync, ([], []), logger, "model-catalog");
+
+        await Task.WhenAll(activeTask, archivedTask, friendsTask, pendingRequestsTask, settingsTask, catalogTask).ConfigureAwait(true);
+
+        var active = await activeTask.ConfigureAwait(true);
+        var archived = await archivedTask.ConfigureAwait(true);
+        var friends = await friendsTask.ConfigureAwait(true);
+        var pendingRequests = await pendingRequestsTask.ConfigureAwait(true);
+        var settings = await settingsTask.ConfigureAwait(true);
+        var (cards, availability) = await catalogTask.ConfigureAwait(true);
 
         var modelCatalog = ChatWorkspaceDomain.BuildModelCatalog(settings, cards, availability);
         return ChatWorkspaceDomain.BuildShelf(ownBrain, persistedActiveThreadId, active, archived, pendingRequests, modelCatalog, now, friends);

@@ -123,9 +123,8 @@ internal sealed partial class AgentTurnLoop(
     private static (List<ChatMessage> History, List<ChatMessage> Knowledge, ChatMessage Input) BuildTurnMessages(
         List<ContextEntry> contexts, TurnPlan effectivePlan, List<AITool> activeTools, Activity? turn)
     {
-        var historyMessages = new List<ChatMessage>(effectivePlan.Transcript.Length + 1);
-        if (!string.IsNullOrWhiteSpace(effectivePlan.Summary)) { historyMessages.Add(new(ChatRole.System, "Earlier conversation summary:\n" + effectivePlan.Summary.Trim())); }
-        historyMessages.AddRange(effectivePlan.Transcript.Select(InferenceMapping.ToChatMessage));
+        var window = new Conversations.ModelWindow(effectivePlan.Transcript, effectivePlan.TranscriptSources ?? [], effectivePlan.Summary);
+        var historyMessages = ConversationGrainHistoryProvider.ProjectWindowMessages(window);
         var knowledgeMessages = contexts.Where(static e => e.EffectiveTags.Length == 0 && e.Text.Length > 0).Select(static e => new ChatMessage(ChatRole.System, e.Text)).ToList();
         if (effectivePlan.FastPath is { } hint && activeTools.OfType<AIFunction>().Any(t => string.Equals(t.Name, hint.Tool, StringComparison.Ordinal)))
         {
@@ -212,9 +211,6 @@ internal sealed partial class AgentTurnLoop(
         IReadOnlyList<ChatMessage> knowledgeMessages, List<AITool> activeTools, TurnCompactionBudget activeBudget,
         IChatClient? summarizerClient, ResonanceContextProvider provider)
     {
-        var orderedHistory = new List<ChatMessage>(knowledgeMessages.Count + historyMessages.Count);
-        orderedHistory.AddRange(knowledgeMessages);
-        orderedHistory.AddRange(historyMessages);
         var agentBaseOptions = initialOptions.Clone();
         agentBaseOptions.Tools = null;
 
@@ -223,12 +219,12 @@ internal sealed partial class AgentTurnLoop(
             Name = effectivePlan.AgentName ?? AgentName(effectivePlan.Conversation),
             ChatOptions = agentBaseOptions,
             UseProvidedChatClientAsIs = true,
-            ChatHistoryProvider = new FixedHistoryProvider(orderedHistory),
+            ChatHistoryProvider = new ConversationGrainHistoryProvider(historyMessages, knowledgeMessages),
             AIContextProviders =
             [
                 provider,
-                new TieredToolContextProvider(activeTools, runtimeInstructions: null, contextMessages: null),
-                TurnCompactionFactory.CreateProvider(activeBudget, summarizerClient, effectivePlan.OnCompactionSummary, loggerFactory),
+                new CapabilityBeltContextProvider(activeTools, runtimeInstructions: null, contextMessages: null),
+                TurnCompactionFactory.CreateProvider(activeBudget, summarizerClient, effectivePlan.OnCompactionSummary, loggerFactory, effectivePlan.OnCompactionCheckpoint),
             ],
         }, loggerFactory);
     }

@@ -64,16 +64,6 @@ internal static class AgentTools
             NeuronSurfaceTools.ListName,
             NeuronSurfaceTools.ListDescription),
         AIFunctionFactory.Create(
-            (
-                [Description("Full contract type name or alias from neurons_list.")] string contract,
-                [Description("Target neuron key (e.g. '{brain}/main', '{brain}/apps/markdraw').")] string key,
-                [Description("Method name on the contract.")] string method,
-                [Description("JSON object of named arguments omitting CancellationToken (defaults to '{}').")] string arguments = "{}",
-                CancellationToken ct = default) =>
-                Marked(edge, conversation, async () => (object?)await surface.Call(contract, key, method, string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments, ct).ConfigureAwait(false) ?? new { ok = true }),
-            NeuronSurfaceTools.CallName,
-            NeuronSurfaceTools.CallDescription),
-        AIFunctionFactory.Create(
             () => Marked(edge, conversation, () => Task.FromResult<object>(Describe(edge?.Current))),
             NeuronSurfaceTools.ContextName,
             NeuronSurfaceTools.ContextDescription),

@@ -1,16 +1,9 @@
 using System.Runtime.CompilerServices;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
-using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Agents;
-
-internal sealed class FixedHistoryProvider(IReadOnlyList<ChatMessage> history) : ChatHistoryProvider
-{
-    protected override ValueTask<IEnumerable<ChatMessage>> ProvideChatHistoryAsync(InvokingContext context, CancellationToken cancellationToken = default)
-        => new(history);
-}
 
 internal sealed class LlmContractChatClient(ILLM llm, ModelSelection? selection) : IChatClient
 {

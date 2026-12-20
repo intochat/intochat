@@ -133,24 +133,10 @@ internal static class AgentTurnContextLoader
         }
     }
 
-    public static async Task<string?> TryBeginTurnWorkAsync(IBrain brain, INeuronContext context, bool isSharedRoom, string handle, string recallQuery, string replyId, int maxTurnSteps, string conversationKey, ILogger logger, CancellationToken ct)
+    public static Task<string?> TryBeginTurnWorkAsync(IBrain brain, INeuronContext context, bool isSharedRoom, string handle, string recallQuery, string replyId, int maxTurnSteps, string conversationKey, ILogger logger, CancellationToken ct)
     {
-        if (isSharedRoom || context.ClassOf("ai.work") is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            var titlePreview = string.IsNullOrWhiteSpace(recallQuery) ? $"@{handle} turn" : (recallQuery.Length <= 72 ? recallQuery.Trim() : recallQuery[..72].Trim() + "…");
-            var snap = await brain.Get<IWork>(IWork.DefaultKey).Begin(owner: "ai.turn-engine", key: $"turn:{replyId}", title: titlePreview, total: maxTurnSteps, conversationKey: conversationKey, ct: ct).ConfigureAwait(false);
-            return snap.WorkId;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Optional IWork turn tracking Begin skipped for {ReplyId}.", replyId);
-            return null;
-        }
+        _ = (brain, context, isSharedRoom, handle, recallQuery, replyId, maxTurnSteps, conversationKey, logger, ct);
+        return Task.FromResult<string?>(null);
     }
 
     public static async Task TryAdvanceTurnWorkAsync(IBrain brain, INeuronContext context, string? workId, int completedStepCount, ILogger logger, CancellationToken ct)

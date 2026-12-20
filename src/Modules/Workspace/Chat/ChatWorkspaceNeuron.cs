@@ -28,7 +28,7 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
     : Neuron<ChatWorkspaceState>, IChatWorkspace
 {
     private readonly Dictionary<string, Dictionary<string, DateTimeOffset>> _typing = new(StringComparer.Ordinal);
-    private bool _defaultBehaviorsEnsured;
+    private int _defaultBehaviorsMountState;
 
     static ChatWorkspaceNeuron() { RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default); }
 
@@ -56,7 +56,7 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
             typeof(ThreadDirectoryChanged), typeof(ThreadRevisionChanged),
             typeof(FriendAdded), typeof(FriendRemoved), typeof(FriendRequestReceived),
             typeof(FriendsChanged), typeof(CallRoomStateChanged));
-        await EnsureDefaultBehaviorsMountedIfPresentAsync(cancellationToken);
+        ScheduleDefaultBehaviorsMountIfNeeded();
     }
 
     [On] public Task On(ThreadDirectoryChanged c) => Publish(new ChatShelfChanged(c?.Action ?? "directory-changed", c?.Thread is { } t ? Threads.EntryIdFor(Id.Brain, t) : null));
@@ -108,21 +108,36 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
     [Interleaves] public Task SetTyping(string threadId, bool isTyping, CancellationToken ct = default) => SameBrain(() => ChatWorkspaceCommandService.SetTypingAsync(Host(), threadId, isTyping, ct));
     [Interleaves] public Task HeartbeatPresence(string threadId, CancellationToken ct = default) => SameBrain(() => ChatWorkspaceCommandService.HeartbeatPresenceAsync(Host(), threadId, ct));
 
-    private async Task EnsureDefaultBehaviorsMountedIfPresentAsync(CancellationToken ct)
+    private void ScheduleDefaultBehaviorsMountIfNeeded()
     {
-        if (_defaultBehaviorsEnsured || Context.ClassOf("behavior.host") is null || services?.GetService<IDefaultBehaviorSeeder>() is not { } seeder) { return; }
+        if (Volatile.Read(ref _defaultBehaviorsMountState) != 0 || Context.ClassOf("behavior.host") is null || services?.GetService<IDefaultBehaviorSeeder>() is not { } seeder) { return; }
         if (Context.Caller is { } caller && GuestSurface.Is(caller)) { return; }
-        try
+        if (Interlocked.CompareExchange(ref _defaultBehaviorsMountState, 1, 0) != 0) { return; }
+
+        var brainId = Id.Brain;
+        var proxies = services.GetService<INeuronProxies>();
+        var authority = services.GetService<EdgeAuthority>();
+        var hasSkills = Context.ClassOf("workspace.skill") is not null;
+        if (proxies is null || authority is null) { Interlocked.Exchange(ref _defaultBehaviorsMountState, 0); return; }
+
+        _ = Task.Run(async () =>
         {
-            using var kernelScope = Context.Caller is { Actor: not (Actor.Person or Actor.Kernel) } activeCaller && activeCaller.Brain == Id.Brain
-                ? services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain) : null;
-            var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
-            Func<string, Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
-                ? skillId => Brain.Get<Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId))) : null;
-            await seeder.EnsureMountedAsync(host, ct, skillResolver);
-            _defaultBehaviorsEnsured = true;
-        }
-        catch (Exception error) when (error is not OperationCanceledException) { LogDefaultBehaviorSkipped(logger, error); }
+            try
+            {
+                using var kernelScope = authority.EnterKernel(brainId);
+                var host = proxies.Get<IBehaviorHost>(new NeuronId(brainId, "behavior.host", IBehaviorHost.DefaultKey));
+                Func<string, Modules.Behaviors.ISkill?>? skillResolver = hasSkills
+                    ? skillId => proxies.Get<Modules.Behaviors.ISkill>(new NeuronId(brainId, "workspace.skill", IScriptCursor.Name(skillId)))
+                    : null;
+                await seeder.EnsureMountedAsync(host, CancellationToken.None, skillResolver);
+                Interlocked.Exchange(ref _defaultBehaviorsMountState, 2);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Interlocked.Exchange(ref _defaultBehaviorsMountState, 0);
+                LogDefaultBehaviorSkipped(logger, error);
+            }
+        });
     }
 
     private T SameBrain<T>(Func<T> action) { RequireSameBrain(); return action(); }
@@ -164,7 +179,10 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
     private async Task<(ModelCard[] Cards, ModelAvailability[] Availability)> ReadModelCatalogAsync()
     {
         if (OptionalModelCatalog is not { } catalog) { return ([], []); }
-        return (await catalog.List(), await catalog.Availability());
+        var cardsTask = catalog.List();
+        var availabilityTask = catalog.Availability();
+        await Task.WhenAll(cardsTask, availabilityTask);
+        return (await cardsTask, await availabilityTask);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Default Ino C# behavior mounting skipped during ChatWorkspaceNeuron activation.")]

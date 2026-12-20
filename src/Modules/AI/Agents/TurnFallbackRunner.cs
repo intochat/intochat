@@ -52,7 +52,7 @@ internal static class TurnFallbackRunner
             Name = handle,
             UseProvidedChatClientAsIs = true,
             ChatOptions = new ChatOptions { Instructions = instructions, ModelId = resolvedModel?.Model },
-            ChatHistoryProvider = new FixedHistoryProvider(history),
+            ChatHistoryProvider = new ConversationGrainHistoryProvider(history),
             AIContextProviders = [provider],
         }, loggerFactory);
     }

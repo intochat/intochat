@@ -1,11 +1,20 @@
+using System;
+using System.Linq;
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
+
+static bool IsMountedExperience(string handle)
+{
+    var clean = handle.Trim().TrimStart('@').ToLowerInvariant();
+    return clean is "architect" or "software-engineering" or "swe" or "self-hosting" or "swe-factory" or "intochat/self-hosting-factory"
+        or "creative-director" or "creative-studio" or "lottie-creator" or "remove-background" or "meeting-zettelkasten" or "infra" or "ino-infra";
+}
+
 await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
 {
     var posted = ev.Signal;
@@ -20,10 +29,11 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     var explicitTarget = !string.IsNullOrWhiteSpace(targetHandle) ? targetHandle : state.LeadAgentId?.Trim().TrimStart('@');
     if (!string.IsNullOrWhiteSpace(explicitTarget) && !string.Equals(explicitTarget, "ino", StringComparison.OrdinalIgnoreCase))
     {
-        await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, explicitTarget, posted.Text, posted.ModelId), ct);
-        await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, explicitTarget, posted.Text), ct);
+        if (IsMountedExperience(explicitTarget)) { await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, explicitTarget, posted.Text), ct); }
+        else { await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, explicitTarget, posted.Text, posted.ModelId, posted.AuthorAccount), ct); }
         continue;
     }
+
     var trimmed = posted.Text.Trim();
     var hasAttachments = posted.Attachments is { Length: > 0 };
     if ((string.IsNullOrWhiteSpace(trimmed) && !hasAttachments) || (hasAttachments && posted.Attachments!.All(static a => a.MediaType == "application/vnd.sqlite3") && (trimmed.Length == 0 || trimmed.Contains("import", StringComparison.OrdinalIgnoreCase)))) { continue; }
@@ -33,7 +43,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         var sp = rest.IndexOf(' ', StringComparison.Ordinal);
         var expId = (sp > 0 ? rest[..sp] : rest).Trim().TrimStart('@');
         var expBody = sp > 0 ? rest[(sp + 1)..].Trim() : rest;
-        if (expId.Length > 0) { await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, expId, expBody, posted.ModelId, posted.AuthorAccount), ct); await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, expId, expBody), ct); continue; }
+        if (expId.Length > 0) { await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, expId, expBody), ct); continue; }
     }
 
     ConversationRouteDecision? route = string.IsNullOrWhiteSpace(trimmed) ? new("DirectInoTurn", TargetAgent: "ino") : null;
@@ -63,13 +73,14 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         await conversation.PostReply("ino", $"Remembered standing rule: {trimmed}", ct: ct);
         continue;
     }
+
     if (string.Equals(route.RouteKind, "TargetAgent", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(route.TargetAgent))
     {
-        await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, route.TargetAgent, posted.Text, posted.ModelId, posted.AuthorAccount), ct);
-        await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, route.TargetAgent, posted.Text), ct);
+        if (IsMountedExperience(route.TargetAgent)) { await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, route.TargetAgent, posted.Text), ct); }
+        else { await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, route.TargetAgent, posted.Text, posted.ModelId, posted.AuthorAccount), ct); }
         continue;
     }
 
-    await Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+    await Brain.Get<IAgentRuntime>().ExecuteConversationTurnAsync(
         new AgentTurnRequest("ino", conversationKey, posted.Text, posted.EntryId.Value, ModelId: posted.ModelId, OriginPersonAccount: posted.AuthorAccount), ct);
 }

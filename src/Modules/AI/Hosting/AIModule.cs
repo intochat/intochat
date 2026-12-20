@@ -99,11 +99,13 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
     {
         RuntimeProtocol.Register(ConversationJsonContext.Default);
         RuntimeProtocol.Register(WorkJsonContext.Default);
+        RuntimeProtocol.Register(Orchestration.MissionOrchestrationJsonContext.Default);
         RuntimeProtocol.Register(AiInferenceJson.Default);
         RuntimeProtocol.Register(AiModuleWebJsonContext.Default);
         RuntimeProtocol.Register(AttachmentJsonContext.Default);
         RuntimeProtocol.Register(DevicesHttpJson.Default);
         BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);
+        BrainStorageHosting.AddJournalFormatResolver(services, Orchestration.MissionOrchestrationJsonContext.Default);
     }
 
     private static void RegisterStorageAndMemory(IServiceCollection services, IConfiguration configuration)

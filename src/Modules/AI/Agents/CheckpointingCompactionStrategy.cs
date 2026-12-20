@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -6,9 +7,17 @@ namespace IntoChat.OS.Modules.AI.Agents;
 
 internal sealed class CheckpointingCompactionStrategy(
     SummarizationCompactionStrategy inner,
-    Func<string, CancellationToken, Task> onSummaryPersisted) : CompactionStrategy(CompactionTriggers.Always)
+    Func<string, EntryId?, CancellationToken, Task> onSummaryPersisted) : CompactionStrategy(CompactionTriggers.Always)
 {
     private string? _lastPersistedSummary;
+    private EntryId? _lastPersistedUpTo;
+
+    public CheckpointingCompactionStrategy(
+        SummarizationCompactionStrategy inner,
+        Func<string, CancellationToken, Task> onSummaryPersisted)
+        : this(inner, (summary, _, ct) => onSummaryPersisted(summary, ct))
+    {
+    }
 
     protected override async ValueTask<bool> CompactCoreAsync(CompactionMessageIndex index, ILogger logger, CancellationToken ct)
     {
@@ -19,14 +28,39 @@ internal sealed class CheckpointingCompactionStrategy(
         }
 
         var summaryText = ExtractSummaryText(index);
+        var lastExcludedUpTo = ExtractLastExcludedEntryId(index);
         if (!string.IsNullOrWhiteSpace(summaryText)
-            && !string.Equals(summaryText, _lastPersistedSummary, StringComparison.Ordinal))
+            && (!string.Equals(summaryText, _lastPersistedSummary, StringComparison.Ordinal)
+                || lastExcludedUpTo != _lastPersistedUpTo))
         {
             _lastPersistedSummary = summaryText;
-            await onSummaryPersisted(summaryText, ct).ConfigureAwait(false);
+            _lastPersistedUpTo = lastExcludedUpTo;
+            await onSummaryPersisted(summaryText, lastExcludedUpTo, ct).ConfigureAwait(false);
         }
 
         return true;
+    }
+
+    internal static EntryId? ExtractLastExcludedEntryId(CompactionMessageIndex index)
+    {
+        EntryId? lastExcluded = null;
+        foreach (var group in index.Groups)
+        {
+            if (!group.IsExcluded || group.Kind == CompactionGroupKind.Summary)
+            {
+                continue;
+            }
+
+            foreach (var message in group.Messages)
+            {
+                if (ConversationGrainHistoryProvider.TryGetEntryId(message) is { } entryId)
+                {
+                    lastExcluded = entryId;
+                }
+            }
+        }
+
+        return lastExcluded;
     }
 
     private static string? ExtractSummaryText(CompactionMessageIndex index)

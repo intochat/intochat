@@ -122,18 +122,21 @@ internal static class TurnCompactionFactory
         int maxContextWindowTokens = DefaultMaxContextWindowTokens,
         int maxOutputTokens = DefaultMaxOutputTokens,
         int preserveToolResultGroups = 2,
-        Func<string, CancellationToken, Task>? onSummaryPersisted = null)
+        Func<string, CancellationToken, Task>? onSummaryPersisted = null,
+        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
     {
         var preservedGroups = Math.Max(1, preserveToolResultGroups);
-        var stages = new List<CompactionStrategy>(4)
+        var stages = new List<CompactionStrategy>(3)
         {
             new ToolResultCompactionStrategy(CompactionTriggers.GroupsExceed(preservedGroups), minimumPreservedGroups: preservedGroups),
         };
 
         if (summarizerClient is not null)
         {
-            AddSummarizerStage(stages, summarizerClient, CompactionTriggers.TokensExceed(Math.Max(64, summarizeThresholdTokens)), preservedGroups, onSummaryPersisted);
-            AddSummarizerStage(stages, summarizerClient, CompactionTriggers.MessagesExceed(Math.Max(4, summarizeMessageThreshold)), preservedGroups, onSummaryPersisted);
+            var trigger = CompactionTriggers.Any(
+                CompactionTriggers.TokensExceed(Math.Max(64, summarizeThresholdTokens)),
+                CompactionTriggers.MessagesExceed(Math.Max(4, summarizeMessageThreshold)));
+            AddSummarizerStage(stages, summarizerClient, trigger, preservedGroups, onSummaryPersisted, onCheckpointPersisted);
         }
 
         var safeWindow = Math.Max(2_048, maxContextWindowTokens);
@@ -150,16 +153,10 @@ internal static class TurnCompactionFactory
         int maxOutputTokens = DefaultMaxOutputTokens,
         int preserveToolResultGroups = 2,
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
         => new(
-            CreateStrategy(
-                summarizerClient,
-                summarizeThresholdTokens,
-                summarizeMessageThreshold,
-                maxContextWindowTokens,
-                maxOutputTokens,
-                preserveToolResultGroups,
-                onSummaryPersisted),
+            CreateStrategy(summarizerClient, summarizeThresholdTokens, summarizeMessageThreshold, maxContextWindowTokens, maxOutputTokens, preserveToolResultGroups, onSummaryPersisted, onCheckpointPersisted),
             stateKey: "ino.compaction",
             loggerFactory: loggerFactory);
 
@@ -167,7 +164,8 @@ internal static class TurnCompactionFactory
         TurnCompactionBudget budget,
         IChatClient? summarizerClient = null,
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
         => CreateProvider(
             summarizerClient: summarizerClient,
             summarizeThresholdTokens: budget.SummarizeThresholdTokens,
@@ -176,7 +174,8 @@ internal static class TurnCompactionFactory
             maxOutputTokens: budget.MaxOutputTokens,
             preserveToolResultGroups: budget.PreserveToolResultGroups,
             onSummaryPersisted: onSummaryPersisted,
-            loggerFactory: loggerFactory);
+            loggerFactory: loggerFactory,
+            onCheckpointPersisted: onCheckpointPersisted);
 
     public static async Task<IReadOnlyList<ChatMessage>> CompactMessagesAsync(
         IEnumerable<ChatMessage> messages,
@@ -188,7 +187,8 @@ internal static class TurnCompactionFactory
         int preserveToolResultGroups = 2,
         Func<string, CancellationToken, Task>? onSummaryPersisted = null,
         ILogger? logger = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted = null)
     {
         var strategy = CreateStrategy(
             summarizerClient,
@@ -197,7 +197,8 @@ internal static class TurnCompactionFactory
             maxContextWindowTokens,
             maxOutputTokens,
             preserveToolResultGroups,
-            onSummaryPersisted);
+            onSummaryPersisted,
+            onCheckpointPersisted);
 
         var compacted = await CompactionProvider.CompactAsync(strategy, messages, logger, ct).ConfigureAwait(false);
         return compacted as IReadOnlyList<ChatMessage> ?? [.. compacted];
@@ -233,9 +234,12 @@ internal static class TurnCompactionFactory
         IChatClient client,
         CompactionTrigger trigger,
         int preservedGroups,
-        Func<string, CancellationToken, Task>? onSummaryPersisted)
+        Func<string, CancellationToken, Task>? onSummaryPersisted,
+        Func<string, Flutter.Conversations.EntryId?, CancellationToken, Task>? onCheckpointPersisted)
     {
         var strategy = new SummarizationCompactionStrategy(client, trigger, minimumPreservedGroups: preservedGroups);
-        stages.Add(onSummaryPersisted is null ? strategy : new CheckpointingCompactionStrategy(strategy, onSummaryPersisted));
+        stages.Add(onCheckpointPersisted is not null
+            ? new CheckpointingCompactionStrategy(strategy, onCheckpointPersisted)
+            : onSummaryPersisted is not null ? new CheckpointingCompactionStrategy(strategy, onSummaryPersisted) : strategy);
     }
 }

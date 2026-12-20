@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Json;
+using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Agents;
@@ -6,7 +8,10 @@ namespace IntoChat.OS.Modules.AI.Agents;
 internal static class AntigravityPromptEnvelope
 {
     private const int MaxToolSchemas = 32;
-    private const int MaxContextChars = 16_000;
+    private const int MaxInstructionsChars = 24_000;
+    private const int MaxSystemBlockChars = 8_000;
+    private const int MaxToolResultChars = 16_000;
+    private const int MaxMessageTextChars = 12_000;
 
     public static void TrackSentTools(HashSet<string> sentTools, ChatOptions? options)
     {
@@ -41,14 +46,14 @@ internal static class AntigravityPromptEnvelope
             if (hasInstructions)
             {
                 sb.AppendLine("[System & Resonance Context]");
-                sb.AppendLine(Clip(options!.Instructions!, MaxContextChars / 2));
+                sb.AppendLine(Clip(options!.Instructions!, MaxInstructionsChars));
                 sb.AppendLine();
             }
 
             foreach (var sys in messages.Where(static m => m.Role == ChatRole.System && !string.IsNullOrWhiteSpace(m.Text)))
             {
                 sb.AppendLine("[Context]");
-                sb.AppendLine(Clip(sys.Text!, 3_000));
+                sb.AppendLine(Clip(sys.Text!, MaxSystemBlockChars));
                 sb.AppendLine();
             }
 
@@ -89,7 +94,7 @@ internal static class AntigravityPromptEnvelope
 
     private static void AppendConversationTurns(StringBuilder sb, IReadOnlyList<ChatMessage> messages, bool deltaOnly)
     {
-        var turns = messages.Where(static m => m.Role != ChatRole.System).TakeLast(deltaOnly ? 2 : 10).ToArray();
+        var turns = messages.Where(static m => m.Role != ChatRole.System).TakeLast(deltaOnly ? 2 : 24).ToArray();
         if (!deltaOnly && turns.Length > 1)
         {
             sb.AppendLine("[Conversation & Tool Trace]");
@@ -120,14 +125,22 @@ internal static class AntigravityPromptEnvelope
 
         foreach (var res in msg.Contents.OfType<FunctionResultContent>())
         {
-            sb.Append("[ToolResult ").Append(res.CallId).Append("]: ").AppendLine(Clip(res.Result?.ToString() ?? "null", 3_000));
+            sb.Append("[ToolResult ").Append(res.CallId).Append("]: ").AppendLine(Clip(SerializeToolResult(res.Result), MaxToolResultChars));
         }
 
         if (!string.IsNullOrWhiteSpace(msg.Text))
         {
-            sb.Append('[').Append(msg.Role.Value).Append("]: ").AppendLine(Clip(msg.Text, 3_000));
+            sb.Append('[').Append(msg.Role.Value).Append("]: ").AppendLine(Clip(msg.Text, MaxMessageTextChars));
         }
     }
+
+    internal static string SerializeToolResult(object? value) => value switch
+    {
+        null => "null",
+        string s => s,
+        JsonElement el => el.ValueKind == JsonValueKind.String ? (el.GetString() ?? string.Empty) : el.GetRawText(),
+        _ => ToolJson.Serialize(value),
+    };
 
     private static string Clip(string value, int maxChars)
         => value.Length <= maxChars ? value : value[..maxChars] + "…";

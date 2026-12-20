@@ -67,6 +67,9 @@ class ChatWorkspaceController extends ChangeNotifier {
   Timer? _presenceHeartbeat;
   bool _typingActive = false;
   int _optimisticSeq = 0;
+  Future<void>? _inFlightShelfRefresh;
+  bool _pendingShelfRefresh = false;
+  bool _pendingShelfIncludeArchived = false;
 
   ChatShelfDto get shelf => _shelf;
   ChatWorkspaceMode get mode => _mode;
@@ -254,6 +257,35 @@ class ChatWorkspaceController extends ChangeNotifier {
     bool silent = false,
   }) async {
     if (_disposed) return;
+    if (_inFlightShelfRefresh != null) {
+      _pendingShelfRefresh = true;
+      _pendingShelfIncludeArchived =
+          _pendingShelfIncludeArchived || includeArchived;
+      return _inFlightShelfRefresh!;
+    }
+    final future = _runRefreshShelf(
+      includeArchived: includeArchived,
+      silent: silent,
+    );
+    _inFlightShelfRefresh = future;
+    try {
+      await future;
+    } finally {
+      _inFlightShelfRefresh = null;
+      if (_pendingShelfRefresh && !_disposed) {
+        final nextArchived = _pendingShelfIncludeArchived;
+        _pendingShelfRefresh = false;
+        _pendingShelfIncludeArchived = false;
+        unawaited(refreshShelf(includeArchived: nextArchived, silent: true));
+      }
+    }
+  }
+
+  Future<void> _runRefreshShelf({
+    required bool includeArchived,
+    required bool silent,
+  }) async {
+    if (_disposed) return;
     if (!silent) {
       _loadingShelf = true;
       _error = null;
@@ -263,9 +295,15 @@ class ChatWorkspaceController extends ChangeNotifier {
       final next = await client.getShelf(includeArchived: includeArchived);
       if (_disposed) return;
       _shelf = next;
+      if (silent &&
+          (_error?.summary.contains("Couldn't load your chats") ?? false)) {
+        _error = null;
+      }
     } catch (e) {
       if (_disposed) return;
-      _error = FriendlyErrorFormatter.format(e, action: 'load your chats');
+      if (!silent || _shelf.threads.isEmpty) {
+        _error = FriendlyErrorFormatter.format(e, action: 'load your chats');
+      }
     } finally {
       if (!_disposed) {
         _loadingShelf = false;

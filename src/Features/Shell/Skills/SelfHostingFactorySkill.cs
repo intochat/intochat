@@ -17,10 +17,10 @@ public static class SelfHostingFactorySkill
     private static SkillBundle Build() => ShippedSkillBuilder.CreateDecisionSkill(new DecisionSkillSpec(
         SkillId,
         "Self-Hosting Engineering Factory",
-        "5-Stage IWork-orchestrated self-hosting pipeline on Gemini Neon (Low): Codegraph + Microsoft Learn research, isolated slot implementation, deterministic Guardian diff review, and Aspire OTLP zero-error verification.",
+        "5-Stage IMissionOrchestrator self-hosting pipeline on Gemini Neon (Low): Codegraph + Microsoft Learn research, isolated slot implementation, deterministic Guardian diff review, and Aspire OTLP zero-error verification.",
         "cpu",
         "Engineering",
-        ["ai.work", "ai.resonance", "ai.decision-gate", "ai.training-gym", "ai.entity.docs", "roslyn.codegraph", "ino.workbench", "aspire"],
+        ["ai.orchestration", "ai.work", "ai.resonance", "ai.decision-gate", "ai.training-gym", "ai.entity.docs", "roslyn.codegraph", "ino.workbench", "aspire"],
         [],
         BuildZettels(),
         SelfHostingFactoryScripts.BuildAll(),

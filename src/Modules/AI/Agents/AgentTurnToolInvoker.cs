@@ -84,21 +84,24 @@ internal static class AgentTurnToolInvoker
         var engSeed = hasEngIntent ? ToolBelt.EngineeringBaselineTools : [];
         var mergedSeed = (plan.PreferredToolNames ?? []).Concat(engSeed).Concat(sticky).Distinct(StringComparer.Ordinal).ToArray();
         var mergedPreferred = mergedSeed.Length > 0 ? mergedSeed : null;
-        var routed = AgentToolSet.SelectInitial(
-            toolSurface.RoutableTools,
-            inputText,
-            plan.FastPath,
-            toolSurface.Meta.Count > 0 || toolSurface.RoutableTools.Count > maxCap,
-            mergedPreferred,
-            maxCap);
         if (toolSurface.DeferredAppOperationTools.Count > 0)
         {
             toolSurface.RoutableTools.AddRange(toolSurface.DeferredAppOperationTools);
             toolSurface.AllTools.AddRange(toolSurface.DeferredAppOperationTools);
         }
 
-        PopulateActiveToolList(toolSurface, routed, plan, useNativeWebSearch);
-        ToolBelt.EnforceCap(toolSurface.ActiveTools, plan.Conversation, plan.FastPath, mergedPreferred, maxCap);
+        List<AITool> pinned = useNativeWebSearch ? [new HostedWebSearchTool()] : [];
+        var belt = CapabilityBelt.Select(
+            toolSurface.RoutableTools,
+            inputText,
+            plan.Conversation,
+            plan.FastPath,
+            mergedPreferred,
+            plan.RequireApprovalForWrites,
+            maxCap,
+            pinned);
+        toolSurface.ActiveTools.Clear();
+        toolSurface.ActiveTools.AddRange(belt.ActiveTools);
     }
 
     public static async ValueTask<object?> InvokeToolAsync(
@@ -162,6 +165,7 @@ internal static class AgentTurnToolInvoker
         var contractTypes = callable.Select(surface.FindContract).Distinct().ToArray();
         routable.AddRange(AgentTools.For(edge, restricted, contractTypes, plan.Conversation, plan.MemoryScopeKey));
         if (plan.ToolSources is null) { routable.AddRange(await ToolSourceTools.For(restricted, contractTypes, edge, plan.Conversation, ct, logger).ConfigureAwait(false)); }
+        // Deferred meta tools stay callable in `all` for dynamic discovery/replay without burning active tool-belt slots upfront.
         all.AddRange(meta);
         all.AddRange(routable);
         return (restricted, meta, contractTypes);
@@ -207,29 +211,6 @@ internal static class AgentTurnToolInvoker
         {
             toolSurface.RoutableTools.Add(screenTool);
             toolSurface.AllTools.Add(screenTool);
-        }
-    }
-
-    private static void PopulateActiveToolList(ActiveToolSurface toolSurface, IReadOnlyList<AIFunction> routed, TurnPlan plan, bool useNativeWebSearch)
-    {
-        toolSurface.ActiveTools.AddRange(toolSurface.Meta);
-        foreach (var fn in routed)
-        {
-            toolSurface.ActiveTools.Add(ToolApproval.WithApprovalIfNeeded(fn, (fn as ContractTool)?.Schema.ReadOnly ?? false, plan.RequireApprovalForWrites));
-        }
-
-        if (toolSurface.DeferredAppOperationTools.Count > 0 && plan.PreferredToolNames is { Length: > 0 } resonantNames)
-        {
-            var activeSet = toolSurface.ActiveTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-            foreach (var hit in resonantNames.Take(6).Select(n => toolSurface.DeferredAppOperationTools.FirstOrDefault(t => string.Equals(t.Name, n, StringComparison.Ordinal))).OfType<AIFunction>().Where(t => activeSet.Add(t.Name)))
-            {
-                toolSurface.ActiveTools.Add(ToolApproval.WithApprovalIfNeeded(hit, readOnly: false, plan.RequireApprovalForWrites));
-            }
-        }
-
-        if (useNativeWebSearch)
-        {
-            toolSurface.ActiveTools.Add(new HostedWebSearchTool());
         }
     }
 }

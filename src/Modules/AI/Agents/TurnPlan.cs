@@ -31,6 +31,8 @@ internal sealed record TurnPlan(
     public string? ResonantPlaybookInstructions { get; init; }
     public bool RequireApprovalForWrites { get; init; }
     public Func<string, CancellationToken, Task>? OnCompactionSummary { get; init; }
+    public Func<string, EntryId?, CancellationToken, Task>? OnCompactionCheckpoint { get; init; }
+    public EntryId[]? TranscriptSources { get; init; }
     public bool ArchitecturePlanVerified { get; init; } = true;
     public string? ArchitecturePlanGateAction { get; init; }
     public string[]? PreflightDocUrls { get; init; }
