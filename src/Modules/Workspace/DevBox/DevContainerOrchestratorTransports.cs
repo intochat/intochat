@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
