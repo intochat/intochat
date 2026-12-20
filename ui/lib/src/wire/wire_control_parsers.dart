@@ -223,4 +223,3 @@ bool isFillingNeuronRefKind(String refKind, {String? neuronType}) {
   }
   return false;
 }
-

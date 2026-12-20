@@ -161,5 +161,4 @@ extension DesktopWindowControllerSync on DesktopWindowController {
     _zOrder.clear();
     _lastFocusedViewId = null;
   }
-
 }

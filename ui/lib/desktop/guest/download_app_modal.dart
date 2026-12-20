@@ -221,4 +221,3 @@ class _DownloadAppModalState extends State<DownloadAppModal> {
     );
   }
 }
-

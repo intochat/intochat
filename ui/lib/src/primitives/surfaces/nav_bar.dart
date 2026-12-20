@@ -83,11 +83,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
               bottomInset,
             ),
           )
-          .border(
-            BorderMix(
-              top: BorderSideMix.color(c.hairline).width(1.0),
-            ),
-          ),
+          .border(BorderMix(top: BorderSideMix.color(c.hairline).width(1.0))),
       child: SizedBox(
         height: barHeight,
         child: Row(
@@ -122,11 +118,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
               horizontal: tokens.p6,
             ),
           )
-          .border(
-            BorderMix(
-              right: BorderSideMix.color(c.hairline).width(1.0),
-            ),
-          ),
+          .border(BorderMix(right: BorderSideMix.color(c.hairline).width(1.0))),
       child: SafeArea(
         right: false,
         child: Column(

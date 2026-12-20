@@ -4,8 +4,10 @@ import '../theme/colors/ui_colors.dart';
 import '../theme/tokens/ui_tokens.dart';
 import 'mesh_models.dart';
 
-typedef KnowledgePackMountToggle =
-    void Function(KnowledgePackSummary pack, bool mount);
+typedef KnowledgePackMountToggle = void Function(
+  KnowledgePackSummary pack,
+  bool mount,
+);
 
 final class KnowledgePackBrowser extends StatelessWidget {
   const KnowledgePackBrowser({
@@ -50,7 +52,11 @@ final class KnowledgePackBrowser extends StatelessWidget {
 
   Widget _buildHeader(UiColors colors, UiTokens tokens) => Row(
     children: [
-      Icon(Icons.library_books_outlined, color: colors.accent, size: tokens.p20),
+      Icon(
+        Icons.library_books_outlined,
+        color: colors.accent,
+        size: tokens.p20,
+      ),
       SizedBox(width: tokens.p8),
       Text(
         'Knowledge Pack Browser',

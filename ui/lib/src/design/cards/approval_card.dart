@@ -263,4 +263,3 @@ class _ApprovalCardState extends State<ApprovalCard> {
     );
   }
 }
-

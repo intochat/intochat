@@ -191,7 +191,6 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     super.dispose();
   }
 
-
   void _rebuild(VoidCallback fn) => setState(fn);
 
   @override

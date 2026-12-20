@@ -293,4 +293,3 @@ class _CardResultState extends State<CardResult> {
     );
   }
 }
-

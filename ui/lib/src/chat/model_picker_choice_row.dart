@@ -247,4 +247,3 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
     );
   }
 }
-

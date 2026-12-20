@@ -153,9 +153,7 @@ final class UiMixSurface extends StatelessWidget {
       final effectiveRadius = radius ?? style?.radius ?? cardRadius;
       final Color effectiveBorder =
           borderColor ??
-          (colors.isGlass
-              ? colors.specularBorder
-              : colors.hairline);
+          (colors.isGlass ? colors.specularBorder : colors.hairline);
       surface = UiAcrylicSurface(
         radius: effectiveRadius,
         color: bg,

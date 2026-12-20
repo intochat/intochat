@@ -90,8 +90,7 @@ class _InoBrowserPanelState extends State<InoBrowserPanel> {
     } catch (_) {
       if (!mounted) return false;
       setState(
-        () => _error =
-            'Embedded browser is unavailable on this device. Switching to server view.',
+        () => _error = 'Embedded browser is unavailable on this device. Switching to server view.',
       );
       return false;
     }

@@ -6,10 +6,7 @@ import 'package:flutter/foundation.dart';
 /// Local-first persistence projection for Companion Mascot preferences
 /// (instant boot before Kernel connects; survives app rebuilds & restarts).
 final class CompanionLocalConfig {
-  const CompanionLocalConfig({
-    required this.enabled,
-    required this.mascotId,
-  });
+  const CompanionLocalConfig({required this.enabled, required this.mascotId});
 
   final bool enabled;
   final String mascotId;
@@ -36,10 +33,14 @@ final class CompanionLocalCache {
   File? _resolveFile() {
     if (kIsWeb) return null;
     final base = Platform.isWindows
-        ? (Platform.environment['LOCALAPPDATA'] ?? Platform.environment['USERPROFILE'])
-        : (Platform.environment['XDG_CONFIG_HOME'] ?? Platform.environment['HOME']);
+        ? (Platform.environment['LOCALAPPDATA'] ??
+              Platform.environment['USERPROFILE'])
+        : (Platform.environment['XDG_CONFIG_HOME'] ??
+              Platform.environment['HOME']);
     if (base == null || base.trim().isEmpty) return null;
-    return File('$base${Platform.pathSeparator}IntoChat${Platform.pathSeparator}companion_config.json');
+    return File(
+      '$base${Platform.pathSeparator}IntoChat${Platform.pathSeparator}companion_config.json',
+    );
   }
 
   Future<CompanionLocalConfig?> read() async {

@@ -90,8 +90,9 @@ class HostTrayAndOrbController extends ChangeNotifier {
   /// Applies companion state projected from the Kernel without invoking
   /// [onSwitchMascot] or [onCompanionOrbToggled], preventing echo loops.
   Future<void> applyFromKernel({String? mascotId, bool? enabled}) async {
-    final nextMascot =
-        mascotId != null ? normalizeMascotId(mascotId) : _mascotId;
+    final nextMascot = mascotId != null
+        ? normalizeMascotId(mascotId)
+        : _mascotId;
     final nextEnabled = enabled ?? _companionOrbEnabled;
     final mascotChanged = _mascotId != nextMascot;
     final enabledChanged = _companionOrbEnabled != nextEnabled;
@@ -201,7 +202,8 @@ class HostTrayAndOrbController extends ChangeNotifier {
           await setMascot(raw);
         } else {
           final idx = kCompanionMascotIds.indexOf(_mascotId);
-          final next = kCompanionMascotIds[(idx + 1) % kCompanionMascotIds.length];
+          final next =
+              kCompanionMascotIds[(idx + 1) % kCompanionMascotIds.length];
           await setMascot(next);
         }
       case 'snapOrbToEdge':
@@ -230,4 +232,3 @@ class HostTrayAndOrbController extends ChangeNotifier {
     super.dispose();
   }
 }
-

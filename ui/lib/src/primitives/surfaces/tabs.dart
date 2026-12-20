@@ -104,12 +104,12 @@ class _UiMixTabsState extends State<UiMixTabs> {
             .color(c.recessed)
             .padding(EdgeInsetsGeometryMix.all(3))
             .borderRadius(
-              BorderRadiusGeometryMix.circular(UiTokens.of(context).controlRadius),
+              BorderRadiusGeometryMix.circular(
+                UiTokens.of(context).controlRadius,
+              ),
             )
             .border(
-              BoxBorderMix.all(
-                BorderSideMix.color(c.hairline).width(1.0),
-              ),
+              BoxBorderMix.all(BorderSideMix.color(c.hairline).width(1.0)),
             ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,

@@ -94,7 +94,6 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-
 class _LocalGgufDownloadRow extends StatelessWidget {
   const _LocalGgufDownloadRow({
     required this.gguf,

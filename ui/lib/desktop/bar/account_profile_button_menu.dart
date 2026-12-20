@@ -188,7 +188,7 @@ extension _AccountProfileButtonView on _AccountProfileButtonState {
               icon: brain.kind == BrainKind.circle
                   ? LucideIcons.users
                   : LucideIcons.brain,
-              label: _formatBrainLabel(brain),
+              label: _AccountProfileButtonState._formatBrainLabel(brain),
               trailingIcon: brain.id == widget.activeBrainId
                   ? LucideIcons.check
                   : null,

@@ -61,7 +61,6 @@ extension _UiColorsOps on UiColors {
     );
   }
 
-
   bool _equals(Object other) =>
       other is UiColors &&
       other.preset == preset &&
@@ -110,7 +109,6 @@ extension _UiColorsOps on UiColors {
       other.ambientGlow == ambientGlow &&
       other.secondaryGlow == secondaryGlow &&
       other.chartContext == chartContext;
-
 
   int get _hash => Object.hashAll([
     preset,

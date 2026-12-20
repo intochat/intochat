@@ -9,8 +9,8 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import 'card_shell.dart';
 
-
 part 'draft_card_line.dart';
+
 enum DraftState { pending, sending, sent, scheduled, discarded, error }
 
 enum DraftChannel { email, slack, sms }
@@ -276,4 +276,3 @@ class _DraftCardState extends State<DraftCard> {
     );
   }
 }
-

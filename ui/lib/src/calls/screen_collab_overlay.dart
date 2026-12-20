@@ -95,8 +95,6 @@ class _ScreenCollabStageState extends State<ScreenCollabStage> {
     return null;
   }
 
-  void _rebuild(VoidCallback fn) => setState(fn);
-
   @override
   Widget build(BuildContext context) => _buildStage(context);
 }

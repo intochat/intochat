@@ -253,4 +253,3 @@ class _NotificationsPopover extends StatelessWidget {
     );
   }
 }
-

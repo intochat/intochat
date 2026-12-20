@@ -10,9 +10,9 @@ import '../actions/icon_button.dart';
 import '../core/transition_primitives.dart';
 import 'resizable_sash.dart';
 
-const double kCompactUiSplitPaneBreakpoint = 640;
-
 part 'split_pane_compact.dart';
+
+const double kCompactUiSplitPaneBreakpoint = 640;
 
 final class UiSplitPane extends StatefulWidget {
   const UiSplitPane({

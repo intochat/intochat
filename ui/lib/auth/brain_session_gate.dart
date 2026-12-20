@@ -13,11 +13,11 @@ import 'credential_store.dart' as store;
 import 'login_screen.dart';
 import 'local_account.dart';
 import 'local_account_io.dart'
+    if (dart.library.js_interop) 'local_account_web.dart'
+    as local;
 
 part 'brain_session_gate_actions.dart';
 part 'brain_session_gate_view.dart';
-    if (dart.library.js_interop) 'local_account_web.dart'
-    as local;
 
 typedef ShellBuilder = Widget Function(
   IntoChatOSUiClient? client,

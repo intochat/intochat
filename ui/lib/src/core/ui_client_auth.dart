@@ -76,8 +76,7 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
           return AuthCapabilities.fromJson(decoded);
         }
       }
-    } catch (_) {
-    }
+    } catch (_) {}
     final loopback =
         baseUri.scheme == 'unix' ||
         const ['localhost', '127.0.0.1', '::1', '[::1]'].contains(baseUri.host);
@@ -271,5 +270,4 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     }
     return CloudAuthStepResult.signedIn(redirectUrl: redirect);
   }
-
 }

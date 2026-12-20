@@ -1,4 +1,5 @@
 part of 'screen_collab_overlay.dart';
+
 extension _ScreenCollabStageCanvas on _ScreenCollabStageState {
   Widget _buildStage(BuildContext context) {
     final c = UiColors.of(context);
@@ -210,6 +211,7 @@ extension _ScreenCollabStageCanvas on _ScreenCollabStageState {
                           : 0.0;
                       return Offset(nx, ny);
                     }
+
                     String buttonName(int buttons) {
                       if ((buttons & kSecondaryMouseButton) != 0) {
                         return 'right';
@@ -217,6 +219,7 @@ extension _ScreenCollabStageCanvas on _ScreenCollabStageState {
                       if ((buttons & kMiddleMouseButton) != 0) return 'middle';
                       return 'left';
                     }
+
                     return MouseRegion(
                       cursor: ctrl.isRemoteControlling
                           ? SystemMouseCursors.precise
@@ -335,5 +338,4 @@ extension _ScreenCollabStageCanvas on _ScreenCollabStageState {
       ),
     );
   }
-}
 }

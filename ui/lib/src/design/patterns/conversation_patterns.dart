@@ -10,11 +10,11 @@ import 'controls.dart';
 import 'ui_avatar.dart';
 import 'ui_markdown.dart';
 
-const double kUiConversationColumn = 760;
-const double kUiAssistantTextWidth = 680;
-
 part 'conversation_patterns_receipt.dart';
 part 'conversation_patterns_chrome.dart';
+
+const double kUiConversationColumn = 760;
+const double kUiAssistantTextWidth = 680;
 
 class UiMessageFrame extends StatelessWidget {
   const UiMessageFrame({super.key, required this.isMine, required this.child});
@@ -257,4 +257,3 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
     );
   }
 }
-

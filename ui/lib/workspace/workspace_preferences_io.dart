@@ -15,19 +15,26 @@ Directory Function()? debugOverrideLegacyTempDirectoryProvider;
 @visibleForTesting
 bool? debugOverrideIsMacOsOrLinux;
 
-String _encodedFileName(String key) => '${base64Url.encode(utf8.encode(key))}.json';
+String _encodedFileName(String key) =>
+    '${base64Url.encode(utf8.encode(key))}.json';
 
 Future<Directory> resolvePreferencesDirectory() async {
   final provider =
-      debugOverridePreferencesDirectoryProvider ?? getApplicationSupportDirectory;
+      debugOverridePreferencesDirectoryProvider ??
+      getApplicationSupportDirectory;
   final appSupport = await provider();
-  return Directory('${appSupport.path}${Platform.pathSeparator}IntoChat.OS${Platform.pathSeparator}preferences');
+  return Directory(
+    '${appSupport.path}${Platform.pathSeparator}IntoChat.OS${Platform.pathSeparator}preferences',
+  );
 }
 
 File _legacyTempFile(String key) {
   final tempDir =
-      (debugOverrideLegacyTempDirectoryProvider ?? () => Directory.systemTemp)();
-  return File('${tempDir.path}/IntoChat.OS/preferences/${_encodedFileName(key)}');
+      (debugOverrideLegacyTempDirectoryProvider ??
+      () => Directory.systemTemp)();
+  return File(
+    '${tempDir.path}/IntoChat.OS/preferences/${_encodedFileName(key)}',
+  );
 }
 
 bool _isMacOsOrLinux() =>

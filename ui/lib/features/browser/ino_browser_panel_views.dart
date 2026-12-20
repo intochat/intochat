@@ -114,7 +114,8 @@ extension _InoBrowserPanelViews on _InoBrowserPanelState {
       iconSize: 15,
       onPressed: () => unawaited(_navigate(_urlController.text.trim())),
     ),
-    for (final (label, target) in quickLinks) _buildQuickLinkChip(c, label, target),
+    for (final (label, target) in quickLinks)
+      _buildQuickLinkChip(c, label, target),
   ];
 
   Widget _buildQuickLinkChip(UiColors c, String label, String target) {

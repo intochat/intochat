@@ -160,8 +160,7 @@ final class TalkSocket {
             _events.add(TalkEvent.fromJson(map));
           }
         }
-      } catch (_) {
-      }
+      } catch (_) {}
       return;
     }
     if (frame is Uint8List) {

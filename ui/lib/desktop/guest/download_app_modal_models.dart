@@ -125,4 +125,3 @@ const List<GuestPlatformDownload> kGuestPlatformDownloads = [
     pwaHint: '2-tap Safari PWA: tap Share (↑) → Add to Home Screen. Runs fullscreen with zero App Store friction.',
   ),
 ];
-

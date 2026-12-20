@@ -6,7 +6,6 @@ import 'package:grpc/grpc.dart' show GrpcError, StatusCode;
 import 'ui_client.dart';
 part 'friendly_error_formatter_helpers.dart';
 
-
 final class FriendlyError {
   const FriendlyError({
     required this.summary,
@@ -25,7 +24,6 @@ final class FriendlyError {
 }
 
 abstract final class FriendlyErrorFormatter {
-
   static final RegExp _httpFailurePattern = RegExp(
     r'^(?:[A-Z]+\s+\S+\s+failed:\s*)(\d{3})\s*(.*)$',
     dotAll: true,
@@ -261,5 +259,4 @@ abstract final class FriendlyErrorFormatter {
       retryable: retryable,
     );
   }
-
 }

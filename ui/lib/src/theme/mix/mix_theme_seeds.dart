@@ -305,4 +305,3 @@ final class UiThemeSeeds {
   int get hashCode =>
       Object.hash(preset, accent, brightness, density, radiusScale, motion);
 }
-

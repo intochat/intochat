@@ -156,7 +156,10 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
             children: [
               Icon(LucideIcons.settings, size: 15, color: Colors.white),
               SizedBox(width: 8),
-              Text('Settings', style: TextStyle(color: Colors.white, fontSize: 13)),
+              Text(
+                'Settings',
+                style: TextStyle(color: Colors.white, fontSize: 13),
+              ),
             ],
           ),
         ),
@@ -168,7 +171,10 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
             children: [
               Icon(LucideIcons.eyeOff, size: 15, color: Colors.white),
               SizedBox(width: 8),
-              Text('Hide Mini', style: TextStyle(color: Colors.white, fontSize: 13)),
+              Text(
+                'Hide Mini',
+                style: TextStyle(color: Colors.white, fontSize: 13),
+              ),
             ],
           ),
         ),
@@ -309,4 +315,3 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
     );
   }
 }
-

@@ -168,5 +168,4 @@ extension _ConversationViewDraft on _ConversationViewState {
       if (mounted) _rebuild(() => _submitting = false);
     }
   }
-
 }

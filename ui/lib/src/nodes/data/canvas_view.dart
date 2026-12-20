@@ -173,8 +173,7 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
         MarkdrawCanvasCodec.syncSignal,
         MarkdrawCanvasCodec.buildSyncPayload(widget.node.revision, serialized),
       );
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   void _fitViewportOnce(Size size) {

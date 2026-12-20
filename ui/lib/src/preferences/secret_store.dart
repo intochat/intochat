@@ -3,13 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-enum SecretStoreTopology {
-  standard,
-
-  sovereignDrm,
-
-  halium,
-}
+enum SecretStoreTopology { standard, sovereignDrm, halium }
 
 abstract interface class KernelSecretsDelegate {
   Future<String?> read(String key);
@@ -30,9 +24,10 @@ SecretStoreTopology detectSecretStoreTopology({
   if (kIsWeb) return SecretStoreTopology.standard;
 
   final env = environment ?? Platform.environment;
-  final topology = (env['INTOCHAT_UI_TOPOLOGY'] ?? env['INTOCHAT_TOPOLOGY'] ?? '')
-      .trim()
-      .toLowerCase();
+  final topology =
+      (env['INTOCHAT_UI_TOPOLOGY'] ?? env['INTOCHAT_TOPOLOGY'] ?? '')
+          .trim()
+          .toLowerCase();
   if (topology == 'halium' || env['INTOCHAT_HALIUM'] == '1') {
     return SecretStoreTopology.halium;
   }

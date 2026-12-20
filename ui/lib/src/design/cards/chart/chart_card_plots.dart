@@ -23,20 +23,21 @@ extension _ChartCardPlots on _ChartCardState {
 
     return LayoutBuilder(
       builder: (context, box) {
-        final plotW = box.maxWidth - _axisWidth;
+        final plotW = box.maxWidth - _ChartCardState._axisWidth;
         final slot = plotW / pts.length;
-        double xOf(int i) => _axisWidth + slot * (i + 0.5);
-        double yOf(double v) => 10 + (_plotHeight - 10) * (1 - v / top);
+        double xOf(int i) => _ChartCardState._axisWidth + slot * (i + 0.5);
+        double yOf(double v) =>
+            10 + (_ChartCardState._plotHeight - 10) * (1 - v / top);
 
         int? indexAt(double x) {
-          final i = ((x - _axisWidth) / slot).floor();
+          final i = ((x - _ChartCardState._axisWidth) / slot).floor();
           return i >= 0 && i < pts.length ? i : null;
         }
 
         final hi = _hover;
         final isLineLike = _kind == ChartKind.line || _kind == ChartKind.area;
         return SizedBox(
-          height: _plotHeight + 22,
+          height: _ChartCardState._plotHeight + 22,
           child: MouseRegion(
             cursor: widget.onSelectPoint != null
                 ? SystemMouseCursors.click
@@ -67,8 +68,8 @@ extension _ChartCardPlots on _ChartCardState {
                         context: c.chartContext,
                         top: top,
                         ticks: ticks,
-                        axisWidth: _axisWidth,
-                        plotHeight: _plotHeight,
+                        axisWidth: _ChartCardState._axisWidth,
+                        plotHeight: _ChartCardState._plotHeight,
                         accent: c.accent,
                         accentHover: c.accentHover,
                         grid: c.borderHairline,
@@ -80,7 +81,7 @@ extension _ChartCardPlots on _ChartCardState {
                   for (final t in ticks)
                     Positioned(
                       left: 0,
-                      width: _axisWidth - 8,
+                      width: _ChartCardState._axisWidth - 8,
                       top: yOf(t) - 8,
                       child: Text(
                         d.compact(t),
@@ -94,7 +95,7 @@ extension _ChartCardPlots on _ChartCardState {
                     Positioned(
                       left: xOf(i) - slot / 2,
                       width: slot,
-                      top: _plotHeight + 6,
+                      top: _ChartCardState._plotHeight + 6,
                       child: Text(
                         p.label,
                         textAlign: TextAlign.center,
@@ -252,5 +253,4 @@ extension _ChartCardPlots on _ChartCardState {
       },
     );
   }
-
 }

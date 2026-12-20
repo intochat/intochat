@@ -1,4 +1,4 @@
-﻿import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'apps_request.dart';
@@ -85,8 +85,7 @@ Future<AppActivationResult> runAppActivation(
     if (error.statusCode == 403 && error.error != null) {
       return AppActivationResult(error.error!, UiTone.error);
     }
-  } catch (_) {
-  }
+  } catch (_) {}
   return failed;
 }
 

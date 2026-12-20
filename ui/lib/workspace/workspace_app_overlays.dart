@@ -114,131 +114,121 @@ extension _WorkspaceAppOverlays on WorkspaceAppState {
     ),
   );
 
-  Widget _buildIncomingCallBanner(BrainSessionController activeSession) =>
-      ListenableBuilder(
-        listenable: activeSession,
-        builder: (context, _) {
-          final incoming = activeSession.activeIncomingCallNotification;
-          if (incoming == null) return const SizedBox.shrink();
-          final parsed = BrainSessionController.parseIncomingCallActionUrl(
-            incoming.actionUrl,
-          );
-          final c = UiColors.of(context);
-          return Positioned(
-            top: 12,
-            left: 16,
-            right: 16,
-            child: SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Material(
-                    key: const ValueKey('workspace-incoming-call-banner'),
-                    elevation: 10,
+  Widget _buildIncomingCallBanner(
+    BrainSessionController activeSession,
+  ) => ListenableBuilder(
+    listenable: activeSession,
+    builder: (context, _) {
+      final incoming = activeSession.activeIncomingCallNotification;
+      if (incoming == null) return const SizedBox.shrink();
+      final parsed = BrainSessionController.parseIncomingCallActionUrl(
+        incoming.actionUrl,
+      );
+      final c = UiColors.of(context);
+      return Positioned(
+        top: 12,
+        left: 16,
+        right: 16,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Material(
+                key: const ValueKey('workspace-incoming-call-banner'),
+                elevation: 10,
+                borderRadius: BorderRadius.circular(14),
+                color: c.surfaceElevated,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    color: c.surfaceElevated,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: c.done.withValues(alpha: 0.55),
+                    border: Border.all(color: c.done.withValues(alpha: 0.55)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: c.done.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          parsed.video
+                              ? Icons.videocam_rounded
+                              : Icons.phone_in_talk_rounded,
+                          size: 18,
+                          color: c.done,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: c.done.withValues(alpha: 0.16),
-                              shape: BoxShape.circle,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              incoming.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: UiType.textStyle(
+                                13,
+                                weight: FontWeight.w600,
+                                color: c.textStrong,
+                              ),
                             ),
-                            child: Icon(
-                              parsed.video
-                                  ? Icons.videocam_rounded
-                                  : Icons.phone_in_talk_rounded,
-                              size: 18,
-                              color: c.done,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  incoming.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: UiType.textStyle(
-                                    13,
-                                    weight: FontWeight.w600,
-                                    color: c.textStrong,
-                                  ),
-                                ),
-                                if (incoming.body.isNotEmpty)
-                                  Text(
-                                    incoming.body,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: UiType.textStyle(
-                                      12,
-                                      color: c.textMuted,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.icon(
-                            key: const ValueKey('workspace-incoming-call-join'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: c.done,
-                              foregroundColor: c.onAccent,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            onPressed: () => _joinIncomingCallNotification(
-                              incoming,
-                              video: parsed.video,
-                            ),
-                            icon: Icon(
-                              parsed.video
-                                  ? Icons.videocam_rounded
-                                  : Icons.call_rounded,
-                              size: 16,
-                            ),
-                            label: const Text('Join'),
-                          ),
-                          const SizedBox(width: 4),
-                          IconButton(
-                            key: const ValueKey(
-                              'workspace-incoming-call-dismiss',
-                            ),
-                            tooltip: 'Dismiss',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(
-                              Icons.close,
-                              size: 18,
-                              color: c.textMuted,
-                            ),
-                            onPressed: () => activeSession
-                                .dismissIncomingCallNotification(incoming.id),
-                          ),
-                        ],
+                            if (incoming.body.isNotEmpty)
+                              Text(
+                                incoming.body,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: UiType.textStyle(12, color: c.textMuted),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        key: const ValueKey('workspace-incoming-call-join'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.done,
+                          foregroundColor: c.onAccent,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _joinIncomingCallNotification(
+                          incoming,
+                          video: parsed.video,
+                        ),
+                        icon: Icon(
+                          parsed.video
+                              ? Icons.videocam_rounded
+                              : Icons.call_rounded,
+                          size: 16,
+                        ),
+                        label: const Text('Join'),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: const ValueKey('workspace-incoming-call-dismiss'),
+                        tooltip: 'Dismiss',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(Icons.close, size: 18, color: c.textMuted),
+                        onPressed: () => activeSession
+                            .dismissIncomingCallNotification(incoming.id),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          );
-        },
+          ),
+        ),
       );
+    },
+  );
 
   Widget _buildDepartureRefusalBanner(String refusalMessage) => Positioned(
     top: 12,
@@ -287,7 +277,8 @@ extension _WorkspaceAppOverlays on WorkspaceAppState {
                         ),
                         tooltip: 'Dismiss',
                         icon: Icon(LucideIcons.x, size: 16, color: c.textMuted),
-                        onPressed: () => _update(() => _departureRefusal = null),
+                        onPressed: () =>
+                            _update(() => _departureRefusal = null),
                       ),
                     ],
                   ),

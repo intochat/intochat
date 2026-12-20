@@ -1,6 +1,5 @@
 part of 'diff_view.dart';
 
-
 class _DiffHeader extends StatelessWidget {
   const _DiffHeader({
     required this.title,
@@ -122,4 +121,3 @@ class _DiffHeader extends StatelessWidget {
     );
   }
 }
-

@@ -66,7 +66,6 @@ extension _HostChatFirstShellActions on HostChatFirstShellState {
       control: !_isMac,
     ): _toggleSplitPane,
   };
-
 }
 
 class _HostSplitPane extends StatelessWidget {

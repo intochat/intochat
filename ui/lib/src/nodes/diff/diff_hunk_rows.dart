@@ -280,4 +280,3 @@ class _UnifiedHunkLineRow extends StatelessWidget {
     );
   }
 }
-

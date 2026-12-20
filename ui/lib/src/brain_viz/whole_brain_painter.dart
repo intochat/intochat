@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/colors/ui_colors.dart';
 import '../theme/tokens/ui_tokens.dart';
 import '../theme/mix/ui_theme.dart';
 import 'active_pulse_pool.dart';

@@ -90,8 +90,7 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
           ),
           onCompanionOrbToggled: (on) =>
               unawaited(_session.setCompanionEnabled(on)),
-          onSwitchMascot: (id) =>
-              unawaited(_session.setCompanionMascot(id)),
+          onSwitchMascot: (id) => unawaited(_session.setCompanionMascot(id)),
           onDeepLink: (uri) => unawaited(handleDeepLink(uri)),
         );
     _ownsVoiceBridge = widget.voiceBridge == null;
@@ -227,7 +226,6 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
         _focusPrimaryChat();
     }
   }
-
 
   void _rebuild(VoidCallback fn) => setState(fn);
 

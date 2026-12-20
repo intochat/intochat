@@ -317,4 +317,3 @@ class _VoiceClipCardState extends State<VoiceClipCard> {
     );
   }
 }
-

@@ -322,5 +322,4 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
       causalHops: hops,
     );
   }
-
 }

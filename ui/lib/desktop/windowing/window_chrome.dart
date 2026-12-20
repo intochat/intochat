@@ -4,11 +4,11 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import '../bar/app_brain_popover.dart';
 import 'window_models.dart';
 
-part 'window_chrome_floating.dart';
-part 'window_chrome_controls.dart';
-
 export 'window_models.dart';
 export 'window_testing_menu.dart';
+
+part 'window_chrome_floating.dart';
+part 'window_chrome_controls.dart';
 
 class WindowHeaderBar extends StatefulWidget {
   const WindowHeaderBar({
@@ -285,4 +285,3 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
     );
   }
 }
-

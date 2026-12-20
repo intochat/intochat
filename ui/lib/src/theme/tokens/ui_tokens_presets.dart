@@ -19,8 +19,6 @@ abstract final class _UiTokensPresets {
     sheetPad: IcDensityCompact.sheetPad,
   );
 
-  static const comfortable = defaults;
-
   static const spacious = UiTokens(
     spaceSmall: 9,
     spaceMedium: 19,
@@ -38,7 +36,6 @@ abstract final class _UiTokensPresets {
     cardPad: IcDensitySpacious.cardPad,
     sheetPad: IcDensitySpacious.sheetPad,
   );
-
 }
 
 abstract final class UiRadius {

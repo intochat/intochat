@@ -140,5 +140,4 @@ extension _WholeBrainSceneInteraction on WholeBrainSceneState {
       ],
     );
   }
-
 }

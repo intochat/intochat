@@ -1,12 +1,6 @@
 import 'package:livekit_client/livekit_client.dart';
 
-enum CallParticipantRole {
-  human,
-
-  assistant,
-
-  scribe,
-}
+enum CallParticipantRole { human, assistant, scribe }
 
 const String kAssistantIdentity = 'agent-ino';
 
@@ -38,13 +32,7 @@ CallParticipantRole roleOf(Participant participant) {
   return CallParticipantRole.human;
 }
 
-enum CallAudience {
-  directIno,
-
-  groupWithIno,
-
-  humansOnly,
-}
+enum CallAudience { directIno, groupWithIno, humansOnly }
 
 sealed class InoControlAction {
   const InoControlAction();

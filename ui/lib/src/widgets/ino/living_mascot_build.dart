@@ -165,7 +165,8 @@ extension _LivingMascotBuild on _LivingMascotState {
                                   key: ValueKey(
                                     '${MascotAssistantState.sharedOverlayAsset}:$overlayMarker',
                                   ),
-                                  asset: MascotAssistantState.sharedOverlayAsset,
+                                  asset:
+                                      MascotAssistantState.sharedOverlayAsset,
                                   markerName: overlayMarker,
                                   width: widget.size,
                                   height: widget.size,
@@ -186,5 +187,4 @@ extension _LivingMascotBuild on _LivingMascotState {
       ),
     );
   }
-}
 }

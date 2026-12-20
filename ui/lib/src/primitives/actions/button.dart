@@ -124,7 +124,6 @@ final class UiMixButton extends StatelessWidget {
     IcControlSize.lg => 14.0,
   };
 
-
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
@@ -224,9 +223,7 @@ final class UiMixButton extends StatelessWidget {
               }
               if (focused) {
                 boxStyle = boxStyle.border(
-                  BoxBorderMix.all(
-                    BorderSideMix.color(c.accent).width(1.5),
-                  ),
+                  BoxBorderMix.all(BorderSideMix.color(c.accent).width(1.5)),
                 );
               } else if (borderColor != null) {
                 boxStyle = boxStyle.border(

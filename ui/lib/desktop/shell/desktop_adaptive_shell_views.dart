@@ -48,14 +48,16 @@ extension _DesktopAdaptiveShellViews on DesktopAdaptiveShell {
                           ),
                         ),
                       Positioned.fill(
-                        child: DesktopChromeOverlayHost(guestChrome: guestChrome),
+                        child: DesktopChromeOverlayHost(
+                          guestChrome: guestChrome,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 ConstrainedBox(
                   constraints: const BoxConstraints(
-                    minHeight: kCompactTouchTargetMin,
+                    minHeight: DesktopAdaptiveShell.kCompactTouchTargetMin,
                   ),
                   child: UiAdaptiveNavBar(
                     compactBreakpoint: kDesktopCompactBreakpoint,
@@ -151,7 +153,6 @@ extension _DesktopAdaptiveShellViews on DesktopAdaptiveShell {
       ),
     );
   }
-
 }
 
 class _SovereignPhoneStatusBar extends StatelessWidget {

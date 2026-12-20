@@ -298,4 +298,3 @@ Widget renderColumn(ColumnNode node, NodeContext ctx) {
     ),
   );
 }
-

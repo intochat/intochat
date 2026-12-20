@@ -50,8 +50,7 @@ extension IntoChatOSUiClientAuthSession on IntoChatOSUiClient {
             IntoChatOSUiClient.resolveHttpEndpointUri(baseUri, '/auth/logout'),
           )
           .timeout(const Duration(seconds: 5));
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   Future<void> signInLocalAccount(String username, String password) async {

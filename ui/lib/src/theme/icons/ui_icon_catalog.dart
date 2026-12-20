@@ -270,4 +270,3 @@ const List<UiIconEntry> uiIconCatalog = <UiIconEntry>[
   UiIconEntry('globe', 'Devices', LucideIcons.globe),
   UiIconEntry('radio', 'Devices', LucideIcons.radio),
 ];
-

@@ -1,6 +1,5 @@
 part of 'app_brain_popover.dart';
 
-
 String appMemoryScope(String appId) => 'memory/apps/$appId';
 
 ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) appBrainTopology({
@@ -117,4 +116,3 @@ List<AppBrainInvariant> appBrainInvariants(
     ),
   ];
 }
-

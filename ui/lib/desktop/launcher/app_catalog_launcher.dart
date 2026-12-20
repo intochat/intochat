@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/workspace/known_apps.dart';
 
-part 'app_catalog_launcher_card.dart';
-
 export 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show SmartAppTileSpec;
+
+part 'app_catalog_launcher_card.dart';
 
 class AllAppsLauncherOverlay extends StatefulWidget {
   final List<SmartAppTileSpec> apps;
@@ -270,4 +270,3 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
     );
   }
 }
-

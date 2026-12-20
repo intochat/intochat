@@ -310,4 +310,3 @@ class DesktopAdaptiveShell extends StatelessWidget {
     };
   }
 }
-

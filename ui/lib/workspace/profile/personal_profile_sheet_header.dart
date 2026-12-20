@@ -157,9 +157,8 @@ extension _PersonalProfileSheetHeader on _PersonalProfileSheetState {
                     icon: LucideIcons.userCheck,
                     label: 'Profile & Identity',
                     selected: _tab == PersonalProfileTab.overview,
-                    onTap: () => _updateState(
-                      () => _tab = PersonalProfileTab.overview,
-                    ),
+                    onTap: () =>
+                        _updateState(() => _tab = PersonalProfileTab.overview),
                   ),
                   const SizedBox(width: 6),
                   _TabPill(
@@ -167,20 +166,17 @@ extension _PersonalProfileSheetHeader on _PersonalProfileSheetState {
                     icon: LucideIcons.users,
                     label: 'Friends (${_friendsDir.friends.length})',
                     selected: _tab == PersonalProfileTab.friends,
-                    onTap: () => _updateState(
-                      () => _tab = PersonalProfileTab.friends,
-                    ),
+                    onTap: () =>
+                        _updateState(() => _tab = PersonalProfileTab.friends),
                   ),
                   const SizedBox(width: 6),
                   _TabPill(
                     tabKey: const ValueKey('personal-profile-tab-posts'),
                     icon: LucideIcons.newspaper,
-                    label:
-                        'Posts (${_ownPosts.length + _friendPosts.length})',
+                    label: 'Posts (${_ownPosts.length + _friendPosts.length})',
                     selected: _tab == PersonalProfileTab.posts,
-                    onTap: () => _updateState(
-                      () => _tab = PersonalProfileTab.posts,
-                    ),
+                    onTap: () =>
+                        _updateState(() => _tab = PersonalProfileTab.posts),
                   ),
                 ],
               ),

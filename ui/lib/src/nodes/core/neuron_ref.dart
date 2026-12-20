@@ -245,4 +245,3 @@ Widget? _tryRenderControlledChildFastPath({
     ),
   );
 }
-

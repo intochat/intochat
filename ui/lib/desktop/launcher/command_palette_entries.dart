@@ -131,11 +131,11 @@ extension _CommandPaletteEntries on _CommandPaletteState {
       'System': 3,
     };
     apps.sort((a, b) {
-      final sa = sectionOrder[_sectionForApp(a.id)] ?? 9;
-      final sb = sectionOrder[_sectionForApp(b.id)] ?? 9;
+      final sa = sectionOrder[_CommandPaletteState._sectionForApp(a.id)] ?? 9;
+      final sb = sectionOrder[_CommandPaletteState._sectionForApp(b.id)] ?? 9;
       if (sa != sb) return sa.compareTo(sb);
-      final pa = _pinnedIds.indexOf(a.id.toLowerCase());
-      final pb = _pinnedIds.indexOf(b.id.toLowerCase());
+      final pa = _CommandPaletteState._pinnedIds.indexOf(a.id.toLowerCase());
+      final pb = _CommandPaletteState._pinnedIds.indexOf(b.id.toLowerCase());
       if (pa != -1 && pb != -1) return pa.compareTo(pb);
       return 0;
     });
@@ -144,10 +144,10 @@ extension _CommandPaletteEntries on _CommandPaletteState {
       for (final spec in apps)
         CommandPaletteEntry(
           id: 'app:${spec.id}',
-          label: _plainName(spec),
-          kind: _sectionForApp(spec.id),
-          section: _sectionForApp(spec.id),
-          detail: _plainDetail(spec),
+          label: _CommandPaletteState._plainName(spec),
+          kind: _CommandPaletteState._sectionForApp(spec.id),
+          section: _CommandPaletteState._sectionForApp(spec.id),
+          detail: _CommandPaletteState._plainDetail(spec),
           icon: spec.icon,
           appId: spec.id,
           accentHex: spec.accentHex,
@@ -230,5 +230,4 @@ extension _CommandPaletteEntries on _CommandPaletteState {
     }
     return filtered;
   }
-
 }

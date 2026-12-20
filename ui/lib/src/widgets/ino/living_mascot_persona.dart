@@ -81,4 +81,3 @@ class InoPersonaController extends ChangeNotifier {
     notifyListeners();
   }
 }
-

@@ -178,5 +178,4 @@ extension _ConversationViewActions on _ConversationViewState {
       ),
     );
   }
-
 }

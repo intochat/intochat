@@ -11,7 +11,6 @@ import '../actions/button_nodes.dart';
 import '../core/node_renderer.dart';
 import '../node_context.dart';
 
-
 Widget renderSettingsPage(SettingsPageNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Semantics(

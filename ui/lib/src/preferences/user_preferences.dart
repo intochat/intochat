@@ -214,7 +214,8 @@ class UserPreferences {
 }
 
 class UserPreferencesStore extends ChangeNotifier {
-  UserPreferencesStore({SharedPreferencesAsync? prefs}) : _injectedPrefs = prefs;
+  UserPreferencesStore({SharedPreferencesAsync? prefs})
+    : _injectedPrefs = prefs;
 
   static const String _keyDensity = 'intochat.device.density';
   static const String _keyBarLayout = 'intochat.device.barLayout';

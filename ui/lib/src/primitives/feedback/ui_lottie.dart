@@ -140,12 +140,15 @@ class _UiLottieState extends State<UiLottie>
     double maxVal = marker.end.clamp(minVal, 1.0);
     if (maxVal <= minVal + 0.0001) {
       // Point marker (dr == 0): span to the next marker's start, or 1.0 if last.
-      final nextStarts = comp.markers
-          .map((m) => m.start)
-          .where((s) => s > minVal + 0.0001)
-          .toList()
-        ..sort();
-      maxVal = nextStarts.isNotEmpty ? nextStarts.first.clamp(minVal, 1.0) : 1.0;
+      final nextStarts =
+          comp.markers
+              .map((m) => m.start)
+              .where((s) => s > minVal + 0.0001)
+              .toList()
+            ..sort();
+      maxVal = nextStarts.isNotEmpty
+          ? nextStarts.first.clamp(minVal, 1.0)
+          : 1.0;
     }
     if (maxVal <= minVal + 0.0001) return null;
     return (minVal, maxVal);

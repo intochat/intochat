@@ -59,7 +59,6 @@ class _UiCodeFeatureBlockState extends State<UiCodeFeatureBlock> {
     'Scenarios:',
   };
 
-
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);

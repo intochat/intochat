@@ -10,7 +10,6 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-
 final class UiImage extends StatelessWidget {
   const UiImage({
     super.key,

@@ -7,24 +7,6 @@ extension UiColorsComputed on UiColors {
 
   Color get focus => _focus ?? accent.withValues(alpha: 0.35);
 
-  final Color done;
-  final Color doneBg;
-  final Color working;
-  final Color workingBg;
-  final Color error;
-  final Color errorBg;
-
-  final Color hairline;
-  final Color borderStrong;
-  final Color inputBorder;
-
-  final Color? _userBubble;
-  final Color? _userText;
-  final Color? _assistant;
-  final Color? _assistantText;
-  final Color? _assistantBorder;
-  final Color? _menuHover;
-
   Color get userBubble =>
       _userBubble ?? (isDark ? const Color(0xFF2A2A2C) : strong);
   Color get userText => _userText ?? (isDark ? const Color(0xFFFFFFFF) : page);
@@ -32,26 +14,6 @@ extension UiColorsComputed on UiColors {
   Color get assistantText => _assistantText ?? body;
   Color get assistantBorder => _assistantBorder ?? hairline;
   Color get menuHover => _menuHover ?? recessed;
-
-  final double blurSigma;
-  final double windowOpacity;
-  final Color? _surfaceGlass;
-  final Color? _surfaceGlassStrong;
-  final Color? _specularBorder;
-  final Color? _chrome;
-  final Color? _chromeBorder;
-  final Color? _titleBarFocused;
-  final Color? _titleBarBlurred;
-  final Color? _ambientGlow;
-  final Color? _secondaryGlow;
-  final Color? _chartContext;
-  final Color? _idle;
-  final Color? _needsYou;
-  final Color? _needsYouBg;
-  final Color? _hoverOverlay;
-  final Color? _windowFocusHalo;
-  final Color? _accentOnInk;
-  final Color? _barHoverOverlay;
 
   bool get isGlass => blurSigma > 0 && windowOpacity < 0.99;
   Color get surfaceGlass => _surfaceGlass ?? elevated;
@@ -131,5 +93,4 @@ extension UiColorsComputed on UiColors {
 
   Brightness get brightness =>
       page.computeLuminance() < 0.5 ? Brightness.dark : Brightness.light;
-
 }

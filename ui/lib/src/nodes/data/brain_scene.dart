@@ -254,4 +254,3 @@ class BrainSceneViewState extends State<BrainSceneView> {
     );
   }
 }
-

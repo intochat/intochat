@@ -204,4 +204,3 @@ final class CompactAppsPage extends StatelessWidget {
     );
   }
 }
-

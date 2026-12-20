@@ -16,14 +16,12 @@ extension _CallStageViewLayout on _CallStageViewState {
   }) {
     final wideForRail =
         constraints.hasBoundedWidth && constraints.maxWidth >= 600;
-    final railWidth =
-        constraints.hasBoundedWidth && constraints.maxWidth >= 820
+    final railWidth = constraints.hasBoundedWidth && constraints.maxWidth >= 820
         ? 300.0
         : 230.0;
     final compactHeight =
         constraints.hasBoundedHeight &&
-        constraints.maxHeight <
-            (_showTranscript && !wideForRail ? 480 : 380);
+        constraints.maxHeight < (_showTranscript && !wideForRail ? 480 : 380);
     final compactWidth =
         constraints.hasBoundedWidth && constraints.maxWidth < 460;
 
@@ -143,7 +141,10 @@ extension _CallStageViewLayout on _CallStageViewState {
 
     final body = compactHeight
         ? SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: bodyChildren),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: bodyChildren,
+            ),
           )
         : Column(children: bodyChildren);
 

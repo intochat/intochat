@@ -1,6 +1,6 @@
 part of 'whole_brain_painter.dart';
 
-extension _WholeBrainRenderEnginePaint on WholeBrainRenderEngine {
+extension WholeBrainRenderEnginePaint on WholeBrainRenderEngine {
   void paint({
     required Canvas canvas,
     required Size size,
@@ -81,7 +81,10 @@ extension _WholeBrainRenderEnginePaint on WholeBrainRenderEngine {
 
       if (lod == BrainSemanticZoomTier.macro && tier == 1) {
         if ((dustCount + 1) * 2 > _dustPoints.length) {
-          _dustPoints = WholeBrainRenderEngine._growFloat32(_dustPoints, _dustPoints.length * 2);
+          _dustPoints = WholeBrainRenderEngine._growFloat32(
+            _dustPoints,
+            _dustPoints.length * 2,
+          );
         }
         _dustPoints[dustCount * 2] = sx;
         _dustPoints[dustCount * 2 + 1] = sy;
@@ -153,7 +156,10 @@ extension _WholeBrainRenderEnginePaint on WholeBrainRenderEngine {
       final node = nodes[idx];
       if (node.tier == 0) continue;
       if ((glowCount + 1) * 2 > _glowPoints.length) {
-        _glowPoints = WholeBrainRenderEngine._growFloat32(_glowPoints, _glowPoints.length * 2);
+        _glowPoints = WholeBrainRenderEngine._growFloat32(
+          _glowPoints,
+          _glowPoints.length * 2,
+        );
       }
       _glowPoints[glowCount * 2] = _screenX[idx];
       _glowPoints[glowCount * 2 + 1] = _screenY[idx];
@@ -239,5 +245,4 @@ extension _WholeBrainRenderEnginePaint on WholeBrainRenderEngine {
       }
     }
   }
-
 }

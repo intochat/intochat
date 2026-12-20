@@ -260,5 +260,3 @@ final class WebBrowserUnavailableAction extends WebBrowserAction {
   @override
   int get hashCode => Object.hash(name, reason);
 }
-
-

@@ -1,7 +1,8 @@
 import 'mesh_models.dart';
 
-typedef MeshMutationDispatcher =
-    Future<bool> Function(OfflineMutationEntry entry);
+typedef MeshMutationDispatcher = Future<bool> Function(
+  OfflineMutationEntry entry,
+);
 
 final class MeshOfflineOutbox {
   final List<OfflineMutationEntry> _queue = <OfflineMutationEntry>[];

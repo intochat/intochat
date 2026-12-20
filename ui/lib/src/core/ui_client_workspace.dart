@@ -216,5 +216,4 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
       timeout: const Duration(seconds: 30),
     );
   }
-
 }

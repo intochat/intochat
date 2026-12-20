@@ -16,11 +16,7 @@ extension _UiMixSelectRender<T> on _UiMixSelectState<T> {
 
     final boxShadows = <BoxShadowMix>[
       if (focused)
-        BoxShadowMix(
-          color: c.focus,
-          spreadRadius: 2.5,
-          blurRadius: 0.0,
-        ),
+        BoxShadowMix(color: c.focus, spreadRadius: 2.5, blurRadius: 0.0),
       for (final s in UiShadows.xs(uiKitShadowBase(context)))
         BoxShadowMix(
           color: s.color,

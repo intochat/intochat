@@ -119,17 +119,27 @@ extension _WholeBrainRenderEnginePulses on WholeBrainRenderEngine {
           final nx = -segDy / segLen;
           final ny = segDx / segLen;
 
-          final halfW0 = (0.8 + (s - 1) / WholeBrainRenderEngine._cometSegments * 2.8) * invW;
+          final halfW0 =
+              (0.8 + (s - 1) / WholeBrainRenderEngine._cometSegments * 2.8) *
+              invW;
           final halfW1 = (0.8 + u * 2.8) * invW;
-          final a0 = (((s - 1) / WholeBrainRenderEngine._cometSegments) * baseAlpha).clamp(0.0, 1.0);
+          final a0 =
+              (((s - 1) / WholeBrainRenderEngine._cometSegments) * baseAlpha)
+                  .clamp(0.0, 1.0);
           final a1 = (u * baseAlpha).clamp(0.0, 1.0);
           final c0 = color.withValues(alpha: a0).toARGB32();
           final c1 = color.withValues(alpha: a1).toARGB32();
 
           if (triVertCount + 6 > _cometTriColors.length) {
             final nextVerts = _cometTriColors.length * 2;
-            _cometTriVerts = WholeBrainRenderEngine._growFloat32(_cometTriVerts, nextVerts * 2);
-            _cometTriColors = WholeBrainRenderEngine._growInt32(_cometTriColors, nextVerts);
+            _cometTriVerts = WholeBrainRenderEngine._growFloat32(
+              _cometTriVerts,
+              nextVerts * 2,
+            );
+            _cometTriColors = WholeBrainRenderEngine._growInt32(
+              _cometTriColors,
+              nextVerts,
+            );
           }
 
           final vOff = triVertCount * 2;
@@ -222,5 +232,4 @@ extension _WholeBrainRenderEnginePulses on WholeBrainRenderEngine {
       canvas.drawRawPoints(ui.PointMode.points, pts, _pointPaint);
     }
   }
-
 }

@@ -107,8 +107,7 @@ final class _Http1GrpcWebClientConnection implements ClientConnection {
   }
 
   @override
-  set onStateChanged(void Function(ConnectionState) cb) {
-  }
+  set onStateChanged(void Function(ConnectionState) cb) {}
 }
 
 final class _Http1GrpcWebTransportStream implements GrpcTransportStream {
@@ -290,4 +289,3 @@ final class _Http1GrpcWebTransportStream implements GrpcTransportStream {
     _finish();
   }
 }
-

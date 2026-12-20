@@ -206,7 +206,6 @@ abstract final class UiMixTokens {
   }
 }
 
-@immutable
 typedef IcTokens = UiMixTokens;
 
 final class UiSeedThemeScope extends StatelessWidget {

@@ -241,8 +241,7 @@ Future<String?> checkDepartureGuard({
       if (decoded is Map) {
         return extractRuleRejectionMessage(Map<String, dynamic>.from(decoded));
       }
-    } catch (_) {
-    }
+    } catch (_) {}
     return null;
   } catch (_) {
     return null;

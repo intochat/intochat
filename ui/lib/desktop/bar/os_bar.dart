@@ -321,4 +321,3 @@ class OsBar extends StatelessWidget {
     );
   }
 }
-

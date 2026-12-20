@@ -67,8 +67,7 @@ class SovereignHardwareController extends ChangeNotifier {
         _snapshot = SovereignHardwareSnapshot.fromJson(raw);
         notifyListeners();
       }
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   void recordUserActivity() {

@@ -263,5 +263,3 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
     );
   }
 }
-
-@immutable

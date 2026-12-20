@@ -7,7 +7,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 part 'compute_usage_panel_sections.dart';
 
-
 String computeDollars(int micros) {
   final dollars = micros / 1e6;
   return '\$${dollars.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '')}';
@@ -114,7 +113,6 @@ class _ComputeUsagePanelState extends State<ComputeUsagePanel> {
       }
     }
   }
-
 
   void _rebuild(VoidCallback fn) => setState(fn);
 

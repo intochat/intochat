@@ -1,4 +1,3 @@
-
 bool isScreenChild(String refKind, String uri) =>
     refKind == 'child' && !uri.contains('/');
 

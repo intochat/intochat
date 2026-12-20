@@ -231,5 +231,4 @@ extension _WholeBrainSceneStream on WholeBrainSceneState {
     _pulsePool.advance(playheadMs);
     _camera.markFrameDirty();
   }
-
 }

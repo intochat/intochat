@@ -37,8 +37,7 @@ class _IoMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
       if (decoded is Map<String, dynamic>) {
         return MediaDevicePreferences.fromJson(decoded.cast<String, Object?>());
       }
-    } catch (_) {
-    }
+    } catch (_) {}
     return const MediaDevicePreferences();
   }
 
@@ -49,7 +48,6 @@ class _IoMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
       if (file == null) return;
       await file.parent.create(recursive: true);
       await file.writeAsString(jsonEncode(preferences.toJson()));
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 }

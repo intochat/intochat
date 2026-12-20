@@ -307,4 +307,3 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
     );
   }
 }
-

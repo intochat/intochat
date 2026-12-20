@@ -330,4 +330,3 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
     );
   }
 }
-

@@ -1,7 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
 
-
 final class _MouseInput extends Struct {
   @Int32()
   external int dx;
@@ -96,11 +95,7 @@ abstract final class RemoteControlInjector {
             Pointer<Void> Function(Pointer<Void>, int, int)
           >('HeapAlloc');
       final heap = getProcessHeap();
-      final mem = heapAlloc(
-        heap,
-        0x00000008 ,
-        sizeOf<_Win32Input>(),
-      );
+      final mem = heapAlloc(heap, 0x00000008, sizeOf<_Win32Input>());
       if (mem == nullptr) {
         _sendInputFn = null;
         return false;

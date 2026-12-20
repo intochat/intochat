@@ -179,8 +179,7 @@ class MediaDeviceController extends ChangeNotifier {
       try {
         await track.restartTrack(nextOptions);
         return;
-      } catch (_) {
-      }
+      } catch (_) {}
     }
 
     await local.removePublishedTrack(pub.sid);

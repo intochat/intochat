@@ -286,4 +286,3 @@ final class UiStyleData {
     focus,
   );
 }
-

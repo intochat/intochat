@@ -293,4 +293,3 @@ class BrainVizFrame {
   final List<BrainSignalFlight> flights;
   final int serverTimeMs;
 }
-

@@ -126,7 +126,7 @@ extension _TalkCallSessionControllerEvents on TalkCallSessionController {
       _captions[idx] = entry;
     } else {
       _captions.add(entry);
-      if (_captions.length > _maxCaptions) {
+      if (_captions.length > TalkCallSessionController._maxCaptions) {
         _captions.removeAt(0);
       }
     }
@@ -138,7 +138,7 @@ extension _TalkCallSessionControllerEvents on TalkCallSessionController {
       _activeTools[idx] = activity;
     } else {
       _activeTools.add(activity);
-      if (_activeTools.length > _maxTools) {
+      if (_activeTools.length > TalkCallSessionController._maxTools) {
         _activeTools.removeAt(0);
       }
     }
@@ -155,7 +155,6 @@ extension _TalkCallSessionControllerEvents on TalkCallSessionController {
     }
     return math.sqrt(sumSquares / samples).clamp(0.0, 1.0);
   }
-
 
   void _finalizeActiveReplyCaption({required bool interrupted}) {
     final turnId = _activeReplyTurnId;
@@ -178,7 +177,6 @@ extension _TalkCallSessionControllerEvents on TalkCallSessionController {
     _replyBuffer = '';
     _activeReplyTurnId = null;
   }
-
 
   Future<void> _teardown() async {
     if (_tornDown) return;
@@ -217,5 +215,4 @@ extension _TalkCallSessionControllerEvents on TalkCallSessionController {
           .catchError((Object _) {}),
     ]);
   }
-
 }

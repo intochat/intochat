@@ -260,4 +260,3 @@ enum BrainActivityKind {
     BrainActivityKind.fault => 'Fault',
   };
 }
-

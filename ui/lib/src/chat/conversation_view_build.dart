@@ -38,7 +38,7 @@ extension _ConversationViewBuild on _ConversationViewState {
     );
 
     final dock = ChatConversationDock(
-      maxColumnWidth: _maxColumnWidth,
+      maxColumnWidth: _ConversationViewState._maxColumnWidth,
       node: widget.node,
       ctx: widget.ctx,
       controller: _controller,
@@ -105,7 +105,8 @@ extension _ConversationViewBuild on _ConversationViewState {
                   child: hasTimelineEntries
                       ? ChatConversationTimeline(
                           scrollController: _scrollController,
-                          maxColumnWidth: _maxColumnWidth,
+                          maxColumnWidth:
+                              _ConversationViewState._maxColumnWidth,
                           messages: messages,
                           error: error,
                           messageFirstSeenAt: _messageFirstSeenAt,

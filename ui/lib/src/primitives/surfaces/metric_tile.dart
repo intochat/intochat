@@ -297,4 +297,3 @@ class _UiMetricTileState extends State<UiMetricTile> {
     );
   }
 }
-

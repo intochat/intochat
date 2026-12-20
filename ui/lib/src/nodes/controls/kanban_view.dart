@@ -209,4 +209,3 @@ class _Column extends StatelessWidget {
     );
   }
 }
-

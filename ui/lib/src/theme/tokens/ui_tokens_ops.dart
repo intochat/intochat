@@ -31,7 +31,7 @@ extension _UiTokensOps on UiTokens {
       button: lerpDouble(button, other.button, t)!,
       input: lerpDouble(input, other.input, t)!,
       card: lerpDouble(card, other.card, t)!,
-      window: lerpDouble(window, other.window, t)!,
+      window: lerpDouble(this.window, other.window, t)!,
       panel: lerpDouble(panel, other.panel, t)!,
       bubble: lerpDouble(bubble, other.bubble, t)!,
       pill: lerpDouble(pill, other.pill, t)!,
@@ -138,7 +138,6 @@ extension _UiTokensOps on UiTokens {
     );
   }
 
-
   bool _equals(Object other) =>
       identical(this, other) ||
       other is UiTokens &&
@@ -167,7 +166,7 @@ extension _UiTokensOps on UiTokens {
           other.button == button &&
           other.input == input &&
           other.card == card &&
-          other.window == window &&
+          other.window == this.window &&
           other.panel == panel &&
           other.bubble == bubble &&
           other.pill == pill &&
@@ -213,7 +212,6 @@ extension _UiTokensOps on UiTokens {
           other.hintDelay == hintDelay &&
           other.motionMorph == motionMorph;
 
-
   int get _hash => Object.hashAll([
     p2,
     p4,
@@ -240,7 +238,7 @@ extension _UiTokensOps on UiTokens {
     button,
     input,
     card,
-    window,
+    this.window,
     panel,
     bubble,
     pill,
@@ -286,5 +284,4 @@ extension _UiTokensOps on UiTokens {
     hintDelay,
     motionMorph,
   ]);
-}
 }

@@ -18,8 +18,7 @@ void primeWebAudioFromUserGesture() {
   if (ctx != null && ctx.state != 'running') {
     try {
       unawaited(ctx.resume().toDart.then<void>((_) {}, onError: (Object _) {}));
-    } catch (_) {
-    }
+    } catch (_) {}
   }
   unawaited(_playLiveKitAudioElements());
 }
@@ -55,8 +54,7 @@ Future<bool> _playLiveKitAudioElements() async {
       try {
         await audio.play().toDart;
         anyPlayed = true;
-      } catch (_) {
-      }
+      } catch (_) {}
     }
   }
   return anyPlayed;

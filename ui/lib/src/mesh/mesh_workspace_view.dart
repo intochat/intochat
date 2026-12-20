@@ -47,7 +47,8 @@ final class _MeshWorkspaceViewState extends State<MeshWorkspaceView> {
   void initState() {
     super.initState();
     _ownsClient = widget.client == null;
-    _client = widget.client ?? MeshWorkspaceClient(apiBaseUrl: widget.apiBaseUrl);
+    _client =
+        widget.client ?? MeshWorkspaceClient(apiBaseUrl: widget.apiBaseUrl);
     _outbox = widget.outbox ?? MeshOfflineOutbox();
     unawaited(_refreshAll());
   }
@@ -103,10 +104,7 @@ final class _MeshWorkspaceViewState extends State<MeshWorkspaceView> {
     await _refreshAll();
   }
 
-  Future<void> _handleToggleMount(
-    KnowledgePackSummary pack,
-    bool mount,
-  ) async {
+  Future<void> _handleToggleMount(KnowledgePackSummary pack, bool mount) async {
     final ok = await _safeCall(
       () => _client.setPackMounted(cid: pack.cid, mount: mount),
     );
@@ -120,7 +118,10 @@ final class _MeshWorkspaceViewState extends State<MeshWorkspaceView> {
     if (!mounted) return;
     setState(() {
       _packs = _packs
-          .map((item) => item.cid == pack.cid ? item.copyWith(isMounted: mount) : item)
+          .map(
+            (item) =>
+                item.cid == pack.cid ? item.copyWith(isMounted: mount) : item,
+          )
           .toList(growable: false);
       _statusMessage = mount
           ? 'Mounted ${pack.name}.'

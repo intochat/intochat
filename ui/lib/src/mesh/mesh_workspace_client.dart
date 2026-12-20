@@ -114,12 +114,12 @@ final class MeshWorkspaceClient {
         DateTime.now().toUtc(),
   );
 
-  MeshPairingTransport _parseTransport(String raw) => switch (raw
-      .toLowerCase()) {
-    'qr' => MeshPairingTransport.qr,
-    'recoveryseed' || 'recovery_seed' => MeshPairingTransport.recoverySeed,
-    _ => MeshPairingTransport.mdns,
-  };
+  MeshPairingTransport _parseTransport(String raw) =>
+      switch (raw.toLowerCase()) {
+        'qr' => MeshPairingTransport.qr,
+        'recoveryseed' || 'recovery_seed' => MeshPairingTransport.recoverySeed,
+        _ => MeshPairingTransport.mdns,
+      };
 
   KnowledgePackSummary _parsePack(Map<String, dynamic> json) =>
       KnowledgePackSummary(

@@ -36,8 +36,7 @@ String? storedUiBase() {
 void storeUiBase(String value) {
   try {
     _setItem(_storageKey.toJS, value.toJS);
-  } catch (_) {
-  }
+  } catch (_) {}
 }
 
 String? _consumedWebPresenceToken;

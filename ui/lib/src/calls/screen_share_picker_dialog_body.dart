@@ -269,5 +269,4 @@ extension _ScreenSharePickerDialogBody on _ScreenSharePickerDialogState {
       ),
     );
   }
-
 }

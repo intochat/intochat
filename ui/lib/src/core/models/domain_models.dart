@@ -1,6 +1,7 @@
 import '../../generated/wire_models.dart' show OsNotificationItem;
 
 part 'domain_scene_models.dart';
+
 class InstalledAppSummary {
   const InstalledAppSummary({
     required this.id,
@@ -239,4 +240,3 @@ Map<String, dynamic>? _object(Object? value) =>
 
 double _number(Object? value, double fallback) =>
     (value as num?)?.toDouble() ?? fallback;
-

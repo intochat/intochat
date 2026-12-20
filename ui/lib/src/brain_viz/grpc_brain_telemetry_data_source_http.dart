@@ -32,8 +32,8 @@ extension _GrpcBrainTelemetryHttpFallback on GrpcBrainTelemetryDataSource {
     Map<String, dynamic>? topologyJson;
     try {
       topologyJson = await _callContract(
-        _debuggerContract,
-        _debuggerKey,
+        GrpcBrainTelemetryDataSource._debuggerContract,
+        GrpcBrainTelemetryDataSource._debuggerKey,
         'Topology',
       );
     } catch (_) {
@@ -68,8 +68,8 @@ extension _GrpcBrainTelemetryHttpFallback on GrpcBrainTelemetryDataSource {
     var since = 0;
     try {
       final headResp = await _callContract(
-        _debuggerContract,
-        _debuggerKey,
+        GrpcBrainTelemetryDataSource._debuggerContract,
+        GrpcBrainTelemetryDataSource._debuggerKey,
         'Head',
       );
       final rawHead = headResp?['value'];

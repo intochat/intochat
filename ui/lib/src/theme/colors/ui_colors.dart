@@ -182,6 +182,40 @@ final class UiColors extends ThemeExtension<UiColors> {
   static const linearCarbonLight = _PresetPalettes.linearCarbonLight;
   static const nordicTacticalDark = _PresetPalettes.nordicTacticalDark;
   static const nordicTacticalLight = _PresetPalettes.nordicTacticalLight;
+  final Color done;
+  final Color doneBg;
+  final Color working;
+  final Color workingBg;
+  final Color error;
+  final Color errorBg;
+  final Color hairline;
+  final Color borderStrong;
+  final Color inputBorder;
+  final Color? _userBubble;
+  final Color? _userText;
+  final Color? _assistant;
+  final Color? _assistantText;
+  final Color? _assistantBorder;
+  final Color? _menuHover;
+  final double blurSigma;
+  final double windowOpacity;
+  final Color? _surfaceGlass;
+  final Color? _surfaceGlassStrong;
+  final Color? _specularBorder;
+  final Color? _chrome;
+  final Color? _chromeBorder;
+  final Color? _titleBarFocused;
+  final Color? _titleBarBlurred;
+  final Color? _ambientGlow;
+  final Color? _secondaryGlow;
+  final Color? _chartContext;
+  final Color? _idle;
+  final Color? _needsYou;
+  final Color? _needsYouBg;
+  final Color? _hoverOverlay;
+  final Color? _windowFocusHalo;
+  final Color? _accentOnInk;
+  final Color? _barHoverOverlay;
   @override
   UiColors copyWith({
     IcStylePreset? preset,

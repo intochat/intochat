@@ -28,7 +28,7 @@ extension _PresenceLayerView on PresenceLayerState {
                 ),
               ),
             if (ring != null && action != null)
-              for (final (i, edge) in _edges(ring).indexed)
+              for (final (i, edge) in PresenceLayerState._edges(ring).indexed)
                 Positioned.fromRect(
                   rect: edge,
                   child: GestureDetector(
@@ -42,10 +42,10 @@ extension _PresenceLayerView on PresenceLayerState {
               builder: (context, center, _) => center == null
                   ? const SizedBox.shrink()
                   : Positioned(
-                      left: center.dx - sphereRadius,
-                      top: center.dy - sphereRadius,
-                      width: sphereRadius * 2,
-                      height: sphereRadius * 2,
+                      left: center.dx - PresenceLayerState.sphereRadius,
+                      top: center.dy - PresenceLayerState.sphereRadius,
+                      width: PresenceLayerState.sphereRadius * 2,
+                      height: PresenceLayerState.sphereRadius * 2,
                       child: Semantics(
                         button: true,
                         label: _holdingToTalk
@@ -77,7 +77,7 @@ extension _PresenceLayerView on PresenceLayerState {
                               state: _holdingToTalk
                                   ? PresenceState.searching
                                   : state,
-                              size: sphereRadius * 2,
+                              size: PresenceLayerState.sphereRadius * 2,
                             ),
                           ),
                         ),
@@ -125,7 +125,6 @@ extension _PresenceLayerView on PresenceLayerState {
     );
   }
 }
-
 
 final class _HighlightRingPainter extends CustomPainter {
   const _HighlightRingPainter({

@@ -21,8 +21,7 @@ class _WebMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
       if (decoded is Map<String, dynamic>) {
         return MediaDevicePreferences.fromJson(decoded.cast<String, Object?>());
       }
-    } catch (_) {
-    }
+    } catch (_) {}
     return const MediaDevicePreferences();
   }
 
@@ -33,7 +32,6 @@ class _WebMediaDevicePreferencesStore implements MediaDevicePreferencesStore {
         _storageKey,
         jsonEncode(preferences.toJson()),
       );
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 }

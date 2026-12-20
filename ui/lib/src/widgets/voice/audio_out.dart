@@ -195,8 +195,7 @@ final class SoLoudAudioOut implements AudioOut {
       try {
         _backend.fadeVolume(oldHandle, 0.0, bargeInFadeDuration);
         _backend.scheduleStop(oldHandle, bargeInScheduleStopDelay);
-      } catch (_) {
-      }
+      } catch (_) {}
     }
 
     if (_streamSource case final source?) {

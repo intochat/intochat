@@ -238,5 +238,4 @@ extension _BrainSessionGateActions on _BrainSessionGateState {
       }
     }
   }
-
 }

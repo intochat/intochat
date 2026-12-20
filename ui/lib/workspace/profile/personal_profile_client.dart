@@ -252,8 +252,7 @@ final class BrainPersonalProfileClient implements PersonalProfileClient {
           'SetProfile',
           [displayName.trim(), theme, defaultModel],
         );
-      } catch (_) {
-      }
+      } catch (_) {}
     }
     return raw == null
         ? PersonalProfileDto(

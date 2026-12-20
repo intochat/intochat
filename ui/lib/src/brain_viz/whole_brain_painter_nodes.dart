@@ -1,6 +1,6 @@
 part of 'whole_brain_painter.dart';
 
-extension _WholeBrainRenderEngineNodes on WholeBrainRenderEngine {
+extension WholeBrainRenderEngineNodes on WholeBrainRenderEngine {
   void _paintNodePrimitive({
     required Canvas canvas,
     required BrainVizPalette palette,
@@ -228,5 +228,4 @@ extension _WholeBrainRenderEngineNodes on WholeBrainRenderEngine {
     }
     return null;
   }
-
 }

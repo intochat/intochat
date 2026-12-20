@@ -188,7 +188,10 @@ extension _WholeBrainRenderEngineEdges on WholeBrainRenderEngine {
         activeCount++;
       } else {
         if ((dimCount + 1) * 4 > _dimEdgeLines.length) {
-          _dimEdgeLines = WholeBrainRenderEngine._growFloat32(_dimEdgeLines, _dimEdgeLines.length * 2);
+          _dimEdgeLines = WholeBrainRenderEngine._growFloat32(
+            _dimEdgeLines,
+            _dimEdgeLines.length * 2,
+          );
         }
         final b = dimCount * 4;
         _dimEdgeLines[b] = x0;
@@ -278,5 +281,4 @@ extension _WholeBrainRenderEngineEdges on WholeBrainRenderEngine {
       }
     }
   }
-
 }

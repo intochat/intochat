@@ -50,12 +50,14 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: _warmPaper,
+              color: _WarmPaperOnboardingFlowState._warmPaper,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: _voiceChecked
-                    ? _doneGreen.withValues(alpha: 0.45)
-                    : _hairline,
+                    ? _WarmPaperOnboardingFlowState._doneGreen.withValues(
+                        alpha: 0.45,
+                      )
+                    : _WarmPaperOnboardingFlowState._hairline,
               ),
             ),
             child: Column(
@@ -65,8 +67,12 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                   height: 56,
                   decoration: BoxDecoration(
                     color: _voiceChecked
-                        ? _doneGreen.withValues(alpha: 0.12)
-                        : _actionBlue.withValues(alpha: 0.1),
+                        ? _WarmPaperOnboardingFlowState._doneGreen.withValues(
+                            alpha: 0.12,
+                          )
+                        : _WarmPaperOnboardingFlowState._actionBlue.withValues(
+                            alpha: 0.1,
+                          ),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -75,7 +81,9 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                         : (_voiceChecking
                               ? LucideIcons.audioLines
                               : LucideIcons.mic),
-                    color: _voiceChecked ? _doneGreen : _actionBlue,
+                    color: _voiceChecked
+                        ? _WarmPaperOnboardingFlowState._doneGreen
+                        : _WarmPaperOnboardingFlowState._actionBlue,
                     size: 24,
                   ),
                 ),
@@ -89,7 +97,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: _inkStrong,
+                    color: _WarmPaperOnboardingFlowState._inkStrong,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -98,7 +106,10 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                       ? 'Audio input verified. You can change devices anytime in-call.'
                       : 'We only test locallyâ€”nothing is recorded or uploaded.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12.5, color: _inkMuted),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: _WarmPaperOnboardingFlowState._inkMuted,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 if (_voiceChecking)
@@ -111,7 +122,8 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                   FilledButton.icon(
                     key: const ValueKey('onboarding-voice-start-btn'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: _actionBlue,
+                      backgroundColor:
+                          _WarmPaperOnboardingFlowState._actionBlue,
                       foregroundColor: Colors.white,
                     ),
                     onPressed: _startVoiceCheck,
@@ -142,13 +154,19 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: _warmPaper,
+              color: _WarmPaperOnboardingFlowState._warmPaper,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _hairline),
+              border: Border.all(
+                color: _WarmPaperOnboardingFlowState._hairline,
+              ),
             ),
             child: const Row(
               children: [
-                Icon(LucideIcons.smartphone, size: 22, color: _actionBlue),
+                Icon(
+                  LucideIcons.smartphone,
+                  size: 22,
+                  color: _WarmPaperOnboardingFlowState._actionBlue,
+                ),
                 SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -159,13 +177,16 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: _inkStrong,
+                          color: _WarmPaperOnboardingFlowState._inkStrong,
                         ),
                       ),
                       SizedBox(height: 3),
                       Text(
                         'Pair anytime via QR or 6-digit code in Settings â†’ Devices.',
-                        style: TextStyle(fontSize: 12.5, color: _inkMuted),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: _WarmPaperOnboardingFlowState._inkMuted,
+                        ),
                       ),
                     ],
                   ),
@@ -207,26 +228,35 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: _warmPaper,
+              color: _WarmPaperOnboardingFlowState._warmPaper,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _hairline),
+              border: Border.all(
+                color: _WarmPaperOnboardingFlowState._hairline,
+              ),
             ),
             child: Column(
               children: [
-                const Icon(LucideIcons.sparkles, size: 28, color: _actionBlue),
+                const Icon(
+                  LucideIcons.sparkles,
+                  size: 28,
+                  color: _WarmPaperOnboardingFlowState._actionBlue,
+                ),
                 const SizedBox(height: 10),
                 const Text(
                   'Quiet by default.',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: _inkStrong,
+                    color: _WarmPaperOnboardingFlowState._inkStrong,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Brain: $brainLabel Â· Voice: ${_voiceChecked ? "Verified" : "Ready"}',
-                  style: const TextStyle(fontSize: 12.5, color: _inkMuted),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: _WarmPaperOnboardingFlowState._inkMuted,
+                  ),
                 ),
               ],
             ),
@@ -252,7 +282,10 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
             onPressed: _prevStep,
             child: const Text(
               'Back',
-              style: TextStyle(color: _inkMuted, fontWeight: FontWeight.w500),
+              style: TextStyle(
+                color: _WarmPaperOnboardingFlowState._inkMuted,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         const Spacer(),
@@ -262,7 +295,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
             child: Text(
               secondaryLabel,
               style: const TextStyle(
-                color: _inkMuted,
+                color: _WarmPaperOnboardingFlowState._inkMuted,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -272,7 +305,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
         FilledButton(
           key: ValueKey('onboarding-primary-btn-$_step'),
           style: FilledButton.styleFrom(
-            backgroundColor: _actionBlue,
+            backgroundColor: _WarmPaperOnboardingFlowState._actionBlue,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             shape: RoundedRectangleBorder(

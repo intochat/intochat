@@ -208,4 +208,3 @@ class _SwarmActivityPillState extends State<_SwarmActivityPill> {
     );
   }
 }
-

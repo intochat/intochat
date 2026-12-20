@@ -279,4 +279,3 @@ class DesktopBarPopover extends StatelessWidget {
     );
   }
 }
-

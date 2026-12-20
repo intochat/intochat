@@ -3,10 +3,7 @@ part of 'friendly_error_formatter.dart';
 const int _maxSafeInlineLength = 220;
 const int _maxStoredDiagnosticsLength = 16000;
 
-String _statusSummary(
-  String action,
-  int? statusCode,
-) => switch (statusCode) {
+String _statusSummary(String action, int? statusCode) => switch (statusCode) {
   401 => "Couldn't $action. Sign in again and try once more.",
   403 => "Couldn't $action. You don't have permission for this right now.",
   404 => "Couldn't $action. This service isn't available right now.",
@@ -40,8 +37,9 @@ String _stripDartErrorPrefixes(String raw) {
   return current;
 }
 
-({String? title, String? detail, int? status})?
-_tryParseProblemDetails(String raw) {
+({String? title, String? detail, int? status})? _tryParseProblemDetails(
+  String raw,
+) {
   final trimmed = raw.trim();
   if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
   try {
@@ -88,8 +86,10 @@ bool _looksLikeJson(String value) {
 bool _looksLikeTechnicalDump(String value) {
   if (value.length > _maxSafeInlineLength) return true;
   if (value.contains('\n')) return true;
-  if (_diagnosticMarkerPattern.hasMatch(value)) return true;
-  if (_networkPattern.hasMatch(value)) return true;
+  if (FriendlyErrorFormatter._diagnosticMarkerPattern.hasMatch(value)) {
+    return true;
+  }
+  if (FriendlyErrorFormatter._networkPattern.hasMatch(value)) return true;
   return false;
 }
 

@@ -1,6 +1,5 @@
 import '../../generated/wire_models.dart';
 
-
 extension BrainEntryKind on BrainEntry {
   bool get isCircle => kind == BrainKind.circle;
 }

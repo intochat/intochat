@@ -210,4 +210,3 @@ class _FileChipState extends State<FileChip> {
     );
   }
 }
-

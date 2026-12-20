@@ -134,4 +134,3 @@ class _CalcParser {
     return double.tryParse(s.substring(start, i));
   }
 }
-

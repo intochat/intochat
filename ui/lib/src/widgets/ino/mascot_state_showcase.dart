@@ -130,10 +130,7 @@ class _MascotStateShowcaseState extends State<MascotStateShowcase> {
                 Text(
                   'id: ${_selectedState.id} · base: ${_selectedState.baseExpression.name}'
                   '${_selectedState.overlayMarker != null ? ' · overlay: ${_selectedState.overlayMarker}' : ''}',
-                  style: UiType.textStyle(
-                    11,
-                    color: colors.muted,
-                  ),
+                  style: UiType.textStyle(11, color: colors.muted),
                 ),
               ],
             ),
@@ -164,7 +161,8 @@ class _MascotStateShowcaseState extends State<MascotStateShowcase> {
                         ? FontWeight.w600
                         : FontWeight.w500,
                   ),
-                  onSelected: (_) => setState(() => _selectedMascot = mascot.id),
+                  onSelected: (_) =>
+                      setState(() => _selectedMascot = mascot.id),
                 ),
             ],
           ),
@@ -216,7 +214,9 @@ class _MascotStateShowcaseState extends State<MascotStateShowcase> {
                     ChoiceChip(
                       label: Text(state.label),
                       selected: state == _selectedState,
-                      selectedColor: profile.accentColor.withValues(alpha: 0.16),
+                      selectedColor: profile.accentColor.withValues(
+                        alpha: 0.16,
+                      ),
                       side: BorderSide(
                         color: state == _selectedState
                             ? profile.accentColor

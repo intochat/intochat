@@ -291,4 +291,3 @@ class NodeContext {
 
   static IntentKind? intentKindOf(Object? value) => parseIntentKind(value);
 }
-

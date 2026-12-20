@@ -100,5 +100,4 @@ extension _ChartCardTable on _ChartCardState {
       ],
     ),
   );
-
 }

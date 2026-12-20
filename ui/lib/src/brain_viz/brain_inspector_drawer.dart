@@ -311,5 +311,4 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
       ),
     );
   }
-
 }

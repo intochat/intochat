@@ -47,7 +47,6 @@ Widget renderText(TextNode node, NodeContext ctx) => Builder(
   },
 );
 
-
 Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final c = UiColors.of(context);

@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -10,7 +10,6 @@ import 'package:webview_windows/webview_windows.dart';
 
 import '../../src/design/artcraft_web_url.dart' show resolveHttpOrigin;
 import 'embedded_browser_drm.dart';
-
 
 Future<int>? _environment;
 typedef EnvironmentFactory = Future<int> Function();
@@ -297,8 +296,7 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
   Future<void> _disconnect() async {
     try {
       await widget.onDisconnect?.call(_session);
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   @override

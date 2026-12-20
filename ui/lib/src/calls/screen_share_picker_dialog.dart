@@ -111,4 +111,3 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
     );
   }
 }
-

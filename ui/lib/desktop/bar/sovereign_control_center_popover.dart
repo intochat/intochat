@@ -53,7 +53,6 @@ class _SovereignControlCenterPopoverState
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
     final type = UiType.of(context);
     return ListenableBuilder(
       listenable: widget.controller,
@@ -94,7 +93,11 @@ class _SovereignControlCenterPopoverState
                   Expanded(
                     child: UiMixButton(
                       key: const ValueKey('sovereign-cc-wifi-button'),
-                      leading: Icon(LucideIcons.wifi, size: 14, color: c.accent),
+                      leading: Icon(
+                        LucideIcons.wifi,
+                        size: 14,
+                        color: c.accent,
+                      ),
                       label: snap.wifiSsid ?? 'Join Wi-Fi',
                       preset: _wifiExpanded
                           ? UiMixButtonStyle.soft
@@ -165,7 +168,9 @@ class _SovereignControlCenterPopoverState
                 children: [
                   UiMixIconButton(
                     key: const ValueKey('sovereign-cc-mute-toggle'),
-                    icon: snap.muted ? LucideIcons.volumeX : LucideIcons.volume2,
+                    icon: snap.muted
+                        ? LucideIcons.volumeX
+                        : LucideIcons.volume2,
                     tooltip: snap.muted ? 'Unmute' : 'Mute',
                     size: 32,
                     iconSize: 15,

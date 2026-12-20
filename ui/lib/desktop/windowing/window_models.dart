@@ -148,11 +148,7 @@ class DesktopTabSpec {
 const double kDesktopTitleBarHeight = 38.0;
 const double kSpatialCardHeaderHeight = 42.0;
 
-enum WindowChromeVariant {
-  floating,
-
-  spatialCard,
-}
+enum WindowChromeVariant { floating, spatialCard }
 
 class DesktopWindowActions {
   const DesktopWindowActions({

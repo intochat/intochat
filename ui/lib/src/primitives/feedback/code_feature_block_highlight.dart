@@ -100,7 +100,7 @@ extension _UiCodeFeatureBlockHighlight on _UiCodeFeatureBlockState {
           ),
         ];
       }
-      for (final heading in _gherkinHeadings) {
+      for (final heading in _UiCodeFeatureBlockState._gherkinHeadings) {
         if (trimmedLeft.startsWith(heading)) {
           final rest = trimmedLeft.substring(heading.length);
           return [

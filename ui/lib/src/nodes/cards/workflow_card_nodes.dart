@@ -57,7 +57,6 @@ Widget renderApprovalCard(ApprovalCardNode node, NodeContext ctx) {
   );
 }
 
-
 Widget renderChoiceCard(ChoiceCardNode node, NodeContext ctx) => ChoiceCard(
   source: cardSource('Ino'),
   question: node.question,
@@ -76,7 +75,6 @@ Widget renderChoiceCard(ChoiceCardNode node, NodeContext ctx) => ChoiceCard(
       : null,
 );
 
-
 Widget renderDraftCard(DraftCardNode node, NodeContext ctx) => DraftCard(
   key: ValueKey('draft:${node.id}'),
   source: cardSource(node.channel),
@@ -91,7 +89,6 @@ Widget renderDraftCard(DraftCardNode node, NodeContext ctx) => DraftCard(
   onSend: pressOf(node.send, ctx),
   onDiscard: pressOf(node.discard, ctx),
 );
-
 
 Widget renderRecordCard(RecordCardNode node, NodeContext ctx) => RecordCard(
   source: cardSource(node.objectLabel),
@@ -108,7 +105,6 @@ Widget renderRecordCard(RecordCardNode node, NodeContext ctx) => RecordCard(
   onOpen: pressOf(node.open, ctx),
 );
 
-
 Widget renderSecretCard(SecretCardNode node, NodeContext ctx) => SecretCard(
   source: cardSource(node.savedIn),
   data: SecretRequestData(
@@ -120,7 +116,6 @@ Widget renderSecretCard(SecretCardNode node, NodeContext ctx) => SecretCard(
   onEnter: pressOf(node.enter, ctx),
   onSkip: pressOf(node.skip, ctx),
 );
-
 
 Widget renderJobCard(JobCardNode node, NodeContext ctx) => JobCard(
   source: cardSource('Job'),

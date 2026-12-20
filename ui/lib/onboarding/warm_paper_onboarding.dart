@@ -185,6 +185,5 @@ class _WarmPaperOnboardingFlowState extends State<WarmPaperOnboardingFlow> {
     );
   }
 
-
   void _rebuild(VoidCallback fn) => setState(fn);
 }

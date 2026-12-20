@@ -15,10 +15,13 @@ extension _ChartCardPie on _ChartCardState {
 
     int? sliceAt(Offset pos) {
       if (total <= 0) return null;
-      final center = const Offset(_plotHeight / 2, _plotHeight / 2);
+      final center = const Offset(
+        _ChartCardState._plotHeight / 2,
+        _ChartCardState._plotHeight / 2,
+      );
       final delta = pos - center;
       final dist = delta.distance;
-      final radius = _plotHeight / 2 - 4;
+      final radius = _ChartCardState._plotHeight / 2 - 4;
       if (dist < radius * 0.45 || dist > radius + 6) return null;
       var angle = math.atan2(delta.dy, delta.dx) + math.pi / 2;
       if (angle < 0) angle += math.pi * 2;
@@ -33,15 +36,15 @@ extension _ChartCardPie on _ChartCardState {
     final hi = _hover != null && _hover! < pts.length ? _hover : null;
 
     return SizedBox(
-      height: _plotHeight + 22,
+      height: _ChartCardState._plotHeight + 22,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           Row(
             children: [
               SizedBox(
-                width: _plotHeight,
-                height: _plotHeight,
+                width: _ChartCardState._plotHeight,
+                height: _ChartCardState._plotHeight,
                 child: MouseRegion(
                   cursor: widget.onSelectPoint != null
                       ? SystemMouseCursors.click
@@ -190,19 +193,19 @@ extension _ChartCardPie on _ChartCardState {
       ),
     );
   }
+}
 
-  static List<double> _ticks(double maxV) {
-    if (maxV <= 0) return [0, 1];
-    final raw = maxV / 3;
-    final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
-    final step = [
-      1.0,
-      2.0,
-      2.5,
-      5.0,
-      10.0,
-    ].map((m) => m * mag).firstWhere((s) => s >= raw);
-    final n = (maxV / step).ceil();
-    return [for (var i = 0; i <= n; i++) step * i];
-  }
+List<double> _ticks(double maxV) {
+  if (maxV <= 0) return [0, 1];
+  final raw = maxV / 3;
+  final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+  final step = [
+    1.0,
+    2.0,
+    2.5,
+    5.0,
+    10.0,
+  ].map((m) => m * mag).firstWhere((s) => s >= raw);
+  final n = (maxV / step).ceil();
+  return [for (var i = 0; i <= n; i++) step * i];
 }

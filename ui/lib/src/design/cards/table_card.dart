@@ -8,9 +8,9 @@ import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 import 'card_shell.dart';
 
-
 part 'table_card_models.dart';
 part 'table_card_body.dart';
+
 typedef TableCard = TablePreviewCard;
 
 class TablePreviewCard extends StatefulWidget {
@@ -133,7 +133,15 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
         ? indexedRows
         : indexedRows.take(widget.visibleRows).toList();
 
-    final Widget body = _buildBody(c, tokens, d, shown, filteredCount, totalCount, query);
+    final Widget body = _buildBody(
+      c,
+      tokens,
+      d,
+      shown,
+      filteredCount,
+      totalCount,
+      query,
+    );
 
     final isGenericAppSource =
         d.from.trim().isEmpty || d.from.trim() == 'DigitalBrain';
@@ -326,5 +334,6 @@ class _TablePreviewCardState extends State<TablePreviewCard> {
       ],
     );
   }
+
   void _rebuild(VoidCallback fn) => setState(fn);
 }

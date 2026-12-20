@@ -68,4 +68,3 @@ class TableData {
   final String errorText;
   final String? sourceNeuronUri;
 }
-

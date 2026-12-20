@@ -257,5 +257,4 @@ extension _WindowHeaderFloating on _WindowHeaderBarState {
       ],
     );
   }
-
 }

@@ -97,4 +97,3 @@ _shown(QueryTableViewNode node, QueryTableProps props) {
     loaded: true,
   );
 }
-

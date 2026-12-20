@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 part 'shell_activation_types.dart';
+
 enum AppLifecycleKind {
   install('install'),
   update('update'),
@@ -190,5 +191,3 @@ sealed class ShellActivation {
 
   Map<String, dynamic> toWireMap({String? brainId});
 }
-
-@immutable
