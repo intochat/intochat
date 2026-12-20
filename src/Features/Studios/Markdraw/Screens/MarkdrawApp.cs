@@ -75,7 +75,10 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 
         var next = State with
         {
-            ActiveDocument = doc, Format = InferFormat(doc, content), Content = content, Elements = elements,
+            ActiveDocument = doc,
+            Format = InferFormat(doc, content),
+            Content = content,
+            Elements = elements,
             Status = $"Opened {doc} ({elements.Length} canvas element(s), rev {State.Revision})",
         };
         await Show(next);
@@ -108,8 +111,11 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         var nextRev = State.Revision + 1;
         var next = State with
         {
-            ActiveDocument = doc, Format = NormalizeSceneFormat(request.Format, doc, rawContent), Content = rawContent,
-            Revision = nextRev, Elements = elements,
+            ActiveDocument = doc,
+            Format = NormalizeSceneFormat(request.Format, doc, rawContent),
+            Content = rawContent,
+            Revision = nextRev,
+            Elements = elements,
             LastMutationSummary = $"Synced live canvas to {doc} ({elements.Length} element(s), rev {nextRev})",
             Status = $"Synced {doc} · {elements.Length} element(s) · rev {nextRev}",
         };
@@ -133,8 +139,12 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         var nextRev = State.Revision + 1;
         var next = State with
         {
-            ActiveDocument = doc, Format = InferFormat(doc, mergedContent), Content = mergedContent, Revision = nextRev,
-            Elements = elements, LastMutationSummary = mutationSummary,
+            ActiveDocument = doc,
+            Format = InferFormat(doc, mergedContent),
+            Content = mergedContent,
+            Revision = nextRev,
+            Elements = elements,
+            LastMutationSummary = mutationSummary,
             Status = $"{mutationSummary} · Saved to {doc} (rev {nextRev})",
         };
         await Show(next);
@@ -157,8 +167,13 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         var summary = $"Generated data-flow diagram '{title}' ({elements.Length} elements) in {doc}";
         var next = State with
         {
-            ActiveDocument = doc, Format = "markdraw", Content = generated, Revision = nextRev, Elements = elements,
-            LastMutationSummary = summary, Status = $"{summary} (rev {nextRev})",
+            ActiveDocument = doc,
+            Format = "markdraw",
+            Content = generated,
+            Revision = nextRev,
+            Elements = elements,
+            LastMutationSummary = summary,
+            Status = $"{summary} (rev {nextRev})",
         };
         await Show(next);
         await SyncCanvasChildAsync(next);
@@ -217,19 +232,12 @@ public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 
     protected override Node Render(MarkdrawAppState state)
     {
-        var isDslLens = string.Equals(state.ViewLens, "dsl", StringComparison.OrdinalIgnoreCase);
-        Node? canvasChild = isDslLens
+        var docName = Path.GetFileName(state.ActiveDocument);
+        Node? canvasChild = string.Equals(state.ViewLens, "dsl", StringComparison.OrdinalIgnoreCase)
             ? null
             : Child<IMarkdrawCanvas, CanvasProps>(
                 CanvasChildKey,
-                new CanvasProps(
-                    Title: $"Markdraw · {Path.GetFileName(state.ActiveDocument)}",
-                    Document: state.ActiveDocument,
-                    ShowGrid: true,
-                    IsEnabled: true,
-                    AutomationName: $"Markdraw Canvas {Path.GetFileName(state.ActiveDocument)}",
-                    SelectedElementId: state.SelectedElementId));
-
+                new CanvasProps(Title: $"Markdraw · {docName}", Document: state.ActiveDocument, ShowGrid: true, IsEnabled: true, AutomationName: $"Markdraw Canvas {docName}", SelectedElementId: state.SelectedElementId));
         return MarkdrawView.Render(state, canvasChild, LastRejection, this.Controls());
     }
 }

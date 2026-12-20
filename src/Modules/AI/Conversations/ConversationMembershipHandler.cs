@@ -30,7 +30,9 @@ internal sealed class ConversationMembershipHandler(ConversationNeuron grain, Co
 
             await grain.CommitStateAsync(State with
             {
-                TrustPosture = posture, Kind = kind, PostureLocked = true,
+                TrustPosture = posture,
+                Kind = kind,
+                PostureLocked = true,
                 Title = string.IsNullOrWhiteSpace(title) ? State.Title : title.Trim(),
                 LeadAgentId = string.IsNullOrWhiteSpace(leadAgentId) ? State.LeadAgentId : leadAgentId.Trim(),
             }, announce: false);

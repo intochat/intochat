@@ -99,7 +99,8 @@ internal static class TasksScreenView
                     detail: $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
                     automationName: "Task rule rejection"),
                 stageNeuron,
-            ]) { Gap = Space.Xs, Extents = [0, 1.0] };
+            ])
+            { Gap = Space.Xs, Extents = [0, 1.0] };
         }
 
         return new Column([stageNeuron]) { Gap = 0, Extents = [1.0] };

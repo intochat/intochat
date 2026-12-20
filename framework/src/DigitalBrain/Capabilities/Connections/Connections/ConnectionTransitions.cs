@@ -14,7 +14,10 @@ public static class ConnectionTransitions
         ArgumentNullException.ThrowIfNull(value);
         var next = state.WithSecret(authMethodId, value) with
         {
-            Status = ConnectionStatus.Connected, Account = account ?? state.Account, Detail = null, LastProbedAt = probedAt ?? state.LastProbedAt,
+            Status = ConnectionStatus.Connected,
+            Account = account ?? state.Account,
+            Detail = null,
+            LastProbedAt = probedAt ?? state.LastProbedAt,
         };
         return (next, new ConnectionConnected(connectorId, connectionId, authMethodId, next.Account, probedAt));
     }
@@ -27,7 +30,10 @@ public static class ConnectionTransitions
         ValidateIds(state, connectorId, connectionId);
         var next = state.WithOAuth(grant, access, refresh) with
         {
-            Status = ConnectionStatus.Connected, Account = account ?? state.Account, Detail = null, LastProbedAt = probedAt ?? state.LastProbedAt,
+            Status = ConnectionStatus.Connected,
+            Account = account ?? state.Account,
+            Detail = null,
+            LastProbedAt = probedAt ?? state.LastProbedAt,
         };
         return (next, new ConnectionConnected(connectorId, connectionId, grant.AuthMethodId, next.Account, probedAt));
     }
@@ -40,7 +46,9 @@ public static class ConnectionTransitions
         ArgumentException.ThrowIfNullOrWhiteSpace(authMethodId);
         var next = state with
         {
-            AuthMethodId = authMethodId, Account = account, Status = ConnectionStatus.Disconnected,
+            AuthMethodId = authMethodId,
+            Account = account,
+            Status = ConnectionStatus.Disconnected,
             Detail = "Shared into this brain; its credential is not sealed here yet.",
         };
         return (next, new ConnectionAdopted(connectorId, connectionId, authMethodId, account));

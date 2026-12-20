@@ -136,9 +136,14 @@ internal static partial class ResonanceSkillSynthesisService
         {
             snap = snap with
             {
-                Title = pending.Title, Summary = pending.Summary, CSharpSource = pending.CSharpSource,
-                FeatureText = pending.FeatureText, Sha256 = pending.Sha256, SubscribedSignals = pending.SubscribedSignals,
-                ScopedContracts = pending.ScopedContracts, LastVerification = pending.Verification,
+                Title = pending.Title,
+                Summary = pending.Summary,
+                CSharpSource = pending.CSharpSource,
+                FeatureText = pending.FeatureText,
+                Sha256 = pending.Sha256,
+                SubscribedSignals = pending.SubscribedSignals,
+                ScopedContracts = pending.ScopedContracts,
+                LastVerification = pending.Verification,
             };
         }
 

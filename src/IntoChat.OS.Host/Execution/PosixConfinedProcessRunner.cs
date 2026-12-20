@@ -46,10 +46,15 @@ public sealed class PosixConfinedProcessRunner : ConfinedProcessRunnerBase
         var (mode, fileName, arguments) = ResolvePosixLauncher(spec, tempDir);
         var psi = new ProcessStartInfo(fileName)
         {
-            WorkingDirectory = spec.WorkingDirectory, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = spec.WorkingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var arg in arguments) { psi.ArgumentList.Add(arg); }
         psi.Environment.Clear();

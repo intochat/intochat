@@ -178,7 +178,11 @@ internal static class SettingsProviderProjection
 
         var accel = hardware.Accelerators.Where(static a => a != Accelerator.Cpu).Select(static a => a switch
         {
-            Accelerator.Cuda => "CUDA", Accelerator.DirectML => "DirectML", Accelerator.Npu => "NPU", Accelerator.Metal => "Metal", _ => a.ToString(),
+            Accelerator.Cuda => "CUDA",
+            Accelerator.DirectML => "DirectML",
+            Accelerator.Npu => "NPU",
+            Accelerator.Metal => "Metal",
+            _ => a.ToString(),
         }).Distinct(StringComparer.Ordinal).ToArray();
         if (accel.Length > 0) { parts.Add(string.Join(", ", accel)); }
         else if (hardware.Accelerators.Contains(Accelerator.Cpu)) { parts.Add("CPU"); }

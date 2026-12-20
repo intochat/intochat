@@ -89,9 +89,14 @@ internal static partial class CreatorSkillsDomain
         CreatorBehaviorEntry entry, string experienceId, string featureText, string csharpSource, BehaviorCapabilities caps, bool hasUnsavedEdits)
         => CreatorBehaviorCatalog.BuildEntry(entry.ScriptId, entry.DisplayName, experienceId, entry.Origin, featureText, csharpSource, caps, hasUnsavedEdits) with
         {
-            IsMounted = entry.IsMounted, MountStatus = entry.MountStatus, MountedSha256 = entry.MountedSha256,
-            LastError = entry.LastError, ProcessedCount = entry.ProcessedCount, Version = entry.Version,
-            ConsentedContracts = entry.ConsentedContracts, PendingRevision = entry.PendingRevision,
+            IsMounted = entry.IsMounted,
+            MountStatus = entry.MountStatus,
+            MountedSha256 = entry.MountedSha256,
+            LastError = entry.LastError,
+            ProcessedCount = entry.ProcessedCount,
+            Version = entry.Version,
+            ConsentedContracts = entry.ConsentedContracts,
+            PendingRevision = entry.PendingRevision,
         };
 
     internal static async Task<BehaviorCapabilities> InspectCapabilitiesSafeAsync(

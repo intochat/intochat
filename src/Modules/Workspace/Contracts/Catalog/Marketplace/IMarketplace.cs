@@ -1,10 +1,12 @@
 using DigitalBrain.Access;
 using Orleans;
 using Orleans.Concurrency;
+using Orleans.Metadata;
 
 namespace IntoChat.OS.Modules.Apps;
 
 [Alias("apps.marketplace")]
+[DefaultGrainType("apps.marketplace")]
 [Shareable, Public]
 public interface IMarketplace : IGrainWithStringKey
 {

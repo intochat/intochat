@@ -69,6 +69,7 @@ public sealed class AotPreservationGenerator : IIncrementalGenerator
             symbol.IsValueType,
             isEnum,
             registerJsonType && !AotJsonMetadataEmitter.ImplementsServiceOrGrain(symbol, hasOrleans),
+            Rules.DerivesFrom(symbol, Rules.NeuronType) || Rules.DerivesFrom(symbol, Rules.ModuleType),
             proxy,
             new EquatableArray<DiscoveredType>(referenced));
     }

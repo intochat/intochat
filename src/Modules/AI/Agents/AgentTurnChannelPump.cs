@@ -63,7 +63,8 @@ internal static class AgentTurnChannelPump
             var usage = finalResponse.Usage;
             await emitBufferedAsync(new AgentTurnEvent.Completed(
                 [.. finalResponse.Messages.Select(InferenceMapping.FromChatMessage)],
-                usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount)) { GiReceipt = provider.CurrentReceipt }, runCt).ConfigureAwait(false);
+                usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount))
+            { GiReceipt = provider.CurrentReceipt }, runCt).ConfigureAwait(false);
             await emitBufferedAsync(new AgentTurnEvent.Finished(), runCt).ConfigureAwait(false);
         }
         finally { writer.TryComplete(); }

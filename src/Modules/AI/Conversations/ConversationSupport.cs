@@ -106,8 +106,16 @@ internal sealed class ConversationSupport(
         return new(convId, s.Revision, [.. s.Participants], [.. effectiveLog.Select(static l => l.Entry)], activeRun, [.. s.Runs], s.Blocked,
             s.TrustPosture == ThreadTrustPosture.CrossBrainShared ? [] : [.. s.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal)])
         {
-            Replacing = s.Replacing, TrustPosture = s.TrustPosture, Kind = s.Kind, Title = s.Title, LeadAgentId = s.LeadAgentId,
-            PinnedScreens = s.PinnedScreens, PresentAccounts = ActivePresence(presence), SeatedAgents = ProjectAgents(s), HandoffLimitNotice = s.HandoffLimitNotice, Archived = s.Archived,
+            Replacing = s.Replacing,
+            TrustPosture = s.TrustPosture,
+            Kind = s.Kind,
+            Title = s.Title,
+            LeadAgentId = s.LeadAgentId,
+            PinnedScreens = s.PinnedScreens,
+            PresentAccounts = ActivePresence(presence),
+            SeatedAgents = ProjectAgents(s),
+            HandoffLimitNotice = s.HandoffLimitNotice,
+            Archived = s.Archived,
         };
     }
 
@@ -141,19 +149,13 @@ internal sealed class ConversationSupport(
     public static Participant[] WithParticipants(Participant[] existing, params Participant[] additions)
     {
         List<Participant>? list = null;
-        foreach (var addition in additions)
-        {
-            if (!(list is null ? existing.Contains(addition) : list.Contains(addition))) { list ??= [.. existing]; list.Add(addition); }
-        }
+        foreach (var addition in additions) { if (!(list is null ? existing.Contains(addition) : list.Contains(addition))) { list ??= [.. existing]; list.Add(addition); } }
         return list is null ? existing : [.. list];
     }
 
     public static string LatestPreview(ConversationState state)
     {
-        for (var i = state.Log.Length - 1; i >= 0; i--)
-        {
-            if (state.Log[i].Entry is Said { Visible: Visibility.Everyone, Deleted: false } said && !string.IsNullOrWhiteSpace(said.Text)) { return Threads.PreviewFrom(said.Text) ?? ""; }
-        }
+        for (var i = state.Log.Length - 1; i >= 0; i--) { if (state.Log[i].Entry is Said { Visible: Visibility.Everyone, Deleted: false } said && !string.IsNullOrWhiteSpace(said.Text)) { return Threads.PreviewFrom(said.Text) ?? ""; } }
         return "";
     }
 
@@ -186,17 +188,11 @@ internal sealed class ConversationSupport(
         string text, AttachmentRef[]? attachments, string? clientMessageId, EntryId? replyTo, int maxSayChars, ModelId? model = null)
         => Prep.PrepareUserMessageAsync(state, convId, author, isSameBrain, callerBrain, text, attachments, clientMessageId, replyTo, maxSayChars, model);
 
-    public (ConversationState NextState, ConversationEntry Entry, AssistantReplyPosted? Signal) PrepareAssistantReply(
-        ConversationState state, ConversationId convId, string replyId, EntryId entryId, string agentHandle,
-        string maskedText, ModelId? model, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces)
-        => Prep.PrepareAssistantReply(state, convId, replyId, entryId, agentHandle, maskedText, model, visibility, cards, replaces);
+    public (ConversationState NextState, ConversationEntry Entry, AssistantReplyPosted? Signal) PrepareAssistantReply(ConversationState state, ConversationId convId, string replyId, EntryId entryId, string agentHandle, string maskedText, ModelId? model, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces) => Prep.PrepareAssistantReply(state, convId, replyId, entryId, agentHandle, maskedText, model, visibility, cards, replaces);
 
-    public Task<(ConversationState NextState, UserMessagePosted UserSignal, AssistantReplyPosted ReplySignal, string Activity)?> PrepareVoicedAsync(
-        ConversationState state, ConversationId convId, AccountId account, string heard, string reply, ModelId model, string id)
-        => Prep.PrepareVoicedAsync(state, convId, account, heard, reply, model, id);
+    public Task<(ConversationState NextState, UserMessagePosted UserSignal, AssistantReplyPosted ReplySignal, string Activity)?> PrepareVoicedAsync(ConversationState state, ConversationId convId, AccountId account, string heard, string reply, ModelId model, string id) => Prep.PrepareVoicedAsync(state, convId, account, heard, reply, model, id);
 
-    public static ConversationState? PrepareSeat(ConversationState state, string agentId, AgentDefinition definition, bool humanPresent)
-        => ConversationMessagePrep.PrepareSeat(state, agentId, definition, humanPresent);
+    public static ConversationState? PrepareSeat(ConversationState state, string agentId, AgentDefinition definition, bool humanPresent) => ConversationMessagePrep.PrepareSeat(state, agentId, definition, humanPresent);
 
     public async Task<(ConversationState NextState, bool Announce)?> TryImportLegacyAsync(ConversationState state, AccountId callerAccount)
     {

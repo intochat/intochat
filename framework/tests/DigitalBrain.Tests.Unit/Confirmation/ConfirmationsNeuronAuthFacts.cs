@@ -83,7 +83,10 @@ public sealed class ConfirmationsNeuronAuthFacts
         NeuronAttachment.Attach(neuron, context);
         var plan = ConfirmationsNeuronFacts.Plan("cf-pr-human") with
         {
-            RequiresPerson = true, Kind = "pr-approval", Subject = "repo#42", Expiry = TimeSpan.FromHours(48),
+            RequiresPerson = true,
+            Kind = "pr-approval",
+            Subject = "repo#42",
+            Expiry = TimeSpan.FromHours(48),
         };
         Assert.Null(await neuron.Request(plan));
 

@@ -156,8 +156,13 @@ internal sealed partial class UiIntrospectorNeuron(
         var viewJson = screen.View is null ? "" : Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(screen.View, typeof(View)));
         return new UiScreenSnapshot
         {
-            AppId = screen.AppId, Title = screen.Title, Kind = screen.Kind, Generation = screen.Generation, Nodes = nodes,
-            ViewJson = viewJson.Length <= MaxViewJsonChars ? viewJson : viewJson[..MaxViewJsonChars] + "...", Summary = Summarize(nodes),
+            AppId = screen.AppId,
+            Title = screen.Title,
+            Kind = screen.Kind,
+            Generation = screen.Generation,
+            Nodes = nodes,
+            ViewJson = viewJson.Length <= MaxViewJsonChars ? viewJson : viewJson[..MaxViewJsonChars] + "...",
+            Summary = Summarize(nodes),
         };
     }
 
@@ -183,8 +188,13 @@ internal sealed partial class UiIntrospectorNeuron(
         States = graph.States.Select(static s => new UiStateGraphNode(s.Id, s.Depth, s.Label)).ToArray(),
         Transitions = graph.Transitions.Select(static t => new UiStateGraphEdge
         {
-            FromId = t.FromId, ToId = t.ToId, Command = t.Command, Accepted = t.Accepted,
-            Signals = [.. t.Signals], BrokenRules = [.. t.BrokenRules], Messages = [.. t.Messages],
+            FromId = t.FromId,
+            ToId = t.ToId,
+            Command = t.Command,
+            Accepted = t.Accepted,
+            Signals = [.. t.Signals],
+            BrokenRules = [.. t.BrokenRules],
+            Messages = [.. t.Messages],
         }).ToArray(),
         Violations = graph.Violations.Select(static v => $"[{v.StateId}] {v.Kind} '{v.Name}': {v.Message}").ToArray(),
         Dot = graph.ToDot(),

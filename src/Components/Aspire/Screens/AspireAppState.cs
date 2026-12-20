@@ -112,7 +112,9 @@ public sealed record AspireAppState(
         _ = TryNormalizeBaseUrl(baseUrl, out var normalized);
         return Decision.Accept(this with
         {
-            BaseUrl = normalized!, IsConfiguredEndpoint = true, ShowConnectBar = false,
+            BaseUrl = normalized!,
+            IsConfiguredEndpoint = true,
+            ShowConnectBar = false,
             Status = $"Connected to Aspire Dashboard ({TryExtractAuthority(normalized!) ?? normalized!})",
         });
     }
@@ -167,8 +169,13 @@ public sealed record AspireAppState(
         var detail = nextTrace is not null ? $"Trace {ShortTrace(nextTrace)}" : FormatSectionLabel(nextSection);
         return this with
         {
-            BaseUrl = nextBaseUrl, IsConfiguredEndpoint = nextConfigured, ShowConnectBar = false,
-            Section = nextSection, TraceId = nextTrace, LastTransition = normalizedTransition, Status = $"Aspire Dashboard · {detail}",
+            BaseUrl = nextBaseUrl,
+            IsConfiguredEndpoint = nextConfigured,
+            ShowConnectBar = false,
+            Section = nextSection,
+            TraceId = nextTrace,
+            LastTransition = normalizedTransition,
+            Status = $"Aspire Dashboard · {detail}",
         };
     }
 

@@ -40,7 +40,8 @@ internal static class AgentRunLifecycle
             var cancelled = open with { Status = AgentRunStatus.Cancelled, EndedAt = now, Error = null };
             return (state with
             {
-                ActiveRun = null, Replacing = null,
+                ActiveRun = null,
+                Replacing = null,
                 CancelledRunIds = RememberTombstone(state.CancelledRunIds, open.RunId),
                 Runs = ConversationSupport.KeepRun(state.Runs, cancelled),
             }, Applied: true);
@@ -58,7 +59,8 @@ internal static class AgentRunLifecycle
             var closed = open with { Status = AgentRunStatus.Cancelled, EndedAt = now, Error = null, Reply = partialReply };
             return (state with
             {
-                ActiveRun = null, Replacing = null,
+                ActiveRun = null,
+                Replacing = null,
                 CancelledRunIds = RememberTombstone(state.CancelledRunIds, open.RunId),
                 Runs = ConversationSupport.KeepRun(state.Runs, closed),
             }, open.RunId, StateChanged: true);

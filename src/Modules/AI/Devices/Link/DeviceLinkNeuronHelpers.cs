@@ -103,18 +103,18 @@ internal sealed partial class DeviceLinkNeuron
         bool effectiveFolders,
         bool effectiveConsole,
         bool effectiveEngineering) => new()
-    {
-        State = state,
-        Server = State.Server,
-        DeviceName = string.IsNullOrEmpty(State.DeviceName) ? DefaultDeviceName() : State.DeviceName,
-        JoinedAt = State.JoinedAt,
-        LastContactedAt = lastContactedAt,
-        AllowClientCodeSandbox = effectiveSandbox,
-        CircleId = State.CircleId,
-        AllowWindowsFolderGateway = effectiveFolders,
-        AllowConsole = effectiveConsole,
-        AllowConnectedEngineering = effectiveEngineering,
-    };
+        {
+            State = state,
+            Server = State.Server,
+            DeviceName = string.IsNullOrEmpty(State.DeviceName) ? DefaultDeviceName() : State.DeviceName,
+            JoinedAt = State.JoinedAt,
+            LastContactedAt = lastContactedAt,
+            AllowClientCodeSandbox = effectiveSandbox,
+            CircleId = State.CircleId,
+            AllowWindowsFolderGateway = effectiveFolders,
+            AllowConsole = effectiveConsole,
+            AllowConnectedEngineering = effectiveEngineering,
+        };
 
     private ComputeCapabilityAdvertisement BuildComputeCapabilityAdvertisement(
         DeviceLinkRecord record,

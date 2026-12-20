@@ -6,7 +6,8 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Devices; using IntoChat.OS.Runtime;
+using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Runtime;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -218,18 +219,10 @@ public sealed class ModelCatalog
 
     private async Task<ResolvedModel> MaterializeDecisionAsync(ModelDecision decision, IAiCredentials credentials, CancellationToken ct)
     {
-        if (decision.MissingCredentialProvider is { } missing)
-        {
-            await credentials.RequireReady(missing == AiProvider.TypeSafe ? AiIntegrations.TypeSafe.Id : AiIntegrations.IdOf(missing), ct).ConfigureAwait(false);
-        }
+        if (decision.MissingCredentialProvider is { } missing) { await credentials.RequireReady(missing == AiProvider.TypeSafe ? AiIntegrations.TypeSafe.Id : AiIntegrations.IdOf(missing), ct).ConfigureAwait(false); }
         if (decision.UnavailableDetail is { Length: > 0 } detail) { throw new NoProviderConfiguredException(detail); }
-
         var resolved = decision.Model ?? throw new NoProviderConfiguredException("No AI provider is configured.");
-        if (decision.FallbackFromDeviceModelId is { Length: > 0 } deviceModelId)
-        {
-            _logger.LogInformation("device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).", deviceModelId, resolved.Model, decision.FallbackReason);
-        }
-
+        if (decision.FallbackFromDeviceModelId is { Length: > 0 } deviceModelId) { _logger.LogInformation("device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).", deviceModelId, resolved.Model, decision.FallbackReason); }
         return resolved;
     }
 

@@ -147,8 +147,13 @@ public sealed class VaultNeuron(
 
     private static SecretRecord Copy(SecretRecord record, string sealedSecret) => new()
     {
-        FieldPath = record.FieldPath, Kind = record.Kind, IsSecret = record.IsSecret,
-        Label = record.Label, IsSet = record.IsSet, SealedValue = record.SealedValue, SealedSecret = sealedSecret,
+        FieldPath = record.FieldPath,
+        Kind = record.Kind,
+        IsSecret = record.IsSecret,
+        Label = record.Label,
+        IsSet = record.IsSet,
+        SealedValue = record.SealedValue,
+        SealedSecret = sealedSecret,
     };
 
     private static VaultState Copy(VaultState state) => new()

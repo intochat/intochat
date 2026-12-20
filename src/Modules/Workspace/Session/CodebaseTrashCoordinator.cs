@@ -39,7 +39,8 @@ internal sealed class CodebaseTrashCoordinator(
         var plan = new ConfirmationPlan(
             "trash-" + Guid.NewGuid().ToString("N"), ConfirmationAction.Delete, Destructive: true,
             "Trash file?", $"Remove '{clean}' from the working tree. This cannot be undone from the codebase session.",
-            "Trash", "Keep", clean) { RequiresPerson = true, Kind = "codebase.trash", Subject = clean };
+            "Trash", "Keep", clean)
+        { RequiresPerson = true, Kind = "codebase.trash", Subject = clean };
 
         var (approved, pending) = await getPorts().ConfirmAsync(plan, ct).ConfigureAwait(false);
         if (pending)
@@ -84,7 +85,10 @@ internal sealed class CodebaseTrashCoordinator(
             ? CodebaseSelection.None : (state.Selection ?? CodebaseSelection.None);
         var next = state with
         {
-            TreeNodes = treeFiles, Selection = nextSelection, Revision = state.Revision + 1, LastAction = "trash",
+            TreeNodes = treeFiles,
+            Selection = nextSelection,
+            Revision = state.Revision + 1,
+            LastAction = "trash",
             PendingTrash = [.. state.PendingTrash.Where(e => !string.Equals(e.PlanId, planId, StringComparison.Ordinal))],
         };
         await saveWithSelectionChanged(next, new CodebaseSelectionChanged(next.Selection ?? CodebaseSelection.None, by)).ConfigureAwait(false);

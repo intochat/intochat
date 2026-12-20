@@ -72,7 +72,9 @@ internal static class AppsMemoryDomain
         var nextApps = await AppsMemoryLoader.LoadMemoryAsync(turn, state.Apps with
         {
             MemoryEditingId = string.Equals(state.Apps.MemoryEditingId, itemId, StringComparison.Ordinal) ? null : state.Apps.MemoryEditingId,
-            MemoryUndo = undo, Error = null, MemoryNotice = existing is null ? "Deleted memory item." : $"Deleted '{existing.Subject}'.",
+            MemoryUndo = undo,
+            Error = null,
+            MemoryNotice = existing is null ? "Deleted memory item." : $"Deleted '{existing.Subject}'.",
         });
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }

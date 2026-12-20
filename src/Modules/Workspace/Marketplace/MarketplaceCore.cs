@@ -223,12 +223,7 @@ internal sealed class MarketplaceCore(
     {
         var digest = SkillBundle.ComputeDigest(norm.Manifest, norm.CompiledHeads, norm.WeightBlobs, norm.Expertise, norm.Scripts, norm.FeatureFiles, norm.OwnerRules);
         var publishedAt = norm.Manifest.PublishedAt == DateTimeOffset.UnixEpoch ? (time ?? TimeProvider.System).GetUtcNow() : norm.Manifest.PublishedAt;
-        var updatedManifest = norm.Manifest with
-        {
-            Sha256 = digest, PublishedAt = publishedAt, CompiledHeadCount = norm.CompiledHeads?.Length ?? 0, ZettelCount = norm.Expertise?.Zettels?.Length ?? 0,
-            RuleCount = norm.Expertise?.Rules?.Length ?? 0, ScriptCount = norm.Scripts?.Length ?? 0, FeatureCount = norm.FeatureFiles?.Length ?? 0,
-            OwnerRuleCount = norm.OwnerRules?.Length ?? norm.Manifest.OwnerRuleCount,
-        };
+        var updatedManifest = norm.Manifest with { Sha256 = digest, PublishedAt = publishedAt, CompiledHeadCount = norm.CompiledHeads?.Length ?? 0, ZettelCount = norm.Expertise?.Zettels?.Length ?? 0, RuleCount = norm.Expertise?.Rules?.Length ?? 0, ScriptCount = norm.Scripts?.Length ?? 0, FeatureCount = norm.FeatureFiles?.Length ?? 0, OwnerRuleCount = norm.OwnerRules?.Length ?? norm.Manifest.OwnerRuleCount };
         var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(norm with { Manifest = updatedManifest, Sha256 = digest }, MarketplaceContractsJson.Default.SkillBundle);
         if (bytes.Length > SkillBundle.MaxBundleBytes) { throw new InvalidDataException($"SkillBundle '{updatedManifest.SkillId}' exceeds the {SkillBundle.MaxBundleBytes}-byte (20 MiB) limit."); }
         var withSize = norm with { Manifest = updatedManifest with { TotalSizeBytes = bytes.LongLength }, Sha256 = digest };

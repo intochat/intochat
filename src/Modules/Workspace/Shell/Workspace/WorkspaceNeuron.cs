@@ -134,8 +134,13 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         }
         return state with
         {
-            OpenViews = openViews, FocusedViewId = focusedViewId, Pins = next.Pins, Windows = windows,
-            Favourites = next.Favourites ?? state.Favourites ?? [], Path = [BrainId], Open = [],
+            OpenViews = openViews,
+            FocusedViewId = focusedViewId,
+            Pins = next.Pins,
+            Windows = windows,
+            Favourites = next.Favourites ?? state.Favourites ?? [],
+            Path = [BrainId],
+            Open = [],
             Receipts = [.. state.Receipts.TakeLast(63), new WorkspaceReceipt(operationId, digest)],
         };
     }

@@ -52,7 +52,10 @@ internal sealed class ConversationMessagePrep(
         var entry = new Said(entryId, assistant, now, maskedText, model, replaces, new SenderIdentity(agentHandle, displayName, SenderKind.Agent, state.TrustPosture == ThreadTrustPosture.CrossBrainShared), Visible: visibility);
         var run = (state.ActiveRun is { RunId: var activeId } && activeId == replyId ? state.ActiveRun : new AgentRun(replyId, AgentRunStatus.Completed, "", now)) with
         {
-            Status = AgentRunStatus.Completed, EndedAt = now, Reply = maskedText, Posted = entryId.Value.StartsWith("post/", StringComparison.Ordinal),
+            Status = AgentRunStatus.Completed,
+            EndedAt = now,
+            Reply = maskedText,
+            Posted = entryId.Value.StartsWith("post/", StringComparison.Ordinal),
         };
         var next = state with { PostureLocked = true, Participants = ConversationSupport.WithParticipants(state.Participants, assistant), Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. ConversationSupport.BuildCardEntries(cards, replyId, assistant, now), entry]), ActiveRun = null, Replacing = null, Runs = ConversationSupport.KeepRun(state.Runs, run) };
         var signal = visibility == Visibility.Everyone ? new AssistantReplyPosted(convId, entryId, replyId, agentHandle, maskedText, state.Revision + 1, cards) : null;

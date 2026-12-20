@@ -490,6 +490,10 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         }
         psi.Environment[ToEnvKey(TopologyContext.SiloPortKey)] = ports.SiloPort.ToString(CultureInfo.InvariantCulture);
         psi.Environment[ToEnvKey(TopologyContext.GatewayPortKey)] = ports.GatewayPort.ToString(CultureInfo.InvariantCulture);
+        if (options.ExtraConfiguration is null || !options.ExtraConfiguration.Keys.Any(k => string.Equals(k, "IntoChatOS:Modules:mesh:Options:Enabled", StringComparison.OrdinalIgnoreCase)))
+        {
+            psi.Environment["IntoChatOS__Modules__mesh__Options__Enabled"] = "false";
+        }
 
         if (options.DisableLocalOllamaProbe)
         {

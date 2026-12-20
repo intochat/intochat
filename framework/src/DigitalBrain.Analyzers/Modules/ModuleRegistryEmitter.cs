@@ -152,6 +152,14 @@ internal static class ModuleRegistryEmitter
 
     private static void EmitMethodAndHolder(StringBuilder sb, RegistryTarget target, EquatableArray<string> modules, int indent)
     {
+        foreach (var typeName in modules)
+        {
+            Indent(sb, indent);
+            sb.Append("[global::System.Diagnostics.CodeAnalysis.DynamicDependency(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods | global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties | global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields, typeof(")
+                .Append(typeName)
+                .AppendLine("))]");
+        }
+
         Indent(sb, indent);
         sb.Append(target.Accessibility)
             .Append(" static partial global::System.Collections.Generic.IReadOnlyList<global::System.Type> ")

@@ -129,10 +129,18 @@ public sealed record CreativeStudioAppState(
         var entry = new CreativeStudioHistoryEntry($"edit-{currentHistory.Length + 1}", outcome.StudioId, outcome.CommandId, outcome.CommandTitle, outcome.ExecutionMode, outcome.OutputDocument);
         return this with
         {
-            ActiveStudioId = outcome.StudioId, ExecutionMode = outcome.ExecutionMode, ActiveDocument = outcome.InputDocument,
-            OutputDocument = outcome.OutputDocument, LastCommandId = outcome.CommandId, LastCommandTitle = outcome.CommandTitle,
-            PreviewDataUrl = outcome.PreviewDataUrl ?? string.Empty, Status = outcome.Summary, LayersOrTracks = outcome.LayersOrTracks,
-            HiddenLayerIndices = [], ActivePreset = activePreset ?? ActivePreset, History = [.. currentHistory.TakeLast(9), entry],
+            ActiveStudioId = outcome.StudioId,
+            ExecutionMode = outcome.ExecutionMode,
+            ActiveDocument = outcome.InputDocument,
+            OutputDocument = outcome.OutputDocument,
+            LastCommandId = outcome.CommandId,
+            LastCommandTitle = outcome.CommandTitle,
+            PreviewDataUrl = outcome.PreviewDataUrl ?? string.Empty,
+            Status = outcome.Summary,
+            LayersOrTracks = outcome.LayersOrTracks,
+            HiddenLayerIndices = [],
+            ActivePreset = activePreset ?? ActivePreset,
+            History = [.. currentHistory.TakeLast(9), entry],
         };
     }
 

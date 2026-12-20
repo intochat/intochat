@@ -128,8 +128,12 @@ public static class CreatorBehaviorCatalog
             {
                 byId[prev.ScriptId] = prev with
                 {
-                    Origin = builtin.Origin, IsMounted = false, MountStatus = null,
-                    MountedSha256 = null, LastError = null, ProcessedCount = 0,
+                    Origin = builtin.Origin,
+                    IsMounted = false,
+                    MountStatus = null,
+                    MountedSha256 = null,
+                    LastError = null,
+                    ProcessedCount = 0,
                 };
             }
         }
@@ -153,10 +157,13 @@ public static class CreatorBehaviorCatalog
         {
             CSharpSource = hasManifestSource ? m.CSharpSource! : current.CSharpSource,
             Sha256 = hasManifestSource && !string.IsNullOrWhiteSpace(m.Sha256) ? m.Sha256 : current.Sha256,
-            IsMounted = true, MountStatus = m.Status, MountedSha256 = m.Sha256,
+            IsMounted = true,
+            MountStatus = m.Status,
+            MountedSha256 = m.Sha256,
             ScopedContracts = m.ScopedContracts.Length > 0 ? m.ScopedContracts : current.ScopedContracts,
             SubscribedSignals = m.SubscribedSignals.Length > 0 ? m.SubscribedSignals : current.SubscribedSignals,
-            LastError = m.LastError, ProcessedCount = m.ProcessedCount,
+            LastError = m.LastError,
+            ProcessedCount = m.ProcessedCount,
             ExperienceId = string.IsNullOrWhiteSpace(m.ExperienceId) ? current.ExperienceId : m.ExperienceId,
         };
     }
@@ -191,6 +198,9 @@ public static class CreatorBehaviorCatalog
 
     private static int OriginOrder(string origin) => origin switch
     {
-        "builtin" => 0, "mounted" => 1, "draft" => 2, _ => 3,
+        "builtin" => 0,
+        "mounted" => 1,
+        "draft" => 2,
+        _ => 3,
     };
 }

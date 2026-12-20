@@ -1,9 +1,7 @@
-using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
@@ -71,8 +69,15 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         {
             return null;
         }
-        return RuntimeFeature.IsDynamicCodeSupported ? GetReflectionTypeInfo(type, options) : null;
+        return RuntimeFeature.IsDynamicCodeSupported
+            ? GetReflectionTypeInfo(type, options)
+            : RuntimeAotConverters.CreateFallbackTypeInfo(type, options);
     }
+
+    private static JsonTypeInfo? GetRegisteredTypeInfo(Type type, JsonSerializerOptions options) =>
+        RuntimeProtocol.Json.TypeInfoResolver is RuntimeTypeInfoResolver resolver
+            ? Volatile.Read(ref resolver._combined).GetTypeInfo(type, options)
+            : ((IJsonTypeInfoResolver)RuntimeJsonContext.Default).GetTypeInfo(type, options);
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Guarded by RuntimeFeature.IsDynamicCodeSupported.")]
@@ -86,7 +91,7 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
         using var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = RuntimeProtocol.Json.Encoder, Indented = false, MaxDepth = RuntimeProtocol.Json.MaxDepth });
-        WriteAotValue(writer, value, value?.GetType() ?? type, RuntimeProtocol.Json);
+        WriteAotValue(writer, value, type, RuntimeProtocol.Json);
         writer.Flush();
         return buffer.WrittenSpan.ToArray();
     }
@@ -99,7 +104,12 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
             return;
         }
         var actualType = value.GetType();
-        if (RuntimeProtocol.Json.TypeInfoResolver?.GetTypeInfo(actualType, options) is { } info && info.Converter is not null && !RuntimeFeature.IsDynamicCodeSupported)
+        if (type != actualType && type.IsDefined(typeof(JsonDerivedTypeAttribute), inherit: false))
+        {
+            RuntimeAotConverters.Get(type).Write(writer, value, options);
+            return;
+        }
+        if (GetRegisteredTypeInfo(actualType, options) is { } info && info.Converter is not null)
         {
             JsonSerializer.Serialize(writer, value, info);
             return;
@@ -108,23 +118,13 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         {
             return;
         }
-        if (value is IDictionary dict)
-        {
-            WriteDictionary(writer, dict, options);
-            return;
-        }
-        if (value is IEnumerable items && value is not string)
-        {
-            WriteEnumerable(writer, items, options);
-            return;
-        }
-        throw new NotSupportedException($"Type '{actualType.FullName}' is not registered in RuntimeProtocol for Native AOT serialization.");
+        RuntimeAotConverters.Get(actualType).Write(writer, value, options);
     }
 
     public static object? ReadAotValue(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null) { return null; }
-        if (((IJsonTypeInfoResolver)RuntimeJsonContext.Default).GetTypeInfo(type, options) is { } info)
+        if (GetRegisteredTypeInfo(type, options) is { } info)
         {
             return JsonSerializer.Deserialize(ref reader, info);
         }
@@ -140,11 +140,7 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         {
             return ReadDynamicObject(ref reader, options);
         }
-        if (typeof(IDictionary).IsAssignableFrom(type) || type == typeof(IReadOnlyDictionary<string, object?>))
-        {
-            return ReadStringObjectDictionary(ref reader, options);
-        }
-        throw new NotSupportedException($"Type '{type.FullName}' is not registered in RuntimeProtocol for Native AOT deserialization.");
+        return RuntimeAotConverters.Get(type).Read(ref reader, type, options);
     }
 
     public static object? DeserializeAotSpan(ReadOnlySpan<byte> utf8Json, Type type)
@@ -163,27 +159,6 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         return DeserializeAotSpan(buffer.WrittenSpan, type);
     }
 
-    private static void WriteDictionary(Utf8JsonWriter writer, IDictionary dict, JsonSerializerOptions options)
-    {
-        writer.WriteStartObject();
-        foreach (DictionaryEntry entry in dict)
-        {
-            writer.WritePropertyName(entry.Key.ToString() ?? string.Empty);
-            WriteAotValue(writer, entry.Value, entry.Value?.GetType() ?? typeof(object), options);
-        }
-        writer.WriteEndObject();
-    }
-
-    private static void WriteEnumerable(Utf8JsonWriter writer, IEnumerable items, JsonSerializerOptions options)
-    {
-        writer.WriteStartArray();
-        foreach (var item in items)
-        {
-            WriteAotValue(writer, item, item?.GetType() ?? typeof(object), options);
-        }
-        writer.WriteEndArray();
-    }
-
     private static object? ReadDynamicObject(ref Utf8JsonReader reader, JsonSerializerOptions options)
         => reader.TokenType switch
         {
@@ -198,15 +173,14 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
 
     private static Dictionary<string, object?> ReadStringObjectDictionary(ref Utf8JsonReader reader, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.StartObject) { throw new JsonException($"Expected StartObject, got {reader.TokenType}."); }
-        var map = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
             var key = reader.GetString()!;
             reader.Read();
-            map[key] = ReadAotValue(ref reader, typeof(object), options);
+            dict[key] = ReadDynamicObject(ref reader, options);
         }
-        return map;
+        return dict;
     }
 
     private static object?[] ReadObjectArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
@@ -214,7 +188,7 @@ internal sealed class RuntimeTypeInfoResolver : IJsonTypeInfoResolver
         var list = new List<object?>();
         while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
         {
-            list.Add(ReadAotValue(ref reader, typeof(object), options));
+            list.Add(ReadDynamicObject(ref reader, options));
         }
         return [.. list];
     }

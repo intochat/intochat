@@ -67,13 +67,13 @@ public sealed record OAuthGrant(
     string? Target,
     string Response)
 {
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Record PrintMembers override signature.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Record PrintMembers override signature.")]
     private bool PrintMembers(StringBuilder builder) => builder.Append("<redacted>") is not null;
 }
 
 public sealed record Credential(string Value, string? Refresh)
 {
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Record PrintMembers override signature.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Record PrintMembers override signature.")]
     private bool PrintMembers(StringBuilder builder) => builder.Append("<redacted>") is not null;
 }
 

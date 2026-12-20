@@ -111,7 +111,7 @@ internal static class DecisionHeadCompiler
         return (first.Representation, first.Dimensions);
     }
 
-private static List<DecisionTrainingCase> CollectActivePositives(DecisionOutcomeRecord[] compatible, VectorTag tag)
+    private static List<DecisionTrainingCase> CollectActivePositives(DecisionOutcomeRecord[] compatible, VectorTag tag)
     {
         var positives = new List<DecisionTrainingCase>();
         for (var idx = 0; idx < compatible.Length; idx++)

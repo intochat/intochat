@@ -59,7 +59,8 @@ internal sealed class InoWorkbenchNeuron(
         return session;
     }
 
-    [ReadOnlyCall] public Task<InoWorktreeSession[]> ListWorktrees(CancellationToken ct = default)
+    [ReadOnlyCall]
+    public Task<InoWorktreeSession[]> ListWorktrees(CancellationToken ct = default)
     { ct.ThrowIfCancellationRequested(); WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return Task.FromResult(State.Worktrees); }
 
     public async Task<bool> CleanupWorktree(string worktreeId, CancellationToken ct = default)
@@ -96,7 +97,8 @@ internal sealed class InoWorkbenchNeuron(
         return new InoDelegatedMissionResult(true, target, convId.Value, entryId.Value, $"Delegated mission to @{target} on conversation '{convId.Value}'.");
     }
 
-    [ReadOnlyCall] public Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default)
     { WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return WorkbenchNeuronHelpers.ReadFileAsync(Id.Brain, State, _slots, _cmd, relativePath, worktreeId, startLine, maxLines, ct); }
 
     public async Task<string> WriteFile(string relativePath, string content, string worktreeId, CancellationToken ct = default)
@@ -115,13 +117,17 @@ internal sealed class InoWorkbenchNeuron(
         return msg;
     }
 
-    [ReadOnlyCall] public async Task<DevBoxDiagnosticHit[]> RoslynDiagnostics(string? relativePath = null, string? projectName = null, string? worktreeId = null, int limit = 60, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public async Task<DevBoxDiagnosticHit[]> RoslynDiagnostics(string? relativePath = null, string? projectName = null, string? worktreeId = null, int limit = 60, CancellationToken ct = default)
         => (await ExecuteRoslynAsync("roslyn.diagnostics", worktreeId, false, r => r with { RelativePath = relativePath, ProjectName = projectName, Limit = Math.Clamp(limit, 1, 200) }, "Roslyn diagnostics failed.", ct).ConfigureAwait(true)).Diagnostics ?? [];
-    [ReadOnlyCall] public async Task<DevBoxSymbolHit[]> RoslynSearchSymbols(string query, string? worktreeId = null, int limit = 40, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public async Task<DevBoxSymbolHit[]> RoslynSearchSymbols(string query, string? worktreeId = null, int limit = 40, CancellationToken ct = default)
     { ArgumentException.ThrowIfNullOrWhiteSpace(query); return (await ExecuteRoslynAsync("roslyn.search", worktreeId, false, r => r with { SymbolQuery = query, Limit = Math.Clamp(limit, 1, 100) }, "Roslyn symbol search failed.", ct).ConfigureAwait(true)).Symbols ?? []; }
-    [ReadOnlyCall] public async Task<DevBoxOutlineItem[]> RoslynOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public async Task<DevBoxOutlineItem[]> RoslynOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
     { ArgumentException.ThrowIfNullOrWhiteSpace(relativePath); return (await ExecuteRoslynAsync("roslyn.outline", worktreeId, false, r => r with { RelativePath = relativePath }, "Roslyn outline failed.", ct).ConfigureAwait(true)).Outline ?? []; }
-    [ReadOnlyCall] public async Task<DevBoxCallerHit[]> RoslynCallers(string symbolId, string? worktreeId = null, int limit = 40, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public async Task<DevBoxCallerHit[]> RoslynCallers(string symbolId, string? worktreeId = null, int limit = 40, CancellationToken ct = default)
     { ArgumentException.ThrowIfNullOrWhiteSpace(symbolId); return (await ExecuteRoslynAsync("roslyn.callers", worktreeId, false, r => r with { SymbolId = symbolId, Limit = Math.Clamp(limit, 1, 100) }, "Roslyn callers query failed.", ct).ConfigureAwait(true)).Callers ?? []; }
 
     public async Task<DevBoxRoslynEditResult> RoslynApplyEdits(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct = default)
@@ -133,10 +139,12 @@ internal sealed class InoWorkbenchNeuron(
         return editRes;
     }
 
-    [ReadOnlyCall] public async Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public async Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
         => WorkbenchTextAndGitHelpers.ParseDartOutline(await ReadFile(relativePath, worktreeId, ct: ct).ConfigureAwait(true));
 
-    [ReadOnlyCall] public Task<InoDartDiagnostic[]> DartAnalyze(string subDirectory = "ui", string? worktreeId = null, CancellationToken ct = default)
+    [ReadOnlyCall]
+    public Task<InoDartDiagnostic[]> DartAnalyze(string subDirectory = "ui", string? worktreeId = null, CancellationToken ct = default)
     { WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return _cmd.DartAnalyzeAsync(_cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, false), subDirectory, ct); }
 
     public Task<DevBoxCommandResult> RunCommand(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 300, CancellationToken ct = default)

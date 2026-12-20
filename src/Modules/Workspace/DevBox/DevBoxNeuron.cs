@@ -179,7 +179,10 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.exec", new DevBoxReadyRule(State.Placement, State.Lifecycle)).ConfigureAwait(true);
         var req = NewRequest("exec", worktreeId, State.Placement.WorkspaceRoot) with
         {
-            Executable = executable, Args = args, WorkingSubdir = workingSubdir, TimeoutSeconds = Math.Clamp(timeoutSeconds, 1, MaxGrainExecSeconds),
+            Executable = executable,
+            Args = args,
+            WorkingSubdir = workingSubdir,
+            TimeoutSeconds = Math.Clamp(timeoutSeconds, 1, MaxGrainExecSeconds),
         };
         var resp = await router.DispatchAsync(Id.Brain, State.Placement, req, ct).ConfigureAwait(true);
         if (!resp.Ok && resp.CommandResult is null) { throw new InvalidOperationException(resp.Error ?? "DevBox operation 'exec' failed."); }

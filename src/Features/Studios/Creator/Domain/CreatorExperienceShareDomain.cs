@@ -124,9 +124,19 @@ internal static partial class CreatorExperienceShareDomain
         {
             ShareSheet = sheet with
             {
-                IsOpen = true, Step = 3, PublisherHandle = publisher, ExperienceId = experienceId, Title = title,
-                Description = description, Version = version, IncludedScriptIds = [.. selected.Select(static e => e.ScriptId)],
-                RequiredRights = rights, SubscribedSignals = signals, PublishedDigest = bundle.Sha256, PublishedPostId = postId, Error = null,
+                IsOpen = true,
+                Step = 3,
+                PublisherHandle = publisher,
+                ExperienceId = experienceId,
+                Title = title,
+                Description = description,
+                Version = version,
+                IncludedScriptIds = [.. selected.Select(static e => e.ScriptId)],
+                RequiredRights = rights,
+                SubscribedSignals = signals,
+                PublishedDigest = bundle.Sha256,
+                PublishedPostId = postId,
+                Error = null,
             },
             Status = $"Published Experience {handle} ({CreatorSkillsDomain.ShortSha(bundle.Sha256)})",
         };

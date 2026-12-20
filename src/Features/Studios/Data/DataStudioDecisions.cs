@@ -30,14 +30,21 @@ internal static partial class DataStudioDecisions
         var points = table.ChartPoints ?? [];
         return current with
         {
-            ActiveSource = source, ActiveQuery = queryText, DraftQuery = queryText, SelectedRowId = null,
-            ChartTitle = table.Title, Columns = table.Columns ?? [], Rows = table.Rows ?? [], ChartPoints = points,
+            ActiveSource = source,
+            ActiveQuery = queryText,
+            DraftQuery = queryText,
+            SelectedRowId = null,
+            ChartTitle = table.Title,
+            Columns = table.Columns ?? [],
+            Rows = table.Rows ?? [],
+            ChartPoints = points,
             ChartKind = NormalizeChartKind(string.IsNullOrWhiteSpace(preferredChartKind) ? table.ChartKind : preferredChartKind),
             Total = Math.Round(points.Sum(p => p.Value), 2),
             Average = points.Length > 0 ? Math.Round(points.Average(p => p.Value), 2) : 0,
             Min = points.Length > 0 ? Math.Round(points.Min(p => p.Value), 2) : 0,
             Max = points.Length > 0 ? Math.Round(points.Max(p => p.Value), 2) : 0,
-            Summary = table.Summary, WorkspaceDatasets = datasets,
+            Summary = table.Summary,
+            WorkspaceDatasets = datasets,
             SourceNeuronUri = string.IsNullOrWhiteSpace(table.SourceNeuronUri) ? $"neuron://{brainId}/apps/data" : table.SourceNeuronUri,
         };
     }

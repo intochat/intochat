@@ -99,7 +99,8 @@ public sealed partial class DevicesSettingsDomain
         {
             var fallback = (state.Devices.IntoChatCloud ?? new IntoChatCloudSnapshot(
                 request.Mode, request.ReplicaPolicy, 0, 1024L * 1024 * 1024, 0, state.Devices.MeshStatus?.Peers.Length ?? 0, []))
-                with { Mode = request.Mode, ReplicaPolicy = request.ReplicaPolicy };
+                with
+            { Mode = request.Mode, ReplicaPolicy = request.ReplicaPolicy };
             return (state with { Devices = state.Devices with { IntoChatCloud = fallback } },
                 new SettingsActionResult($"Configured IntoChat Cloud VFS: {request.Mode} ({request.ReplicaPolicy})."));
         }

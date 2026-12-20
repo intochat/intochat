@@ -175,8 +175,10 @@ public sealed partial class CreatorApp
         var eval = bundle.EvalCertificate;
         var nextObs = State.Observatory with
         {
-            LatestEvalSkillId = bundle.Manifest.SkillId, LatestEvalPassAt1 = eval.HeldOutPassAt1,
-            LatestEvalBaselinePassAt1 = eval.BaselinePassAt1, LatestEvalEce = eval.ExpectedCalibrationError,
+            LatestEvalSkillId = bundle.Manifest.SkillId,
+            LatestEvalPassAt1 = eval.HeldOutPassAt1,
+            LatestEvalBaselinePassAt1 = eval.BaselinePassAt1,
+            LatestEvalEce = eval.ExpectedCalibrationError,
             LatestEvalOffloadRatio = eval.OffloadRatio,
             LatestEvalPassed = eval.BddTotalCount > 0 && eval.BddPassedCount >= eval.BddTotalCount && eval.FoilFalsePositives == 0,
             ExportedBundleStatus = string.Create(CultureInfo.InvariantCulture,

@@ -181,7 +181,9 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
     {
         await Store(State with
         {
-            Phase = OsInstallPhase.FlashingAndSealing, ProgressPercent = 10, ErrorMessage = null,
+            Phase = OsInstallPhase.FlashingAndSealing,
+            ProgressPercent = 10,
+            ErrorMessage = null,
             StatusMessage = $"Step 3 of 3 · Flashing {State.SelectedDiskPath} & sealing TPM 2.0 PCR 7+11…",
         });
         try
@@ -189,8 +191,13 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
             var spec = new InstallPlanSpec(State.SelectedDiskPath!, State.SelectedDiskSerial!, planId, _volatileBootPin!,
                 State.EnrollCustomSecureBootKeys, State.IncludeOptionRomUefiCa, _volatileRecoveryKit!.KeyMaterial32);
             await _installer.InstallToDiskAsync(spec, progress: null, CancellationToken.None);
-            await Store(State with { Phase = OsInstallPhase.Completed, ProgressPercent = 100, ErrorMessage = null,
-                StatusMessage = "IntoChat Sovereign OS installed and TPM 2.0 PCR 7+11 sealed. Remove live USB and reboot." });
+            await Store(State with
+            {
+                Phase = OsInstallPhase.Completed,
+                ProgressPercent = 100,
+                ErrorMessage = null,
+                StatusMessage = "IntoChat Sovereign OS installed and TPM 2.0 PCR 7+11 sealed. Remove live USB and reboot."
+            });
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or PlatformNotSupportedException or IOException)
         {

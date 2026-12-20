@@ -35,7 +35,8 @@ public sealed class PoliciesNeuron : Neuron<PoliciesState>, IPolicies
         var (error, prepared) = PolicyProposalHelper.Prepare(rule, DeclaredActions);
         if (error is not null) { return error; }
         var plan = new ConfirmationPlan($"policy:{prepared!.Id}:{Guid.NewGuid():N}", ConfirmationAction.Other, Destructive: false,
-            Title: "Adopt a promise", Body: prepared.Text, ApproveLabel: "Allow", DenyLabel: "Deny", TargetLabel: prepared.Action) { RequiresPerson = true };
+            Title: "Adopt a promise", Body: prepared.Text, ApproveLabel: "Allow", DenyLabel: "Deny", TargetLabel: prepared.Action)
+        { RequiresPerson = true };
         var pending = new PendingProposal(plan.Id, prepared);
         await Save(State.StageProposal(pending), [new PolicyProposed(prepared.Id, plan.Id, prepared.Text)]).ConfigureAwait(true);
         var immediate = await Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain)).Request(plan).ConfigureAwait(true);

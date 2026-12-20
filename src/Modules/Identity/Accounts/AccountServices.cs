@@ -65,7 +65,8 @@ internal sealed class BrainOwnerDispatch(IIdentityClient identity, EdgeAuthority
 
         cancellationToken.ThrowIfCancellationRequested();
         using var traceScope = TraceContext.Enter(trace ?? TraceContext.Begin(owner.AccountId, brainId, TraceContext.OriginOf(brainId, originKey))
-            with { TraceId = Guid.NewGuid().ToString("N") });
+            with
+        { TraceId = Guid.NewGuid().ToString("N") });
         using var caller = edge.Enter(edge.Scheduler(new BrainId(brainId)));
         await work();
         return true;

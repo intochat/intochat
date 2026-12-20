@@ -20,6 +20,7 @@ internal sealed record InspectedItem(
     bool IsValueType,
     bool IsEnum,
     bool RegisterJsonType,
+    bool PreserveMethods,
     ContractProxySpec? Proxy,
     EquatableArray<DiscoveredType> ReferencedTypes)
 {
@@ -28,6 +29,7 @@ internal sealed record InspectedItem(
     public bool IsValueType { get; } = IsValueType;
     public bool IsEnum { get; } = IsEnum;
     public bool RegisterJsonType { get; } = RegisterJsonType;
+    public bool PreserveMethods { get; } = PreserveMethods;
     public ContractProxySpec? Proxy { get; } = Proxy;
     public EquatableArray<DiscoveredType> ReferencedTypes { get; } = ReferencedTypes;
 }
@@ -39,6 +41,9 @@ internal static class AotJsonMetadataEmitter
 
     private const string TypeDependencyFlags =
         "DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields | DynamicallyAccessedMemberTypes.Interfaces";
+
+    private const string NeuronDependencyFlags =
+        TypeDependencyFlags + " | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods";
 
     public static ImmutableArray<DiscoveredType> CollectReferencedTypes(
         INamedTypeSymbol symbol,
@@ -154,15 +159,19 @@ internal static class AotJsonMetadataEmitter
         return sb.ToString();
     }
 
-    private static Dictionary<string, bool> CollectDependencies(IReadOnlyList<InspectedItem> items)
+    private static Dictionary<string, string> CollectDependencies(IReadOnlyList<InspectedItem> items)
     {
-        var dynamicDeps = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var dynamicDeps = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var item in items)
         {
-            dynamicDeps[item.TypeDisplay] = item.IsInterface;
+            var flags = item.IsInterface ? InterfaceDependencyFlags : item.PreserveMethods ? NeuronDependencyFlags : TypeDependencyFlags;
+            if (!dynamicDeps.TryGetValue(item.TypeDisplay, out var existing) || existing != NeuronDependencyFlags)
+            {
+                dynamicDeps[item.TypeDisplay] = flags;
+            }
             foreach (var disc in item.ReferencedTypes)
             {
-                if (!dynamicDeps.ContainsKey(disc.TypeDisplay)) { dynamicDeps[disc.TypeDisplay] = false; }
+                if (!dynamicDeps.ContainsKey(disc.TypeDisplay)) { dynamicDeps[disc.TypeDisplay] = TypeDependencyFlags; }
             }
         }
         return dynamicDeps;
@@ -171,7 +180,7 @@ internal static class AotJsonMetadataEmitter
     private static void AppendRootClass(
         StringBuilder sb,
         IReadOnlyList<InspectedItem> items,
-        Dictionary<string, bool> dynamicDeps,
+        Dictionary<string, string> dynamicDeps,
         bool hasProxy,
         string assemblyName)
     {
@@ -181,7 +190,7 @@ internal static class AotJsonMetadataEmitter
         sb.AppendLine("{");
         foreach (var kv in dynamicDeps.OrderBy(static x => x.Key, StringComparer.Ordinal))
         {
-            sb.Append("    [DynamicDependency(").Append(kv.Value ? InterfaceDependencyFlags : TypeDependencyFlags)
+            sb.Append("    [DynamicDependency(").Append(kv.Value)
                 .Append(", typeof(").Append(kv.Key).AppendLine("))]");
         }
         sb.AppendLine("    [ModuleInitializer]");

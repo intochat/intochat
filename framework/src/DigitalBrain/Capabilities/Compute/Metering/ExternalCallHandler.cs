@@ -33,8 +33,13 @@ public sealed partial class ExternalCallHandler(ICostMeter meter, ModulePriceLis
         _ = request.Headers.Remove("x-digitalbrain-funding");
         var handle = await meter.BeginExternalCallAsync(new()
         {
-            Operation = operation.Name, Quantity = 1, Unit = operation.Unit,
-            Funding = metadata.Funding, Subject = metadata.Subject, InvocationId = metadata.InvocationId, CostId = Guid.NewGuid().ToString("N"),
+            Operation = operation.Name,
+            Quantity = 1,
+            Unit = operation.Unit,
+            Funding = metadata.Funding,
+            Subject = metadata.Subject,
+            InvocationId = metadata.InvocationId,
+            CostId = Guid.NewGuid().ToString("N"),
         }, ct);
         try { ct.ThrowIfCancellationRequested(); await meter.MarkExternalCallDispatchStartedAsync(handle, ct); ct.ThrowIfCancellationRequested(); }
         catch { await Complete(handle, new(ExternalCallOutcomeKind.CancelledBeforeDispatch)); throw; }

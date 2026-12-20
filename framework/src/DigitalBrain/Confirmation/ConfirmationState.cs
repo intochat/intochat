@@ -150,7 +150,9 @@ public sealed record ConfirmationState
         var entry = Entries[index];
         var result = new ConfirmationResult(planId, outcome, reason, false)
         {
-            Approver = approver, SelectedOptionIndex = selectedOptionIndex, SelectedOption = selectedOption,
+            Approver = approver,
+            SelectedOptionIndex = selectedOptionIndex,
+            SelectedOption = selectedOption,
         };
         var entries = Entries.ToArray();
         entries[index] = entry with { Result = result };

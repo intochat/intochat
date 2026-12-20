@@ -198,9 +198,13 @@ internal sealed class TurnExecutionPipeline(
         EntryId? anchor = slice.PostSummaryEntries.Length >= 4 ? slice.PostSummaryEntries[^Math.Min(2, slice.PostSummaryEntries.Length)].Id : null;
         return new TurnPlan(brainId.Value, conversationKey, slice.Reply.ReplyId, window.Messages, windowSummary, inputMessage, instructions, contexts, resolvedModel, null, maxSteps, true)
         {
-            AgentName = handle, TrustPosture = slice.TrustPosture, IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
-            ToolSources = isSharedRoom ? null : seated?.ToolSources, MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
-            FastPath = fastPathHint, OnCompactionSummary = anchor is { } aid ? (s, token) => brain.Get<IConversation>(conversationKey).AppendCompactionCheckpoint(handle, aid, s, token) : null,
+            AgentName = handle,
+            TrustPosture = slice.TrustPosture,
+            IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
+            ToolSources = isSharedRoom ? null : seated?.ToolSources,
+            MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
+            FastPath = fastPathHint,
+            OnCompactionSummary = anchor is { } aid ? (s, token) => brain.Get<IConversation>(conversationKey).AppendCompactionCheckpoint(handle, aid, s, token) : null,
         };
     }
 

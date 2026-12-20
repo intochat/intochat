@@ -27,7 +27,9 @@ public sealed class BrainRelayStreamReconnectFacts
         using var http = BrainRelayStreamTestKit.CreateNoContentHttpClient();
         var client = new HttpBrainRelayClient(http, new Uri("https://relay.example"), timeProvider: clock, options: new BrainRelayClientOptions
         {
-            InitialReconnectDelay = TimeSpan.FromSeconds(2), MaxReconnectDelay = TimeSpan.FromSeconds(16), JitterFactor = 0.0,
+            InitialReconnectDelay = TimeSpan.FromSeconds(2),
+            MaxReconnectDelay = TimeSpan.FromSeconds(16),
+            JitterFactor = 0.0,
             WebSocketConnectAsync = (_, _, _) => NextSocketOnReconnect(ref connectCount, closeStatus, secondConnect),
         });
 
@@ -77,7 +79,8 @@ public sealed class BrainRelayStreamReconnectFacts
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var client = new HttpBrainRelayClient(http, new Uri("https://relay.example"), timeProvider: clock, options: new BrainRelayClientOptions
         {
-            InitialReconnectDelay = TimeSpan.FromSeconds(1), HttpFallbackDuration = TimeSpan.FromSeconds(10),
+            InitialReconnectDelay = TimeSpan.FromSeconds(1),
+            HttpFallbackDuration = TimeSpan.FromSeconds(10),
             WebSocketConnectAsync = (_, _, _) => { Interlocked.Increment(ref wsAttempts); return Task.FromException<WebSocket>(new WebSocketException(WebSocketError.NotAWebSocket, "Proxy rejected upgrade.")); },
         });
 
@@ -102,7 +105,9 @@ public sealed class BrainRelayStreamReconnectFacts
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var client = new HttpBrainRelayClient(http, new Uri("https://relay.example"), timeProvider: clock, options: new BrainRelayClientOptions
         {
-            InitialReconnectDelay = TimeSpan.FromSeconds(2), MaxReconnectDelay = TimeSpan.FromSeconds(30), JitterFactor = 0.0,
+            InitialReconnectDelay = TimeSpan.FromSeconds(2),
+            MaxReconnectDelay = TimeSpan.FromSeconds(30),
+            JitterFactor = 0.0,
             WebSocketConnectAsync = (_, _, _) => HandleAttemptForResetTest(ref attempt, thirdAttempt, fourthAttempt),
         });
 
@@ -149,7 +154,9 @@ public sealed class BrainRelayStreamReconnectFacts
         using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var client = new HttpBrainRelayClient(http, new Uri("https://relay.example"), timeProvider: clock, options: new BrainRelayClientOptions
         {
-            InitialReconnectDelay = TimeSpan.FromSeconds(2), MaxReconnectDelay = TimeSpan.FromSeconds(16), JitterFactor = 0.0,
+            InitialReconnectDelay = TimeSpan.FromSeconds(2),
+            MaxReconnectDelay = TimeSpan.FromSeconds(16),
+            JitterFactor = 0.0,
             RefreshAuthOnHandshakeFailureAsync = (_, _) => { Interlocked.Increment(ref refreshCalls); return ValueTask.CompletedTask; },
             WebSocketConnectAsync = (_, _, _) => { if (Interlocked.Increment(ref wsAttempts) == 2) { secondAttempt.TrySetResult(); } return Task.FromException<WebSocket>(new HttpRequestException($"HTTP {(int)statusCode}", null, statusCode)); },
         });

@@ -48,8 +48,10 @@ public sealed partial record CreatorWorkspaceState
         var normalized = TryNormalizeCanvasMode(mode) ?? "brain";
         return this with
         {
-            CanvasMode = normalized, ShowStateGraph = normalized == "state",
-            ShowTopologyLens = normalized is "brain" or "live" || ShowTopologyLens, ShareSheet = ShareSheet with { IsOpen = false },
+            CanvasMode = normalized,
+            ShowStateGraph = normalized == "state",
+            ShowTopologyLens = normalized is "brain" or "live" || ShowTopologyLens,
+            ShareSheet = ShareSheet with { IsOpen = false },
         };
     }
 

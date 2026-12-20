@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 
 namespace DigitalBrain.UI;
+
 [ViewNode("column")]
 public sealed record Column(IReadOnlyList<Node> Children) : Node
 {

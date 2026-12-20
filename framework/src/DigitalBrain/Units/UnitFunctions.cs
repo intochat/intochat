@@ -73,7 +73,11 @@ internal sealed class BoundFunction
         {
             arguments[i] = _takes[i] switch
             {
-                Take.State => state, Take.Signal => call.Signal, Take.Envelope => call.Envelope, Take.Cancellation => token, _ => null
+                Take.State => state,
+                Take.Signal => call.Signal,
+                Take.Envelope => call.Envelope,
+                Take.Cancellation => token,
+                _ => null
             };
         }
         return arguments;

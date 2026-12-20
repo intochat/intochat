@@ -158,8 +158,12 @@ public static class ToolSchemas
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Contract schema parameter types are preserved by AotPreservationGenerator.")]
     private static JsonObject BuildTypeSchema(Type rawType, int depth, HashSet<Type> active)
     {
+        if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+        {
+            return ToolSchemaAotReflector.BuildTypeSchema(rawType, depth, active);
+        }
         var type = Nullable.GetUnderlyingType(rawType) ?? rawType;
-        if (depth > MaxSchemaDepth || IsOpaqueJsonType(type) || !active.Add(type)) { return new JsonObject(); }
+        if (depth > MaxSchemaDepth || ToolSchemaAotReflector.IsOpaqueJsonType(type) || !active.Add(type)) { return new JsonObject(); }
         try
         {
             var typeInfo = SchemaSerializerOptions.GetTypeInfo(type);
@@ -170,6 +174,11 @@ public static class ToolSchemas
                 JsonTypeInfoKind.Enumerable => new JsonObject { ["type"] = "array", ["items"] = ChildSchema(typeInfo.ElementType, depth + 1, active) },
                 _ => BuildObjectSchema(type, typeInfo, depth, active),
             };
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            _ = active.Remove(type);
+            return ToolSchemaAotReflector.BuildTypeSchema(type, depth, active);
         }
         finally { _ = active.Remove(type); }
     }
@@ -223,24 +232,18 @@ public static class ToolSchemas
             return value.ToString() is not { } name ? null : JsonValue.Create(
                 underlying.GetField(name, BindingFlags.Public | BindingFlags.Static)?.GetCustomAttribute<JsonStringEnumMemberNameAttribute>(inherit: false)?.Name ?? name);
         }
-        return value switch
-        {
-            string s => JsonValue.Create(s), bool b => JsonValue.Create(b), int i => JsonValue.Create(i), long l => JsonValue.Create(l),
-            short sh => JsonValue.Create(sh), byte by => JsonValue.Create(by), uint ui => JsonValue.Create(ui), ulong ul => JsonValue.Create(ul),
-            ushort us => JsonValue.Create(us), sbyte sb => JsonValue.Create(sb), double d => JsonValue.Create(d), float f => JsonValue.Create(f),
-            decimal m => JsonValue.Create(m), _ => JsonValue.Create(Convert.ToString(value, CultureInfo.InvariantCulture)),
-        };
+        return value is string s ? JsonValue.Create(s) : value is bool b ? JsonValue.Create(b) : value is int i ? JsonValue.Create(i)
+            : value is long l ? JsonValue.Create(l) : value is short sh ? JsonValue.Create(sh) : value is byte by ? JsonValue.Create(by)
+            : value is uint ui ? JsonValue.Create(ui) : value is ulong ul ? JsonValue.Create(ul) : value is ushort us ? JsonValue.Create(us)
+            : value is sbyte sb ? JsonValue.Create(sb) : value is double d ? JsonValue.Create(d) : value is float f ? JsonValue.Create(f)
+            : value is decimal m ? JsonValue.Create(m) : JsonValue.Create(Convert.ToString(value, CultureInfo.InvariantCulture));
     }
 
-    private static bool IsOptionalOrNullable(ParameterInfo param)
-        => param.IsOptional || Nullable.GetUnderlyingType(param.ParameterType) is not null
-           || (!param.ParameterType.IsValueType && new NullabilityInfoContext().Create(param).ReadState == NullabilityState.Nullable);
+    private static bool IsOptionalOrNullable(ParameterInfo param) => param.IsOptional || Nullable.GetUnderlyingType(param.ParameterType) is not null
+        || (!param.ParameterType.IsValueType && new NullabilityInfoContext().Create(param).ReadState == NullabilityState.Nullable);
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Contract interfaces and constant fields are preserved at compile time by AotPreservationGenerator.")]
-    private static string? FindStringConstant(Type contract, string name)
-        => new[] { contract }.Concat(contract.GetInterfaces())
-            .Select(t => t.GetField(name, BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy))
-            .Where(static f => f is { IsLiteral: true, IsInitOnly: false })
-            .Select(static f => f!.GetRawConstantValue() as string)
-            .FirstOrDefault(static v => v is not null);
+    private static string? FindStringConstant(Type contract, string name) => new[] { contract }.Concat(contract.GetInterfaces())
+        .Select(t => t.GetField(name, BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy))
+        .Where(static f => f is { IsLiteral: true, IsInitOnly: false }).Select(static f => f!.GetRawConstantValue() as string).FirstOrDefault(static v => v is not null);
 }

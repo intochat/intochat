@@ -74,8 +74,12 @@ internal sealed partial class AppSandboxDeployer(
             {
                 await directory.EnsureMember(new Member
                 {
-                    PrincipalId = principalId, AccountId = account.AccountId, BrainId = brain,
-                    Role = MemberRole.App, DisplayName = manifest.Title, JoinedAt = clock.GetUtcNow(),
+                    PrincipalId = principalId,
+                    AccountId = account.AccountId,
+                    BrainId = brain,
+                    Role = MemberRole.App,
+                    DisplayName = manifest.Title,
+                    JoinedAt = clock.GetUtcNow(),
                 }).ConfigureAwait(true);
             }
         }

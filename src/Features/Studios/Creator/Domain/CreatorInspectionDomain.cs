@@ -115,9 +115,16 @@ internal static partial class CreatorInspectionDomain
             ?? CreatorTraceQueries.ComputeUnitPassRate(deployed, matchedSynapse, failureSummary, introspected, id.StartsWith("draft:", StringComparison.Ordinal));
         return new Inspection(Selection.Node, id)
         {
-            Alias = alias, State = runtimeState, View = view, Files = Inspection.FilesOf(files), Notice = notice,
-            Synapse = matchedSynapse, DeployedUnit = deployed, IntrospectedGraph = introspected,
-            ScenarioPassRate = passRate, FailureSummary = failureSummary,
+            Alias = alias,
+            State = runtimeState,
+            View = view,
+            Files = Inspection.FilesOf(files),
+            Notice = notice,
+            Synapse = matchedSynapse,
+            DeployedUnit = deployed,
+            IntrospectedGraph = introspected,
+            ScenarioPassRate = passRate,
+            FailureSummary = failureSummary,
         };
     }
 

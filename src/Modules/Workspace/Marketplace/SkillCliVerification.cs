@@ -62,8 +62,11 @@ internal static class SkillCliVerification
         {
             Manifest = shipped.Manifest with
             {
-                SkillId = targetId, Publisher = targetPub, Version = targetVer,
-                ZettelCount = merged?.Zettels?.Length ?? 0, RuleCount = merged?.Rules?.Length ?? 0,
+                SkillId = targetId,
+                Publisher = targetPub,
+                Version = targetVer,
+                ZettelCount = merged?.Zettels?.Length ?? 0,
+                RuleCount = merged?.Rules?.Length ?? 0,
             },
             Expertise = merged,
         };

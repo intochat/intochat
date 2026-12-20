@@ -49,9 +49,11 @@ internal static class TurnFallbackRunner
         history.AddRange(transcript.Select(InferenceMapping.ToChatMessage));
         return new ChatClientAgent(client, new ChatClientAgentOptions
         {
-            Name = handle, UseProvidedChatClientAsIs = true,
+            Name = handle,
+            UseProvidedChatClientAsIs = true,
             ChatOptions = new ChatOptions { Instructions = instructions, ModelId = resolvedModel?.Model },
-            ChatHistoryProvider = new FixedHistoryProvider(history), AIContextProviders = [provider],
+            ChatHistoryProvider = new FixedHistoryProvider(history),
+            AIContextProviders = [provider],
         }, loggerFactory);
     }
 

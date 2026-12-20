@@ -26,6 +26,42 @@ public sealed class RuntimeProtocolFacts
         Assert.Equal(1, back.Arguments[0].GetInt32());
     }
 
+    private enum AotSampleKind
+    {
+        Alpha,
+        Beta,
+    }
+
+    private sealed record AotSampleBag(AotSampleKind Kind, string[] Tags, IReadOnlyList<int> Scores);
+
+    [Fact]
+    public void Aot_converters_round_trip_account_union_view_enum_and_collections()
+    {
+        var account = new DigitalBrain.Capabilities.Identity.Account
+        {
+            AccountId = "u1",
+            Name = "Alice",
+            OwnerPrincipalId = "owner-1",
+            CreatedAt = DateTimeOffset.Parse("2026-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        var accountBytes = RuntimeTypeInfoResolver.SerializeAotBytes(account, typeof(DigitalBrain.Capabilities.Identity.Account));
+        var accountBack = Assert.IsType<DigitalBrain.Capabilities.Identity.Account>(RuntimeTypeInfoResolver.DeserializeAotSpan(accountBytes, typeof(DigitalBrain.Capabilities.Identity.Account)));
+        Assert.Equal(account, accountBack);
+
+        var view = new DigitalBrain.UI.View("Demo", new DigitalBrain.UI.Text("hello"));
+        var viewBytes = RuntimeTypeInfoResolver.SerializeAotBytes(view, typeof(DigitalBrain.UI.View));
+        var viewBack = Assert.IsType<DigitalBrain.UI.View>(RuntimeTypeInfoResolver.DeserializeAotSpan(viewBytes, typeof(DigitalBrain.UI.View)));
+        Assert.Equal("Demo", viewBack.Title);
+        Assert.Equal(new DigitalBrain.UI.Text("hello"), Assert.IsType<DigitalBrain.UI.Text>(viewBack.Root));
+
+        var bag = new AotSampleBag(AotSampleKind.Beta, ["a", "b"], [1, 2, 3]);
+        var bagBytes = RuntimeTypeInfoResolver.SerializeAotBytes(bag, typeof(AotSampleBag));
+        var bagBack = Assert.IsType<AotSampleBag>(RuntimeTypeInfoResolver.DeserializeAotSpan(bagBytes, typeof(AotSampleBag)));
+        Assert.Equal(AotSampleKind.Beta, bagBack.Kind);
+        Assert.Equal(["a", "b"], bagBack.Tags);
+        Assert.Equal([1, 2, 3], bagBack.Scores);
+    }
+
     private sealed class Counting(IJsonTypeInfoResolver inner) : IJsonTypeInfoResolver
     {
         public int Hits;

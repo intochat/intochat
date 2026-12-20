@@ -98,7 +98,7 @@
     "/ai/attachments/chunked/init": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "AttachmentEndpoints"
         ],
         "requestBody": {
           "content": {
@@ -120,7 +120,7 @@
     "/ai/attachments/chunked/{uploadId}": {
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "AttachmentEndpoints"
         ],
         "parameters": [
           {
@@ -155,7 +155,7 @@
     "/ai/attachments/chunked/{uploadId}/complete": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "AttachmentEndpoints"
         ],
         "parameters": [
           {
@@ -199,7 +199,7 @@
     "/ai/calls/archive": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsArchiveAndInviteEndpoints"
         ],
         "responses": {
           "200": {
@@ -211,7 +211,7 @@
     "/ai/calls/archive/{roomId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsArchiveAndInviteEndpoints"
         ],
         "parameters": [
           {
@@ -233,7 +233,7 @@
     "/ai/calls/assistant": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsEndpoints"
         ],
         "responses": {
           "200": {
@@ -245,7 +245,7 @@
     "/ai/calls/join": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsEndpoints"
         ],
         "responses": {
           "200": {
@@ -257,7 +257,7 @@
     "/ai/calls/join-by-invite": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsArchiveAndInviteEndpoints"
         ],
         "responses": {
           "200": {
@@ -269,7 +269,7 @@
     "/ai/calls/leave": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsEndpoints"
         ],
         "responses": {
           "200": {
@@ -281,7 +281,7 @@
     "/ai/calls/readiness": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsEndpoints"
         ],
         "responses": {
           "200": {
@@ -293,7 +293,7 @@
     "/ai/calls/start": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsEndpoints"
         ],
         "responses": {
           "200": {
@@ -305,7 +305,7 @@
     "/ai/calls/sync": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsArchiveAndInviteEndpoints"
         ],
         "responses": {
           "200": {
@@ -317,7 +317,7 @@
     "/ai/calls/{roomId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsEndpoints"
         ],
         "parameters": [
           {
@@ -339,7 +339,7 @@
     "/ai/calls/{roomId}/invite": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsArchiveAndInviteEndpoints"
         ],
         "parameters": [
           {
@@ -361,7 +361,7 @@
     "/ai/calls/{roomId}/transcript": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "CallsArchiveAndInviteEndpoints"
         ],
         "parameters": [
           {
@@ -372,6 +372,46 @@
               "type": "string"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/gi/knowledge-graph/export": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "packId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/gi/knowledge-graph/import": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
         ],
         "responses": {
           "200": {
@@ -455,7 +495,7 @@
     "/ai/speech": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "AiMediaExtension"
         ],
         "responses": {
           "200": {
@@ -505,180 +545,6 @@
         "tags": [
           "Untyped"
         ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}": {
-      "delete": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/click": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserClickRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/frame": {
-      "get": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/open": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserOpenRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/snapshot": {
-      "get": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/browser/sessions/{id}/type": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BrowserTypeRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK"
@@ -757,18 +623,6 @@
           },
           "413": {
             "description": "Payload Too Large"
-          }
-        }
-      }
-    },
-    "/api/mesh/lan-peers": {
-      "get": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
           }
         }
       }
@@ -1580,6 +1434,50 @@
         }
       }
     },
+    "/brains/{brainId}/companion/enabled": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanionEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/companion/mascot": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanionMascotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brainId}/compute": {
       "get": {
         "tags": [
@@ -1627,7 +1525,7 @@
     "/brains/{brainId}/connections": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "ConnectionEndpoints"
         ],
         "responses": {
           "200": {
@@ -1651,7 +1549,7 @@
     "/brains/{brainId}/connections/{connectionId}/connect": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "ConnectionEndpoints"
         ],
         "parameters": [
           {
@@ -1683,7 +1581,7 @@
     "/brains/{brainId}/connections/{connectionId}/device/poll": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "ConnectionEndpoints"
         ],
         "parameters": [
           {
@@ -1715,7 +1613,7 @@
     "/brains/{brainId}/connections/{connectionId}/device/start": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "ConnectionEndpoints"
         ],
         "parameters": [
           {
@@ -1769,7 +1667,7 @@
     "/brains/{brainId}/connections/{connectionId}/login": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "ConnectionEndpoints"
         ],
         "parameters": [
           {
@@ -2233,7 +2131,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "BrainEntriesEndpoints"
         ],
         "parameters": [
           {
@@ -2325,7 +2223,7 @@
     "/brains/{brainId}/grants/revoke": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IdentityEndpoints"
         ],
         "parameters": [
           {
@@ -3505,7 +3403,7 @@
     "/brains/{brain}/studios/{studioId}/events": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "ArtCraftWebEndpoints"
         ],
         "parameters": [
           {
@@ -3943,7 +3841,7 @@
     "/integrations/{id}/registration": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntegrationCatalogEndpoints"
         ],
         "parameters": [
           {
@@ -3975,7 +3873,7 @@
     "/integrations/{id}/registration/{field}": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntegrationCatalogEndpoints"
         ],
         "parameters": [
           {
@@ -5252,35 +5150,6 @@
           }
         }
       },
-      "BrowserClickRequest": {
-        "type": "object",
-        "properties": {
-          "nx": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "ny": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "selector": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "BrowserConnect": {
         "required": [
           "name",
@@ -5330,32 +5199,6 @@
               "null",
               "string"
             ]
-          }
-        }
-      },
-      "BrowserOpenRequest": {
-        "required": [
-          "url"
-        ],
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          }
-        }
-      },
-      "BrowserTypeRequest": {
-        "required": [
-          "text"
-        ],
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string"
-          },
-          "pressEnter": {
-            "type": "boolean",
-            "default": false
           }
         }
       },
@@ -5450,6 +5293,28 @@
         "type": "object",
         "properties": {
           "text": {
+            "type": "string"
+          }
+        }
+      },
+      "CompanionEnabledRequest": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CompanionMascotRequest": {
+        "required": [
+          "mascotId"
+        ],
+        "type": "object",
+        "properties": {
+          "mascotId": {
             "type": "string"
           }
         }
@@ -6621,7 +6486,31 @@
   },
   "tags": [
     {
+      "name": "AiMediaExtension"
+    },
+    {
+      "name": "ArtCraftWebEndpoints"
+    },
+    {
+      "name": "AttachmentEndpoints"
+    },
+    {
+      "name": "BrainEntriesEndpoints"
+    },
+    {
+      "name": "CallsArchiveAndInviteEndpoints"
+    },
+    {
+      "name": "CallsEndpoints"
+    },
+    {
+      "name": "ConnectionEndpoints"
+    },
+    {
       "name": "IdentityEndpoints"
+    },
+    {
+      "name": "IntegrationCatalogEndpoints"
     },
     {
       "name": "IntoChat.OS.Kernel"

@@ -192,9 +192,11 @@ internal sealed partial class AgentAskNeuron(
     {
         var plan = new TurnPlan(Id.Brain.Value, Id.FullKey(), Id.Key, [], null, new AiMessage("user", [new AiText(question)]), instructions, [], string.IsNullOrWhiteSpace(model) ? null : new ModelSelection(model), null, maxSteps, false)
         {
-            AgentName = "ai.ask", RequestedContracts = contracts.Length > 0 ? contracts : null,
+            AgentName = "ai.ask",
+            RequestedContracts = contracts.Length > 0 ? contracts : null,
             ToolSources = contracts.Length > 0 && toolSources is { Length: > 0 } ? toolSources : null,
-            OnlyTools = contracts.Length == 0 && onlyTools.Count > 0 ? onlyTools : null, MemoryScopeKey = memoryScope,
+            OnlyTools = contracts.Length == 0 && onlyTools.Count > 0 ? onlyTools : null,
+            MemoryScopeKey = memoryScope,
         };
 
         var runner = new AgentTurnLoop(services!, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);

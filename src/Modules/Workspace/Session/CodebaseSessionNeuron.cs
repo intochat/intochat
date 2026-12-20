@@ -74,11 +74,17 @@ internal sealed partial class CodebaseSessionNeuron(
         _ = CodebaseSessionProjection.TreeFromRepository(resolved, CodebaseWorktreeOperations.ReadTreeFiles(resolved, logger), out var visible);
         var next = state with
         {
-            Repository = resolved, WorktreePath = resolved, SolutionPath = cleanSolution, ExpandedPaths = state.ExpandedPaths ?? [], TreeNodes = visible,
+            Repository = resolved,
+            WorktreePath = resolved,
+            SolutionPath = cleanSolution,
+            ExpandedPaths = state.ExpandedPaths ?? [],
+            TreeNodes = visible,
             Selection = state.Selection is not null && string.Equals(state.Selection.Repository, resolved, StringComparison.Ordinal) ? state.Selection : CodebaseSelection.None,
             RoslynSnapshot = CodebaseSnapshots.RoslynOf(await ports.RoslynStateAsync(cancellationToken).ConfigureAwait(true)),
             CodeGraphSnapshot = CodebaseSnapshots.CodeGraphOf(await ports.CodeGraphIndexAsync(resolved, cancellationToken).ConfigureAwait(true)),
-            Tasks = await ProjectTasksAsync(ports, cancellationToken).ConfigureAwait(true), Revision = state.Revision + 1, LastAction = "open",
+            Tasks = await ProjectTasksAsync(ports, cancellationToken).ConfigureAwait(true),
+            Revision = state.Revision + 1,
+            LastAction = "open",
         };
         await Save(next, [new CodebaseSessionOpened(resolved, cleanSolution, CallerName())]).ConfigureAwait(true);
         await ApplySelectionContextAsync(next.Selection).ConfigureAwait(true);
@@ -111,7 +117,8 @@ internal sealed partial class CodebaseSessionNeuron(
         return next;
     }
 
-    [ReadOnlyCall, Interleaves] public Task<CodebaseFileLine[]> ReadLines(int? aroundLine = null, int radius = 20, CancellationToken cancellationToken = default)
+    [ReadOnlyCall, Interleaves]
+    public Task<CodebaseFileLine[]> ReadLines(int? aroundLine = null, int radius = 20, CancellationToken cancellationToken = default)
     {
         var state = Current;
         var clean = CodebaseSessionProjection.ValidateRelativePath(state.Selection?.Path ?? (state.TreeNodes ?? []).FirstOrDefault());
@@ -202,8 +209,7 @@ internal sealed partial class CodebaseSessionNeuron(
         return tasks;
     }
 
-    private static Task<CodebaseTaskItem[]> ProjectTasksAsync(CodebaseSessionPorts ports, CancellationToken ct)
-        => CodebaseSessionCollaboration.ProjectTasksAsync(ports, ct);
+    private static Task<CodebaseTaskItem[]> ProjectTasksAsync(CodebaseSessionPorts ports, CancellationToken ct) => CodebaseSessionCollaboration.ProjectTasksAsync(ports, ct);
 
     private async Task TryForwardTaskOutcomeAsync(CodebaseTaskItem item, double score, string detail, CancellationToken ct)
     {
@@ -234,8 +240,7 @@ internal sealed partial class CodebaseSessionNeuron(
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { logger?.LogDebug(ex, "Optional collaborator {Contract} ({Key}) unavailable.", contract.Name, key); return null; }
     }
 
-    private async Task<DevBoxRoslynEditResult?> ApplyEditAsync(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct)
-        => Ports.Roslyn is { } r ? await r.ApplyEdits(edits, ct).ConfigureAwait(true) : Ports.Workbench is { } w ? await w.RoslynApplyEdits(edits, worktreeId, ct).ConfigureAwait(true) : null;
+    private async Task<DevBoxRoslynEditResult?> ApplyEditAsync(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct) => Ports.Roslyn is { } r ? await r.ApplyEdits(edits, ct).ConfigureAwait(true) : Ports.Workbench is { } w ? await w.RoslynApplyEdits(edits, worktreeId, ct).ConfigureAwait(true) : null;
     private Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct) => CodebaseSessionCollaboration.ConfirmAsync(Brain, Id.Brain, c => Context.ClassOf(c) is not null, services, plan, logger, ct);
     private Task<bool> WorktreeFileExistsAsync(string path, CancellationToken ct) => Task.FromResult(File.Exists(path)).WaitAsync(ct);
     private Task<bool> WorktreeDeleteAsync(string path, CancellationToken ct) => CodebaseSessionCollaboration.WorktreeDeleteAsync(Ports, path, logger, ct);

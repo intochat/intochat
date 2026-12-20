@@ -57,8 +57,12 @@ public sealed record ConfirmationPlan(
             ApproveLabel: normalized[recommended ?? 0], DenyLabel: "Cancel",
             TargetLabel: string.IsNullOrWhiteSpace(targetLabel) ? "ask" : targetLabel.Trim())
         {
-            Expiry = expiry ?? ConfirmationRules.DefaultExpiry, RequiresPerson = true,
-            Kind = kind ?? AskKind, Subject = subject, Options = normalized, RecommendedOptionIndex = recommended,
+            Expiry = expiry ?? ConfirmationRules.DefaultExpiry,
+            RequiresPerson = true,
+            Kind = kind ?? AskKind,
+            Subject = subject,
+            Options = normalized,
+            RecommendedOptionIndex = recommended,
         };
     }
 }

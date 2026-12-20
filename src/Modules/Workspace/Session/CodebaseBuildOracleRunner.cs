@@ -77,7 +77,11 @@ internal sealed partial class CodebaseBuildOracleRunner(
     {
         var psi = new ProcessStartInfo("dotnet")
         {
-            WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
         };
         psi.Environment["CodeGraphRefresh"] = "false";
         foreach (var arg in args) { psi.ArgumentList.Add(arg); }

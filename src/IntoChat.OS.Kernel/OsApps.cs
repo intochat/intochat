@@ -46,6 +46,7 @@ public static class OsAppsHosting
         if (configure is not null) { _ = services.Configure(configure); }
         _ = services.AddOptions<OsAppsOptions>();
         _ = services.AddSingleton(new CompiledAppsRegistration(typeof(SettingsApp).Assembly, [typeof(SettingsApp)]));
+        _ = services.AddSingleton(new CompiledAppsRegistration(typeof(IntoChat.OS.Apps.Creator.CreatorApp).Assembly));
         services.TryAddSingleton<OsDefaults>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<DigitalBrain.Brains.ICreationHandler, OsDefaults>(provider => provider.GetRequiredService<OsDefaults>()));
         return services;

@@ -24,12 +24,12 @@
     <ProjectReference Include="..\Roslyn\Contracts\IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="..\Workspace\Contracts\IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <ProjectReference Include="..\AI\Contracts\IntoChat.OS.Modules.AI.Contracts.csproj" />
-    <ProjectReference Include="..\..\Contexts\IntoChat.Browser\IntoChat.Browser.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="MimeKit.Core" />
     <PackageReference Include="Polly.Core" />

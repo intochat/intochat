@@ -23,8 +23,13 @@ internal static class CodebaseSessionCollaboration
         if (!string.IsNullOrWhiteSpace(caller.For?.Account)) { return caller.For.Account; }
         return caller.Actor switch
         {
-            Actor.Agent => "agent", Actor.App => "app", Actor.Module => "module", Actor.Scheduler => "scheduler",
-            Actor.Kernel => "kernel", Actor.Person p => string.IsNullOrWhiteSpace(p.Principal) ? "person" : p.Principal, _ => "unknown",
+            Actor.Agent => "agent",
+            Actor.App => "app",
+            Actor.Module => "module",
+            Actor.Scheduler => "scheduler",
+            Actor.Kernel => "kernel",
+            Actor.Person p => string.IsNullOrWhiteSpace(p.Principal) ? "person" : p.Principal,
+            _ => "unknown",
         };
     }
 

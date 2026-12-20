@@ -216,7 +216,15 @@ internal struct JsonCursor(string text)
         if (_pos >= text.Length) { throw new FormatException("Unterminated JSON escape."); }
         return text[_pos++] switch
         {
-            '"' => '"', '\\' => '\\', '/' => '/', 'b' => '\b', 'f' => '\f', 'n' => '\n', 'r' => '\r', 't' => '\t', 'u' => ReadHex4(),
+            '"' => '"',
+            '\\' => '\\',
+            '/' => '/',
+            'b' => '\b',
+            'f' => '\f',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'u' => ReadHex4(),
             var esc => throw new FormatException($"Invalid JSON escape '\\{esc}' at position {_pos - 1}."),
         };
     }

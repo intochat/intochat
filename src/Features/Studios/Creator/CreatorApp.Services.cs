@@ -68,8 +68,10 @@ public sealed partial class CreatorApp
         var nextTopology = await ReadTopologySafeAsync();
         var projected = State with
         {
-            ProjectedApprovals = nextApprovals, ProjectedSynapses = nextSynapses,
-            ProjectedDeployedUnits = nextDeployedUnits, ProjectedTopology = nextTopology,
+            ProjectedApprovals = nextApprovals,
+            ProjectedSynapses = nextSynapses,
+            ProjectedDeployedUnits = nextDeployedUnits,
+            ProjectedTopology = nextTopology,
             Observatory = await ReadObservatorySummaryAsync(State.Observatory, nextTopology),
         };
         await Show(await CreatorSkillsDomain.RefreshBehaviorsAsync(Services, projected));
@@ -147,8 +149,10 @@ public sealed partial class CreatorApp
             if (firstSkill is null || await marketplace.ReadSkill(firstSkill.SkillId) is not { EvalCertificate: { } eval }) { return current; }
             return current with
             {
-                LatestEvalSkillId = firstSkill.SkillId, LatestEvalPassAt1 = eval.HeldOutPassAt1,
-                LatestEvalBaselinePassAt1 = eval.BaselinePassAt1, LatestEvalEce = eval.ExpectedCalibrationError,
+                LatestEvalSkillId = firstSkill.SkillId,
+                LatestEvalPassAt1 = eval.HeldOutPassAt1,
+                LatestEvalBaselinePassAt1 = eval.BaselinePassAt1,
+                LatestEvalEce = eval.ExpectedCalibrationError,
                 LatestEvalOffloadRatio = eval.OffloadRatio,
                 LatestEvalPassed = eval.BddTotalCount > 0 && eval.BddPassedCount >= eval.BddTotalCount && eval.FoilFalsePositives == 0,
             };

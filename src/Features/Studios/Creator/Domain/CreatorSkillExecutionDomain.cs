@@ -138,7 +138,8 @@ internal static partial class CreatorSkillExecutionDomain
         }
         return state.UpsertBehavior(inspectedEntry) with
         {
-            PendingMountConsentPlanId = planId, PendingMountConsentScriptId = entry.ScriptId,
+            PendingMountConsentPlanId = planId,
+            PendingMountConsentScriptId = entry.ScriptId,
             Status = $"Owner consent required to hot-mount {entry.ScriptId} ({CreatorSkillsDomain.ShortSha(caps.Sha256)}).",
         };
     }
@@ -159,8 +160,14 @@ internal static partial class CreatorSkillExecutionDomain
             var m = mountResult.Manifest;
             var mountedEntry = inspectedEntry with
             {
-                IsMounted = true, MountStatus = m.Status, MountedSha256 = m.Sha256, LastError = m.LastError,
-                ProcessedCount = m.ProcessedCount, HasUnsavedEdits = false, Version = nextVersion, PendingRevision = null,
+                IsMounted = true,
+                MountStatus = m.Status,
+                MountedSha256 = m.Sha256,
+                LastError = m.LastError,
+                ProcessedCount = m.ProcessedCount,
+                HasUnsavedEdits = false,
+                Version = nextVersion,
+                PendingRevision = null,
             };
             return state.UpsertBehavior(mountedEntry) with { PendingMountConsentPlanId = null, PendingMountConsentScriptId = null, Status = $"Mounted {m.ScriptId} ({CreatorSkillsDomain.ShortSha(m.Sha256)})" };
         }

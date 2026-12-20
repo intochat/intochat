@@ -166,9 +166,12 @@ internal sealed class ConversationResponderService(ConversationNeuron grain)
             var notice = new Said(EntryIds.Reply(parked.RunId), agentParticipant, now, $"{parked.DisplayName} did not reply in time.", Sender: parked.Sender);
             var next = State with
             {
-                PostureLocked = true, Participants = ConversationSupport.WithParticipants(State.Participants, agentParticipant),
+                PostureLocked = true,
+                Participants = ConversationSupport.WithParticipants(State.Participants, agentParticipant),
                 Log = ConversationLog.Append(State.Log, State.Revision + 1, notice),
-                ActiveRun = null, Replacing = null, Runs = ConversationSupport.KeepRun(State.Runs, closedRun),
+                ActiveRun = null,
+                Replacing = null,
+                Runs = ConversationSupport.KeepRun(State.Runs, closedRun),
             };
             await grain.CommitStateAsync(next, announce: true);
         }

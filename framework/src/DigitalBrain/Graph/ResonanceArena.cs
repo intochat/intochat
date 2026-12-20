@@ -73,13 +73,21 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null)
         var idx = _nodeCount++;
         _nodes[idx] = new CsrKnotSlot
         {
-            IdStringOffset = AppendUtf8ToSlab(id, utf8Len), IdStringLength = utf8Len,
-            StaticEdgeStart = _csrEdgeCount, StaticEdgeCount = 0, Activation = 0f,
-            BaselineBias = baselineBias, TimestampUnixMs = timestampUnixMs,
+            IdStringOffset = AppendUtf8ToSlab(id, utf8Len),
+            IdStringLength = utf8Len,
+            StaticEdgeStart = _csrEdgeCount,
+            StaticEdgeCount = 0,
+            Activation = 0f,
+            BaselineBias = baselineBias,
+            TimestampUnixMs = timestampUnixMs,
         };
         _meta[idx] = new CsrKnotMeta
         {
-            Id = id, Kind = kind, HierarchyLevel = (byte)Math.Clamp(hierarchyLevel, 0, 255), Modality = modality, Anchor = anchor,
+            Id = id,
+            Kind = kind,
+            HierarchyLevel = (byte)Math.Clamp(hierarchyLevel, 0, 255),
+            Modality = modality,
+            Anchor = anchor,
         };
         _deltaEdges[idx] = null;
         _indexById[id] = idx;
@@ -184,14 +192,11 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null)
     public string PromotePatternToHigherLevel(StablePattern pattern, string? customNodeId = null)
         => PatternConsolidator.PromotePatternToHigherLevel(this, pattern, customNodeId);
 
-    public double ComputeBoxCountingFractalDimension()
-        => FractalTopologyMetrics.ComputeBoxCountingDimension(_nodeCount, _nodes, _csrEdges, _deltaEdges, sampleCap: 0);
+    public double ComputeBoxCountingFractalDimension() => FractalTopologyMetrics.ComputeBoxCountingDimension(_nodeCount, _nodes, _csrEdges, _deltaEdges, sampleCap: 0);
 
-    public double EstimateSampledFractalDimension(int sampleCap = 512)
-        => FractalTopologyMetrics.ComputeBoxCountingDimension(_nodeCount, _nodes, _csrEdges, _deltaEdges, sampleCap);
+    public double EstimateSampledFractalDimension(int sampleCap = 512) => FractalTopologyMetrics.ComputeBoxCountingDimension(_nodeCount, _nodes, _csrEdges, _deltaEdges, sampleCap);
 
-    public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions = 0, ProcrustesCompassAligner? aligner = null)
-        => PatternConsolidator.ComputeParallelCentroid(compassEmbeddings, targetDimensions, aligner);
+    public static float[] ComputeParallelCentroid(IReadOnlyList<float[]> compassEmbeddings, int targetDimensions = 0, ProcrustesCompassAligner? aligner = null) => PatternConsolidator.ComputeParallelCentroid(compassEmbeddings, targetDimensions, aligner);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float CosineSimilarity(ReadOnlySpan<float> a, ReadOnlySpan<float> b) => GraphVectorMath.CosineSimilarity(a, b);
@@ -233,10 +238,6 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null)
     private KnotSlot ProjectNodeSlot(int idx)
     {
         CsrKnotSlot s = _nodes[idx]; CsrKnotMeta m = _meta[idx];
-        return new KnotSlot
-        {
-            Id = m.Id, Kind = m.Kind, HierarchyLevel = m.HierarchyLevel, Activation = s.Activation,
-            BaselineBias = s.BaselineBias, TimestampUnixMs = s.TimestampUnixMs, Modality = m.Modality, Anchor = m.Anchor,
-        };
+        return new KnotSlot { Id = m.Id, Kind = m.Kind, HierarchyLevel = m.HierarchyLevel, Activation = s.Activation, BaselineBias = s.BaselineBias, TimestampUnixMs = s.TimestampUnixMs, Modality = m.Modality, Anchor = m.Anchor };
     }
 }

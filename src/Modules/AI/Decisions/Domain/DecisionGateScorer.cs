@@ -176,7 +176,7 @@ internal static class DecisionGateScorer
         return hits.Length > 0 && hits[0].Similarity >= floor;
     }
 
-private static bool TryResolvePersonalHead(DecisionGateEngine.DomainCaches caches, string domain, int dim, string? explicitRep, out CompiledDecisionHead? head, out string cacheDomain)
+    private static bool TryResolvePersonalHead(DecisionGateEngine.DomainCaches caches, string domain, int dim, string? explicitRep, out CompiledDecisionHead? head, out string cacheDomain)
     {
         var rep = string.IsNullOrWhiteSpace(explicitRep) ? null : explicitRep.Trim();
         CompiledDecisionHead? best = null;

@@ -96,14 +96,20 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         string webUrl, string mcpUri, WasmBundleStatus bundleStatus, bool connected, string modeLabel)
         => State with
         {
-            ActiveStudioId = descriptor.Id, ExecutionMode = mode, ActiveDocument = doc,
+            ActiveStudioId = descriptor.Id,
+            ExecutionMode = mode,
+            ActiveDocument = doc,
             OutputDocument = switched ? descriptor.DefaultOutputDocument : State.OutputDocument,
             LastCommandId = switched ? descriptor.DefaultCommandId : State.LastCommandId,
             LastCommandTitle = switched ? $"Ready · {descriptor.Title}" : State.LastCommandTitle,
             LayersOrTracks = switched ? descriptor.DefaultLayersOrTracks : State.LayersOrTracks,
             HiddenLayerIndices = switched ? [] : State.HiddenLayerIndices,
             ActivePreset = switched ? null : State.ActivePreset,
-            WebUrl = webUrl, McpEndpointUri = mcpUri, BundleStatus = bundleStatus, IsLoadingBundle = false, LastError = null,
+            WebUrl = webUrl,
+            McpEndpointUri = mcpUri,
+            BundleStatus = bundleStatus,
+            IsLoadingBundle = false,
+            LastError = null,
             Status = connected ? $"{descriptor.Title} tools connected ({modeLabel}) · Active: {doc}" : $"{descriptor.Title} studio ready ({modeLabel} · {bundleStatus}) · Active: {doc}",
         };
 

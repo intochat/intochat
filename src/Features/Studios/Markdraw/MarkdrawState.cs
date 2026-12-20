@@ -154,8 +154,13 @@ public sealed record MarkdrawAppState(
         var nextRev = Revision + 1;
         return Decision.Accept(this with
         {
-            Content = mergedContent, Elements = elements, Revision = nextRev, ActiveTool = cleanKind, SelectedElementId = id,
-            LastMutationSummary = summary, Status = string.Create(CultureInfo.InvariantCulture, $"Added {cleanKind} '{cleanLabel}' ({elements.Length} element(s), rev {nextRev})"),
+            Content = mergedContent,
+            Elements = elements,
+            Revision = nextRev,
+            ActiveTool = cleanKind,
+            SelectedElementId = id,
+            LastMutationSummary = summary,
+            Status = string.Create(CultureInfo.InvariantCulture, $"Added {cleanKind} '{cleanLabel}' ({elements.Length} element(s), rev {nextRev})"),
         });
     }
 
@@ -169,7 +174,12 @@ public sealed record MarkdrawAppState(
         var nextRev = Revision + 1;
         return Decision.Accept(this with
         {
-            ActiveDocument = doc, Format = "markdraw", Content = content, Revision = nextRev, Elements = elements, SelectedElementId = null,
+            ActiveDocument = doc,
+            Format = "markdraw",
+            Content = content,
+            Revision = nextRev,
+            Elements = elements,
+            SelectedElementId = null,
             Status = string.Create(CultureInfo.InvariantCulture, $"Opened {doc} ({elements.Length} canvas element(s), rev {nextRev})"),
         });
     }

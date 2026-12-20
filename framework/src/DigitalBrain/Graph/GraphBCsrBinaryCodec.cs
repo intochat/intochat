@@ -162,7 +162,8 @@ internal static class GraphBCsrBinaryCodec
             var anc = ancLen > 0 ? Encoding.UTF8.GetString(strSpan.Slice(ancOff, ancLen)) : null;
             nodes[i] = new CsrKnotSlot
             {
-                IdStringOffset = idOff, IdStringLength = idLen,
+                IdStringOffset = idOff,
+                IdStringLength = idLen,
                 StaticEdgeStart = BinaryPrimitives.ReadInt32LittleEndian(ns[8..12]),
                 StaticEdgeCount = BinaryPrimitives.ReadInt32LittleEndian(ns[12..16]),
                 BaselineBias = BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadInt32LittleEndian(ns[16..20])),

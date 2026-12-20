@@ -51,4 +51,19 @@ public sealed class ToolSchemasFacts
         Assert.Equal(["replace-file-text", "add-using"], enumValues);
         Assert.Equal("replace-file-text", kindProp.GetProperty("default").GetString());
     }
+
+    [System.ComponentModel.Description("Parameterized AOT probe record")]
+    public sealed record SampleAotRecord(
+        [property: System.ComponentModel.Description("Target layer name")] string LayerName,
+        int? Opacity,
+        SampleKebabKind Kind,
+        string[] Tags);
+
+    [Fact]
+    public void Aot_reflector_matches_ToolSchemas_SchemaJsonOf_for_parameterized_record()
+    {
+        var expected = ToolSchemas.SchemaJsonOf(typeof(SampleAotRecord));
+        var actual = ToolSchemaAotReflector.SchemaJsonOf(typeof(SampleAotRecord));
+        Assert.Equal(expected, actual);
+    }
 }

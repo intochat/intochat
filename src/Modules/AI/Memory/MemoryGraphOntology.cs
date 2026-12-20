@@ -50,8 +50,15 @@ internal static class MemoryGraphOntology
 
         await graph.Mutate(cypher, new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["id"] = $"{scope}:{nodeId}", ["scope"] = scope, ["subject"] = cleanSubject, ["subjectLower"] = cleanSubject.ToLowerInvariant(),
-            ["body"] = body, ["trust"] = trust, ["importance"] = importance, ["recordedAt"] = recordedAt.ToString("O"), ["recordedAtMs"] = recordedAt.ToUnixTimeMilliseconds(),
+            ["id"] = $"{scope}:{nodeId}",
+            ["scope"] = scope,
+            ["subject"] = cleanSubject,
+            ["subjectLower"] = cleanSubject.ToLowerInvariant(),
+            ["body"] = body,
+            ["trust"] = trust,
+            ["importance"] = importance,
+            ["recordedAt"] = recordedAt.ToString("O"),
+            ["recordedAtMs"] = recordedAt.ToUnixTimeMilliseconds(),
         }, ct).ConfigureAwait(false);
     }
 

@@ -31,7 +31,8 @@ public static class Egress
         var fullPath = Path.GetFullPath(socketPath);
         return new SocketsHttpHandler
         {
-            AllowAutoRedirect = false, UseProxy = false,
+            AllowAutoRedirect = false,
+            UseProxy = false,
             ConnectCallback = (_, ct) => ConnectSocketAsync(new UnixDomainSocketEndPoint(fullPath), AddressFamily.Unix, ProtocolType.Unspecified, false, ct),
         };
     }
@@ -43,7 +44,8 @@ public static class Egress
         ArgumentNullException.ThrowIfNull(resolveEndpoint);
         return new SocketsHttpHandler
         {
-            AllowAutoRedirect = false, UseProxy = false,
+            AllowAutoRedirect = false,
+            UseProxy = false,
             ConnectCallback = (_, ct) =>
             {
                 var endpoint = resolveEndpoint();

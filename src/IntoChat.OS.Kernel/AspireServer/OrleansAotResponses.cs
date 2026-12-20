@@ -110,9 +110,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Microsoft.GitHub.GitHubMergeMethod>(services);
         AddEnum<IntoChat.OS.Modules.Microsoft.GitHub.GitHubReviewVerdict>(services);
         AddEnum<IntoChat.SoftwareEngineering.EngineerMode>(services);
-        AddEnum<IntoChat.OS.Modules.Apps.Spaces.SpaceChannelKind>(services);
-        AddEnum<IntoChat.OS.Modules.Apps.Spaces.SpaceRole>(services);
-        AddEnum<IntoChat.OS.Modules.Apps.Spaces.RichEmbedKind>(services);
         RegisterRemainingModuleEnums(services);
     }
 
@@ -120,6 +117,9 @@ internal static partial class OrleansAotResponses
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
     private static void RegisterRemainingModuleEnums(IServiceCollection services)
     {
+        AddEnum<IntoChat.OS.Modules.Apps.Spaces.SpaceChannelKind>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Spaces.SpaceRole>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.Spaces.RichEmbedKind>(services);
         AddEnum<IntoChat.OS.Modules.Infrastructure.Cloud.IntoChatCloudMode>(services);
         AddEnum<IntoChat.OS.Modules.Infrastructure.Cloud.DeviceReplicaPolicy>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
@@ -133,6 +133,8 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind>(services);
         AddNullableValue<IntoChat.OS.Modules.Apps.Installations.CapabilityKind>(services);
         AddNullableValue<IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind>(services);
+        AddEnum<IntoChat.OS.Modules.Apps.SkillVisibility>(services);
+        AddNullableValue<IntoChat.OS.Modules.Apps.SkillVisibility>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]

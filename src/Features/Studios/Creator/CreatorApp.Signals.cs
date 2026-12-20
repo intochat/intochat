@@ -88,7 +88,9 @@ public sealed partial class CreatorApp
         {
             await Show(State with
             {
-                Selected = selection, ShowTopologyLens = true, Transcript = null,
+                Selected = selection,
+                ShowTopologyLens = true,
+                Transcript = null,
                 Inspection = new Inspection(selection.Kind, selection.Id) { Notice = "Not in the brain graph.", Hops = State.ActiveTimelineHops },
             });
             return;

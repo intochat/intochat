@@ -67,7 +67,11 @@ internal sealed class DockerExecOrchestratorTransport(
     {
         var psi = new ProcessStartInfo("docker")
         {
-            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
         };
         foreach (var key in psi.Environment.Keys.Where(SlotProxyAuthBridge.IsSecretEnvVariable).ToArray()) { psi.Environment.Remove(key); }
         foreach (var a in dockerArgs) { psi.ArgumentList.Add(a); }

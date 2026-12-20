@@ -196,7 +196,9 @@ internal sealed class DevBoxGitOperations(DevBoxProcessRunner runProcess, TimePr
             var scriptPath = await WriteAskPassScriptAsync(tempDir, ct).ConfigureAwait(false);
             var env = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["GIT_TERMINAL_PROMPT"] = "0", ["GIT_ASKPASS"] = scriptPath, ["INTOCHAT_EPHEMERAL_GIT_PASS"] = token,
+                ["GIT_TERMINAL_PROMPT"] = "0",
+                ["GIT_ASKPASS"] = scriptPath,
+                ["INTOCHAT_EPHEMERAL_GIT_PASS"] = token,
             };
             return await runProcess("git", [.. args], workDir, env, timeout, ct).ConfigureAwait(false);
         }
@@ -233,16 +235,9 @@ internal sealed class DevBoxGitOperations(DevBoxProcessRunner runProcess, TimePr
 
     private static string NormalizeRepoUrl(string raw)
     {
-        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-        {
-            return Uri.TryCreate(raw, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo) ? throw new ArgumentException("Repository URL must not embed credentials.") : raw;
-        }
-        return !raw.Contains("://", StringComparison.Ordinal) && raw.Count(static c => c == '/') == 1 && !raw.Contains(' ')
-            ? string.Create(CultureInfo.InvariantCulture, $"https://github.com/{raw}.git")
-            : throw new ArgumentException($"Unsupported repository specification '{raw}'.");
+        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) { return Uri.TryCreate(raw, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo) ? throw new ArgumentException("Repository URL must not embed credentials.") : raw; }
+        return !raw.Contains("://", StringComparison.Ordinal) && raw.Count(static c => c == '/') == 1 && !raw.Contains(' ') ? string.Create(CultureInfo.InvariantCulture, $"https://github.com/{raw}.git") : throw new ArgumentException($"Unsupported repository specification '{raw}'.");
     }
 
-    private static string ValidateGitRef(string raw)
-        => raw.Trim() is var trimmed && (string.IsNullOrWhiteSpace(trimmed) || trimmed.StartsWith('-') || trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)))
-            ? throw new ArgumentException($"Invalid git ref '{raw}'.") : trimmed;
+    private static string ValidateGitRef(string raw) => raw.Trim() is var trimmed && (string.IsNullOrWhiteSpace(trimmed) || trimmed.StartsWith('-') || trimmed.Contains("..", StringComparison.Ordinal) || trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c))) ? throw new ArgumentException($"Invalid git ref '{raw}'.") : trimmed;
 }
