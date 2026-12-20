@@ -149,9 +149,5 @@ internal abstract partial class NeuronHostGrainBase
     private async Task Drain()
     {
         while (_deferred.TryDequeue(out var work)) { await work().ConfigureAwait(true); }
-        if (_unit is { } unit && !ServiceProvider.GetRequiredService<LiveBindings>().IsCurrent(unit.Brain, unit.Handle.Build))
-        {
-            this.DeactivateOnIdle();
-        }
     }
 }

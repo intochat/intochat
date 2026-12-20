@@ -8,9 +8,6 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Limits;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Synapses;
-using DigitalBrain.Scheduling;
-using DigitalBrain.Time;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
@@ -28,12 +25,9 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     private readonly ConcurrentDictionary<BrainId, TestJournal> _journals = new();
     private readonly ConcurrentQueue<Exception> _failures = new();
     private readonly Lock _gate = new();
-    private readonly Lazy<SynapseCompiler> _compiler = new(static () => SynapseCompiler.Default);
     private readonly ConcurrentDictionary<string, ActionDescriptor> _actions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Assembly, byte> _scannedModules = new();
     private readonly ConcurrentDictionary<string, Type> _signalTypes = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<(BrainId Brain, string SourceKey), IReadOnlyList<string>> _sourceAliases = new();
-    private readonly ConcurrentDictionary<(BrainId Brain, string SourceKey), SynapseCatalog> _liveCatalogs = new();
     private readonly ConcurrentDictionary<BrainId, IBrain> _brains = new();
     private readonly DeliveryFanout _deliveries = new();
     private int _outstanding;
@@ -46,11 +40,7 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         Options = options;
         Clock = new TestClock(options.Start);
         Capabilities = new CapabilityFakes();
-        Loader = new UnitLoader();
-        LiveBindings = new LiveBindings();
-        Source = new SynapseCatalogSource(EmptyCatalog.Value, () => Loader);
-        Synapses = CreateDeployer();
-        Resolver = CreateResolver();
+        Source = new SynapseCatalogSource(EmptyCatalog.Value);
         Delivery = new SynapseRegistry(this);
         Listeners = new TestClusterListeners(this);
         Transport = options.Services?.GetService(typeof(IBrainTransport)) as IBrainTransport;
@@ -62,34 +52,11 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         AskProgress = new AskProgressHub(Clock);
         Services = CreateServices(options);
         RegisterBuiltinNeurons();
-        SubscribeLiveCatalog();
     }
 
-    public SynapseCatalog Catalog
-    {
-        get
-        {
-            var cat = Source.Static;
-            foreach (var live in _liveCatalogs.Values)
-            {
-                if (!ReferenceEquals(live, Source.Static) && !live.States.Keys.Any(cat.States.ContainsKey))
-                {
-                    cat = cat.Merge(live);
-                }
-            }
-            return cat;
-        }
-    }
+    public SynapseCatalog Catalog => Source.Static;
 
     public SynapseCatalogSource Source { get; }
-
-    public IUnitLoader Loader { get; private set; }
-
-    public UnitResolver Resolver { get; private set; }
-
-    public LiveBindings LiveBindings { get; private set; }
-
-    public UnitDeployer Synapses { get; private set; }
 
     public IClusterListeners ClusterListeners => Listeners;
 
@@ -155,12 +122,6 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         }
     }
 
-    private UnitDeployer CreateDeployer()
-        => new(_compiler.Value, Loader, id => Get<ISources>(id), id => Get<IUnitDeployment>(id), id => Get<IInstalls>(id));
-
-    private UnitResolver CreateResolver()
-        => new(Loader, Source, LiveBindings, id => Get<ISources>(id), id => Get<IUnitDeployment>(id), () => _compiler.Value.ContractAbiHash, rebuilder: Synapses);
-
     private AccessGate CreateAccessGate(TestOSOptions options) => new(
         TestCallerAmbient.Instance,
         async (target, account, ct) =>
@@ -176,53 +137,20 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     private TestOSServices CreateServices(TestOSOptions options) => new(
         Capabilities,
         new TestScriptRunnerFallback(options.Services ?? EmptyServices.Instance),
-        new TestInstallHooks(this),
         Source,
         () => [.. _actions.Values],
-        () => Loader,
-        () => Resolver,
-        () => LiveBindings,
-        () => _compiler.Value,
-        () => Synapses,
-        () => new ConfirmationPolicies { DefaultPolicy = Confirmations.Policy },
-        AskProgress,
-        Edge,
-        Callers,
-        Proxies);
+        confirmationPolicies: () => new ConfirmationPolicies { DefaultPolicy = Confirmations.Policy },
+        askProgress: AskProgress,
+        edge: Edge,
+        callers: Callers,
+        proxies: Proxies);
 
     private void RegisterBuiltinNeurons()
     {
         Register<InstallsNeuron>();
         Register<OffersNeuron>();
-        Register<SourcesNeuron>();
         Register<PoliciesNeuron>();
-        Register<TimeNeuron>();
         Register<Operations.OperationNeuron>();
         Register<ConfirmationsNeuron>();
-        Register<UnitDeployment>();
-    }
-
-    private void SubscribeLiveCatalog()
-    {
-        _ = Listeners.Listen<Deployed>("testos.live.catalog", async (pub, s, _) =>
-        {
-            _sourceAliases[(pub.Brain, s.SourceKey)] = s.Aliases;
-            var build = new BuildRef(s.SourceKey, s.Hash);
-            LiveBindings.Set(pub.Brain, build);
-            using var handle = Loader.TryAcquire(build);
-            if (handle is not null) { _liveCatalogs[(pub.Brain, s.SourceKey)] = handle.Catalog; }
-            foreach (var alias in s.Aliases) { await DropHosts(pub.Brain, alias).ConfigureAwait(false); }
-        });
-
-        _ = Listeners.Listen<Undeployed>("testos.live.catalog", async (pub, s, ct) =>
-        {
-            _ = ct;
-            LiveBindings.Retire(pub.Brain, s.SourceKey);
-            _ = _liveCatalogs.TryRemove((pub.Brain, s.SourceKey), out _);
-            if (_sourceAliases.TryRemove((pub.Brain, s.SourceKey), out var aliases))
-            {
-                foreach (var alias in aliases) { await DropHosts(pub.Brain, alias).ConfigureAwait(false); }
-            }
-        });
     }
 }

@@ -18,18 +18,6 @@ public sealed record LivePingedAgain : Signal;
 public sealed class LiveRegistryFacts
 {
     [Fact]
-    public void StateRegistrationCreatesUnitNeuronRegistration()
-    {
-        var reg = NeuronTypeRegistry.StateRegistration("live.registry", typeof(LiveRegistryState));
-
-        Assert.NotNull(reg.Class);
-        Assert.Equal("UnitNeuron`1", reg.Class.Name);
-        Assert.Equal(typeof(LiveRegistryState), reg.Class.GetGenericArguments()[0]);
-        Assert.Equal(HostPolicy.Affine, reg.Policy);
-        Assert.Equal(NeuronTypeRegistry.DefaultStateName, reg.StateName);
-    }
-
-    [Fact]
     public void ReplaceSwapsTheTypeBehindAnAlias()
     {
         var map = new SignalTypeMap([]);

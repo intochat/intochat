@@ -24,7 +24,6 @@ public sealed class CapabilityRegistry
         Register(Capability.Secrets.V1, typeof(ISecrets), CapabilityConnectionMode.OneConnection);
         Register(Capability.Identity.V1, typeof(IIdentity), CapabilityConnectionMode.OneConnection);
         Register(Capability.Tools.V1, typeof(ITool), CapabilityConnectionMode.ManyConnections);
-        Register(LocalCloudProfile.Circle, null, CapabilityConnectionMode.ManyConnections);
     }
 
     public IReadOnlyCollection<CapabilityId> Capabilities => _entries.Keys;

@@ -17,8 +17,7 @@ internal sealed class GrainNudge(
     JournalPayloads? payloads = null,
     PublishFaults? faults = null,
     ILogger? logger = null,
-    HeldSynapses? held = null,
-    UnitResolver? units = null) : INudge
+    HeldSynapses? held = null) : INudge
 {
     public void Nudge(NeuronId subscriber, Position upTo)
     {
@@ -28,31 +27,10 @@ internal sealed class GrainNudge(
         }
         SignalTelemetry.LogNudge(logger, subscriber, upTo.Value);
         if (held?.Wake(subscriber) == true) { return; }
-        if (!types.TryGetRegistration(subscriber.Type, out _))
-        {
-            if (units is null || subscriber.Type.Contains('.', StringComparison.Ordinal))
-            {
-                return;
-            }
-            var deliveringUnit = DeliveryCaller.Of(OrleansCallerAmbient.Instance.Current, subscriber.Brain);
-            _ = NudgeDynamicUnitIfPresentAsync(subscriber, upTo.Value, deliveringUnit);
-            return;
-        }
+        if (!types.TryGetRegistration(subscriber.Type, out _)) { return; }
         var host = HostOf(subscriber);
         using var delivering = AsBrain(subscriber.Brain);
         _ = host.Nudge(upTo.Value);
-    }
-
-    private async Task NudgeDynamicUnitIfPresentAsync(NeuronId subscriber, long upTo, Caller delivering)
-    {
-        if (units is null) { return; }
-        if (await units.Resolve(subscriber.Brain, subscriber.Type, UnitView.Live).ConfigureAwait(false) is null)
-        {
-            return;
-        }
-        var host = HostOf(subscriber);
-        using var _ = OrleansCallerAmbient.Instance.Enter(delivering);
-        await host.Nudge(upTo).ConfigureAwait(false);
     }
 
     public void Offer(NeuronId subscriber, NeuronId publisher, Signal signal)

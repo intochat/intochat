@@ -18,9 +18,9 @@ public sealed class ContextMapFacts
         new("Connections", ["DigitalBrain.Connections"], ["Authoring"]),
         new("Work", ["DigitalBrain.Operations", "DigitalBrain.Confirmation", "DigitalBrain.Flows", "DigitalBrain.Scheduling"], ["Authoring", "Kernel", "Neurons", "UI"]),
         new("Limits", ["DigitalBrain.Limits"], ["Authoring", "Kernel", "Neurons"]),
-        new("Units", ["DigitalBrain.Units"], ["Authoring", "Kernel", "Neurons", "Connections", "UI"]),
+        new("Units", ["DigitalBrain.Units"], ["Authoring", "Kernel", "Neurons", "Connections", "Work", "UI"]),
         new("Modules", ["DigitalBrain.Modules", "DigitalBrain.Modules.Configuration", "DigitalBrain.Modules.Options", "DigitalBrain.Modules.Validation"], ["Authoring", "Limits", "Connections"]),
-        new("Presentation", ["DigitalBrain.Screens", "DigitalBrain.Signals.Watch", "DigitalBrain.UI.Commands"], ["Authoring", "Kernel", "Neurons", "Modules", "UI"]),
+        new("Presentation", ["DigitalBrain.Signals.Watch", "DigitalBrain.UI.Commands"], ["Authoring", "Kernel", "Neurons", "Modules", "UI"]),
         new("Simulation", ["DigitalBrain.Hosting", "DigitalBrain.Scripting"], ["Authoring", "Kernel", "Neurons"]),
         new("Capabilities",
             [

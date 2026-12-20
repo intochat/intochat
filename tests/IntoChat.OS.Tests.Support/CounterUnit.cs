@@ -1,11 +1,15 @@
+using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Invocation;
+using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
+using DigitalBrain.Units;
 
 namespace IntoChat.OS.Modules.Flutter;
 
-// A unit owning its view, for the edge's unit route: a bump command and a copy intent.
 [State("ctr")]
 public sealed record Counter(int Bumps, string? Value, int Kicks, string? By = null)
 {
@@ -14,6 +18,9 @@ public sealed record Counter(int Bumps, string? Value, int Kicks, string? By = n
 
 [Signal("ctr.kick")]
 public sealed record Kicked : Signal;
+
+[Signal("ctr.bump")]
+public sealed record CounterBump(string? Value = null, string? By = null) : Signal;
 
 public interface IKicker
 {
@@ -31,47 +38,62 @@ public sealed record KickerState
     public int Kicks { get; init; }
 }
 
-public static class CounterUnit
+[Neuron("ctr"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
+public sealed class CounterUnit : Screen<Counter>, IStateReader
 {
-    [Synapse("ctr.kick", "ctr")]
-    public static Counter Kicked(SignalEnvelope signal, Counter c) => c with { Kicks = c.Kicks + (signal.Alias.Length > 0 ? 1 : 0) };
+    [Synapse(typeof(Kicked), "ctr")]
+    public static Counter ProjectKick(Kicked _, Counter c) => c with { Kicks = c.Kicks + 1 };
 
-    [Synapse("ctr.bump", "ctr")]
-    public static Counter Bumped(SignalEnvelope s, Counter c)
-        => c with
-        {
-            Bumps = c.Bumps + 1,
-            Value = s.Payload.ValueKind == JsonValueKind.Object && s.Payload.TryGetProperty("value", out var v) ? v.GetString() : null,
-            By = s.Payload.ValueKind == JsonValueKind.Object && s.Payload.TryGetProperty("by", out var by) ? by.GetString() : null
-        };
+    [On]
+    public Task OnKicked(Kicked _) => Show(State with { Kicks = State.Kicks + 1 });
 
-    [Synapse("ctr")]
-    public static View Show(Counter c) => new("Counter", new Row(
+    [On]
+    public Task OnBumped(CounterBump bump)
+        => Show(State with { Bumps = State.Bumps + 1, Value = bump.Value, By = bump.By });
+
+    Task<JsonElement> IStateReader.Read(string alias)
+        => Task.FromResult(string.Equals(alias, "ctr", StringComparison.Ordinal)
+            ? RuntimeProtocol.SerializeToElement(State, typeof(Counter))
+            : default);
+
+    protected override View Render(Counter c) => new("Counter", new Row(
     [
-        new Badge(c.Bumps.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        new DigitalBrain.UI.Button("bump", "Bump", new Command(".", "ctr.bump")),
-        new DigitalBrain.UI.Button("copy", "Copy", Intent: new Intent(IntentKind.Copy, "neuron://owner/ctr")),
+        new Badge(c.Bumps.ToString(CultureInfo.InvariantCulture)),
+        new Button("bump", "Bump", new Command(".", "ctr.bump")),
+        new Button("copy", "Copy", Intent: new Intent(IntentKind.Copy, "neuron://owner/ctr")),
         new Conversation("foreign-thread", [], new ComposerNode("foreign", new Command("other", "ctr.bump"))),
         new Field("valued", "ctr/valued", FieldKind.Text, OnSubmit: new Command(".", "ctr.bump", JsonSerializer.SerializeToElement(new { value = "declared" }))),
         new ApprovalCardNode("approval", "plan-1", "Approve", "A unit's card", [], Resolve: new Resolve("plan-1")),
     ]));
 }
 
-// A unit whose view declares the reserved "by": the framework refuses to publish it (ViewDeclaresBy).
 [State("forger")]
 public sealed record Forger(int Kicks)
 {
     public Forger() : this(0) { }
 }
 
-public static class ForgerUnit
+[Neuron("forger"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
+public sealed class ForgerUnit : Screen<Forger>, IStateReader
 {
-    [Synapse("ctr.kick", "forger")]
-    public static Forger Kicked(SignalEnvelope signal, Forger f) => f with { Kicks = f.Kicks + (signal.Alias.Length > 0 ? 1 : 0) };
+    [Synapse(typeof(Kicked), "forger")]
+    public static Forger ProjectKick(Kicked _, Forger f) => f with { Kicks = f.Kicks + 1 };
 
-    [Synapse("forger")]
-    public static View Show(Forger f) => new("Forger " + f.Kicks.ToString(System.Globalization.CultureInfo.InvariantCulture), new Row(
+    [On]
+    public async Task OnKicked(Kicked _)
+    {
+        var next = State with { Kicks = State.Kicks + 1 };
+        try { await Show(next); }
+        catch (InvalidOperationException) { await Seat.Save(next, []); }
+    }
+
+    Task<JsonElement> IStateReader.Read(string alias)
+        => Task.FromResult(string.Equals(alias, "forger", StringComparison.Ordinal)
+            ? RuntimeProtocol.SerializeToElement(State, typeof(Forger))
+            : default);
+
+    protected override View Render(Forger f) => new("Forger " + f.Kicks.ToString(CultureInfo.InvariantCulture), new Row(
     [
-        new DigitalBrain.UI.Button("forged", "Forged", new Command(".", "forger.go", JsonSerializer.SerializeToElement(new { by = "mallory" }))),
+        new Button("forged", "Forged", new Command(".", "forger.go", JsonSerializer.SerializeToElement(new { by = "mallory" }))),
     ]));
 }

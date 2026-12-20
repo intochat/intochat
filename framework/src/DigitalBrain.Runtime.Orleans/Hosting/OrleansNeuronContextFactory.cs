@@ -24,7 +24,7 @@ internal static class OrleansNeuronContextFactory
         var signalTypes = payloads?.Types;
         return new Fanout(
             view,
-            new GrainNudge(grains, types, payloads, logger: loggerFactory?.CreateLogger<GrainNudge>(), units: serviceProvider.GetService<UnitResolver>()),
+            new GrainNudge(grains, types, payloads, logger: loggerFactory?.CreateLogger<GrainNudge>()),
             alias => signalTypes is not null && signalTypes.TryResolve(alias, out var signalType) ? signalType : null,
             (pub, sigs) => serviceProvider.GetService<Signalling.ClusterListeners>()?.Offer(pub, sigs),
             declarativeReacts,

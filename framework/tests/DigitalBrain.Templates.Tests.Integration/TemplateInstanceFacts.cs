@@ -10,7 +10,6 @@ public sealed class TemplateInstanceFacts
     private static readonly string[] Packed =
     [
         "DigitalBrain",
-        "DigitalBrain.Runtime.Synapses",
         "DigitalBrain.Testing",
         "DigitalBrain.Testing.Silo",
         "DigitalBrain.Runtime.Orleans",
@@ -60,7 +59,7 @@ public sealed class TemplateInstanceFacts
         var at = code.LastIndexOf("=>", StringComparison.Ordinal);
         await File.WriteAllTextAsync(source, code[..at] + "{ try { } catch { } return Task.CompletedTask; }\n" + code[(code.IndexOf(';', at) + 1)..], ct);
         var probe = await Dotnet(app, work, packages, ["build", Path.Combine(name, name + ".csproj"), "-c", "Release", "--disable-build-servers"], ct, expectSuccess: false);
-        Assert.Contains("DB0022", probe, StringComparison.Ordinal);
+        Assert.Contains("DB0064", probe, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -1,5 +1,4 @@
 using System.Reflection;
-using DigitalBrain.Runtime.Synapses;
 using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
@@ -57,7 +56,23 @@ public sealed class AuthoringSurfaceFacts
         Assert.True(leaks.Count == 0, "Published-language types that mention a closed DigitalBrain type: " + string.Join(", ", leaks));
     }
 
-    private static bool Open(string? ns) => ns is not null && AllowedApis.AuthoringNamespaces.Contains(ns, StringComparer.Ordinal);
+    private static readonly HashSet<string> AuthoringNamespaces = new(StringComparer.Ordinal)
+    {
+        "DigitalBrain",
+        "DigitalBrain.Rules",
+        "DigitalBrain.Time",
+        "DigitalBrain.UI",
+        "DigitalBrain.Capabilities",
+        "DigitalBrain.Capabilities.Compute",
+        "DigitalBrain.Capabilities.Connections",
+        "DigitalBrain.Capabilities.Http",
+        "DigitalBrain.Capabilities.Identity",
+        "DigitalBrain.Capabilities.Secrets",
+        "DigitalBrain.Capabilities.Storage",
+        "DigitalBrain.Capabilities.Tools",
+    };
+
+    private static bool Open(string? ns) => ns is not null && AuthoringNamespaces.Contains(ns);
 
     private static bool Closed(string? ns) => ns is not null && ns.StartsWith("DigitalBrain", StringComparison.Ordinal) && !Open(ns);
 }

@@ -12,7 +12,7 @@ using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
 
-internal sealed partial class TestNeuronHost(TestOS os, NeuronId id, Type neuronClass, UnitHandle? handle = null) : IDisposable
+internal sealed partial class TestNeuronHost(TestOS os, NeuronId id, Type neuronClass) : IDisposable
 {
     private static readonly AsyncLocal<List<Func<Task>>?> Deferred = new();
 
@@ -135,11 +135,6 @@ internal sealed partial class TestNeuronHost(TestOS os, NeuronId id, Type neuron
         try
         {
             if (_neuron is { } raced) { return raced; }
-            if (handle is null && Class.Assembly.IsCollectible)
-            {
-                handle = await os.Resolver.Resolve(Id.Brain, Id.Type, UnitView.Live, CancellationToken.None).ConfigureAwait(false);
-                if (handle is not null) { os.RecordLiveCatalog(Id.Brain, handle); }
-            }
             var context = new TestNeuronContext(this);
             var neuron = Construct(context.Services);
             NeuronAttachment.Attach(neuron, context);
@@ -164,8 +159,6 @@ internal sealed partial class TestNeuronHost(TestOS os, NeuronId id, Type neuron
             _timers.Clear();
         }
         await NeuronAttachment.Deactivate(neuron, cause, CancellationToken.None).ConfigureAwait(false);
-        handle?.Dispose();
-        handle = null;
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "TestOS neuron classes and their public constructors are preserved by AotPreservationGenerator.")]

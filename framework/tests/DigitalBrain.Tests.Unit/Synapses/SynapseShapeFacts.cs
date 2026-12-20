@@ -131,14 +131,7 @@ public sealed class SynapseShapeFacts
     public void EveryOnATickReactionYieldsTheSchedule()
     {
         var d = SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "07:00" });
-        Assert.Equal(ScheduleKind.Daily, d.Every!.Kind);
-    }
-
-    [Fact]
-    public void ABadScheduleIsRefusedWithItsText()
-    {
-        var e = Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "7pm" }));
-        Assert.Contains("schedule: 7pm", e.Message, StringComparison.Ordinal);
+        Assert.Equal("07:00", d.Every);
     }
 
     [Fact]

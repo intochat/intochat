@@ -1,6 +1,13 @@
+using DigitalBrain.Testing.Tests.Unit.Installs;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Tests.Unit.Synapses;
+
+public static class CatalogBooks
+{
+    [Synapse(typeof(Charging), "ledger")]
+    public static LedgerState Post(Charging s, LedgerState l) => l with { Total = l.Total + 1 };
+}
 
 public static class Budget
 {
@@ -18,7 +25,7 @@ public sealed class SynapseCatalogSourceFacts
 {
     private static SynapseCatalog Week() => SynapseCatalog.Scan([typeof(WeekSpend), typeof(Budget)]);
 
-    private static SynapseCatalog Books() => SynapseCatalog.Scan([typeof(Ledger), typeof(Synapses.Books)]);
+    private static SynapseCatalog Books() => SynapseCatalog.Scan([typeof(LedgerState), typeof(CatalogBooks)]);
 
     [Fact]
     public void WithoutRemovesTheStateAndItsSynapses()

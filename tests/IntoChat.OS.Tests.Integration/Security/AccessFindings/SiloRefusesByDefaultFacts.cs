@@ -57,8 +57,6 @@ public sealed class SiloRefusesByDefaultFacts(SiloRefusesByDefaultFacts.Silo sil
         ["IInstanceTypes.List"] = (grains, brain) => grains.GetGrain<IInstanceTypes>(brain).List(),
         ["ICompiledTypeTable.List"] = (grains, _) => grains.GetGrain<ICompiledTypeTable>(TypeTableKey.NoBrain).List(),
         ["INeuronHostCatalog.HostType"] = (grains, _) => grains.GetGrain<INeuronHostCatalog>(TypeTableKey.NoBrain).HostType(FriendsDefaults.TypeName),
-        ["IStorageWriteGrants.Issue"] = (grains, brain) => Internal(grains, "DigitalBrain.Runtime.Orleans.Capabilities.Storage.IStorageWriteGrants", brain,
-            "Issue", "connection", "requester", "fingerprint"),
         ["IExternalTicketReplay.Consume"] = (grains, _) => grains.GetGrain<IExternalTicketReplay>(IExternalTicketReplay.Key("issuer", "jti"))
             .Consume("jti", DateTimeOffset.UtcNow.AddMinutes(1)),
     };

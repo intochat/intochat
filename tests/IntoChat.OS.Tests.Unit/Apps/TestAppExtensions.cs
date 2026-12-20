@@ -4,7 +4,6 @@ using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
-using DigitalBrain.Screens;
 using DigitalBrain.Testing;
 
 namespace IntoChat.OS.Apps.Tests.Unit;

@@ -37,7 +37,7 @@ public sealed class SynapseCatalog
         }
 
         var own = For(alias);
-        var schedules = own.Where(d => d.Every is not null).Select(d => d.Every!).DistinctBy(s => s.Text, StringComparer.Ordinal).ToList();
+        var schedules = own.Where(d => d.Every is not null).Select(d => d.Every!).Distinct(StringComparer.Ordinal).ToList();
         var reactions = own.Where(d => d.Kind == SynapseKind.Reaction)
             .Select(d => d.SignalAlias is { } signal ? SynapseNeeds.AliasPrefix + signal : d.Function.Name)
             .ToList();

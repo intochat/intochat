@@ -116,7 +116,7 @@ public static class BrainStorageHosting
         var loggerFactory = sp.GetService<ILoggerFactory>();
         var nudge = sp.GetService<INudge>()
             ?? (grains is not null && types is not null
-                ? new GrainNudge(grains, types, payloads, faults, loggerFactory?.CreateLogger<GrainNudge>(), sp.GetService<HeldSynapses>(), sp.GetService<DigitalBrain.Units.UnitResolver>())
+                ? new GrainNudge(grains, types, payloads, faults, loggerFactory?.CreateLogger<GrainNudge>(), sp.GetService<HeldSynapses>())
                 : null);
         if (nudge is null) { return; }
 

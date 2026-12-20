@@ -31,7 +31,7 @@ public sealed class VocabularyRingFacts
 
 public sealed class CoreHasNoOrleansFacts
 {
-    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Testing", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http" };
+    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Testing", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http" };
 
     [Theory]
     [MemberData(nameof(CoreProjects))]
@@ -49,13 +49,12 @@ public sealed class CoreHasNoOrleansFacts
             || library.StartsWith("Orleans.", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Testing", "DigitalBrain.Runtime.Http" };
+    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Testing", "DigitalBrain.Runtime.Http" };
 
     private static Assembly Anchor(string name) => name switch
     {
         "DigitalBrain" => typeof(Signal).Assembly,
         "DigitalBrain.Identity.Local" => typeof(DigitalBrain.Identity.Local.LocalIdentityHosting).Assembly,
-        "DigitalBrain.Runtime.Synapses" => typeof(DigitalBrain.Runtime.Synapses.UnitLoader).Assembly,
         "DigitalBrain.Testing" => typeof(DigitalBrain.Testing.SiloHost).Assembly,
         "DigitalBrain.Runtime.Http" => typeof(DigitalBrain.Runtime.Http.IModuleHttpSurface).Assembly,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),

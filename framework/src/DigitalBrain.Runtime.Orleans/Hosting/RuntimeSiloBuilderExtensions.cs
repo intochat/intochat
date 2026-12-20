@@ -10,7 +10,6 @@ using DigitalBrain.Runtime.Orleans.Compute;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Runtime.Orleans.Synapses;
-using DigitalBrain.Runtime.Synapses;
 using DigitalBrain.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -82,61 +81,9 @@ public static class RuntimeSiloBuilderExtensions
             var fromRegistry = sp.GetRequiredService<NeuronTypeRegistry>().Actions;
             return [.. fromTopology.Concat(fromRegistry).DistinctBy(a => a.Name, StringComparer.Ordinal)];
         });
-        silo.Services.TryAddSingleton<IUnitLoader>(CreateUnitLoader);
-        silo.Services.TryAddSingleton(sp => (UnitLoader)sp.GetRequiredService<IUnitLoader>());
-        silo.Services.TryAddSingleton<LiveBindings>();
-        silo.Services.TryAddSingleton(sp => new SynapseCatalogSource(sp.GetRequiredService<NeuronTypeRegistry>().Catalog, sp.GetRequiredService<IUnitLoader>()));
+        silo.Services.TryAddSingleton(sp => new SynapseCatalogSource(sp.GetRequiredService<NeuronTypeRegistry>().Catalog));
         silo.Services.TryAddSingleton<ISynapseCatalogSource>(sp => sp.GetRequiredService<SynapseCatalogSource>());
-        silo.Services.TryAddSingleton<IInstallHooks, OrleansInstallHooks>();
-        silo.Services.TryAddSingleton(_ => SynapseCompiler.Default);
-        RegisterUnitServices(silo.Services);
-        _ = silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, LiveBindingsClusterListener>();
         _ = silo.Services.AddJournalPayloads(modules);
-    }
-
-    private static UnitLoader CreateUnitLoader(IServiceProvider sp)
-    {
-        var loader = new UnitLoader();
-        loader.Loaded += (_, signals) =>
-        {
-            if (sp.GetService<SignalTypeMap>() is { } map)
-            {
-                foreach (var signal in signals) { map.Replace(signal); }
-            }
-        };
-        loader.Unloading += (_, signals) =>
-        {
-            if (sp.GetService<SignalTypeMap>() is { } map)
-            {
-                foreach (var signal in signals)
-                {
-                    if (map.TryAliasOf(signal, out var alias)) { map.Unregister(alias); }
-                }
-            }
-        };
-        return loader;
-    }
-
-    private static void RegisterUnitServices(IServiceCollection services)
-    {
-        services.TryAddSingleton(sp => new UnitDeployer(
-            sp.GetRequiredService<SynapseCompiler>(),
-            sp.GetRequiredService<IUnitLoader>(),
-            id => NeuronHosting.Get<ISources>(sp, id),
-            id => NeuronHosting.Get<IUnitDeployment>(sp, id),
-            id => NeuronHosting.Get<IInstalls>(sp, id)));
-        services.TryAddSingleton(sp => new UnitResolver(
-            sp.GetRequiredService<IUnitLoader>(),
-            sp.GetRequiredService<ISynapseCatalogSource>(),
-            sp.GetRequiredService<LiveBindings>(),
-            id => NeuronHosting.Get<ISources>(sp, id),
-            id => NeuronHosting.Get<IUnitDeployment>(sp, id),
-            () => sp.GetRequiredService<SynapseCompiler>().ContractAbiHash,
-            brain => KernelHop.Enter(brain),
-            sp.GetRequiredService<UnitDeployer>()));
-        services.TryAddSingleton<IUnitResolver>(sp => sp.GetRequiredService<UnitResolver>());
-        services.TryAddSingleton<IUnitSourceRebuilder>(sp => sp.GetRequiredService<UnitDeployer>());
-        services.TryAddSingleton<DigitalBrain.Units.ISynapseHost>(sp => sp.GetRequiredService<UnitDeployer>());
     }
 
     private static void RegisterDeliveryAndAccess(ISiloBuilder silo)

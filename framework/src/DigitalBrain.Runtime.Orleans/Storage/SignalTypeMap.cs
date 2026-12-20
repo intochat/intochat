@@ -18,13 +18,6 @@ internal sealed class SignalTypeMap
         typeof(Retired),
         typeof(InstallRequested),
         typeof(InstallDenied),
-        typeof(Deployed),
-        typeof(Staged),
-        typeof(Undeployed),
-        typeof(StageChanged),
-        typeof(StageDropped),
-        typeof(AliasesClaimed),
-        typeof(AliasesReleased),
         typeof(DigitalBrain.Confirmation.ConfirmationRequested),
         typeof(DigitalBrain.Confirmation.ConfirmationResolved),
         typeof(PolicyProposed),
@@ -32,12 +25,9 @@ internal sealed class SignalTypeMap
         typeof(PolicyRefused),
         typeof(PolicyRetired),
         typeof(DigitalBrain.Time.Tick),
-        typeof(DigitalBrain.Time.Registered),
-        typeof(DigitalBrain.Time.Unregistered),
         typeof(Asked),
         typeof(Answered),
         typeof(ViewChanged),
-        typeof(BuildRefused),
     ];
 
     private readonly Lock gate = new();

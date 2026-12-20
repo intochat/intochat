@@ -103,27 +103,21 @@ public sealed partial class WholeBrainGraphService
             ? Task.FromResult<BehaviorScriptManifest[]>([])
             : TryReadAsync(() => host.ListMounted(ct), [], "WholeBrainGraphService failed to read IBehaviorHost.ListMounted.");
 
-    private async Task AddUnitCatalogNodesAsync(BrainId brain, BrainTopologyGraph graph, IReadOnlySet<string> experienceIds, CancellationToken ct)
+    private Task AddUnitCatalogNodesAsync(BrainId brain, BrainTopologyGraph graph, IReadOnlySet<string> experienceIds, CancellationToken ct)
     {
-        var catalogs = new List<SynapseCatalog>();
-        if (_services.GetService<ISynapseCatalogSource>() is { } source) { catalogs.Add(source.Static); }
-        if (_services.GetService<UnitResolver>() is { } resolver)
+        _ = ct;
+        if (_services.GetService<ISynapseCatalogSource>() is not { } source) { return Task.CompletedTask; }
+        var catalog = source.Static;
+        foreach (var alias in catalog.States.Keys) { _ = EnsureUnitNode(brain, graph, alias, experienceIds); }
+        foreach (var synapse in catalog.Synapses.Where(static s => s.Kind != SynapseKind.View))
         {
-            catalogs.AddRange(await TryReadAsync(() => resolver.Catalogs(brain, ct).WaitAsync(ct), [], "WholeBrainGraphService failed to resolve dynamic unit catalogs.").ConfigureAwait(false));
+            var signal = synapse.SignalAlias ?? synapse.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? synapse.Signal?.Name ?? string.Empty;
+            if (signal.Length == 0) { continue; }
+            var targetId = EnsureUnitNode(brain, graph, synapse.StateAlias, experienceIds);
+            var sourceId = ResolveSignalLobe(signal);
+            graph.UpsertEdge($"unit:{sourceId}->{targetId}:{signal}", sourceId, targetId, "reaction", signal);
         }
-
-        foreach (var catalog in catalogs)
-        {
-            foreach (var alias in catalog.States.Keys) { _ = EnsureUnitNode(brain, graph, alias, experienceIds); }
-            foreach (var synapse in catalog.Synapses.Where(static s => s.Kind != SynapseKind.View))
-            {
-                var signal = synapse.SignalAlias ?? synapse.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? synapse.Signal?.Name ?? string.Empty;
-                if (signal.Length == 0) { continue; }
-                var targetId = EnsureUnitNode(brain, graph, synapse.StateAlias, experienceIds);
-                var sourceId = ResolveSignalLobe(signal);
-                graph.UpsertEdge($"unit:{sourceId}->{targetId}:{signal}", sourceId, targetId, "reaction", signal);
-            }
-        }
+        return Task.CompletedTask;
     }
 
     private static string EnsureUnitNode(BrainId brain, BrainTopologyGraph graph, string alias, IReadOnlySet<string> experienceIds)

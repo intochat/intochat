@@ -36,14 +36,6 @@ public sealed class ModuleOptionsFacts
         }
     }
 
-    [Fact]
-    public void IsCredentialNameFlagsSecretLikeNames()
-    {
-        Assert.True(ModuleSettingsValidation.IsCredentialName("ApiKey"));
-        Assert.True(ModuleSettingsValidation.IsCredentialName("ClientSecret"));
-        Assert.False(ModuleSettingsValidation.IsCredentialName("BaseUrl"));
-    }
-
     private sealed class SampleOptions : IModuleOptions
     {
         [Setting(Required = true)]

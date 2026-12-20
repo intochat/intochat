@@ -18,7 +18,7 @@ public sealed record SynapseDescriptor(
     string StateAlias,
     string Key,
     bool TakesCancellation,
-    Schedule? Every)
+    string? Every)
 {
     public string? SignalAlias { get; init; }
 
@@ -145,12 +145,11 @@ public static class SynapseShape
         if (!signal.IsAssignableFrom(attribute.Signal)) { throw new SynapseShapeException($"{name}: the {SynapseReasons.SignalFitsParameter}."); }
     }
 
-    private static Schedule? ParseSchedule(SynapseAttribute attribute, SynapseKind kind, string name)
+    private static string? ParseSchedule(SynapseAttribute attribute, SynapseKind kind, string name)
     {
         if (attribute.Every is not { } text) { return null; }
         if (kind != SynapseKind.Reaction || attribute.Signal != typeof(Tick)) { throw new SynapseShapeException($"{name}: {SynapseReasons.EveryNeedsTick}."); }
-        try { return Schedule.Parse(text); }
-        catch (FormatException) { throw new SynapseShapeException($"{name}: a {SynapseReasons.Schedule}: {text} is not HH:mm, Mon HH:mm, every 5m or every 2h."); }
+        return text;
     }
 
     private static Type Unwrap(Type returned) =>

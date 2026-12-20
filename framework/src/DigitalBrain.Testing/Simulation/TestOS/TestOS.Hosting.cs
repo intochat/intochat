@@ -1,8 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Synapses;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
@@ -19,16 +17,11 @@ public sealed partial class TestOS
 
     internal bool CanHostSync(NeuronId id) => _hosts.ContainsKey(id) || _types.ContainsKey(id.Type);
 
-    [UnconditionalSuppressMessage("Trimming", "IL2076", Justification = "UnitNeuron<T> state records are preserved in TestOS.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
-    internal async ValueTask<TestNeuronHost> HostAsync(NeuronId id)
+    internal ValueTask<TestNeuronHost> HostAsync(NeuronId id)
     {
-        if (_hosts.TryGetValue(id, out var existing)) { return existing; }
-        if (_types.TryGetValue(id.Type, out var staticType)) { return GetOrAddHost(id, staticType, null); }
-        var handle = await Resolver.Resolve(id.Brain, id.Type, UnitView.Live, CancellationToken.None).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"No neuron class is registered for type '{id.Type}'. Call Register<TNeuron>() first.");
-        RecordLiveCatalog(id.Brain, handle);
-        return GetOrAddHost(id, typeof(UnitNeuron<>).MakeGenericType(handle.StateOf(id.Type)), handle);
+        if (_hosts.TryGetValue(id, out var existing)) { return ValueTask.FromResult(existing); }
+        if (_types.TryGetValue(id.Type, out var staticType)) { return ValueTask.FromResult(GetOrAddHost(id, staticType)); }
+        throw new InvalidOperationException($"No neuron class is registered for type '{id.Type}'. Call Register<TNeuron>() first.");
     }
 
     internal async ValueTask<TestNeuronHost?> TryHostAsync(NeuronId id)
@@ -63,42 +56,16 @@ public sealed partial class TestOS
         return work;
     }
 
-    internal void RecordLiveCatalog(BrainId brain, UnitHandle handle)
-        => _liveCatalogs[(brain, handle.Build.SourceKey)] = handle.Catalog;
-
-    [UnconditionalSuppressMessage("Trimming", "IL2076", Justification = "UnitNeuron<T> state records are preserved in TestOS.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
     private void EnsureHostOrDeclared(NeuronId id)
     {
         if (_hosts.ContainsKey(id)) { return; }
-        if (_types.TryGetValue(id.Type, out var staticType)) { _ = GetOrAddHost(id, staticType, null); return; }
-        if (TryAcquireLiveHandle(id) is { } handle)
-        {
-            RecordLiveCatalog(id.Brain, handle);
-            _ = GetOrAddHost(id, typeof(UnitNeuron<>).MakeGenericType(handle.StateOf(id.Type)), handle);
-            return;
-        }
-        var sources = Journal(id.Brain).Load<SourcesState>(new NeuronId(id.Brain, "synapse.sources", "default"));
-        if (sources is not null && sources.Owners.ContainsKey(id.Type)) { return; }
+        if (_types.TryGetValue(id.Type, out var staticType)) { _ = GetOrAddHost(id, staticType); return; }
         throw new InvalidOperationException($"No neuron class is registered for type '{id.Type}'. Call Register<TNeuron>() first.");
     }
 
-    private UnitHandle? TryAcquireLiveHandle(NeuronId id)
+    private TestNeuronHost GetOrAddHost(NeuronId id, Type type)
     {
-        foreach (var ((brain, sourceKey), aliases) in _sourceAliases)
-        {
-            if (brain != id.Brain || !aliases.Contains(id.Type, StringComparer.Ordinal)) { continue; }
-            if (LiveBindings.TryGet(id.Brain, sourceKey, out var hash) && Loader.TryAcquire(new BuildRef(sourceKey, hash)) is { } handle)
-            {
-                return handle;
-            }
-        }
-        return null;
-    }
-
-    private TestNeuronHost GetOrAddHost(NeuronId id, Type type, UnitHandle? handle)
-    {
-        var created = new TestNeuronHost(this, id, type, handle);
+        var created = new TestNeuronHost(this, id, type);
         var added = _hosts.GetOrAdd(id, created);
         if (!ReferenceEquals(added, created)) { created.Dispose(); }
         return added;
@@ -123,12 +90,6 @@ public sealed partial class TestOS
     private void RebuildSynapseRuntime()
     {
         _signalTypes.Clear();
-        _sourceAliases.Clear();
-        _liveCatalogs.Clear();
-        Loader = new UnitLoader();
-        LiveBindings = new LiveBindings();
-        Synapses = CreateDeployer();
-        Resolver = CreateResolver();
     }
 
     private async Task ActivateBehindSubscribersAsync()

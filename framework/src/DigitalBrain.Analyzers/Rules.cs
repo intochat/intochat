@@ -28,31 +28,6 @@ internal static class Rules
         "'{0}' throws {1} with a message; express the invariant as a Rule and call Check",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: false);
 
-    public static readonly DiagnosticDescriptor SynapseShape = new(
-        "DB0041", "Synapse signature outside reaction, view",
-        "'{0}' is not a reaction or view synapse: {1}",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor StateLocality = new(
-        "DB0042", "Synapse state declared in another assembly",
-        "'{0}' uses state '{1}' declared in another assembly; a synapse's state record is declared beside it",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor StatusString = new(
-        "DB0043", "Synapse state carries a status-like member",
-        "'{0}' carries a status-like member '{1}'; a synapse says no through a gate, not through state",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor NoOnInSynapseAssembly = new(
-        "DB0044", "[On] reaction in a synapse assembly",
-        "'{0}' is an [On] reaction in a synapse assembly; write it as a [Synapse] function",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor BannedApi = new(
-        "DB0045", "Banned API in a synapse assembly",
-        "'{0}' is banned in a synapse assembly (no network, disk, processes, environment, reflection, native code, dynamic or thread pool); reach the outside through a typed contract",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor TurnContinuation = new(
         "DB0050", "ConfigureAwait(false) inside a neuron turn",
         "'{0}' leaves the neuron's turn with ConfigureAwait(false); await on the turn (a bare await or ConfigureAwait(true))",

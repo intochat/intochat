@@ -13,12 +13,6 @@ public sealed class WeeklyCapFacts
     private static async Task<OS> Start()
     {
         var os = OS.Local().Register(typeof(WeeklyCapFacts).Assembly);
-        os.Confirmations.ApproveAll();
-        var installs = os.Get<IInstalls>(NeuronId.Parse("b/synapse.installs/default"));
-        using (os.Edge.EnterKernel(new BrainId("b")))
-        {
-            await installs.Install(new("week", new Dictionary<string, string>()), TestContext.Current.CancellationToken);
-        }
         await os.Idle();
         return os;
     }

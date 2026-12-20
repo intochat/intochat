@@ -5,7 +5,6 @@ using System.Runtime.Loader;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Runtime.Synapses;
 using IntoChat.OS.Host.Surface;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

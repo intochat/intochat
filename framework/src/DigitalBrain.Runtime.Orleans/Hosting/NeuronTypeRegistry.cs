@@ -5,7 +5,6 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Limits;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
-using DigitalBrain.Scheduling;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
@@ -32,23 +31,12 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
 
     public NeuronTypeRegistry(IEnumerable<Assembly> assemblies) : this(assemblies, []) { }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "Synapse state records and UnitNeuron<TState> are preserved by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic synapse units execute inside JIT Sandbox or collectible contexts.")]
     internal NeuronTypeRegistry(IEnumerable<Assembly> assemblies, IEnumerable<Type> selectedModules)
         : this(ModuleTypeScoping.SelectedLoadable(Listed(assemblies), selectedModules).Concat(BuiltInNeurons()))
     {
         var listed = Listed(assemblies);
         Catalog = SynapseCatalog.Scan(listed);
         Actions = ModuleTypeScoping.ScanActions(listed, selectedModules);
-        foreach (var (alias, record) in Catalog.States)
-        {
-            var neuronClass = typeof(UnitNeuron<>).MakeGenericType(record);
-            if (_types.TryGetValue(alias, out var other))
-            {
-                throw new InvalidOperationException($"Neuron type '{alias}' is claimed by {other.Class.FullName} and the [State] record {record.FullName}.");
-            }
-            _types[alias] = new NeuronRegistration(alias, neuronClass, DefaultStateName, HostPolicy.Affine, []);
-        }
     }
 
     internal NeuronTypeRegistry(IEnumerable<Type> candidates)
@@ -75,11 +63,6 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     public bool IsHosted(string neuronType) => !string.IsNullOrWhiteSpace(neuronType) && _types.ContainsKey(neuronType);
     public bool IsContractHosted(Type contract) => contract is not null && _types.Values.Any(r => r.Contracts.Contains(contract) || contract.IsAssignableFrom(r.Class));
     public bool TryGetNeuronClass(string neuronType, out Type? neuronClass) => TryGet(neuronType, out neuronClass);
-
-    [UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "Synapse state records and UnitNeuron<TState> are preserved by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic synapse units execute inside JIT Sandbox or collectible contexts.")]
-    public static NeuronRegistration StateRegistration(string alias, Type stateRecord)
-        => new(alias, typeof(UnitNeuron<>).MakeGenericType(stateRecord), DefaultStateName, HostPolicy.Affine, []);
 
     public bool TryGet(string type, [NotNullWhen(true)] out Type? neuronClass)
     {
@@ -110,7 +93,7 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     };
 
     private static Type[] BuiltInNeurons()
-        => [typeof(InstallsNeuron), typeof(OffersNeuron), typeof(SourcesNeuron), typeof(PoliciesNeuron), typeof(TimeNeuron), typeof(DigitalBrain.Operations.OperationNeuron), typeof(DigitalBrain.Confirmation.ConfirmationsNeuron), typeof(UnitDeployment)];
+        => [typeof(InstallsNeuron), typeof(OffersNeuron), typeof(PoliciesNeuron), typeof(DigitalBrain.Operations.OperationNeuron), typeof(DigitalBrain.Confirmation.ConfirmationsNeuron)];
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Neuron classes and contract interfaces are preserved at compile time by AotPreservationGenerator.")]
     private static Type[] ContractsOf(Type neuronClass)

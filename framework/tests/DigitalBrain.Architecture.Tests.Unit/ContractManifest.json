@@ -4,8 +4,7 @@
       "neuron.host",
       "neuron.host.durable",
       "neuron.host.reentrant",
-      "neuron.host.stateless",
-      "runtime.storage-write-grants"
+      "neuron.host.stateless"
     ],
     "aliases": [
       "admit",
@@ -78,10 +77,6 @@
       "policy.proposed",
       "policy.refused",
       "policy.retired",
-      "synapse.aliases.claimed",
-      "synapse.aliases.released",
-      "synapse.build.refused",
-      "synapse.deployed",
       "synapse.failed",
       "synapse.finished",
       "synapse.gap",
@@ -89,12 +84,8 @@
       "synapse.install-requested",
       "synapse.installed",
       "synapse.retired",
-      "synapse.stage.changed",
-      "synapse.stage.dropped",
-      "synapse.staged",
       "synapse.started",
       "synapse.state-changed",
-      "synapse.undeployed",
       "synapse.view-changed"
     ]
   }

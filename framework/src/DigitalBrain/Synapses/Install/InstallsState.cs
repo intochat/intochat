@@ -33,7 +33,7 @@ public sealed record InstallsState(IReadOnlyList<InstallRecord> Records, IReadOn
             pending.Alias,
             pending.NeedsHash,
             pending.Bindings,
-            [.. needs.Schedules.Select(s => s.Text)],
+            [.. needs.Schedules],
             installedAt);
         return new InstallsState(
             [.. Records.Where(r => r.Alias != pending.Alias), record],

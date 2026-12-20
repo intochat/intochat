@@ -21,7 +21,6 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Screens;
 using DigitalBrain.Signals;
 using DigitalBrain.Testing;
 using DigitalBrain.Invocation;

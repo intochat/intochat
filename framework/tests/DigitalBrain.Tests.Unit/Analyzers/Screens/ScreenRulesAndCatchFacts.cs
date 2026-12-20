@@ -9,9 +9,9 @@ public sealed class ScreenRulesFacts
     [Fact]
     public void All_rules_ids_severities_and_unshipped_tracking()
     {
-        Assert.Equal(["DB0022", "DB0025", "DB0027", "DB0028"], ScreenRules.All.Select(d => d.Id));
+        Assert.Equal(["DB0025"], ScreenRules.All.Select(d => d.Id));
         Assert.All(ScreenRules.All, d => Assert.Equal("DigitalBrain.Screens", d.Category));
-        Assert.Same(ScreenRules.Suppression, ScreenRules.ById("DB0028"));
+        Assert.Same(ScreenRules.HandWrittenJson, ScreenRules.ById("DB0025"));
         Assert.Null(ScreenRules.ById("DB0002"));
 
         var path = Path.Combine(FrameworkRoot(), "src", "DigitalBrain.Analyzers", "AnalyzerReleases.Unshipped.md");
@@ -55,40 +55,4 @@ public sealed class AnalyzerSetFacts
         Assert.True(typeof(ScreenRules).IsPublic);
         Assert.True(typeof(AnalyzerSet).IsPublic);
     }
-}
-
-public sealed class EmptyCatchAnalyzerFacts
-{
-    [Fact]
-    public async Task Empty_or_discard_catch_reports_DB0022_across_screens_and_helpers()
-    {
-        await Empty_or_discard_catch_in_screen_reports_DB0022();
-        await Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed();
-    }
-
-    private static Task Empty_or_discard_catch_in_screen_reports_DB0022() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
-        using System;
-        using DigitalBrain;
-        using DigitalBrain.UI;
-        public sealed class SState { }
-        public sealed class S : Screen<SState>
-        {
-            protected override View Render(SState state) => new("S", 1);
-            public void Swallow() { try { Console.WriteLine(); } {|DB0022:catch|} { } }
-            public void Return() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception) { return; } }
-            public void Discard() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception e) { _ = e; } }
-            public void NonSwallow() { try { Console.WriteLine(); } catch (Exception e) { throw; } }
-        }
-        """);
-
-    private static Task Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
-        using System;
-        public sealed class Helper
-        {
-            public void Swallow() { try { Console.WriteLine(); } {|DB0022:catch|} { } }
-            public void SwallowException() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception) { } }
-            public void SwallowDiscard() { try { Console.WriteLine(); } {|DB0022:catch|} (Exception e) { _ = e; } }
-            public void NarrowCancel() { try { Console.WriteLine(); } catch (OperationCanceledException) { } }
-        }
-        """);
 }

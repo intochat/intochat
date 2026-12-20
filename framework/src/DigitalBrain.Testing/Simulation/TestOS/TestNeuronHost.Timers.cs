@@ -68,8 +68,6 @@ internal sealed partial class TestNeuronHost
         }
         _turns.Dispose();
         _activating.Dispose();
-        handle?.Dispose();
-        handle = null;
     }
 
     private void Tick(string name, bool reminder)

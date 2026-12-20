@@ -26,7 +26,6 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
     private AccessGate _access = null!;
     private ICallerCarrier _callers = null!;
     private Delivery? _delivery;
-    private (BrainId Brain, UnitHandle Handle)? _unit;
 
     internal Neuron? ActiveNeuron => _neuron;
 
@@ -49,47 +48,27 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
         _callers = ServiceProvider.GetService<ICallerCarrier>() ?? OrleansCallerAmbient.Instance;
 
         var factory = new OrleansNeuronActivationFactory(ServiceProvider, types, grains);
-        try
-        {
-            var activated = await factory.ActivateAsync(
-                id, this.GetGrainId(), GrainTypeName, new HostConsumer(this), this, Defer, _callers, CreateNeuronStore, cancellationToken).ConfigureAwait(true);
-            _neuron = activated.Neuron;
-            _class = activated.NeuronClass;
-            _delivery = activated.Delivery;
-            _unit = activated.Unit;
-            await activated.Delivery.CatchUp().ConfigureAwait(true);
-        }
-        catch
-        {
-            ReleaseUnit();
-            throw;
-        }
-    }
-
-    private void ReleaseUnit()
-    {
-        if (_unit is not { } unit) { return; }
-        _unit = null;
-        unit.Handle.Dispose();
+        var activated = await factory.ActivateAsync(
+            id, this.GetGrainId(), GrainTypeName, new HostConsumer(this), this, Defer, _callers, CreateNeuronStore, cancellationToken).ConfigureAwait(true);
+        _neuron = activated.Neuron;
+        _class = activated.NeuronClass;
+        _delivery = activated.Delivery;
+        await activated.Delivery.CatchUp().ConfigureAwait(true);
     }
 
     public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
-        try
+        if (_neuron is { } neuron)
         {
-            if (_neuron is { } neuron)
+            var cause = reason.ReasonCode switch
             {
-                var cause = reason.ReasonCode switch
-                {
-                    DeactivationReasonCode.ActivationIdle => DeactivationCause.Idle,
-                    DeactivationReasonCode.ShuttingDown => DeactivationCause.Shutdown,
-                    DeactivationReasonCode.ApplicationError or DeactivationReasonCode.ActivationFailed => DeactivationCause.Failed,
-                    _ => DeactivationCause.Requested,
-                };
-                await NeuronAttachment.Deactivate(neuron, cause, cancellationToken).ConfigureAwait(true);
-            }
+                DeactivationReasonCode.ActivationIdle => DeactivationCause.Idle,
+                DeactivationReasonCode.ShuttingDown => DeactivationCause.Shutdown,
+                DeactivationReasonCode.ApplicationError or DeactivationReasonCode.ActivationFailed => DeactivationCause.Failed,
+                _ => DeactivationCause.Requested,
+            };
+            await NeuronAttachment.Deactivate(neuron, cause, cancellationToken).ConfigureAwait(true);
         }
-        finally { ReleaseUnit(); }
     }
 
     public Task<bool> IsInterleaved(RuntimeInvocation call)
@@ -144,7 +123,7 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
     private void EnsureInstallsCaller()
     {
         if (_neuron is null) { throw new InvalidOperationException($"The neuron {_key} is not active."); }
-        var installs = new NeuronId(NeuronId.Parse(_key).Brain, OrleansInstallHooks.InstallsType, "default").ToString();
+        var installs = new NeuronId(NeuronId.Parse(_key).Brain, "synapse.installs", "default").ToString();
         var caller = (RequestContext.Get(HostNeuronContext.CallerKey) as string) ?? _callers.Current?.Via?.ToString() ?? string.Empty;
         if (!string.Equals(caller, installs, StringComparison.Ordinal))
         {

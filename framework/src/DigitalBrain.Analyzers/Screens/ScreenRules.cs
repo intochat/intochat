@@ -7,24 +7,12 @@ public static class ScreenRules
 {
     public const string Category = "DigitalBrain.Screens";
 
-    public static readonly DiagnosticDescriptor SwallowingCatch = Create(
-        "DB0022", "Empty or swallow-only catch",
-        "A catch in '{0}' is empty or only swallows the error; rethrow, log or record the error state", DiagnosticSeverity.Error);
-
     public static readonly DiagnosticDescriptor HandWrittenJson = Create(
         "DB0025", "Hand-written JSON",
         "Screen '{0}' writes JSON by hand with '{1}'; use typed records", DiagnosticSeverity.Warning);
 
-    public static readonly DiagnosticDescriptor MissingSpec = Create(
-        "DB0027", "Missing spec file",
-        "Screen '{0}' has no sibling '{0}.spec.md' AdditionalFiles entry", DiagnosticSeverity.Error);
-
-    public static readonly DiagnosticDescriptor Suppression = Create(
-        "DB0028", "Suppressing a DigitalBrain rule",
-        "Screen source may not suppress DigitalBrain rule '{0}'", DiagnosticSeverity.Error);
-
     public static readonly ImmutableArray<DiagnosticDescriptor> All = ImmutableArray.Create(
-        SwallowingCatch, HandWrittenJson, MissingSpec, Suppression);
+        HandWrittenJson);
 
     public static DiagnosticDescriptor? ById(string id)
     {

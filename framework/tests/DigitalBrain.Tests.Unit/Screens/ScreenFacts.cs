@@ -73,7 +73,7 @@ public sealed class HugeViewScreen : Screen<SampleCounterState>
 {
     protected override View Render(SampleCounterState state)
     {
-        var hugeText = new string('A', UnitLimits.MaxStateBytes + 1024);
+        var hugeText = new string('A', ScreenViewCodec.MaxViewBytes + 1024);
         return new View(Title: "Huge", Root: new Heading(hugeText));
     }
 

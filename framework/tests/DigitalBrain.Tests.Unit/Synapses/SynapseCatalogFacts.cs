@@ -67,7 +67,7 @@ public sealed class SynapseCatalogFacts
     public void NeedsOfDerivesTheInstallSentence()
     {
         var needs = SynapseCatalog.Scan(typeof(SynapseCatalogFacts).Assembly).NeedsOf("stats");
-        Assert.Equal("stats wants to: run daily at 07:00 UTC; react to 1 signal; show a view.", needs.Sentence());
+        Assert.Equal("stats wants to: run 07:00; react to 1 signal; show a view.", needs.Sentence());
         Assert.Equal(["Refresh"], needs.Reactions);
     }
 

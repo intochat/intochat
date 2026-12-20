@@ -1,23 +1,22 @@
+using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 
 namespace DigitalBrain.Framework.Tests.E2E.WeeklyCap;
 
-[State("week")]
 public sealed record WeekSpend(DateOnly Week = default, decimal Spent = 0)
 {
     public WeekSpend() : this(default, 0) { }
 }
 
-public static class Budget
+[Neuron("week"), Reacts(typeof(Payments), typeof(Charging)), Reacts(typeof(Payments), typeof(WeekRolled))]
+public sealed class BudgetNeuron : Screen<WeekSpend>
 {
-    [Synapse(typeof(Charging), "week")]
-    public static WeekSpend WeeklyCap(Charging s, WeekSpend t) =>
-        t with { Spent = t.Spent + s.Amount };
+    [On]
+    public Task WeeklyCap(Charging s) => Show(State with { Spent = State.Spent + s.Amount });
 
-    [Synapse(typeof(WeekRolled), "week")]
-    public static WeekSpend NewWeek(WeekRolled s, WeekSpend t) => new(s.Week);
+    [On]
+    public Task NewWeek(WeekRolled s) => Show(new WeekSpend(s.Week));
 
-    [Synapse("week")]
-    public static View Show(WeekSpend t) =>
+    protected override View Render(WeekSpend t) =>
         new("This week", new Column([new StatCardNode("spent", "Spent", $"{t.Spent} of 300")]));
 }

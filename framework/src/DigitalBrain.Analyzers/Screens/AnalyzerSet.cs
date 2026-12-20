@@ -5,7 +5,6 @@ using DigitalBrain.Analyzers.Log;
 using DigitalBrain.Analyzers.Neurons;
 using DigitalBrain.Analyzers.Reactions;
 using DigitalBrain.Analyzers.Security;
-using DigitalBrain.Analyzers.Synapses;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace DigitalBrain.Analyzers.Screens;
@@ -16,10 +15,7 @@ public static class AnalyzerSet
         new ModuleShapeAnalyzer(),
         new OrleansAttributeAnalyzer(),
         new SignalLoopAnalyzer(),
-        new EmptyCatchAnalyzer(),
         new UntypedJsonAnalyzer(),
-        new SpecCommentAnalyzer(),
-        new SuppressionAnalyzer(),
         new NullLoggerAnalyzer(),
         new ShareableContractAnalyzer(),
         new ReentrancyJustificationAnalyzer(),
@@ -35,10 +31,5 @@ public static class AnalyzerSet
         new SealedTestClassAnalyzer(),
         new SuppressionAndEmptyCatchAnalyzer());
 
-    public static ImmutableArray<DiagnosticAnalyzer> Synapses { get; } = ImmutableArray.Create<DiagnosticAnalyzer>(
-        new SynapseShapeAnalyzer(),
-        new StateLocalityAnalyzer(),
-        new StatusStringAnalyzer(),
-        new NoOnInSynapseAssemblyAnalyzer(),
-        new BannedApiAnalyzer());
+    public static ImmutableArray<DiagnosticAnalyzer> Synapses { get; } = ImmutableArray<DiagnosticAnalyzer>.Empty;
 }

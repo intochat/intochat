@@ -55,11 +55,8 @@ public sealed class TestingFacts
     private static readonly NeuronId Id = new(new BrainId("alice"), "sample", "one");
 
     [Fact]
-    public async Task NeuronHarnessStateTimersProxiesSynapsesAndSiloFallback()
+    public async Task StateTimersProxiesSynapsesAndSiloFallback()
     {
-        await Harness_attaches_a_fake_context_and_runs_activation();
-        await AssertPublished_fails_with_the_recorded_list();
-        await Harness_runs_deactivation();
         await State_saves_loads_and_clears();
         await Reminders_fire_on_the_attached_neuron();
         await Reminders_without_a_neuron_throw();
@@ -69,32 +66,6 @@ public sealed class TestingFacts
         await Capability_broker_returns_registered_capabilities();
         await Synapses_and_operations_are_recorded();
         await SiloHost_without_the_runtime_names_the_package();
-    }
-
-    private static async Task Harness_attaches_a_fake_context_and_runs_activation()
-    {
-        var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
-
-        Assert.Equal(Id, harness.Context.Id);
-        Assert.Equal(1, harness.AssertPublished<Pinged>(signal => signal.Count == 1).Count);
-        Assert.Equal(1, harness.Context.MemoryState.Saves);
-    }
-
-    private static async Task AssertPublished_fails_with_the_recorded_list()
-    {
-        var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
-
-        var error = Assert.Throws<NeuronAssertionException>(() => harness.AssertPublished<Unrelated>());
-        Assert.Contains("Pinged", error.Message, StringComparison.Ordinal);
-        Assert.Throws<NeuronAssertionException>(() => harness.AssertPublished<Pinged>(signal => signal.Count == 5));
-        Assert.Throws<NeuronAssertionException>(harness.AssertNothingPublished);
-    }
-
-    private static async Task Harness_runs_deactivation()
-    {
-        var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
-        await harness.Deactivate(DeactivationCause.Idle, TestContext.Current.CancellationToken);
-        Assert.Equal(DeactivationCause.Idle, harness.Neuron.Deactivated);
     }
 
     private static async Task State_saves_loads_and_clears()
@@ -110,13 +81,16 @@ public sealed class TestingFacts
 
     private static async Task Reminders_fire_on_the_attached_neuron()
     {
-        var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
-        await harness.Context.Reminders.Start("daily", TimeSpan.FromHours(1), TimeSpan.FromDays(1));
+        var neuron = new SampleNeuron();
+        var context = new FakeNeuronContext(Id);
+        NeuronAttachment.Attach(neuron, context);
+        context.Reminders.Target = neuron;
+        await context.Reminders.Start("daily", TimeSpan.FromHours(1), TimeSpan.FromDays(1));
 
-        await harness.Context.Reminders.Fire("daily", TestContext.Current.CancellationToken);
+        await context.Reminders.Fire("daily", TestContext.Current.CancellationToken);
 
-        Assert.Equal(["daily"], harness.Neuron.Reminded);
-        Assert.Equal(["daily"], await harness.Context.Reminders.Names());
+        Assert.Equal(["daily"], neuron.Reminded);
+        Assert.Equal(["daily"], await context.Reminders.Names());
     }
 
     private static async Task Reminders_without_a_neuron_throw()

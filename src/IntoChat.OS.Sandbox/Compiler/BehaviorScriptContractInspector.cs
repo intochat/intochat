@@ -1,5 +1,4 @@
 using DigitalBrain;
-using DigitalBrain.Runtime.Synapses;
 using IntoChat.OS.Host.Surface;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

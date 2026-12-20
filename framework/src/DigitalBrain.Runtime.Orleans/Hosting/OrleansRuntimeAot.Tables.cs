@@ -69,11 +69,7 @@ public static partial class OrleansRuntimeAot
         AddEnum<AnswerStatus>(services);
         AddEnum<DigitalBrain.Units.DeployStatus>(services);
         AddEnum<DigitalBrain.Units.InstallStatus>(services);
-        AddEnum<DigitalBrain.Time.ScheduleKind>(services);
-        AddEnum<DigitalBrain.Units.UnitView>(services);
-        AddEnum<TraceDetailStatus>(services);
         AddEnum<CostKind>(services);
-        AddEnum<UsageGrouping>(services);
         AddEnum<ExternalCallOutcomeKind>(services);
         AddEnum<ExternalAccountingStatus>(services);
         AddEnum<ExternalCallState>(services);

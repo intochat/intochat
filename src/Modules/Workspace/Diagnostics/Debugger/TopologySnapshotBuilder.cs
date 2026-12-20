@@ -18,7 +18,6 @@ internal sealed partial class TopologySnapshotBuilder(
     ILogger logger,
     ISynapseCatalogSource? catalogSource,
     ICompiledApps? compiledApps,
-    UnitResolver? unitResolver,
     IHeldSynapses? heldSynapses,
     IRelateGraphs? relateGraphs,
     IBrainObserver? observer)
@@ -45,23 +44,13 @@ internal sealed partial class TopologySnapshotBuilder(
         if (_nodeIds.Add(node.Id)) { _nodes.Add(node); }
     }
 
-    private async Task<HashSet<string>> AddCatalogAndDynamicUnitsAsync()
+    private Task<HashSet<string>> AddCatalogAndDynamicUnitsAsync()
     {
+        _ = logger;
         var catalog = catalogSource?.Static;
         var units = catalog?.States.Keys.ToHashSet(StringComparer.Ordinal) ?? [];
-        List<SynapseCatalog> catalogs = catalog is not null ? [catalog] : [];
-        if (unitResolver is not null)
-        {
-            try
-            {
-                var dynamicCatalogs = await unitResolver.Catalogs(brainId);
-                catalogs.AddRange(dynamicCatalogs);
-                foreach (var alias in dynamicCatalogs.SelectMany(static dc => dc.States.Keys)) { units.Add(alias); }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException) { WarnDynamicCatalogs(logger, ex); }
-        }
-        foreach (var cat in catalogs) { AppendCatalogEntries(cat, units); }
-        return units;
+        if (catalog is not null) { AppendCatalogEntries(catalog, units); }
+        return Task.FromResult(units);
     }
 
     private void AppendCatalogEntries(SynapseCatalog cat, HashSet<string> units)

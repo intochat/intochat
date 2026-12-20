@@ -16,7 +16,6 @@ internal sealed partial class DebuggerReadsNeuron(
     ILogger<DebuggerReadsNeuron> logger,
     ISynapseCatalogSource? catalogSource = null,
     ICompiledApps? compiledApps = null,
-    UnitResolver? unitResolver = null,
     IHeldSynapses? heldSynapses = null,
     IRelateGraphs? relateGraphs = null,
     IBrainObserver? observer = null) : Neuron, IDebuggerReads
@@ -118,24 +117,12 @@ internal sealed partial class DebuggerReadsNeuron(
     }
 
     public Task<BrainTopology> Topology()
-        => new TopologySnapshotBuilder(Brain, Context, Id.Brain, logger, catalogSource, compiledApps, unitResolver, heldSynapses, relateGraphs, observer).BuildAsync();
+        => new TopologySnapshotBuilder(Brain, Context, Id.Brain, logger, catalogSource, compiledApps, heldSynapses, relateGraphs, observer).BuildAsync();
 
     private async Task<bool> IsLoaded(string alias)
     {
         if (catalogSource is not { } catalog || catalog.Static.States.ContainsKey(alias)) { return true; }
-        if (await HasDynamicStateAsync(alias)) { return true; }
         return await HasInstalledUnitAsync(alias);
-    }
-
-    private async Task<bool> HasDynamicStateAsync(string alias)
-    {
-        if (unitResolver is not { } resolver) { return false; }
-        try { return (await resolver.Catalogs(Id.Brain)).Any(c => c.States.ContainsKey(alias)); }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-        {
-            WarnInspectResolverCatalogs(logger, ex);
-            return false;
-        }
     }
 
     private async Task<bool> HasInstalledUnitAsync(string alias)
@@ -152,19 +139,7 @@ internal sealed partial class DebuggerReadsNeuron(
     {
         if (catalogSource is not { } catalog) { return true; }
         if (catalog.Static.Synapses.Any(s => SignalOf(s) == signal)) { return true; }
-        if (await IsConsumedInDynamicCatalogsAsync(signal)) { return true; }
         return signal == "time.tick" && await HasScheduledInstallsAsync();
-    }
-
-    private async Task<bool> IsConsumedInDynamicCatalogsAsync(string signal)
-    {
-        if (unitResolver is not { } resolver) { return false; }
-        try { return (await resolver.Catalogs(Id.Brain)).Any(c => c.Synapses.Any(s => SignalOf(s) == signal)); }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
-        {
-            WarnInspectConsumedCatalogs(logger, ex);
-            return false;
-        }
     }
 
     private async Task<bool> HasScheduledInstallsAsync()

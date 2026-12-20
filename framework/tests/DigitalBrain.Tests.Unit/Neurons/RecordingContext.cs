@@ -100,9 +100,7 @@ internal sealed class RecordingContext(NeuronId id) : INeuronContext, INeuronSea
     public Task Save<T>(T next, IReadOnlyList<Signal> signals) where T : class
     {
         _stored = next;
-        object state = next is { } value && value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(DigitalBrain.Units.StoredUnit<>)
-            ? type.GetProperty(nameof(DigitalBrain.Units.StoredUnit<object>.State))!.GetValue(value)!
-            : next!;
+        object state = next!;
         if (signals.Count > 0 && signals.All(signal => signal is ViewChanged)) { ViewWrites.Add((state, [.. signals])); }
         else { Writes.Add((state, [.. signals])); }
         return Task.CompletedTask;

@@ -14,7 +14,6 @@ public sealed class OneCallerFacts
             "DigitalBrain/Access/EdgeAuthority.cs",
             "DigitalBrain.Identity.Local/Vault/LocalVaultPort.cs",
             "DigitalBrain.Testing.Silo/Conformance/Host/HostConformanceFacts.cs",
-            "DigitalBrain.Testing/Simulation/Synapses/UnitScenario.cs",
         ]),
         ("EnterKernelScope(",
         [
@@ -29,7 +28,6 @@ public sealed class OneCallerFacts
             "DigitalBrain.Runtime.Orleans/Access/KernelHop.cs",
             "DigitalBrain.Runtime.Orleans/Capabilities/PlatformIdentityPorts.cs",
             "DigitalBrain.Runtime.Orleans/Hosting/OrleansInvocationSink.cs",
-            "DigitalBrain.Runtime.Orleans/Synapses/OrleansInstallHooks.cs",
         ]),
     ];
 

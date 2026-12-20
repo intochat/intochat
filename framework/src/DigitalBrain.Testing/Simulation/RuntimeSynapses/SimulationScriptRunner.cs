@@ -1,9 +1,30 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.Loader;
 using DigitalBrain.Invocation;
 using DigitalBrain.Scripting;
 
 namespace DigitalBrain.Runtime.Synapses;
+
+internal sealed class SynapseLoadContext(string name) : AssemblyLoadContext(name, isCollectible: true)
+{
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "SynapseLoadContext runs only in JIT simulation / out-of-process Sandbox.")]
+    protected override Assembly? Load(AssemblyName assemblyName)
+    {
+        if (Default.Assemblies.FirstOrDefault(loaded =>
+                AssemblyName.ReferenceMatchesDefinition(assemblyName, loaded.GetName())
+                || string.Equals(loaded.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase)) is { } shared)
+        {
+            return shared;
+        }
+        if (assemblyName.Name is { Length: > 0 } simple)
+        {
+            var candidate = Path.Combine(AppContext.BaseDirectory, simple + ".dll");
+            if (File.Exists(candidate)) { return Default.LoadFromAssemblyPath(candidate); }
+        }
+        return null;
+    }
+}
 
 public sealed class SimulationScriptRunner : ISimulatedScriptRunner
 {

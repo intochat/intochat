@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text;
-using DigitalBrain.Runtime.Synapses;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

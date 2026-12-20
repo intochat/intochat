@@ -13,7 +13,7 @@ public static class TopologyHosting
 {
     public const string CloudPackage = "DigitalBrain.Runtime.Orleans.Azure";
 
-    private static ITopologyProfile[] BuiltIn(RuntimeOptions options) => [new LocalProfile(options), new LocalCloudProfile(options), new BareMetalProfile(options)];
+    private static ITopologyProfile[] BuiltIn(RuntimeOptions options) => [new LocalProfile(options)];
 
     public static ITopologyProfile UseTopology(
         this IHostApplicationBuilder builder,

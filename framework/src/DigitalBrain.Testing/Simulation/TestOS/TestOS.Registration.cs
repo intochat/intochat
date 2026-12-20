@@ -20,10 +20,6 @@ public sealed partial class TestOS
 
     public TestOS Register(Assembly assembly) => Register(assembly, []);
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "TestOS assembly registration runs over AotPreservationGenerator-rooted assemblies or JIT simulation.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "TestOS state records and neuron classes are preserved by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "TestOS state records and UnitNeuron<T> are preserved by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
     public TestOS Register(Assembly assembly, IEnumerable<Type> selectedModules)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -33,7 +29,6 @@ public sealed partial class TestOS
             ? AssemblyCatalogs.GetOrAdd(assembly, static a => SynapseCatalog.Scan(a))
             : SynapseCatalog.Scan(assembly);
         Source.Merge(scanned);
-        RegisterScannedStates(assembly, scanned);
         foreach (var type in FilterBySelectedModules(assembly, selectedModules)) { Register(type); }
         return this;
     }
@@ -42,18 +37,6 @@ public sealed partial class TestOS
     {
         ArgumentNullException.ThrowIfNull(alias);
         Source.Remove(alias);
-        if (_types.TryGetValue(alias, out var type) && type.IsGenericType && type.GetGenericTypeDefinition() == typeof(UnitNeuron<>))
-        {
-            _ = _types.TryRemove(new KeyValuePair<string, Type>(alias, type));
-            foreach (var host in _hosts.Values.Where(host => host.Id.Type == alias).ToList())
-            {
-                if (_hosts.TryRemove(new KeyValuePair<NeuronId, TestNeuronHost>(host.Id, host)))
-                {
-                    Delivery.RemoveSubscriber(host.Id);
-                    host.Dispose();
-                }
-            }
-        }
         return this;
     }
 
@@ -65,20 +48,6 @@ public sealed partial class TestOS
     {
         if (_signalTypes.TryGetValue(alias, out var type)) { return type; }
         return FindStaticSignalType(alias) ?? ScanLoadedSignalType(alias) ?? FindLiveCatalogSignalType(alias);
-    }
-
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "TestOS state records and neuron classes are preserved by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2071", Justification = "TestOS state records and UnitNeuron<T> are preserved by AotPreservationGenerator.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Dynamic UnitNeuron<T> instantiation is used in JIT simulation.")]
-    private void RegisterScannedStates(Assembly assembly, SynapseCatalog scanned)
-    {
-        foreach (var (alias, record) in scanned.States)
-        {
-            if (record.IsAbstract || record.GetConstructor(Type.EmptyTypes) is null) { continue; }
-            var neuron = typeof(UnitNeuron<>).MakeGenericType(record);
-            var registered = _types.GetOrAdd(alias, neuron);
-            if (registered != neuron) { throw new ArgumentException($"State alias '{alias}' is already registered for {registered.FullName}.", nameof(assembly)); }
-        }
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "TestOS assembly registration runs over AotPreservationGenerator-rooted assemblies or JIT simulation.")]
@@ -206,7 +175,6 @@ public sealed partial class TestOS
 
     private Type? FindLiveCatalogSignalType(string alias)
         => Source.Static.Synapses
-            .Concat(_liveCatalogs.Values.SelectMany(c => c.Synapses))
             .Select(d => d.Signal)
             .FirstOrDefault(signalType => signalType is not null && SignalAliases.Of(signalType) == alias);
 

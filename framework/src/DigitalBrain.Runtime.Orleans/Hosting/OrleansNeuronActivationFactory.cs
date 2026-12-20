@@ -16,8 +16,7 @@ namespace DigitalBrain.Runtime.Orleans.Hosting;
 internal readonly record struct ActivatedNeuron(
     Neuron Neuron,
     Type NeuronClass,
-    Delivery Delivery,
-    (BrainId Brain, UnitHandle Handle)? Unit);
+    Delivery Delivery);
 
 internal sealed class OrleansNeuronActivationFactory(
     IServiceProvider serviceProvider,
@@ -30,22 +29,15 @@ internal sealed class OrleansNeuronActivationFactory(
         Func<NeuronId, NeuronRegistration, IBrainJournal, ISignalNudge, Func<Stamp>, INeuronStore>? storeFactory = null,
         CancellationToken cancellationToken = default)
     {
-        (BrainId Brain, UnitHandle Handle)? unit = null;
-        try
-        {
-            var (registration, resolvedUnit) = await ResolveRegistrationAsync(id, cancellationToken).ConfigureAwait(true);
-            unit = resolvedUnit;
-            var neuronClass = EnsureGrainTypeMatches(registration, expectedGrainTypeName);
-            var bound = new NeuronServices(serviceProvider, id, serviceProvider.GetServices<NeuronBinding>());
-            var neuron = Construct(bound, neuronClass);
-            var delivery = await ActivateNeuronContextAsync(id, registration, bound, consumer, ticks, defer, callers, storeFactory, neuron, cancellationToken).ConfigureAwait(true);
-            return new ActivatedNeuron(neuron, neuronClass, delivery, unit);
-        }
-        catch
-        {
-            unit?.Handle.Dispose();
-            throw;
-        }
+        _ = grainId;
+        var registration = types.TryGetRegistration(id.Type, out var found)
+            ? found
+            : throw new BindingException($"No neuron class is hosted for type '{id.Type}'.");
+        var neuronClass = EnsureGrainTypeMatches(registration, expectedGrainTypeName);
+        var bound = new NeuronServices(serviceProvider, id, serviceProvider.GetServices<NeuronBinding>());
+        var neuron = Construct(bound, neuronClass);
+        var delivery = await ActivateNeuronContextAsync(id, registration, bound, consumer, ticks, defer, callers, storeFactory, neuron, cancellationToken).ConfigureAwait(true);
+        return new ActivatedNeuron(neuron, neuronClass, delivery);
     }
 
     private static Type EnsureGrainTypeMatches(NeuronRegistration registration, string expectedGrainTypeName)
@@ -83,18 +75,6 @@ internal sealed class OrleansNeuronActivationFactory(
             await NeuronAttachment.Activate(neuron, cancellationToken).ConfigureAwait(true);
         }
         return delivery;
-    }
-
-    private async Task<(NeuronRegistration Registration, (BrainId Brain, UnitHandle Handle)? Unit)> ResolveRegistrationAsync(
-        NeuronId id, CancellationToken cancellationToken)
-    {
-        if (types.TryGetRegistration(id.Type, out var registration)) { return (registration, null); }
-        var resolver = serviceProvider.GetService<UnitResolver>();
-        if (resolver is not null && await resolver.Resolve(id.Brain, id.Type, UnitView.Live, cancellationToken).ConfigureAwait(true) is { } handle)
-        {
-            return (NeuronTypeRegistry.StateRegistration(id.Type, handle.StateOf(id.Type)), (id.Brain, handle));
-        }
-        throw new BindingException($"No neuron class is hosted for type '{id.Type}'.");
     }
 
     private async Task<Delivery> CreateDeliveryAsync(

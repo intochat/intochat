@@ -6,7 +6,6 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Limits;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Synapses;
 using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing;
@@ -124,13 +123,8 @@ public sealed class CapabilityNotBoundException(CapabilityId capability, string?
 internal sealed class TestOSServices(
     CapabilityFakes fakes,
     IServiceProvider inner,
-    IInstallHooks hooks,
     ISynapseCatalogSource catalog,
     Func<IReadOnlyList<ActionDescriptor>> actions,
-    Func<IUnitLoader>? loader = null,
-    Func<UnitResolver>? resolver = null,
-    Func<LiveBindings>? live = null,
-    Func<SynapseCompiler>? compiler = null,
     Func<ISynapseHost>? host = null,
     Func<ConfirmationPolicies>? confirmationPolicies = null,
     IAskProgress? askProgress = null,
@@ -150,12 +144,7 @@ internal sealed class TestOSServices(
         if (serviceType == typeof(INeuronProxies)) { return inner.GetService(serviceType) ?? proxies; }
         if (serviceType == typeof(IAskProgress) || serviceType == typeof(AskProgressHub)) { return inner.GetService(serviceType) ?? askProgress; }
         if (serviceType == typeof(IReadOnlyList<ActionDescriptor>)) { return inner.GetService(serviceType) ?? actions(); }
-        if (serviceType == typeof(IInstallHooks)) { return inner.GetService(serviceType) ?? hooks; }
-        if (serviceType == typeof(IUnitLoader) || serviceType == typeof(UnitLoader)) { return inner.GetService(serviceType) ?? loader?.Invoke(); }
-        if (serviceType == typeof(UnitResolver) || serviceType == typeof(IUnitResolver)) { return inner.GetService(serviceType) ?? resolver?.Invoke(); }
-        if (serviceType == typeof(LiveBindings)) { return inner.GetService(serviceType) ?? live?.Invoke(); }
-        if (serviceType == typeof(SynapseCompiler)) { return inner.GetService(serviceType) ?? compiler?.Invoke(); }
-        if (serviceType == typeof(ISynapseHost) || serviceType == typeof(UnitDeployer)) { return inner.GetService(serviceType) ?? host?.Invoke(); }
+        if (serviceType == typeof(ISynapseHost)) { return inner.GetService(serviceType) ?? host?.Invoke(); }
         if (serviceType == typeof(ConfirmationPolicies)) { return inner.GetService(serviceType) ?? confirmationPolicies?.Invoke(); }
         if (CapabilityFakes.IsContract(serviceType)) { return fakes.Resolve(serviceType); }
         return CapabilityFakes.ListedContract(serviceType) is { } contract ? fakes.All(contract) : inner.GetService(serviceType);
