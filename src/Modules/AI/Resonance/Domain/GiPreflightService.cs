@@ -135,7 +135,28 @@ internal static class GiPreflightService
             return true;
         }
 
-        return EngineeringIntentTokens.Any(tok => query.Contains(tok, StringComparison.OrdinalIgnoreCase));
+        return EngineeringIntentTokens.Any(tok => ContainsEngineeringToken(query, tok));
+    }
+
+    private static bool ContainsEngineeringToken(string query, string token)
+    {
+        if (token.Length > 3 || !token.All(char.IsAsciiLetter))
+        {
+            return query.Contains(token, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var pos = 0;
+        while (pos <= query.Length - token.Length)
+        {
+            var idx = query.IndexOf(token, pos, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) { return false; }
+            var leftOk = idx == 0 || !char.IsLetterOrDigit(query[idx - 1]);
+            var end = idx + token.Length;
+            var rightOk = end == query.Length || !char.IsLetterOrDigit(query[end]);
+            if (leftOk && rightOk) { return true; }
+            pos = idx + 1;
+        }
+        return false;
     }
 
     private static void AddPreHashedRefs(IReadOnlyList<string>? preHashedCasRefs, List<(string NodeId, float Activation)> seeds, HashSet<string> seen)

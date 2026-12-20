@@ -18,6 +18,7 @@
     <ProjectReference Include="../../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
+    <ProjectReference Include="../../src/Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
     <ProjectReference Include="../../src/Modules/AI/Generators/IntoChat.OS.Modules.AI.Generators.csproj" ReferenceOutputAssembly="true" />
     <ProjectReference Include="../../src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />

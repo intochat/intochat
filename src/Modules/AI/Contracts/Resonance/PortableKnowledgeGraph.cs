@@ -47,11 +47,6 @@ public sealed record PortableKnowledgeScript(
     public PortableKnowledgeScript() : this("", "", "", [], []) { }
 }
 
-/// <summary>
-/// Canonical Portable Knowledge Graph v2 (`What + Weights + How`) unifying declarative Zettels &amp;
-/// shared neuron bindings (What), trainable Hebbian/inhibitory graph weights &amp; combinatorial recipes (Weights),
-/// and Roslyn C# `ISkill` scripts + Gherkin `.feature` BDD verifiers (How).
-/// </summary>
 [GenerateSerializer, Alias("gi.pkg.knowledge-graph-v2")]
 public sealed record PortableKnowledgeGraph(
     [property: Id(0)] string PackId,
@@ -65,10 +60,11 @@ public sealed record PortableKnowledgeGraph(
     [property: Id(8)] CombinatorialRecipe[] Recipes,
     [property: Id(9)] GiExportedRule[] Rules,
     [property: Id(10)] PortableKnowledgeScript[] Scripts,
-    [property: Id(11)] string[] FeatureSpecs)
+    [property: Id(11)] string[] FeatureSpecs,
+    [property: Id(12)] IntoChat.OS.Modules.AI.Decisions.CompiledDecisionHeadDto[]? DecisionHeads = null)
 {
     public const string CurrentSchemaVersion = "2.0";
 
     public PortableKnowledgeGraph()
-        : this("", "2.0.0", "", "general", 0, [], [], [], [], [], [], []) { }
+        : this("", "2.0.0", "", "general", 0, [], [], [], [], [], [], [], []) { }
 }

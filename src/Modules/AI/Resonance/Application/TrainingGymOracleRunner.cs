@@ -77,8 +77,12 @@ internal static partial class TrainingGymOracleRunner
         var sw = Stopwatch.StartNew();
         try
         {
-            var res = await brain.Get<IDecisionGate>().EvaluateAsync(
-                new DecisionStimulus(episode.Domain, episode.Prompt, oracle.CandidateActions, perception.Vector, perception.Representation), ct).ConfigureAwait(true);
+            var gate = brain.Get<IDecisionGate>();
+            var useVec = await ShouldUsePerceptionVectorAsync(gate, episode.Domain, perception.Representation, ct).ConfigureAwait(true);
+            var stimulus = useVec
+                ? new DecisionStimulus(episode.Domain, episode.Prompt, oracle.CandidateActions, perception.Vector, perception.Representation)
+                : new DecisionStimulus(episode.Domain, episode.Prompt, oracle.CandidateActions);
+            var res = await gate.EvaluateAsync(stimulus, ct).ConfigureAwait(true);
             sw.Stop();
             if (res.Abstained || string.IsNullOrWhiteSpace(res.ChosenAction)) { return (null, false, 0, perception.ElapsedMs + sw.Elapsed.TotalMilliseconds); }
             if (res.Source is "venn-head" or "outcome-store" or "skill-circuit")
@@ -94,6 +98,17 @@ internal static partial class TrainingGymOracleRunner
             GateProbeFailed(logger, ex, episode.EpisodeId);
             return (null, false, 0, perception.ElapsedMs);
         }
+    }
+
+    private static async Task<bool> ShouldUsePerceptionVectorAsync(
+        IDecisionGate gate, string domain, string perceptionRep, CancellationToken ct)
+    {
+        var heads = await gate.ReadHeadsAsync(ct).ConfigureAwait(true);
+        var match = heads.FirstOrDefault(h =>
+            string.Equals(h.Domain, domain, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(h.OwnerSkillId, domain, StringComparison.OrdinalIgnoreCase));
+        if (match is null || string.IsNullOrWhiteSpace(match.Representation)) { return true; }
+        return string.Equals(match.Representation, perceptionRep, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<bool> TryConsultDocsAsync(CurriculumEpisode episode, OracleSpec oracle, EntityPerceptionVector perception, bool hasDocs, IBrain brain, ILogger logger, CancellationToken ct)

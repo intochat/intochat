@@ -52,7 +52,7 @@ internal sealed class DecisionGateEngine(TimeProvider clock)
         var hasVec = stimulus.FeatureVector is { Length: > 0 };
         var featureVec = hasVec ? DecisionGateScorer.NormalizeCopy(stimulus.FeatureVector!) : HybridMemoryEmbedder.LocalDeterministicEmbed(stimulus.ContextText ?? string.Empty);
         var rep = !string.IsNullOrWhiteSpace(stimulus.VectorRepresentation) ? stimulus.VectorRepresentation.Trim() : (hasVec ? $"vec-{featureVec.Length}" : DefaultRepresentation);
-        if (!string.IsNullOrWhiteSpace(stimulus.ContextText) && string.Equals(rep, EntityPerceptionService.CodeStackRepresentation, StringComparison.Ordinal) && !Resonance.Domain.GiPreflightService.HasEngineeringIntent(stimulus.ContextText)) { return new LocalEvalOutcome(domain, false, null, 0.0, null, false); }
+        if (!string.IsNullOrWhiteSpace(stimulus.ContextText) && (string.Equals(rep, EntityPerceptionService.CodeStackRepresentation, StringComparison.Ordinal) || domain.StartsWith("swe.", StringComparison.OrdinalIgnoreCase) || domain.StartsWith("intochat/", StringComparison.OrdinalIgnoreCase) || domain.StartsWith("into.flutter.", StringComparison.OrdinalIgnoreCase)) && !Resonance.Domain.GiPreflightService.HasEngineeringIntent(stimulus.ContextText)) { return new LocalEvalOutcome(domain, false, null, 0.0, null, false); }
         var queryTag = new VectorTag(hasVec ? rep : DecisionGateScorer.DefaultEncoder, 1, rep, featureVec.Length, ["context"]);
 
         if (DecisionGateScorer.TryEvalPersonalHead(_caches, domain, featureVec, hasVec ? stimulus.VectorRepresentation : null, stimulus.CandidateActions, out var head, out var personalHit))
