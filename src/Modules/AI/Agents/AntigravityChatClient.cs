@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using IntoChat.OS.Modules.Cli;
 using Microsoft.Extensions.AI;
 
@@ -7,8 +8,13 @@ namespace IntoChat.OS.Modules.AI.Agents;
 internal sealed class AntigravityChatClient(
     IAntigravityAgent agent,
     string modelId,
-    string? effort = null) : IChatClient
+    string? effort = null,
+    string? workingDirectory = null) : IChatClient
 {
+    public const string DefaultModelId = "gemini-4-neon-low";
+    private const int MaxToolSchemas = 12;
+    private const int MaxContextChars = 16_000;
+
     private readonly IAntigravityAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
     private readonly ChatClientMetadata _metadata = new("Antigravity", new Uri("cli://antigravity"), modelId);
 
@@ -17,20 +23,33 @@ internal sealed class AntigravityChatClient(
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        var prompt = ExtractLastUserPrompt(messages);
-        var model = string.IsNullOrWhiteSpace(options?.ModelId) ? modelId : options.ModelId;
-        var reply = await _agent.Ask(new AgentTurn(prompt, Model: model, Effort: effort), cancellationToken).ConfigureAwait(false);
+        var rawModel = string.IsNullOrWhiteSpace(options?.ModelId) ? modelId : options.ModelId;
+        var model = EnforceModelPolicy(rawModel);
+        var msgList = messages as IReadOnlyList<ChatMessage> ?? messages.ToArray();
+        var prompt = BuildPromptEnvelope(msgList, options);
+        var reply = await _agent.Ask(new AgentTurn(prompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory), cancellationToken).ConfigureAwait(false);
         if (!reply.Succeeded)
         {
             var detail = string.IsNullOrWhiteSpace(reply.StandardError) ? reply.Text : reply.StandardError.Trim();
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(detail) ? "Antigravity CLI exited with an error." : detail);
         }
 
-        return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply.Text))
+        var assistantMessage = new ChatMessage(ChatRole.Assistant, reply.Text);
+        if (options?.Tools is { Count: > 0 } tools
+            && ToolCallRecoveryParser.TryRecover(reply.Text, tools, static _ => { }, out var calls, out var clean))
+        {
+            ToolCallRecoveryParser.Apply(assistantMessage, calls, clean);
+        }
+
+        return new ChatResponse(assistantMessage)
         {
             ModelId = model,
-            FinishReason = ChatFinishReason.Stop,
-            Usage = reply.Usage is { } u ? new UsageDetails { InputTokenCount = u.InputTokens, OutputTokenCount = u.OutputTokens, TotalTokenCount = u.TotalTokens } : null,
+            FinishReason = assistantMessage.Contents.OfType<FunctionCallContent>().Any()
+                ? ChatFinishReason.ToolCalls
+                : ChatFinishReason.Stop,
+            Usage = reply.Usage is { } u
+                ? new UsageDetails { InputTokenCount = u.InputTokens, OutputTokenCount = u.OutputTokens, TotalTokenCount = u.TotalTokens }
+                : null,
         };
     }
 
@@ -51,10 +70,122 @@ internal sealed class AntigravityChatClient(
 
     public void Dispose() { }
 
-    private static string ExtractLastUserPrompt(IEnumerable<ChatMessage> messages)
+    internal static string EnforceModelPolicy(string? requested)
     {
-        var lastUser = messages.LastOrDefault(static m => m.Role == ChatRole.User);
-        var text = lastUser?.Text;
-        return string.IsNullOrWhiteSpace(text) ? string.Join("\n", messages.Select(static m => m.Text).Where(static t => !string.IsNullOrWhiteSpace(t))) : text;
+        var clean = string.IsNullOrWhiteSpace(requested) ? DefaultModelId : requested.Trim();
+        if (clean.Contains("hydrogen", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Model '{clean}' is forbidden by IntoChat R4 model policy. Use '{DefaultModelId}' instead.");
+        }
+
+        return clean;
     }
+
+    internal static string BuildPromptEnvelope(IReadOnlyList<ChatMessage> messages, ChatOptions? options)
+    {
+        var hasTools = options?.Tools is { Count: > 0 };
+        var hasInstructions = !string.IsNullOrWhiteSpace(options?.Instructions);
+        var hasToolResults = messages.Any(static m => m.Role == ChatRole.Tool || m.Contents.OfType<FunctionResultContent>().Any());
+        var nonSystemCount = messages.Count(static m => m.Role != ChatRole.System);
+
+        var hasSystemMessages = messages.Any(static m => m.Role == ChatRole.System && !string.IsNullOrWhiteSpace(m.Text));
+        if (!hasTools && !hasInstructions && !hasSystemMessages && !hasToolResults && nonSystemCount <= 1)
+        {
+            var lastUser = messages.LastOrDefault(static m => m.Role == ChatRole.User)?.Text;
+            if (!string.IsNullOrWhiteSpace(lastUser)) { return lastUser; }
+        }
+
+        var sb = new StringBuilder(2048);
+        if (hasInstructions)
+        {
+            sb.AppendLine("[System & Resonance Context]");
+            sb.AppendLine(Clip(options!.Instructions!, MaxContextChars / 2));
+            sb.AppendLine();
+        }
+
+        foreach (var sys in messages.Where(static m => m.Role == ChatRole.System && !string.IsNullOrWhiteSpace(m.Text)))
+        {
+            sb.AppendLine("[Context]");
+            sb.AppendLine(Clip(sys.Text!, 3_000));
+            sb.AppendLine();
+        }
+
+        if (hasTools)
+        {
+            AppendToolsProtocol(sb, options!.Tools!);
+        }
+
+        AppendConversationTurns(sb, messages);
+        return sb.ToString().Trim();
+    }
+
+    private static void AppendToolsProtocol(StringBuilder sb, IList<AITool> tools)
+    {
+        sb.AppendLine("[Available IntoChat OS & MCP Tools]");
+        sb.AppendLine("When you need to invoke an OS/MCP tool, emit ONLY a `<tool_call>` block in this exact JSON format and wait for the result:");
+        sb.AppendLine("<tool_call>{\"name\":\"<tool_name>\",\"arguments\":{...}}</tool_call>");
+        foreach (var fn in tools.OfType<AIFunction>().Take(MaxToolSchemas))
+        {
+            sb.Append("- ").Append(fn.Name);
+            if (!string.IsNullOrWhiteSpace(fn.Description))
+            {
+                sb.Append(": ").Append(Clip(fn.Description, 220));
+            }
+
+            sb.Append(" | schema: ").AppendLine(fn.JsonSchema.GetRawText());
+        }
+
+        sb.AppendLine();
+    }
+
+    private static void AppendConversationTurns(StringBuilder sb, IReadOnlyList<ChatMessage> messages)
+    {
+        var turns = messages.Where(static m => m.Role != ChatRole.System).TakeLast(10).ToArray();
+        if (turns.Length > 1)
+        {
+            sb.AppendLine("[Conversation & Tool Trace]");
+            for (var i = 0; i < turns.Length - 1; i++)
+            {
+                FormatTurn(sb, turns[i]);
+            }
+
+            sb.AppendLine();
+        }
+
+        if (turns.Length > 0)
+        {
+            var latest = turns[^1];
+            if (latest.Role == ChatRole.User && !latest.Contents.OfType<FunctionResultContent>().Any())
+            {
+                sb.AppendLine("[User Request]");
+                sb.AppendLine(latest.Text);
+            }
+            else
+            {
+                FormatTurn(sb, latest);
+                sb.AppendLine("\nContinue based on the tool results above. Emit another `<tool_call>` if needed, or provide the final answer.");
+            }
+        }
+    }
+
+    private static void FormatTurn(StringBuilder sb, ChatMessage msg)
+    {
+        foreach (var call in msg.Contents.OfType<FunctionCallContent>())
+        {
+            sb.Append("[Assistant ToolCall] ").Append(call.Name).AppendLine();
+        }
+
+        foreach (var res in msg.Contents.OfType<FunctionResultContent>())
+        {
+            sb.Append("[ToolResult ").Append(res.CallId).Append("]: ").AppendLine(Clip(res.Result?.ToString() ?? "null", 3_000));
+        }
+
+        if (!string.IsNullOrWhiteSpace(msg.Text))
+        {
+            sb.Append('[').Append(msg.Role.Value).Append("]: ").AppendLine(Clip(msg.Text, 3_000));
+        }
+    }
+
+    private static string Clip(string value, int maxChars)
+        => value.Length <= maxChars ? value : value[..maxChars] + "…";
 }

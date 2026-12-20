@@ -59,7 +59,6 @@
     {"id": "foundry/gpt-image-1", "member": "FoundryGptImage1", "provider": "AzureFoundry", "family": "GPT Image", "name": "GPT Image 1 (Azure AI Foundry)", "where": "Cloud", "can": ["Image"], "tier": "Balanced", "aliases": ["FoundryGptImage1"]},
     {"id": "gemini-4-neon-low", "member": "GeminiNeon", "provider": "Antigravity", "family": "Antigravity", "name": "Gemini Neon", "where": "Cloud", "can": ["Text", "Tools", "Reasoning"], "tier": "Deep", "aliases": ["neon", "antigravity/neon"]},
     {"id": "gemini-4-carbon-low", "member": "GeminiCarbon", "provider": "Antigravity", "family": "Antigravity", "name": "Gemini Carbon", "where": "Cloud", "can": ["Text", "Tools", "Reasoning"], "tier": "Deep", "aliases": ["carbon", "antigravity/carbon"]},
-    {"id": "gemini-helium-low", "member": "GeminiHelium", "provider": "Antigravity", "family": "Antigravity", "name": "Gemini Helium", "where": "Cloud", "can": ["Text", "Tools", "Reasoning"], "tier": "Balanced", "aliases": ["helium", "antigravity/helium"]},
-    {"id": "gemini-4-hydrogen-low", "member": "GeminiHydrogen", "provider": "Antigravity", "family": "Antigravity", "name": "Gemini Hydrogen", "where": "Cloud", "can": ["Text", "Tools", "Reasoning"], "tier": "Deep", "aliases": ["hydrogen", "antigravity/hydrogen"]}
+    {"id": "gemini-helium-low", "member": "GeminiHelium", "provider": "Antigravity", "family": "Antigravity", "name": "Gemini Helium", "where": "Cloud", "can": ["Text", "Tools", "Reasoning"], "tier": "Balanced", "aliases": ["helium", "antigravity/helium"]}
   ]
 }

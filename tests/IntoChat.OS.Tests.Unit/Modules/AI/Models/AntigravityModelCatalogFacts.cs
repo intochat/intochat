@@ -11,8 +11,13 @@ public sealed class AntigravityModelCatalogFacts
         "gemini-4-neon-low",
         "gemini-4-carbon-low",
         "gemini-helium-low",
-        "gemini-4-hydrogen-low",
     ];
+
+    [Fact]
+    public void CatalogExcludesForbiddenHydrogenModelByR4Policy()
+    {
+        Assert.DoesNotContain(KnownModels.All, static c => c.Id.Value.Contains("hydrogen", StringComparison.OrdinalIgnoreCase));
+    }
 
     [Fact]
     public void EvaluateAvailabilityMarksAllFourAntigravityModelsReadyWhenConfigured()

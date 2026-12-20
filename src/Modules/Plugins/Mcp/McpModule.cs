@@ -39,6 +39,7 @@ public sealed class McpModule : Module
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(McpClientSession.HttpClientName, McpClientSession.Reach);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IMcpConnectionSeedProvider, MicrosoftLearnMcpSeedProvider>());
         services.TryAddSingleton<McpServersBootstrap>();
         services.AddHostedService(static sp => sp.GetRequiredService<McpServersBootstrap>());
     }

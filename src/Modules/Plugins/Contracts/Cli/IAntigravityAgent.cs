@@ -49,11 +49,11 @@ public interface IAntigravityAgent
     [CallTimeout(300_000)]
     Task<AgentReply> Ask(AgentTurn turn, CancellationToken ct = default);
 
-    [Description("Delegate a task or question to the Antigravity agent CLI (agy). Accepts model names: neon, carbon, helium, hydrogen (or full IDs like gemini-4-neon-low, gemini-4-carbon-low, gemini-helium-low, gemini-4-hydrogen-low) and optional effort (low, medium, high, xhigh).")]
+    [Description("Delegate a task or question to the Antigravity agent CLI (agy). Accepts model names: neon, carbon, helium (or full IDs like gemini-4-neon-low, gemini-4-carbon-low, gemini-helium-low; hydrogen is forbidden by R4 policy) and optional effort (low, medium, high, xhigh).")]
     [CallTimeout(300_000)]
     Task<AgentReply> AskPrompt(
         [Description("The prompt or task to send to Antigravity.")] string prompt,
-        [Description("Optional model: neon, carbon, helium, hydrogen, or an exact agy model ID.")] string? model = null,
+        [Description("Optional model: neon (default gemini-4-neon-low), carbon, helium, or an exact agy model ID.")] string? model = null,
         [Description("Optional reasoning effort: low, medium, high, xhigh.")] string? effort = null,
         [Description("Optional working directory path.")] string? workingDirectory = null,
         CancellationToken ct = default);

@@ -21,7 +21,8 @@ public sealed class AntigravityChatClientFacts
             cancellationToken: Ct);
 
         Assert.NotNull(stub.LastTurn);
-        Assert.Equal("Hello Neon", stub.LastTurn!.Prompt);
+        Assert.Contains("Hello Neon", stub.LastTurn!.Prompt, StringComparison.Ordinal);
+        Assert.Contains("sys", stub.LastTurn.Prompt, StringComparison.Ordinal);
         Assert.Equal("gemini-4-neon-low", stub.LastTurn.Model);
         Assert.Equal("low", stub.LastTurn.Effort);
         Assert.Equal("OK from Neon", response.Text);
@@ -75,6 +76,29 @@ public sealed class AntigravityChatClientFacts
         Assert.Equal(AiProvider.Antigravity, decision.Model!.Provider);
         Assert.Equal("gemini-4-neon-low", decision.Model.Model);
         Assert.Equal("cli://antigravity", decision.Model.Endpoint);
+    }
+
+    [Fact]
+    public async Task GetResponseAsyncRecoversToolCallFromNeonOutputAndRejectsHydrogen()
+    {
+        var tool = AIFunctionFactory.Create((string symbol) => $"found:{symbol}", "codegraph_explore", "Explore symbols in codebase");
+        var stub = new StubAntigravityAgent(new AgentReply("<tool_call>{\"name\":\"codegraph_explore\",\"arguments\":{\"symbol\":\"TurnPlan\"}}</tool_call>", "conv-9", 0, "", 90));
+        using var client = new AntigravityChatClient(stub, "gemini-4-neon-low", "low");
+
+        var resp = await client.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "Inspect TurnPlan")],
+            new ChatOptions { Instructions = "[Graph B Orientation]", Tools = [tool] },
+            Ct);
+
+        Assert.Contains("codegraph_explore", stub.LastTurn!.Prompt, StringComparison.Ordinal);
+        Assert.Contains("[Graph B Orientation]", stub.LastTurn.Prompt, StringComparison.Ordinal);
+        var call = Assert.Single(resp.Messages[0].Contents.OfType<FunctionCallContent>());
+        Assert.Equal("codegraph_explore", call.Name);
+        Assert.Equal(ChatFinishReason.ToolCalls, resp.FinishReason);
+
+        using var forbidden = new AntigravityChatClient(stub, "gemini-4-hydrogen-low", "low");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            forbidden.GetResponseAsync([new ChatMessage(ChatRole.User, "Hi")], cancellationToken: Ct));
     }
 
     private sealed class StubAntigravityAgent(AgentReply reply) : IAntigravityAgent

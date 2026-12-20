@@ -33,13 +33,17 @@ public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
     {
         if (string.IsNullOrWhiteSpace(model)) { return null; }
         var trimmed = model.Trim();
+        if (trimmed.Contains("hydrogen", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Model '{trimmed}' is forbidden by IntoChat R4 model policy. Use 'gemini-4-neon-low' instead.");
+        }
+
         var tier = NormalizeEffort(effort);
         return trimmed.ToLowerInvariant() switch
         {
             "neon" or "gemini-neon" => $"gemini-4-neon-{tier}",
             "carbon" or "gemini-carbon" => $"gemini-4-carbon-{(tier == "xhigh" ? "high" : tier)}",
             "helium" or "gemini-helium" => $"gemini-helium-{tier}",
-            "hydrogen" or "gemini-hydrogen" => $"gemini-4-hydrogen-{tier}",
             _ => trimmed,
         };
     }

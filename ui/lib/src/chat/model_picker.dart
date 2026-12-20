@@ -62,7 +62,6 @@ const Set<String> _kAntigravityModelIds = <String>{
   'gemini-4-neon-low',
   'gemini-4-carbon-low',
   'gemini-helium-low',
-  'gemini-4-hydrogen-low',
 };
 
 bool _isAntigravityModel(ModelChoice choice) {

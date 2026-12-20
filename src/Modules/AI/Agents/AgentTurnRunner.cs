@@ -63,8 +63,6 @@ internal sealed partial class AgentTurnRunner(
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
         if (resolved.Provider == AiProvider.Antigravity)
         {
-            options.Tools = null;
-            options.ToolMode = ChatToolMode.None;
             client = CreateAntigravityClient(brain, effectivePlan.Conversation, resolved);
         }
 

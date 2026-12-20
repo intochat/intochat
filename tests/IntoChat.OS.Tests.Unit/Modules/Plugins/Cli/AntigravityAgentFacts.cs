@@ -32,10 +32,16 @@ public sealed class AntigravityAgentFacts
     [InlineData("carbon", null, "gemini-4-carbon-low")]
     [InlineData("carbon", "xhigh", "gemini-4-carbon-high")]
     [InlineData("helium", "medium", "gemini-helium-medium")]
-    [InlineData("hydrogen", "low", "gemini-4-hydrogen-low")]
     [InlineData("gemini-4-neon-xhigh", "low", "gemini-4-neon-xhigh")]
     public void NormalizeModelMapsShortNamesToExactAgyModelIds(string input, string? effort, string expected)
         => Assert.Equal(expected, AntigravityAgent.NormalizeModel(input, effort));
+
+    [Theory]
+    [InlineData("hydrogen")]
+    [InlineData("gemini-hydrogen")]
+    [InlineData("gemini-4-hydrogen-low")]
+    public void NormalizeModelRejectsForbiddenHydrogenModels(string forbidden)
+        => Assert.Throws<InvalidOperationException>(() => AntigravityAgent.NormalizeModel(forbidden, "low"));
 
     [Fact]
     public void AntigravityJsonParsesStandardFieldsPrefixedLogsAndRawFallback()
