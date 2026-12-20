@@ -113,11 +113,7 @@ public sealed partial class ModelsSettingsDomain
     private static async Task<IReadOnlyList<UserVariableEntry>> SaveAiPresetVariableAsync(SettingsTurn turn, IReadOnlyList<UserVariableEntry> vars, string value)
     {
         try { return (await turn.UserSettings.SetVariable(SettingsControls.AiStackPresetVariable, value)).Variables ?? vars; }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            turn.Log.LogDebug(ex, "Skipping {Key} persistence.", SettingsControls.AiStackPresetVariable);
-            return SettingsRules.UpsertVariableEntry(vars, SettingsControls.AiStackPresetVariable, value);
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping {Key} persistence.", SettingsControls.AiStackPresetVariable); return SettingsRules.UpsertVariableEntry(vars, SettingsControls.AiStackPresetVariable, value); }
     }
 
     internal static IReadOnlyDictionary<ModelRole, string> ResolvePresetRoleAssignments(string presetId, IReadOnlyDictionary<string, bool> readyById)
@@ -152,12 +148,7 @@ public sealed partial class ModelsSettingsDomain
         if (normalized is null) { return (null, null); }
         var vars = state.Models.Variables ?? [];
         try { vars = (await turn.UserSettings.SetVariable(varKey, normalized)).Variables ?? vars; }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            turn.Log.LogDebug(ex, "Skipping {Key} persistence.", varKey);
-            vars = SettingsRules.UpsertVariableEntry(vars, varKey, normalized);
-        }
-
+        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "Skipping {Key} persistence.", varKey); vars = SettingsRules.UpsertVariableEntry(vars, varKey, normalized); }
         return (state with { Models = apply(state.Models with { Variables = [.. vars.Where(static v => !string.IsNullOrWhiteSpace(v.Key))] }, normalized) }, null);
     }
 
@@ -237,11 +228,7 @@ public sealed partial class ModelsSettingsDomain
     private async Task<string?> TryOpenSecretRefAsync(SettingsTurn turn, string secretRef, string field)
     {
         if (secretVaultPort is null) { return null; }
-        try
-        {
-            var r = await secretVaultPort.Resolve(new SecretRef { Reference = secretRef.Trim(), Label = field, Status = SecretStatus.Set }, CancellationToken.None);
-            return r.Status == SecretVaultStatus.Ok && !string.IsNullOrWhiteSpace(r.Value) ? r.Value.Trim() : null;
-        }
+        try { var r = await secretVaultPort.Resolve(new SecretRef { Reference = secretRef.Trim(), Label = field, Status = SecretStatus.Set }, CancellationToken.None); return r.Status == SecretVaultStatus.Ok && !string.IsNullOrWhiteSpace(r.Value) ? r.Value.Trim() : null; }
         catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "ISecretVaultPort.Resolve failed."); return null; }
     }
 
@@ -254,7 +241,6 @@ public sealed partial class ModelsSettingsDomain
             if (entry.Key == SettingsControls.WebSearchProviderVariable && SettingsControls.TryNormalizeSearchProvider(entry.Value) is { } p) { provider = p; }
             else if (entry.Key == SettingsControls.WebSearxngUrlVariable && !string.IsNullOrWhiteSpace(entry.Value)) { searxngUrl = entry.Value.Trim(); }
         }
-
         return (provider, searxngUrl);
     }
 }

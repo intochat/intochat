@@ -14,18 +14,8 @@ public sealed partial class MarketplaceApp
     private async Task ExecuteCatalogActionAsync(Func<Task<MarketplaceAppState?>> action, Action<Exception> logError)
     {
         RequirePersonCaller();
-        try
-        {
-            if (await action() is { } next)
-            {
-                await Show(next);
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logError(error);
-            await Show(State with { Error = error.Message });
-        }
+        try { if (await action() is { } next) { await Show(next); } }
+        catch (Exception error) when (error is not OperationCanceledException) { logError(error); await Show(State with { Error = error.Message }); }
     }
 
     [PersonOnly("Installing an Experience requires a signed-in person.")]
@@ -37,23 +27,11 @@ public sealed partial class MarketplaceApp
         var sha = request.ApprovedSha256?.Trim() ?? string.Empty;
         return ExecuteCatalogActionAsync(async () =>
         {
-            if (string.IsNullOrWhiteSpace(expId) || string.IsNullOrWhiteSpace(sha))
-            {
-                return State with { Error = "Experience ID and SHA-256 digest are required to approve installation." };
-            }
-
-            if (ExperienceStore is not { } store)
-            {
-                return State with { Error = "Experience store is unavailable in this brain." };
-            }
-
+            if (string.IsNullOrWhiteSpace(expId) || string.IsNullOrWhiteSpace(sha)) { return State with { Error = "Experience ID and SHA-256 digest are required to approve installation." }; }
+            if (ExperienceStore is not { } store) { return State with { Error = "Experience store is unavailable in this brain." }; }
             var outcome = State.SelectedExperience is { Manifest: { } m } sel && string.Equals(m.ExperienceId, expId, StringComparison.OrdinalIgnoreCase)
                 ? await store.InstallBundle(sel, sha) : await store.InstallExperience(expId, sha);
-            if (!outcome.Ok)
-            {
-                return State with { Error = outcome.Message ?? "Experience installation was refused." };
-            }
-
+            if (!outcome.Ok) { return State with { Error = outcome.Message ?? "Experience installation was refused." }; }
             var refreshed = await LoadCatalogAsync(State with { ConsentSheet = null, Error = null, Status = $"Installed '{State.SelectedExperience?.Manifest.Title ?? expId}' — ready to use." });
             return await SelectExperienceCoreAsync(refreshed, expId, openConsentSha256: null);
         }, err => _logger.LogWarning(err, "Experience installation failed for '{ExperienceId}'.", expId));

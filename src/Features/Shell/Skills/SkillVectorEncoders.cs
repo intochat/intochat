@@ -159,58 +159,20 @@ internal static class SkillVectorEncoders
 
     private static IReadOnlyList<string> DetectSdks(string text)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return [];
-        }
-
+        if (string.IsNullOrWhiteSpace(text)) { return []; }
         var sdks = new List<string>(4);
-        if (text.Contains("PublishAot", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("IsAotCompatible", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("NativeAOT", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Native AOT", StringComparison.OrdinalIgnoreCase))
-        {
-            sdks.Add("PublishAot");
-        }
-
-        if (text.Contains("Orleans", StringComparison.OrdinalIgnoreCase))
-        {
-            sdks.Add("Microsoft.Orleans");
-        }
-
-        if (text.Contains("Aspire", StringComparison.OrdinalIgnoreCase))
-        {
-            sdks.Add("Aspire");
-        }
-
-        if (text.Contains("Flutter", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("pubspec.yaml", StringComparison.OrdinalIgnoreCase)
-            || text.Contains(".dart", StringComparison.OrdinalIgnoreCase))
-        {
-            sdks.Add("Flutter");
-        }
-
+        if (text.Contains("PublishAot", StringComparison.OrdinalIgnoreCase) || text.Contains("IsAotCompatible", StringComparison.OrdinalIgnoreCase) || text.Contains("NativeAOT", StringComparison.OrdinalIgnoreCase) || text.Contains("Native AOT", StringComparison.OrdinalIgnoreCase)) { sdks.Add("PublishAot"); }
+        if (text.Contains("Orleans", StringComparison.OrdinalIgnoreCase)) { sdks.Add("Microsoft.Orleans"); }
+        if (text.Contains("Aspire", StringComparison.OrdinalIgnoreCase)) { sdks.Add("Aspire"); }
+        if (text.Contains("Flutter", StringComparison.OrdinalIgnoreCase) || text.Contains("pubspec.yaml", StringComparison.OrdinalIgnoreCase) || text.Contains(".dart", StringComparison.OrdinalIgnoreCase)) { sdks.Add("Flutter"); }
         sdks.Sort(StringComparer.Ordinal);
         return sdks;
     }
 
     private static int EstimateFanOut(string prompt)
     {
-        if (prompt.Contains("single file", StringComparison.OrdinalIgnoreCase)
-            || prompt.Contains("typo", StringComparison.OrdinalIgnoreCase)
-            || prompt.Contains("one file", StringComparison.OrdinalIgnoreCase))
-        {
-            return 1;
-        }
-
-        if (prompt.Contains("refactor", StringComparison.OrdinalIgnoreCase)
-            || prompt.Contains("solution", StringComparison.OrdinalIgnoreCase)
-            || prompt.Contains("migrate", StringComparison.OrdinalIgnoreCase)
-            || prompt.Contains("across", StringComparison.OrdinalIgnoreCase))
-        {
-            return 4;
-        }
-
+        if (prompt.Contains("single file", StringComparison.OrdinalIgnoreCase) || prompt.Contains("typo", StringComparison.OrdinalIgnoreCase) || prompt.Contains("one file", StringComparison.OrdinalIgnoreCase)) { return 1; }
+        if (prompt.Contains("refactor", StringComparison.OrdinalIgnoreCase) || prompt.Contains("solution", StringComparison.OrdinalIgnoreCase) || prompt.Contains("migrate", StringComparison.OrdinalIgnoreCase) || prompt.Contains("across", StringComparison.OrdinalIgnoreCase)) { return 4; }
         return prompt.Length > 180 || prompt.Contains('\n', StringComparison.Ordinal) ? 3 : 1;
     }
 

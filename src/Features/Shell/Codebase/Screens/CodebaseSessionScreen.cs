@@ -41,17 +41,8 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
     {
         get
         {
-            try
-            {
-                return Context.ClassOf("codebase.session") is not null
-                    ? Brain.Get<ICodebaseSession>(ICodebaseSession.Key(Id.Brain))
-                    : null;
-            }
-            catch (Exception error) when (error is InvalidOperationException or BindingException)
-            {
-                _logger.LogDebug(error, "The codebase session neuron is unavailable in this host.");
-                return null;
-            }
+            try { return Context.ClassOf("codebase.session") is not null ? Brain.Get<ICodebaseSession>(ICodebaseSession.Key(Id.Brain)) : null; }
+            catch (Exception error) when (error is InvalidOperationException or BindingException) { _logger.LogDebug(error, "The codebase session neuron is unavailable in this host."); return null; }
         }
     }
 
@@ -76,15 +67,8 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
         if (SignalChild == TasksKey) { await SelectTaskAsync(changed.Id, ct).ConfigureAwait(true); return; }
         if (SignalChild != TreeKey) { return; }
         var (kind, path) = CodebaseSessionScreenSupport.ParseTreeNode(changed.Id);
-        try
-        {
-            await session.Select(kind, path: path, cancellationToken: ct).ConfigureAwait(true);
-            await RefreshAsync($"Selected {path}", ct).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogDebug(error, "Selecting the tree node {Node} failed.", changed.Id);
-        }
+        try { await session.Select(kind, path: path, cancellationToken: ct).ConfigureAwait(true); await RefreshAsync($"Selected {path}", ct).ConfigureAwait(true); }
+        catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Selecting the tree node {Node} failed.", changed.Id); }
     }
 
     [On]
@@ -93,30 +77,16 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
         if (expanded is null || SignalChild != TreeKey || Session is not { } session) { return; }
         if (!expanded.Id.StartsWith("folder:", StringComparison.Ordinal) && expanded.Id != "repo") { return; }
         var path = expanded.Id == "repo" ? "" : expanded.Id["folder:".Length..];
-        try
-        {
-            await session.Expand(path, expanded.IsExpanded, ct).ConfigureAwait(true);
-            await RefreshAsync($"{(expanded.IsExpanded ? "Expanded" : "Collapsed")} {path}", ct).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogDebug(error, "Expanding {Path} failed.", path);
-        }
+        try { await session.Expand(path, expanded.IsExpanded, ct).ConfigureAwait(true); await RefreshAsync($"{(expanded.IsExpanded ? "Expanded" : "Collapsed")} {path}", ct).ConfigureAwait(true); }
+        catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Expanding {Path} failed.", path); }
     }
 
     [On]
     public async Task OnSearched(Searched? searched, CancellationToken ct = default)
     {
         if (searched is null || SignalChild != SearchKey || Session is not { } session || string.IsNullOrWhiteSpace(searched.Value)) { return; }
-        try
-        {
-            var hits = await session.Search(searched.Value, 25, ct).ConfigureAwait(true);
-            await Show(State with { Symbols = hits, Status = $"Found {hits.Length} symbol(s) for '{searched.Value}'." }).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogDebug(error, "Searching for {Query} failed.", searched.Value);
-        }
+        try { var hits = await session.Search(searched.Value, 25, ct).ConfigureAwait(true); await Show(State with { Symbols = hits, Status = $"Found {hits.Length} symbol(s) for '{searched.Value}'." }).ConfigureAwait(true); }
+        catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Searching for {Query} failed.", searched.Value); }
     }
 
     [On]

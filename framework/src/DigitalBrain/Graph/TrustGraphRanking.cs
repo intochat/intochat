@@ -23,46 +23,29 @@ public static class TrustGraphRanking
         ArgumentNullException.ThrowIfNull(negativeEdges);
         ArgumentNullException.ThrowIfNull(revokedNodes);
 
-        if (nodeCount == 0)
-        {
-            return [];
-        }
-
+        if (nodeCount == 0) { return []; }
         var cfg = options ?? new EigenTrustOptions();
         var p = NormalizePreTrust(nodeCount, preTrust, revokedNodes);
         var cPlus = BuildRowNormalizedMatrix(nodeCount, positiveEdges, revokedNodes);
         var positiveTrust = RunPowerIteration(nodeCount, cPlus, p, cfg);
-
         var cMinus = BuildRowNormalizedMatrix(nodeCount, negativeEdges, revokedNodes);
         var distrust = MultiplyTranspose(nodeCount, cMinus, positiveTrust);
         return ApplyDistrustDamping(positiveTrust, distrust, revokedNodes, cfg.DistrustPenalty);
     }
 
-    private static double[] NormalizePreTrust(
-        int nodeCount,
-        ReadOnlySpan<double> preTrust,
-        IReadOnlySet<int> revokedNodes)
+    private static double[] NormalizePreTrust(int nodeCount, ReadOnlySpan<double> preTrust, IReadOnlySet<int> revokedNodes)
     {
         var result = new double[nodeCount];
         var sum = 0.0;
         var limit = Math.Min(nodeCount, preTrust.Length);
         for (var i = 0; i < limit; i++)
         {
-            if (revokedNodes.Contains(i) || preTrust[i] <= 0.0)
-            {
-                continue;
-            }
-
+            if (revokedNodes.Contains(i) || preTrust[i] <= 0.0) { continue; }
             result[i] = preTrust[i];
             sum += preTrust[i];
         }
 
-        if (sum > 0.0)
-        {
-            ScaleInPlace(result, 1.0 / sum);
-            return result;
-        }
-
+        if (sum > 0.0) { ScaleInPlace(result, 1.0 / sum); return result; }
         return UniformActiveDistribution(nodeCount, revokedNodes);
     }
 
@@ -70,28 +53,10 @@ public static class TrustGraphRanking
     {
         var result = new double[nodeCount];
         var active = 0;
-        for (var i = 0; i < nodeCount; i++)
-        {
-            if (!revokedNodes.Contains(i))
-            {
-                active++;
-            }
-        }
-
-        if (active == 0)
-        {
-            return result;
-        }
-
+        for (var i = 0; i < nodeCount; i++) { if (!revokedNodes.Contains(i)) { active++; } }
+        if (active == 0) { return result; }
         var weight = 1.0 / active;
-        for (var i = 0; i < nodeCount; i++)
-        {
-            if (!revokedNodes.Contains(i))
-            {
-                result[i] = weight;
-            }
-        }
-
+        for (var i = 0; i < nodeCount; i++) { if (!revokedNodes.Contains(i)) { result[i] = weight; } }
         return result;
     }
 

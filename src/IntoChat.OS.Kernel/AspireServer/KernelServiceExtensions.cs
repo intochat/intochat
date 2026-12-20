@@ -196,15 +196,9 @@ public static partial class ServerHostingExtensions
         var isDevelopment = builder.Environment.IsDevelopment();
         var replicaCount = ResolveConfiguredReplicaCount(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
-        var isLocalhostSingleSilo = replicaCount == 1
-            && (IntoChatOSNames.IsSovereignTopology(topology)
-                || string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase));
+        var isLocalhostSingleSilo = replicaCount == 1 && (IntoChatOSNames.IsSovereignTopology(topology) || string.Equals(topology, IntoChatOSNames.TopologyLocal, StringComparison.OrdinalIgnoreCase));
         _ = silo.Configure<ClusterMembershipOptions>(membership => ConfigureSingleSiloMembership(membership, isDevelopment, isLocalhostSingleSilo));
-        if (!isLocalhostSingleSilo)
-        {
-            return;
-        }
-
+        if (!isLocalhostSingleSilo) { return; }
         _ = silo.Configure<SiloMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(2) ? TimeSpan.FromMinutes(2) : msg.ResponseTimeout);
         _ = silo.Configure<ClientMessagingOptions>(static msg => msg.ResponseTimeout = msg.ResponseTimeout < TimeSpan.FromMinutes(2) ? TimeSpan.FromMinutes(2) : msg.ResponseTimeout);
     }

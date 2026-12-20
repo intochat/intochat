@@ -62,10 +62,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
 
     public Task<bool> Validate(string tool, JsonElement args, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(tool) || !Snapshot.Connected || !McpClientSession.IsToolAllowed(tool, Snapshot.AllowedTools))
-        {
-            return Task.FromResult(false);
-        }
+        if (string.IsNullOrWhiteSpace(tool) || !Snapshot.Connected || !McpClientSession.IsToolAllowed(tool, Snapshot.AllowedTools)) { return Task.FromResult(false); }
         var descriptor = Snapshot.Tools.FirstOrDefault(t => string.Equals(t.Name, tool.Trim(), StringComparison.OrdinalIgnoreCase));
         return Task.FromResult(descriptor is not null && args.ValueKind is JsonValueKind.Object or JsonValueKind.Undefined or JsonValueKind.Null);
     }
@@ -123,10 +120,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
     public async Task OnConfirmationResolved(ConfirmationResolved resolved)
     {
         ArgumentNullException.ThrowIfNull(resolved);
-        if (McpConfirmationGate.ResolvePending(Snapshot, resolved) is { } next)
-        {
-            await McpToolLifecycle.SaveServerStateAsync(this, next, publishConnectionEvent: false).ConfigureAwait(true);
-        }
+        if (McpConfirmationGate.ResolvePending(Snapshot, resolved) is { } next) { await McpToolLifecycle.SaveServerStateAsync(this, next, publishConnectionEvent: false).ConfigureAwait(true); }
     }
 
     protected override async Task OnConnectedAsync()

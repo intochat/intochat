@@ -101,25 +101,12 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>,
     {
         ArgumentNullException.ThrowIfNull(arrival);
         var next = State.ApplyArrival(arrival.Args);
-        if (next != State)
-        {
-            await Show(next);
-        }
-
+        if (next != State) { await Show(next); }
         await RefreshTasksAndSyncAsync();
     }
 
-    public Rule CanNavigateFrom(NavigationDeparture departure)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return State.CanDepart(departure.Force);
-    }
-
-    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return Task.CompletedTask;
-    }
+    public Rule CanNavigateFrom(NavigationDeparture departure) { ArgumentNullException.ThrowIfNull(departure); return State.CanDepart(departure.Force); }
+    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default) { ArgumentNullException.ThrowIfNull(departure); return Task.CompletedTask; }
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -139,20 +126,12 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>,
     {
         ArgumentNullException.ThrowIfNull(request);
         var next = State.ApplyOpen(request.Input, request.FlowId, request.View);
-        if (next != State)
-        {
-            await Show(next);
-        }
-
+        if (next != State) { await Show(next); }
         await RefreshTasksAndSyncAsync();
     }
 
-    [On]
-    public Task View(TasksView request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return Show(State.SelectTab(request.View));
-    }
+    [On] public Task View(TasksView request) { ArgumentNullException.ThrowIfNull(request); return Show(State.SelectTab(request.View)); }
+    [On] public Task Select(TasksSelect request) { ArgumentNullException.ThrowIfNull(request); return Show(State.SelectTaskOrFlow(request.FlowId)); }
 
     [On]
     public async Task Filter(TasksFilter request)
@@ -161,13 +140,6 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>,
         TaskFilterStatus? status = Enum.TryParse<TaskFilterStatus>(request.Status, ignoreCase: true, out var parsed) ? parsed : null;
         await Show(State.ApplyFilter(request.Owner, status, request.Type));
         await RefreshTasksAndSyncAsync();
-    }
-
-    [On]
-    public Task Select(TasksSelect request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return Show(State.SelectTaskOrFlow(request.FlowId));
     }
 
     [On]
