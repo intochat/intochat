@@ -26,6 +26,9 @@ public sealed class SelfHostingFactoryAndKnowledgeGraphFacts
     {
         var bundle = SelfHostingFactorySkill.Bundle;
         Assert.Equal(4, bundle.Scripts.Length);
+        Assert.Contains("ai.decision-gate", bundle.RequiredEntityContracts);
+        Assert.Contains("ai.training-gym", bundle.RequiredEntityContracts);
+        Assert.Equal(5, bundle.Zettels.Length);
 
         foreach (var script in bundle.Scripts)
         {
