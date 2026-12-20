@@ -3,7 +3,6 @@ using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Directory;
 using DigitalBrain.Identity.Local.Vault;
@@ -112,7 +111,6 @@ public static partial class ServerHostingExtensions
             .Append(typeof(AuthorityPlainNeurons))
             .Append(typeof(LocalVaultModule))
             .Append(typeof(LocalDirectoryModule))
-            .Append(typeof(GraphModule))
             .Distinct()];
 
     private static void ConfigureClusterAndCapabilities(

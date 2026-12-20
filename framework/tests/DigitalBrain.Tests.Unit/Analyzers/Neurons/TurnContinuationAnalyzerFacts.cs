@@ -1,11 +1,5 @@
-using DigitalBrain.Analyzers.CodeFixes;
 using DigitalBrain.Analyzers.Neurons;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 namespace DigitalBrain.Analyzers.Tests.Unit.Neurons;
 
@@ -111,59 +105,4 @@ public sealed class TurnContinuationAnalyzerFacts
             }
         }
         """);
-
-    [Fact]
-    public async Task TheFixStaysOnTheTurn()
-    {
-        var fixedSource = await ApplyFix("""
-            using System.Threading.Tasks;
-            using DigitalBrain;
-            public sealed class Memory : Neuron
-            {
-                public async Task<int> Recall(Task<int> read)
-                {
-                    await Task.Delay(1).ConfigureAwait(false);
-                    return await read.ConfigureAwait(continueOnCapturedContext: false);
-                }
-            }
-            """);
-
-        Assert.Equal("""
-            using System.Threading.Tasks;
-            using DigitalBrain;
-            public sealed class Memory : Neuron
-            {
-                public async Task<int> Recall(Task<int> read)
-                {
-                    await Task.Delay(1).ConfigureAwait(true);
-                    return await read.ConfigureAwait(continueOnCapturedContext: true);
-                }
-            }
-            """, fixedSource.ReplaceLineEndings("\n"));
-    }
-
-    private static async Task<string> ApplyFix(string source)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var references = await Microsoft.CodeAnalysis.Testing.ReferenceAssemblies.Net.Net80.ResolveAsync(LanguageNames.CSharp, ct);
-        var workspace = new AdhocWorkspace();
-        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Default, "Fix", "Fix", LanguageNames.CSharp,
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
-            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
-            metadataReferences: references));
-        project = project.AddDocument("Stubs.cs", SourceText.From(Verify<TurnContinuationAnalyzer>.Stubs)).Project;
-        var document = project.AddDocument("Memory.cs", SourceText.From(source));
-        for (var round = 0; round < 10; round++)
-        {
-            var compilation = (await document.Project.GetCompilationAsync(ct))!;
-            var diagnostics = await compilation.WithAnalyzers([new TurnContinuationAnalyzer()]).GetAnalyzerDiagnosticsAsync(ct);
-            var diagnostic = diagnostics.OrderBy(d => d.Location.SourceSpan.Start).FirstOrDefault();
-            if (diagnostic is null) { break; }
-            var actions = new List<CodeAction>();
-            await new TurnContinuationFix().RegisterCodeFixesAsync(new CodeFixContext(document, diagnostic, (action, _) => actions.Add(action), ct));
-            var operations = await Assert.Single(actions).GetOperationsAsync(ct);
-            document = operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetDocument(document.Id)!;
-        }
-        return (await document.GetTextAsync(ct)).ToString();
-    }
 }

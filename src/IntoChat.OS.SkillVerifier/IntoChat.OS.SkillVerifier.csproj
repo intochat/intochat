@@ -10,9 +10,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Synapses/DigitalBrain.Runtime.Synapses.csproj" />
-    <ProjectReference Include="../../framework/src/DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Features/Shell/IntoChat.Features.Shell.csproj" />
@@ -24,5 +22,6 @@
     <ProjectReference Include="../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Reqnroll" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-﻿using DigitalBrain;
+using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;

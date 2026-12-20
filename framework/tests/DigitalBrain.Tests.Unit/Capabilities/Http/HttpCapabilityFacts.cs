@@ -10,17 +10,17 @@ public sealed class HttpCapabilityFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed class FakeHttp(HttpConnectionOptions options) : IHttpRead
+    private sealed class FakeHttp(IReadOnlyList<string> allowedHosts) : IHttpRead
     {
         public Task<JsonElement> GetJson(string url, CancellationToken ct)
         {
-            HttpHosts.Require(new Uri(url), options.AllowedHosts);
+            HttpHosts.Require(new Uri(url), allowedHosts);
             return Task.FromResult(JsonElement.Parse("""{"ok":true}"""));
         }
 
         public Task<string> GetText(string url, CancellationToken ct)
         {
-            HttpHosts.Require(new Uri(url), options.AllowedHosts);
+            HttpHosts.Require(new Uri(url), allowedHosts);
             return Task.FromResult("ok");
         }
     }
@@ -28,7 +28,7 @@ public sealed class HttpCapabilityFacts
     [Fact]
     public async Task GetJsonRefusesAHostOutsideTheAllowList()
     {
-        IHttpRead http = new FakeHttp(new HttpConnectionOptions(["api.example.org"]));
+        IHttpRead http = new FakeHttp(["api.example.org"]);
 
         var e = await Assert.ThrowsAsync<HostNotAllowedException>(() => http.GetJson("https://evil.test/x", Ct));
 

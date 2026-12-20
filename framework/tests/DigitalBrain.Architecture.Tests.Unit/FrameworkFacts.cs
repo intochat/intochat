@@ -31,7 +31,7 @@ public sealed class VocabularyRingFacts
 
 public sealed class CoreHasNoOrleansFacts
 {
-    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
+    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Testing", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http" };
 
     [Theory]
     [MemberData(nameof(CoreProjects))]
@@ -49,18 +49,15 @@ public sealed class CoreHasNoOrleansFacts
             || library.StartsWith("Orleans.", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
+    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses", "DigitalBrain.Testing", "DigitalBrain.Runtime.Http" };
 
     private static Assembly Anchor(string name) => name switch
     {
         "DigitalBrain" => typeof(Signal).Assembly,
         "DigitalBrain.Identity.Local" => typeof(DigitalBrain.Identity.Local.LocalIdentityHosting).Assembly,
         "DigitalBrain.Runtime.Synapses" => typeof(DigitalBrain.Runtime.Synapses.UnitLoader).Assembly,
-        "DigitalBrain.Simulation" => typeof(DigitalBrain.Testing.TestOS).Assembly,
         "DigitalBrain.Testing" => typeof(DigitalBrain.Testing.SiloHost).Assembly,
-        "DigitalBrain.Testing.Bdd" => typeof(DigitalBrain.Testing.Bdd.TestOsBddContext).Assembly,
         "DigitalBrain.Runtime.Http" => typeof(DigitalBrain.Runtime.Http.IModuleHttpSurface).Assembly,
-        "DigitalBrain.Deployment.Pulumi" => typeof(DigitalBrain.Deployment.Pulumi.DeploymentNaming).Assembly,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -115,7 +112,7 @@ public sealed class PackageIdAllowlistFacts
 {
     private static readonly string[] Folders = [Repository.SourceRoot, Repository.TemplatesRoot];
 
-    private const int Floor = 12;
+    private const int Floor = 7;
 
     [Fact]
     public void Packable_ids_are_digitalbrain()

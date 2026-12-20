@@ -14,14 +14,14 @@ public sealed class OneCallerFacts
             "DigitalBrain/Access/EdgeAuthority.cs",
             "DigitalBrain.Identity.Local/Vault/LocalVaultPort.cs",
             "DigitalBrain.Testing.Silo/Conformance/Host/HostConformanceFacts.cs",
-            "DigitalBrain.Simulation/Synapses/UnitScenario.cs",
+            "DigitalBrain.Testing/Simulation/Synapses/UnitScenario.cs",
         ]),
         ("EnterKernelScope(",
         [
             "DigitalBrain/Access/EdgeAuthority.cs",
             "DigitalBrain/Access/ICallerAmbient.cs",
             "DigitalBrain.Runtime.Orleans/Access/OrleansCallerAmbient.cs",
-            "DigitalBrain.Simulation/TestOS/TestCallerAmbient.cs",
+            "DigitalBrain.Testing/Simulation/TestOS/TestCallerAmbient.cs",
         ]),
         ("Caller.OfKernel(",
         [

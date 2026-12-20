@@ -14,7 +14,6 @@
     <InternalsVisibleTo Include="DigitalBrain.Identity.Local" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans" />
     <InternalsVisibleTo Include="DigitalBrain.Testing" />
-    <InternalsVisibleTo Include="DigitalBrain.Simulation" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Http" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Integration" />
     <InternalsVisibleTo Include="DigitalBrain.Testing.Silo" />
@@ -28,10 +27,6 @@
   </ItemGroup>
   <Target Name="DigitalBrainBundleAnalyzers" BeforeTargets="_GetPackageFiles">
     <MSBuild Projects="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
-      <Output TaskParameter="TargetOutputs" ItemName="_DigitalBrainAnalyzerDll" />
-    </MSBuild>
-    <MSBuild Projects="../DigitalBrain.Analyzers.CodeFixes/DigitalBrain.Analyzers.CodeFixes.csproj" Targets="Build" Properties="Configuration=$(Configuration)" Condition="'$(NoBuild)' != 'true'" />
-    <MSBuild Projects="../DigitalBrain.Analyzers.CodeFixes/DigitalBrain.Analyzers.CodeFixes.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="_DigitalBrainAnalyzerDll" />
     </MSBuild>
     <ItemGroup>

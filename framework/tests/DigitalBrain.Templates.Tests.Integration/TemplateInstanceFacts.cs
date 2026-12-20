@@ -11,7 +11,6 @@ public sealed class TemplateInstanceFacts
     [
         "DigitalBrain",
         "DigitalBrain.Runtime.Synapses",
-        "DigitalBrain.Simulation",
         "DigitalBrain.Testing",
         "DigitalBrain.Testing.Silo",
         "DigitalBrain.Runtime.Orleans",
@@ -106,7 +105,7 @@ public sealed class TemplateInstanceFacts
         var suffix = "templatetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         var feed = Path.Combine(work, "feed");
         var artifacts = Path.Combine(work, "artifacts");
-        await Dotnet(root, work, null, ["restore", Path.Combine(root, "src", "DigitalBrain.Analyzers.CodeFixes", "DigitalBrain.Analyzers.CodeFixes.csproj"),
+        await Dotnet(root, work, null, ["restore", Path.Combine(root, "DigitalBrain.slnx"),
             "--artifacts-path", artifacts, "--disable-build-servers"], ct);
         const string BaseVersion = "0.0.0";
         foreach (var id in Packed)

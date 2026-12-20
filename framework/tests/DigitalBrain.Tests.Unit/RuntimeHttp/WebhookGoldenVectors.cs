@@ -33,7 +33,7 @@ public sealed record WebhookGoldenVectors(SignedWebhookVector[] Schemes, Forward
 
     public static string Json()
     {
-        using var stream = typeof(WebhookGoldenVectors).Assembly.GetManifestResourceStream(ResourceName)
+        using var stream = typeof(WebhookGate).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException($"The webhook golden vectors resource '{ResourceName}' is missing.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();

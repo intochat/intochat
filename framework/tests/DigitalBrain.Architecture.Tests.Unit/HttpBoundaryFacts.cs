@@ -11,7 +11,7 @@ public sealed partial class HttpBoundaryFacts
 
     public static readonly TheoryData<string> AspNetFreeProjects = new()
     {
-        "DigitalBrain", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Analyzers",
+        "DigitalBrain", "DigitalBrain.Testing", "DigitalBrain.Analyzers",
     };
 
     [GeneratedRegex(@"^\s*using\s+(static\s+)?Microsoft\.AspNetCore(\.|;)", RegexOptions.Multiline)]
@@ -36,7 +36,7 @@ public sealed partial class HttpBoundaryFacts
     {
         Assembly[] assemblies =
         [
-            typeof(Signal).Assembly, typeof(DigitalBrain.Testing.TestOS).Assembly, typeof(DigitalBrain.Testing.SiloHost).Assembly,
+            typeof(Signal).Assembly, typeof(DigitalBrain.Testing.SiloHost).Assembly,
         ];
         foreach (var assembly in assemblies)
         {

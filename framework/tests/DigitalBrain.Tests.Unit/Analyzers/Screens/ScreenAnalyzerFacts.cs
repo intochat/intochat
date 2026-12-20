@@ -1,12 +1,5 @@
-using DigitalBrain.Analyzers.CodeFixes;
 using DigitalBrain.Analyzers.Screens;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CodeActions;
-using Microsoft.CodeAnalysis.CodeFixes;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
-using Microsoft.CodeAnalysis.Text;
 
 namespace DigitalBrain.Analyzers.Tests.Unit.Screens;
 
@@ -108,48 +101,6 @@ public sealed class SpecCommentAnalyzerFacts
             A calculator.
             """));
         return test.RunAsync(TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task SpecCommentFix_scaffolds_spec_md_additional_document()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var document = await CreateSpecFixDocumentAsync(ct);
-        var compilation = (await document.Project.GetCompilationAsync(ct))!;
-        var diagnostics = await compilation.WithAnalyzers([new SpecCommentAnalyzer()]).GetAnalyzerDiagnosticsAsync(ct);
-        var diagnostic = Assert.Single(diagnostics);
-        var actions = new List<CodeAction>();
-        await new SpecCommentFix().RegisterCodeFixesAsync(new CodeFixContext(document, diagnostic, (a, _) => actions.Add(a), ct));
-        var operations = await Assert.Single(actions).GetOperationsAsync(ct);
-        var updatedProject = operations.OfType<ApplyChangesOperation>().Single().ChangedSolution.GetProject(document.Project.Id)!;
-        var specDoc = Assert.Single(updatedProject.AdditionalDocuments);
-        Assert.Equal("NotesScreen.spec.md", specDoc.Name);
-        var text = (await specDoc.GetTextAsync(ct)).ToString();
-        Assert.Contains("# NotesScreen", text, StringComparison.Ordinal);
-        Assert.Contains("Operations: open", text, StringComparison.Ordinal);
-    }
-
-    private static async Task<Document> CreateSpecFixDocumentAsync(CancellationToken ct)
-    {
-        var references = await ReferenceAssemblies.Net.Net80.ResolveAsync(LanguageNames.CSharp, ct);
-        var workspace = new AdhocWorkspace();
-        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Default, "App", "App", LanguageNames.CSharp,
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
-            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
-            metadataReferences: references));
-        project = project.AddDocument("Stubs.cs", SourceText.From(Verify<SpecCommentAnalyzer>.Stubs)).Project;
-        return project.AddDocument("NotesScreen.cs", SourceText.From("""
-            using System.Threading.Tasks;
-            using DigitalBrain;
-            using DigitalBrain.UI;
-            public sealed class NotesState { }
-            public sealed class NotesScreen : Screen<NotesState>
-            {
-                protected override View Render(NotesState state) => new("Notes", 1);
-                [On]
-                public Task Open() => Task.CompletedTask;
-            }
-            """));
     }
 }
 

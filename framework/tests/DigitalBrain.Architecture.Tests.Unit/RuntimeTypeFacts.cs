@@ -118,7 +118,6 @@ public sealed partial class RuntimeTypeFacts
     public void No_topology_class_registers_the_test_hooks()
     {
         var topology = Repository.SourceFiles(Path.Combine(Repository.SourceRoot, "DigitalBrain.Runtime.Orleans", "Topology"), "*.cs")
-            .Concat(Repository.SourceFiles(Path.Combine(Repository.SourceRoot, "DigitalBrain.Runtime.Orleans.Azure"), "*.cs"))
             .ToList();
         Assert.NotEmpty(topology);
         var offenders = topology.Where(path => HookPattern().IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();

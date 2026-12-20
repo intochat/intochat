@@ -1,5 +1,4 @@
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Azure.Tests.Integration;
 using DigitalBrain.Testing.Conformance.Host;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans;
@@ -37,9 +36,9 @@ public sealed class BrainProbeGrain([PersistentState("probe", "platform")] IPers
     public Task<int> Recall() => Task.FromResult(state.State.Value);
 }
 
-public sealed class BrainActivationFacts(AzuriteFixture azurite)
+public sealed class BrainActivationFacts
 {
-    public static TheoryData<string> Targets => new(LocalOrleansTarget.TargetName, AzuriteOrleansTarget.TargetName);
+    public static TheoryData<string> Targets => new(LocalOrleansTarget.TargetName);
 
     [Theory]
     [MemberData(nameof(Targets))]
@@ -47,7 +46,8 @@ public sealed class BrainActivationFacts(AzuriteFixture azurite)
     {
         var ct = TestContext.Current.CancellationToken;
         var brain = new BrainId("e2e-" + Guid.NewGuid().ToString("N"));
-        OrleansFrameworkTarget orleans = target == LocalOrleansTarget.TargetName ? new LocalOrleansTarget() : new AzuriteOrleansTarget(azurite);
+        OrleansFrameworkTarget orleans = new LocalOrleansTarget();
+        _ = target;
         await using var host = await orleans.Start(ct);
 
         var probe = host.Services.GetRequiredService<IGrainFactory>().GetGrain<IBrainProbeGrain>(brain.Value);

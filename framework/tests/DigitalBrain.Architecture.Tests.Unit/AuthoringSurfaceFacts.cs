@@ -9,7 +9,6 @@ public sealed class AuthoringSurfaceFacts
     private static readonly string[] Shipped =
     [
         "DigitalBrain",
-        "DigitalBrain.Simulation",
         "DigitalBrain.Testing",
         "DigitalBrain.Runtime.Http",
     ];

@@ -17,9 +17,11 @@
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Yarp" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" />
+    <PackageReference Include="Pulumi" />
+    <PackageReference Include="Pulumi.Automation" />
+    <PackageReference Include="Pulumi.AzureNative" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../framework/src/DigitalBrain.Deployment.Pulumi/DigitalBrain.Deployment.Pulumi.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Release/IntoChat.OS.Release.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" IsAspireProjectResource="false" />

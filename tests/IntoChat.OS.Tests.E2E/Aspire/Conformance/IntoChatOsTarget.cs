@@ -31,7 +31,6 @@ public sealed class IntoChatOsTarget : OrleansFrameworkTarget
         [
             .. OperatingSystemModules.InProcessModules.Select(static module => module.Neurons).OfType<Type>()
                 .Append(typeof(AuthorityPlainNeurons))
-                .Append(typeof(DigitalBrain.Graph.GraphModule))
                 .Distinct(),
         ];
 
