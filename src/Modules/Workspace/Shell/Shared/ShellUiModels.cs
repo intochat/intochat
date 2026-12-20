@@ -18,6 +18,10 @@ internal sealed record WorkspaceCommandRequest(
     int? TabIndex = null,
     bool? Pinned = null);
 
+internal sealed record CompanionMascotRequest(string MascotId);
+
+internal sealed record CompanionEnabledRequest(bool Enabled);
+
 internal sealed record EnclaveAttestationProofWire(
     string ActiveExecutionTier,
     string CpuTeeKind,

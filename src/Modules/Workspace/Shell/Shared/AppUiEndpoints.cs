@@ -140,6 +140,10 @@ internal static partial class AppUiEndpoints
             .WithMetadata(GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapPost("/companion/mascot", (HttpContext http, CompanionMascotRequest input, INeuronProxies brain, CancellationToken ct)
+            => SelectCompanionMascot(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapPost("/companion/enabled", (HttpContext http, CompanionEnabledRequest input, INeuronProxies brain, CancellationToken ct)
+            => SetCompanionEnabled(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
             => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain,

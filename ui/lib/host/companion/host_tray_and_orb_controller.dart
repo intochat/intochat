@@ -85,6 +85,32 @@ class HostTrayAndOrbController extends ChangeNotifier {
     });
   }
 
+  /// Applies companion state projected from the Kernel without invoking
+  /// [onSwitchMascot] or [onCompanionOrbToggled], preventing echo loops.
+  Future<void> applyFromKernel({String? mascotId, bool? enabled}) async {
+    final nextMascot =
+        mascotId != null ? normalizeMascotId(mascotId) : _mascotId;
+    final nextEnabled = enabled ?? _companionOrbEnabled;
+    final mascotChanged = _mascotId != nextMascot;
+    final enabledChanged = _companionOrbEnabled != nextEnabled;
+    if (!mascotChanged && !enabledChanged) return;
+    _mascotId = nextMascot;
+    _companionOrbEnabled = nextEnabled;
+    notifyListeners();
+    await localCache.write(
+      CompanionLocalConfig(enabled: _companionOrbEnabled, mascotId: _mascotId),
+    );
+    if (mascotChanged) {
+      await _invokeSafe('setMascot', {'mascot': _mascotId});
+    }
+    if (enabledChanged) {
+      await _invokeSafe('setCompanionOrbVisible', {
+        'visible': _companionOrbEnabled,
+        'enabled': _companionOrbEnabled,
+      });
+    }
+  }
+
   Future<void> setCompanionOrbEnabled(bool enabled) async {
     if (_companionOrbEnabled == enabled) return;
     _companionOrbEnabled = enabled;

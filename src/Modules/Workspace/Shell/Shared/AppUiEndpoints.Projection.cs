@@ -59,6 +59,36 @@ internal static partial class AppUiEndpoints
             WorkspaceJsonContext.Default.DesktopShellProjection);
     }
 
+    internal static async Task<IResult> SelectCompanionMascot(
+        CompanionMascotRequest input, INeuronProxies brain, string scope, CancellationToken ct, Caller? caller)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person updates the companion mascot."); }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope)) { throw new UnauthorizedAccessException("The companion belongs to another brain."); }
+
+        var brainId = new BrainId(scope);
+        var next = await brain.Get<ICompanion>(new NeuronId(brainId, "os.companion", ICompanion.DefaultKey))
+            .SelectMascot(input.MascotId).WaitAsync(ct);
+        await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", IUserSettings.DefaultKey))
+            .SetVariable("companion.persona", next.MascotId).WaitAsync(ct);
+        return OkJson(next, WorkspaceJsonContext.Default.CompanionConfig);
+    }
+
+    internal static async Task<IResult> SetCompanionEnabled(
+        CompanionEnabledRequest input, INeuronProxies brain, string scope, CancellationToken ct, Caller? caller)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person toggles the companion."); }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope)) { throw new UnauthorizedAccessException("The companion belongs to another brain."); }
+
+        var brainId = new BrainId(scope);
+        var next = await brain.Get<ICompanion>(new NeuronId(brainId, "os.companion", ICompanion.DefaultKey))
+            .SetEnabled(input.Enabled).WaitAsync(ct);
+        await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", IUserSettings.DefaultKey))
+            .SetVariable("companion.floating-orb", next.Enabled ? "true" : "false").WaitAsync(ct);
+        return OkJson(next, WorkspaceJsonContext.Default.CompanionConfig);
+    }
+
     internal static async Task<IResult> ExecuteWorkspaceCommand(
         WorkspaceCommandRequest input, INeuronProxies brain, string scope, CancellationToken ct, Caller? caller)
     {

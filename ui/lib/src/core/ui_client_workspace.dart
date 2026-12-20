@@ -199,6 +199,24 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
         : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
 
+  Future<void> setCompanionMascot(String workspace, String mascotId) async {
+    await _request(
+      'POST',
+      '/brains/${Uri.encodeComponent(workspace)}/companion/mascot',
+      body: {'mascotId': mascotId},
+      timeout: const Duration(seconds: 30),
+    );
+  }
+
+  Future<void> setCompanionEnabled(String workspace, bool enabled) async {
+    await _request(
+      'POST',
+      '/brains/${Uri.encodeComponent(workspace)}/companion/enabled',
+      body: {'enabled': enabled},
+      timeout: const Duration(seconds: 30),
+    );
+  }
+
   Future<UiNodePayload> readNode(
     String workspace,
     String kind,

@@ -15,6 +15,9 @@ public sealed record CompanionConfig
     [Id(3)] public bool StartAtLogin { get; init; }
 }
 
+[Signal("companion.changed")]
+public sealed record CompanionChanged(CompanionConfig Config) : DigitalBrain.Signal;
+
 /// <summary>
 /// DDD Aggregate Root contract for the Living Mascot companion bounded context.
 /// </summary>

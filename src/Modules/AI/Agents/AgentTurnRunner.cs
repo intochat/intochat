@@ -90,12 +90,15 @@ internal sealed partial class AgentTurnRunner(
             Cli.IAntigravityAgent.TypeName,
             $"{Cli.IAntigravityAgent.DefaultKey}/{conversation}");
         var agent = proxies.Get<Cli.IAntigravityAgent>(neuronId);
+        var enableSensitiveData = SensitiveTelemetry
+            || (services.GetService<global::Microsoft.Extensions.Options.IOptionsMonitor<AIOptions>>()?.CurrentValue.Telemetry.EnableSensitiveData ?? false)
+            || string.Equals(Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"), "true", StringComparison.OrdinalIgnoreCase);
         return new AntigravityChatClient(agent, resolved.Model, resolved.Reasoning)
             .AsBuilder()
             .UseOpenTelemetry(
                 loggerFactory: loggerFactory,
-                sourceName: "IntoChat.OS.Modules.AI.antigravity",
-                configure: t => t.EnableSensitiveData = SensitiveTelemetry)
+                sourceName: null,
+                configure: t => t.EnableSensitiveData = enableSensitiveData)
             .Build();
     }
 

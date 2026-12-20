@@ -774,6 +774,38 @@ class BrainSessionController extends ChangeNotifier {
   Future<void> autoArrangeDesktop() =>
       dispatchDesktopSignal('desktop.auto-arrange');
 
+  Future<void> setCompanionMascot(String mascotId) async {
+    final client = _client;
+    if (client == null || _disposed) return;
+    final epoch = _epoch;
+    try {
+      await client.setCompanionMascot(_brainId, mascotId);
+      if (!_disposed && epoch == _epoch) {
+        await reloadDesktop();
+      }
+    } catch (error) {
+      if (!_disposed && epoch == _epoch) {
+        _onDesktopActionErrorCallback?.call(error);
+      }
+    }
+  }
+
+  Future<void> setCompanionEnabled(bool enabled) async {
+    final client = _client;
+    if (client == null || _disposed) return;
+    final epoch = _epoch;
+    try {
+      await client.setCompanionEnabled(_brainId, enabled);
+      if (!_disposed && epoch == _epoch) {
+        await reloadDesktop();
+      }
+    } catch (error) {
+      if (!_disposed && epoch == _epoch) {
+        _onDesktopActionErrorCallback?.call(error);
+      }
+    }
+  }
+
   Future<void> requestShellOperation(
     String app,
     String operation,
@@ -922,7 +954,10 @@ class BrainSessionController extends ChangeNotifier {
     if (!hasNodeWatch) return;
     _settingsSub?.cancel();
     _settingsSub = watchNode('os.settings', 'settings').listen((_) {
-      if (!_disposed && epoch == _epoch) unawaited(_readSettings(epoch));
+      if (!_disposed && epoch == _epoch) {
+        unawaited(_readSettings(epoch));
+        unawaited(reloadDesktop());
+      }
     }, onError: (Object _) {});
   }
 

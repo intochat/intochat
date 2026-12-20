@@ -86,6 +86,10 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
               forceNativeWindow: true,
             ),
           ),
+          onCompanionOrbToggled: (on) =>
+              unawaited(_session.setCompanionEnabled(on)),
+          onSwitchMascot: (id) =>
+              unawaited(_session.setCompanionMascot(id)),
           onDeepLink: (uri) => unawaited(handleDeepLink(uri)),
         );
     _ownsVoiceBridge = widget.voiceBridge == null;
@@ -189,20 +193,12 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
       ),
     );
     if (projection != null) {
-      final nextMascot = HostTrayAndOrbController.normalizeMascotId(
-        projection.companionMascotId,
+      unawaited(
+        _trayController.applyFromKernel(
+          mascotId: projection.companionMascotId,
+          enabled: projection.companionOrbEnabled,
+        ),
       );
-      if (_trayController.mascotId != nextMascot) {
-        unawaited(_trayController.setMascot(nextMascot));
-      }
-      if (_trayController.companionOrbEnabled !=
-          projection.companionOrbEnabled) {
-        unawaited(
-          _trayController.setCompanionOrbEnabled(
-            projection.companionOrbEnabled,
-          ),
-        );
-      }
     }
   }
 
