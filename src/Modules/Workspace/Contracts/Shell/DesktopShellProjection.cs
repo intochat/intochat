@@ -34,4 +34,6 @@ public sealed record DesktopShellProjection(
     [property: Id(6)] string BarLayout,
     [property: Id(7)] string LayoutMode = "smart-desktop",
     [property: Id(8)] bool IsNarrow = false,
-    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] PinVaultStatusSnapshot? PinVault = null);
+    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] PinVaultStatusSnapshot? PinVault = null,
+    [property: Id(10)] string CompanionMascotId = "ino",
+    [property: Id(11)] bool CompanionOrbEnabled = true);

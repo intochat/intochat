@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dotlottie_loader/dotlottie_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
@@ -34,6 +37,46 @@ final class UiLottie extends StatefulWidget {
   final String? fallbackIcon;
   final Color? fallbackColor;
   final String? semanticsLabel;
+
+  /// Spec-compliant Lottie 5.x shim for `lottie-flutter`:
+  /// 1. `ContentModelParser` is a single-pass streaming reader that discards
+  ///    all keys before `"ty"`. EffectCraft serializes keys alphabetically,
+  ///    placing `"ty"` near the end — so we hoist `"ty"` (and `"d"`) first.
+  /// 2. `ShapeFillParser` defaults `fillEnabled` to `false` when omitted on
+  ///    `"ty": "fl"`, whereas EffectCraft omits it to mean enabled (`true`).
+  static Uint8List normalizeLottieBytes(Uint8List raw) {
+    try {
+      final decoded = jsonDecode(utf8.decode(raw));
+      if (decoded is! Map<String, dynamic>) return raw;
+      Object? visit(Object? node) {
+        if (node is Map<String, dynamic>) {
+          final out = <String, dynamic>{};
+          if (node.containsKey('ty')) {
+            out['ty'] = node['ty'];
+          }
+          if (node.containsKey('d')) {
+            out['d'] = visit(node['d']);
+          }
+          if (node['ty'] == 'fl' && !node.containsKey('fillEnabled')) {
+            out['fillEnabled'] = true;
+          }
+          for (final entry in node.entries) {
+            if (entry.key == 'ty' || entry.key == 'd') continue;
+            out[entry.key] = visit(entry.value);
+          }
+          return out;
+        } else if (node is List) {
+          return node.map(visit).toList(growable: false);
+        }
+        return node;
+      }
+
+      final normalized = visit(decoded);
+      return Uint8List.fromList(utf8.encode(jsonEncode(normalized)));
+    } catch (_) {
+      return raw;
+    }
+  }
 
   @override
   State<UiLottie> createState() => _UiLottieState();
@@ -184,7 +227,7 @@ class _UiLottieState extends State<UiLottie>
               return _buildFallback(ctx);
             }
             return Lottie.memory(
-              dotlottie.animations.values.first,
+              UiLottie.normalizeLottieBytes(dotlottie.animations.values.first),
               width: widget.width,
               height: widget.height,
               controller: _controller,

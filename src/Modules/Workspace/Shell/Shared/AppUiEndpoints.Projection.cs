@@ -38,13 +38,24 @@ internal static partial class AppUiEndpoints
         var brainId = new BrainId(scope);
         var tiles = await ReadOptionalTilesAsync(brain, brainId, logger, ct);
         var ws = await ReadOptionalWorkspaceAsync(brain, brainId, logger, ct);
-        var (stylePreset, barLayout) = await ReadOptionalStyleAsync(brain, brainId, logger, ct);
+        var (stylePreset, barLayout, settings) = await ReadOptionalStyleAsync(brain, brainId, logger, ct);
+        var (companionMascotId, companionOrbEnabled) = await ReadOptionalCompanionAsync(brain, brainId, settings, logger, ct);
         var windows = ProjectWindows(ws, tiles, scope, brainId);
         var pins = ProjectPins(ws);
         var pinVault = await ReadOptionalPinVaultAsync(pinVaultReader, caller, logger, ct);
 
         return OkJson(
-            new DesktopShellProjection(windows, ws?.FocusedViewId, pins, tiles, [], stylePreset, barLayout, PinVault: pinVault),
+            new DesktopShellProjection(
+                windows,
+                ws?.FocusedViewId,
+                pins,
+                tiles,
+                [],
+                stylePreset,
+                barLayout,
+                PinVault: pinVault,
+                CompanionMascotId: companionMascotId,
+                CompanionOrbEnabled: companionOrbEnabled),
             WorkspaceJsonContext.Default.DesktopShellProjection);
     }
 
@@ -144,17 +155,38 @@ internal static partial class AppUiEndpoints
         catch (Exception ex) when (ex is not OperationCanceledException) { if (logger is not null) { LogWorkspaceUnavailable(logger, ex); } return null; }
     }
 
-    private static async Task<(string StylePreset, string BarLayout)> ReadOptionalStyleAsync(INeuronProxies brain, BrainId brainId, ILogger? logger, CancellationToken ct)
+    private static async Task<(string StylePreset, string BarLayout, UserSettingsState? Settings)> ReadOptionalStyleAsync(INeuronProxies brain, BrainId brainId, ILogger? logger, CancellationToken ct)
     {
         try
         {
             var settings = await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", "settings")).Read().WaitAsync(ct);
-            return (SettingChoices.NormalizeStylePreset(settings.StylePreset), SettingChoices.NormalizeBarLayout(settings.BarLayout));
+            return (SettingChoices.NormalizeStylePreset(settings.StylePreset), SettingChoices.NormalizeBarLayout(settings.BarLayout), settings);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (logger is not null) { LogSettingsUnavailable(logger, ex); }
-            return ("warm-paper", "floating-glass");
+            return ("warm-paper", "floating-glass", null);
+        }
+    }
+
+    private static async Task<(string MascotId, bool OrbEnabled)> ReadOptionalCompanionAsync(
+        INeuronProxies brain, BrainId brainId, UserSettingsState? settings, ILogger? logger, CancellationToken ct)
+    {
+        try
+        {
+            var config = await brain.Get<ICompanion>(new NeuronId(brainId, "os.companion", ICompanion.DefaultKey)).Read().WaitAsync(ct);
+            var mascot = string.IsNullOrWhiteSpace(config.MascotId) ? "ino" : config.MascotId.Trim().ToLowerInvariant();
+            return (mascot, config.Enabled);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null) { LogCompanionUnavailable(logger, ex); }
+            var vars = settings?.Variables ?? [];
+            var rawMascot = vars.FirstOrDefault(static v => string.Equals(v.Key, "companion.persona", StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
+            var mascot = string.IsNullOrWhiteSpace(rawMascot) ? "ino" : rawMascot.ToLowerInvariant();
+            var rawOrb = vars.FirstOrDefault(static v => string.Equals(v.Key, "companion.floating-orb", StringComparison.OrdinalIgnoreCase))?.Value;
+            var orbEnabled = rawOrb is null || !bool.TryParse(rawOrb, out var parsed) || parsed;
+            return (mascot, orbEnabled);
         }
     }
 
@@ -213,4 +245,7 @@ internal static partial class AppUiEndpoints
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional PinVaultStatusReader unavailable when projecting shell.")]
     private static partial void LogPinVaultUnavailable(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ICompanion unavailable when projecting shell.")]
+    private static partial void LogCompanionUnavailable(ILogger logger, Exception ex);
 }

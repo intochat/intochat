@@ -439,6 +439,8 @@ final class DesktopShellProjection {
     this.layoutMode = 'smart-desktop',
     this.isNarrow = false,
     this.pinVault,
+    this.companionMascotId = 'ino',
+    this.companionOrbEnabled = true,
   });
 
   final List<DesktopWindowProjection> windows;
@@ -451,6 +453,8 @@ final class DesktopShellProjection {
   final String layoutMode;
   final bool isNarrow;
   final PinVaultStatusSnapshot? pinVault;
+  final String companionMascotId;
+  final bool companionOrbEnabled;
 
   factory DesktopShellProjection.fromJson(Map<String, dynamic> json) =>
       DesktopShellProjection(
@@ -474,6 +478,8 @@ final class DesktopShellProjection {
         pinVault: json['pinVault'] is Map
             ? PinVaultStatusSnapshot.fromJson(_map(json['pinVault']))
             : null,
+        companionMascotId: _stringOrNull(json['companionMascotId']) ?? 'ino',
+        companionOrbEnabled: _bool(json['companionOrbEnabled'], true),
       );
 
   Map<String, Object?> toJson() => {
@@ -487,6 +493,8 @@ final class DesktopShellProjection {
     'layoutMode': layoutMode,
     'isNarrow': isNarrow,
     if (pinVault != null) 'pinVault': pinVault?.toJson(),
+    'companionMascotId': companionMascotId,
+    'companionOrbEnabled': companionOrbEnabled,
   };
 }
 

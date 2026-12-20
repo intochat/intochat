@@ -170,10 +170,11 @@ class HostTrayAndOrbController extends ChangeNotifier {
             ? (args['mascot'] ?? args['mascotId']) as String?
             : null;
         if (raw != null && raw.isNotEmpty) {
-          final normalized = normalizeMascotId(raw);
-          _mascotId = normalized;
-          notifyListeners();
-          onSwitchMascot?.call(normalized);
+          await setMascot(raw);
+        } else {
+          final idx = kCompanionMascotIds.indexOf(_mascotId);
+          final next = kCompanionMascotIds[(idx + 1) % kCompanionMascotIds.length];
+          await setMascot(next);
         }
       case 'snapOrbToEdge':
         if (args is Map) {
@@ -289,10 +290,13 @@ class _InoCompanionOrbAppState extends State<InoCompanionOrbApp> {
             () => _mascotId = HostTrayAndOrbController.normalizeMascotId(raw),
           );
         }
+      case 'onCompanionState':
       case 'pushCompanionState':
         if (args is Map) {
           setState(() {
-            final rawMascot = args['mascot'] as String?;
+            final rawMascot =
+                (args['mascot'] ?? args['persona'] ?? args['mascotId'])
+                    as String?;
             if (rawMascot != null && rawMascot.isNotEmpty) {
               _mascotId = HostTrayAndOrbController.normalizeMascotId(rawMascot);
             }

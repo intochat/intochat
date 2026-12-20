@@ -61,13 +61,11 @@ internal sealed partial class AgentTurnRunner(
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
 
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
-        if (ResolveTurnExecutor(resolved) is { } turnExecutor)
+        if (resolved.Provider == AiProvider.Antigravity)
         {
-            await foreach (var ev in turnExecutor.ExecuteAsync(services, new DigitalBrain.BrainId(brain), effectivePlan, resolved, ct))
-            {
-                yield return ev;
-            }
-            yield break;
+            options.Tools = null;
+            options.ToolMode = ChatToolMode.None;
+            client = CreateAntigravityClient(brain, effectivePlan.Conversation, resolved);
         }
 
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
@@ -84,14 +82,21 @@ internal sealed partial class AgentTurnRunner(
         }
     }
 
-    private ITurnExecutor? ResolveTurnExecutor(ResolvedModel resolved)
+    private IChatClient CreateAntigravityClient(string brain, string conversation, ResolvedModel resolved)
     {
-        foreach (var executor in services.GetServices<ITurnExecutor>())
-        {
-            if (executor.CanExecute(resolved)) { return executor; }
-        }
-
-        return AntigravityTurnExecutor.Instance.CanExecute(resolved) ? AntigravityTurnExecutor.Instance : null;
+        var proxies = services.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>();
+        var neuronId = new DigitalBrain.NeuronId(
+            new DigitalBrain.BrainId(brain),
+            Cli.IAntigravityAgent.TypeName,
+            $"{Cli.IAntigravityAgent.DefaultKey}/{conversation}");
+        var agent = proxies.Get<Cli.IAntigravityAgent>(neuronId);
+        return new AntigravityChatClient(agent, resolved.Model, resolved.Reasoning)
+            .AsBuilder()
+            .UseOpenTelemetry(
+                loggerFactory: loggerFactory,
+                sourceName: "IntoChat.OS.Modules.AI.antigravity",
+                configure: t => t.EnableSensitiveData = SensitiveTelemetry)
+            .Build();
     }
 
     private static (ModelSelection? Selection, InferenceOptions? Settings) MergeSelection(TurnPlan plan, InferenceOverride[] overrides)

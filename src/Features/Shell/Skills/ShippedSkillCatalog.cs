@@ -1,22 +1,42 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Apps.Skills;
 
 public static class ShippedSkillCatalog
 {
-    private static readonly Lazy<IReadOnlyList<SkillBundle>> MicroModelsCached = new(static () =>
-    [
-        CodebaseGuardianSkill.Bundle,
-        SeniorCSharpDddArchitectSkill.Bundle,
-        SmartRemoveBackgroundSkill.Bundle,
-        MeetingZettelkastenSkill.Bundle,
-        SalesIcpQualifierSkill.Bundle,
-    ]);
+    private static readonly Lazy<IReadOnlyList<SkillBundle>> MicroModelsCached = new(static () => LoadSafe(
+        static () => CodebaseGuardianSkill.Bundle,
+        static () => SeniorCSharpDddArchitectSkill.Bundle,
+        static () => SmartRemoveBackgroundSkill.Bundle,
+        static () => MeetingZettelkastenSkill.Bundle,
+        static () => SalesIcpQualifierSkill.Bundle));
 
-    private static readonly Lazy<IReadOnlyList<SkillBundle>> CapabilityPacksCached = new(static () =>
-    [
-        SwarmOrchestratorSkill.Bundle,
-    ]);
+    private static readonly Lazy<IReadOnlyList<SkillBundle>> CapabilityPacksCached = new(static () => LoadSafe(
+        static () => SwarmOrchestratorSkill.Bundle,
+        static () => LottieCreatorSkill.Bundle));
+
+    private static IReadOnlyList<SkillBundle> LoadSafe(params Func<SkillBundle>[] factories)
+    {
+        var loaded = new List<SkillBundle>(factories.Length);
+        foreach (var factory in factories)
+        {
+            try
+            {
+                var bundle = factory();
+                if (bundle is not null)
+                {
+                    loaded.Add(bundle);
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[ShippedSkillCatalog] Skipping failed shipped skill bundle: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        return loaded;
+    }
 
     private static readonly Lazy<IReadOnlyList<SkillBundle>> AllCached = new(static () =>
     [

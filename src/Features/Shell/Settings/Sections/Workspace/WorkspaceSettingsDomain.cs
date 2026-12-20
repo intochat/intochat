@@ -31,9 +31,47 @@ public sealed class WorkspaceSettingsDomain
         }
 
         var key = request.Key!.Trim();
-        var updated = await turn.UserSettings.SetVariable(key, request.Value ?? string.Empty);
+        var value = request.Value ?? string.Empty;
+        var updated = await turn.UserSettings.SetVariable(key, value);
+        await SyncCompanionAggregateAsync(turn, key, value);
         var vars = (updated.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
-        return (state with { Workspace = state.Workspace with { Variables = vars } }, new SettingsActionResult($"Saved variable {key}.", NavigateSection: "variables"));
+        var navSection = key.StartsWith("companion.", StringComparison.OrdinalIgnoreCase) ? null : "variables";
+        return (state with { Workspace = state.Workspace with { Variables = vars } }, new SettingsActionResult($"Saved variable {key}.", NavigateSection: navSection));
+    }
+
+    private static async Task SyncCompanionAggregateAsync(SettingsTurn turn, string key, string value)
+    {
+        if (!key.StartsWith("companion.", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (turn.OptionalNeuron<ICompanion>(ICompanion.DefaultKey) is not { } companion)
+        {
+            return;
+        }
+
+        try
+        {
+            if (string.Equals(key, CompanionSection.MascotPersonaVariable, StringComparison.OrdinalIgnoreCase))
+            {
+                await companion.SelectMascot(value);
+            }
+            else if (string.Equals(key, CompanionSection.FloatingOrbVariable, StringComparison.OrdinalIgnoreCase)
+                && bool.TryParse(value, out var orbEnabled))
+            {
+                await companion.SetEnabled(orbEnabled);
+            }
+            else if (string.Equals(key, CompanionSection.MatchFlavorVariable, StringComparison.OrdinalIgnoreCase)
+                && bool.TryParse(value, out var matchFlavor))
+            {
+                await companion.SetMatchThemeFlavor(matchFlavor);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            turn.Log.LogWarning(ex, "Failed to sync companion aggregate for {Key}.", key);
+        }
     }
 
     public async Task<SettingsAppState> MintFriendCodeAsync(SettingsTurn turn, SettingsAppState state)

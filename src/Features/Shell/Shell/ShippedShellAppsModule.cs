@@ -36,6 +36,7 @@ public sealed class ShippedShellAppsModule : Module
         [
             CodebaseGuardianSkill.SkillId,
             SeniorCSharpDddArchitectSkill.SkillId,
+            LottieCreatorSkill.SkillId,
         ];
 
         public async Task EnsureMountedAsync(
@@ -66,6 +67,11 @@ public sealed class ShippedShellAppsModule : Module
             {
                 handles.Add("creative-director");
                 handles.Add("creative-studio");
+            }
+
+            if (ids.Contains(LottieCreatorSkill.ScriptId))
+            {
+                handles.Add("lottie-creator");
             }
 
             return [.. handles];

@@ -78,11 +78,34 @@ internal static class AntigravityJson
                 ?? ReadString(root, "conversationId")
                 ?? ReadString(root, "session_id")
                 ?? ReadString(root, "sessionId");
-            return new AgentReply(text, conversationId, raw.ExitCode, raw.StandardError, raw.ElapsedMs);
+            var usage = ReadUsage(root);
+            return new AgentReply(text, conversationId, raw.ExitCode, raw.StandardError, raw.ElapsedMs, usage);
         }
 
         return new AgentReply(trimmed, ConversationId: null, raw.ExitCode, raw.StandardError, raw.ElapsedMs);
     }
+
+    private static AgentUsage? ReadUsage(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("usage", out var usage)
+            || usage.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var input = ReadLong(usage, "input_tokens") ?? ReadLong(usage, "prompt_tokens") ?? 0;
+        var output = ReadLong(usage, "output_tokens") ?? ReadLong(usage, "completion_tokens") ?? 0;
+        var total = ReadLong(usage, "total_tokens") ?? (input + output);
+        return input == 0 && output == 0 && total == 0 ? null : new AgentUsage(input, output, total);
+    }
+
+    private static long? ReadLong(JsonElement root, string propertyName)
+        => root.TryGetProperty(propertyName, out var prop)
+            && prop.ValueKind == JsonValueKind.Number
+            && prop.TryGetInt64(out var value)
+                ? value
+                : null;
 
     private static bool TryExtractJsonObject(string text, out string json)
     {

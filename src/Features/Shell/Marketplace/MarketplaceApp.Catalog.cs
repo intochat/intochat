@@ -147,8 +147,9 @@ public sealed partial class MarketplaceApp
             "intochat/meeting-zettelkasten" => 3,
             "intochat/sales-icp-qualifier" => 4,
             "intochat/creative-studio" => 5,
-            "intochat/remove-background" => 6,
-            "intochat/software-engineering" => 7,
+            "intochat/lottie-creator" => 6,
+            "intochat/remove-background" => 7,
+            "intochat/software-engineering" => 8,
             _ => 10,
         };
 

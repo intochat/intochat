@@ -131,9 +131,54 @@ class _CompanionMascotWidgetState extends State<CompanionMascotWidget> {
   }
 
   Future<void> _showContextMenu(Offset globalPosition) async {
-    // Open the full Settings Companion & Mascot picker instead of clipping a
-    // Material PopupMenu inside the 148x164 frameless companion window.
-    widget.onOpenSettings?.call();
+    final selected = await showMenu<String>(
+      context: context,
+      color: const Color(0xF21E1E22),
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: Color(0x28FFFFFF)),
+      ),
+      position: RelativeRect.fromLTRB(
+        globalPosition.dx,
+        globalPosition.dy,
+        globalPosition.dx + 1,
+        globalPosition.dy + 1,
+      ),
+      items: const <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'settings',
+          height: 36,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.settings, size: 15, color: Colors.white),
+              SizedBox(width: 8),
+              Text('Settings', style: TextStyle(color: Colors.white, fontSize: 13)),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'hide',
+          height: 36,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.eyeOff, size: 15, color: Colors.white),
+              SizedBox(width: 8),
+              Text('Hide Mini', style: TextStyle(color: Colors.white, fontSize: 13)),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case 'settings':
+        widget.onOpenSettings?.call();
+      case 'hide':
+        widget.onHideToTray?.call();
+    }
   }
 
   void _handlePanStart(DragStartDetails details) {

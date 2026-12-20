@@ -11,12 +11,18 @@ public sealed record AgentTurn(
     string? WorkingDirectory = null,
     int TimeoutSeconds = 180);
 
+public sealed record AgentUsage(
+    long InputTokens,
+    long OutputTokens,
+    long TotalTokens);
+
 public sealed record AgentReply(
     string Text,
     string? ConversationId,
     int ExitCode,
     string StandardError,
-    int ElapsedMs)
+    int ElapsedMs,
+    AgentUsage? Usage = null)
 {
     public bool Succeeded => ExitCode == 0;
 }

@@ -99,6 +99,7 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
     if (hotkey != null && hotkey.trim().isNotEmpty) {
       unawaited(_trayController.setGlobalHotkey(hotkey));
     }
+    unawaited(_trayController.hydrateFromCache());
 
     _delegate = DesktopActivationDelegate(
       findOpenWindow: (appId) {
@@ -179,13 +180,30 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
   }
 
   void _syncProjection() {
+    final projection = _session.projection;
     final width = mounted ? MediaQuery.sizeOf(context).width : 1440.0;
     unawaited(
       _windowManager.syncFromProjection(
-        _session.projection,
+        projection,
         allowSplitPane: width >= _windowManager.splitPaneMinWidth,
       ),
     );
+    if (projection != null) {
+      final nextMascot = HostTrayAndOrbController.normalizeMascotId(
+        projection.companionMascotId,
+      );
+      if (_trayController.mascotId != nextMascot) {
+        unawaited(_trayController.setMascot(nextMascot));
+      }
+      if (_trayController.companionOrbEnabled !=
+          projection.companionOrbEnabled) {
+        unawaited(
+          _trayController.setCompanionOrbEnabled(
+            projection.companionOrbEnabled,
+          ),
+        );
+      }
+    }
   }
 
   @override

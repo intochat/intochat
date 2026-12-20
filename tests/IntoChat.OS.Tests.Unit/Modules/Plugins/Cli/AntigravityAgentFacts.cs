@@ -40,11 +40,15 @@ public sealed class AntigravityAgentFacts
     [Fact]
     public void AntigravityJsonParsesStandardFieldsPrefixedLogsAndRawFallback()
     {
-        var json = new CliCommandResult("agy", 0, """{"result":"OK","conversation_id":"c-42"}""", "", 150, false);
+        var json = new CliCommandResult("agy", 0, """{"result":"OK","conversation_id":"c-42","usage":{"input_tokens":120,"output_tokens":30,"total_tokens":150}}""", "", 150, false);
         var parsed = AntigravityJson.Parse(json);
         Assert.True(parsed.Succeeded);
         Assert.Equal("OK", parsed.Text);
         Assert.Equal("c-42", parsed.ConversationId);
+        Assert.NotNull(parsed.Usage);
+        Assert.Equal(120, parsed.Usage!.InputTokens);
+        Assert.Equal(30, parsed.Usage.OutputTokens);
+        Assert.Equal(150, parsed.Usage.TotalTokens);
 
         var prefixed = new CliCommandResult("agy", 0, "Loading workspace...\n{\"response\":\"Done\",\"conversationId\":\"c-99\"}\n", "", 95, false);
         var parsedPrefixed = AntigravityJson.Parse(prefixed);

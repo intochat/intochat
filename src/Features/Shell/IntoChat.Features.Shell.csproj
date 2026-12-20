@@ -10,7 +10,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Experiences/**/*.cs" />
+    <Compile Remove="Skills\Scripts\lottie-creator.cs" />
     <EmbeddedResource Include="Experiences/**/*.cs" />
+    <EmbeddedResource Include="Skills\Scripts\lottie-creator.cs" />
+    <EmbeddedResource Include="Skills\lottie-creator.feature" />
     <AdditionalFiles Include="**/*.spec.md" />
   </ItemGroup>
   <ItemGroup>

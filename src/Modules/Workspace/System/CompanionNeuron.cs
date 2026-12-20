@@ -17,7 +17,7 @@ public sealed partial class CompanionNeuron : DigitalBrain.Neurons.Neuron<Compan
     {
         RequireSameBrain();
         var next = State with { Enabled = enabled };
-        await Save(next);
+        await Save(next, []).ConfigureAwait(true);
         return next;
     }
 
@@ -31,7 +31,7 @@ public sealed partial class CompanionNeuron : DigitalBrain.Neurons.Neuron<Compan
         }
 
         var next = State with { MascotId = normalized };
-        await Save(next);
+        await Save(next, []).ConfigureAwait(true);
         return next;
     }
 
@@ -39,7 +39,7 @@ public sealed partial class CompanionNeuron : DigitalBrain.Neurons.Neuron<Compan
     {
         RequireSameBrain();
         var next = State with { MatchThemeFlavor = enabled };
-        await Save(next);
+        await Save(next, []).ConfigureAwait(true);
         return next;
     }
 }
