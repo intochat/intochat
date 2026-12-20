@@ -18,7 +18,7 @@ final class MeshWorkspaceClient {
       _baseUri.resolve(path).replace(queryParameters: query);
 
   Future<List<MeshPeerSummary>> fetchLanPeers() async {
-    final response = await _http.get(_endpoint('/api/mesh/lan/peers'));
+    final response = await _http.get(_endpoint('/api/mesh/lan-peers'));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       return const <MeshPeerSummary>[];
     }
@@ -97,20 +97,35 @@ final class MeshWorkspaceClient {
 
   List<Map<String, dynamic>> _decodeList(String body, String key) {
     final decoded = jsonDecode(body);
+    final pascalKey = key.isEmpty
+        ? key
+        : '${key[0].toUpperCase()}${key.substring(1)}';
     final raw = decoded is List
         ? decoded
-        : (decoded is Map<String, dynamic> ? decoded[key] : null);
+        : (decoded is Map<String, dynamic>
+              ? (decoded[key] ?? decoded[pascalKey])
+              : null);
     if (raw is! List) return const <Map<String, dynamic>>[];
     return raw.whereType<Map<String, dynamic>>().toList(growable: false);
   }
 
   MeshPeerSummary _parsePeer(Map<String, dynamic> json) => MeshPeerSummary(
-    brainId: MeshBrainId((json['brainId'] ?? '').toString()),
-    displayName: (json['displayName'] ?? json['brainId'] ?? 'Peer').toString(),
-    transport: _parseTransport((json['transport'] ?? 'mdns').toString()),
-    isOnline: json['isOnline'] != false,
+    brainId: MeshBrainId((json['brainId'] ?? json['BrainId'] ?? '').toString()),
+    displayName:
+        (json['displayName'] ??
+                json['DisplayName'] ??
+                json['brainId'] ??
+                json['BrainId'] ??
+                'Peer')
+            .toString(),
+    transport: _parseTransport(
+      (json['transport'] ?? json['Transport'] ?? 'mdns').toString(),
+    ),
+    isOnline: (json['isOnline'] ?? json['IsOnline']) != false,
     lastSeenUtc:
-        DateTime.tryParse((json['lastSeenUtc'] ?? '').toString()) ??
+        DateTime.tryParse(
+          (json['lastSeenUtc'] ?? json['LastSeenUtc'] ?? '').toString(),
+        ) ??
         DateTime.now().toUtc(),
   );
 

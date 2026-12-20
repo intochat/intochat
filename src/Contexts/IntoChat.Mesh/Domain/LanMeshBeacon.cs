@@ -36,6 +36,7 @@ public sealed class LanMeshBeacon(
     private readonly ILogger<LanMeshBeacon> _logger = logger ?? NullLogger<LanMeshBeacon>.Instance;
     private readonly string _localBrainId = string.IsNullOrWhiteSpace(localBrainId) ? $"{Environment.MachineName}-{Environment.ProcessId}" : localBrainId;
     private readonly DynamicMeshTrustStore? _trustStore = trustStore;
+    private readonly ECDsa _fallbackBeaconKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     private readonly ConcurrentDictionary<string, LanPeerInfo> _peers = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
@@ -85,19 +86,32 @@ public sealed class LanMeshBeacon(
     {
         await StopAsync(CancellationToken.None).ConfigureAwait(false);
         _cts?.Dispose();
+        _fallbackBeaconKey.Dispose();
     }
 
     private async Task BroadcastLoopAsync(UdpClient udp, int port, CancellationToken ct)
     {
-        var payload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-            new LanBeaconPacket(_localBrainId, Environment.MachineName, options.MeshPort), LanBeaconJsonContext.Default.LanBeaconPacket));
         var target = new IPEndPoint(IPAddress.Broadcast, port);
         using var timer = new PeriodicTimer(BroadcastInterval);
         while (!ct.IsCancellationRequested)
         {
+            var payload = BuildSignedBroadcastPayload();
             await TryBroadcastOnceAsync(udp, payload, target, ct).ConfigureAwait(false);
             if (!await WaitNextTickAsync(timer, ct).ConfigureAwait(false)) { break; }
         }
+    }
+
+    private byte[] BuildSignedBroadcastPayload()
+    {
+        if (_trustStore is not null)
+        {
+            using var signingKey = _trustStore.ExportLocalSigningKeyCopy();
+            var signed = CreateSignedBeacon(_localBrainId, Environment.MachineName, options.MeshPort, signingKey);
+            return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(signed, LanBeaconJsonContext.Default.SignedLanBeaconPacket));
+        }
+
+        var fallbackSigned = CreateSignedBeacon(_localBrainId, Environment.MachineName, options.MeshPort, _fallbackBeaconKey);
+        return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fallbackSigned, LanBeaconJsonContext.Default.SignedLanBeaconPacket));
     }
 
     private async Task TryBroadcastOnceAsync(UdpClient udp, byte[] payload, IPEndPoint target, CancellationToken ct)
@@ -190,7 +204,7 @@ public sealed class LanMeshBeacon(
         {
             var packet = JsonSerializer.Deserialize(result.Buffer, LanBeaconJsonContext.Default.SignedLanBeaconPacket);
             if (packet is null || string.IsNullOrWhiteSpace(packet.BrainId) || string.Equals(packet.BrainId, _localBrainId, StringComparison.OrdinalIgnoreCase)) { return; }
-            if (_trustStore is not null && !VerifySignedBeacon(packet)) { return; }
+            if (!VerifySignedBeacon(packet)) { return; }
             _peers[packet.BrainId] = new LanPeerInfo(
                 packet.BrainId,
                 string.IsNullOrWhiteSpace(packet.HostName) ? result.RemoteEndPoint.Address.ToString() : packet.HostName,

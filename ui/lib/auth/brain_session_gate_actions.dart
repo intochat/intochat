@@ -22,11 +22,39 @@ extension _BrainSessionGateActions on _BrainSessionGateState {
   }
 
   String _currentReturnUrl() {
-    if (!widget.isWebBrowser) return '/';
+    if (!widget.isWebBrowser) return 'intochat://auth/callback';
     final path = Uri.base.path.isEmpty ? '/' : Uri.base.path;
     final query = Uri.base.hasQuery ? '?${Uri.base.query}' : '';
     final candidate = '$path$query';
     return candidate.startsWith('/auth/') ? '/' : candidate;
+  }
+
+  void _openTargetSetup() {
+    _update(() {
+      _phaseBeforeTargetSetup = _phase;
+      _phase = _Phase.configureTarget;
+    });
+  }
+
+  void _cancelTargetSetup() {
+    final prev = _phaseBeforeTargetSetup;
+    if (prev == null) return;
+    _update(() {
+      _phaseBeforeTargetSetup = null;
+      _phase = prev;
+    });
+  }
+
+  void _selectBrainTarget(Uri targetUri, {SovereignPeerInvite? invite}) {
+    IntoChatOSHostEnv.rememberUiBase(targetUri.toString());
+    store.clearStoredCredentials();
+    _update(() {
+      _phaseBeforeTargetSetup = null;
+      _pendingCloudChallenge = null;
+      _loginError = null;
+      _phase = _Phase.probing;
+    });
+    unawaited(_attempt(null, fromStartup: true));
   }
 
   Future<void> _followRedirect(Uri target) async {

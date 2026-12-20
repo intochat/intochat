@@ -21,11 +21,28 @@ public sealed record MeshOwnerEdgeProbeDto(
 [JsonSerializable(typeof(MeshOwnerEdgeProbeDto))]
 internal sealed partial class MeshOwnerEdgeJsonContext : JsonSerializerContext;
 
+public interface IMeshOwnerEdgeDispatcher
+{
+    Task<bool> TryDispatchAsync(HttpContext http, PeerCapabilityGrant grant, string normalizedPath, CancellationToken ct);
+}
+
 public static class MeshOwnerEdgeEndpoints
 {
     public const string EdgeSignatureHeaderName = "X-Mesh-Edge-Signature";
     public const string EdgeTimestampHeaderName = "X-Mesh-Edge-Timestamp";
+    public const string EdgeDispatchedItemKey = "IntoChat.Mesh.OwnerEdge.DispatchedGrant";
     public const long DefaultMaxEdgeBodyBytes = 16L * 1024 * 1024;
+
+    public static bool TryAuthorizeRequest(
+        HttpContext http,
+        CapabilityGrantVerifier verifier,
+        string normalizedPath,
+        TimeProvider clock,
+        out PeerCapabilityGrant? grant,
+        out IResult? denial)
+        => TryAuthorizeOwnerEdge(http, verifier, normalizedPath, clock, out grant, out denial);
+
+    public static string? NormalizePath(string? rawPath) => NormalizeEdgePath(rawPath);
 
     public static RouteGroupBuilder MapOwnerEdge(
         this IEndpointRouteBuilder endpoints,
@@ -47,17 +64,27 @@ public static class MeshOwnerEdgeEndpoints
         return group;
     }
 
-    private static async Task<IResult> HandleOwnerEdgeRequestAsync(
+    private static async Task HandleOwnerEdgeRequestAsync(
         string? path, HttpContext http, CapabilityGrantVerifier verifier, TimeProvider time, long maxBodyBytes, CancellationToken ct)
     {
         var normalizedPath = NormalizeEdgePath(path);
-        if (normalizedPath is null) { return Results.BadRequest("Invalid owner edge path."); }
-        if (http.Request.ContentLength is { } len && len > maxBodyBytes) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
-        if (!TryAuthorizeOwnerEdge(http, verifier, normalizedPath, time, out var grant, out var denial)) { return denial!; }
-        if (!await TryDrainBoundedBodyAsync(http, maxBodyBytes, ct).ConfigureAwait(false)) { return Results.StatusCode(StatusCodes.Status413PayloadTooLarge); }
+        if (normalizedPath is null) { await Results.BadRequest("Invalid owner edge path.").ExecuteAsync(http).ConfigureAwait(false); return; }
+        if (http.Request.ContentLength is { } len && len > maxBodyBytes) { http.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return; }
+        if (!TryAuthorizeOwnerEdge(http, verifier, normalizedPath, time, out var grant, out var denial)) { await denial!.ExecuteAsync(http).ConfigureAwait(false); return; }
+
+        var isExplicitProbe = string.Equals(normalizedPath, "/brains/status", StringComparison.OrdinalIgnoreCase)
+            || http.Request.Query.ContainsKey("mesh_probe");
+        if (!isExplicitProbe
+            && http.RequestServices.GetService(typeof(IMeshOwnerEdgeDispatcher)) is IMeshOwnerEdgeDispatcher dispatcher
+            && await dispatcher.TryDispatchAsync(http, grant!, normalizedPath, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (!await TryDrainBoundedBodyAsync(http, maxBodyBytes, ct).ConfigureAwait(false)) { http.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return; }
 
         var probe = new MeshOwnerEdgeProbeDto(grant!.IssuerBrainId, grant.SubjectPeerId, normalizedPath, "sovereign-mtls-7443", time.GetUtcNow());
-        return Results.Json(probe, MeshOwnerEdgeJsonContext.Default.MeshOwnerEdgeProbeDto);
+        await Results.Json(probe, MeshOwnerEdgeJsonContext.Default.MeshOwnerEdgeProbeDto).ExecuteAsync(http).ConfigureAwait(false);
     }
 
     private static async Task<bool> TryDrainBoundedBodyAsync(HttpContext http, long maxBodyBytes, CancellationToken ct)

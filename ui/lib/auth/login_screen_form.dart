@@ -257,6 +257,17 @@ extension _LoginScreenForm on _LoginScreenState {
               style: type.bodyMuted,
             ),
           ],
+          if (widget.onSwitchBrainTarget != null) ...[
+            const SizedBox(height: 16),
+            Center(
+              child: UiMixButton.preset(
+                key: const Key('login-switch-brain-target'),
+                label: 'Switch Brain or Pair PC',
+                style: UiMixButtonStyle.link,
+                onPressed: _busy ? null : widget.onSwitchBrainTarget,
+              ),
+            ),
+          ],
         ],
       ),
     );

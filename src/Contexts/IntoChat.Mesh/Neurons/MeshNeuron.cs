@@ -146,7 +146,12 @@ internal sealed partial class MeshNeuron(
     private void SyncTrustStore(MeshNeuronState state)
     {
         if (trustStore is not null && !Id.Brain.IsSystem && !string.IsNullOrWhiteSpace(Id.Brain.Value)) { trustStore.UpdateMeshStateOnly(Id.Brain, ToSnapshot(state)); }
-        if (tunnelSupervisor is not null && !Id.Brain.IsSystem) { _ = tunnelSupervisor.ReconcilePeersAsync(state.Peers, probeStun: false); }
+        if (tunnelSupervisor is not null && !Id.Brain.IsSystem)
+        {
+            var shouldProbeStun = state.Peers.Any(static p =>
+                Uri.TryCreate(p.EndpointUri, UriKind.Absolute, out var u) && !u.IsLoopback);
+            _ = tunnelSupervisor.ReconcilePeersAsync(state.Peers, probeStun: shouldProbeStun);
+        }
     }
 
     private void RequireOwnerOrModule()

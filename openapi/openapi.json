@@ -627,6 +627,18 @@
         }
       }
     },
+    "/api/mesh/lan-peers": {
+      "get": {
+        "tags": [
+          "LanMeshEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/artcraft/catalog.json": {
       "get": {
         "tags": [
@@ -6517,6 +6529,9 @@
     },
     {
       "name": "JournalTailEndpoints"
+    },
+    {
+      "name": "LanMeshEndpoints"
     },
     {
       "name": "MarketplacePackageEndpoints"

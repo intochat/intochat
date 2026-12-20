@@ -59,6 +59,10 @@ public sealed record DistributionOptions
     public string? SignInstallIdentity { get; init; }
     public string? EntitlementsPath { get; init; }
     public string? NotaryProfile { get; init; }
+    public bool? IosCodesign { get; init; }
+    public string? IosExportOptionsPlist { get; init; }
+    public bool AndroidBuildAppBundle { get; init; } = true;
+    public string? MobileUiBase { get; init; }
     public string? Commit { get; init; }
     public string? OsImage { get; init; }
     public string? SandboxImage { get; init; }
@@ -74,6 +78,8 @@ public sealed record DistributionOptions
     public string? EffectiveSignInstallIdentity => FirstNonEmpty(SignInstallIdentity, Environment.GetEnvironmentVariable("APPLE_SIGN_INSTALL_IDENTITY"));
     public string? EffectiveEntitlementsPath => FirstNonEmpty(EntitlementsPath, Environment.GetEnvironmentVariable("APPLE_SIGN_ENTITLEMENTS_PATH"));
     public string? EffectiveNotaryProfile => FirstNonEmpty(NotaryProfile, Environment.GetEnvironmentVariable("APPLE_NOTARY_PROFILE"));
+    public string? EffectiveIosExportOptionsPlist => FirstNonEmpty(IosExportOptionsPlist, Environment.GetEnvironmentVariable("APPLE_IOS_EXPORT_OPTIONS_PLIST"));
+    public bool EffectiveIosCodesign => IosCodesign ?? !string.IsNullOrWhiteSpace(EffectiveIosExportOptionsPlist);
 
     public string ResolveBundleDir()
         => !string.IsNullOrWhiteSpace(BundleDir) ? Path.GetFullPath(BundleDir) : Path.Combine(RepoRoot, "artifacts", "bundle", Platform.ToToken());

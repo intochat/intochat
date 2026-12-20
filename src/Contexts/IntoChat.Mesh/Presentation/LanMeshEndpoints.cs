@@ -12,18 +12,22 @@ public static class LanMeshEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapGet("/api/mesh/lan-peers", (LanMeshBeacon beacon) =>
+        static IResult GetLanPeers(LanMeshBeacon beacon)
         {
             var peers = beacon.GetActivePeers();
             return Results.Json(
                 new LanPeersResponse(peers),
                 LanPeersJsonContext.Default.LanPeersResponse);
-        });
+        }
+
+        _ = endpoints.MapGet("/api/mesh/lan-peers", GetLanPeers);
+        _ = endpoints.MapGet("/api/mesh/lan/peers", GetLanPeers).ExcludeFromDescription();
     }
 }
 
 public sealed record LanPeersResponse(IReadOnlyList<LanPeerInfo> Peers);
 
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(LanPeersResponse))]
 [JsonSerializable(typeof(LanPeerInfo))]
 [JsonSerializable(typeof(IReadOnlyList<LanPeerInfo>))]

@@ -41,15 +41,48 @@ public sealed class FlutterToolchain(string uiDirectory, string? flutterExecutab
             "Android APK");
     }
 
-    public async Task<string> BuildIosAsync(bool release, bool codesign, string? uiBase, CancellationToken cancellationToken)
+    public async Task<string> BuildAndroidAppBundleAsync(bool release, string? uiBase, CancellationToken cancellationToken)
     {
-        List<string> args = ["build", release && codesign ? "ipa" : "ios", ModeFlag(release)];
-        if (!codesign) { args.Add("--no-codesign"); }
+        List<string> args = ["build", "appbundle", ModeFlag(release)];
         AppendUiBaseDefine(args, uiBase);
+        await RunBuildAsync(args, cancellationToken).ConfigureAwait(false);
+        return RequireFile(
+            Path.Combine(uiDirectory, "build", "app", "outputs", "bundle", release ? "release" : "debug", $"app-{(release ? "release" : "debug")}.aab"),
+            "Android App Bundle");
+    }
+
+    public async Task<string> BuildIosAsync(
+        bool release,
+        bool codesign,
+        string? uiBase,
+        CancellationToken cancellationToken,
+        string? exportOptionsPlist = null)
+    {
+        List<string> args = BuildIosArguments(release, codesign, uiBase, exportOptionsPlist);
         await RunBuildAsync(args, cancellationToken).ConfigureAwait(false);
         return release && codesign
             ? RequireDirectory(Path.Combine(uiDirectory, "build", "ios", "ipa"), "iOS signed IPA output")
             : RequireDirectory(Path.Combine(uiDirectory, "build", "ios", "iphoneos", "Runner.app"), "iOS Runner.app");
+    }
+
+    public static List<string> BuildIosArguments(
+        bool release,
+        bool codesign,
+        string? uiBase,
+        string? exportOptionsPlist = null)
+    {
+        List<string> args = ["build", release && codesign ? "ipa" : "ios", ModeFlag(release)];
+        if (!codesign)
+        {
+            args.Add("--no-codesign");
+        }
+        else if (release && !string.IsNullOrWhiteSpace(exportOptionsPlist))
+        {
+            args.Add($"--export-options-plist={exportOptionsPlist.Trim()}");
+        }
+
+        AppendUiBaseDefine(args, uiBase);
+        return args;
     }
 
     private Task RunBuildAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)

@@ -51,7 +51,7 @@ public sealed class MeshOptions : IModuleOptions
         {
             Enabled = true,
             MeshPort = opts.MeshPort + ResolveClusterReplicaOffset(instanceName),
-            BindAddress = string.IsNullOrWhiteSpace(opts.BindAddress) ? "127.0.0.1" : opts.BindAddress,
+            BindAddress = string.IsNullOrWhiteSpace(opts.BindAddress) ? "0.0.0.0" : opts.BindAddress,
             Socks5ProxyUri = opts.Socks5ProxyUri,
             ShardStorageDirectory = opts.ShardStorageDirectory,
             MaxHostedBytesPerPeer = opts.MaxHostedBytesPerPeer,

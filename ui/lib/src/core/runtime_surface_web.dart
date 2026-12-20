@@ -19,11 +19,16 @@ String? queryUiBase() {
 
 const _storageKey = 'intochat.os.uiBase';
 
+Future<void> hydrateStoredUiBase() async {}
+
 @JS('localStorage.getItem')
 external JSString? _getItem(JSString key);
 
 @JS('localStorage.setItem')
 external void _setItem(JSString key, JSString value);
+
+@JS('localStorage.removeItem')
+external void _removeItem(JSString key);
 
 String? storedUiBase() {
   try {
@@ -35,7 +40,17 @@ String? storedUiBase() {
 
 void storeUiBase(String value) {
   try {
-    _setItem(_storageKey.toJS, value.toJS);
+    if (value.trim().isEmpty) {
+      _removeItem(_storageKey.toJS);
+    } else {
+      _setItem(_storageKey.toJS, value.trim().toJS);
+    }
+  } catch (_) {}
+}
+
+void clearStoredUiBase() {
+  try {
+    _removeItem(_storageKey.toJS);
   } catch (_) {}
 }
 

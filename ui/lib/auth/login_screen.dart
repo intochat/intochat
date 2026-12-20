@@ -11,6 +11,7 @@ final class LoginScreen extends StatefulWidget {
     required this.onSubmit,
     this.onRegister,
     this.onGoogleSignIn,
+    this.onSwitchBrainTarget,
     this.onCancel,
     this.emailMode = false,
     this.initialRegister = false,
@@ -24,6 +25,7 @@ final class LoginScreen extends StatefulWidget {
   final Future<String?> Function(String username, String password) onSubmit;
   final Future<String?> Function(String username, String password)? onRegister;
   final VoidCallback? onGoogleSignIn;
+  final VoidCallback? onSwitchBrainTarget;
   final VoidCallback? onCancel;
   final bool emailMode;
   final bool initialRegister;

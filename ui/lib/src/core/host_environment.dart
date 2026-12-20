@@ -166,11 +166,27 @@ abstract final class IntoChatOSHostEnv {
   static Map<String, String> servedConfig = const {};
 
   static Future<void> loadServedConfig({http.Client? client}) async {
+    await surface.hydrateStoredUiBase();
     if (const String.fromEnvironment(uiBaseVariable).isNotEmpty) {
       return;
     }
     servedConfig = await served.fetchServedConfig(client) ?? const {};
   }
+
+  static bool hasConfiguredUiBase({
+    String fromDefine = const String.fromEnvironment(uiBaseVariable),
+    Map<String, String>? processEnvironment,
+  }) {
+    final raw = resolveUiBaseRaw(
+      fromDefine: fromDefine,
+      processEnvironment: processEnvironment,
+    );
+    return raw.isNotEmpty || surface.sameOriginUiBase() != null;
+  }
+
+  static void rememberUiBase(String value) => surface.storeUiBase(value);
+
+  static void forgetUiBase() => surface.clearStoredUiBase();
 
   static String resolveUiBaseRaw({
     String fromDefine = const String.fromEnvironment(uiBaseVariable),

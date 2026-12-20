@@ -223,7 +223,7 @@ void main() {
     ) async {
       final mockHttp = MockClient((request) async {
         return switch (request.url.path) {
-          '/api/mesh/lan/peers' => http.Response(
+          '/api/mesh/lan-peers' || '/api/mesh/lan/peers' => http.Response(
             jsonEncode(<String, Object?>{
               'peers': <Map<String, Object?>>[
                 <String, Object?>{

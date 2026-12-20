@@ -63,6 +63,10 @@ public static class ReleasePipelineExtensions
             SignInstallIdentity = cfg["Release:SignInstallIdentity"] ?? Environment.GetEnvironmentVariable("APPLE_SIGN_INSTALL_IDENTITY"),
             EntitlementsPath = cfg["Release:EntitlementsPath"] ?? Environment.GetEnvironmentVariable("APPLE_SIGN_ENTITLEMENTS_PATH"),
             NotaryProfile = cfg["Release:NotaryProfile"] ?? Environment.GetEnvironmentVariable("APPLE_NOTARY_PROFILE"),
+            IosCodesign = cfg.GetValue<bool?>("Release:IosCodesign"),
+            IosExportOptionsPlist = cfg["Release:IosExportOptionsPlist"] ?? Environment.GetEnvironmentVariable("APPLE_IOS_EXPORT_OPTIONS_PLIST"),
+            AndroidBuildAppBundle = cfg.GetValue("Release:AndroidBuildAppBundle", true),
+            MobileUiBase = cfg["Release:MobileUiBase"] ?? Environment.GetEnvironmentVariable("INTOCHATOS_MOBILE_UI_BASE"),
         };
     }
 

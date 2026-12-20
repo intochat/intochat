@@ -45,7 +45,16 @@ extension _BrainSessionGateView on _BrainSessionGateState {
       theme: UiTheme.light('intochat'),
       darkTheme: UiTheme.dark('intochat'),
       themeMode: UiTheme.modeFor('intochat'),
-      home: _phase == _Phase.localFailed || _phase == _Phase.connectionFailed
+      home: _phase == _Phase.configureTarget
+          ? BrainConnectionSetupScreen(
+              onConnectTarget: _selectBrainTarget,
+              onCancel: _phaseBeforeTargetSetup != null
+                  ? _cancelTargetSetup
+                  : null,
+              initialTarget: IntoChatOSHostEnv.resolveUiBaseRaw(),
+              scanLanPeers: widget.scanLanPeers,
+            )
+          : _phase == _Phase.localFailed || _phase == _Phase.connectionFailed
           ? Builder(
               builder: (ctx) {
                 final c = UiColors.of(ctx);
@@ -87,6 +96,16 @@ extension _BrainSessionGateView on _BrainSessionGateState {
                                   );
                                 },
                               ),
+                              if (!widget.isWebBrowser &&
+                                  widget.usesDefaultEnvironmentFactory) ...[
+                                const SizedBox(height: 12),
+                                UiMixButton.preset(
+                                  key: const Key('gate-switch-brain-target'),
+                                  label: 'Switch Brain or Pair PC',
+                                  style: UiMixButtonStyle.link,
+                                  onPressed: _openTargetSetup,
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -128,8 +147,15 @@ extension _BrainSessionGateView on _BrainSessionGateState {
                   ? (username, password) =>
                         _signIn(username, password, register: true)
                   : null,
-              onGoogleSignIn: widget.isWebBrowser && _caps.googleSignIn
+              onGoogleSignIn:
+                  (widget.isWebBrowser ||
+                          !IntoChatOSHostEnv.isSovereignBareMetal()) &&
+                      _caps.googleSignIn
                   ? _signInWithGoogle
+                  : null,
+              onSwitchBrainTarget:
+                  !widget.isWebBrowser && widget.usesDefaultEnvironmentFactory
+                  ? _openTargetSetup
                   : null,
               onCancel: _claimingGuestBrain && _preservedGuestClient != null
                   ? _cancelClaimGuestBrain

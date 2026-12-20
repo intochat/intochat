@@ -1,8 +1,10 @@
 using System.Reflection;
+using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Infra;
 using IntoChat.OS.Kernel.Mcp;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 #if !INTOCHAT_OS_AOT
 using IntoChat.OS.Kernel.DevUI;
 using IntoChat.OS.Kernel.Http;
@@ -134,6 +136,7 @@ public static class KernelHost
             configureServer?.Invoke(server, builder.Configuration);
         });
         _ = builder.Services.AddSingleton<LocalSqliteInfraProvider>();
+        builder.Services.TryAddSingleton<IMeshSettingsPort, KernelMeshSettingsPort>();
         if (!IntoChatOSNames.IsSovereignTopology(topology))
         {
             _ = builder.Services.AddSingleton<DockerInfraProvider>();

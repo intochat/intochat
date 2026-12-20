@@ -13,7 +13,7 @@ public static class SovereignMeshHosting
     public static IResourceBuilder<TResource> WithSovereignMesh<TResource>(
         this IResourceBuilder<TResource> target,
         int meshPort = DefaultMeshPort,
-        string? bindAddress = "127.0.0.1",
+        string? bindAddress = "0.0.0.0",
         string? socks5ProxyUri = null,
         string? shardStorageDirectory = null,
         bool tls13Only = true)

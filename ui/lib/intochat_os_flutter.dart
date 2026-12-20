@@ -14,3 +14,5 @@ export 'src/core/sovereign_hardware_controller.dart';
 export 'src/generated/node_models.dart';
 export 'src/generated/wire_models.dart';
 export 'src/generated/workspace_rpc.dart';
+export 'src/mesh/lan_beacon_scanner.dart';
+export 'src/mesh/sovereign_peer_invite.dart';

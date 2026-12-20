@@ -64,8 +64,9 @@ public sealed partial class DevicesSettingsDomain
         try
         {
             var snap = await mesh.RegisterPeer(BuildPeerTarget(card));
+            var shouldProbeStun = snap.Peers.Any(static p => Uri.TryCreate(p.EndpointUri, UriKind.Absolute, out var u) && !u.IsLoopback);
             var tunnelSnap = meshPort is not null
-                ? await meshPort.ReconcilePeersAsync(snap.Peers, probeStun: false)
+                ? await meshPort.ReconcilePeersAsync(snap.Peers, probeStun: shouldProbeStun)
                 : state.Devices.MeshTunnelStatus;
             var nextDevices = state.Devices with
             {

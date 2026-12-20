@@ -9,6 +9,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../onboarding/warm_paper_onboarding.dart';
+import 'brain_connection_setup_screen.dart';
 import 'credential_store.dart' as store;
 import 'login_screen.dart';
 import 'local_account.dart';
@@ -43,6 +44,7 @@ final class BrainSessionGate extends StatefulWidget {
     this.consumeWebPresenceToken = IntoChatOSHostEnv.consumeWebPresenceToken,
     this.isWebBrowser = kIsWeb,
     this.openRedirectUrl,
+    this.scanLanPeers = scanLanMeshBeacons,
     this.showOnboarding = false,
     this.onOnboardingComplete,
   });
@@ -61,8 +63,12 @@ final class BrainSessionGate extends StatefulWidget {
   final String? Function() consumeWebPresenceToken;
   final bool isWebBrowser;
   final Future<void> Function(Uri url)? openRedirectUrl;
+  final LanScannerCallback scanLanPeers;
   final bool showOnboarding;
   final ValueChanged<OnboardingResult>? onOnboardingComplete;
+
+  bool get usesDefaultEnvironmentFactory =>
+      identical(createClient, _fromEnvironment);
 
   @override
   State<BrainSessionGate> createState() => _BrainSessionGateState();
@@ -70,6 +76,7 @@ final class BrainSessionGate extends StatefulWidget {
 
 enum _Phase {
   probing,
+  configureTarget,
   login,
   onboarding,
   ready,
@@ -90,6 +97,7 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   bool _claimingGuestBrain = false;
   bool _onboardingCompleted = false;
   CloudAuthStepResult? _pendingCloudChallenge;
+  _Phase? _phaseBeforeTargetSetup;
 
   @override
   void initState() {
@@ -98,6 +106,12 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
         widget.initialWebPresenceToken ?? widget.consumeWebPresenceToken();
     final stored = store.readStoredCredentials();
     _lastUsername = stored?.username ?? '';
+    if (widget.usesDefaultEnvironmentFactory &&
+        !widget.isWebBrowser &&
+        !IntoChatOSHostEnv.hasConfiguredUiBase()) {
+      _phase = _Phase.configureTarget;
+      return;
+    }
     unawaited(_attempt(stored, fromStartup: true));
   }
 

@@ -105,6 +105,7 @@ jobs:
             bundles/*.pkg
             bundles/*.dmg
             bundles/*.apk
+            bundles/*.aab
             bundles/*.ipa
             bundles/releases.*.json
             bundles/assets.*.json

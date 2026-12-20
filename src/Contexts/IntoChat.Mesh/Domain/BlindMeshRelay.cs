@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 
 namespace IntoChat.Mesh.Domain;
@@ -15,6 +16,7 @@ public sealed class BlindMeshRelay(TimeProvider? clock = null, TimeSpan? slotTtl
     public const int HeaderBytes = 2 + RendezvousTokenBytes;
 
     private readonly ConcurrentDictionary<string, RendezvousSlot> _slots = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, WebSocketRendezvousSlot> _wsSlots = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly TimeSpan _slotTtl = slotTtl ?? TimeSpan.FromMinutes(3);
     private Socket? _udpSocket;
@@ -91,19 +93,126 @@ public sealed class BlindMeshRelay(TimeProvider? clock = null, TimeSpan? slotTtl
         }
     }
 
+    public async Task RunWebSocketLegAsync(WebSocket socket, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(socket);
+        var buf = new byte[65535];
+        var registeredTokens = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            {
+                var received = await ReceiveFullBinaryFrameAsync(socket, buf, ct).ConfigureAwait(false);
+                if (received < 0) { break; }
+                await ProcessWebSocketFrameAsync(socket, buf, received, registeredTokens, ct).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            CleanupWebSocketLegs(socket, registeredTokens);
+        }
+    }
+
+    private async Task ProcessWebSocketFrameAsync(
+        WebSocket socket, byte[] buf, int received, HashSet<string> registeredTokens, CancellationToken ct)
+    {
+        if (received < HeaderBytes || buf[0] != FrameMagic) { return; }
+        var op = buf[1];
+        if (op is not (OpRegisterLeg or OpForwardCiphertext)) { return; }
+
+        var now = _clock.GetUtcNow();
+        SweepExpiredWebSocketSlotsIfNeeded(now);
+        var tokenHex = Convert.ToHexStringLower(buf.AsSpan(2, RendezvousTokenBytes));
+        _ = registeredTokens.Add(tokenHex);
+        var slot = _wsSlots.GetOrAdd(tokenHex, _ => new WebSocketRendezvousSlot(now));
+        var peerSocket = UpdateWebSocketSlotLeg(slot, socket, now);
+        if (op == OpForwardCiphertext && peerSocket is { State: WebSocketState.Open } && received > HeaderBytes)
+        {
+            var outbound = PackFrame(OpForwardCiphertext, buf.AsSpan(2, RendezvousTokenBytes), buf.AsSpan(HeaderBytes, received - HeaderBytes));
+            await peerSocket.SendAsync(outbound, WebSocketMessageType.Binary, endOfMessage: true, ct).ConfigureAwait(false);
+        }
+    }
+
+    private void CleanupWebSocketLegs(WebSocket socket, HashSet<string> registeredTokens)
+    {
+        foreach (var tokenHex in registeredTokens)
+        {
+            if (_wsSlots.TryGetValue(tokenHex, out var slot)) { RemoveWebSocketLeg(slot, socket); }
+        }
+    }
+
+    private static async Task<int> ReceiveFullBinaryFrameAsync(WebSocket socket, byte[] buffer, CancellationToken ct)
+    {
+        var total = 0;
+        while (true)
+        {
+            if (total >= buffer.Length) { return -1; }
+            var res = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, total, buffer.Length - total), ct).ConfigureAwait(false);
+            if (res.MessageType == WebSocketMessageType.Close)
+            {
+                if (socket.State == WebSocketState.CloseReceived)
+                {
+                    await socket.CloseOutputAsync(res.CloseStatus ?? WebSocketCloseStatus.NormalClosure, res.CloseStatusDescription, ct).ConfigureAwait(false);
+                }
+
+                return -1;
+            }
+
+            if (res.MessageType != WebSocketMessageType.Binary) { return 0; }
+            total += res.Count;
+            if (res.EndOfMessage) { return total; }
+        }
+    }
+
+    private static WebSocket? UpdateWebSocketSlotLeg(WebSocketRendezvousSlot slot, WebSocket sender, DateTimeOffset now)
+    {
+        lock (slot.Gate)
+        {
+            slot.LastActivityUtc = now;
+            if (slot.LegA is null || ReferenceEquals(slot.LegA, sender) || slot.LegA.State != WebSocketState.Open) { slot.LegA = sender; return slot.LegB; }
+            if (slot.LegB is null || ReferenceEquals(slot.LegB, sender) || slot.LegB.State != WebSocketState.Open) { slot.LegB = sender; return slot.LegA; }
+            slot.LegA = slot.LegB;
+            slot.LegB = sender;
+            return slot.LegA;
+        }
+    }
+
+    private static void RemoveWebSocketLeg(WebSocketRendezvousSlot slot, WebSocket socket)
+    {
+        lock (slot.Gate)
+        {
+            if (ReferenceEquals(slot.LegA, socket)) { slot.LegA = null; }
+            if (ReferenceEquals(slot.LegB, socket)) { slot.LegB = null; }
+        }
+    }
+
     private void SweepExpiredSlotsIfNeeded(DateTimeOffset now)
     {
         if (_slots.Count < 256) { return; }
         foreach (var (key, slot) in _slots) { if (now - slot.LastActivityUtc > _slotTtl) { _ = _slots.TryRemove(key, out _); } }
     }
 
-    public void Dispose() { _udpSocket?.Dispose(); _udpSocket = null; }
+    private void SweepExpiredWebSocketSlotsIfNeeded(DateTimeOffset now)
+    {
+        if (_wsSlots.Count < 256) { return; }
+        foreach (var (key, slot) in _wsSlots) { if (now - slot.LastActivityUtc > _slotTtl) { _ = _wsSlots.TryRemove(key, out _); } }
+    }
+
+    public void Dispose() { _udpSocket?.Dispose(); _udpSocket = null; _wsSlots.Clear(); }
 
     private sealed class RendezvousSlot(DateTimeOffset createdUtc)
     {
         public Lock Gate { get; } = new();
         public IPEndPoint? LegA { get; set; }
         public IPEndPoint? LegB { get; set; }
+        public DateTimeOffset LastActivityUtc { get; set; } = createdUtc;
+    }
+
+    private sealed class WebSocketRendezvousSlot(DateTimeOffset createdUtc)
+    {
+        public Lock Gate { get; } = new();
+        public WebSocket? LegA { get; set; }
+        public WebSocket? LegB { get; set; }
         public DateTimeOffset LastActivityUtc { get; set; } = createdUtc;
     }
 }
