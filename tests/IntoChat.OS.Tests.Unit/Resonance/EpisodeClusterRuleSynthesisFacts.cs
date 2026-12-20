@@ -14,18 +14,18 @@ public sealed class EpisodeClusterRuleSynthesisFacts
     public async Task SleepConsolidation_PromotesRule_HitsFastPath_RejectsAll32Foils_AndRollsBack()
     {
         var coordinator = new BrainResonanceCoordinator();
-        var baseline = await coordinator.RunSleepConsolidationAsync(Brain, minClusterEpisodes: 3);
+        var baseline = await coordinator.RunSleepConsolidationAsync(Brain, minClusterEpisodes: 3, ct: TestContext.Current.CancellationToken);
         var parentCid = baseline.CommitCid!;
         await SeedClusterAsync(coordinator);
 
-        var report = await coordinator.RunSleepConsolidationAsync(Brain, minClusterEpisodes: 3);
+        var report = await coordinator.RunSleepConsolidationAsync(Brain, minClusterEpisodes: 3, ct: TestContext.Current.CancellationToken);
         Assert.Equal(1, report.PromotedExecutableRules);
         Assert.Equal(0, report.RejectedCandidateRules);
 
         await AssertFastPathHitAsync(coordinator);
         await AssertAllFoilsMissAsync(coordinator);
 
-        await coordinator.RollbackConsciousnessCommitAsync(Brain, parentCid);
+        await coordinator.RollbackConsciousnessCommitAsync(Brain, parentCid, ct: TestContext.Current.CancellationToken);
         var scorecard = coordinator.GetReadinessScorecard(Brain);
         Assert.Equal(0, scorecard.PromotedRuleCount);
     }
@@ -47,7 +47,7 @@ public sealed class EpisodeClusterRuleSynthesisFacts
         {
             var utterance = utterances[i];
             var embedding = HybridMemoryEmbedder.LocalDeterministicEmbed(utterance);
-            await coordinator.RecordSystemTwoEpisodeAsync(Brain, $"run-{i}", utterance, "Devcontainer pool is connected.", calls, embedding);
+            await coordinator.RecordSystemTwoEpisodeAsync(Brain, $"run-{i}", utterance, "Devcontainer pool is connected.", calls, embedding, ct: TestContext.Current.CancellationToken);
         }
     }
 
@@ -55,10 +55,10 @@ public sealed class EpisodeClusterRuleSynthesisFacts
     {
         const string probe = "check aspire devcontainer pool status";
         var embedding = HybridMemoryEmbedder.LocalDeterministicEmbed(probe);
-        var resolution = await coordinator.TryResolveSystemOneTurnAsync(Brain, probe, [embedding]);
+        var resolution = await coordinator.TryResolveSystemOneTurnAsync(Brain, probe, [embedding], ct: TestContext.Current.CancellationToken);
 
         Assert.True(resolution.HitFastPath);
-        Assert.Contains(resolution.PlannedCalls, call => call.ToolName == "devcontainer_status");
+        Assert.Contains(resolution.PlannedCalls, call => call.ToolOrContractName == "devcontainer_status");
         Assert.Equal(1, coordinator.GetReadinessScorecard(Brain).System1FastPathHits);
     }
 
@@ -68,7 +68,7 @@ public sealed class EpisodeClusterRuleSynthesisFacts
         foreach (var foil in EpisodeClusterRuleSynthesizer.DefaultCounterfactualFoils)
         {
             var embedding = HybridMemoryEmbedder.LocalDeterministicEmbed(foil);
-            var resolution = await coordinator.TryResolveSystemOneTurnAsync(Brain, foil, [embedding]);
+            var resolution = await coordinator.TryResolveSystemOneTurnAsync(Brain, foil, [embedding], ct: TestContext.Current.CancellationToken);
             Assert.False(resolution.HitFastPath);
         }
     }
