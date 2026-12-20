@@ -2,6 +2,7 @@ using System.Net;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
+using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Http;
@@ -25,7 +26,9 @@ internal static class LocalBrainToolAuth
         }
 
         var isOwnerStanding = stamped.Standing == Standing.Owner;
-        var isLocalPresenceCaller = !isOwnerStanding && IsValidLocalPresenceSession(httpContextAccessor?.HttpContext);
+        var isLocalPresenceCaller = !isOwnerStanding
+            && string.Equals(stamped.For.Principal, AccountSession.DefaultLogin, StringComparison.Ordinal)
+            && IsValidLocalPresenceSession(httpContextAccessor?.HttpContext);
         if (!isOwnerStanding && !isLocalPresenceCaller)
         {
             throw new UnauthorizedAccessException($"'{tool}' requires an authenticated owner-scoped non-guest brain caller.");

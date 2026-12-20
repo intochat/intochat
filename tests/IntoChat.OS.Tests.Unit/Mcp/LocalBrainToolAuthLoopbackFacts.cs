@@ -59,10 +59,21 @@ public sealed class LocalBrainToolAuthLoopbackFacts
     }
 
     [Fact]
-    public async Task AuthorizeBrain_LoopbackGuest_IsRejected()
+    public async Task AuthorizeBrain_LoopbackNonOwnerPrincipal_IsRejected()
     {
         await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
-        var guest = os.Edge.Person("guest-1", "guest-1", new BrainId("guest-1"));
+        var nonOwner = os.Edge.Person("guest-1", "guest-1", new BrainId("guest-1"));
+        var (caller, accessor) = CreateLoopbackCaller(os, nonOwner, IPAddress.Loopback);
+
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            LocalBrainToolAuth.AuthorizeBrain(caller, accessor, "codebase_open"));
+    }
+
+    [Fact]
+    public async Task AuthorizeBrain_LoopbackTryGuest_IsRejected()
+    {
+        await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        var guest = os.Edge.Guest("try-guest1", "try-guest1", new BrainId("try-guest1"));
         var (caller, accessor) = CreateLoopbackCaller(os, guest, IPAddress.Loopback);
 
         Assert.Throws<UnauthorizedAccessException>(() =>
