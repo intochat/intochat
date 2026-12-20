@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.ComponentModel;
 using DigitalBrain.Access;
@@ -23,6 +24,7 @@ internal static class AgentTools
     public const string SearchName = NeuronSurfaceTools.SearchName;
 
     private readonly record struct CoreToolKey(string Contract, string Method);
+    private static readonly ConcurrentDictionary<Type, (ToolSchema Schema, bool IsCore)[]> CompiledContractSchemas = new();
 
     private static readonly FrozenSet<string> MemoryScopedContracts = new[]
     {
@@ -94,22 +96,27 @@ internal static class AgentTools
         var tools = new List<ContractTool>();
         foreach (var contract in contracts)
         {
-            if (NeuronContractDiscovery.IsAuthorityOrInternal(contract))
+            var compiled = CompiledContractSchemas.GetOrAdd(contract, CompileContractSchemas);
+            foreach (var (schema, isCore) in compiled)
             {
-                continue;
-            }
-
-            var callableMethods = NeuronContractDiscovery.Describe(contract).Methods.Select(static m => m.Name).ToHashSet(StringComparer.Ordinal);
-            foreach (var schema in ToolSchemas.Of(contract))
-            {
-                if (callableMethods.Contains(schema.Method))
-                {
-                    tools.Add(new ContractTool(Scoped(schema, memoryScopeKey), edge, surface, conversation, IsCoreTool(schema.Contract, schema.Method)));
-                }
+                tools.Add(new ContractTool(Scoped(schema, memoryScopeKey), edge, surface, conversation, isCore));
             }
         }
 
         return tools;
+    }
+
+    private static (ToolSchema Schema, bool IsCore)[] CompileContractSchemas(Type contract)
+    {
+        if (NeuronContractDiscovery.IsAuthorityOrInternal(contract))
+        {
+            return [];
+        }
+
+        var callableMethods = NeuronContractDiscovery.Describe(contract).Methods.Select(static m => m.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. ToolSchemas.Of(contract)
+            .Where(s => callableMethods.Contains(s.Method))
+            .Select(static s => (s, IsCoreTool(s.Contract, s.Method)))];
     }
 
     internal static ToolSchema Scoped(ToolSchema schema, string? memoryScopeKey)

@@ -60,8 +60,14 @@ internal static partial class ResonanceQueryService
             }
 
             var isExec = string.Equals(mutated.Operation, "exec", StringComparison.OrdinalIgnoreCase);
+            if (isExec && !IsCanonicalVerificationCommand(target))
+            {
+                return;
+            }
+
+            var execId = isExec ? CanonicalizeCommandKnotId(target) : $"ref:{target}";
             _ = await mindHost.ObserveKnotAsync(brainId, new KnotObservation(
-                isExec ? $"zettel:verified-cmd-{SanitizeKnotToken(target)}" : $"ref:{target}",
+                execId,
                 isExec ? KnotModality.StablePattern : KnotModality.StructuralRef,
                 null, anchor, tokens, OutcomeScore: mutated.ExitCode == 0 ? 1.05f : 1.0f, Summary: $"{mutated.Operation} succeeded on '{target}'."), CancellationToken.None).ConfigureAwait(true);
         }
@@ -202,14 +208,22 @@ internal static partial class ResonanceQueryService
     {
         var sc = await mindHost.GetReadinessScorecard(brainId).ConfigureAwait(true);
         var zettels = await mindHost.GetRegisteredZettels(brainId).ConfigureAwait(true);
-        var arena = await mindHost.ArenaFor(brainId).ConfigureAwait(true);
-        var ruleIds = arena.Rules.Keys.OrderBy(static k => k, StringComparer.Ordinal).ToArray();
+        var summary = await mindHost.GetReadSummary(brainId).ConfigureAwait(true);
         return new GiReadinessSnapshot(
             sc.BrainId, sc.KnotCount, sc.EdgeCount, sc.ConsolidatedPatternCount, sc.PromotedRuleCount,
             sc.RejectedPoisonedRuleCount, zettels.Count, sc.System1FastPathHits, sc.System2TeacherEscalations,
-            sc.System1OffloadPercent, sc.LastFastPathLatencyMs, sc.HeadMerkleCommitCid, ruleIds,
+            sc.System1OffloadPercent, sc.LastFastPathLatencyMs, sc.HeadMerkleCommitCid, summary.PromotedRuleIds,
             [.. zettels.Select(static z => z.KnotId).OrderBy(static k => k, StringComparer.Ordinal)]);
     }
+
+    internal static bool IsCanonicalVerificationCommand(string target)
+        => target.Trim().ToLowerInvariant() is var lower
+            && (lower.StartsWith("dotnet build", StringComparison.Ordinal) || lower.StartsWith("dotnet test", StringComparison.Ordinal)
+                || lower.StartsWith("flutter test", StringComparison.Ordinal) || lower.StartsWith("flutter analyze", StringComparison.Ordinal)
+                || lower.StartsWith("dart analyze", StringComparison.Ordinal));
+
+    internal static string CanonicalizeCommandKnotId(string target)
+        => $"zettel:verified-cmd-{SanitizeKnotToken(string.Join('-', target.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(3)))}";
 
     internal static string SanitizeKnotToken(string raw)
     {

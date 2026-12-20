@@ -118,7 +118,7 @@ internal sealed class ConversationReplyCommitter(ConversationNeuron grain, Conve
         }
         finally { grain.WriteGate.Release(); }
         await grain.PublishSignalAsync(signal);
-        responder.RouteOrScheduleWatchdog(signal);
+        await responder.RouteOrScheduleWatchdogAsync(signal);
         return newRunId;
     }
 

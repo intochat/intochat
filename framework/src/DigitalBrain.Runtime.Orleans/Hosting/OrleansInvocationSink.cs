@@ -110,12 +110,12 @@ internal sealed class OrleansInvocationSink(
     {
         if (transport is not null && transport.IsRemote(target.Brain))
         {
-            Hop(target);
+            using var remoteHop = Hop(target);
             return await remoteCall(transport, target, Stamped(call), cancellationToken).ConfigureAwait(false);
         }
 
         var resolved = await ResolveHostAsync(target, call, cancellationToken).ConfigureAwait(false);
-        Hop(target);
+        using var localHop = Hop(target);
         return await localCall(resolved, Stamped(call), cancellationToken).ConfigureAwait(false);
     }
 
@@ -136,7 +136,7 @@ internal sealed class OrleansInvocationSink(
     {
         using var _ = InProcessCallerScope.Enter();
         var resolved = await ResolveHostAsync(target, call, cancellationToken).ConfigureAwait(false);
-        Hop(target);
+        using var streamHop = Hop(target);
         if (beforeStream is not null) { await beforeStream(target, call).ConfigureAwait(false); }
         await foreach (var item in resolved.Host.Stream(Stamped(call), cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false)) { yield return item; }
     }
@@ -158,19 +158,18 @@ internal sealed class OrleansInvocationSink(
     private RuntimeInvocation Stamped(RuntimeInvocation call)
         => string.Equals(call.Behavior, _behavior, StringComparison.Ordinal) ? call : call with { Behavior = _behavior };
 
-    private void Hop(NeuronId target)
+    private IDisposable? Hop(NeuronId target)
     {
         if (_explicitCaller is { } explicitCaller)
         {
             var scope = asKernel ? Caller.OfKernel(target.Brain) : explicitCaller;
-            _ = _callers.Enter(scope.Hop(via: caller ?? scope.Via, inside: scope.Inside || caller is not null, component: null, from: caller, fromClass: callerClass));
-            return;
+            return _callers.Enter(scope.Hop(via: caller ?? scope.Via, inside: scope.Inside || caller is not null, component: null, from: caller, fromClass: callerClass));
         }
 
         var current = asKernel ? Caller.OfKernel(target.Brain) : _callers.Current;
         var inside = caller is not null || (current?.Inside ?? false) || (current?.Actor is Actor.Kernel or Actor.Scheduler or Actor.Module);
         var resolvedClass = callerClass ?? (caller is { } id && types is not null && types.TryGet(id.Type, out var c) ? c : null);
         var component = resolvedClass is not null ? ComponentRegistry.Of(resolvedClass) : null;
-        _ = _callers.Enter(current?.Hop(via: caller ?? current.Via, inside: inside, component: component, from: caller, fromClass: resolvedClass));
+        return _callers.Enter(current?.Hop(via: caller ?? current.Via, inside: inside, component: component, from: caller, fromClass: resolvedClass));
     }
 }

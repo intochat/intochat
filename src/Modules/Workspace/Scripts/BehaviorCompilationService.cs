@@ -209,7 +209,7 @@ internal sealed partial class BehaviorCompilationService(
             if (!delivered) { LogRemoteSignalSkipped(logger, instance.ScriptId, signalAlias, brainId, instance.LastError ?? string.Empty); }
             return delivered;
         }
-        catch (Exception error) when (IsTransientTransportError(error.Message) || error is HttpRequestException or AuthenticationException)
+        catch (Exception error) when (!loopCt.IsCancellationRequested && (IsTransientTransportError(error.Message) || error is HttpRequestException or AuthenticationException or TimeoutException or TaskCanceledException))
         {
             instance.LastError = error.Message;
             LogRemoteSignalException(logger, error, instance.ScriptId, signalAlias, brainId);
@@ -223,6 +223,9 @@ internal sealed partial class BehaviorCompilationService(
                || error.Contains("AuthenticationException", StringComparison.OrdinalIgnoreCase)
                || error.Contains("remote certificate", StringComparison.OrdinalIgnoreCase)
                || error.Contains("HttpRequestException", StringComparison.OrdinalIgnoreCase)
+               || error.Contains("HttpClient.Timeout", StringComparison.OrdinalIgnoreCase)
+               || error.Contains("TaskCanceledException", StringComparison.OrdinalIgnoreCase)
+               || error.Contains("TimeoutException", StringComparison.OrdinalIgnoreCase)
                || error.Contains("Connection refused", StringComparison.OrdinalIgnoreCase)
                || error.Contains("actively refused", StringComparison.OrdinalIgnoreCase));
 

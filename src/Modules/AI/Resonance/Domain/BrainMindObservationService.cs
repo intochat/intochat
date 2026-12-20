@@ -81,19 +81,28 @@ internal static class BrainMindObservationService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        await mind.EnsureHydratedAsync(ct);
         var observation = ReactiveSkillGraphBridge.ProjectToObservation(snapshot, mind.BrainKey);
-        _ = await ObserveKnotAsync(mind, observation, ct);
-
         var skillId = ReactiveSkillGraphBridge.NormalizeSkillId(snapshot.SkillId);
         var skillKnotId = $"skill:{skillId}";
+
+        if (!string.IsNullOrWhiteSpace(observation.ContentCasSha256)
+            && mind.ZettelsById.TryGetValue(skillKnotId, out var existing)
+            && string.Equals(existing.ContentCasSha256, observation.ContentCasSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return existing;
+        }
+
+        _ = await ObserveKnotAsync(mind, observation, ct);
+
         if (!string.IsNullOrWhiteSpace(snapshot.FeatureText))
         {
             var featureKnot = $"feature:{skillId}";
             _ = mind.Arena.EnsureKnot(featureKnot, KnotKind.Abstraction, hierarchyLevel: 2, modality: "gherkin_bdd", anchor: $"{skillId}.feature");
             mind.Arena.UpsertSynapse(skillKnotId, featureKnot, 0.94f, bidirectional: true);
+            await mind.Repository.SaveCsrSnapshotAsync(mind.Brain, mind.Arena, ct);
         }
 
-        await mind.Repository.SaveCsrSnapshotAsync(mind.Brain, mind.Arena, ct);
         return mind.ZettelsById[skillKnotId];
     }
 

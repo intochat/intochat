@@ -93,7 +93,8 @@ internal sealed partial class AgentTurnLoop(
         var enableSensitiveData = SensitiveTelemetry
             || (services.GetService<global::Microsoft.Extensions.Options.IOptionsMonitor<AIOptions>>()?.CurrentValue.Telemetry.EnableSensitiveData ?? false)
             || string.Equals(Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"), "true", StringComparison.OrdinalIgnoreCase);
-        return new AntigravityChatClient(agent, resolved.Model, resolved.Reasoning)
+        var streamPool = services.GetService<Cli.IAntigravityStreamPool>();
+        return new AntigravityChatClient(agent, resolved.Model, resolved.Reasoning, streamPool: streamPool)
             .AsBuilder()
             .UseOpenTelemetry(
                 loggerFactory: loggerFactory,
@@ -186,16 +187,17 @@ internal sealed partial class AgentTurnLoop(
         Func<ResolvedModel> getResolved, Func<ModelDescriptor> getDescriptor, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
         Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Func<AgentTurnEvent, CancellationToken, ValueTask> emitBufferedAsync, Action<AgentTurnEvent> tryEmit)
     {
+        var writeToolGate = new SemaphoreSlim(1, 1);
         var builder = new ChatClientBuilder(failoverClient)
             .Use(inner => new CallIdNormalizerChatClient(inner, new HashSet<string>(StringComparer.Ordinal), additionalTools))
             .UseFunctionInvocation(loggerFactory, cfg =>
             {
                 cfg.MaximumIterationsPerRequest = effectivePlan.MaxModelCalls;
                 cfg.MaximumConsecutiveErrorsPerRequest = 0;
-                cfg.AllowConcurrentInvocation = false;
+                cfg.AllowConcurrentInvocation = true;
                 cfg.AdditionalTools = additionalTools;
-                cfg.FunctionInvoker = (ctx, invCt) => AgentTurnToolInvoker.InvokeToolAsync(
-                    ctx, effectivePlan, getResolved(), getDescriptor(), initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, SensitiveTelemetry,
+                cfg.FunctionInvoker = (ctx, invCt) => AgentToolCallMiddleware.InvokeToolWithConcurrencyPolicyAsync(
+                    ctx, writeToolGate, effectivePlan, getResolved(), getDescriptor(), initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, SensitiveTelemetry,
                     getBudget, setBudget, emitAckAsync, tryEmit, _logger, invCt);
             });
         if (loggerFactory is not null) { builder.UseLogging(loggerFactory); }

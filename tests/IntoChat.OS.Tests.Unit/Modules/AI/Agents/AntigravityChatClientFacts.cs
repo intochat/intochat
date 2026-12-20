@@ -101,6 +101,67 @@ public sealed class AntigravityChatClientFacts
             forbidden.GetResponseAsync([new ChatMessage(ChatRole.User, "Hi")], cancellationToken: Ct));
     }
 
+    [Fact]
+    public async Task WarmContinuationSendsDeltaOnlyEnvelopeAndRecoversBatchedToolCalls()
+    {
+        var readTool = AIFunctionFactory.Create((string relativePath) => $"text:{relativePath}", "ino_workbench_read_file", "Read a file");
+        var listTool = AIFunctionFactory.Create(() => "[]", "ino_workbench_list_worktrees", "List worktrees");
+        var diagTool = AIFunctionFactory.Create(() => "[]", "ino_workbench_roslyn_diagnostics", "Diagnostics");
+
+        var firstReply = new AgentReply(
+            "<tool_call>{\"name\":\"ino_workbench_read_file\",\"arguments\":{\"relativePath\":\"A.cs\"}}</tool_call>\n" +
+            "<tool_call>{\"name\":\"ino_workbench_read_file\",\"arguments\":{\"relativePath\":\"B.cs\"}}</tool_call>",
+            "conv-warm-1", 0, "", 120);
+        var secondReply = new AgentReply("Both files inspected cleanly.", "conv-warm-1", 0, "", 85);
+        var seqStub = new SequenceAntigravityAgent(firstReply, secondReply);
+        using var client = new AntigravityChatClient(seqStub, "gemini-4-neon-low", "low");
+
+        var baseInstructions = "[System Orientation Block — Must Not Repeat On Warm Step 2]";
+        var step1Messages = new List<ChatMessage> { new(ChatRole.User, "Read A.cs and B.cs in parallel") };
+        var step1Opts = new ChatOptions { Instructions = baseInstructions, Tools = [readTool, listTool] };
+        var r1 = await client.GetResponseAsync(step1Messages, step1Opts, Ct);
+
+        var step1Calls = r1.Messages[0].Contents.OfType<FunctionCallContent>().ToArray();
+        Assert.Equal(2, step1Calls.Length);
+        Assert.Contains(baseInstructions, seqStub.Prompts[0], StringComparison.Ordinal);
+        Assert.Contains("ino_workbench_read_file", seqStub.Prompts[0], StringComparison.Ordinal);
+        Assert.Contains("ino_workbench_list_worktrees", seqStub.Prompts[0], StringComparison.Ordinal);
+
+        var toolResultMsg = new ChatMessage(ChatRole.Tool,
+        [
+            new FunctionResultContent(step1Calls[0].CallId, "class A {}"),
+            new FunctionResultContent(step1Calls[1].CallId, "class B {}"),
+        ]);
+        var step2Messages = new List<ChatMessage>(step1Messages) { r1.Messages[0], toolResultMsg };
+        var step2Opts = new ChatOptions { Instructions = baseInstructions, Tools = [readTool, listTool, diagTool] };
+        var r2 = await client.GetResponseAsync(step2Messages, step2Opts, Ct);
+
+        Assert.Equal("Both files inspected cleanly.", r2.Text);
+        Assert.DoesNotContain(baseInstructions, seqStub.Prompts[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("ino_workbench_list_worktrees", seqStub.Prompts[1], StringComparison.Ordinal);
+        Assert.Contains("ino_workbench_roslyn_diagnostics", seqStub.Prompts[1], StringComparison.Ordinal);
+        Assert.Contains("class A {}", seqStub.Prompts[1], StringComparison.Ordinal);
+        Assert.Contains("class B {}", seqStub.Prompts[1], StringComparison.Ordinal);
+    }
+
+    private sealed class SequenceAntigravityAgent(params AgentReply[] replies) : IAntigravityAgent
+    {
+        private int _idx;
+        public List<string> Prompts { get; } = [];
+
+        public Task<AgentReply> Ask(AgentTurn turn, CancellationToken ct = default)
+        {
+            Prompts.Add(turn.Prompt);
+            var reply = replies[Math.Min(_idx++, replies.Length - 1)];
+            return Task.FromResult(reply);
+        }
+
+        public Task<AgentReply> AskPrompt(string prompt, string? model = null, string? effort = null, string? workingDirectory = null, CancellationToken ct = default)
+            => Ask(new AgentTurn(prompt, model, effort, workingDirectory), ct);
+
+        public Task ResetSession(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
     private sealed class StubAntigravityAgent(AgentReply reply) : IAntigravityAgent
     {
         public AgentTurn? LastTurn { get; private set; }

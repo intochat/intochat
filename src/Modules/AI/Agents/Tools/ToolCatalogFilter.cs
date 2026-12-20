@@ -43,7 +43,7 @@ internal static class ToolCatalogFilter
 
         if (preferredToolNames is { Length: > 0 })
         {
-            foreach (var toolName in preferredToolNames.Take(6))
+            foreach (var toolName in preferredToolNames.Take(12))
             {
                 if (pool.FirstOrDefault(t => string.Equals(t.Name, toolName, StringComparison.Ordinal)) is { } resonantTool && !result.Contains(resonantTool)) { result.Add(resonantTool); }
             }

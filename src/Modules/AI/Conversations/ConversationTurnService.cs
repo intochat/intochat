@@ -123,12 +123,12 @@ internal sealed class ConversationTurnService(ConversationNeuron grain, Conversa
             if (!string.IsNullOrWhiteSpace(signal.TargetAgentHandle))
             {
                 if (responder.FindResponderSeat(signal.TargetAgentHandle, isShared: true) is { } sharedResponder) { await responder.ParkResponderRunAsync(signal, sharedResponder, isShared: true, ct); }
-                else { responder.RouteOrScheduleWatchdog(signal, isSharedRoomMention: true); }
+                else { await responder.RouteOrScheduleWatchdogAsync(signal, isSharedRoomMention: true, ct); }
             }
             return;
         }
 
         if (responder.FindResponderSeat(signal.TargetAgentHandle, isShared: false) is { } directResponder) { await responder.ParkResponderRunAsync(signal, directResponder, isShared: false, ct); }
-        else { responder.RouteOrScheduleWatchdog(signal); }
+        else { await responder.RouteOrScheduleWatchdogAsync(signal, isSharedRoomMention: false, ct); }
     }
 }

@@ -81,11 +81,21 @@ internal static class GiTurnGrounding
 
         try
         {
-            var hits = await docs.SearchOfficialDocsAsync(docQuery, maxResults: 2, ct).ConfigureAwait(false);
+            using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budgetCts.CancelAfter(TimeSpan.FromMilliseconds(350));
+            var hits = await docs.SearchOfficialDocsAsync(docQuery, maxResults: 2, budgetCts.Token).ConfigureAwait(false);
             if (hits.Length == 0) { return (null, []); }
             var entities = new List<string>(hits.Length + 1) { "entity.docs.official" };
             foreach (var h in hits) { if (!string.IsNullOrWhiteSpace(h.Url)) { entities.Add(h.Url); } }
             return ($"[OfficialDocsPreflight: {string.Join("; ", hits.Select(static h => $"{h.Title} ({h.Url})"))}]", [.. entities]);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            var cached = Decisions.DocumentationIndexLookup.SearchOfflineCache(docQuery, 2);
+            if (cached.Length == 0) { return (null, []); }
+            var entities = new List<string>(cached.Length + 1) { "entity.docs.official" };
+            foreach (var h in cached) { if (!string.IsNullOrWhiteSpace(h.Url)) { entities.Add(h.Url); } }
+            return ($"[OfficialDocsPreflight: {string.Join("; ", cached.Select(static h => $"{h.Title} ({h.Url})"))}]", [.. entities]);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

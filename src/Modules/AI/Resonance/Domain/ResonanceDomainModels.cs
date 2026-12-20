@@ -90,6 +90,12 @@ public sealed record PromotedSkillMeshBundle(
     long ExportedAtUnixMs,
     PortableRuleDescriptor[] Rules);
 
+public sealed record MindReadSummary(
+    int PendingDeltaEdgeCount,
+    string[] PromotedRuleIds,
+    int NodeCount,
+    int TotalEdgeCount);
+
 internal sealed record PersistedToolCallWire(
     string ToolName,
     string ArgumentsJson,

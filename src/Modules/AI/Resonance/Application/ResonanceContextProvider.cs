@@ -1,13 +1,9 @@
-using System.Diagnostics;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.State;
 using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Agents.AI;
@@ -49,6 +45,7 @@ internal sealed class ResonanceContextProvider : AIContextProvider
     private List<AITool>? _activeTools;
     private List<AITool>? _additionalTools;
     private bool _requireApprovalForWrites;
+    private PreparedCognitiveTurn? _memoizedPreflight;
     private string _resolvedQuery = string.Empty;
     private string _modality = "chat";
     private string _decisionGateMode = "Abstain";
@@ -83,6 +80,7 @@ internal sealed class ResonanceContextProvider : AIContextProvider
     public GiTurnReceipt? CurrentReceipt { get; private set; }
     public PendingSystemOneFastPath? PendingFastPath => _pendingFastPath;
     public string? FastPathModelId { get; private set; }
+    public int PreflightExecutionCount { get; private set; }
     internal ResonanceTurnContext? TurnContext => _turn;
 
     public void AttachToolSurface(List<AIFunction> routableTools, List<AITool> activeTools, List<AITool>? additionalTools = null, bool requireApprovalForWrites = false)
@@ -110,55 +108,38 @@ internal sealed class ResonanceContextProvider : AIContextProvider
         if (string.IsNullOrWhiteSpace(_selectedRoute) || string.Equals(_selectedRoute, "none", StringComparison.Ordinal)) { _selectedRoute = winningRuleId; }
         if (string.Equals(_decisionGateMode, "Abstain", StringComparison.Ordinal)) { _decisionGateMode = "VennCompiled"; }
         _confidence = Math.Max(_confidence, 0.94);
-        foreach (var t in traces.Where(static t => !string.IsNullOrWhiteSpace(t.ToolName))) { if (!_storedEntityIds.Contains(t.ToolName, StringComparer.Ordinal)) { _storedEntityIds.Add(t.ToolName); } }
+        foreach (var t in traces.Where(static t => !string.IsNullOrWhiteSpace(t.ToolName)))
+        {
+            if (!_storedEntityIds.Contains(t.ToolName, StringComparer.Ordinal)) { _storedEntityIds.Add(t.ToolName); }
+        }
+
         _estimatedTokensOffloaded = Math.Max(650, 450 + (traces.Count * 220) + ((replyText?.Length ?? 0) / 4));
     }
 
     protected override async ValueTask<AIContext> ProvideAIContextAsync(InvokingContext context, CancellationToken cancellationToken = default)
     {
-        if (_turn is null) { ResonantPlaybookInstructions = _staticInstructions; return new AIContext { Instructions = _staticInstructions }; }
-        var query = !string.IsNullOrWhiteSpace(_turn.RecallQuery) ? _turn.RecallQuery.Trim() : ResonanceContextReceiptHelper.ExtractUserQuery(context.AIContext?.Messages);
-        _resolvedQuery = query;
-        _modality = _turn.CurrentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
-        if (_turn.IsSharedRoom || string.IsNullOrWhiteSpace(query)) { _selectedRoute = _turn.IsSharedRoom ? "shared-room-confined" : "none"; ResonantPlaybookInstructions = null; return new AIContext(); }
+        if (_turn is null)
+        {
+            ResonantPlaybookInstructions = _staticInstructions;
+            return new AIContext { Instructions = _staticInstructions };
+        }
+
+        // Strict once-per-user-turn memoization: tool-invocation continuation steps reuse the preflight projection in 0 ms.
+        if (_memoizedPreflight is not null)
+        {
+            return new AIContext { Instructions = ResonantPlaybookInstructions };
+        }
+
+        var query = !string.IsNullOrWhiteSpace(_turn.RecallQuery)
+            ? _turn.RecallQuery.Trim()
+            : ResonanceContextReceiptHelper.ExtractUserQuery(context.AIContext?.Messages);
+        var modality = _turn.CurrentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
 
         using var callerScope = _turn.Edge is not null && _turn.CapturedCaller is not null ? _turn.Edge.Enter(_turn.CapturedCaller) : null;
-        var gateSw = Stopwatch.StartNew();
-        var clock = _turn.ScopedServices?.GetService<TimeProvider>() ?? TimeProvider.System;
-        var extraSeeds = await GiPreflightService.ResolveAttachmentCasSeedsAsync(_turn.Brain, _turn.CurrentSaid, _turn.PreHashedAttachmentCasRefs, _turn.ScopedServices?.GetService<FileAttachmentStore>(), _turn.ScopedServices?.GetService<IBrainCasStore>(), cancellationToken).ConfigureAwait(false);
-
-        var isImageTurn = _turn.CurrentSaid?.Attachments is { Length: > 0 } atts && atts.Any(static a => a.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
-        var hasEngIntent = !isImageTurn && GiPreflightService.HasEngineeringIntent(query);
-        var perception = await ResonanceContextTelemetryHelper.InspectPerceptionAsync(_turn, _localPerception, query, isImageTurn, hasEngIntent, cancellationToken).ConfigureAwait(false);
-        _perceptionVector = perception.Vector;
-        _perceptionRepresentation = perception.Representation;
-
-        var venn = await ResonanceContextTelemetryHelper.EvaluateVennGateAsync(_turn, query, perception, hasEngIntent, cancellationToken).ConfigureAwait(false);
-        _autoCompileVersion = Math.Max(_autoCompileVersion, venn.MaxCompiledVersion);
-        if (venn.ChosenAction is not null)
-        {
-            _decisionGateDomain = venn.Domain;
-            _decisionGateMode = venn.Mode!;
-            _selectedRoute = venn.ChosenAction;
-            _confidence = venn.Confidence;
-            _activeVennHeadId = venn.ActiveHeadId;
-        }
-
-        var systemOne = await ResonanceContextTelemetryHelper.EvaluateSystemOneAsync(_turn, query, _modality, extraSeeds, clock, cancellationToken).ConfigureAwait(false);
-        gateSw.Stop();
-
-        _gateLatencyMs = gateSw.Elapsed.TotalMilliseconds;
-        _pendingFastPath = systemOne.PendingFastPath;
-        var storedEntities = ApplyStageOneOutputs(extraSeeds, venn.MatchedSkills, systemOne);
-        if (_pendingFastPath is not null)
-        {
-            _storedEntityIds = [.. storedEntities.Distinct(StringComparer.Ordinal)];
-            _estimatedTokensOffloaded = Math.Max(650, 450 + (_pendingFastPath.PlannedCalls.Length * 220));
-            ResonantPlaybookInstructions = null;
-            return new AIContext();
-        }
-
-        return await BuildSystemTwoContextAsync(query, hasEngIntent, hasEngIntent ? (perception.DetectedSdks ?? []) : [], hasEngIntent ? perception.EstimatedFileFanOut : 0, systemOne, storedEntities, cancellationToken).ConfigureAwait(false);
+        PreflightExecutionCount++;
+        var prepared = await CognitiveTurnPreflight.PrepareAsync(_turn, _localPerception, query, modality, cancellationToken).ConfigureAwait(false);
+        ApplyPreparedTurn(prepared);
+        return new AIContext { Instructions = ResonantPlaybookInstructions };
     }
 
     protected override async ValueTask InvokedCoreAsync(InvokedContext context, CancellationToken cancellationToken = default)
@@ -174,7 +155,10 @@ internal sealed class ResonanceContextProvider : AIContextProvider
 
         using var callerScope = _turn.Edge is not null && _turn.CapturedCaller is not null ? _turn.Edge.Enter(_turn.CapturedCaller) : null;
         var toolTraces = _usedSystemOneFastPath && _fastPathTraces is not null ? _fastPathTraces : ResonanceContextReceiptHelper.ExtractToolTraces(context.ResponseMessages);
-        foreach (var t in toolTraces.Where(static t => !string.IsNullOrWhiteSpace(t.ToolName))) { if (!_storedEntityIds.Contains(t.ToolName, StringComparer.Ordinal)) { _storedEntityIds.Add(t.ToolName); } }
+        foreach (var t in toolTraces.Where(static t => !string.IsNullOrWhiteSpace(t.ToolName)))
+        {
+            if (!_storedEntityIds.Contains(t.ToolName, StringComparer.Ordinal)) { _storedEntityIds.Add(t.ToolName); }
+        }
 
         var fullReplyText = _usedSystemOneFastPath && _fastPathReplyText is not null ? _fastPathReplyText : ResonanceContextReceiptHelper.ExtractReplyText(context.ResponseMessages);
         string outcomeStatus;
@@ -200,48 +184,36 @@ internal sealed class ResonanceContextProvider : AIContextProvider
         await base.InvokedCoreAsync(context, cancellationToken).ConfigureAwait(false);
     }
 
-    private List<string> ApplyStageOneOutputs(List<(string NodeId, float Activation)> extraSeeds, HashSet<string> matchedSkills, SystemOneStageResult systemOne)
+    private void ApplyPreparedTurn(PreparedCognitiveTurn prepared)
     {
-        var stored = new List<string>();
-        foreach (var seed in extraSeeds) { stored.Add(seed.NodeId); }
-        _wokenZettelIds = [.. systemOne.WokenZettels.Distinct(StringComparer.Ordinal)];
-        foreach (var z in _wokenZettelIds) { if (z.StartsWith("skill:", StringComparison.OrdinalIgnoreCase) && z["skill:".Length..].Trim() is { Length: > 0 } id) { matchedSkills.Add(id); } }
-        _activeSkillIds = [.. matchedSkills];
-        foreach (var pref in systemOne.PreferredTools.Where(static p => !string.IsNullOrWhiteSpace(p))) { stored.Add($"tool:{pref}"); }
-        if (string.Equals(_selectedRoute, "none", StringComparison.Ordinal) && systemOne.PreferredTools.Length > 0) { _selectedRoute = systemOne.PreferredTools[0]; }
-        return stored;
-    }
+        _memoizedPreflight = prepared;
+        _resolvedQuery = prepared.Query;
+        _modality = prepared.Modality;
+        _decisionGateMode = prepared.DecisionGateMode;
+        _decisionGateDomain = prepared.DecisionGateDomain;
+        _activeVennHeadId = prepared.ActiveVennHeadId;
+        _selectedRoute = prepared.SelectedRoute;
+        _confidence = prepared.Confidence;
+        _gateLatencyMs = prepared.GateLatencyMs;
+        _autoCompileVersion = Math.Max(_autoCompileVersion, prepared.AutoCompileVersion);
+        _wokenZettelIds = prepared.WokenZettelIds;
+        _activeSkillIds = prepared.ActiveSkillIds;
+        _storedEntityIds = [.. prepared.StoredEntityIds];
+        _perceptionVector = prepared.PerceptionVector;
+        _perceptionRepresentation = prepared.PerceptionRepresentation;
+        _pendingFastPath = prepared.PendingFastPath;
+        _estimatedTokensOffloaded = prepared.EstimatedTokensOffloaded;
+        ResonantPlaybookInstructions = prepared.ResonantPlaybookInstructions;
 
-    private async Task<AIContext> BuildSystemTwoContextAsync(
-        string query, bool hasEngIntent, string[] sdks, int fanOut, SystemOneStageResult systemOne, List<string> storedEntities, CancellationToken ct)
-    {
-        var docEntity = ResonanceContextTelemetryHelper.ResolveDocumentationEntity(_turn);
-        var grounding = await GiPreflightService.RunSystemTwoGroundingAsync(_turn!.Brain, query, hasEngIntent, sdks, _activeVennHeadId, _selectedRoute, docEntity, systemOne.Wave, _turn.ScopedServices?.GetService<IBrainVectorStore>(), ct).ConfigureAwait(false);
-        storedEntities.AddRange(grounding.StoredDocEntities);
-        _storedEntityIds = [.. storedEntities.Distinct(StringComparer.Ordinal)];
-        _estimatedTokensOffloaded = 0;
-
-        ResonanceContextReceiptHelper.PromotePreferredTools(systemOne.PreferredTools, _routableTools, _activeTools, _additionalTools, _requireApprovalForWrites);
-        var preflightLines = BuildPreflightLines(hasEngIntent, sdks, fanOut, grounding.OfficialDocsLine);
-        var combined = GiPreflightService.AppendBlock(systemOne.ResonantBlock, grounding.RefPreviewsBlock);
-        if (preflightLines.Count > 0) { combined = GiPreflightService.AppendBlock(combined, string.Join('\n', preflightLines)); }
-        ResonantPlaybookInstructions = combined;
-        return new AIContext { Instructions = string.IsNullOrWhiteSpace(combined) ? null : combined };
-    }
-
-    private List<string> BuildPreflightLines(bool hasEngIntent, string[] sdks, int fanOut, string? officialDocsLine)
-    {
-        var lines = new List<string>(2);
-        if (hasEngIntent && (sdks.Length > 0 || fanOut > 2))
+        if (prepared.PendingFastPath is null && prepared.PreferredTools.Length > 0)
         {
-            var planAction = !string.IsNullOrWhiteSpace(_selectedRoute) && string.Equals(_decisionGateDomain, "swe.architecture-gate", StringComparison.OrdinalIgnoreCase)
-                ? _selectedRoute : (fanOut <= 2 ? "instant-edit" : "architect-plan-required");
-            if (string.Equals(_decisionGateMode, "Abstain", StringComparison.Ordinal)) { _decisionGateMode = "HeuristicFallback"; _selectedRoute = planAction; _decisionGateDomain ??= "swe.architecture-gate"; _confidence = 0.72; }
-            lines.Add($"[ArchitecturePlanGate: action={planAction}, fanOut={fanOut}, sdks={string.Join(",", sdks)}]");
+            ResonanceContextReceiptHelper.PromotePreferredTools(prepared.PreferredTools, _routableTools, _activeTools, _additionalTools, _requireApprovalForWrites);
         }
-        if (!string.IsNullOrWhiteSpace(officialDocsLine)) { lines.Add(officialDocsLine); }
-        return lines;
     }
 
-    private GiTurnReceipt BuildReceipt(string turnId, TimeProvider clock, bool usedFastPath, int offloaded, string outcomeStatus) => new(turnId, clock.GetUtcNow(), usedFastPath, usedFastPath ? "system-1-fast-path" : "system-2-assisted", _decisionGateMode, _activeVennHeadId, _selectedRoute, _confidence, _gateLatencyMs, _wokenZettelIds.Length, _wokenZettelIds, [.. _storedEntityIds.Distinct(StringComparer.Ordinal)], offloaded, _activeSkillIds, outcomeStatus, _triggeredRecompile, _autoCompileVersion);
+    private GiTurnReceipt BuildReceipt(string turnId, TimeProvider clock, bool usedFastPath, int offloaded, string outcomeStatus)
+        => new(turnId, clock.GetUtcNow(), usedFastPath, usedFastPath ? "system-1-fast-path" : "system-2-assisted",
+            _decisionGateMode, _activeVennHeadId, _selectedRoute, _confidence, _gateLatencyMs,
+            _wokenZettelIds.Length, _wokenZettelIds, [.. _storedEntityIds.Distinct(StringComparer.Ordinal)],
+            offloaded, _activeSkillIds, outcomeStatus, _triggeredRecompile, _autoCompileVersion);
 }

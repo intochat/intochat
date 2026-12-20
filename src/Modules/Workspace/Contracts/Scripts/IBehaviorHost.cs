@@ -71,6 +71,10 @@ public interface IBehaviorHost
     [PersonOnly("Unmounting behavior scripts requires a Person or Kernel caller.")]
     Task<bool> Unmount(string scriptId, CancellationToken ct = default);
 
+    [PersonOnly("Refreshing behavior script grants requires a Person or Kernel caller.")]
+    Task<bool> RefreshGrants(string scriptId, CancellationToken ct = default)
+        => Task.FromResult(false);
+
     [ReadOnlyCall]
     Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default);
 }

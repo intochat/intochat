@@ -161,6 +161,22 @@ public sealed class AccessGateFacts
         }
     }
 
+    [Fact]
+    public void DeliveryCallerIsolatesReactionsFromSandboxAppPrincipals()
+    {
+        var edge = EdgeAuthority.CreateInternal();
+        var alice = new Actor.Person("alice", "acct_1");
+        var appCaller = edge.App("script.ino/ino-router", alice, Alice);
+        var agentCaller = edge.Agent(alice, Alice, "conv-1");
+        var syntheticAppPerson = edge.Person(AppPrincipal.Id("script.ino/ino-router"), "acct_1", Alice);
+        var directPerson = edge.Person("alice", "acct_1", Alice);
+
+        Assert.IsType<Actor.Scheduler>(DeliveryCaller.Of(appCaller, Alice).Actor);
+        Assert.IsType<Actor.Scheduler>(DeliveryCaller.Of(agentCaller, Alice).Actor);
+        Assert.IsType<Actor.Scheduler>(DeliveryCaller.Of(syntheticAppPerson, Alice).Actor);
+        Assert.IsType<Actor.Person>(DeliveryCaller.Of(directPerson, Alice).Actor);
+    }
+
     public static TheoryData<string, Caller> RejectedPersonOnlyCallers()
     {
         var edge = EdgeAuthority.CreateInternal();

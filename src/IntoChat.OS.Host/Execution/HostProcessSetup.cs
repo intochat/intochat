@@ -1,11 +1,26 @@
 using System.Collections;
+using System.ComponentModel;
 using System.Diagnostics;
 using IntoChat.OS.Boot.Contracts;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Execution;
 
 public static partial class HostProcess
 {
+    public static void TryBindToParentLifetime(Process process, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        if (!OperatingSystem.IsWindows()) { return; }
+        try { KillWithParentJob.Assign(process); }
+        catch (Win32Exception ex)
+        {
+            KillTree(process, logger ?? NullLogger.Instance);
+            throw new InvalidOperationException("Failed to bind child process to Windows Job Object.", ex);
+        }
+    }
+
     private static ProcessStartInfo CreateStartInfo(HostProcessRequest request, bool redirect)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FileName);

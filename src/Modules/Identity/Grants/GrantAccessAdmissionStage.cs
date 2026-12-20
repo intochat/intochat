@@ -54,9 +54,13 @@ public sealed class GrantAccessAdmissionStage(
         if (!caller.Inside || caller.Via is not { } via || via.Brain != target.Brain) { return false; }
 
         if (via.Type is "apps.app" or "behavior.host"
-            || via.Type.StartsWith("app.", StringComparison.Ordinal)
             || via.Type.StartsWith("apps.", StringComparison.Ordinal)
             || via.Type.StartsWith("synapse.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (via.Type.StartsWith("app.", StringComparison.Ordinal) && (!call.ReadOnly || CapabilityGrantPolicy.IsAppCaller(caller)))
         {
             return false;
         }

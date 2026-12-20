@@ -27,9 +27,12 @@ internal interface INudge
 internal static class DeliveryCaller
 {
     public static Access.Caller Of(Access.Caller? publishing, BrainId brain)
-        => publishing is null || (publishing.Brain != brain && publishing.Actor is not Access.Actor.Kernel && !brain.IsSystem)
-            ? Access.Caller.OfScheduler(brain)
-            : publishing.AsReaction();
+        => publishing is null
+            || publishing.Actor is Access.Actor.App or Access.Actor.Agent
+            || Capabilities.AppPrincipal.IsApp(publishing.For?.Principal)
+            || (publishing.Brain != brain && publishing.Actor is not Access.Actor.Kernel && !brain.IsSystem)
+                ? Access.Caller.OfScheduler(brain)
+                : publishing.AsReaction();
 }
 
 internal sealed class Fanout(

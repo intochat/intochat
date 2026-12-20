@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Text;
 using IntoChat.OS.Modules.Cli;
 using Microsoft.Extensions.AI;
 
@@ -9,31 +8,39 @@ internal sealed class AntigravityChatClient(
     IAntigravityAgent agent,
     string modelId,
     string? effort = null,
-    string? workingDirectory = null) : IChatClient
+    string? workingDirectory = null,
+    IAntigravityStreamPool? streamPool = null) : IChatClient
 {
     public const string DefaultModelId = "gemini-4-neon-low";
-    private const int MaxToolSchemas = 32;
-    private const int MaxContextChars = 16_000;
 
     private readonly IAntigravityAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
     private readonly ChatClientMetadata _metadata = new("Antigravity", new Uri("cli://antigravity"), modelId);
+    private readonly HashSet<string> _sentToolNames = new(StringComparer.Ordinal);
+    private string? _warmConversationId;
+    private bool _sentBaseContext;
+
+    private bool _hydratedFromGrain;
 
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        await EnsureHydratedSessionIdAsync(options, cancellationToken).ConfigureAwait(false);
         var rawModel = string.IsNullOrWhiteSpace(options?.ModelId) ? modelId : options.ModelId;
         var model = EnforceModelPolicy(rawModel);
         var msgList = messages as IReadOnlyList<ChatMessage> ?? messages.ToArray();
-        var prompt = BuildPromptEnvelope(msgList, options);
-        var reply = await _agent.Ask(new AgentTurn(prompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300), cancellationToken).ConfigureAwait(false);
+        var isWarmContinuation = !string.IsNullOrWhiteSpace(_warmConversationId) && _sentBaseContext;
+        var prompt = BuildStatefulEnvelope(msgList, options, isWarmContinuation);
+
+        var reply = await AskCoreAsync(new AgentTurn(prompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300), cancellationToken).ConfigureAwait(false);
         if (!reply.Succeeded)
         {
             var detail = string.IsNullOrWhiteSpace(reply.StandardError) ? reply.Text : reply.StandardError.Trim();
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(detail) ? "Antigravity CLI exited with an error." : detail);
         }
 
+        RecordWarmSessionState(reply.ConversationId, options);
         var assistantMessage = new ChatMessage(ChatRole.Assistant, reply.Text);
         if (options?.Tools is { Count: > 0 } tools)
         {
@@ -43,11 +50,12 @@ internal sealed class AntigravityChatClient(
             }
             else if (ToolCallRecoveryParser.IsBareToolNameOrPseudoCall(reply.Text, tools))
             {
-                var retryPrompt = BuildPromptEnvelope([.. msgList, assistantMessage, ToolCallRecoveryParser.Feedback(tools)], options);
-                var retryReply = await _agent.Ask(new AgentTurn(retryPrompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300), cancellationToken).ConfigureAwait(false);
+                var retryPrompt = BuildStatefulEnvelope([.. msgList, assistantMessage, ToolCallRecoveryParser.Feedback(tools)], options, isWarmContinuation: !string.IsNullOrWhiteSpace(_warmConversationId));
+                var retryReply = await AskCoreAsync(new AgentTurn(retryPrompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300), cancellationToken).ConfigureAwait(false);
                 if (retryReply.Succeeded)
                 {
                     reply = retryReply;
+                    RecordWarmSessionState(retryReply.ConversationId, options);
                     assistantMessage = new ChatMessage(ChatRole.Assistant, retryReply.Text);
                     if (ToolCallRecoveryParser.TryRecover(retryReply.Text, tools, static _ => { }, out var retryCalls, out var retryClean))
                     {
@@ -80,10 +88,46 @@ internal sealed class AntigravityChatClient(
         ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var response = await GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-        foreach (var update in response.ToChatResponseUpdates())
+        var hasTools = options?.Tools is { Count: > 0 };
+        if (streamPool is null || hasTools)
         {
-            yield return update;
+            var response = await GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+            foreach (var update in response.ToChatResponseUpdates()) { yield return update; }
+            yield break;
+        }
+
+        await EnsureHydratedSessionIdAsync(options, cancellationToken).ConfigureAwait(false);
+        var rawModel = string.IsNullOrWhiteSpace(options?.ModelId) ? modelId : options.ModelId;
+        var model = EnforceModelPolicy(rawModel);
+        var msgList = messages as IReadOnlyList<ChatMessage> ?? messages.ToArray();
+        var prompt = BuildStatefulEnvelope(msgList, options, !string.IsNullOrWhiteSpace(_warmConversationId) && _sentBaseContext);
+        var turn = new AgentTurn(prompt, Model: model, Effort: effort ?? "low", WorkingDirectory: workingDirectory, TimeoutSeconds: 300);
+
+        await foreach (var chunk in streamPool.StreamTurnAsync(turn, _warmConversationId, cancellationToken).ConfigureAwait(false))
+        {
+            if (!string.IsNullOrEmpty(chunk.TextDelta))
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, chunk.TextDelta) { ModelId = model };
+            }
+
+            if (chunk.FinalReply is { } final)
+            {
+                if (!final.Succeeded)
+                {
+                    var detail = string.IsNullOrWhiteSpace(final.StandardError) ? final.Text : final.StandardError.Trim();
+                    throw new InvalidOperationException(string.IsNullOrWhiteSpace(detail) ? "Antigravity CLI exited with an error." : detail);
+                }
+
+                RecordWarmSessionState(final.ConversationId, options);
+                if (final.Usage is { } u)
+                {
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, [new UsageContent(new UsageDetails { InputTokenCount = u.InputTokens, OutputTokenCount = u.OutputTokens, TotalTokenCount = u.TotalTokens })])
+                    {
+                        ModelId = model,
+                        FinishReason = ChatFinishReason.Stop,
+                    };
+                }
+            }
         }
     }
 
@@ -104,112 +148,7 @@ internal sealed class AntigravityChatClient(
     }
 
     internal static string BuildPromptEnvelope(IReadOnlyList<ChatMessage> messages, ChatOptions? options)
-    {
-        var hasTools = options?.Tools is { Count: > 0 };
-        var hasInstructions = !string.IsNullOrWhiteSpace(options?.Instructions);
-        var hasToolResults = messages.Any(static m => m.Role == ChatRole.Tool || m.Contents.OfType<FunctionResultContent>().Any());
-        var nonSystemCount = messages.Count(static m => m.Role != ChatRole.System);
-
-        var hasSystemMessages = messages.Any(static m => m.Role == ChatRole.System && !string.IsNullOrWhiteSpace(m.Text));
-        if (!hasTools && !hasInstructions && !hasSystemMessages && !hasToolResults && nonSystemCount <= 1)
-        {
-            var lastUser = messages.LastOrDefault(static m => m.Role == ChatRole.User)?.Text;
-            if (!string.IsNullOrWhiteSpace(lastUser)) { return lastUser; }
-        }
-
-        var sb = new StringBuilder(2048);
-        if (hasInstructions)
-        {
-            sb.AppendLine("[System & Resonance Context]");
-            sb.AppendLine(Clip(options!.Instructions!, MaxContextChars / 2));
-            sb.AppendLine();
-        }
-
-        foreach (var sys in messages.Where(static m => m.Role == ChatRole.System && !string.IsNullOrWhiteSpace(m.Text)))
-        {
-            sb.AppendLine("[Context]");
-            sb.AppendLine(Clip(sys.Text!, 3_000));
-            sb.AppendLine();
-        }
-
-        if (hasTools)
-        {
-            AppendToolsProtocol(sb, options!.Tools!);
-        }
-
-        AppendConversationTurns(sb, messages);
-        return sb.ToString().Trim();
-    }
-
-    private static void AppendToolsProtocol(StringBuilder sb, IList<AITool> tools)
-    {
-        sb.AppendLine("[Available IntoChat OS & MCP Tools]");
-        sb.AppendLine("When you need to invoke an OS/MCP tool, emit ONLY a `<tool_call>` block in this exact JSON format and wait for the result:");
-        sb.AppendLine("<tool_call>{\"name\":\"<tool_name>\",\"arguments\":{...}}</tool_call>");
-        foreach (var fn in tools.OfType<AIFunction>().Take(MaxToolSchemas))
-        {
-            sb.Append("- ").Append(fn.Name);
-            if (!string.IsNullOrWhiteSpace(fn.Description))
-            {
-                sb.Append(": ").Append(Clip(fn.Description, 220));
-            }
-
-            sb.Append(" | schema: ").AppendLine(fn.JsonSchema.GetRawText());
-        }
-
-        sb.AppendLine();
-    }
-
-    private static void AppendConversationTurns(StringBuilder sb, IReadOnlyList<ChatMessage> messages)
-    {
-        var turns = messages.Where(static m => m.Role != ChatRole.System).TakeLast(10).ToArray();
-        if (turns.Length > 1)
-        {
-            sb.AppendLine("[Conversation & Tool Trace]");
-            for (var i = 0; i < turns.Length - 1; i++)
-            {
-                FormatTurn(sb, turns[i]);
-            }
-
-            sb.AppendLine();
-        }
-
-        if (turns.Length > 0)
-        {
-            var latest = turns[^1];
-            if (latest.Role == ChatRole.User && !latest.Contents.OfType<FunctionResultContent>().Any())
-            {
-                sb.AppendLine("[User Request]");
-                sb.AppendLine(latest.Text);
-            }
-            else
-            {
-                FormatTurn(sb, latest);
-                sb.AppendLine("\nContinue based on the tool results above. Emit another `<tool_call>` if needed, or provide the final answer.");
-            }
-        }
-    }
-
-    private static void FormatTurn(StringBuilder sb, ChatMessage msg)
-    {
-        foreach (var call in msg.Contents.OfType<FunctionCallContent>())
-        {
-            sb.Append("[Assistant ToolCall] ").Append(call.Name).AppendLine();
-        }
-
-        foreach (var res in msg.Contents.OfType<FunctionResultContent>())
-        {
-            sb.Append("[ToolResult ").Append(res.CallId).Append("]: ").AppendLine(Clip(res.Result?.ToString() ?? "null", 3_000));
-        }
-
-        if (!string.IsNullOrWhiteSpace(msg.Text))
-        {
-            sb.Append('[').Append(msg.Role.Value).Append("]: ").AppendLine(Clip(msg.Text, 3_000));
-        }
-    }
-
-    private static string Clip(string value, int maxChars)
-        => value.Length <= maxChars ? value : value[..maxChars] + "…";
+        => AntigravityPromptEnvelope.Build(messages, options, isWarmContinuation: false, previouslySentTools: null);
 
     internal static string StripToolCallMarkup(string? text)
     {
@@ -217,4 +156,34 @@ internal sealed class AntigravityChatClient(
         var pattern = "<tool_call\\b[^>]*>[\\s\\S]*?(?:</" + "tool_call>|$)";
         return System.Text.RegularExpressions.Regex.Replace(text, pattern, string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
     }
+
+    private async Task EnsureHydratedSessionIdAsync(ChatOptions? options, CancellationToken ct)
+    {
+        if (_hydratedFromGrain) { return; }
+        _hydratedFromGrain = true;
+        if (!string.IsNullOrWhiteSpace(_warmConversationId)) { return; }
+        var persisted = await _agent.CurrentConversationId(ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(persisted))
+        {
+            _warmConversationId = persisted;
+            _sentBaseContext = true;
+            AntigravityPromptEnvelope.TrackSentTools(_sentToolNames, options);
+        }
+    }
+
+    private Task<AgentReply> AskCoreAsync(AgentTurn turn, CancellationToken ct)
+        => streamPool is not null && !string.IsNullOrWhiteSpace(_warmConversationId)
+            ? streamPool.RunTurnAsync(turn, _warmConversationId, onDelta: null, ct)
+            : _agent.Ask(turn, ct);
+
+    private void RecordWarmSessionState(string? conversationId, ChatOptions? options)
+    {
+        if (string.IsNullOrWhiteSpace(conversationId)) { return; }
+        _warmConversationId = conversationId;
+        _sentBaseContext = true;
+        AntigravityPromptEnvelope.TrackSentTools(_sentToolNames, options);
+    }
+
+    private string BuildStatefulEnvelope(IReadOnlyList<ChatMessage> messages, ChatOptions? options, bool isWarmContinuation)
+        => AntigravityPromptEnvelope.Build(messages, options, isWarmContinuation, isWarmContinuation ? _sentToolNames : null);
 }

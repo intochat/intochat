@@ -41,10 +41,10 @@ internal sealed class ConversationResponderService(ConversationNeuron grain)
         if (pending is not null && !HasReplyStarted(pending.EntryId, pending.RunId)) { DispatchWatchdog(pending); }
     }
 
-    public void RouteOrScheduleWatchdog(UserMessagePosted signal, bool isSharedRoomMention = false)
+    public async Task RouteOrScheduleWatchdogAsync(UserMessagePosted signal, bool isSharedRoomMention = false, CancellationToken ct = default)
     {
-        if (grain.Services?.GetService<IDefaultBehaviorSeeder>() is not null
-            && grain.NeuronContextValue.ClassOf("behavior.host") is not null)
+        if (grain.NeuronContextValue.ClassOf("behavior.host") is not null
+            && await IsInoRouterMountedAndHealthyAsync(ct).ConfigureAwait(true))
         {
             ScheduleDefaultAgentWatchdog(signal, isSharedRoomMention);
             return;
@@ -179,16 +179,37 @@ internal sealed class ConversationResponderService(ConversationNeuron grain)
         if (parked.IsShared) { await Sup.Room.NudgeDirectoriesAsync(State); }
     }
 
-    private void ScheduleDefaultAgentWatchdog(UserMessagePosted signal, bool isSharedRoomMention)
+    private async Task<bool> IsInoRouterMountedAndHealthyAsync(CancellationToken ct)
     {
-        if (signal.EntryId.Value.StartsWith("heard/", StringComparison.Ordinal) || signal.EntryId.Value.StartsWith("voice/", StringComparison.Ordinal)) { return; }
+        try
+        {
+            using var moduleScope = Sup.OwnModuleIfForeign();
+            var host = grain.BrainValue.Get<IBehaviorHost>(new DigitalBrain.NeuronId(grain.NeuronIdValue.Brain, "behavior.host", IBehaviorHost.DefaultKey));
+            var mounted = await host.ListMounted(ct).ConfigureAwait(true);
+            var head = mounted.SelectMany(static m => m.Cursors).Select(static c => c.StreamHead).DefaultIfEmpty(0).Max();
+            return Array.Exists(mounted, m =>
+                string.Equals(m.ScriptId, "ino/ino-router", StringComparison.Ordinal)
+                && m.Status is BehaviorMountStatus.Mounted or BehaviorMountStatus.Running
+                && m.Cursors.All(c => head - c.CursorPosition <= 16));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
+    }
+
+    private bool ShouldDispatchDefaultWatchdog(UserMessagePosted signal, bool isSharedRoomMention)
+    {
+        if (signal.EntryId.Value.StartsWith("heard/", StringComparison.Ordinal) || signal.EntryId.Value.StartsWith("voice/", StringComparison.Ordinal)) { return false; }
         if (!isSharedRoomMention && signal.Attachments is { Length: > 0 } atts && atts.All(static a => AttachmentValidator.IsSqliteMediaType(a.MediaType))
-            && (string.IsNullOrWhiteSpace(signal.Text) || signal.Text.Contains("import", StringComparison.OrdinalIgnoreCase))) { return; }
-        if (!isSharedRoomMention && State.Agents.Length > 0 && State.Agents.All(static a => !string.IsNullOrWhiteSpace(a.Definition.Responder))) { return; }
+            && (string.IsNullOrWhiteSpace(signal.Text) || signal.Text.Contains("import", StringComparison.OrdinalIgnoreCase))) { return false; }
+        if (!isSharedRoomMention && State.Agents.Length > 0 && State.Agents.All(static a => !string.IsNullOrWhiteSpace(a.Definition.Responder))) { return false; }
 
         var defaultAgent = !string.IsNullOrWhiteSpace(State.LeadAgentId) ? State.LeadAgentId.Trim().TrimStart('@') : (State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId);
         var target = signal.TargetAgentHandle?.Trim().TrimStart('@');
-        if (!isSharedRoomMention && !string.IsNullOrWhiteSpace(target) && !string.Equals(target, defaultAgent, StringComparison.OrdinalIgnoreCase)) { return; }
+        return isSharedRoomMention || string.IsNullOrWhiteSpace(target) || string.Equals(target, defaultAgent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ScheduleDefaultAgentWatchdog(UserMessagePosted signal, bool isSharedRoomMention)
+    {
+        if (!ShouldDispatchDefaultWatchdog(signal, isSharedRoomMention)) { return; }
 
         CancelWatchdog();
         _pendingWatchdog = new PendingWatchdog(signal.EntryId, EntryIds.RunOf(signal.EntryId), signal.Text, signal.ModelId, signal.AuthorAccount);

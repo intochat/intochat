@@ -18,7 +18,14 @@ public sealed partial class EngineerScreen
 {
     [On]
     public Task OnWorkChanged(WorkChanged? signal, CancellationToken ct = default)
-        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+        => signal is null ? Task.CompletedTask : RefreshWorkOnlyAsync(ct);
+
+    private async Task RefreshWorkOnlyAsync(CancellationToken ct)
+    {
+        if (ResolveBrainId() is null) { return; }
+        var next = await RefreshWorkAsync(State, ct);
+        await Show(next);
+    }
 
     [On]
     public Task OnLinearIssueCreated(LinearIssueCreated? signal, CancellationToken ct = default)

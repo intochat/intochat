@@ -50,6 +50,13 @@ internal sealed class BrainMindAggregate(
     public IReadOnlyList<ZettelKnotRecord> GetRegisteredZettels()
         => [.. _zettelsById.Values.OrderByDescending(static z => z.QualityScore)];
 
+    public MindReadSummary BuildReadSummary()
+        => new(
+            Arena.PendingDeltaEdgeCount,
+            [.. Arena.Rules.Keys.OrderBy(static k => k, StringComparer.Ordinal)],
+            Arena.NodeCount,
+            Arena.TotalEdgeCount);
+
     public async ValueTask EnsureHydratedAsync(CancellationToken ct = default)
     {
         if (_hydrated) { return; }

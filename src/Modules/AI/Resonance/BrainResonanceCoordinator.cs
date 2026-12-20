@@ -60,6 +60,7 @@ public sealed class BrainResonanceCoordinator
     }
 
     public ResonanceArena ArenaFor(BrainId brain) => MindFor(brain).Arena;
+    public MindReadSummary GetReadSummary(BrainId brain) => MindFor(brain).BuildReadSummary();
     public ResonanceVizDelta? GetLatestVizDelta(BrainId brain) => MindFor(brain).LatestVizDelta;
     public IReadOnlyList<ZettelKnotRecord> GetRegisteredZettels(BrainId brain) => MindFor(brain).GetRegisteredZettels();
     public ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default) => MindFor(brain).EnsureHydratedAsync(ct);

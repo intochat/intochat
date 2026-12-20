@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using DigitalBrain.Graph;
 using IntoChat.OS.Modules.Apps.Scripts;
@@ -7,6 +9,15 @@ namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 
 public static partial class ReactiveSkillGraphBridge
 {
+    public static string ComputeCanonicalDigest(SkillSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var basis = !string.IsNullOrWhiteSpace(snapshot.Sha256)
+            ? $"{snapshot.Sha256}|{snapshot.IsMounted}|{snapshot.FeatureText?.Length ?? 0}|{snapshot.Version}"
+            : $"{snapshot.CSharpSource}|{snapshot.FeatureText}|{snapshot.IsMounted}|{snapshot.Version}";
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(basis)));
+    }
+
     public static KnotObservation ProjectToObservation(SkillSnapshot snapshot, string brainId = "owner")
     {
         ArgumentNullException.ThrowIfNull(snapshot);
@@ -17,11 +28,12 @@ public static partial class ReactiveSkillGraphBridge
             ? $"BDD verified ({rep.PassedScenarios}/{rep.TotalScenarios} scenarios pass)"
             : (!string.IsNullOrWhiteSpace(snapshot.FeatureText) ? "Has Gherkin feature spec" : "Mounted reactive C# skill");
         var summary = $"Skill '{qualifiedKey}' v{Math.Max(1, snapshot.Version)}: {verifiedStatus}. Inspect with workspace_skill_read; update with workspace_skill_evolve.";
+        var digest = ComputeCanonicalDigest(snapshot);
 
         return new KnotObservation(
             PrimaryKnotId: $"skill:{normalizedId}",
             Modality: KnotModality.ToolBinding,
-            ContentCasSha256: snapshot.Sha256,
+            ContentCasSha256: digest,
             EnvironmentAnchor: $"workspace.skill/{qualifiedKey}",
             TiedKnotIds: [.. tiedKnots.Where(static t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal).Take(32)],
             Embedding: null,

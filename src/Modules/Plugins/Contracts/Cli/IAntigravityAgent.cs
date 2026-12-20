@@ -40,6 +40,17 @@ public interface IExternalAgent
     Task<AgentReply> RunTurnAsync(AgentTurn turn, string? conversationId = null, CancellationToken ct = default);
 }
 
+public readonly record struct AntigravityStreamChunk(string? TextDelta, AgentReply? FinalReply);
+
+public interface IAntigravityStreamPool : IAsyncDisposable
+{
+    Task<AgentReply> RunTurnAsync(AgentTurn turn, string? conversationId, Action<string>? onDelta = null, CancellationToken ct = default);
+
+    IAsyncEnumerable<AntigravityStreamChunk> StreamTurnAsync(AgentTurn turn, string? conversationId, CancellationToken ct = default);
+
+    Task EvictSessionAsync(string? conversationId);
+}
+
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IAntigravityAgent
 {
@@ -48,6 +59,9 @@ public interface IAntigravityAgent
 
     [CallTimeout(300_000)]
     Task<AgentReply> Ask(AgentTurn turn, CancellationToken ct = default);
+
+    [ReadOnlyCall]
+    Task<string?> CurrentConversationId(CancellationToken ct = default) => Task.FromResult<string?>(null);
 
     [Description("Delegate a task or question to the Antigravity agent CLI (agy). Accepts model names: neon, carbon, helium (or full IDs like gemini-4-neon-low, gemini-4-carbon-low, gemini-helium-low; hydrogen is forbidden by R4 policy) and optional effort (low, medium, high, xhigh).")]
     [CallTimeout(300_000)]

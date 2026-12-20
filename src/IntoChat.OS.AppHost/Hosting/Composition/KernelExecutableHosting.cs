@@ -160,14 +160,30 @@ public static class KernelExecutableHosting
             return ResolveConfiguredBinaryPath(builder.AppHostDirectory, configured, effectiveName);
         }
 
+        var disableShadow = string.Equals(builder.Configuration["IntoChatOS:Kernel:DisableShadow"], "true", StringComparison.OrdinalIgnoreCase);
+        var freshBuildDir = !disableShadow
+            ? (StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot, "Debug") ?? StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot, "Release"))
+            : null;
+        var freshBuildBinary = freshBuildDir is not null ? StagedKernelStore.FindKernelEntryBinary(freshBuildDir) : null;
+
         if (StagedKernelStore.TryResolveInstanceBinary(repoRoot, effectiveName, out var stagedBinary))
         {
+            if (builder.ExecutionContext.IsRunMode
+                && freshBuildDir is not null
+                && freshBuildBinary is not null
+                && File.GetLastWriteTimeUtc(freshBuildBinary) > File.GetLastWriteTimeUtc(stagedBinary))
+            {
+                var refreshed = StagedKernelStore.StageBuildOutputShadow(repoRoot, freshBuildDir);
+                var rev = $"dev-{StagedKernelStore.ComputeBuildFingerprint(freshBuildBinary)}";
+                _ = StagedKernelStore.UpdateInstancePointer(repoRoot, effectiveName, rev, refreshed);
+                return refreshed;
+            }
+
             return stagedBinary;
         }
 
-        var disableShadow = string.Equals(builder.Configuration["IntoChatOS:Kernel:DisableShadow"], "true", StringComparison.OrdinalIgnoreCase);
-        return !disableShadow && StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot, "Debug") is { } buildOutputDir
-            ? StagedKernelStore.StageBuildOutputShadow(repoRoot, buildOutputDir)
+        return freshBuildDir is not null
+            ? StagedKernelStore.StageBuildOutputShadow(repoRoot, freshBuildDir)
             : null;
     }
 

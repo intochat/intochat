@@ -5,7 +5,7 @@
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PackageId>IntoChat.OS.Components.Aspire</PackageId>
     <Description>Aspire UDS bridge client, runtime topology projection, command approval policy, telemetry neuron, and Aspire Dashboard operator screen.</Description>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Hosting\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Hosting\**;Contracts\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="Contracts\IntoChat.Aspire.Contracts.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="..\CiRunners\IntoChat.Components.CiRunners.csproj" />

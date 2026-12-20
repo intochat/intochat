@@ -42,18 +42,14 @@ internal sealed partial class SystemOneNeuron(
             return gateDecision;
         }
 
-        var askReq = new SystemOneRequest(text, new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal)
+        var vennChoice = await TryAnswerLocallyAsync(Venn, "route", text, new SystemOneQuestion.Choice("Route the user message to the right handler.", criteria), ct).ConfigureAwait(true);
+        if (vennChoice is SystemOneAnswer.Choice localChosen && !string.IsNullOrWhiteSpace(localChosen.Value))
         {
-            ["route"] = new SystemOneQuestion.Choice("Route the user message to the right handler.", criteria),
-        });
-        var result = await Ask(askReq, ct).ConfigureAwait(true);
-        if (result.Answers.TryGetValue("route", out var ans) && ans is SystemOneAnswer.Choice chosen && !string.IsNullOrWhiteSpace(chosen.Value))
-        {
-            return ConversationRoutingPolicy.ParseDecision(chosen.Value, chosen.Confidence, result.Model);
+            return ConversationRoutingPolicy.ParseDecision(localChosen.Value, localChosen.Confidence, VennModelName);
         }
 
         var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
-        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.5, Model: result.Model);
+        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.85, Model: VennModelName);
     }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)

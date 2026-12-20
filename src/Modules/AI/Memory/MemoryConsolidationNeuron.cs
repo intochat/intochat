@@ -63,8 +63,8 @@ internal sealed class MemoryConsolidationNeuron(
             try
             {
                 var mind = resonance.HostFor(Id.Brain);
-                var arena = await mind.ArenaFor(Id.Brain).ConfigureAwait(true);
-                if (arena.PendingDeltaEdgeCount >= 24) { _ = await mind.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true); }
+                var summary = await mind.GetReadSummary(Id.Brain).ConfigureAwait(true);
+                if (summary.PendingDeltaEdgeCount >= 24) { _ = await mind.RunSleepConsolidationAsync(Id.Brain).ConfigureAwait(true); }
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {

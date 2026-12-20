@@ -78,17 +78,19 @@ internal static class AgentTurnToolInvoker
         AddDynamicScreenTools(toolSurface, edge, plan.Conversation);
         var isLocal = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
         var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
+        var hasEngIntent = !isLocal && Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
+        var maxCap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : (hasEngIntent ? ToolBelt.CloudEngineeringMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
         var sticky = ToolBelt.ReadSticky(plan.Conversation);
-        var mergedPreferred = plan.PreferredToolNames is { Length: > 0 } pref
-            ? [.. pref.Concat(sticky).Distinct(StringComparer.Ordinal)]
-            : (sticky.Length > 0 ? sticky : null);
+        var engSeed = hasEngIntent ? ToolBelt.EngineeringBaselineTools : [];
+        var mergedSeed = (plan.PreferredToolNames ?? []).Concat(engSeed).Concat(sticky).Distinct(StringComparer.Ordinal).ToArray();
+        var mergedPreferred = mergedSeed.Length > 0 ? mergedSeed : null;
         var routed = AgentToolSet.SelectInitial(
             toolSurface.RoutableTools,
             inputText,
             plan.FastPath,
-            toolSurface.Meta.Count > 0 || toolSurface.RoutableTools.Count > ToolBelt.DefaultMaxActiveTools,
+            toolSurface.Meta.Count > 0 || toolSurface.RoutableTools.Count > maxCap,
             mergedPreferred,
-            ToolBelt.DefaultMaxActiveTools);
+            maxCap);
         if (toolSurface.DeferredAppOperationTools.Count > 0)
         {
             toolSurface.RoutableTools.AddRange(toolSurface.DeferredAppOperationTools);
@@ -96,7 +98,7 @@ internal static class AgentTurnToolInvoker
         }
 
         PopulateActiveToolList(toolSurface, routed, plan, useNativeWebSearch);
-        ToolBelt.EnforceCap(toolSurface.ActiveTools, plan.Conversation, plan.FastPath, mergedPreferred, isLocal ? AgentToolSet.LocalModelMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
+        ToolBelt.EnforceCap(toolSurface.ActiveTools, plan.Conversation, plan.FastPath, mergedPreferred, maxCap);
     }
 
     public static async ValueTask<object?> InvokeToolAsync(

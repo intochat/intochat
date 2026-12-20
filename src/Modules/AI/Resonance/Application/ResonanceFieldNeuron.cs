@@ -44,29 +44,34 @@ internal sealed partial class ResonanceFieldNeuron(
 
     [On]
     public Task On(AttachmentStored attachment)
-    { ArgumentNullException.ThrowIfNull(attachment); return ResonanceQueryService.HandleAttachmentStoredAsync(MindHost(), Id.Brain, attachment, _logger); }
+    { ArgumentNullException.ThrowIfNull(attachment); return TryResolveMindHost() is { } mh ? ResonanceQueryService.HandleAttachmentStoredAsync(mh, Id.Brain, attachment, _logger) : Task.CompletedTask; }
 
     [On]
     public Task On(SkillEvolved evolved)
-    { ArgumentNullException.ThrowIfNull(evolved); return ResonanceFieldUpdater.HandleSkillEvolvedAsync(MindHost(), Brain, Context, Id.Brain, evolved, _logger); }
+    { ArgumentNullException.ThrowIfNull(evolved); return TryResolveMindHost() is { } mh ? ResonanceFieldUpdater.HandleSkillEvolvedAsync(mh, Brain, Context, Id.Brain, evolved, _logger) : Task.CompletedTask; }
 
     [On]
     public Task On(DevBoxWorkspaceMutated mutated)
-    { ArgumentNullException.ThrowIfNull(mutated); return ResonanceQueryService.HandleDevBoxWorkspaceMutatedAsync(MindHost(), Id.Brain, mutated, _clock, _logger); }
+    { ArgumentNullException.ThrowIfNull(mutated); return TryResolveMindHost() is { } mh ? ResonanceQueryService.HandleDevBoxWorkspaceMutatedAsync(mh, Id.Brain, mutated, _clock, _logger) : Task.CompletedTask; }
 
     [On]
     public Task On(DevBoxGitChanged gitChanged)
-    { ArgumentNullException.ThrowIfNull(gitChanged); return ResonanceQueryService.HandleDevBoxGitChangedAsync(MindHost(), Id.Brain, gitChanged, _logger); }
+    { ArgumentNullException.ThrowIfNull(gitChanged); return TryResolveMindHost() is { } mh ? ResonanceQueryService.HandleDevBoxGitChangedAsync(mh, Id.Brain, gitChanged, _logger) : Task.CompletedTask; }
 
     [On]
     public Task On(WorkEvent.CodeChanged codeChanged)
-    { ArgumentNullException.ThrowIfNull(codeChanged); return ResonanceQueryService.HandleCodeChangedAsync(MindHost(), Id.Brain, codeChanged, _logger); }
+    { ArgumentNullException.ThrowIfNull(codeChanged); return TryResolveMindHost() is { } mh ? ResonanceQueryService.HandleCodeChangedAsync(mh, Id.Brain, codeChanged, _logger) : Task.CompletedTask; }
 
     [On]
     public async Task On(TurnSettled settled)
     {
         ArgumentNullException.ThrowIfNull(settled);
-        if (await ResonanceFieldUpdater.HandleTurnSettledAsync(MindHost(), Id.Brain, settled, _logger).ConfigureAwait(true))
+        if (TryResolveMindHost() is not { } mh)
+        {
+            return;
+        }
+
+        if (await ResonanceFieldUpdater.HandleTurnSettledAsync(mh, Id.Brain, settled, _logger).ConfigureAwait(true))
         {
             ScheduleIdleSleepConsolidation();
         }
@@ -78,8 +83,8 @@ internal sealed partial class ResonanceFieldNeuron(
         _sleepConsolidationPending = false;
         try
         {
-            var arena = await MindHost().ArenaFor(Id.Brain).ConfigureAwait(true);
-            if (arena.PendingDeltaEdgeCount >= 24) { _ = await MindHost().RunSleepConsolidationAsync(Id.Brain, ct: cancellationToken).ConfigureAwait(true); }
+            var summary = await MindHost().GetReadSummary(Id.Brain).ConfigureAwait(true);
+            if (summary.PendingDeltaEdgeCount >= 24) { _ = await MindHost().RunSleepConsolidationAsync(Id.Brain, ct: cancellationToken).ConfigureAwait(true); }
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { IdleSleepSkipped(_logger, ex, Id.Brain.Value); }
     }
@@ -92,7 +97,6 @@ internal sealed partial class ResonanceFieldNeuron(
     public Task<ExpertiseTurnPack> PrepareTurn(string utterance, string conversationKey = "conversations/main", string modality = "chat", string[]? extraCasSeeds = null, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); DeferIdleSleepConsolidation(); return ResonanceQueryService.PrepareTurnAsync(MindHost(), Id.Brain, _clock, services, utterance, conversationKey, modality, extraCasSeeds, ct); }
 
-    [Interleaves]
     public async Task RecordEpisode(string runId, string utterance, string replyText, ResonanceEpisodeToolCall[] toolCalls, string modality = "chat", string conversationKey = "conversations/main", CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -115,7 +119,6 @@ internal sealed partial class ResonanceFieldNeuron(
     public async Task<GiExportedExpertisePack> ExportExperienceExpertise(string? domainPrefix = null, float minQualityScore = 1.0f, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ProjectXRayPipeline.ExportSanitizedExpertiseAsync(MindHost(), Id.Brain, domainPrefix, minQualityScore, _clock).ConfigureAwait(true); }
 
-    [Interleaves]
     public Task<int> ImportExperienceExpertise(GiExportedExpertisePack pack, string? experienceAnchor = null, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); ArgumentNullException.ThrowIfNull(pack); return ResonanceQueryService.ImportExperienceExpertiseAsync(MindHost(), Id.Brain, pack, experienceAnchor, ct); }
 
@@ -123,7 +126,6 @@ internal sealed partial class ResonanceFieldNeuron(
     public Task<PortableKnowledgeGraph> ExportKnowledgeGraph(string packId, string? domainPrefix = null, float minQualityScore = 0.9f, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ExportAsync(MindHost(), Brain, Context, Id.Brain, packId, domainPrefix, minQualityScore, _clock, ct); }
 
-    [Interleaves]
     public Task<int> ImportKnowledgeGraph(PortableKnowledgeGraph graph, bool mountScripts = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ImportAsync(MindHost(), Brain, Context, Id.Brain, graph, mountScripts, edge ?? services?.GetService<EdgeAuthority>(), services, ct); }
 
@@ -131,7 +133,6 @@ internal sealed partial class ResonanceFieldNeuron(
     public Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return ResonanceFieldUpdater.IngestSourceAsync(MindHost(), Brain, Context, Id.Brain, services, _logger, rootPath, focusTopic, maxFiles, useTeacherModel, ct); }
 
-    [Interleaves]
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();
@@ -145,7 +146,6 @@ internal sealed partial class ResonanceFieldNeuron(
     public async Task<GiReadinessSnapshot> Snapshot(CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ResonanceQueryService.BuildSnapshotAsync(MindHost(), Id.Brain).ConfigureAwait(true); }
 
-    [Interleaves]
     public async Task<int> SyncMountedSkills(CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ResonanceQueryService.SyncMountedSkillsCoreAsync(MindHost(), Brain, Context, Id.Brain, _logger, ct).ConfigureAwait(true); }
 
@@ -153,15 +153,13 @@ internal sealed partial class ResonanceFieldNeuron(
     public Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(string skillId, string goalSpecification, CancellationToken ct = default)
     { RequirePrivilegedBrainCaller(); return ResonanceQueryService.SynthesizeAndMountReactiveSkillAsync(MindHost(), Brain, Context, Id.Brain, edge, services, _logger, skillId, goalSpecification, ct); }
 
-    [Interleaves]
     public Task<string> Observe(KnotObservation observation, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); ArgumentNullException.ThrowIfNull(observation); return MindHost().ObserveKnotAsync(Id.Brain, observation, ct).AsTask(); }
 
-    [Interleaves]
     public Task<int> Inhibit(KnotInhibition inhibition, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); ArgumentNullException.ThrowIfNull(inhibition); return MindHost().InhibitKnotAsync(Id.Brain, inhibition, ct).AsTask(); }
 
-    private IBrainMindHost MindHost()
+    private IBrainMindHost? TryResolveMindHost()
     {
         if (_resolvedHost is not null) { return _resolvedHost; }
         if (host is not null) { return _resolvedHost = host; }
@@ -172,9 +170,11 @@ internal sealed partial class ResonanceFieldNeuron(
             return _resolvedHost = new BrainMindHost(mindProxy, Id.Brain, authority);
         }
 
-        if (coordinator is not null) { return _resolvedHost = coordinator.HostFor(Id.Brain); }
-        throw new InvalidOperationException("ResonanceFieldNeuron requires an ai.mind neuron or a BrainResonanceCoordinator.");
+        return coordinator is not null ? (_resolvedHost = coordinator.HostFor(Id.Brain)) : null;
     }
+
+    private IBrainMindHost MindHost()
+        => TryResolveMindHost() ?? throw new InvalidOperationException("ResonanceFieldNeuron requires an ai.mind neuron or a BrainResonanceCoordinator.");
 
     private void ScheduleIdleSleepConsolidation()
     {

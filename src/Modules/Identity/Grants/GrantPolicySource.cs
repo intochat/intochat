@@ -35,7 +35,7 @@ internal sealed class GrainGrantPolicySource(IIdentityClient identity, Authority
         ArgumentNullException.ThrowIfNull(request);
         if (caller is null) { return ValueTask.FromResult<CallDecision?>(CallDecision.Deny(CallDenial.NotAuthenticated, "The request carries no caller.")); }
         if (caller.Actor is Actor.Kernel) { return ValueTask.FromResult<CallDecision?>(CallDecision.Allow()); }
-        if (caller.Actor is Actor.Module) { return AuthorizeModuleCaller(caller, request); }
+        if (caller.Actor is Actor.Module or Actor.Scheduler) { return AuthorizeModuleCaller(caller, request); }
 
         if (auth?.Value.Posture == IdentityPosture.Open
             && caller.Actor is Actor.Person person
@@ -62,7 +62,7 @@ internal sealed class GrainGrantPolicySource(IIdentityClient identity, Authority
     private async ValueTask<CallDecision?> Decide(Caller caller, CallRequest request, CancellationToken cancellationToken)
     {
         var (decided, mirrored) = mirror.TryDecide(caller, request);
-        if (decided && !Provisions(caller, mirrored)) { return mirrored; }
+        if (decided && mirrored is { Allowed: true } && !Provisions(caller, mirrored)) { return mirrored; }
         var decision = await identity.Authorize(caller, request).WaitAsync(cancellationToken);
         if (decision is not { Denial: CallDenial.OutsideWorkspace } || !ActsForOpenOwner(caller)
             || await identity.Membership(caller.Brain.Value, AccountSession.DefaultLogin).WaitAsync(cancellationToken) is not null)

@@ -52,6 +52,12 @@ internal sealed class BrainMindNeuron(
         return Mind.Arena;
     }
 
+    public async Task<MindReadSummary> ReadSummary()
+    {
+        await Mind.EnsureHydratedAsync().ConfigureAwait(true);
+        return Mind.BuildReadSummary();
+    }
+
     public async Task<ResonanceVizDelta?> LatestVizDelta()
     {
         await Mind.EnsureHydratedAsync().ConfigureAwait(true);
@@ -81,8 +87,8 @@ internal sealed class BrainMindNeuron(
     public async Task<int> UpsertSynapses(WeightedKnowledgeSynapse[] synapses) { await Mind.EnsureHydratedAsync().ConfigureAwait(true); return BrainMindSynapseCodec.Apply(Mind.Arena, synapses); }
     public async Task<WeightedKnowledgeSynapse[]> SnapshotSynapses(int maxEdges = 1024) { await Mind.EnsureHydratedAsync().ConfigureAwait(true); return BrainMindSynapseCodec.Snapshot(Mind.Arena, maxEdges); }
 
-    public async Task<string> IngestReactiveSkill(SkillSnapshot snapshot)
-        => (await Mind.IngestReactiveSkillAsync(snapshot).ConfigureAwait(true)).KnotId;
+    public Task<ZettelKnotRecord> IngestReactiveSkill(SkillSnapshot snapshot)
+        => Mind.IngestReactiveSkillAsync(snapshot).AsTask();
 
     public Task<ResonanceWaveResult> Resonate(
         IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery,
@@ -162,6 +168,7 @@ internal sealed class BrainMindNeuron(
         public ValueTask RecordSystemTwoEpisodeAsync(BrainId brain, string runId, string utterance, string replyText, IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> toolCalls, float[] canonicalEmbedding, string modality = "chat", string environmentAnchor = "conversations/main", CancellationToken ct = default)
             => M.RecordSystemTwoEpisodeAsync(runId, utterance, replyText, toolCalls, canonicalEmbedding, modality, environmentAnchor, ct);
         public ValueTask<ResonanceArena> ArenaFor(BrainId brain) => new(M.Arena);
+        public ValueTask<MindReadSummary> GetReadSummary(BrainId brain) => new(M.BuildReadSummary());
         public ValueTask<ResonanceVizDelta?> GetLatestVizDelta(BrainId brain) => new(M.LatestVizDelta);
         public ValueTask<IReadOnlyList<ZettelKnotRecord>> GetRegisteredZettels(BrainId brain) => new(M.GetRegisteredZettels());
         public ValueTask<JarvisReadinessScorecard> GetReadinessScorecard(BrainId brain) => new(M.BuildReadinessScorecard());

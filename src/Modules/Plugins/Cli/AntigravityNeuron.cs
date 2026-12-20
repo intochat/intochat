@@ -33,9 +33,20 @@ public sealed partial class AntigravityNeuron(IExternalAgent agent) : Neuron<Ant
         return reply;
     }
 
+    [DigitalBrain.Contracts.ReadOnlyCall]
+    public Task<string?> CurrentConversationId(CancellationToken ct = default)
+        => Task.FromResult(State.ConversationId);
+
     public Task<AgentReply> AskPrompt(string prompt, string? model = null, string? effort = null, string? workingDirectory = null, CancellationToken ct = default)
         => Ask(new AgentTurn(prompt, model, effort, workingDirectory), ct);
 
-    public Task ResetSession(CancellationToken ct = default)
-        => Store(State with { ConversationId = null });
+    public async Task ResetSession(CancellationToken ct = default)
+    {
+        var previous = State.ConversationId;
+        await Store(State with { ConversationId = null }).ConfigureAwait(true);
+        if (_agent is AntigravityAgent concrete)
+        {
+            await concrete.EvictWarmSessionAsync(previous).ConfigureAwait(true);
+        }
+    }
 }

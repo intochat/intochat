@@ -161,8 +161,11 @@ public sealed class ShippedShellAppsModule : Module
             string experienceId,
             CancellationToken ct)
         {
-            if (mounted.TryGetValue(scriptId, out var existing))
+            if (mounted.TryGetValue(scriptId, out var existing)
+                && string.Equals(existing.Sha256, sha, StringComparison.OrdinalIgnoreCase)
+                && existing.Status is BehaviorMountStatus.Running or BehaviorMountStatus.Mounted)
             {
+                _ = await host.RefreshGrants(scriptId, ct).ConfigureAwait(false);
                 return existing.ScopedContracts;
             }
 

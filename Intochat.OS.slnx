@@ -49,6 +49,7 @@
     <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
   </Folder>
   <Folder Name="/src/Components/Aspire/">
+    <Project Path="src/Components/Aspire/Contracts/IntoChat.Aspire.Contracts.csproj" />
     <Project Path="src/Components/Aspire/IntoChat.Components.Aspire.csproj" />
   </Folder>
   <Folder Name="/src/Components/CiRunners/">

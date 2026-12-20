@@ -12,6 +12,63 @@ namespace IntoChat.OS.Modules.AI.Agents;
 
 internal static class AgentToolCallMiddleware
 {
+    public static async ValueTask<object?> InvokeToolWithConcurrencyPolicyAsync(
+        FunctionInvocationContext context,
+        SemaphoreSlim writeToolGate,
+        TurnPlan effectivePlan,
+        ResolvedModel activeResolved,
+        ModelDescriptor activeDescriptor,
+        ChatOptions initialOptions,
+        IReadOnlyList<ChatMessage> knowledgeMessages,
+        ActiveToolSurface toolSurface,
+        List<AITool> additionalTools,
+        EdgeAuthority? edge,
+        bool sensitiveTelemetry,
+        Func<TurnCompactionBudget> getBudget,
+        Action<TurnCompactionBudget> setBudget,
+        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync,
+        Action<AgentTurnEvent> tryEmit,
+        ILogger logger,
+        CancellationToken invCt)
+    {
+        if (IsConcurrentReadOnlyTool(context.Function))
+        {
+            return await AgentTurnToolInvoker.InvokeToolAsync(
+                context, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, sensitiveTelemetry,
+                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt).ConfigureAwait(false);
+        }
+
+        await writeToolGate.WaitAsync(invCt).ConfigureAwait(false);
+        try
+        {
+            return await AgentTurnToolInvoker.InvokeToolAsync(
+                context, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, sensitiveTelemetry,
+                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt).ConfigureAwait(false);
+        }
+        finally
+        {
+            writeToolGate.Release();
+        }
+    }
+
+    internal static bool IsConcurrentReadOnlyTool(AIFunction function)
+    {
+        if (function is ContractTool ct && ct.Schema.ReadOnly) { return true; }
+        var name = function.Name;
+        return name.EndsWith("_read_file", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith("_read", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith("_list", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith("_list_worktrees", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("_roslyn_diagnostics", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("_roslyn_search", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("_roslyn_outline", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("_roslyn_callers", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("_dart_outline", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("_dart_analyze", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("search_memory", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("read_memory", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static async Task<(object? Result, string Serialized, ExceptionDispatchInfo? Fault)> ExecuteToolCallAsync(
         FunctionInvocationContext context, FunctionCallContent call, bool sensitiveTelemetry, CancellationToken invCt)
     {

@@ -147,7 +147,8 @@ internal static class WorkbenchNeuronHelpers
         var root = cmd.ResolveTargetDirectory(state.Worktrees, state.DefaultRepositoryPath, worktreeId, false);
         var jobKey = NewJobId();
         var cmdLabel = WorkbenchTextAndGitHelpers.FormatCommandTitle(executable, args);
-        var workId = await TryBeginWorkAsync(brain, hasClass, $"cmd:{jobKey}", cmdLabel, logger, ct).ConfigureAwait(false);
+        var trackWork = IsTrackedHeavyCommand(executable, args);
+        var workId = trackWork ? await TryBeginWorkAsync(brain, hasClass, $"cmd:{jobKey}", cmdLabel, logger, ct).ConfigureAwait(false) : null;
         var resp = await localExecutor.ExecuteAsync(new DevBoxAgentRequest(workId ?? jobKey, brainId.Value, "ino-wb", "exec", WorkspaceRoot: root, Executable: executable, Args: args, WorkingSubdir: workingSubdir, TimeoutSeconds: Math.Clamp(timeoutSeconds, 5, WorkbenchCommandService.MaxGrainSubprocessSeconds)), ct).ConfigureAwait(false);
         if (!resp.Ok && resp.CommandResult is null)
         {
@@ -156,7 +157,10 @@ internal static class WorkbenchNeuronHelpers
             throw new InvalidOperationException(err);
         }
         var result = resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
-        await publishMutated(new DevBoxWorkspaceMutated(grainKey, "exec", cmdLabel, worktreeId, result.ExitCode, clock.GetUtcNow())).ConfigureAwait(false);
+        if (trackWork || result.ExitCode != 0)
+        {
+            await publishMutated(new DevBoxWorkspaceMutated(grainKey, "exec", cmdLabel, worktreeId, result.ExitCode, clock.GetUtcNow())).ConfigureAwait(false);
+        }
         await TryFinishWorkAsync(brain, hasClass, workId, result.ExitCode == 0 && !result.TimedOut, result.TimedOut ? "Command timed out." : $"Exit code {result.ExitCode}", logger, CancellationToken.None).ConfigureAwait(false);
         return result;
     }
@@ -167,11 +171,27 @@ internal static class WorkbenchNeuronHelpers
         InoWorktreeSession session, string exe, string[] args, string? sub, string wtId, CancellationToken ct)
     {
         var label = WorkbenchTextAndGitHelpers.FormatCommandTitle(exe, args);
-        var workId = await TryBeginWorkAsync(brain, hasClass, $"cmd:{NewJobId()}", label, logger, ct).ConfigureAwait(false);
+        var trackWork = IsTrackedHeavyCommand(exe, args);
+        var workId = trackWork ? await TryBeginWorkAsync(brain, hasClass, $"cmd:{NewJobId()}", label, logger, ct).ConfigureAwait(false) : null;
         var result = await slots.RunCommandAsync(brainId, session, exe, args, sub, ct).ConfigureAwait(false);
-        await publishMutated(new DevBoxWorkspaceMutated(grainKey, "exec", label, wtId, result.ExitCode, clock.GetUtcNow())).ConfigureAwait(false);
+        if (trackWork || result.ExitCode != 0)
+        {
+            await publishMutated(new DevBoxWorkspaceMutated(grainKey, "exec", label, wtId, result.ExitCode, clock.GetUtcNow())).ConfigureAwait(false);
+        }
         await TryFinishWorkAsync(brain, hasClass, workId, result.ExitCode == 0 && !result.TimedOut, $"Exit code {result.ExitCode}", logger, CancellationToken.None).ConfigureAwait(false);
         return result;
+    }
+
+    private static bool IsTrackedHeavyCommand(string executable, string[] args)
+    {
+        var exe = Path.GetFileNameWithoutExtension(executable)?.ToLowerInvariant() ?? string.Empty;
+        if (exe is "dotnet" or "flutter" or "dart" or "npm" or "pnpm" or "cargo") { return true; }
+        if (exe == "git" && args.Length > 0)
+        {
+            return args[0].ToLowerInvariant() is "commit" or "merge" or "push" or "rebase" or "cherry-pick" or "reset";
+        }
+
+        return false;
     }
 
     public static async Task PublishCommitSignalsAsync(

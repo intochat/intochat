@@ -95,6 +95,36 @@ internal sealed partial class BehaviorHostNeuron(
         finally { _mountGate.Release(); }
     }
 
+    public async Task<bool> RefreshGrants(string scriptId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        var normalizedId = IScriptCursor.Name(scriptId.Trim());
+        BehaviorGrantCoordinator.RequireMountAuthority(Context.Caller);
+        if (_mounted.TryGetValue(normalizedId, out var live))
+        {
+            var scoped = live.Capabilities.ScopedContracts;
+            if (scoped.Length == 0 && !string.IsNullOrWhiteSpace(live.Source))
+            {
+                scoped = (await _compilerService.ResolveCompiler().InspectBehaviorCapabilitiesAsync(normalizedId, live.Source, ct).ConfigureAwait(true)).ScopedContracts;
+            }
+            await _grants.EnsureGrantsAsync(Id.Brain, Context.Caller, normalizedId, scoped, live.OwnerPrincipalId, live.OwnerAccountId, ct).ConfigureAwait(true);
+            return true;
+        }
+
+        if ((State.Mounted ?? []).FirstOrDefault(r => string.Equals(r.ScriptId, normalizedId, StringComparison.Ordinal)) is { } persisted)
+        {
+            var scoped = persisted.ScopedContracts;
+            if (scoped.Length == 0 && !string.IsNullOrWhiteSpace(persisted.CSharpSource))
+            {
+                scoped = (await _compilerService.ResolveCompiler().InspectBehaviorCapabilitiesAsync(normalizedId, persisted.CSharpSource, ct).ConfigureAwait(true)).ScopedContracts;
+            }
+            await _grants.EnsureGrantsAsync(Id.Brain, Context.Caller, normalizedId, scoped, persisted.OwnerPrincipalId, persisted.OwnerAccountId, ct).ConfigureAwait(true);
+            return true;
+        }
+
+        return false;
+    }
+
     public async Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default)
     {
         var list = new List<BehaviorScriptManifest>();

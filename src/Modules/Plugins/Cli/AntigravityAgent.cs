@@ -2,15 +2,21 @@ using System.Text.Json;
 
 namespace IntoChat.OS.Modules.Cli;
 
-public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
+public sealed class AntigravityAgent(ICliExecutor cli, IAntigravityStreamPool? streamPool = null) : IExternalAgent
 {
     public const string BinaryName = "agy";
     internal const int MaxInlinePromptChars = 8_000;
     private readonly ICliExecutor _cli = cli ?? throw new ArgumentNullException(nameof(cli));
+    private readonly IAntigravityStreamPool? _streamPool = streamPool;
 
     public async Task<AgentReply> RunTurnAsync(AgentTurn turn, string? conversationId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
+        if (_streamPool is not null)
+        {
+            return await _streamPool.RunTurnAsync(turn, conversationId, onDelta: null, ct).ConfigureAwait(false);
+        }
+
         var useStreamStdin = turn.Prompt is { Length: > MaxInlinePromptChars };
         var args = useStreamStdin ? BuildStreamArguments(turn, conversationId) : BuildArguments(turn, conversationId);
         var stdin = useStreamStdin ? BuildStreamInputLine(turn.Prompt) : null;
@@ -20,11 +26,14 @@ public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
         return AntigravityJson.Parse(result);
     }
 
+    internal Task EvictWarmSessionAsync(string? conversationId)
+        => _streamPool is not null ? _streamPool.EvictSessionAsync(conversationId) : Task.CompletedTask;
+
     internal static string[] BuildStreamArguments(AgentTurn turn, string? conversationId)
     {
         ArgumentNullException.ThrowIfNull(turn);
         ArgumentException.ThrowIfNullOrWhiteSpace(turn.Prompt);
-        var args = new List<string> { "--input-format", "stream-json", "--output-format", "stream-json", "-p", string.Empty };
+        var args = new List<string> { "--input-format", "stream-json", "--output-format", "stream-json", "-p", string.Empty, "--disable-slash-commands" };
         AppendFlag(args, "--model", NormalizeModel(turn.Model, turn.Effort));
         AppendFlag(args, "--effort", turn.Effort);
         AppendFlag(args, "--conversation", conversationId);
@@ -79,6 +88,8 @@ public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
         };
     }
 
+    internal static string NormalizeEffortValue(string? effort) => NormalizeEffort(effort);
+
     private static string NormalizeEffort(string? effort)
         => effort?.Trim().ToLowerInvariant() switch
         {
@@ -121,6 +132,25 @@ internal static class AntigravityJson
         }
 
         return new AgentReply(trimmed, ConversationId: null, raw.ExitCode, raw.StandardError, raw.ElapsedMs);
+    }
+
+    internal static AgentReply ParseResultElement(JsonElement root, string streamedFallback, int elapsedMs)
+    {
+        var status = ReadString(root, "status");
+        var isFailure = !string.IsNullOrWhiteSpace(status)
+            && !string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(status, "OK", StringComparison.OrdinalIgnoreCase);
+        var text = ReadString(root, "result")
+            ?? ReadString(root, "response")
+            ?? ReadString(root, "text")
+            ?? ReadString(root, "content")
+            ?? streamedFallback;
+        var err = ReadString(root, "error") ?? (isFailure ? text : string.Empty);
+        var conversationId = ReadString(root, "conversation_id")
+            ?? ReadString(root, "conversationId")
+            ?? ReadString(root, "session_id")
+            ?? ReadString(root, "sessionId");
+        return new AgentReply(text, conversationId, isFailure ? 1 : 0, err, elapsedMs, ReadUsage(root));
     }
 
     private static AgentReply ParseObject(JsonElement root, string fallbackText, CliCommandResult raw)

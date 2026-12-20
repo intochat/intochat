@@ -205,8 +205,11 @@ internal sealed class Delivery(
         {
             if (!TrySnapshotFlush(force, out var heldSnapshot, out var currentVersion)) { return; }
             var scope = ReactionScope.Of(subscriber);
-            var move = new CursorMove(Subscriptions.RecordName, heldSnapshot.Encode(), LatestVersion(scope?.Version, currentVersion));
-            var result = await journal.Append(new Commit(subscriber, null, [], move, new Stamp(null, null)), CancellationToken.None).ConfigureAwait(true);
+            var encoded = heldSnapshot.Encode();
+            CommitResult result;
+            try { result = await journal.Append(new Commit(subscriber, null, [], new CursorMove(Subscriptions.RecordName, encoded, LatestVersion(scope?.Version, currentVersion)), new Stamp(null, null)), CancellationToken.None).ConfigureAwait(true); }
+            catch (StaleVersionException stale) when (stale.Stored is { } storedVersion)
+            { result = await journal.Append(new Commit(subscriber, null, [], new CursorMove(Subscriptions.RecordName, encoded, storedVersion), new Stamp(null, null)), CancellationToken.None).ConfigureAwait(true); }
             Carried(result.Version, heldSnapshot);
             scope?.Carry(result.Version);
         }

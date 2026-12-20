@@ -107,10 +107,18 @@ internal sealed class SkillRegistryNeuron(
         var caps = await ResolveCompiler().InspectBehaviorCapabilitiesAsync(skillId, source, ct).ConfigureAwait(true);
         var sha = !string.IsNullOrWhiteSpace(seed.Sha256) ? seed.Sha256 : caps.Sha256;
         var consented = MergeConsent(State.ConsentedContracts, seed.ConsentedContracts, caps.ScopedContracts);
-        var unchanged = State.Version > 0 && string.Equals(State.Sha256, sha, StringComparison.OrdinalIgnoreCase) && string.Equals(State.FeatureText, featureText, StringComparison.Ordinal);
+        var unchanged = State.Version > 0
+            && string.Equals(State.Sha256, sha, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(State.FeatureText, featureText, StringComparison.Ordinal)
+            && (seed.ConsentedContracts ?? []).All(c => (State.ConsentedContracts ?? []).Contains(c, StringComparer.Ordinal));
+        if (unchanged)
+        {
+            return await Read(ct).ConfigureAwait(true);
+        }
+
         var title = string.IsNullOrWhiteSpace(seed.Title) ? (string.IsNullOrWhiteSpace(State.Title) ? skillId : State.Title) : seed.Title.Trim();
         _ = await PersistRevisionAsync(skillId, title, seed.Summary ?? State.Summary ?? string.Empty, source, featureText, sha,
-            caps.SubscribedSignals, caps.ScopedContracts, consented, unchanged ? State.Version : State.Version + 1, State.LastVerification, ct).ConfigureAwait(true);
+            caps.SubscribedSignals, caps.ScopedContracts, consented, State.Version + 1, State.LastVerification, ct).ConfigureAwait(true);
         return await Read(ct).ConfigureAwait(true);
     }
 

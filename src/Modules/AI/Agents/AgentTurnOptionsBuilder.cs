@@ -72,7 +72,12 @@ internal static class AgentTurnOptionsBuilder
         ILogger logger)
     {
         var isLocal = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
-        var cap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : ToolBelt.DefaultMaxActiveTools;
+        var inputText = string.Join(" ", effectivePlan.Input.Content.OfType<AiText>().Select(static part => part.Text));
+        var hasEngIntent = !isLocal && Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
+        var cap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : (hasEngIntent ? ToolBelt.CloudEngineeringMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
+        var preferred = hasEngIntent
+            ? [.. (effectivePlan.PreferredToolNames ?? []).Concat(ToolBelt.EngineeringBaselineTools).Distinct(StringComparer.Ordinal)]
+            : effectivePlan.PreferredToolNames;
         if (toolSurface.RoutableTools.Count > toolSurface.ActiveTools.OfType<AIFunction>().Count()
             && (toolSurface.Meta.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0 || toolSurface.RoutableTools.Count > cap))
         {
@@ -93,7 +98,7 @@ internal static class AgentTurnOptionsBuilder
             additionalTools.Add(activateStudioFn);
         }
 
-        ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, effectivePlan.PreferredToolNames, cap);
+        ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
         options.Tools = [.. toolSurface.ActiveTools];
         options.ToolMode = toolSurface.ActiveTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
     }
