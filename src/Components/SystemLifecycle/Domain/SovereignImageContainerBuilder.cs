@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using IntoChat.OS.Contracts.Platform;
 
 namespace IntoChat.SystemLifecycle.Domain;
 
@@ -33,19 +34,12 @@ public sealed record SovereignImagePlan(
 
 public sealed class SovereignImageContainerBuilder
 {
-    public SovereignImagePlan Build(SovereignImageSpec spec) => BuildPlan(spec);
     private const string EfiSystemPartitionGuid = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
     private const string LinuxRootX64Guid = "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709";
     private const string LinuxVerityX64Guid = "2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5";
     private const string LinuxVarDataGuid = "4D21B016-B534-45C2-A9FB-5C16E091FD2D";
 
-    private static readonly HashSet<string> ForbiddenBinaries = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "sh", "bash", "dash", "ash", "zsh", "ksh", "csh", "tcsh", "fish", "busybox", "toybox",
-        "sshd", "ssh", "python", "python3", "perl", "ruby", "node", "sudo", "su", "adbd", "adb",
-    };
-
-    private static readonly string[] ForbiddenExtensions = [".sh", ".py", ".ps1"];
+    public SovereignImagePlan Build(SovereignImageSpec spec) => BuildPlan(spec);
 
     public static IReadOnlyList<string> ValidateRootfsEntries(IReadOnlyList<SovereignRootfsEntry> entries)
     {
@@ -53,13 +47,28 @@ public sealed class SovereignImageContainerBuilder
         var violations = new List<string>();
         foreach (var entry in entries)
         {
-            ValidateSingleEntry(entry, violations);
+            if (ZeroShellRootfsPolicy.InspectMemoryEntryViolation(entry.Path, entry.Content) is { } violation)
+            {
+                violations.Add(violation);
+            }
         }
 
         return violations;
     }
 
     public static SovereignImagePlan BuildPlan(SovereignImageSpec spec)
+    {
+        ValidateImageSpec(spec);
+        var erofsPayload = SerializeRootfsDeterministic(spec.RootfsEntries);
+        var verityRootHash = DmVerityHashCalculator.ComputeRootHash(erofsPayload);
+        var volumeLabel = $"INTOCHAT_OS_{spec.Version.Replace('.', '_')}";
+        var ukiName = $"intochat-os-{spec.Version}-{spec.Architecture}.efi";
+        var partitions = BuildGptPartitions((ulong)Math.Max(erofsPayload.Length, 64 * 1024 * 1024));
+        var steps = BuildSteps(spec, volumeLabel, verityRootHash, ukiName);
+        return new SovereignImagePlan(spec.Version, spec.Architecture, volumeLabel, verityRootHash, ukiName, partitions, steps);
+    }
+
+    private static void ValidateImageSpec(SovereignImageSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.Version);
@@ -72,51 +81,6 @@ public sealed class SovereignImageContainerBuilder
         {
             throw new InvalidOperationException(
                 $"Sovereign OS rootfs validation failed ({violations.Count} violation(s)): {string.Join("; ", violations)}");
-        }
-
-        var erofsPayload = SerializeRootfsDeterministic(spec.RootfsEntries);
-        var verityRootHash = DmVerityMerkleTree.ComputeRootHash(erofsPayload);
-        var volumeLabel = $"INTOCHAT_OS_{spec.Version.Replace('.', '_')}";
-        var ukiName = $"intochat-os-{spec.Version}-{spec.Architecture}.efi";
-        var partitions = BuildGptPartitions((ulong)Math.Max(erofsPayload.Length, 64 * 1024 * 1024));
-        var steps = BuildSteps(spec, volumeLabel, verityRootHash, ukiName);
-
-        return new SovereignImagePlan(
-            spec.Version,
-            spec.Architecture,
-            volumeLabel,
-            verityRootHash,
-            ukiName,
-            partitions,
-            steps);
-    }
-
-    private static void ValidateSingleEntry(SovereignRootfsEntry entry, List<string> violations)
-    {
-        var normalized = entry.Path.Replace('\\', '/');
-        var fileName = Path.GetFileName(normalized);
-        var stem = fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            ? Path.GetFileNameWithoutExtension(fileName)
-            : fileName;
-
-        if (ForbiddenBinaries.Contains(fileName) || ForbiddenBinaries.Contains(stem))
-        {
-            violations.Add($"{normalized}: forbidden binary '{fileName}'");
-            return;
-        }
-
-        foreach (var ext in ForbiddenExtensions)
-        {
-            if (normalized.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
-            {
-                violations.Add($"{normalized}: forbidden script extension '{ext}'");
-                return;
-            }
-        }
-
-        if (entry.Content.Length >= 2 && entry.Content[0] == (byte)'#' && entry.Content[1] == (byte)'!')
-        {
-            violations.Add($"{normalized}: forbidden '#!' shebang script");
         }
     }
 
@@ -160,9 +124,9 @@ public sealed class SovereignImageContainerBuilder
         string verityRootHash,
         string ukiName) =>
     [
-        $"erofs:pack label={volumeLabel} entries={spec.RootfsEntries.Count}",
-        $"dm-verity:format roothash={verityRootHash}",
-        $"uki:build kernel={spec.KernelImagePath} initrd={spec.InitrdPath} cmdline=\"{spec.Cmdline} roothash={verityRootHash}\" out={ukiName}",
-        $"gpt:assemble arch={spec.Architecture} uki={ukiName}",
+        $"mkfs.erofs -L {volumeLabel} --entries={spec.RootfsEntries.Count}",
+        $"veritysetup format --roothash={verityRootHash}",
+        $"ukify build --linux={spec.KernelImagePath} --initrd={spec.InitrdPath} --cmdline=\"{spec.Cmdline} roothash={verityRootHash}\" --output={ukiName}",
+        $"systemd-repart --definitions=eng/os-image/repart.d --arch={spec.Architecture} --uki={ukiName}",
     ];
 }

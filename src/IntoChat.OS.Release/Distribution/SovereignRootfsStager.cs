@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Contracts.Platform;
 
 namespace IntoChat.OS.Release.Distribution;
 
@@ -84,7 +86,16 @@ public static class SovereignRootfsStager
     public static byte[] BuildDeterministicErofsArchive(string rootfsDir, long sourceDateEpoch = DefaultReproducibleEpoch)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootfsDir);
-        var fullRoot = Path.GetFullPath(rootfsDir);
+        return OperatingSystem.IsLinux() && TryBuildWithNativeMkfsErofs(rootfsDir, sourceDateEpoch, out var realErofs)
+            ? realErofs
+            : BuildPortableDeterministicErofs(Path.GetFullPath(rootfsDir), sourceDateEpoch);
+    }
+
+    internal static string ComputeDeterministicDmVerityRootHash(ReadOnlySpan<byte> erofsPartitionBytes)
+        => DmVerityHashCalculator.ComputeRootHash(erofsPartitionBytes);
+
+    private static byte[] BuildPortableDeterministicErofs(string fullRoot, long sourceDateEpoch)
+    {
         var files = Directory.GetFiles(fullRoot, "*", SearchOption.AllDirectories)
             .Select(f => (FullPath: f, RelPath: Path.GetRelativePath(fullRoot, f).Replace('\\', '/')))
             .OrderBy(static x => x.RelPath, StringComparer.Ordinal)
@@ -96,55 +107,46 @@ public static class SovereignRootfsStager
         BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(1032, 8), sourceDateEpoch);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1040, 4), files.Length);
         ms.Write(header);
-
         foreach (var (fullPath, relPath) in files) { WriteErofsInode(ms, fullPath, relPath, sourceDateEpoch); }
         var blockRem = (int)(ms.Position % 4096);
         if (blockRem != 0) { ms.Write(new byte[4096 - blockRem]); }
         return ms.ToArray();
     }
 
-    internal static string ComputeDeterministicDmVerityRootHash(ReadOnlySpan<byte> erofsPartitionBytes)
+    private static bool TryBuildWithNativeMkfsErofs(string rootfsDir, long sourceDateEpoch, out byte[] erofsBytes)
     {
-        const int blockSize = 4096;
-        if (erofsPartitionBytes.IsEmpty) { return Convert.ToHexStringLower(SHA256.HashData([])); }
-
-        var leafCount = (erofsPartitionBytes.Length + blockSize - 1) / blockSize;
-        var currentLevel = new List<byte[]>(leafCount);
-        var paddedBlock = new byte[blockSize];
-        for (var i = 0; i < leafCount; i++)
+        erofsBytes = [];
+        if (!File.Exists("/usr/bin/mkfs.erofs")) { return false; }
+        var tempImg = Path.Combine(Path.GetTempPath(), $"intochat-erofs-{Guid.NewGuid():N}.img");
+        try
         {
-            var offset = i * blockSize;
-            Array.Clear(paddedBlock);
-            erofsPartitionBytes.Slice(offset, Math.Min(blockSize, erofsPartitionBytes.Length - offset)).CopyTo(paddedBlock);
-            currentLevel.Add(SHA256.HashData(paddedBlock));
+            using var proc = Process.Start(CreateMkfsErofsStartInfo(rootfsDir, tempImg, sourceDateEpoch));
+            if (proc is null || !proc.WaitForExit(15000) || proc.ExitCode != 0 || !File.Exists(tempImg)) { return false; }
+            erofsBytes = File.ReadAllBytes(tempImg);
+            return erofsBytes.Length > 0;
         }
-
-        while (currentLevel.Count > 1) { currentLevel = ReduceVerityLevel(currentLevel, paddedBlock); }
-        return Convert.ToHexStringLower(currentLevel[0]);
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception) { return false; }
+        finally { if (File.Exists(tempImg)) { File.Delete(tempImg); } }
     }
 
-    private static List<byte[]> ReduceVerityLevel(List<byte[]> currentLevel, byte[] paddedBlock)
+    private static ProcessStartInfo CreateMkfsErofsStartInfo(string rootfsDir, string tempImg, long sourceDateEpoch)
     {
-        var nextLevel = new List<byte[]>((currentLevel.Count + 127) / 128);
-        for (var i = 0; i < currentLevel.Count; i += 128)
+        var psi = new ProcessStartInfo("/usr/bin/mkfs.erofs") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var arg in (string[])["-U", "00000000-0000-0000-0000-000000000000", $"-T{sourceDateEpoch}", "--all-root", tempImg, Path.GetFullPath(rootfsDir)])
         {
-            Array.Clear(paddedBlock);
-            var take = Math.Min(128, currentLevel.Count - i);
-            for (var j = 0; j < take; j++) { currentLevel[i + j].CopyTo(paddedBlock, j * 32); }
-            nextLevel.Add(SHA256.HashData(paddedBlock));
+            psi.ArgumentList.Add(arg);
         }
 
-        return nextLevel;
+        return psi;
     }
 
     private static void PopulateRootfsTree(string repoRoot, string stagingDir, byte[] kernel, byte[] sandbox, byte[] drm)
     {
         if (Directory.Exists(stagingDir)) { Directory.Delete(stagingDir, recursive: true); }
-        Directory.CreateDirectory(Path.Combine(stagingDir, "sbin"));
-        Directory.CreateDirectory(Path.Combine(stagingDir, "usr", "lib", "intochat", "unithost"));
-        Directory.CreateDirectory(Path.Combine(stagingDir, "usr", "lib", "intochat", "shell"));
-        Directory.CreateDirectory(Path.Combine(stagingDir, "etc"));
-        Directory.CreateDirectory(Path.Combine(stagingDir, "var", "lib", "intochat"));
+        foreach (var rel in (string[])["sbin", "usr/lib/intochat/unithost", "usr/lib/intochat/shell", "etc", "var/lib/intochat"])
+        {
+            Directory.CreateDirectory(Path.Combine(stagingDir, rel));
+        }
 
         File.WriteAllBytes(Path.Combine(stagingDir, "usr", "lib", "intochat", "IntoChat.OS.Kernel"), kernel);
         File.WriteAllBytes(Path.Combine(stagingDir, "sbin", "init"), kernel);
@@ -159,6 +161,7 @@ public static class SovereignRootfsStager
         var fixedUtc = DateTimeOffset.FromUnixTimeSeconds(sourceDateEpoch).UtcDateTime;
         foreach (var file in Directory.EnumerateFiles(stagingDir, "*", SearchOption.AllDirectories)) { File.SetLastWriteTimeUtc(file, fixedUtc); }
         foreach (var dir in Directory.EnumerateDirectories(stagingDir, "*", SearchOption.AllDirectories)) { Directory.SetLastWriteTimeUtc(dir, fixedUtc); }
+        Directory.SetLastWriteTimeUtc(stagingDir, fixedUtc);
     }
 
     private static void WriteErofsInode(MemoryStream ms, string fullPath, string relPath, long sourceDateEpoch)

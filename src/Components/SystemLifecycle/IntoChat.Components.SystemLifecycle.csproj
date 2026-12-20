@@ -22,7 +22,6 @@
     <ProjectReference Include="..\Mesh\Contracts\IntoChat.Mesh.Contracts.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS.Contracts\IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS.Host\IntoChat.OS.Host.csproj" />
-    <ProjectReference Include="..\..\IntoChat.OS.Release\IntoChat.OS.Release.csproj" />
     <ProjectReference Include="..\..\IntoChat.OS.UI\IntoChat.OS.UI.csproj" />
     <ProjectReference Include="..\..\Modules\Infrastructure\Contracts\IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Identity\Contracts\IntoChat.OS.Modules.Identity.Contracts.csproj" />

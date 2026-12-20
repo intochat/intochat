@@ -102,7 +102,9 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         services.TryAddSingleton<SovereignImageContainerBuilder>();
         services.TryAddSingleton<LoaderEntryOneShotPlanner>();
         services.TryAddSingleton(static _ => new Tpm2PolicyAuthorizePlan());
-        services.TryAddSingleton(static _ => new Pid1Supervisor(Pid1Supervisor.CreateDefaultSovereignServices()));
+        services.TryAddSingleton(static _ => new Pid1Supervisor(
+            Pid1Supervisor.CreateDefaultSovereignServices(),
+            spawner: OperatingSystem.IsLinux() ? Pid1Supervisor.CreateLinuxDaemonSpawner() : null));
         services.TryAddSingleton<IKernelSupervisor, KernelSupervisor>();
 
         var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);

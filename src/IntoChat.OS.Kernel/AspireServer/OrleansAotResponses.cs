@@ -91,6 +91,9 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.SystemLifecycle.OsSlot>(services);
         AddEnum<IntoChat.SystemLifecycle.SystemUpdatePhase>(services);
         AddEnum<IntoChat.SystemLifecycle.OsInstallPhase>(services);
+        AddEnum<IntoChat.SystemLifecycle.OsInstallLayoutMode>(services);
+        AddEnum<DigitalBrain.Graph.KnotModality>(services);
+        AddNullableValue<DigitalBrain.Graph.KnotModality>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]

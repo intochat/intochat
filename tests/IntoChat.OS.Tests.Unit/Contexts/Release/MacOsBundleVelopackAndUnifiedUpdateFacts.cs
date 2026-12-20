@@ -348,6 +348,7 @@ public sealed class MacOsBundleVelopackAndUnifiedUpdateFacts
                 Assert.Equal("2.0.0", stagedSnap.StagedSlotVersion);
                 Assert.Equal(4, stagedSnap.MinimumSecurityEpoch);
                 Assert.True(File.Exists(Path.Combine(espRoot, "EFI", "Linux", "intochat-b+3-0.efi")));
+                Assert.False(File.Exists(Path.Combine(espRoot, "loader", "loader.conf")));
 
                 await updater.RebootIntoStagedUpdate();
                 Assert.True(rebootTriggered);

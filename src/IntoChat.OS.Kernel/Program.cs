@@ -76,4 +76,9 @@ finally
     {
         await bootstrap.DisposeAsync();
     }
+
+    if (isPid1)
+    {
+        RuntimeShutdownEndpoints.ExecutePid1PowerSyscallIfLinux(RuntimeShutdownEndpoints.ConsumePendingPid1PowerIntent());
+    }
 }

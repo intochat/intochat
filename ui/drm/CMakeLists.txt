@@ -29,6 +29,8 @@ add_library(intochat_drm_core STATIC
   src/epoll_task_runner.cc
   src/libinput_dispatcher.cc
   src/drm_ergonomics.cc
+  src/clipboard_and_text_input.cc
+  src/dmabuf_texture_bridge.cc
   src/platform_and_hardware_channels.cc
   src/camera_pipewire_v4l2.cc
   src/flutter_drm_engine.cc

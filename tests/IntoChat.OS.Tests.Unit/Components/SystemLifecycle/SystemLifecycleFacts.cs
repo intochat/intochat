@@ -187,6 +187,75 @@ public sealed class SystemLifecycleFacts
         Assert.True(target.Formatted);
     }
 
+    [Fact]
+    public async Task BareMetalNvmeInstaller_DualBootCoexistencePreservesExistingEspForbidsCustomPkAndRefusesInsufficientFreeSpace()
+    {
+        var recoveryKit = SovereignRecoveryKit.Generate();
+        var dualBootDisk = new CandidateNvmeDisk(
+            "/dev/nvme0n1",
+            "Samsung 990 PRO 2TB",
+            "NVME-DUAL-001",
+            2000L << 30,
+            IsBootSourceUsb: false,
+            HasExistingEsp: true,
+            UnallocatedBytes: 64L << 30);
+
+        var validDualSpec = new InstallPlanSpec(
+            "/dev/nvme0n1",
+            "NVME-DUAL-001",
+            "plan-dual-1",
+            "948271",
+            EnrollCustomUefiSecureBootKeys: false,
+            IncludeThirdPartyOptionRomUefiCa: true,
+            recoveryKit.KeyMaterial32,
+            OsInstallLayoutMode.AlongsideExistingOs);
+
+        var plan = BareMetalNvmeInstaller.BuildSecurityPlan(validDualSpec, dualBootDisk);
+        Assert.False(plan.WipeDiskGpt);
+        Assert.True(plan.ReuseExistingEsp);
+        Assert.True(plan.EnableBootloaderAutoEntries);
+        Assert.False(plan.EnrollCustomPlatformKey);
+
+        var destructivePkSpec = validDualSpec with { EnrollCustomUefiSecureBootKeys = true };
+        var pkEx = Assert.Throws<InvalidOperationException>(() => BareMetalNvmeInstaller.BuildSecurityPlan(destructivePkSpec, dualBootDisk));
+        Assert.Contains("BitLocker", pkEx.Message, StringComparison.OrdinalIgnoreCase);
+
+        var crampedDisk = dualBootDisk with { UnallocatedBytes = 16L << 30 };
+        var spaceEx = Assert.Throws<InvalidOperationException>(() => BareMetalNvmeInstaller.BuildSecurityPlan(validDualSpec, crampedDisk));
+        Assert.Contains("unallocated", spaceEx.Message, StringComparison.OrdinalIgnoreCase);
+
+        var target = new StubDualBootTarget(dualBootDisk);
+        var installer = new BareMetalNvmeInstaller(target);
+        await installer.InstallToDiskAsync(validDualSpec, ct: TestContext.Current.CancellationToken);
+        Assert.True(target.AllocatedDualBootFreeSpace);
+        Assert.False(target.WipedWholeGpt);
+    }
+
+    private sealed class StubDualBootTarget(CandidateNvmeDisk disk) : IBareMetalBlockTarget
+    {
+        public bool WipedWholeGpt { get; private set; }
+        public bool AllocatedDualBootFreeSpace { get; private set; }
+
+        public HardwareInstallReadiness ProbeHardware() => new(
+            "X64", true, 32L << 30, true, true, false, false, true, "Intel Arc", [disk]);
+
+        public Task WriteFourPartitionGptAsync(string targetDiskDevicePath, CancellationToken ct)
+        {
+            WipedWholeGpt = true;
+            return Task.CompletedTask;
+        }
+
+        public Task AllocateDualBootPartitionsInFreeSpaceAsync(string targetDiskDevicePath, CancellationToken ct)
+        {
+            AllocatedDualBootFreeSpace = true;
+            return Task.CompletedTask;
+        }
+
+        public Task CloneVerifiedDmVeritySlotAAsync(string targetDiskDevicePath, CancellationToken ct) => Task.CompletedTask;
+        public Task FormatLuks2StateVolumeWithTpm2AndRecoverySlotAsync(string targetDiskDevicePath, string bootPinOrPassphrase, ReadOnlyMemory<byte> recoveryKey32, CancellationToken ct) => Task.CompletedTask;
+        public Task InstallEspBootloaderAndNvramEntryAsync(string targetDiskDevicePath, CancellationToken ct) => Task.CompletedTask;
+    }
+
     private sealed class CustomPartitionProbe(
         SovereignBootMode mode,
         OsSlot active,

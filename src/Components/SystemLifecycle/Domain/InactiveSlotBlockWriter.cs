@@ -1,14 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
+using IntoChat.OS.Contracts.Platform;
 using IntoChat.OS.Host.Boot;
 
 namespace IntoChat.SystemLifecycle.Domain;
-
-public interface IMountSyscall
-{
-    void EnsureDirectory(string path, int octalPermissions = 493);
-    int Mount(string source, string target, string filesystemType, ulong mountFlags, string? data, out int errno);
-}
 
 public sealed record PartitionDescriptor(string DevicePath, string PartitionLabel, bool IsMounted);
 
@@ -36,38 +29,36 @@ public sealed class InactiveSlotBlockWriter
     private readonly Ed25519ReleaseVerifier _verifier;
     private readonly IPartitionLayoutProbe _layoutProbe;
     private readonly IMountSyscall _mountSyscall;
+    private readonly LoaderEntryOneShotPlanner _oneShotPlanner;
+    private readonly IEfiVariableStore? _efiVariables;
     private readonly string _espBootRoot;
 
     public InactiveSlotBlockWriter(
         Ed25519ReleaseVerifier verifier,
         IPartitionLayoutProbe layoutProbe,
         IMountSyscall? mountSyscall = null,
-        string espBootRoot = "/boot")
+        string espBootRoot = "/boot",
+        LoaderEntryOneShotPlanner? oneShotPlanner = null,
+        IEfiVariableStore? efiVariables = null)
     {
         _verifier = verifier ?? throw new ArgumentNullException(nameof(verifier));
         _layoutProbe = layoutProbe ?? throw new ArgumentNullException(nameof(layoutProbe));
-        _mountSyscall = mountSyscall ?? NoOpMountSyscall.Instance;
+        _mountSyscall = mountSyscall ?? PosixOrFailClosedMountSyscall.Instance;
+        _oneShotPlanner = oneShotPlanner ?? new LoaderEntryOneShotPlanner();
+        _efiVariables = efiVariables;
         ArgumentException.ThrowIfNullOrWhiteSpace(espBootRoot);
         _espBootRoot = espBootRoot;
     }
 
-    private sealed class NoOpMountSyscall : IMountSyscall
-    {
-        public static NoOpMountSyscall Instance { get; } = new();
-        public void EnsureDirectory(string path, int octalPermissions = 493) => _ = Directory.CreateDirectory(path);
-        public int Mount(string source, string target, string filesystemType, ulong mountFlags, string? data, out int errno)
-        {
-            errno = 0;
-            return 0;
-        }
-    }
-
     public static string ComputeDeterministicDmVerityRootHash(ReadOnlySpan<byte> erofsPartitionBytes)
-        => DmVerityMerkleTree.ComputeRootHash(erofsPartitionBytes);
+        => DmVerityHashCalculator.ComputeRootHash(erofsPartitionBytes);
 
     public PartitionDescriptor ResolveSafeStandbyPartition()
     {
-        ValidateBootModeForUpdate(_layoutProbe.CurrentBootMode);
+        PlatformLifecycleRules.Enforce(
+            "ResolveSafeStandbyPartition",
+            PlatformLifecycleRules.BootModePermitsAtomicUpdate(_layoutProbe.CurrentBootMode));
+
         var activeSlot = _layoutProbe.ActiveSlot;
         var targetLabel = activeSlot switch
         {
@@ -79,7 +70,12 @@ public sealed class InactiveSlotBlockWriter
         var candidate = _layoutProbe.ListSystemPartitions().FirstOrDefault(p => string.Equals(p.PartitionLabel, targetLabel, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"Standby partition '{targetLabel}' was not found in GPT partition table.");
 
-        ValidateStandbyCandidate(candidate, activeSlot);
+        PlatformLifecycleRules.Enforce(
+            "ValidateStandbyPartition",
+            PlatformLifecycleRules.NotUserStateVolume(candidate),
+            PlatformLifecycleRules.NotActiveBootedPartition(candidate, activeSlot),
+            PlatformLifecycleRules.StandbyPartitionUnmounted(candidate));
+
         return candidate;
     }
 
@@ -95,19 +91,19 @@ public sealed class InactiveSlotBlockWriter
         ArgumentNullException.ThrowIfNull(imagePayloadStream);
         _verifier.VerifyOrThrow(manifest, currentMinimumSecurityEpoch, hostArchitecture);
 
-        var ukiHash = Convert.ToHexStringLower(SHA256.HashData(signedUkiBytes.Span));
+        var ukiHash = Sha256Digest.Compute(signedUkiBytes.Span).Hex64;
         if (!string.Equals(ukiHash, manifest.SignedUkiSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Signed UKI SHA-256 mismatch against verified release manifest.");
         }
 
         var targetPartition = ResolveSafeStandbyPartition();
-        var targetSlot = _layoutProbe.ActiveSlot == OsSlot.SlotA ? OsSlot.SlotB : OsSlot.SlotA;
+        var trialPlan = _oneShotPlanner.PlanTrialBoot(_layoutProbe.ActiveSlot);
         var bytesWritten = await WritePayloadToPartitionAsync(targetPartition.DevicePath, imagePayloadStream, ct).ConfigureAwait(false);
         var writtenBytes = await ReadPartitionBackAsync(targetPartition.DevicePath, bytesWritten, ct).ConfigureAwait(false);
         VerifyWrittenPartition(manifest, writtenBytes);
-        StageAssessmentUkiOnEsp(targetSlot, signedUkiBytes.Span);
-        return targetSlot;
+        StageAssessmentUkiAndTrialOneShotOnEsp(trialPlan, signedUkiBytes.Span);
+        return trialPlan.TargetSlot;
     }
 
     private async Task<long> WritePayloadToPartitionAsync(string devicePath, Stream imagePayloadStream, CancellationToken ct)
@@ -155,7 +151,7 @@ public sealed class InactiveSlotBlockWriter
 
     private static void VerifyWrittenPartition(SignedOsReleaseManifest manifest, byte[] writtenBytes)
     {
-        var actualSha256 = Convert.ToHexStringLower(SHA256.HashData(writtenBytes));
+        var actualSha256 = Sha256Digest.Compute(writtenBytes).Hex64;
         if (!string.Equals(actualSha256, manifest.RootfsImageSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
@@ -170,9 +166,9 @@ public sealed class InactiveSlotBlockWriter
         }
     }
 
-    private void StageAssessmentUkiOnEsp(OsSlot targetSlot, ReadOnlySpan<byte> signedUkiBytes)
+    private void StageAssessmentUkiAndTrialOneShotOnEsp(SlotSwitchPlan trialPlan, ReadOnlySpan<byte> signedUkiBytes)
     {
-        var slotChar = targetSlot == OsSlot.SlotA ? "a" : "b";
+        var slotChar = trialPlan.TargetSlot == OsSlot.SlotA ? "a" : "b";
         const ulong rwFlags = MsRemount | MsNoExec | MsNoSuid | MsNoDev;
         var rc = _mountSyscall.Mount("none", _espBootRoot, string.Empty, rwFlags, null, out var errno);
         if (rc != 0)
@@ -182,7 +178,8 @@ public sealed class InactiveSlotBlockWriter
 
         try
         {
-            WriteBootLoaderEntries(slotChar, signedUkiBytes);
+            StageAssessmentUkiFile(slotChar, signedUkiBytes);
+            ApplyTrialBootPlanMetadata(trialPlan);
         }
         finally
         {
@@ -191,13 +188,10 @@ public sealed class InactiveSlotBlockWriter
         }
     }
 
-    private void WriteBootLoaderEntries(string slotChar, ReadOnlySpan<byte> signedUkiBytes)
+    private void StageAssessmentUkiFile(string slotChar, ReadOnlySpan<byte> signedUkiBytes)
     {
         var linuxEfiDir = Path.Combine(_espBootRoot, "EFI", "Linux");
-        var loaderDir = Path.Combine(_espBootRoot, "loader");
-        _ = Directory.CreateDirectory(linuxEfiDir);
-        _ = Directory.CreateDirectory(loaderDir);
-
+        _mountSyscall.EnsureDirectory(linuxEfiDir);
         foreach (var old in Directory.GetFiles(linuxEfiDir, $"intochat-{slotChar}*.efi"))
         {
             File.Delete(old);
@@ -212,35 +206,21 @@ public sealed class InactiveSlotBlockWriter
         }
 
         File.Move(tempPath, finalAssessmentPath, overwrite: true);
-        File.WriteAllText(Path.Combine(loaderDir, "loader.conf"), $"default intochat-{slotChar}*.efi\ntimeout 0\neditor no\n", Encoding.UTF8);
     }
 
-    private static void ValidateBootModeForUpdate(SovereignBootMode bootMode)
+    private void ApplyTrialBootPlanMetadata(SlotSwitchPlan trialPlan)
     {
-        if (bootMode is SovereignBootMode.Ephemeral or SovereignBootMode.Installer)
+        if (trialPlan.LoaderConf.ShouldWrite && trialPlan.LoaderConf.Content is not null)
         {
-            throw new InvalidOperationException(
-                $"Atomic A/B OS partition updates are disabled in '{bootMode}' mode (supported in Installed NVMe and Portable Pocket OS modes).");
-        }
-    }
-
-    private static void ValidateStandbyCandidate(PartitionDescriptor candidate, OsSlot activeSlot)
-    {
-        if (string.Equals(candidate.PartitionLabel, StatePartitionLabel, StringComparison.OrdinalIgnoreCase)
-            || candidate.DevicePath.Contains("state", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("CRITICAL SAFETY GUARD: Refusing to open INTOCHAT-STATE user volume for OS image write!");
+            var loaderConfPath = Path.Combine(_espBootRoot, trialPlan.LoaderConf.RelativePath);
+            _mountSyscall.EnsureDirectory(Path.GetDirectoryName(loaderConfPath)!);
+            File.WriteAllText(loaderConfPath, trialPlan.LoaderConf.Content);
         }
 
-        var activeLabel = activeSlot == OsSlot.SlotA ? SlotALabel : SlotBLabel;
-        if (string.Equals(candidate.PartitionLabel, activeLabel, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"CRITICAL SAFETY GUARD: Refusing to overwrite active booted partition '{activeLabel}'.");
-        }
-
-        if (candidate.IsMounted)
-        {
-            throw new InvalidOperationException($"CRITICAL SAFETY GUARD: Standby partition '{candidate.DevicePath}' is currently mounted.");
-        }
+        _efiVariables?.WriteVariable(
+            Guid.Parse(trialPlan.EfiVariable.VendorGuid),
+            trialPlan.EfiVariable.VariableName,
+            trialPlan.EfiVariable.Utf16NullTerminatedValue,
+            trialPlan.EfiVariable.ClearVariable);
     }
 }

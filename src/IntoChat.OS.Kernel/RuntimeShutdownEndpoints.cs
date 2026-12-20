@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Modules.Identity.Accounts;
@@ -11,6 +12,34 @@ namespace IntoChat.OS.Kernel;
 
 public static class RuntimeShutdownEndpoints
 {
+    private const int LinuxRebootCmdRestart = 0x01234567;
+    private const int LinuxRebootCmdPowerOff = 0x4321FEDC;
+
+    private static volatile string? s_pendingPid1PowerIntent;
+
+    public static string? ConsumePendingPid1PowerIntent()
+        => Interlocked.Exchange(ref s_pendingPid1PowerIntent, null);
+
+    public static void ExecutePid1PowerSyscallIfLinux(string? powerIntent)
+    {
+        if (!OperatingSystem.IsLinux() || Environment.ProcessId != 1)
+        {
+            return;
+        }
+
+        LibcSync();
+        var cmd = string.Equals(powerIntent, "Reboot", StringComparison.Ordinal)
+            || string.Equals(powerIntent, "RebootIntoUpdatedSlot", StringComparison.Ordinal)
+            ? LinuxRebootCmdRestart
+            : LinuxRebootCmdPowerOff;
+        _ = LibcReboot(cmd);
+    }
+
+    [DllImport("libc", EntryPoint = "sync", ExactSpelling = true)]
+    private static extern void LibcSync();
+
+    [DllImport("libc", EntryPoint = "reboot", SetLastError = true, ExactSpelling = true)]
+    private static extern int LibcReboot(int cmd);
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -65,6 +94,7 @@ public static class RuntimeShutdownEndpoints
         var action = (body.Action ?? "poweroff").Trim().ToLowerInvariant();
         if (action is not ("poweroff" or "reboot" or "reboot-update")) { return Results.BadRequest(); }
         var intent = action switch { "reboot" => "Reboot", "reboot-update" => "RebootIntoUpdatedSlot", _ => "PowerOff" };
+        s_pendingPid1PowerIntent = intent;
         loggers.CreateLogger("IntoChat.OS.Kernel.Lifecycle").LogInformation(
             "Sovereign OS power transition '{Action}' ({Intent}) initiated; draining Orleans & RelateDB.", action, intent);
         lifetime.StopApplication();

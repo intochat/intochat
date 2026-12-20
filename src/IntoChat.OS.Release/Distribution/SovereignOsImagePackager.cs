@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
-using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Contracts.Platform;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 
@@ -138,16 +138,19 @@ public static class SovereignOsImagePackager
 
     private static StagedSovereignRootfs StageRootfs(string repoRoot, string workStage, string arch, string version, bool isEnclave, long sourceDateEpoch)
     {
-        byte[] elf = [0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0];
-        var drmText = isEnclave ? $"intochat_headless_tee_stub:{arch}:{version}" : $"intochat_drm_shell:DRM-GBM-EGL:{arch}:{version}:PageAlign16K";
-        return SovereignRootfsStager.StageMinimalZeroShellRootfs(
-            repoRoot,
-            workStage,
-            [.. elf, .. Encoding.UTF8.GetBytes($"IntoChat.OS.Kernel:NativeAOT:{arch}:{version}:PageAlign16K")],
-            [.. elf, .. Encoding.UTF8.GetBytes($"IntoChat.OS.Sandbox:Confined:{arch}:{version}:PageAlign16K")],
-            [.. elf, .. Encoding.UTF8.GetBytes(drmText)],
-            sourceDateEpoch);
+        var rid = arch == "arm64" ? "linux-arm64" : "linux-x64";
+        var kernelBin = TryReadCompiledBinary(Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Kernel", $"release_{rid}", "IntoChat.OS.Kernel"), $"IntoChat.OS.Kernel:NativeAOT:{arch}:{version}:PageAlign16K");
+        var sandboxBin = TryReadCompiledBinary(Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Sandbox", $"release_{rid}", "IntoChat.OS.Sandbox"), $"IntoChat.OS.Sandbox:Confined:{arch}:{version}:PageAlign16K");
+        var drmFallback = isEnclave ? $"intochat_headless_tee_stub:{arch}:{version}" : $"intochat_drm_shell:DRM-GBM-EGL:{arch}:{version}:PageAlign16K";
+        var drmBin = isEnclave ? BuildSyntheticElfStub(drmFallback) : TryReadCompiledBinary(Path.Combine("/tmp", "intochat_drm_build", "intochat_drm_shell"), drmFallback);
+        return SovereignRootfsStager.StageMinimalZeroShellRootfs(repoRoot, workStage, kernelBin, sandboxBin, drmBin, sourceDateEpoch);
     }
+
+    private static byte[] TryReadCompiledBinary(string candidatePath, string deterministicStubLabel)
+        => File.Exists(candidatePath) ? File.ReadAllBytes(candidatePath) : BuildSyntheticElfStub(deterministicStubLabel);
+
+    private static byte[] BuildSyntheticElfStub(string label)
+        => [0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0, .. Encoding.UTF8.GetBytes(label)];
 
     private static (string ImgZstPath, string IsoPath, string UkiPath) WriteDiskArtifacts(string outputDir, string suffix, byte[] ukiBytes, byte[] erofsBytes)
     {
@@ -215,8 +218,14 @@ public static class SovereignOsImagePackager
     private static SovereignOsSignedManifest SignManifest(SovereignOsSignedManifest unsignedManifest, ReadOnlySpan<byte> ed25519PrivateKey32)
     {
         if (ed25519PrivateKey32.Length != 32) { throw new ArgumentException("Ed25519 private key seed must be 32 bytes.", nameof(ed25519PrivateKey32)); }
-        var payload = string.Create(CultureInfo.InvariantCulture, $"intochat-os-release-v1\nversion={unsignedManifest.Version}\nepoch={unsignedManifest.SecurityEpoch}\narch={unsignedManifest.Architecture}\nrootfs_sha256={unsignedManifest.RootfsImageSha256.ToLowerInvariant()}\nverity_root={unsignedManifest.DmVerityRootHash.ToLowerInvariant()}\nuki_sha256={unsignedManifest.SignedUkiSha256.ToLowerInvariant()}\nbytes={unsignedManifest.CompressedBytes}\n");
-        var canonical = Encoding.UTF8.GetBytes(payload);
+        var canonical = CanonicalReleaseSigningPayload.BuildOsReleaseV1Bytes(
+            unsignedManifest.Version,
+            unsignedManifest.SecurityEpoch,
+            unsignedManifest.Architecture,
+            unsignedManifest.RootfsImageSha256,
+            unsignedManifest.DmVerityRootHash,
+            unsignedManifest.SignedUkiSha256,
+            unsignedManifest.CompressedBytes);
         var signer = new Ed25519Signer();
         signer.Init(forSigning: true, new Ed25519PrivateKeyParameters(ed25519PrivateKey32.ToArray(), 0));
         signer.BlockUpdate(canonical, 0, canonical.Length);

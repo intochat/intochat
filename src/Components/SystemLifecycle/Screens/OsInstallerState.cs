@@ -22,7 +22,8 @@ public sealed record OsInstallerAcknowledgeRecoveryKit : Signal;
 public sealed record OsInstallerSetCustodyOptions(
     string BootPin = "",
     bool EnrollCustomSecureBootKeys = false,
-    bool IncludeOptionRomCa = true) : Signal;
+    bool IncludeOptionRomCa = true,
+    OsInstallLayoutMode LayoutMode = OsInstallLayoutMode.WholeDiskAppliance) : Signal;
 
 [Signal("installer.flash-and-seal")]
 public sealed record OsInstallerFlashAndSeal(string TypedDiskSerial = "") : Signal;
@@ -39,7 +40,8 @@ public sealed record OsInstallerState(
     bool RecoveryKitAcknowledgedAndScrubbed,
     int ProgressPercent,
     string StatusMessage,
-    string? ErrorMessage)
+    string? ErrorMessage,
+    OsInstallLayoutMode LayoutMode = OsInstallLayoutMode.WholeDiskAppliance)
 {
     public OsInstallerState()
         : this(

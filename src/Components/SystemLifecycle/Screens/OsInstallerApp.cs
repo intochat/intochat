@@ -141,12 +141,16 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
         }
 
         _volatileBootPin = request.BootPin.Trim();
+        var enrollPk = request.LayoutMode != OsInstallLayoutMode.AlongsideExistingOs && request.EnrollCustomSecureBootKeys;
         return Store(State with
         {
             BootPinConfigured = true,
-            EnrollCustomSecureBootKeys = request.EnrollCustomSecureBootKeys,
+            LayoutMode = request.LayoutMode,
+            EnrollCustomSecureBootKeys = enrollPk,
             IncludeOptionRomUefiCa = request.IncludeOptionRomCa,
-            StatusMessage = "Boot PIN and Secure Boot custody preferences staged.",
+            StatusMessage = request.LayoutMode == OsInstallLayoutMode.AlongsideExistingOs
+                ? "Boot PIN staged for Dual-Boot coexistence (existing ESP & Windows Secure Boot PK preserved)."
+                : "Boot PIN and Secure Boot custody preferences staged.",
             ErrorMessage = null,
         });
     }
@@ -171,7 +175,7 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
     private async Task<bool> TryConfirmInstallAsync(string planId)
     {
         if (_confirmations is null) { return true; }
-        var result = await _confirmations.Confirm(OsInstallerFlow.BuildWipeConfirmationPlan(planId, State.SelectedDiskSerial!));
+        var result = await _confirmations.Confirm(OsInstallerFlow.BuildWipeConfirmationPlan(planId, State.SelectedDiskSerial!, State.LayoutMode));
         if (result.Approved) { return true; }
         await Store(State with { Phase = OsInstallPhase.ConfirmAndCustody, ErrorMessage = $"Installation cancelled: human confirmation was not approved ({result.Reason})." });
         return false;
@@ -179,25 +183,13 @@ public sealed class OsInstallerApp : AggregateScreen<OsInstallerState>
 
     private async Task ExecuteFlashAndSealAsync(string planId)
     {
-        await Store(State with
-        {
-            Phase = OsInstallPhase.FlashingAndSealing,
-            ProgressPercent = 10,
-            ErrorMessage = null,
-            StatusMessage = $"Step 3 of 3 · Flashing {State.SelectedDiskPath} & sealing TPM 2.0 PCR 7+11…",
-        });
+        await Store(State with { Phase = OsInstallPhase.FlashingAndSealing, ProgressPercent = 10, ErrorMessage = null, StatusMessage = $"Step 3 of 3 · Flashing {State.SelectedDiskPath} & sealing TPM 2.0 PCR 7+11…" });
         try
         {
             var spec = new InstallPlanSpec(State.SelectedDiskPath!, State.SelectedDiskSerial!, planId, _volatileBootPin!,
-                State.EnrollCustomSecureBootKeys, State.IncludeOptionRomUefiCa, _volatileRecoveryKit!.KeyMaterial32);
+                State.EnrollCustomSecureBootKeys, State.IncludeOptionRomUefiCa, _volatileRecoveryKit!.KeyMaterial32, State.LayoutMode);
             await _installer.InstallToDiskAsync(spec, progress: null, CancellationToken.None);
-            await Store(State with
-            {
-                Phase = OsInstallPhase.Completed,
-                ProgressPercent = 100,
-                ErrorMessage = null,
-                StatusMessage = "IntoChat Sovereign OS installed and TPM 2.0 PCR 7+11 sealed. Remove live USB and reboot."
-            });
+            await Store(State with { Phase = OsInstallPhase.Completed, ProgressPercent = 100, ErrorMessage = null, StatusMessage = "IntoChat Sovereign OS installed and TPM 2.0 PCR 7+11 sealed. Remove live USB and reboot." });
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or PlatformNotSupportedException or IOException)
         {

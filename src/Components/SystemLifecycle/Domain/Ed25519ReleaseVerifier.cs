@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using IntoChat.OS.Contracts.Platform;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -22,10 +21,7 @@ public sealed class Ed25519ReleaseVerifier
             return;
         }
 
-        var keys = trustedPublicKeys
-            .Select(ValidatePublicKey)
-            .ToArray();
-
+        var keys = trustedPublicKeys.Select(ValidatePublicKey).ToArray();
         if (keys.Length == 0)
         {
             throw new ArgumentException("At least one pinned Ed25519 release public key is required.");
@@ -47,25 +43,27 @@ public sealed class Ed25519ReleaseVerifier
     public static byte[] BuildCanonicalSigningBytes(SignedOsReleaseManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
-        var inv = CultureInfo.InvariantCulture;
-        var payload = string.Create(
-            inv,
-            $"intochat-os-release-v1\nversion={manifest.Version}\nepoch={manifest.SecurityEpoch}\narch={manifest.Architecture}\nrootfs_sha256={manifest.RootfsImageSha256.ToLowerInvariant()}\nverity_root={manifest.DmVerityRootHash.ToLowerInvariant()}\nuki_sha256={manifest.SignedUkiSha256.ToLowerInvariant()}\nbytes={manifest.CompressedBytes}\n");
-        return Encoding.UTF8.GetBytes(payload);
+        return CanonicalReleaseSigningPayload.BuildOsReleaseV1Bytes(
+            manifest.Version,
+            manifest.SecurityEpoch,
+            manifest.Architecture,
+            manifest.RootfsImageSha256,
+            manifest.DmVerityRootHash,
+            manifest.SignedUkiSha256,
+            manifest.CompressedBytes);
     }
 
     public static SignedOsReleaseManifest SignManifest(SignedOsReleaseManifest unsignedManifest, ReadOnlySpan<byte> ed25519PrivateKey32)
     {
         ArgumentNullException.ThrowIfNull(unsignedManifest);
-        if (ed25519PrivateKey32.Length != 32)
+        if (ed25519PrivateKey32.Length != PublicKeyBytes)
         {
             throw new ArgumentException("Ed25519 private key seed must be 32 bytes.", nameof(ed25519PrivateKey32));
         }
 
         var canonical = BuildCanonicalSigningBytes(unsignedManifest);
-        var priv = new Ed25519PrivateKeyParameters(ed25519PrivateKey32.ToArray(), 0);
         var signer = new Ed25519Signer();
-        signer.Init(forSigning: true, priv);
+        signer.Init(forSigning: true, new Ed25519PrivateKeyParameters(ed25519PrivateKey32.ToArray(), 0));
         signer.BlockUpdate(canonical, 0, canonical.Length);
         return unsignedManifest with { Ed25519Signature = signer.GenerateSignature() };
     }
@@ -79,7 +77,7 @@ public sealed class Ed25519ReleaseVerifier
 
         ValidateManifestFields(manifest, minimumAcceptedSecurityEpoch, expectedArchitecture);
         var canonical = BuildCanonicalSigningBytes(manifest);
-        if (!VerifyAgainstPinnedKeys(canonical, manifest.Ed25519Signature!))
+        if (!VerifyAgainstPinnedKeys(canonical, manifest.Ed25519Signature))
         {
             throw new InvalidOperationException("Ed25519 signature verification failed against all pinned IntoChat Release Root keys.");
         }
@@ -110,20 +108,15 @@ public sealed class Ed25519ReleaseVerifier
             throw new InvalidOperationException("Release manifest version is empty.");
         }
 
-        if (!string.Equals(manifest.Architecture, expectedArch, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"Release manifest architecture '{manifest.Architecture}' does not match host '{expectedArch}'.");
-        }
+        PlatformLifecycleRules.Enforce(
+            "VerifyReleaseManifest",
+            PlatformLifecycleRules.ArchitectureMatchesHost(expectedArch, manifest.Architecture),
+            PlatformLifecycleRules.SecurityEpochMonotonic(minEpoch, manifest.SecurityEpoch),
+            PlatformLifecycleRules.ValidDigestHex64(manifest.RootfsImageSha256, nameof(manifest.RootfsImageSha256)),
+            PlatformLifecycleRules.ValidDigestHex64(manifest.DmVerityRootHash, nameof(manifest.DmVerityRootHash)),
+            PlatformLifecycleRules.ValidDigestHex64(manifest.SignedUkiSha256, nameof(manifest.SignedUkiSha256)));
 
-        if (manifest.SecurityEpoch < minEpoch)
-        {
-            throw new InvalidOperationException($"Anti-rollback violation: release SecurityEpoch {manifest.SecurityEpoch} is older than device minimum epoch {minEpoch}.");
-        }
-
-        ValidateHex64(manifest.RootfsImageSha256, nameof(manifest.RootfsImageSha256));
-        ValidateHex64(manifest.DmVerityRootHash, nameof(manifest.DmVerityRootHash));
-        ValidateHex64(manifest.SignedUkiSha256, nameof(manifest.SignedUkiSha256));
-        if (manifest.Ed25519Signature is null || manifest.Ed25519Signature.Length != SignatureBytes)
+        if (manifest.Ed25519Signature is not { Length: SignatureBytes })
         {
             throw new InvalidOperationException("Release manifest carries a missing or malformed Ed25519 signature.");
         }
@@ -131,19 +124,11 @@ public sealed class Ed25519ReleaseVerifier
 
     private static byte[] ValidatePublicKey(byte[]? k)
     {
-        if (k is null || k.Length != PublicKeyBytes)
+        if (k is not { Length: PublicKeyBytes })
         {
             throw new ArgumentException($"Ed25519 public key must be {PublicKeyBytes} bytes.");
         }
 
         return (byte[])k.Clone();
-    }
-
-    private static void ValidateHex64(string value, string fieldName)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Length != 64 || !value.All(Uri.IsHexDigit))
-        {
-            throw new InvalidOperationException($"Manifest field '{fieldName}' must be a 64-char SHA-256 hex digest.");
-        }
     }
 }

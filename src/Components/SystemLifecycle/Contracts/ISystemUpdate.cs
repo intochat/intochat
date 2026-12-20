@@ -35,16 +35,23 @@ public enum OsInstallPhase
     Failed = 4,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<OsInstallLayoutMode>))]
+public enum OsInstallLayoutMode
+{
+    WholeDiskAppliance = 0,
+    AlongsideExistingOs = 1,
+}
+
 public sealed record SignedOsReleaseManifest(
-    string Version,
-    long SecurityEpoch,
-    string Architecture,
-    string RootfsImageSha256,
-    string DmVerityRootHash,
-    string SignedUkiSha256,
-    long CompressedBytes,
-    byte[] Ed25519Signature,
-    string? DownloadUrl = null);
+    [property: JsonPropertyName("Version")] string Version,
+    [property: JsonPropertyName("SecurityEpoch")] long SecurityEpoch,
+    [property: JsonPropertyName("Architecture")] string Architecture,
+    [property: JsonPropertyName("RootfsImageSha256")] string RootfsImageSha256,
+    [property: JsonPropertyName("DmVerityRootHash")] string DmVerityRootHash,
+    [property: JsonPropertyName("SignedUkiSha256")] string SignedUkiSha256,
+    [property: JsonPropertyName("CompressedBytes")] long CompressedBytes,
+    [property: JsonPropertyName("Ed25519Signature")] byte[] Ed25519Signature,
+    [property: JsonPropertyName("DownloadUrl")] string? DownloadUrl = null);
 
 public sealed record SystemUpdateSnapshot(
     string CurrentVersion,
@@ -65,7 +72,9 @@ public sealed record CandidateNvmeDisk(
     string Model,
     string Serial,
     long CapacityBytes,
-    bool IsBootSourceUsb);
+    bool IsBootSourceUsb,
+    bool HasExistingEsp = false,
+    long UnallocatedBytes = 0);
 
 public sealed record HardwareInstallReadiness(
     string CpuArchitecture,

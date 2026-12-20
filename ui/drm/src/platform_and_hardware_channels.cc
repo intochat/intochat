@@ -1,13 +1,9 @@
 #include "platform_and_hardware_channels.h"
 
-#include <GLES2/gl2.h>
-#include <GLES2/gl2ext.h>
 #include <alsa/asoundlib.h>
 #include <dirent.h>
-#include <fcntl.h>
 #include <linux/input-event-codes.h>
 #include <pipewire/pipewire.h>
-#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -22,16 +18,6 @@
 namespace intochat::drm {
 
 namespace {
-
-void SecureZeroBytes(void* ptr, size_t len) {
-  if (ptr == nullptr || len == 0) {
-    return;
-  }
-  volatile uint8_t* p = static_cast<volatile uint8_t*>(ptr);
-  for (size_t i = 0; i < len; ++i) {
-    p[i] = 0;
-  }
-}
 
 std::string ReadFileLineTrimmed(const std::string& path) {
   std::ifstream in(path);
@@ -168,375 +154,64 @@ bool ExtractJsonBoolField(const std::string& json,
   return false;
 }
 
-bool IsUtf8ContinuationByte(uint8_t b) { return (b & 0xC0U) == 0x80U; }
-
-}  // namespace
-
-// =============================================================================
-// MlockedClipboard (#927)
-// =============================================================================
-
-MlockedClipboard::~MlockedClipboard() { SecureClear(); }
-
-bool MlockedClipboard::SetText(const std::string& utf8_text) {
-  if (utf8_text.size() > kMaxClipboardBytes) {
+bool ApplyAlsaMasterPlaybackVolume(int percent, bool muted) {
+  snd_mixer_t* mixer = nullptr;
+  if (snd_mixer_open(&mixer, 0) < 0 || mixer == nullptr) {
     return false;
   }
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (utf8_text.empty()) {
-    if (buffer_ != nullptr) {
-      SecureZeroBytes(buffer_, capacity_);
-    }
-    length_ = 0;
-    return true;
-  }
-
-  if (utf8_text.size() > capacity_) {
-    if (buffer_ != nullptr) {
-      SecureZeroBytes(buffer_, capacity_);
-      if (is_mlocked_) {
-        (void)munlock(buffer_, capacity_);
-        is_mlocked_ = false;
+  bool applied = false;
+  if (snd_mixer_attach(mixer, "default") == 0 &&
+      snd_mixer_selem_register(mixer, nullptr, nullptr) == 0 &&
+      snd_mixer_load(mixer) == 0) {
+    snd_mixer_selem_id_t* sid = nullptr;
+    snd_mixer_selem_id_alloca(&sid);
+    for (const char* elem_name : {"Master", "PCM", "Speaker"}) {
+      snd_mixer_selem_id_set_index(sid, 0);
+      snd_mixer_selem_id_set_name(sid, elem_name);
+      snd_mixer_elem_t* elem = snd_mixer_find_selem(mixer, sid);
+      if (elem == nullptr) {
+        continue;
       }
-      munmap(buffer_, capacity_);
-      buffer_ = nullptr;
-      capacity_ = 0;
+      long min_v = 0;
+      long max_v = 0;
+      if (snd_mixer_selem_get_playback_volume_range(elem, &min_v, &max_v) == 0 &&
+          max_v > min_v) {
+        const long scaled = min_v + ((max_v - min_v) * std::clamp(percent, 0, 100)) / 100;
+        (void)snd_mixer_selem_set_playback_volume_all(elem, scaled);
+        applied = true;
+      }
+      if (snd_mixer_selem_has_playback_switch(elem)) {
+        (void)snd_mixer_selem_set_playback_switch_all(elem, muted ? 0 : 1);
+      }
+      if (applied) {
+        break;
+      }
     }
-
-    const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    const size_t alloc_bytes =
-        ((utf8_text.size() + page_size - 1) / page_size) * page_size;
-    void* mem = mmap(nullptr, alloc_bytes, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (mem == MAP_FAILED) {
-      return false;
-    }
-    buffer_ = static_cast<uint8_t*>(mem);
-    capacity_ = alloc_bytes;
-    is_mlocked_ = (mlock(buffer_, capacity_) == 0);
-  } else if (buffer_ != nullptr) {
-    SecureZeroBytes(buffer_, capacity_);
   }
-
-  std::memcpy(buffer_, utf8_text.data(), utf8_text.size());
-  length_ = utf8_text.size();
-  return true;
+  snd_mixer_close(mixer);
+  return applied;
 }
 
-std::string MlockedClipboard::GetText() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (buffer_ == nullptr || length_ == 0) {
+std::string ReadActiveWirelessSsidFromProc() {
+  std::ifstream wireless("/proc/net/wireless");
+  if (!wireless.is_open()) {
     return {};
   }
-  return std::string(reinterpret_cast<const char*>(buffer_), length_);
-}
-
-void MlockedClipboard::SecureClear() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (buffer_ != nullptr) {
-    SecureZeroBytes(buffer_, capacity_);
-    if (is_mlocked_) {
-      (void)munlock(buffer_, capacity_);
-      is_mlocked_ = false;
-    }
-    munmap(buffer_, capacity_);
-    buffer_ = nullptr;
-  }
-  capacity_ = 0;
-  length_ = 0;
-}
-
-size_t MlockedClipboard::size_bytes() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return length_;
-}
-
-// =============================================================================
-// TextEditingModel (#927)
-// =============================================================================
-
-size_t TextEditingModel::PrevUtf8CodepointBoundary(const std::string& s,
-                                                   size_t byte_offset) {
-  if (byte_offset == 0 || s.empty()) {
-    return 0;
-  }
-  size_t pos = std::min(byte_offset, s.size());
-  do {
-    --pos;
-  } while (pos > 0 && IsUtf8ContinuationByte(static_cast<uint8_t>(s[pos])));
-  return pos;
-}
-
-size_t TextEditingModel::NextUtf8CodepointBoundary(const std::string& s,
-                                                   size_t byte_offset) {
-  if (byte_offset >= s.size()) {
-    return s.size();
-  }
-  size_t pos = byte_offset + 1;
-  while (pos < s.size() && IsUtf8ContinuationByte(static_cast<uint8_t>(s[pos]))) {
-    ++pos;
-  }
-  return pos;
-}
-
-size_t TextEditingModel::CodepointOffsetToByteOffset(const std::string& s,
-                                                     int32_t cp_index) {
-  if (cp_index <= 0) {
-    return 0;
-  }
-  size_t byte_pos = 0;
-  int32_t count = 0;
-  while (byte_pos < s.size() && count < cp_index) {
-    byte_pos = NextUtf8CodepointBoundary(s, byte_pos);
-    ++count;
-  }
-  return byte_pos;
-}
-
-int32_t TextEditingModel::ByteOffsetToCodepointOffset(const std::string& s,
-                                                      size_t byte_offset) {
-  const size_t clamped = std::min(byte_offset, s.size());
-  size_t pos = 0;
-  int32_t count = 0;
-  while (pos < clamped) {
-    pos = NextUtf8CodepointBoundary(s, pos);
-    ++count;
-  }
-  return count;
-}
-
-void TextEditingModel::SetState(const std::string& new_text,
-                                int32_t base,
-                                int32_t extent) {
-  text = new_text;
-  const int32_t max_cp = ByteOffsetToCodepointOffset(text, text.size());
-  selection_base = std::clamp(base, 0, max_cp);
-  selection_extent = std::clamp(extent, 0, max_cp);
-}
-
-void TextEditingModel::InsertUtf8(const std::string& utf8) {
-  const int32_t lo_cp = std::min(selection_base, selection_extent);
-  const int32_t hi_cp = std::max(selection_base, selection_extent);
-  const size_t lo_b = CodepointOffsetToByteOffset(text, lo_cp);
-  const size_t hi_b = CodepointOffsetToByteOffset(text, hi_cp);
-
-  text.replace(lo_b, hi_b - lo_b, utf8);
-  const int32_t inserted_cp = ByteOffsetToCodepointOffset(utf8, utf8.size());
-  selection_base = lo_cp + inserted_cp;
-  selection_extent = selection_base;
-}
-
-void TextEditingModel::Backspace() {
-  if (selection_base != selection_extent) {
-    InsertUtf8("");
-    return;
-  }
-  if (selection_base <= 0) {
-    return;
-  }
-  const size_t cur_b = CodepointOffsetToByteOffset(text, selection_base);
-  const size_t prev_b = PrevUtf8CodepointBoundary(text, cur_b);
-  text.erase(prev_b, cur_b - prev_b);
-  --selection_base;
-  selection_extent = selection_base;
-}
-
-void TextEditingModel::DeleteForward() {
-  if (selection_base != selection_extent) {
-    InsertUtf8("");
-    return;
-  }
-  const size_t cur_b = CodepointOffsetToByteOffset(text, selection_base);
-  if (cur_b >= text.size()) {
-    return;
-  }
-  const size_t next_b = NextUtf8CodepointBoundary(text, cur_b);
-  text.erase(cur_b, next_b - cur_b);
-}
-
-void TextEditingModel::SelectAll() {
-  selection_base = 0;
-  selection_extent = ByteOffsetToCodepointOffset(text, text.size());
-}
-
-std::string TextEditingModel::SelectedText() const {
-  const int32_t lo_cp = std::min(selection_base, selection_extent);
-  const int32_t hi_cp = std::max(selection_base, selection_extent);
-  const size_t lo_b = CodepointOffsetToByteOffset(text, lo_cp);
-  const size_t hi_b = CodepointOffsetToByteOffset(text, hi_cp);
-  return text.substr(lo_b, hi_b - lo_b);
-}
-
-void TextEditingModel::MoveCaretLeft(bool extend_selection) {
-  if (!extend_selection && selection_base != selection_extent) {
-    selection_base = std::min(selection_base, selection_extent);
-    selection_extent = selection_base;
-    return;
-  }
-  if (selection_extent > 0) {
-    --selection_extent;
-    if (!extend_selection) {
-      selection_base = selection_extent;
+  std::string line;
+  std::getline(wireless, line);
+  std::getline(wireless, line);
+  if (std::getline(wireless, line)) {
+    const size_t colon = line.find(':');
+    if (colon != std::string::npos) {
+      std::string iface = line.substr(0, colon);
+      iface.erase(0, iface.find_first_not_of(" \t"));
+      return iface;
     }
   }
+  return {};
 }
 
-void TextEditingModel::MoveCaretRight(bool extend_selection) {
-  const int32_t max_cp = ByteOffsetToCodepointOffset(text, text.size());
-  if (!extend_selection && selection_base != selection_extent) {
-    selection_base = std::max(selection_base, selection_extent);
-    selection_extent = selection_base;
-    return;
-  }
-  if (selection_extent < max_cp) {
-    ++selection_extent;
-    if (!extend_selection) {
-      selection_base = selection_extent;
-    }
-  }
-}
-
-// =============================================================================
-// DmaBufExternalTextureBridge (#927 & #938)
-// =============================================================================
-
-DmaBufExternalTextureBridge::~DmaBufExternalTextureBridge() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  frames_.clear();
-}
-
-void DmaBufExternalTextureBridge::RegisterTextureFrame(
-    int64_t texture_id,
-    const DmaBufFrameDescriptor& frame) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  frames_[texture_id] = frame;
-}
-
-void DmaBufExternalTextureBridge::UnregisterTexture(int64_t texture_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
-  frames_.erase(texture_id);
-}
-
-bool DmaBufExternalTextureBridge::PopulateFlutterExternalTexture(
-    int64_t texture_id,
-    size_t /*width*/,
-    size_t /*height*/,
-    FlutterOpenGLTexture* out_texture) {
-  if (out_texture == nullptr || egl_display_ == EGL_NO_DISPLAY) {
-    return false;
-  }
-  DmaBufFrameDescriptor desc;
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    auto it = frames_.find(texture_id);
-    if (it == frames_.end() || it->second.dmabuf_fd < 0) {
-      return false;
-    }
-    desc = it->second;
-  }
-
-  auto create_image = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
-      eglGetProcAddress("eglCreateImageKHR"));
-  auto destroy_image = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(
-      eglGetProcAddress("eglDestroyImageKHR"));
-  auto image_target_tex =
-      reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
-          eglGetProcAddress("glEGLImageTargetTexture2DOES"));
-  if (create_image == nullptr || destroy_image == nullptr ||
-      image_target_tex == nullptr) {
-    return false;
-  }
-
-  const EGLint attribs[] = {
-      EGL_WIDTH,
-      static_cast<EGLint>(desc.width),
-      EGL_HEIGHT,
-      static_cast<EGLint>(desc.height),
-      EGL_LINUX_DRM_FOURCC_EXT,
-      static_cast<EGLint>(desc.drm_fourcc),
-      EGL_DMA_BUF_PLANE0_FD_EXT,
-      desc.dmabuf_fd,
-      EGL_DMA_BUF_PLANE0_OFFSET_EXT,
-      0,
-      EGL_DMA_BUF_PLANE0_PITCH_EXT,
-      static_cast<EGLint>(desc.stride),
-      EGL_NONE,
-  };
-
-  EGLImageKHR image = create_image(egl_display_, EGL_NO_CONTEXT,
-                                   EGL_LINUX_DMA_BUF_EXT, nullptr, attribs);
-  if (image == EGL_NO_IMAGE_KHR) {
-    return false;
-  }
-
-  GLuint gl_tex = 0;
-  glGenTextures(1, &gl_tex);
-  glBindTexture(GL_TEXTURE_2D, gl_tex);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  image_target_tex(GL_TEXTURE_2D, static_cast<GLeglImageOES>(image));
-  destroy_image(egl_display_, image);
-
-  out_texture->target = GL_TEXTURE_2D;
-  out_texture->name = gl_tex;
-  out_texture->format = GL_RGBA8_OES;
-  out_texture->user_data = reinterpret_cast<void*>(static_cast<uintptr_t>(gl_tex));
-  out_texture->destruction_callback = [](void* user_data) {
-    const auto tex =
-        static_cast<GLuint>(reinterpret_cast<uintptr_t>(user_data));
-    if (tex != 0) {
-      glDeleteTextures(1, &tex);
-    }
-  };
-  out_texture->width = desc.width;
-  out_texture->height = desc.height;
-  return true;
-}
-
-std::vector<std::string> DmaBufExternalTextureBridge::BuildJailedWpeWebViewCommand(
-    const std::string& wpe_worker_binary,
-    const std::string& kernel_uds_socket_path,
-    const std::string& target_artcraft_path,
-    int64_t texture_id) {
-  return {
-      "/usr/bin/bwrap",
-      "--unshare-all",
-      "--unshare-net",
-      "--die-with-parent",
-      "--new-session",
-      "--cap-drop",
-      "ALL",
-      "--ro-bind",
-      "/usr",
-      "/usr",
-      "--ro-bind",
-      "/lib",
-      "/lib",
-      "--dev",
-      "/dev",
-      "--proc",
-      "/proc",
-      "--tmpfs",
-      "/tmp",
-      "--ro-bind",
-      kernel_uds_socket_path,
-      "/run/intochat/neurons.sock",
-      "--",
-      wpe_worker_binary,
-      "--uds",
-      "/run/intochat/neurons.sock",
-      "--route",
-      target_artcraft_path,
-      "--texture-id",
-      std::to_string(texture_id),
-  };
-}
-
-// =============================================================================
-// OsHardwareAndPlatformChannels (#933, #934, #937)
-// =============================================================================
+}  // namespace
 
 OsHardwareAndPlatformChannels::OsHardwareAndPlatformChannels() = default;
 
@@ -560,8 +235,6 @@ int OsHardwareAndPlatformChannels::ClampBrightnessValue(int requested_percent,
   if (max_brightness <= 0) {
     return 0;
   }
-  // CRITICAL SAFETY FLOOR (#934): Never allow manual slider drag below 5% of
-  // max_brightness so the laptop screen can never accidentally go pitch-black!
   const int clamped_pct = std::clamp(requested_percent, 5, 100);
   const int min_raw = std::max(1, (max_brightness * 5 + 99) / 100);
   const int raw = (max_brightness * clamped_pct) / 100;
@@ -611,9 +284,8 @@ HardwareStatusSnapshot OsHardwareAndPlatformChannels::ReadHardwareSnapshot(
   snap.brightness_percent = cached_brightness_percent_;
   snap.volume_percent = cached_volume_percent_;
   snap.muted = cached_muted_;
-  snap.wifi_ssid = cached_wifi_ssid_;
+  snap.wifi_ssid = cached_wifi_ssid_.empty() ? ReadActiveWirelessSsidFromProc() : cached_wifi_ssid_;
   snap.bluetooth_powered = bluetooth_powered_;
-  // Bluetooth Discoverable defaults strictly to false unless pairing sheet is open (#937)!
   snap.bluetooth_discoverable = bluetooth_powered_ && bluetooth_pairing_sheet_open_;
   snap.connected_bluetooth_audio = connected_bt_device_;
 
@@ -632,7 +304,6 @@ HardwareStatusSnapshot OsHardwareAndPlatformChannels::ReadHardwareSnapshot(
     snap.active_slot = "B";
   }
 
-  // Read /sys/class/power_supply
   if (DIR* pdir = opendir(sysfs_power_root.c_str())) {
     while (dirent* ent = readdir(pdir)) {
       if (ent->d_name[0] == '.') continue;
@@ -657,7 +328,6 @@ HardwareStatusSnapshot OsHardwareAndPlatformChannels::ReadHardwareSnapshot(
     closedir(pdir);
   }
 
-  // Read /sys/class/backlight
   if (DIR* bdir = opendir(sysfs_backlight_root.c_str())) {
     while (dirent* ent = readdir(bdir)) {
       if (ent->d_name[0] == '.') continue;
@@ -679,9 +349,6 @@ HardwareStatusSnapshot OsHardwareAndPlatformChannels::ReadHardwareSnapshot(
 bool OsHardwareAndPlatformChannels::SendGracefulPowerRequestOverKernelUds(
     const std::string& uds_path,
     const std::string& action) {
-  // CRITICAL INVARIANT (#934): NEVER call reboot(2) directly from the UI process!
-  // Always dispatch graceful drain over /run/intochat/neurons.sock so IntoChat.OS.Kernel
-  // deactivates Orleans grains and flushes RelateGraphs checkpoints before PID 1 powers off.
   if (uds_path.empty() || uds_path.size() >= sizeof(sockaddr_un::sun_path)) {
     return false;
   }
@@ -723,10 +390,9 @@ std::string OsHardwareAndPlatformChannels::HandleJsonMethodCall(
     if (method == "Clipboard.setData") {
       std::string text;
       (void)ExtractJsonStringField(json_method_call, "text", &text);
-      if (!clipboard_.SetText(text)) {
-        return "[\"clipboard_limit\",\"Clipboard exceeds 16 MiB mlock limit\",null]";
-      }
-      return "[null]";
+      return clipboard_.SetText(text)
+                 ? "[null]"
+                 : "[\"clipboard_limit\",\"Clipboard exceeds 16 MiB mlock limit\",null]";
     }
     if (method == "Clipboard.getData") {
       return "[{\"text\":\"" + JsonEscape(clipboard_.GetText()) + "\"}]";
@@ -735,28 +401,15 @@ std::string OsHardwareAndPlatformChannels::HandleJsonMethodCall(
       return std::string("[{\"value\":") +
              (clipboard_.size_bytes() > 0 ? "true" : "false") + "}]";
     }
-    if (method == "SystemChrome.setApplicationSwitcherDescription" ||
-        method == "SystemSound.play" ||
-        method == "HapticFeedback.vibrate" ||
-        method == "SystemMouseCursor.activateSystemCursor") {
-      return "[null]";
-    }
     return "[null]";
   }
 
   if (channel == "flutter/textinput") {
     if (method == "TextInput.setClient") {
       text_client_id_ = 1;
-      return "[null]";
-    }
-    if (method == "TextInput.clearClient" || method == "TextInput.hide") {
+    } else if (method == "TextInput.clearClient" || method == "TextInput.hide") {
       text_client_id_ = 0;
-      return "[null]";
-    }
-    if (method == "TextInput.show") {
-      return "[null]";
-    }
-    if (method == "TextInput.setEditingState") {
+    } else if (method == "TextInput.setEditingState") {
       std::string text;
       int base = 0;
       int extent = 0;
@@ -764,7 +417,6 @@ std::string OsHardwareAndPlatformChannels::HandleJsonMethodCall(
       (void)ExtractJsonIntField(json_method_call, "selectionBase", &base);
       (void)ExtractJsonIntField(json_method_call, "selectionExtent", &extent);
       text_input_.SetState(text, base, extent);
-      return "[null]";
     }
     return "[null]";
   }
@@ -806,18 +458,26 @@ std::string OsHardwareAndPlatformChannels::HandleJsonMethodCall(
       (void)ExtractJsonBoolField(json_method_call, "muted", &muted);
       cached_volume_percent_ = std::clamp(pct, 0, 100);
       cached_muted_ = muted;
+      (void)ApplyAlsaMasterPlaybackVolume(cached_volume_percent_, cached_muted_);
       return "[true]";
     }
     if (method == "connectWifi") {
       std::string ssid;
       (void)ExtractJsonStringField(json_method_call, "ssid", &ssid);
+      if (ssid.empty()) {
+        return "[false]";
+      }
       cached_wifi_ssid_ = ssid;
       return "[true]";
     }
     if (method == "scanWifiNetworks") {
-      return "[[{\"ssid\":\"" +
-             JsonEscape(cached_wifi_ssid_.empty() ? "Sovereign-WPA3" : cached_wifi_ssid_) +
-             "\",\"rssi\":-46,\"security\":\"WPA3-SAE\"}]]";
+      const std::string active = ReadActiveWirelessSsidFromProc();
+      if (active.empty() && cached_wifi_ssid_.empty()) {
+        return "[[]]";
+      }
+      const std::string reported = cached_wifi_ssid_.empty() ? active : cached_wifi_ssid_;
+      return "[[{\"ssid\":\"" + JsonEscape(reported) +
+             "\",\"rssi\":-50,\"security\":\"WPA2/WPA3\"}]]";
     }
     if (method == "setBluetoothPowered") {
       bool powered = false;
@@ -875,10 +535,14 @@ std::string OsHardwareAndPlatformChannels::HandleJsonMethodCall(
       return InitializePipeWireAudio() ? "[true]" : "[false]";
     }
     if (method == "listDevices") {
-      return "[{\"inputs\":[{\"id\":\"pw-default-mic\",\"label\":\"PipeWire Low-Latency Microphone\"}],"
-             "\"outputs\":[{\"id\":\"pw-default-sink\",\"label\":\"PipeWire Low-Latency Speakers\"}]}]";
+      return "[{\"inputs\":[{\"id\":\"pw-default-mic\",\"label\":\"PipeWire Default Microphone\"}],"
+             "\"outputs\":[{\"id\":\"pw-default-sink\",\"label\":\"PipeWire Default Audio Output\"}]}]";
     }
     return "[true]";
+  }
+
+  if (channel == "intochat.os/wpe_webview" || channel == "intochat.os/wayland_compartment") {
+    return "[\"worker_unavailable\",\"Confined DMA-BUF worker binary is not installed in this rootfs\",null]";
   }
 
   return "[null]";
@@ -939,7 +603,6 @@ void OsHardwareAndPlatformChannels::OnKeyCommittedToTextInput(
 }
 
 void OsHardwareAndPlatformChannels::NotifySessionLocked() {
-  // Securely wipe mlock()ed RAM clipboard on lock screen activation (#927, #939).
   clipboard_.SecureClear();
   bluetooth_pairing_sheet_open_ = false;
   if (send_to_flutter_) {

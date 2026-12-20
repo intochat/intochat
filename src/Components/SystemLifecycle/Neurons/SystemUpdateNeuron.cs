@@ -33,7 +33,7 @@ internal sealed record SystemUpdateState(
             "1.0.0",
             1,
             OsSlot.SlotA,
-            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            string.Empty,
             SystemUpdatePhase.Idle,
             0,
             null,
@@ -191,16 +191,30 @@ internal sealed class SystemUpdateNeuron(
 
     private static SystemUpdateSnapshot ToSnapshot(SystemUpdateState s)
     {
-        var standby = s.ActiveSlot switch
+        var live = HostBootAttestationProbe.ProbeCurrentHost();
+        var activeSlot = s.ActiveSlot == OsSlot.Unknown ? live.ActiveSlot : s.ActiveSlot;
+        var standby = activeSlot switch
         {
             OsSlot.SlotA => OsSlot.SlotB,
             OsSlot.SlotB => OsSlot.SlotA,
             _ => OsSlot.Unknown,
         };
+        var activeVerity = !string.IsNullOrWhiteSpace(s.ActiveDmVerityRootHash)
+            ? s.ActiveDmVerityRootHash
+            : live.ActiveDmVerityRootHash;
         return new SystemUpdateSnapshot(
-            s.CurrentVersion, s.MinimumSecurityEpoch, s.ActiveSlot, standby,
-            s.ActiveDmVerityRootHash, SecureBootActive: true, Tpm2Pcr7And11Sealed: true,
-            s.Phase, s.ProgressPercent, s.AvailableRelease, s.StagedSlotVersion, s.LastError);
+            s.CurrentVersion,
+            s.MinimumSecurityEpoch,
+            activeSlot,
+            standby,
+            activeVerity,
+            SecureBootActive: live.SecureBootActive,
+            Tpm2Pcr7And11Sealed: live.Tpm2Sealed,
+            s.Phase,
+            s.ProgressPercent,
+            s.AvailableRelease,
+            s.StagedSlotVersion,
+            s.LastError);
     }
 
     private void RequireOwnerOrModule()

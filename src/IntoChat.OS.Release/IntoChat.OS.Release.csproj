@@ -3,7 +3,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <Description>Bounded release, distribution packaging, companion bootstrap, QEMU/ISO virtualization, and local setup preflight for IntoChat OS.</Description>
   </PropertyGroup>
 

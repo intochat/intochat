@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
   }
 
   const auto cfg = VerityLuksStateMachine::ParseBakedKernelCmdline(cmdline_buf);
-  if (!cfg.valid || !IsValidHexDigest64(cfg.verity_root_hash)) {
+  if (!cfg.valid || !IsValidHexDigest64(cfg.verity_roothash)) {
     ::sync();
     ::reboot(RB_POWER_OFF);
     return 1;
