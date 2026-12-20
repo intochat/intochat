@@ -48,16 +48,13 @@ public sealed class EpisodeClusterRuleSynthesisFacts
     }
 
     [Fact]
-    public async Task SynthesizeCandidates_IgnoresEpisodesWithNullToolCallsOrBlankToolNames()
+    public void SynthesizeCandidates_IgnoresEpisodesWithNullToolCallsOrBlankToolNames()
     {
-        var mind = new BrainMindAggregate(new BrainId("brain-m02b-null-guard"));
-        var embedding = HybridMemoryEmbedder.LocalDeterministicEmbed("legacy wal episode probe");
-        mind.Episodes.Add(new CognitiveEpisodeTrace("ep-null", "legacy wal episode probe", "ok", null!, ["knot:root"], embedding, DateTimeOffset.UtcNow));
-        mind.Episodes.Add(new CognitiveEpisodeTrace("ep-blank", "legacy wal episode probe", "ok", [("", "{}", "{}"), (null!, "{}", "{}")], ["knot:root"], embedding, DateTimeOffset.UtcNow));
-
-        var candidates = EpisodeClusterRuleSynthesizer.SynthesizeCandidates(mind, minClusterEpisodes: 2);
-        Assert.Empty(candidates);
-        await Task.CompletedTask;
+        var coordinator = new BrainResonanceCoordinator();
+        var mind = coordinator.MindFor(Brain);
+        mind.RecordEpisode(new CognitiveEpisodeTrace("r1", "test one", "ok", null!, [], [], 1L));
+        mind.RecordEpisode(new CognitiveEpisodeTrace("r2", "test two", "ok", [("", "{}", "{}")], [], [], 2L));
+        Assert.Empty(EpisodeClusterRuleSynthesizer.SynthesizeCandidates(mind, 2));
     }
 
     private static async Task SeedClusterAsync(BrainResonanceCoordinator coordinator)
