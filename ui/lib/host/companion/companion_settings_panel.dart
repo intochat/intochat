@@ -249,7 +249,7 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
                     const SizedBox(height: 2),
                     Text(
                       _recordingHotkey
-                          ? 'Press a key combination (Esc to cancel)â€¦'
+                          ? 'Press a key combination (Esc to cancel)…'
                           : defaultTargetPlatform == TargetPlatform.macOS
                           ? 'Default: ⌘/+/ (double-tap / with ⌘). Click to record a new shortcut'
                           : 'Default: Ctrl+/+/ (double-tap / with Ctrl). Click to record a new shortcut',
@@ -287,7 +287,7 @@ class _CompanionSettingsPanelState extends State<CompanionSettingsPanel> {
                       ),
                       child: Text(
                         _recordingHotkey
-                            ? 'Listeningâ€¦'
+                            ? 'Listening…'
                             : widget.controller.globalHotkey,
                         style: UiType.textStyle(
                           12.5,

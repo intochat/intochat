@@ -3,7 +3,7 @@ part of 'warm_paper_onboarding.dart';
 extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
   Widget _buildPickBrainStep() {
     return _OnboardingCard(
-      eyebrow: 'STEP 1 OF 4 Â· UNDER 90 SECONDS',
+      eyebrow: 'STEP 1 OF 4 · UNDER 90 SECONDS',
       title: 'Pick your Brain',
       subtitle: 'Choose how Ino thinks. You can switch anytime from the model picker.',
       child: Column(
@@ -41,7 +41,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
 
   Widget _buildVoiceCheckStep() {
     return _OnboardingCard(
-      eyebrow: 'STEP 2 OF 4 Â· 10S LIVE VOICE CHECK',
+      eyebrow: 'STEP 2 OF 4 · 10S LIVE VOICE CHECK',
       title: 'Check your microphone',
       subtitle: 'Say a quick hello to confirm Ino can hear you clearly during live calls.',
       child: Column(
@@ -92,7 +92,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                   _voiceChecked
                       ? 'Microphone ready'
                       : (_voiceChecking
-                            ? 'Listeningâ€¦ ${_voiceSecondsLeft}s'
+                            ? 'Listening… ${_voiceSecondsLeft}s'
                             : 'Ready for a 10-second check'),
                   style: const TextStyle(
                     fontSize: 15,
@@ -104,7 +104,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                 Text(
                   _voiceChecked
                       ? 'Audio input verified. You can change devices anytime in-call.'
-                      : 'We only test locallyâ€”nothing is recorded or uploaded.',
+                      : 'We only test locally—nothing is recorded or uploaded.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 12.5,
@@ -145,9 +145,9 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
 
   Widget _buildDevicePairingStep() {
     return _OnboardingCard(
-      eyebrow: 'STEP 3 OF 4 Â· DEVICE PAIRING',
+      eyebrow: 'STEP 3 OF 4 · DEVICE PAIRING',
       title: 'Connect your other devices',
-      subtitle: 'Sign in on your phone or laptop to sync securely across your devicesâ€”no network setup needed.',
+      subtitle: 'Sign in on your phone or laptop to sync securely across your devices—no network setup needed.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -182,7 +182,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                       ),
                       SizedBox(height: 3),
                       Text(
-                        'Pair anytime via QR or 6-digit code in Settings â†’ Devices.',
+                        'Pair anytime via QR or 6-digit code in Settings → Devices.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: _WarmPaperOnboardingFlowState._inkMuted,
@@ -218,7 +218,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
         ? 'Cloud Free Spark'
         : 'Local Models';
     return _OnboardingCard(
-      eyebrow: 'STEP 4 OF 4 Â· READY',
+      eyebrow: 'STEP 4 OF 4 · READY',
       title: 'Your calm workspace is ready',
       subtitle:
           'Ino is set to $brainLabel. Start with a question, a voice call, or an empty page.',
@@ -252,7 +252,7 @@ extension _WarmPaperOnboardingSteps on _WarmPaperOnboardingFlowState {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Brain: $brainLabel Â· Voice: ${_voiceChecked ? "Verified" : "Ready"}',
+                  'Brain: $brainLabel · Voice: ${_voiceChecked ? "Verified" : "Ready"}',
                   style: const TextStyle(
                     fontSize: 12.5,
                     color: _WarmPaperOnboardingFlowState._inkMuted,

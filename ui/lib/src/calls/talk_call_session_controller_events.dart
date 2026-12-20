@@ -163,8 +163,8 @@ extension _TalkCallSessionControllerEvents on TalkCallSessionController {
     if (idx >= 0) {
       final existing = _captions[idx];
       if (!existing.isFinal) {
-        final nextText = interrupted && !existing.text.endsWith('â€”')
-            ? '${existing.text}â€”'
+        final nextText = interrupted && !existing.text.endsWith('—')
+            ? '${existing.text}—'
             : existing.text;
         _captions[idx] = CallCaptionEntry(
           turnId: existing.turnId,

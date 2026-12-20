@@ -161,8 +161,8 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
     final unavailableNote = activeChoice?.note?.trim();
     final tooltipText = unavailable
         ? (unavailableNote != null && unavailableNote.isNotEmpty
-              ? '$displayLabel Ã¢â‚¬â€ $unavailableNote'
-              : '$displayLabel Ã¢â‚¬â€ unavailable (click to switch model)')
+              ? '$displayLabel — $unavailableNote'
+              : '$displayLabel — unavailable (click to switch model)')
         : 'Model: $displayLabel (click to switch)';
 
     if (!_canOpen) {

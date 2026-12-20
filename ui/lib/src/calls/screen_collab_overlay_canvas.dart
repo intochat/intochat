@@ -87,7 +87,7 @@ extension _ScreenCollabStageCanvas on _ScreenCollabStageState {
                           _Badge(
                             icon: LucideIcons.volume2,
                             label: ctrl.isScreenShareMediaMode
-                                ? 'Audio Ã‚Â· 60fps Film'
+                                ? 'Audio · 60fps Film'
                                 : 'Audio Shared',
                             color: c.accent,
                           ),
@@ -119,7 +119,7 @@ extension _ScreenCollabStageCanvas on _ScreenCollabStageState {
                           else if (ctrl.isRemoteControlRequestedByMe)
                             _Badge(
                               icon: LucideIcons.clock,
-                              label: 'Waiting for approvalÃ¢â‚¬Â¦',
+                              label: 'Waiting for approval…',
                               color: c.textMuted,
                             )
                           else

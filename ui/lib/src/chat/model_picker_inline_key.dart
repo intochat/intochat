@@ -65,7 +65,7 @@ extension _ModelPickerInlineKey on _ModelPickerPopoverState {
               style: UiType.textStyle(12.5, color: c.textStrong),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: 'API keyÃ¢â‚¬Â¦',
+                hintText: 'API key…',
                 hintStyle: UiType.textStyle(12.5, color: c.textSubtle),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -101,7 +101,7 @@ extension _ModelPickerInlineKey on _ModelPickerPopoverState {
                       ),
                       onPressed: _savingKey ? null : widget.onOpenApiKeys,
                       child: Text(
-                        'Vault & API keys Ã¢â€ â€™',
+                        'Vault & API keys →',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: UiType.textStyle(
@@ -128,7 +128,7 @@ extension _ModelPickerInlineKey on _ModelPickerPopoverState {
                   ),
                   onPressed: _savingKey ? null : _submitInlineKey,
                   child: Text(
-                    _savingKey ? 'SavingÃ¢â‚¬Â¦' : 'Save & Use',
+                    _savingKey ? 'Saving…' : 'Save & Use',
                     style: UiType.textStyle(
                       12,
                       weight: FontWeight.w600,

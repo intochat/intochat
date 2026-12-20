@@ -122,7 +122,7 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                                         const SizedBox(height: 1),
                                         Text(
                                           canUnlockKey
-                                              ? '$note Â· Click to add â†’'
+                                              ? '$note · Click to add →'
                                               : note,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,

@@ -106,7 +106,7 @@ class _AttachmentPreviewCardState extends State<AttachmentPreviewCard> {
                       ),
                     ),
                     Text(
-                      '${widget.attachment.mediaType} Â· $sizeLabel',
+                      '${widget.attachment.mediaType} · $sizeLabel',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: UiType.textStyle(11.5, color: c.textMuted),

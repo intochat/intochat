@@ -101,7 +101,7 @@ extension _ScreenSharePickerDialogBody on _ScreenSharePickerDialogState {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Looking for screens and windowsâ€¦',
+                              'Looking for screens and windows…',
                               style: UiType.textStyle(13, color: c.textMuted),
                             ),
                           ],

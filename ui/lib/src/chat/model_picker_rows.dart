@@ -141,7 +141,7 @@ class _LocalGgufDownloadRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${gguf.sizeLabel} Â· ${gguf.ramLabel}',
+                    '${gguf.sizeLabel} · ${gguf.ramLabel}',
                     style: UiType.textStyle(11, color: c.textMuted),
                   ),
                 ],
@@ -182,7 +182,7 @@ class _LocalGgufDownloadRow extends StatelessWidget {
                 ),
                 onPressed: downloading ? null : onDownload,
                 child: Text(
-                  downloading ? 'Downloadingâ€¦' : 'Download',
+                  downloading ? 'Downloading…' : 'Download',
                   style: UiType.textStyle(
                     11,
                     weight: FontWeight.w600,

@@ -9,7 +9,7 @@ extension _ComputeUsagePanelSections on _ComputeUsagePanelState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Brain account Â· ${widget.workspaceName}',
+            'Brain account · ${widget.workspaceName}',
             style: UiType.textStyle(12.5, color: c.textMuted),
           ),
           const SizedBox(height: 12),
@@ -39,7 +39,7 @@ extension _ComputeUsagePanelSections on _ComputeUsagePanelState {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    'Loading computeâ€¦',
+                    'Loading compute…',
                     style: UiType.textStyle(13.5, color: c.textMuted),
                   ),
                 ],
@@ -83,7 +83,7 @@ extension _ComputeUsagePanelSections on _ComputeUsagePanelState {
                       child: UiMetricTile(
                         tileId: 'compute-spent',
                         appId: 'usage',
-                        title: 'Spent Â· last 30 days',
+                        title: 'Spent · last 30 days',
                         value: computeDollars(summary.spentMicros),
                         sparkline: spark,
                         statusLabel: '${summary.rows.length} groups',
@@ -258,7 +258,7 @@ extension _ComputeUsagePanelSections on _ComputeUsagePanelState {
     final proof = _summary?.enclaveAttestation;
     if (proof == null) return const SizedBox.shrink();
     final shortRoot = proof.dmVerityRootHash.length > 16
-        ? '${proof.dmVerityRootHash.substring(0, 16)}â€¦'
+        ? '${proof.dmVerityRootHash.substring(0, 16)}…'
         : proof.dmVerityRootHash;
     final hasHardwareTee =
         proof.cpuTeeKind.isNotEmpty && proof.gpuTeeKind.isNotEmpty;
@@ -305,14 +305,14 @@ extension _ComputeUsagePanelSections on _ComputeUsagePanelState {
             if (hasHardwareTee) ...[
               const SizedBox(height: 4),
               Text(
-                '${proof.cpuTeeKind} + ${proof.gpuTeeKind} Â· Operator Blind',
+                '${proof.cpuTeeKind} + ${proof.gpuTeeKind} · Operator Blind',
                 style: UiType.textStyle(12.5, color: c.textMuted),
               ),
             ],
             if (shortRoot.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
-                'Verified UKI Root $shortRoot Â· ${proof.verifiedAtUtc}',
+                'Verified UKI Root $shortRoot · ${proof.verifiedAtUtc}',
                 style: UiType.tabularStyle(12, color: c.textMuted),
               ),
             ],

@@ -208,4 +208,4 @@ String _accountingCounts(int? pending, int? unpriced, int? unknown) => [
   if (pending != null && pending > 0) '$pending pending',
   if (unpriced != null && unpriced > 0) '$unpriced unpriced',
   if (unknown != null && unknown > 0) '$unknown unknown',
-].join(' Â· ');
+].join(' · ');
