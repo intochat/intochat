@@ -23,7 +23,7 @@ internal static class DecisionHeadCompiler
         var tag = new VectorTag(Encoder: encoder, ReaderRevision: 1, Representation: refRep, Dimensions: refDim, Fields: ["context"]);
         var compatible = domainOutcomes.Where(o => o.Vector.Length == refDim && string.Equals(o.Representation, refRep, StringComparison.Ordinal)).ToArray();
         var negatives = compatible.Where(static o => o.OutcomeScore < 0.0).ToArray();
-        var positiveCases = compatible.Where(static o => o.OutcomeScore > 0.0).Select(o => new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag)).ToList();
+        var positiveCases = CollectActivePositives(compatible, tag);
         AppendSkillCases(matchingSkills, refRep, refDim, tag, negatives, positiveCases);
         var caseList = BuildTrainingCases(compatible, positiveCases, tag);
         if (caseList.Count == 0)
@@ -111,6 +111,23 @@ internal static class DecisionHeadCompiler
         return (first.Representation, first.Dimensions);
     }
 
+private static List<DecisionTrainingCase> CollectActivePositives(DecisionOutcomeRecord[] compatible, VectorTag tag)
+    {
+        var positives = new List<DecisionTrainingCase>();
+        for (var idx = 0; idx < compatible.Length; idx++)
+        {
+            var o = compatible[idx];
+            if (o.OutcomeScore <= 0.0) { continue; }
+            var overridden = false;
+            for (var j = idx + 1; j < compatible.Length; j++)
+            {
+                var later = compatible[j];
+                if (later.OutcomeScore < 0.0 && string.Equals(later.Action, o.Action, StringComparison.OrdinalIgnoreCase) && SimdOutcomeSlab.Dot(o.Vector, later.Vector) > 0.65f) { overridden = true; break; }
+            }
+            if (!overridden) { positives.Add(new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag)); }
+        }
+        return positives;
+    }
     private static void AppendSkillCases(
         SkillMountedHead[] skills,
         string refRep,

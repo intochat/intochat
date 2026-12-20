@@ -60,7 +60,7 @@ internal sealed class DecisionGateEngine(TimeProvider clock)
             return personalHit;
         }
 
-        if (DecisionGateScorer.TryEvalSkillOverlays(_caches, domain, featureVec, hasVec ? stimulus.VectorRepresentation : null, stimulus.CandidateActions, out var skillHit))
+        if (head is null && DecisionGateScorer.TryEvalSkillOverlays(_caches, domain, featureVec, hasVec ? stimulus.VectorRepresentation : null, stimulus.CandidateActions, out var skillHit))
         {
             return skillHit;
         }
