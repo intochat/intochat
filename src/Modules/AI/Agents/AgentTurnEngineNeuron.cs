@@ -87,6 +87,6 @@ internal sealed class AgentTurnEngineNeuron(
         }
     }
 
-    private AgentTurnExecutionHost CreateHost()
+    private TurnExecutionPipeline CreateHost()
         => new(Brain, Context, Id.Brain, services, inference, _logger, loggerFactory, _activeTurns);
 }

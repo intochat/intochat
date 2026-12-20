@@ -96,8 +96,8 @@ internal sealed class InoWorkbenchNeuron(
         return new InoDelegatedMissionResult(true, target, convId.Value, entryId.Value, $"Delegated mission to @{target} on conversation '{convId.Value}'.");
     }
 
-    [ReadOnlyCall] public Task<string> ReadFile(string relativePath, string? worktreeId = null, CancellationToken ct = default)
-    { WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return WorkbenchNeuronHelpers.ReadFileAsync(Id.Brain, State, _slots, _cmd, relativePath, worktreeId, ct); }
+    [ReadOnlyCall] public Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default)
+    { WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return WorkbenchNeuronHelpers.ReadFileAsync(Id.Brain, State, _slots, _cmd, relativePath, worktreeId, startLine, maxLines, ct); }
 
     public async Task<string> WriteFile(string relativePath, string content, string worktreeId, CancellationToken ct = default)
     {
@@ -134,7 +134,7 @@ internal sealed class InoWorkbenchNeuron(
     }
 
     [ReadOnlyCall] public async Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
-        => WorkbenchTextAndGitHelpers.ParseDartOutline(await ReadFile(relativePath, worktreeId, ct).ConfigureAwait(true));
+        => WorkbenchTextAndGitHelpers.ParseDartOutline(await ReadFile(relativePath, worktreeId, ct: ct).ConfigureAwait(true));
 
     [ReadOnlyCall] public Task<InoDartDiagnostic[]> DartAnalyze(string subDirectory = "ui", string? worktreeId = null, CancellationToken ct = default)
     { WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return _cmd.DartAnalyzeAsync(_cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, false), subDirectory, ct); }

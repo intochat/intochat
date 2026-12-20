@@ -26,20 +26,30 @@ internal static class WorkbenchNeuronHelpers
 
     public static async Task<string> ReadFileAsync(
         BrainId brain, InoWorkbenchState state, WorkbenchSlotService slots, WorkbenchCommandService cmd,
-        string relativePath, string? worktreeId, CancellationToken ct)
+        string relativePath, string? worktreeId, int? startLine = null, int? maxLines = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         var rel = WorkbenchTextAndGitHelpers.NormalizeRelative(relativePath);
         if (string.IsNullOrWhiteSpace(worktreeId) && await slots.ShouldUseOrchestratedSlotAsync(state.Worktrees, ct).ConfigureAwait(false))
         {
-            try { return await slots.ReadMainFileAsync(null, state.DefaultRepositoryPath, rel, ct).ConfigureAwait(false); }
+            try { return SliceLines(await slots.ReadMainFileAsync(null, state.DefaultRepositoryPath, rel, ct).ConfigureAwait(false), startLine, maxLines); }
             catch (OrchestratorIpcException ex) when (ex.Message.Contains("ERR_PROJECT_NOT_FOUND", StringComparison.Ordinal)) { }
         }
-        if (slots.TryFindSlotSession(state.Worktrees, worktreeId, out var slot)) { return await slots.ReadFileAsync(brain, slot!, rel, ct).ConfigureAwait(false); }
+        if (slots.TryFindSlotSession(state.Worktrees, worktreeId, out var slot)) { return SliceLines(await slots.ReadFileAsync(brain, slot!, rel, ct).ConfigureAwait(false), startLine, maxLines); }
         var root = cmd.ResolveTargetDirectory(state.Worktrees, state.DefaultRepositoryPath, worktreeId, false);
         var full = PathConfinement.ResolveUnder(root, rel, refuseLinks: true);
-        return File.Exists(full) ? await File.ReadAllTextAsync(full, System.Text.Encoding.UTF8, ct).ConfigureAwait(false)
+        var text = File.Exists(full) ? await File.ReadAllTextAsync(full, System.Text.Encoding.UTF8, ct).ConfigureAwait(false)
             : throw new FileNotFoundException($"File '{relativePath}' does not exist in '{root}'.");
+        return SliceLines(text, startLine, maxLines);
+    }
+
+    private static string SliceLines(string text, int? startLine, int? maxLines)
+    {
+        if (!startLine.HasValue && !maxLines.HasValue) { return text; }
+        var lines = text.Split('\n');
+        var skip = Math.Max(0, (startLine ?? 1) - 1);
+        var take = maxLines is > 0 ? maxLines.Value : lines.Length;
+        return string.Join('\n', lines.Skip(skip).Take(take));
     }
 
     public static async Task<string> WriteFileAsync(

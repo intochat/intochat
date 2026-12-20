@@ -14,14 +14,14 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
-internal sealed class AgentTurnExecutionHost(
+internal sealed class TurnExecutionPipeline(
     IBrain brain,
     INeuronContext context,
     BrainId brainId,
@@ -32,7 +32,6 @@ internal sealed class AgentTurnExecutionHost(
     ConcurrentDictionary<string, CancellationTokenSource> activeTurns)
 {
     private const int DefaultMaxModelCalls = 32;
-    private readonly AgentTurnDispatcher _dispatcher = new(brain, context, inference, logger, loggerFactory);
 
     public async Task<AgentTurnOutcome> ExecuteTurnCoreAsync(AgentTurnRequest request, string conversationKey, CancellationToken ct)
     {
@@ -102,9 +101,13 @@ internal sealed class AgentTurnExecutionHost(
         catch (OperationCanceledException) when (turnCts.IsCancellationRequested) { result = result with { CancelledByStop = true }; }
         catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested) { logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey); result = result with { CancelledByStop = true }; }
         catch (Exception ex) when (ex is not OperationCanceledException) { result = result with { FailureError = AgentTurnHelpers.SanitizeTurnError(ex.Message) }; logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey); }
-        finally { activeTurns.TryRemove(slice.Reply.ReplyId, out _); }
+        finally
+        {
+            activeTurns.TryRemove(slice.Reply.ReplyId, out _);
+            await TurnCommitter.ResetTypingSafeAsync(conversation, slice.Reply.ReplyId, logger).ConfigureAwait(false);
+        }
 
-        return await FinalizeTurnAsync(conversation, slice.Reply, turnWorkId, result.SingleTool, result.ActualModelId, result.FailureError, result.GiReceipt, result.CancelledByStop, isSharedRoom, ct).ConfigureAwait(false);
+        return await TurnCommitter.CommitTurnAsync(brain, context, brainId, conversation, slice.Reply, turnWorkId, result, isSharedRoom, logger, ct).ConfigureAwait(false);
     }
 
     private async Task<TurnDispatchResult> RunDispatchScopedAsync(
@@ -127,47 +130,15 @@ internal sealed class AgentTurnExecutionHost(
         var inputMessage = BuildInputMessage(request, slice.CurrentSaid, isSharedRoom);
         var windowSummary = !string.IsNullOrWhiteSpace(slice.LatestSummary) ? slice.LatestSummary : window.Summary;
         var provider = CreateResonanceProvider(conversationKey, slice.Reply.ReplyId, recallQuery, slice.CurrentSaid, seated, scoped, edge, capturedCaller, isSharedRoom);
+        var canRunLoop = scoped?.GetService<ModelCatalog>() is not null && (scoped?.GetService<IChatClient>() is not null || (inference ?? scoped?.GetService<IModelInference>()) is not null || scoped?.GetService<IAiCredentials>() is not null);
+        if (!canRunLoop)
+        {
+            return await TurnFallbackRunner.RunAsync(brain, loggerFactory, handle, resolvedModel, instructions, window.Messages, windowSummary, inputMessage, conversation, slice.Reply.ReplyId, seated, scoped, edge, capturedCaller, conversationKey, provider, actualModelId, turnCt).ConfigureAwait(false);
+        }
+
         var plan = BuildTurnPlan(conversationKey, handle, slice, seated, resolvedModel, window, windowSummary, inputMessage, instructions, maxSteps, fastPathHint, isSharedRoom);
-        return await _dispatcher.DispatchAsync(
-            request, conversationKey, conversation, handle, slice, seated, resolvedModel, window, windowSummary,
-            inputMessage, instructions, maxSteps, turnWorkId, isSharedRoom, provider, scoped, edge, capturedCaller, actualModelId, plan, turnCt).ConfigureAwait(false);
-    }
-
-    private async Task<AgentTurnOutcome> FinalizeTurnAsync(
-        IConversation conversation, ReplyHandle replyHandle, string? turnWorkId, string? singleTool,
-        string? actualModelId, string? failureError, GiTurnReceipt? giReceipt, bool cancelledByStop, bool isSharedRoom, CancellationToken ct)
-    {
-        try { await conversation.SetTyping(isTyping: false, CancellationToken.None).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "SetTyping(false) skipped for {ReplyId}.", replyHandle.ReplyId); }
-
-        if (cancelledByStop)
-        {
-            await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "cancelled", error: null, logger, CancellationToken.None).ConfigureAwait(false);
-            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: null);
-        }
-
-        if (failureError is not null)
-        {
-            await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "failed", failureError, logger, CancellationToken.None).ConfigureAwait(false);
-            await conversation.FailReply(replyHandle.ReplyId, failureError, ct).ConfigureAwait(false);
-            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: failureError);
-        }
-
-        await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "completed", error: null, logger, CancellationToken.None).ConfigureAwait(false);
-        await AttachReceiptsAsync(conversation, replyHandle.ReplyId, giReceipt, isSharedRoom, ct).ConfigureAwait(false);
-        await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct, modelId: actualModelId).ConfigureAwait(false);
-        return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
-    }
-
-    private async Task AttachReceiptsAsync(IConversation conversation, string replyId, GiTurnReceipt? giReceipt, bool isSharedRoom, CancellationToken ct)
-    {
-        if (giReceipt is null) { return; }
-        await conversation.AttachGiReceipt(replyId, giReceipt, ct).ConfigureAwait(false);
-        if (!isSharedRoom && context.ClassOf("codebase.session") is not null)
-        {
-            try { _ = await brain.Get<ICodebaseSession>(ICodebaseSession.Key(brainId)).AttachGiReceipt(giReceipt, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "Optional codebase.session AttachGiReceipt skipped for {ReplyId}.", replyId); }
-        }
+        var loop = new AgentTurnLoop(scoped!, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);
+        return await TurnCommitter.ConsumeStreamAsync(loop.Run(plan, provider, turnCt), brain, context, conversation, slice.Reply.ReplyId, turnWorkId, edge, capturedCaller, provider, actualModelId, logger, turnCt).ConfigureAwait(false);
     }
 
     private static AgentDefinition? ResolveSeatedAgent(AgentDefinition? seated, string? title, bool isSharedRoom)

@@ -80,7 +80,7 @@ public interface IInoWorkbench
     Task<bool> CleanupWorktree(string worktreeId, CancellationToken ct = default);
 
     [ReadOnlyCall, Description("Read a UTF-8 text file inside an isolated worktree (or the default local checkout when worktreeId is omitted).")]
-    Task<string> ReadFile(string relativePath, string? worktreeId = null, CancellationToken ct = default);
+    Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default);
 
     [Description("Write or update a UTF-8 file inside an isolated worktree (refuses direct writes to the user's primary checkout unless worktreeId is provided).")]
     Task<string> WriteFile(string relativePath, string content, string worktreeId, CancellationToken ct = default);

@@ -197,7 +197,7 @@ internal sealed partial class AgentAskNeuron(
             OnlyTools = contracts.Length == 0 && onlyTools.Count > 0 ? onlyTools : null, MemoryScopeKey = memoryScope,
         };
 
-        var runner = new AgentTurnRunner(services!, logger: loggerFactory?.CreateLogger<AgentTurnRunner>(), loggerFactory: loggerFactory);
+        var runner = new AgentTurnLoop(services!, logger: loggerFactory?.CreateLogger<AgentTurnLoop>(), loggerFactory: loggerFactory);
         var edge = services?.GetService<EdgeAuthority>();
         var caller = Context.Caller;
         var text = new StringBuilder();
