@@ -49,7 +49,60 @@ internal static class MeetingZettelkastenSkill
             "Meeting Zettel",
             FallbackConfidence: 0.80,
             ExtraTiedKnotExpr: "\"knot:verbatim-quote\""))),
+        new("meeting/call-and-onboarding-distiller", BuildCallAndOnboardingDistillerScript()),
     ];
+
+    private static string BuildCallAndOnboardingDistillerScript() => """
+        using System;
+        using DigitalBrain;
+        using DigitalBrain.Graph;
+        using IntoChat.OS.Modules.AI.Memory;
+        using IntoChat.OS.Modules.AI.Resonance;
+        using IntoChat.OS.Modules.Flutter.Conversations;
+
+        await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
+        {
+            var req = ev.Signal;
+            var target = req.ExperienceId?.Trim().TrimStart('@').ToLowerInvariant();
+            if (target is not ("meeting-zettelkasten" or "intochat/meeting-zettelkasten" or "call-summary" or "codebase-onboarding")) { continue; }
+
+            var text = string.IsNullOrWhiteSpace(req.Text) ? "Distill session knowledge" : req.Text.Trim();
+            var work = Brain.Get<IWork>();
+            var run = await work.Begin("meeting.distiller", $"{target}:{req.EntryId.Value}", $"Distill {target}", 2, req.Id.Value, ct);
+            var field = Brain.Get<IResonanceField>();
+
+            if (target == "codebase-onboarding")
+            {
+                var xray = await field.StartProjectXRay(text, "Codebase onboarding knowledge pack", 256, queueTeacherDistillation: false, ct);
+                await work.Advance(run.WorkId, 2, 2, ct);
+                await work.Complete(run.WorkId, ct);
+                await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply(
+                    "ino",
+                    $"Codebase onboarding X-Ray indexed {xray.SkeletonFilesIndexed} files into '{xray.ProjectKnotId}' in Graph B.",
+                    ct: ct);
+                continue;
+            }
+
+            var zettelId = $"zettel:call:{req.EntryId.Value}";
+            await field.Observe(
+                new KnotObservation(
+                    zettelId,
+                    KnotModality.StablePattern,
+                    null,
+                    "skill:intochat/meeting-zettelkasten",
+                    ["knot:meeting", "knot:call-summary", "knot:zettel"],
+                    null,
+                    1.22f,
+                    text),
+                ct);
+            await work.Advance(run.WorkId, 2, 2, ct);
+            await work.Complete(run.WorkId, ct);
+            await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply(
+                "ino",
+                $"Call summary Zettel '{zettelId}' promoted into Resonance Field (Graph B).",
+                ct: ct);
+        }
+        """;
 
     private static ExperienceFeatureFile[] BuildFeatures() =>
     [

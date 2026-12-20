@@ -214,10 +214,10 @@ public sealed class ShippedSkillBundlesFacts
         using var sp = services.BuildServiceProvider();
 
         var skills = sp.GetServices<ShippedSkillRegistration>().ToArray();
-        Assert.Equal(8, skills.Length);
-        Assert.Equal(8, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(10, skills.Length);
+        Assert.Equal(10, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length > 0));
-        Assert.Equal(3, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
+        Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
 
         // Digest backward-compatibility: empty/null ScreenAppKeys & OwnerRules produce identical digest for existing micro-models
         var guardian = CodebaseGuardianSkill.Bundle;

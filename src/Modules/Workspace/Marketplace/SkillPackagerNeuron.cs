@@ -79,7 +79,10 @@ internal sealed partial class SkillPackagerNeuron(
             headRefs.Count, expertise?.Zettels?.Length ?? 0, expertise?.Rules?.Length ?? 0, scripts.Length, features.Length, 0L, string.Empty, now, screenKeys);
         var cert = new EvalCertificate(string.Empty, eval.Epoch, eval.PassAt1, eval.BaselinePassAt1, eval.OffloadRatio, eval.Ece, eval.FoilFalsePositives, bddPass, bddTotal, now, string.Empty, string.Empty);
         var (priv, pub) = SkillBundleSigning.DeriveDeterministicKeyPair(publisher);
-        var signed = SkillBundleSigning.SignBundle(new(manifest, [.. headRefs], [.. weightBlobs], expertise, scripts, features, cert, string.Empty, string.Empty), priv, pub);
+        var portableGraph = Context.ClassOf("ai.resonance") is not null
+            ? await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).ExportKnowledgeGraph(normId, slug, 0.90f, ct).ConfigureAwait(true)
+            : null;
+        var signed = SkillBundleSigning.SignBundle(new(manifest, [.. headRefs], [.. weightBlobs], expertise, scripts, features, cert, string.Empty, string.Empty) { PortableGraph = portableGraph }, priv, pub);
         var scan = BundlePrivacyAndSafetyScanner.Scan(signed, peBlobs, requireSigned: true, requireFeatureFiles: true);
         if (!scan.Passed) { return new(false, null, scan, null, string.Join("; ", scan.Findings)); }
         var bytes = JsonSerializer.SerializeToUtf8Bytes(signed, MarketplaceContractsJson.Default.SkillBundle);

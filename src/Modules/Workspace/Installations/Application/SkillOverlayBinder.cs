@@ -54,6 +54,10 @@ internal sealed partial class SkillOverlayBinder(
             foreach (var z in bundle.Expertise.Zettels ?? []) { if (!string.IsNullOrWhiteSpace(z.KnotId)) { trackedKnots.Add(z.KnotId.Trim()); zettels++; } }
             foreach (var r in bundle.Expertise.Rules ?? []) { if (!string.IsNullOrWhiteSpace(r.RuleId)) { trackedRules.Add(r.RuleId.Trim()); trackedKnots.Add(r.RuleId.Trim()); rules++; } }
         }
+        if (bundle.PortableGraph is { } pg && ((pg.Synapses?.Length ?? 0) > 0 || (pg.Recipes?.Length ?? 0) > 0))
+        {
+            _ = await resonance.ImportKnowledgeGraph(pg with { Scripts = [] }, mountScripts: false, ct).ConfigureAwait(false);
+        }
         _ = await resonance.Observe(new KnotObservation(overlayAnchor, KnotModality.StablePattern, casHash, overlayAnchor,
             [.. trackedKnots.Where(k => !string.Equals(k, overlayAnchor, StringComparison.Ordinal)).Take(24)], null, 1.15f,
             $"{bundle.Manifest.Title}: {bundle.Manifest.Summary}"), ct).ConfigureAwait(false);

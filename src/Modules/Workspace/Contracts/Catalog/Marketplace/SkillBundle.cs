@@ -91,6 +91,9 @@ public sealed record SkillBundle(
 
     public SkillBundle() : this(new SkillManifest(), [], [], null, [], [], new EvalCertificate(), "", "", null) { }
 
+    [Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PortableKnowledgeGraph? PortableGraph { get; init; }
+
     public static string ComputeDigest(
         SkillManifest manifest, CompiledHeadBlobRef[]? compiledHeads, SkillWeightBlob[]? weightBlobs,
         GiExportedExpertisePack? expertise, ExperienceBehaviorScript[]? scripts, ExperienceFeatureFile[]? featureFiles)

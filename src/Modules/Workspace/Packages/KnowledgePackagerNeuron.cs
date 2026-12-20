@@ -1,6 +1,7 @@
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Packages;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -17,15 +18,27 @@ internal sealed class KnowledgePackagerNeuron(IOsKnowledgeIngestor? ingestor = n
 {
     private readonly KnowledgeBundleService _service = new(ingestor, provenanceIndex);
 
-    public Task<KnowledgeBundleInstallResult> InstallBundle(byte[] archiveBytes, CancellationToken cancellationToken = default)
+    public async Task<KnowledgeBundleInstallResult> InstallBundle(byte[] archiveBytes, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(_service.Install(archiveBytes, Id.Brain.Value));
+        var (result, graph) = _service.InstallWithGraph(archiveBytes, Id.Brain.Value);
+        if (result.Succeeded && graph is not null && Context.ClassOf("ai.resonance") is not null)
+        {
+            _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).ImportKnowledgeGraph(graph, mountScripts: true, cancellationToken).ConfigureAwait(true);
+        }
+        return result;
     }
 
-    public Task<KnowledgeBundleUninstallResult> UninstallBundle(string packageId, string version, CancellationToken cancellationToken = default)
+    public async Task<KnowledgeBundleUninstallResult> UninstallBundle(string packageId, string version, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(_service.Uninstall(packageId, version));
+        var (result, removedKnotIds) = _service.UninstallWithKnots(packageId, version);
+        if (result.Succeeded && removedKnotIds.Length > 0 && Context.ClassOf("ai.resonance") is not null)
+        {
+            _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Inhibit(
+                new KnotInhibition($"ctx:uninstall:{result.ProvenanceTag}", removedKnotIds, -1.0f, $"Uninstalled {result.ProvenanceTag}"),
+                cancellationToken).ConfigureAwait(true);
+        }
+        return result;
     }
 }

@@ -27,6 +27,7 @@ namespace IntoChat.OS.Modules.Apps.Packages;
 [JsonSerializable(typeof(KnowledgeBundleChunk[]))]
 [JsonSerializable(typeof(KnowledgeBundleInstallResult))]
 [JsonSerializable(typeof(KnowledgeBundleUninstallResult))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.AI.Resonance.PortableKnowledgeGraph))]
 [JsonSerializable(typeof(AppToolMetadata))]
 [JsonSerializable(typeof(AppToolInvocationRequest))]
 [JsonSerializable(typeof(AppToolInvocationResult))]
