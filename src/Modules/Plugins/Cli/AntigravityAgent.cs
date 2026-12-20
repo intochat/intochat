@@ -5,16 +5,47 @@ namespace IntoChat.OS.Modules.Cli;
 public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
 {
     public const string BinaryName = "agy";
+    internal const int MaxInlinePromptChars = 8_000;
     private readonly ICliExecutor _cli = cli ?? throw new ArgumentNullException(nameof(cli));
 
     public async Task<AgentReply> RunTurnAsync(AgentTurn turn, string? conversationId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(turn);
-        var args = BuildArguments(turn, conversationId);
+        var useStreamStdin = turn.Prompt is { Length: > MaxInlinePromptChars };
+        var args = useStreamStdin ? BuildStreamArguments(turn, conversationId) : BuildArguments(turn, conversationId);
+        var stdin = useStreamStdin ? BuildStreamInputLine(turn.Prompt) : null;
         var result = await _cli.ExecuteAsync(
-            new CliCommandRequest(BinaryName, args, turn.WorkingDirectory, turn.TimeoutSeconds),
+            new CliCommandRequest(BinaryName, args, turn.WorkingDirectory, turn.TimeoutSeconds, StandardInput: stdin),
             ct).ConfigureAwait(false);
         return AntigravityJson.Parse(result);
+    }
+
+    internal static string[] BuildStreamArguments(AgentTurn turn, string? conversationId)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        ArgumentException.ThrowIfNullOrWhiteSpace(turn.Prompt);
+        var args = new List<string> { "--input-format", "stream-json", "--output-format", "stream-json", "-p", string.Empty };
+        AppendFlag(args, "--model", NormalizeModel(turn.Model, turn.Effort));
+        AppendFlag(args, "--effort", turn.Effort);
+        AppendFlag(args, "--conversation", conversationId);
+        return [.. args];
+    }
+
+    internal static string BuildStreamInputLine(string prompt)
+    {
+        using var ms = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(ms))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("event", "user");
+            writer.WritePropertyName("message");
+            writer.WriteStartObject();
+            writer.WriteString("role", "user");
+            writer.WriteString("content", prompt);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray()) + "\n";
     }
 
     internal static string[] BuildArguments(AgentTurn turn, string? conversationId)
@@ -69,24 +100,52 @@ internal static class AntigravityJson
     {
         ArgumentNullException.ThrowIfNull(raw);
         var trimmed = raw.StandardOutput.Trim();
+        if (TryExtractStreamResultJson(trimmed, out var streamJson))
+        {
+            using var streamDoc = JsonDocument.Parse(streamJson);
+            if (streamDoc.RootElement.TryGetProperty("result", out var resultObj) && resultObj.ValueKind == JsonValueKind.Object)
+            {
+                return ParseObject(resultObj, trimmed, raw);
+            }
+        }
         if (TryExtractJsonObject(trimmed, out var json))
         {
             using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var text = ReadString(root, "result")
-                ?? ReadString(root, "response")
-                ?? ReadString(root, "text")
-                ?? ReadString(root, "content")
-                ?? trimmed;
-            var conversationId = ReadString(root, "conversation_id")
-                ?? ReadString(root, "conversationId")
-                ?? ReadString(root, "session_id")
-                ?? ReadString(root, "sessionId");
-            var usage = ReadUsage(root);
-            return new AgentReply(text, conversationId, raw.ExitCode, raw.StandardError, raw.ElapsedMs, usage);
+            return ParseObject(doc.RootElement, trimmed, raw);
         }
 
         return new AgentReply(trimmed, ConversationId: null, raw.ExitCode, raw.StandardError, raw.ElapsedMs);
+    }
+
+    private static AgentReply ParseObject(JsonElement root, string fallbackText, CliCommandResult raw)
+    {
+        var text = ReadString(root, "result")
+            ?? ReadString(root, "response")
+            ?? ReadString(root, "text")
+            ?? ReadString(root, "content")
+            ?? fallbackText;
+        var conversationId = ReadString(root, "conversation_id")
+            ?? ReadString(root, "conversationId")
+            ?? ReadString(root, "session_id")
+            ?? ReadString(root, "sessionId");
+        var usage = ReadUsage(root);
+        return new AgentReply(text, conversationId, raw.ExitCode, raw.StandardError, raw.ElapsedMs, usage);
+    }
+
+    private static bool TryExtractStreamResultJson(string text, out string json)
+    {
+        json = string.Empty;
+        if (string.IsNullOrWhiteSpace(text) || !text.Contains("\"event\":\"result\"", StringComparison.Ordinal)) { return false; }
+        foreach (var line in text.Split('\n').Reverse())
+        {
+            var clean = line.Trim();
+            if (clean.StartsWith('{') && clean.Contains("\"event\":\"result\"", StringComparison.Ordinal))
+            {
+                json = clean;
+                return true;
+            }
+        }
+        return false;
     }
 
     private static AgentUsage? ReadUsage(JsonElement root)

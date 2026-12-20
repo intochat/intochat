@@ -69,18 +69,19 @@ internal sealed class HttpSandboxWorkerClient(
     {
         var addresses = services.GetService<IServer>()?.Features.Get<IServerAddressesFeature>()?.Addresses;
         if (addresses is null) { return null; }
+        string? httpsFallback = null;
         foreach (var raw in addresses.Where(static a => !string.IsNullOrWhiteSpace(a)))
         {
             if (UnixSocketReadinessProbe.TryExtractSocketPath(raw, out var udsPath)) { return UnixSocketReadinessProbe.ToUnixUri(udsPath); }
             var normalized = NormalizeLoopbackHosts(raw);
-            if (Uri.TryCreate(normalized, UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && uri.Port > 0)
+            if (Uri.TryCreate(normalized, UriKind.Absolute, out var uri) && uri.Port > 0)
             {
-                return uri.ToString().TrimEnd('/');
+                if (uri.Scheme == Uri.UriSchemeHttp) { return uri.ToString().TrimEnd('/'); }
+                if (uri.Scheme == Uri.UriSchemeHttps) { httpsFallback ??= uri.ToString().TrimEnd('/'); }
             }
         }
 
-        return null;
+        return httpsFallback;
     }
 
     private static string NormalizeLoopbackHosts(string raw)

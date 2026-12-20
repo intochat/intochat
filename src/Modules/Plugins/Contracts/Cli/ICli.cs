@@ -8,7 +8,8 @@ public sealed record CliCommandRequest(
     string[]? Arguments = null,
     string? WorkingDirectory = null,
     int TimeoutSeconds = 120,
-    int MaxOutputChars = 131_072);
+    int MaxOutputChars = 131_072,
+    string? StandardInput = null);
 
 public sealed record CliCommandResult(
     string Command,

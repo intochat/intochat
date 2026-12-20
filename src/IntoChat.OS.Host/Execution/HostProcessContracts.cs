@@ -33,6 +33,8 @@ public sealed partial record HostProcessRequest(string FileName, IReadOnlyList<s
     public Action<int, DateTime>? OnStarted { get; init; }
 
     public bool CreateNoWindow { get; init; } = true;
+
+    public string? StandardInput { get; init; }
 }
 
 public sealed partial record HostProcessResult(int ExitCode, string Output, string Error)

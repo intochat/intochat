@@ -69,6 +69,27 @@ public sealed class AntigravityAgentFacts
     }
 
     [Fact]
+    public async Task LargePromptEnvelopeSwitchesToStreamJsonStdinToAvoidWin32CommandLineLimit()
+    {
+        var ndjson = """
+            {"event":"init","conversation_id":"c-stream"}
+            {"event":"result","result":{"conversation_id":"c-stream","status":"SUCCESS","response":"Streamed READY","usage":{"input_tokens":500,"output_tokens":10,"total_tokens":510}}}
+            """;
+        var cli = new StubCliExecutor(new CliCommandResult("agy", 0, ndjson, "", 140, false));
+        var agent = new AntigravityAgent(cli);
+        var bigPrompt = new string('x', AntigravityAgent.MaxInlinePromptChars + 256);
+
+        var reply = await agent.RunTurnAsync(new AgentTurn(bigPrompt, Model: "gemini-4-neon-low", Effort: "low"), "c-stream", Ct);
+        Assert.True(reply.Succeeded);
+        Assert.Equal("Streamed READY", reply.Text);
+        Assert.Equal("c-stream", reply.ConversationId);
+        Assert.Contains("--input-format", cli.Requests[0].Arguments!);
+        Assert.Contains("stream-json", cli.Requests[0].Arguments!);
+        Assert.NotNull(cli.Requests[0].StandardInput);
+        Assert.Contains("\"event\":\"user\"", cli.Requests[0].StandardInput!);
+    }
+
+    [Fact]
     public async Task AntigravityNeuronMaintainsConversationIdResetsSessionAndPublishesSignal()
     {
         var cli = new StubCliExecutor(

@@ -100,10 +100,32 @@ public static partial class HostProcess
             return (Task.FromResult(string.Empty), Task.FromResult(string.Empty));
         }
 
-        process.StandardInput.Close();
+        if (request.StandardInput is { Length: > 0 } stdinText)
+        {
+            _ = WriteAndCloseInputAsync(process, stdinText);
+        }
+        else
+        {
+            process.StandardInput.Close();
+        }
         return (
             Drain(process.StandardOutput, request.OnOutputLine, request.KeepOutput),
             Drain(process.StandardError, request.OnErrorLine, request.KeepOutput));
+    }
+
+    private static async Task WriteAndCloseInputAsync(Process process, string text)
+    {
+        try
+        {
+            await process.StandardInput.WriteAsync(text.AsMemory()).ConfigureAwait(false);
+            await process.StandardInput.FlushAsync().ConfigureAwait(false);
+        }
+        catch (IOException) { }
+        catch (ObjectDisposedException) { }
+        finally
+        {
+            try { process.StandardInput.Close(); } catch (ObjectDisposedException) { }
+        }
     }
 
     private static async Task WaitForCompletionOrKillAsync(
