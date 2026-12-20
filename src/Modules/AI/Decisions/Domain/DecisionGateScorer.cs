@@ -181,16 +181,16 @@ private static bool TryResolvePersonalHead(DecisionGateEngine.DomainCaches cache
         var rep = string.IsNullOrWhiteSpace(explicitRep) ? null : explicitRep.Trim();
         CompiledDecisionHead? best = null;
         var bestDomain = domain;
-        var bestVer = -1;
-        if (caches.Compiled.TryGetValue(domain, out var direct)) { best = direct; bestVer = ParseCompileVersion(direct); }
+        var bestSeq = -1L;
+        if (caches.Compiled.TryGetValue(domain, out var direct)) { best = direct; bestSeq = caches.Compiled.SequenceOf(domain); }
 
         if (caches.DomainToSkillIds.TryGetValue(domain, out var skillIds))
         {
             foreach (var skillId in skillIds)
             {
                 if (!caches.Compiled.TryGetValue(skillId, out var sHead) || sHead.Tag.Dimensions != dim || (rep is not null && !string.Equals(sHead.Tag.Representation, rep, StringComparison.Ordinal))) { continue; }
-                var ver = ParseCompileVersion(sHead);
-                if (best is null || ver > bestVer) { best = sHead; bestDomain = skillId; bestVer = ver; }
+                var seq = caches.Compiled.SequenceOf(skillId);
+                if (best is null || seq > bestSeq) { best = sHead; bestDomain = skillId; bestSeq = seq; }
             }
         }
 
@@ -199,11 +199,6 @@ private static bool TryResolvePersonalHead(DecisionGateEngine.DomainCaches cache
         return best is not null;
     }
 
-    private static int ParseCompileVersion(CompiledDecisionHead head)
-    {
-        var idx = head.HeadId.LastIndexOf(":compiled:v", StringComparison.OrdinalIgnoreCase);
-        return idx >= 0 && int.TryParse(head.HeadId[(idx + ":compiled:v".Length)..], out var v) ? v : 0;
-    }
     private static (string? BestAction, double BestScore) AggregateOutcomeHits(SimdSlabHit[] hits, float minCos, HashSet<string>? allowed)
     {
         var scores = new Dictionary<string, (double Weighted, double Weights, float MaxSim)>(StringComparer.Ordinal);

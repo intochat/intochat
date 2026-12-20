@@ -9,22 +9,27 @@ internal sealed class BoundedDomainCache<TValue>(int maxEntries = 128)
 {
     private readonly Dictionary<string, TValue> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _insertionOrder = new();
+    private readonly Dictionary<string, long> _sequence = new(StringComparer.OrdinalIgnoreCase);
+    private long _nextSeq;
 
     public void Clear()
     {
         _entries.Clear();
         _insertionOrder.Clear();
+        _sequence.Clear();
     }
 
     public bool TryGetValue(string key, out TValue value) => _entries.TryGetValue(key, out value!);
     public TValue GetValueOrDefault(string key, TValue fallback) => _entries.TryGetValue(key, out var val) ? val : fallback;
     public IEnumerable<KeyValuePair<string, TValue>> Items => _entries;
+    public long SequenceOf(string key) => _sequence.GetValueOrDefault(key, -1L);
 
     public void Set(string key, TValue value)
     {
-        if (_entries.ContainsKey(key)) { _entries[key] = value; return; }
-        while (_entries.Count >= maxEntries && _insertionOrder.TryDequeue(out var oldest)) { _entries.Remove(oldest); }
+        if (_entries.ContainsKey(key)) { _entries[key] = value; _sequence[key] = ++_nextSeq; return; }
+        while (_entries.Count >= maxEntries && _insertionOrder.TryDequeue(out var oldest)) { _entries.Remove(oldest); _sequence.Remove(oldest); }
         _entries[key] = value;
+        _sequence[key] = ++_nextSeq;
         _insertionOrder.Enqueue(key);
     }
 

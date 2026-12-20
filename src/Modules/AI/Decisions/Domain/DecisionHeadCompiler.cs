@@ -138,13 +138,14 @@ internal static class DecisionHeadCompiler
         DecisionOutcomeRecord[] negatives,
         List<DecisionTrainingCase> cases)
     {
+        var skillHead = FromDto(skill.Head);
         for (var i = 0; i < skill.PrototypeActions.Length; i++)
         {
             var action = skill.PrototypeActions[i];
             if (string.IsNullOrWhiteSpace(action)) { continue; }
             var vec = skill.PrototypeVectors.AsSpan(i * refDim, refDim).ToArray();
             EntityPerceptionService.NormalizeUnitL2(vec);
-            var suppressed = negatives.Any(n => string.Equals(n.Action, action, StringComparison.OrdinalIgnoreCase) && SimdOutcomeSlab.Dot(vec, n.Vector) > 0.65f);
+            var suppressed = negatives.Any(n => string.Equals(n.Action, action, StringComparison.OrdinalIgnoreCase) && (SimdOutcomeSlab.Dot(vec, n.Vector) > 0.65f || (n.Vector.Length == skillHead.Tag.Dimensions && string.Equals(skillHead.Evaluate(n.Vector).ChosenAction, action, StringComparison.OrdinalIgnoreCase))));
             if (!suppressed)
             {
                 cases.Add(new DecisionTrainingCase(action, vec, 1.0, tag));
