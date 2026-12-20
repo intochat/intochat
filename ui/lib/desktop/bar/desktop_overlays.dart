@@ -15,6 +15,8 @@ part 'popovers/notifications_and_dock_popovers.dart';
 part 'desktop_overlays_switcher.dart';
 part 'popovers/bar_popover_widgets.dart';
 
+part 'popovers/dock_context_menu_popover.dart';
+
 bool resolveIsGuestSession({
   bool? isGuest,
   bool? isEphemeral,
