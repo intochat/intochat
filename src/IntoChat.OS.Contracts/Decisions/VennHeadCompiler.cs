@@ -108,7 +108,7 @@ public static class VennHeadCompiler
         var ece = 0.0;
         for (var b = 0; b < bins; b++)
         {
-            if (counts[b] > 0) { ece += (counts[b] / (double)confidences.Count) * Math.Abs((accSum[b] / counts[b]) - (confSum[b] / counts[b])); }
+            if (counts[b] > 0) { ece += counts[b] / (double)confidences.Count * Math.Abs((accSum[b] / counts[b]) - (confSum[b] / counts[b])); }
         }
         return ece;
     }
