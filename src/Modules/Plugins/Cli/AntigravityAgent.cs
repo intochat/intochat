@@ -15,7 +15,7 @@ public sealed class AntigravityAgent(ICliExecutor cli) : IExternalAgent
         var args = useStreamStdin ? BuildStreamArguments(turn, conversationId) : BuildArguments(turn, conversationId);
         var stdin = useStreamStdin ? BuildStreamInputLine(turn.Prompt) : null;
         var result = await _cli.ExecuteAsync(
-            new CliCommandRequest(BinaryName, args, turn.WorkingDirectory, turn.TimeoutSeconds, StandardInput: stdin),
+            new CliCommandRequest(BinaryName, args, turn.WorkingDirectory, turn.TimeoutSeconds, MaxOutputChars: 1_048_576, StandardInput: stdin),
             ct).ConfigureAwait(false);
         return AntigravityJson.Parse(result);
     }
@@ -102,10 +102,16 @@ internal static class AntigravityJson
         var trimmed = raw.StandardOutput.Trim();
         if (TryExtractStreamResultJson(trimmed, out var streamJson))
         {
-            using var streamDoc = JsonDocument.Parse(streamJson);
-            if (streamDoc.RootElement.TryGetProperty("result", out var resultObj) && resultObj.ValueKind == JsonValueKind.Object)
+            try
             {
-                return ParseObject(resultObj, trimmed, raw);
+                using var streamDoc = JsonDocument.Parse(streamJson);
+                if (streamDoc.RootElement.TryGetProperty("result", out var resultObj) && resultObj.ValueKind == JsonValueKind.Object)
+                {
+                    return ParseObject(resultObj, trimmed, raw);
+                }
+            }
+            catch (JsonException)
+            {
             }
         }
         if (TryExtractJsonObject(trimmed, out var json))
