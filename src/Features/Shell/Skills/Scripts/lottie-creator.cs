@@ -84,6 +84,12 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         JsonSerializerOptions.Web);
     var compResult = await studio.RunTool("effectcraft", "command_run", newCompArgs, ct);
 
+    var sceneCommands = new object[]
+    {
+        new { command = "layer.addShape", args = new { name = $"{archetype}-glow-ring", kind = "ellipse", cx = width / 2, cy = height / 2, rx = Math.Max(8, width / 3), ry = Math.Max(8, height / 3), stroke = "#6EE7B7", strokeWidth = Math.Max(2, width / 24) } },
+        new { command = "keyframe.add", args = new { layer = $"{archetype}-glow-ring", property = "scale", from = 0.88, to = 1.04, startFrame = 0, endFrame = 60, easing = "easeInOutCubic" } },
+        new { command = "keyframe.add", args = new { layer = $"{archetype}-glow-ring", property = "scale", from = 1.04, to = 0.88, startFrame = 60, endFrame = 120, easing = "easeInOutCubic" } },
+    };
     var batchArgs = JsonSerializer.Serialize(
         new
         {
@@ -93,7 +99,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             fps = 60,
             brief,
             plan,
-            commands = Array.Empty<object>(),
+            commands = sceneCommands,
         },
         JsonSerializerOptions.Web);
     var batchResult = await studio.RunTool("effectcraft", "batch", batchArgs, ct);

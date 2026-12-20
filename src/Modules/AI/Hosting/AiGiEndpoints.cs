@@ -91,15 +91,26 @@ internal static class AiGiEndpoints
 
         endpoints.MapPost("/ai/gi/skills/import", async (HttpContext http, BrainResonanceCoordinator coordinator, CancellationToken ct) =>
         {
-            if (!TryAuthorizeOwner(http, out var caller, out var denied))
-            {
-                return denied!;
-            }
-
+            if (!TryAuthorizeOwner(http, out var caller, out var denied)) { return denied!; }
             var bundle = await JsonSerializer.DeserializeAsync(http.Request.Body, AiModuleWebJsonContext.Default.PromotedSkillMeshBundle, ct).ConfigureAwait(false);
-            return bundle is null
-                ? Results.BadRequest()
-                : Results.Ok(await coordinator.HostFor(caller!.Brain).ImportPromotedSkillBundleAsync(caller.Brain, bundle, ct).ConfigureAwait(false));
+            return bundle is null ? Results.BadRequest() : Results.Ok(await coordinator.HostFor(caller!.Brain).ImportPromotedSkillBundleAsync(caller.Brain, bundle, ct).ConfigureAwait(false));
+        });
+
+        endpoints.MapGet("/ai/gi/knowledge-graph/export", async (HttpContext http, INeuronProxies brain, string? packId, string? domain, CancellationToken ct) =>
+        {
+            if (!TryAuthorizeOwner(http, out var caller, out var denied)) { return denied!; }
+            var field = brain.Get<IResonanceField>(new DigitalBrain.NeuronId(caller!.Brain, "ai.resonance", IResonanceField.DefaultKey));
+            var pkg = await field.ExportKnowledgeGraph(string.IsNullOrWhiteSpace(packId) ? "into.swe.intochat-core" : packId, domain, 0.85f, ct).ConfigureAwait(false);
+            return Results.Json(pkg, AiModuleWebJsonContext.Default.PortableKnowledgeGraph);
+        });
+
+        endpoints.MapPost("/ai/gi/knowledge-graph/import", async (HttpContext http, INeuronProxies brain, CancellationToken ct) =>
+        {
+            if (!TryAuthorizeOwner(http, out var caller, out var denied)) { return denied!; }
+            var pkg = await JsonSerializer.DeserializeAsync(http.Request.Body, AiModuleWebJsonContext.Default.PortableKnowledgeGraph, ct).ConfigureAwait(false);
+            if (pkg is null) { return Results.BadRequest(); }
+            var field = brain.Get<IResonanceField>(new DigitalBrain.NeuronId(caller!.Brain, "ai.resonance", IResonanceField.DefaultKey));
+            return Results.Ok(await field.ImportKnowledgeGraph(pkg, mountScripts: true, ct).ConfigureAwait(false));
         });
     }
 

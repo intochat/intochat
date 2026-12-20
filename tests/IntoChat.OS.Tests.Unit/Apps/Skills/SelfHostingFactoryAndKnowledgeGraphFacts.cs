@@ -1,0 +1,97 @@
+using System.Runtime.CompilerServices;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Graph;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Synapses;
+using DigitalBrain.Scripting;
+using DigitalBrain.Testing;
+using IntoChat.OS.Apps.Skills;
+using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.AI.Resonance.Application;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace IntoChat.OS.Tests.Unit.Apps.Skills;
+
+public sealed class SelfHostingFactoryAndKnowledgeGraphFacts
+{
+    private static readonly BrainId OwnerBrain = new("owner-selfhost");
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void AllFourSelfHostingFactoryScriptsCompileWithValidCapabilities()
+    {
+        var bundle = SelfHostingFactorySkill.Bundle;
+        Assert.Equal(4, bundle.Scripts.Length);
+
+        foreach (var script in bundle.Scripts)
+        {
+            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
+            Assert.True(compiled.Succeeded, $"'{script.ScriptId}' failed Roslyn compilation: {string.Join("; ", compiled.Errors)}");
+            Assert.True(compiled.Capabilities.IsValid, $"'{script.ScriptId}' invalid capabilities: {string.Join("; ", compiled.Capabilities.ValidationErrors)}");
+        }
+    }
+
+    [Fact]
+    public async Task PortableKnowledgeGraph_RoundTripsWhatWeightsAndHowThroughResonanceField()
+    {
+        var box = new StrongBox<TestOS>();
+        var services = new ServiceCollection()
+            .AddSingleton<ISimulatedScriptRunner>(new SimulationScriptRunner())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton(_ => box.Value!.Edge)
+            .AddSingleton(_ => box.Value!.Proxies)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        })
+        .Register<BrainMindNeuron>()
+        .Register<ResonanceFieldNeuron>()
+        .Register<BehaviorHostNeuron>();
+        box.Value = os;
+
+        using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
+        var field = os.Brain.Get<IResonanceField>();
+
+        var sampleScript = """
+            using DigitalBrain;
+            using IntoChat.OS.Modules.AI.Memory;
+            await foreach (var ev in Brain.On<WorkChanged>(ct: ct)) { _ = Brain.Get<IWork>(); }
+            """;
+
+        var pkg = new PortableKnowledgeGraph(
+            PackId: "into.swe.intochat-core",
+            Version: PortableKnowledgeGraph.CurrentSchemaVersion,
+            Title: "IntoChat Core SWE Pack",
+            Domain: "swe",
+            ExportedAtUnixMs: 1_760_000_000_000L,
+            SharedNeurons: [new SharedNeuronBinding("ai.work", "IntoChat.OS.Modules.AI.Memory.IWork", "default", ["*"])],
+            Zettels: [new GiExportedZettel("zettel:swe-core-law", "Keep neurons <= 250 LOC and orchestrate cross-domain flows in C# ISkill scripts.", KnotModality.StablePattern, "pack:into.swe.intochat-core", ["knot:swe", "knot:ddd"], 1.25f)],
+            Synapses:
+            [
+                new WeightedKnowledgeSynapse("knot:swe", "tool:codegraph_explore", 0.92f, "excitatory", 5),
+                new WeightedKnowledgeSynapse("ctx:swe:hydrogen", "model:hydrogen", -1.0f, "inhibitory", 1, "Forbidden by R4"),
+            ],
+            Recipes: [new CombinatorialRecipe("swe:codegraph-first", "engineering-task", ["roslyn.codegraph", "ai.entity.docs"], ["call:codegraph_explore", "call:mslearn"], 0.95f)],
+            Rules: [],
+            Scripts: [new PortableKnowledgeScript("swe/test-hook", sampleScript, EmbeddedScriptReader.ComputeSha256(sampleScript), ["work.changed"], ["IntoChat.OS.Modules.AI.Memory.IWork"])],
+            FeatureSpecs: []);
+
+        var imported = await field.ImportKnowledgeGraph(pkg, mountScripts: true, Ct);
+        Assert.True(imported >= 4);
+
+        var exported = await field.ExportKnowledgeGraph("into.swe.intochat-core", domainPrefix: "swe", minQualityScore: 0.8f, Ct);
+        Assert.Equal("into.swe.intochat-core", exported.PackId);
+        Assert.Contains(exported.Zettels, static z => z.KnotId == "zettel:swe-core-law");
+        Assert.Contains(exported.Synapses, static s => s.FromKnotId == "knot:swe" && s.ToKnotId == "tool:codegraph_explore" && s.Weight > 0f);
+        Assert.Contains(exported.Synapses, static s => s.FromKnotId == "ctx:swe:hydrogen" && s.Weight < 0f);
+        Assert.Contains(exported.Scripts, static s => s.ScriptId == "swe/test-hook");
+        Assert.NotEmpty(exported.Recipes);
+    }
+}

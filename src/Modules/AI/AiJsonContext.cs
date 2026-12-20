@@ -56,6 +56,7 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(JarvisReadinessScorecard))]
 [JsonSerializable(typeof(SleepConsolidationReport))]
 [JsonSerializable(typeof(PromotedSkillMeshBundle))]
+[JsonSerializable(typeof(PortableKnowledgeGraph))]
 [JsonSerializable(typeof(GiReadinessSnapshot))]
 [JsonSerializable(typeof(DocumentationSearchHit[]))]
 [JsonSerializable(typeof(KnotObservation[]))]

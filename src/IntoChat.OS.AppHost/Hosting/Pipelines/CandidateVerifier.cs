@@ -33,9 +33,17 @@ public sealed class CandidateVerifier(IConfiguration configuration, ISovereignRe
         steps.Add($"candidate-health:{(candidateHealth ? "up" : "down")}");
         steps.Add($"baseline-health:{(baselineHealth ? "up" : "down")}");
 
+        var liveSpans = IntoChat.Aspire.AspireLiveTelemetry.SnapshotSpans();
+        var errorSpans = liveSpans.Count(static s => string.Equals(s.Status, "Error", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(s.Error));
+        steps.Add(string.Create(CultureInfo.InvariantCulture, $"otlp-live-error-spans:{errorSpans}"));
+        if (errorSpans > 0)
+        {
+            warnings.Add(string.Create(CultureInfo.InvariantCulture, $"Detected {errorSpans} OTLP error trace span(s) during candidate verification window."));
+        }
+
         var (candOk, candScore, candKnots) = await EvaluateCandidateAsync(http, candidateUrl, candidateHealth, steps, warnings, cancellationToken).ConfigureAwait(false);
         var (baseScore, baseKnots) = await EvaluateBaselineAsync(http, baselineUrl, baselineHealth, steps, warnings, cancellationToken).ConfigureAwait(false);
-        var passed = buildExit == 0 && candOk && (!candidateHealth || candScore >= 0);
+        var passed = buildExit == 0 && candOk && errorSpans == 0 && (!candidateHealth || candScore >= 0);
         var summary = passed
             ? string.Create(CultureInfo.InvariantCulture, $"candidate verified at {candidateUrl}: score {candScore} vs baseline {baseScore}, knots {candKnots} vs {baseKnots}.")
             : string.Create(CultureInfo.InvariantCulture, $"candidate verification failed at {candidateUrl}: score {candScore} vs baseline {baseScore}.");

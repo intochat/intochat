@@ -4,7 +4,7 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 
-namespace IntoChat.OS.Core.Contexts.AI.Skills;
+namespace IntoChat.OS.Modules.AI.Skills;
 
 public sealed record SkillRunOutcome(
     bool Succeeded,

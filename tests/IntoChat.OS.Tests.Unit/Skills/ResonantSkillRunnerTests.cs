@@ -1,5 +1,5 @@
 using IntoChat.OS.Apps.Skills;
-using IntoChat.OS.Core.Contexts.AI.Skills;
+using IntoChat.OS.Modules.AI.Skills;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using Xunit;

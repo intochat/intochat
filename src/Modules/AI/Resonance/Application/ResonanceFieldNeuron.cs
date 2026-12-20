@@ -119,6 +119,14 @@ internal sealed partial class ResonanceFieldNeuron(
     public Task<int> ImportExperienceExpertise(GiExportedExpertisePack pack, string? experienceAnchor = null, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); ArgumentNullException.ThrowIfNull(pack); return ResonanceQueryService.ImportExperienceExpertiseAsync(MindHost(), Id.Brain, pack, experienceAnchor, ct); }
 
+    [ReadOnlyCall, Interleaves]
+    public Task<PortableKnowledgeGraph> ExportKnowledgeGraph(string packId, string? domainPrefix = null, float minQualityScore = 0.9f, CancellationToken ct = default)
+    { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ExportAsync(MindHost(), Brain, Context, Id.Brain, packId, domainPrefix, minQualityScore, _clock, ct); }
+
+    [Interleaves]
+    public Task<int> ImportKnowledgeGraph(PortableKnowledgeGraph graph, bool mountScripts = true, CancellationToken ct = default)
+    { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ImportAsync(MindHost(), Brain, Context, Id.Brain, graph, mountScripts, edge ?? services?.GetService<EdgeAuthority>(), services, ct); }
+
     [Interleaves]
     public Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return ResonanceFieldUpdater.IngestSourceAsync(MindHost(), Brain, Context, Id.Brain, services, _logger, rootPath, focusTopic, maxFiles, useTeacherModel, ct); }

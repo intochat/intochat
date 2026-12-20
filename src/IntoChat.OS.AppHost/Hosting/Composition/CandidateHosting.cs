@@ -22,7 +22,7 @@ public static class CandidateHosting
 
     private static readonly string[] DisabledCandidateModules =
     [
-        "flutter", "shell", "devices", "artcraft", "playwright", "sandbox", "roslyn", "webtools", "mesh",
+        "flutter", "devices", "artcraft", "playwright", "mesh",
     ];
 
     public static IResourceBuilder<ExecutableResource> AddIntoChatKernelCandidate(
@@ -84,7 +84,8 @@ public static class CandidateHosting
         kernel.WithEnvironment("Orleans__ClusterId", CandidateClusterId)
             .WithEnvironment("Orleans__ServiceId", CandidateServiceId)
             .WithEnvironment("IntoChatOS__Candidate", "true")
-            .WithEnvironment("IntoChatOS__Candidate__Port", port.ToString(CultureInfo.InvariantCulture));
+            .WithEnvironment("IntoChatOS__Candidate__Port", port.ToString(CultureInfo.InvariantCulture))
+            .WithEnvironment("IntoChatOS__Home", Path.Combine(Path.GetTempPath(), "intochat-candidate-home"));
     }
 }
 

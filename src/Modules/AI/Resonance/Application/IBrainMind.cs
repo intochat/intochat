@@ -19,6 +19,8 @@ internal interface IBrainMind
     [ReadOnlyCall, Interleaves] Task<bool> Hydrated();
     [Interleaves] Task<string> Observe(KnotObservation observation);
     [Interleaves] Task<int> Inhibit(KnotInhibition inhibition);
+    [Interleaves] Task<int> UpsertSynapses(WeightedKnowledgeSynapse[] synapses);
+    [ReadOnlyCall, Interleaves] Task<WeightedKnowledgeSynapse[]> SnapshotSynapses(int maxEdges = 1024);
     [Interleaves] Task<string> IngestReactiveSkill(SkillSnapshot snapshot);
     [Interleaves] Task<ResonanceWaveResult> Resonate(IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds, bool learnHebbian, int topKSpotlight, bool forceVizPublish);
     [Interleaves] Task<SystemOneGateDecision> TryResolveSystemOneTurn(string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds);
@@ -37,6 +39,10 @@ public interface IBrainMindHost
     ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default);
     ValueTask<string> ObserveKnotAsync(BrainId brain, KnotObservation observation, CancellationToken ct = default);
     ValueTask<int> InhibitKnotAsync(BrainId brain, KnotInhibition inhibition, CancellationToken ct = default);
+    ValueTask<int> UpsertSynapsesAsync(BrainId brain, WeightedKnowledgeSynapse[] synapses, CancellationToken ct = default)
+        => ValueTask.FromResult(0);
+    ValueTask<WeightedKnowledgeSynapse[]> SnapshotSynapsesAsync(BrainId brain, int maxEdges = 1024, CancellationToken ct = default)
+        => ValueTask.FromResult<WeightedKnowledgeSynapse[]>([]);
     ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId brain, SkillSnapshot snapshot, CancellationToken ct = default);
     ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(BrainId brain, IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, bool learnHebbian = true, int topKSpotlight = 8, ContextKnot? contextRay = null, bool forceVizPublish = false, CancellationToken ct = default);
     ValueTask<SystemOneGateDecision> TryResolveSystemOneTurnAsync(BrainId brain, string utterance, IReadOnlyList<float[]> compassEmbeddings, ContextKnot? contextRay = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, CancellationToken ct = default);
@@ -59,6 +65,16 @@ internal sealed class BrainResonanceCoordinatorMindHost(BrainResonanceCoordinato
     public ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default) => coordinator.EnsureHydratedAsync(brain, ct);
     public ValueTask<string> ObserveKnotAsync(BrainId brain, KnotObservation observation, CancellationToken ct = default) => coordinator.ObserveKnotAsync(brain, observation, ct);
     public ValueTask<int> InhibitKnotAsync(BrainId brain, KnotInhibition inhibition, CancellationToken ct = default) => coordinator.InhibitKnotAsync(brain, inhibition, ct);
+    public async ValueTask<int> UpsertSynapsesAsync(BrainId brain, WeightedKnowledgeSynapse[] synapses, CancellationToken ct = default)
+    {
+        await coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        return BrainMindSynapseCodec.Apply(coordinator.ArenaFor(brain), synapses);
+    }
+    public async ValueTask<WeightedKnowledgeSynapse[]> SnapshotSynapsesAsync(BrainId brain, int maxEdges = 1024, CancellationToken ct = default)
+    {
+        await coordinator.EnsureHydratedAsync(brain, ct).ConfigureAwait(false);
+        return BrainMindSynapseCodec.Snapshot(coordinator.ArenaFor(brain), maxEdges);
+    }
     public ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId brain, SkillSnapshot snapshot, CancellationToken ct = default) => coordinator.IngestReactiveSkillAsync(brain, snapshot, ct);
     public ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(BrainId brain, IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, bool learnHebbian = true, int topKSpotlight = 8, ContextKnot? contextRay = null, bool forceVizPublish = false, CancellationToken ct = default)
         => coordinator.ResonateFromSensoryInputAsync(brain, compassEmbeddings, lexicalQuery, extraSeeds, learnHebbian, topKSpotlight, contextRay, forceVizPublish, ct);
@@ -96,6 +112,12 @@ internal sealed class BrainMindHost(IBrainMind mind, BrainId brain, EdgeAuthorit
 
     public async ValueTask<int> InhibitKnotAsync(BrainId requested, KnotInhibition inhibition, CancellationToken ct = default)
     { using var _ = EnterScope(); return await mind.Inhibit(inhibition).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<int> UpsertSynapsesAsync(BrainId requested, WeightedKnowledgeSynapse[] synapses, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.UpsertSynapses(synapses).WaitAsync(ct).ConfigureAwait(false); }
+
+    public async ValueTask<WeightedKnowledgeSynapse[]> SnapshotSynapsesAsync(BrainId requested, int maxEdges = 1024, CancellationToken ct = default)
+    { using var _ = EnterScope(); return await mind.SnapshotSynapses(maxEdges).WaitAsync(ct).ConfigureAwait(false); }
 
     public async ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId requested, SkillSnapshot snapshot, CancellationToken ct = default)
     {
@@ -147,4 +169,31 @@ internal sealed class BrainMindHost(IBrainMind mind, BrainId brain, EdgeAuthorit
 
     public async ValueTask<JarvisReadinessScorecard> GetReadinessScorecard(BrainId requested)
     { using var _ = EnterScope(); return await mind.Scorecard().ConfigureAwait(false); }
+}
+
+internal static class BrainMindSynapseCodec
+{
+    public static int Apply(ResonanceArena arena, WeightedKnowledgeSynapse[]? synapses)
+    {
+        var count = 0;
+        foreach (var syn in synapses ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(syn.FromKnotId) || string.IsNullOrWhiteSpace(syn.ToKnotId)) { continue; }
+            if (syn.Weight < 0f || string.Equals(syn.Kind, "inhibitory", StringComparison.OrdinalIgnoreCase))
+            {
+                arena.InhibitNode(syn.FromKnotId, syn.ToKnotId, syn.Weight < 0f ? syn.Weight : -MathF.Abs(syn.Weight));
+            }
+            else
+            {
+                arena.UpsertSynapse(syn.FromKnotId, syn.ToKnotId, syn.Weight, bidirectional: false);
+            }
+            count++;
+        }
+        return count;
+    }
+
+    public static WeightedKnowledgeSynapse[] Snapshot(ResonanceArena arena, int maxEdges)
+        => [.. arena.SnapshotEdges(Math.Clamp(maxEdges, 1, 8192))
+            .Select(static e => new WeightedKnowledgeSynapse(
+                e.FromId, e.ToId, e.Weight, e.Weight < 0f ? "inhibitory" : "excitatory", Math.Max(1, e.CoActivations)))];
 }

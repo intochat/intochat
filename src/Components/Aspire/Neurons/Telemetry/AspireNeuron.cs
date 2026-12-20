@@ -39,18 +39,8 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         AspireLiveTelemetry.EnsureListener();
     }
 
-    protected override Task OnActivate(CancellationToken cancellationToken)
-    {
-        _store?.Register(Id.Brain);
-        return Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain));
-    }
-
-    protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
-    {
-        _store?.Unregister(Id.Brain);
-        return Task.CompletedTask;
-    }
-
+    protected override Task OnActivate(CancellationToken cancellationToken) { _store?.Register(Id.Brain); return Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)); }
+    protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken) { _store?.Unregister(Id.Brain); return Task.CompletedTask; }
     public Task<AspireResources> Resources() => Task.FromResult(AspireRedaction.Resources(_store?.Read() ?? new AspireResources(false, [])));
 
     public async Task<string[]> ConsoleLog(string resource, int tail = 50)
@@ -61,14 +51,20 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         return AspireRedaction.Lines(await _bridge.ConsoleLogAsync(resolved.Instance.Id, tail, ConsoleLogTimeout, CancellationToken.None));
     }
 
+    public Task<AspireTelemetrySnapshot> TelemetrySnapshot(string? resourceFilter = null, int limit = 100)
+    {
+        var cap = Math.Clamp(limit, 1, 200);
+        var logs = (State.StructuredLogs ?? []).Where(l => string.IsNullOrWhiteSpace(resourceFilter) || l.Resource.Contains(resourceFilter, StringComparison.OrdinalIgnoreCase)).TakeLast(cap).ToArray();
+        var traces = (State.Traces ?? []).Concat(AspireLiveTelemetry.SnapshotSpans()).Where(t => string.IsNullOrWhiteSpace(resourceFilter) || t.Resource.Contains(resourceFilter, StringComparison.OrdinalIgnoreCase)).TakeLast(cap).ToArray();
+        var errLogs = logs.Count(static l => l.Exception is { Length: > 0 } || l.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase) || l.Severity.Equals("Critical", StringComparison.OrdinalIgnoreCase));
+        var errSpans = traces.Count(static t => t.Error is { Length: > 0 } || t.Status.Equals("Error", StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(new AspireTelemetrySnapshot(logs, traces, errLogs, errSpans));
+    }
+
     public async Task Changed(AspireResourceChanged[] changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        if (Context.Caller is not { Actor: Actor.Module { Id: AspireModule.ManifestName } })
-        {
-            throw new UnauthorizedAccessException("Only the aspire module may push resource change signals.");
-        }
-
+        if (Context.Caller is not { Actor: Actor.Module { Id: AspireModule.ManifestName } }) { throw new UnauthorizedAccessException("Only the aspire module may push resource change signals."); }
         foreach (var change in changes) { await Publish(change); }
     }
 
@@ -239,10 +235,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private AspirePendingCommand[]? Without(string planId)
         => Pending().Where(item => item.PlanId != planId).ToArray() is { Length: > 0 } rest ? rest : null;
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure requesting Aspire command confirmation for '{InstanceId}:{Command}'.")]
-    private static partial void LogConfirmationRequestFailed(ILogger logger, Exception error, string instanceId, string command);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reading the person's answer for Aspire command '{InstanceId}:{Command}'.")]
-    private static partial void LogConfirmationOutcomeFailed(ILogger logger, Exception error, string instanceId, string command);
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure running Aspire command '{Command}' on '{InstanceId}'.")]
-    private static partial void LogCommandExecutionFailed(ILogger logger, Exception error, string command, string instanceId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure requesting Aspire command confirmation for '{InstanceId}:{Command}'.")] private static partial void LogConfirmationRequestFailed(ILogger logger, Exception error, string instanceId, string command);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reading the person's answer for Aspire command '{InstanceId}:{Command}'.")] private static partial void LogConfirmationOutcomeFailed(ILogger logger, Exception error, string instanceId, string command);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure running Aspire command '{Command}' on '{InstanceId}'.")] private static partial void LogCommandExecutionFailed(ILogger logger, Exception error, string command, string instanceId);
 }

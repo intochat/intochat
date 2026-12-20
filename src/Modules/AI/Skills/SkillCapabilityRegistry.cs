@@ -1,7 +1,7 @@
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Tools;
 
-namespace IntoChat.OS.Core.Contexts.AI.Skills;
+namespace IntoChat.OS.Modules.AI.Skills;
 
 public sealed record CapabilityResult(bool Ok, string Output, string? Error = null);
 

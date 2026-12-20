@@ -36,6 +36,8 @@ public sealed class ShippedShellAppsModule : Module
         [
             CodebaseGuardianSkill.SkillId,
             SeniorCSharpDddArchitectSkill.SkillId,
+            SwarmOrchestratorSkill.SkillId,
+            SelfHostingFactorySkill.SkillId,
             LottieCreatorSkill.SkillId,
         ];
 

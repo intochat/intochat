@@ -78,6 +78,8 @@ internal sealed class BrainMindNeuron(
 
     public Task<string> Observe(KnotObservation observation) => Mind.ObserveKnotAsync(observation).AsTask();
     public Task<int> Inhibit(KnotInhibition inhibition) => Mind.InhibitKnotAsync(inhibition).AsTask();
+    public async Task<int> UpsertSynapses(WeightedKnowledgeSynapse[] synapses) { await Mind.EnsureHydratedAsync().ConfigureAwait(true); return BrainMindSynapseCodec.Apply(Mind.Arena, synapses); }
+    public async Task<WeightedKnowledgeSynapse[]> SnapshotSynapses(int maxEdges = 1024) { await Mind.EnsureHydratedAsync().ConfigureAwait(true); return BrainMindSynapseCodec.Snapshot(Mind.Arena, maxEdges); }
 
     public async Task<string> IngestReactiveSkill(SkillSnapshot snapshot)
         => (await Mind.IngestReactiveSkillAsync(snapshot).ConfigureAwait(true)).KnotId;
@@ -140,6 +142,8 @@ internal sealed class BrainMindNeuron(
         public ValueTask EnsureHydratedAsync(BrainId brain, CancellationToken ct = default) => M.EnsureHydratedAsync(ct);
         public ValueTask<string> ObserveKnotAsync(BrainId brain, KnotObservation observation, CancellationToken ct = default) => M.ObserveKnotAsync(observation, ct);
         public ValueTask<int> InhibitKnotAsync(BrainId brain, KnotInhibition inhibition, CancellationToken ct = default) => M.InhibitKnotAsync(inhibition, ct);
+        public ValueTask<int> UpsertSynapsesAsync(BrainId brain, WeightedKnowledgeSynapse[] synapses, CancellationToken ct = default) => new(BrainMindSynapseCodec.Apply(M.Arena, synapses));
+        public ValueTask<WeightedKnowledgeSynapse[]> SnapshotSynapsesAsync(BrainId brain, int maxEdges = 1024, CancellationToken ct = default) => new(BrainMindSynapseCodec.Snapshot(M.Arena, maxEdges));
         public ValueTask<ZettelKnotRecord> IngestReactiveSkillAsync(BrainId brain, SkillSnapshot snapshot, CancellationToken ct = default) => M.IngestReactiveSkillAsync(snapshot, ct);
         public ValueTask<ResonanceWaveResult> ResonateFromSensoryInputAsync(BrainId brain, IReadOnlyList<float[]> compassEmbeddings, string? lexicalQuery = null, IReadOnlyList<(string ExplicitNodeId, float Activation)>? extraSeeds = null, bool learnHebbian = true, int topKSpotlight = 8, ContextKnot? contextRay = null, bool forceVizPublish = false, CancellationToken ct = default)
             => M.ResonateAsync(compassEmbeddings, lexicalQuery, extraSeeds, learnHebbian, topKSpotlight, contextRay, forceVizPublish, ct);

@@ -19,6 +19,12 @@ public sealed record AspireTraceSpan(
     long DurationMicroseconds,
     string? Error = null);
 
+public sealed record AspireTelemetrySnapshot(
+    AspireLogEntry[] StructuredLogs,
+    AspireTraceSpan[] Traces,
+    int ErrorLogCount,
+    int ErrorSpanCount);
+
 [DigitalBrain.Signal("aspire.telemetry.changed")]
 public sealed record AspireTelemetryChanged(int LogCount, int TraceCount) : DigitalBrain.Signal;
 
@@ -33,6 +39,10 @@ public interface IAspire
 
     [ReadOnlyCall, Interleaves]
     Task<string[]> ConsoleLog(string resource, int tail = 50);
+
+    [ReadOnlyCall, Interleaves]
+    Task<AspireTelemetrySnapshot> TelemetrySnapshot(string? resourceFilter = null, int limit = 100)
+        => Task.FromResult(new AspireTelemetrySnapshot([], [], 0, 0));
 
     [Description("Run a listed command on a running resource; non-person callers require person approval and the kernel itself is always refused. When refused, the returned result explains why.")]
     Task<AspireCommandResult> Execute(string resource, string command);

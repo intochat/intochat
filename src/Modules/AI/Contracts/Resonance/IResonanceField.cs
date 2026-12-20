@@ -70,4 +70,17 @@ public interface IResonanceField
         GiExportedExpertisePack pack,
         string? experienceAnchor = null,
         CancellationToken ct = default);
+
+    [ReadOnlyCall, Description("Export a unified PortableKnowledgeGraph v2 (What: Zettels & SharedNeuronBindings; Weights: +w excitatory & -1.0f inhibitory synapses + CombinatorialRecipes; How: mounted C# ISkill scripts) from this brain's Resonance Field.")]
+    Task<PortableKnowledgeGraph> ExportKnowledgeGraph(
+        string packId,
+        string? domainPrefix = null,
+        float minQualityScore = 0.9f,
+        CancellationToken ct = default);
+
+    [Description("Import a unified PortableKnowledgeGraph v2 (What + Weights + How) directly into this brain's Resonance Field (Graph B) and optionally mount its C# ISkill scripts.")]
+    Task<int> ImportKnowledgeGraph(
+        PortableKnowledgeGraph graph,
+        bool mountScripts = true,
+        CancellationToken ct = default);
 }

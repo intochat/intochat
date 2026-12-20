@@ -1,6 +1,6 @@
 using IntoChat.OS.Modules.Apps;
 
-namespace IntoChat.OS.Core.Contexts.AI.Skills;
+namespace IntoChat.OS.Modules.AI.Skills;
 
 public sealed record VerificationResult(bool Passed, string Reason, float QualityScore = 1.25f);
 

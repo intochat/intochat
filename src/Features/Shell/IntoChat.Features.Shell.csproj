@@ -46,6 +46,7 @@
     <ProjectReference Include="../../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
+    <ProjectReference Include="../../Components/Aspire/IntoChat.Components.Aspire.csproj" />
     <ProjectReference Include="../../Components/CiRunners/IntoChat.Components.CiRunners.csproj" />
   </ItemGroup>
   <ItemGroup>
