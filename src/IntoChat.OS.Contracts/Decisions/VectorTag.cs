@@ -1,4 +1,4 @@
-namespace DigitalBrain.Decisions;
+namespace IntoChat.OS.Contracts.Decisions;
 
 public sealed record VectorTag(
     string Encoder,

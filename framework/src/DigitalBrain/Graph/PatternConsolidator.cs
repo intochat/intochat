@@ -1,4 +1,3 @@
-using DigitalBrain.Decisions;
 
 namespace DigitalBrain.Graph;
 
@@ -83,12 +82,12 @@ internal static class PatternConsolidator
         foreach (var vec in valid)
         {
             var projected = ProjectCentroidMember(vec, dim);
-            VectorKernels.NormalizeInPlace(projected);
+            GraphVectorMath.NormalizeInPlace(projected);
             for (var d = 0; d < dim; d++) { sum[d] += projected[d]; }
         }
         var invK = 1f / valid.Length;
         for (var d = 0; d < dim; d++) { sum[d] *= invK; }
-        VectorKernels.NormalizeInPlace(sum);
+        GraphVectorMath.NormalizeInPlace(sum);
         return sum;
     }
 

@@ -103,9 +103,9 @@ public sealed class EntityPerceptionAndContractFacts
             var navyFromPromptVec = await service.InspectImageAsync($"Process raster asset '{navyPath}' (dark navy) for foreground extraction.", Ct);
             var codeVec = await service.InspectCodeTaskAsync(tempDir, "Refactor Orleans grain and Flutter NativeAOT view across csproj and pubspec", Ct);
 
-            Assert.True(DigitalBrain.Decisions.SimdOutcomeSlab.CosineSimilarity(greenFromPromptVec.Vector, navyFromPromptVec.Vector) < 0.90f,
+            Assert.True(IntoChat.OS.Contracts.Decisions.SimdOutcomeSlab.CosineSimilarity(greenFromPromptVec.Vector, navyFromPromptVec.Vector) < 0.90f,
                 "Chroma green and dark navy PNGs must separate cleanly in image-spectral-64.");
-            Assert.True(DigitalBrain.Decisions.SimdOutcomeSlab.CosineSimilarity(whiteVec.Vector, greenFromPromptVec.Vector) < 0.92f,
+            Assert.True(IntoChat.OS.Contracts.Decisions.SimdOutcomeSlab.CosineSimilarity(whiteVec.Vector, greenFromPromptVec.Vector) < 0.92f,
                 "White studio and chroma green PNGs must separate cleanly in image-spectral-64.");
 
             Assert.Equal("image-spectral-64", whiteVec.Representation);

@@ -1,4 +1,4 @@
-namespace DigitalBrain.Decisions;
+namespace IntoChat.OS.Contracts.Decisions;
 
 internal static class HeadCalibration
 {

@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using IntoChat.OS.Modules.AI.Decisions;
 
 namespace IntoChat.OS.Modules.Apps;

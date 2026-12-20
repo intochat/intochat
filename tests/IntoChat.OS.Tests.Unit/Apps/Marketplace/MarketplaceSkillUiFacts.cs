@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 
 namespace IntoChat.OS.Tests.Unit.Decisions;
 

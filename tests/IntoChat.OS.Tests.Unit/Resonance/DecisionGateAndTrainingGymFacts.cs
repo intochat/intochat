@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using DigitalBrain;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;

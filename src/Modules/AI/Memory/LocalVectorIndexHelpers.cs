@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.State;
 using Microsoft.Extensions.Logging;

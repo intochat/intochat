@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Decisions;
 
 namespace DigitalBrain.Graph;
 
@@ -69,7 +68,7 @@ public sealed class ProcrustesCompassAligner
             var xRaw = encoderAnchors[k];
             if (xRaw.Length != srcDim) { throw new ArgumentException("All source anchor vectors must share the same dimension."); }
             var x = (float[])xRaw.Clone();
-            VectorKernels.NormalizeInPlace(x);
+            GraphVectorMath.NormalizeInPlace(x);
             var y = ProjectToCanonicalReference(referenceAnchors[k], _targetDim);
             for (var i = 0; i < srcDim; i++)
             {
@@ -95,7 +94,7 @@ public sealed class ProcrustesCompassAligner
     private float[] ApplyCalibratedMatrix(ReadOnlySpan<float> vector, float[] mat)
     {
         var srcNorm = vector.ToArray();
-        VectorKernels.NormalizeInPlace(srcNorm);
+        GraphVectorMath.NormalizeInPlace(srcNorm);
         var outVec = new float[_targetDim];
         for (var i = 0; i < srcNorm.Length; i++)
         {
@@ -104,7 +103,7 @@ public sealed class ProcrustesCompassAligner
             var rowOff = i * _targetDim;
             for (var j = 0; j < _targetDim; j++) { outVec[j] += xi * mat[rowOff + j]; }
         }
-        VectorKernels.NormalizeInPlace(outVec);
+        GraphVectorMath.NormalizeInPlace(outVec);
         return outVec;
     }
 
@@ -123,7 +122,7 @@ public sealed class ProcrustesCompassAligner
         if (totalWeight <= 1e-9f) { return []; }
         var inv = 1f / totalWeight;
         for (var d = 0; d < _targetDim; d++) { sum[d] *= inv; }
-        VectorKernels.NormalizeInPlace(sum);
+        GraphVectorMath.NormalizeInPlace(sum);
         return sum;
     }
 
@@ -147,9 +146,9 @@ public sealed class ProcrustesCompassAligner
     private static float[] ProjectToCanonicalReference(ReadOnlySpan<float> input, int targetDim)
     {
         if (input.IsEmpty) { return []; }
-        if (input.Length == targetDim) { var copy = input.ToArray(); VectorKernels.NormalizeInPlace(copy); return copy; }
+        if (input.Length == targetDim) { var copy = input.ToArray(); GraphVectorMath.NormalizeInPlace(copy); return copy; }
         var normIn = input.ToArray();
-        VectorKernels.NormalizeInPlace(normIn);
+        GraphVectorMath.NormalizeInPlace(normIn);
         var output = new float[targetDim];
         const float scale = 0.5f;
         for (var i = 0; i < normIn.Length; i++)
@@ -159,7 +158,7 @@ public sealed class ProcrustesCompassAligner
             var h = Mix64((ulong)i * 0x9E3779B97F4A7C15UL + (ulong)targetDim);
             for (var r = 0; r < 4; r++) { output[(int)((h >> (r * 15)) % (uint)targetDim)] += val * (((h >> (60 + r)) & 1UL) == 0UL ? scale : -scale); }
         }
-        VectorKernels.NormalizeInPlace(output);
+        GraphVectorMath.NormalizeInPlace(output);
         return output;
     }
 

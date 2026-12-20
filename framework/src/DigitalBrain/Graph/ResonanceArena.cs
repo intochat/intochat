@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using DigitalBrain.Decisions;
 
 namespace DigitalBrain.Graph;
 
@@ -195,9 +194,9 @@ public sealed class ResonanceArena(ResonanceParameters? parameters = null)
         => PatternConsolidator.ComputeParallelCentroid(compassEmbeddings, targetDimensions, aligner);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float CosineSimilarity(ReadOnlySpan<float> a, ReadOnlySpan<float> b) => VectorKernels.CosineSimilarity(a, b);
+    public static float CosineSimilarity(ReadOnlySpan<float> a, ReadOnlySpan<float> b) => GraphVectorMath.CosineSimilarity(a, b);
 
-    internal static void NormalizeInPlace(Span<float> v) => VectorKernels.NormalizeInPlace(v);
+    internal static void NormalizeInPlace(Span<float> v) => GraphVectorMath.NormalizeInPlace(v);
 
     public IReadOnlyList<(string FromId, string ToId, float Weight, int CoActivations)> SnapshotEdges(int maxEdges = int.MaxValue)
     {

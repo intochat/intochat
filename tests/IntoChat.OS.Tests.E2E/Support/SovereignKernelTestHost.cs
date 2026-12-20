@@ -11,7 +11,7 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Mesh;
 using DigitalBrain.Contracts;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Neurons;

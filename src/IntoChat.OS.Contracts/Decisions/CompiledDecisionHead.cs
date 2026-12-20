@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DigitalBrain.Decisions;
+namespace IntoChat.OS.Contracts.Decisions;
 
 public enum HeadKind
 {

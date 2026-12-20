@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
-namespace DigitalBrain.Decisions;
+namespace IntoChat.OS.Contracts.Decisions;
 
 public readonly record struct SimdSlabHit(int Index, string Action, double OutcomeScore, float Similarity);
 

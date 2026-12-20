@@ -3,7 +3,7 @@ using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.State;

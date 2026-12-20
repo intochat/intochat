@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Decisions;
+using IntoChat.OS.Contracts.Decisions;
 using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
