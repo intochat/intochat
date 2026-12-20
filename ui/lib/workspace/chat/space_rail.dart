@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/theme/colors/ui_colors.dart';
@@ -90,21 +90,24 @@ class SpaceRail extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsets.only(bottom: tokens.p12, top: tokens.p6),
-            child: Tooltip(
-              message: 'Create or Join Space',
-              child: InkWell(
-                key: const ValueKey('space-rail-add-btn'),
-                onTap: onCreateOrJoinSpace,
-                borderRadius: BorderRadius.circular(tokens.card),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: c.surfaceCard,
-                    borderRadius: BorderRadius.circular(tokens.card),
-                    border: Border.all(color: c.borderHairline),
+            child: Semantics(
+              tooltip: 'Create or Join Space',
+              button: true,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  key: const ValueKey('space-rail-add-btn'),
+                  onTap: onCreateOrJoinSpace,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: c.surfaceCard,
+                      borderRadius: BorderRadius.circular(tokens.card),
+                      border: Border.all(color: c.borderHairline),
+                    ),
+                    child: Icon(LucideIcons.plus, size: 18, color: c.accent),
                   ),
-                  child: Icon(LucideIcons.plus, size: 18, color: c.accent),
                 ),
               ),
             ),
@@ -178,29 +181,30 @@ class _RailPill extends StatelessWidget {
                 ),
               ),
             ),
-          Tooltip(
-            message: tooltip,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(
-                selected ? tokens.card : tokens.panel,
-              ),
-              child: AnimatedContainer(
-                duration: tokens.fast,
-                curve: tokens.ease,
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? c.accent : c.surfaceCard,
-                  borderRadius: BorderRadius.circular(
-                    selected ? tokens.card : tokens.panel,
+          Semantics(
+            tooltip: tooltip,
+            button: true,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: onTap,
+                child: AnimatedContainer(
+                  duration: tokens.fast,
+                  curve: tokens.ease,
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? c.accent : c.surfaceCard,
+                    borderRadius: BorderRadius.circular(
+                      selected ? tokens.card : tokens.panel,
+                    ),
+                    border: Border.all(
+                      color: selected ? c.accent : c.borderHairline,
+                    ),
                   ),
-                  border: Border.all(
-                    color: selected ? c.accent : c.borderHairline,
-                  ),
+                  child: child,
                 ),
-                child: child,
               ),
             ),
           ),

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 class NotesRecorderWindow extends StatefulWidget {
@@ -48,6 +48,8 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
 
   late final TextEditingController _titleController;
   late final TextEditingController _bodyController;
+  late final FocusNode _titleFocusNode;
+  late final FocusNode _bodyFocusNode;
 
   _NoteEntry get _active => _notes[_selectedIndex];
 
@@ -56,6 +58,8 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
     super.initState();
     _titleController = TextEditingController(text: _active.title);
     _bodyController = TextEditingController(text: _active.body);
+    _titleFocusNode = FocusNode();
+    _bodyFocusNode = FocusNode();
   }
 
   @override
@@ -63,6 +67,8 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
     _recordTimer?.cancel();
     _titleController.dispose();
     _bodyController.dispose();
+    _titleFocusNode.dispose();
+    _bodyFocusNode.dispose();
     super.dispose();
   }
 
@@ -154,14 +160,12 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
                           ),
                         ),
                       ),
-                      IconButton(
+                      UiMixIconButton(
                         key: const ValueKey('notes-new-button'),
                         tooltip: 'New Note',
-                        icon: Icon(
-                          LucideIcons.plus,
-                          size: 16,
-                          color: c.textStrong,
-                        ),
+                        icon: LucideIcons.plus,
+                        iconSize: 16,
+                        iconColor: c.textStrong,
                         onPressed: _createNote,
                       ),
                     ],
@@ -173,23 +177,32 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
                     itemBuilder: (context, index) {
                       final note = _notes[index];
                       final selected = index == _selectedIndex;
-                      return ListTile(
-                        dense: true,
-                        selected: selected,
-                        selectedTileColor: c.accent.withValues(alpha: 0.12),
-                        title: Text(
-                          note.title.isEmpty ? 'Untitled' : note.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(
-                            13,
-                            weight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: c.textStrong,
+                      return GestureDetector(
+                        onTap: () => _selectNote(index),
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            color: selected
+                                ? c.accent.withValues(alpha: 0.12)
+                                : UiColors.transparent,
+                            child: Text(
+                              note.title.isEmpty ? 'Untitled' : note.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: UiType.textStyle(
+                                13,
+                                weight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: c.textStrong,
+                              ),
+                            ),
                           ),
                         ),
-                        onTap: () => _selectNote(index),
                       );
                     },
                   ),
@@ -211,19 +224,18 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: TextField(
+                        child: EditableText(
                           key: const ValueKey('notes-title-input'),
                           controller: _titleController,
+                          focusNode: _titleFocusNode,
                           style: UiType.textStyle(
                             16,
                             weight: FontWeight.w600,
                             color: c.textStrong,
                           ),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            hintText: 'Note title…',
-                          ),
+                          cursorColor: c.accent,
+                          backgroundCursorColor: c.surfaceSunk,
+                          selectionColor: c.accent.withValues(alpha: 0.25),
                           onChanged: (v) {
                             setState(() {
                               _active.title = v;
@@ -233,33 +245,32 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      FilledButton.icon(
+                      UiMixButton(
                         key: const ValueKey('notes-record-button'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _recording ? c.error : c.accent,
-                          foregroundColor: Colors.white,
-                        ),
+                        preset: _recording
+                            ? UiMixButtonStyle.dangerPrimary
+                            : UiMixButtonStyle.primary,
+                        compact: true,
                         onPressed: _toggleRecording,
-                        icon: Icon(
-                          _recording ? LucideIcons.square : LucideIcons.mic,
-                          size: 14,
-                        ),
-                        label: Text(
-                          _recording
-                              ? 'Stop (${_formatDuration(_elapsed)})'
-                              : 'Dictate',
-                        ),
+                        iconData: _recording
+                            ? LucideIcons.square
+                            : LucideIcons.mic,
+                        label: _recording
+                            ? 'Stop (${_formatDuration(_elapsed)})'
+                            : 'Dictate',
                       ),
                       if (widget.onAskIno != null) ...[
                         const SizedBox(width: 8),
-                        OutlinedButton.icon(
+                        UiMixButton(
                           key: const ValueKey('notes-ask-ino-button'),
+                          preset: UiMixButtonStyle.secondary,
+                          compact: true,
                           onPressed: () {
                             final text = _bodyController.text.trim();
                             if (text.isNotEmpty) widget.onAskIno!(text);
                           },
-                          icon: const Icon(LucideIcons.sparkles, size: 14),
-                          label: const Text('Ask Ino'),
+                          iconData: LucideIcons.sparkles,
+                          label: 'Ask Ino',
                         ),
                       ],
                     ],
@@ -268,18 +279,16 @@ class _NotesRecorderWindowState extends State<NotesRecorderWindow> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: TextField(
+                    child: EditableText(
                       key: const ValueKey('notes-body-input'),
                       controller: _bodyController,
+                      focusNode: _bodyFocusNode,
                       maxLines: null,
                       expands: true,
-                      textAlignVertical: TextAlignVertical.top,
                       style: UiType.textStyle(14, color: c.textStrong),
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: 'Write markdown notes or click Dictate…',
-                        hintStyle: UiType.textStyle(14, color: c.textMuted),
-                      ),
+                      cursorColor: c.accent,
+                      backgroundCursorColor: c.surfaceSunk,
+                      selectionColor: c.accent.withValues(alpha: 0.25),
                       onChanged: (v) {
                         _active.body = v;
                         _active.updatedAt = DateTime.now();

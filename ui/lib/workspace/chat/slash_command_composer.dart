@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/theme/colors/ui_colors.dart';
@@ -172,41 +172,43 @@ class SlashCommandComposerOverlay extends StatelessWidget {
         itemBuilder: (context, index) {
           final item = items[index];
           final active = index == (selectedIndex % items.length);
-          return InkWell(
-            key: ValueKey('composer-autocomplete:${item.title}'),
-            onTap: () => onSelect(item),
-            borderRadius: BorderRadius.circular(tokens.sm),
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.p10,
-                vertical: tokens.p8,
-              ),
-              decoration: BoxDecoration(
-                color: active ? c.selectedOverlay : UiColors.transparent,
-                borderRadius: BorderRadius.circular(tokens.sm),
-              ),
-              child: Row(
-                children: [
-                  Icon(item.icon, size: 15, color: c.accent),
-                  SizedBox(width: tokens.p10),
-                  Text(
-                    item.title,
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w700,
-                      color: c.textStrong,
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: ValueKey('composer-autocomplete:${item.title}'),
+              onTap: () => onSelect(item),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.p10,
+                  vertical: tokens.p8,
+                ),
+                decoration: BoxDecoration(
+                  color: active ? c.selectedOverlay : UiColors.transparent,
+                  borderRadius: BorderRadius.circular(tokens.sm),
+                ),
+                child: Row(
+                  children: [
+                    Icon(item.icon, size: 15, color: c.accent),
+                    SizedBox(width: tokens.p10),
+                    Text(
+                      item.title,
+                      style: UiType.textStyle(
+                        13,
+                        weight: FontWeight.w700,
+                        color: c.textStrong,
+                      ),
                     ),
-                  ),
-                  SizedBox(width: tokens.p10),
-                  Expanded(
-                    child: Text(
-                      item.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: UiType.textStyle(12, color: c.textMuted),
+                    SizedBox(width: tokens.p10),
+                    Expanded(
+                      child: Text(
+                        item.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.textStyle(12, color: c.textMuted),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

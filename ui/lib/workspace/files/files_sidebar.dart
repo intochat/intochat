@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
@@ -116,35 +117,35 @@ class FilesSidebar extends StatelessWidget {
               border: Border(top: BorderSide(color: c.borderHairline)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                key: const ValueKey('files-sidebar-settings'),
-                borderRadius: BorderRadius.circular(tokens.xs),
-                onTap: onOpenSettings,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 7,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.settings, size: 15, color: c.textMuted),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Storage Settings',
-                          style: UiType.textStyle(
-                            13,
-                            weight: FontWeight.w500,
-                            color: c.textBody,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+            child: NakedButton(
+              key: const ValueKey('files-sidebar-settings'),
+              enabled: onOpenSettings != null,
+              onPressed: onOpenSettings,
+              builder: (context, states, _) => Container(
+                decoration: BoxDecoration(
+                  color: states.isHovered
+                      ? c.hoverOverlay
+                      : UiColors.transparent,
+                  borderRadius: BorderRadius.circular(tokens.xs),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.settings, size: 15, color: c.textMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Storage Settings',
+                        style: UiType.textStyle(
+                          13,
+                          weight: FontWeight.w500,
+                          color: c.textBody,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -176,60 +177,70 @@ class _StorageRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? c.accentTint : Colors.transparent,
-        borderRadius: BorderRadius.circular(tokens.xs),
-        child: InkWell(
-          key: ValueKey('files-location:${storage.connection}'),
-          borderRadius: BorderRadius.circular(tokens.xs),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      icon,
-                      size: 15,
-                      color: selected ? c.accent : c.textMuted,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        storage.label.isEmpty
-                            ? storage.connection
-                            : storage.label,
-                        style: UiType.textStyle(
-                          13,
-                          weight: selected ? FontWeight.w600 : FontWeight.w500,
-                          color: selected ? c.textStrong : c.textBody,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+      child: NakedButton(
+        key: ValueKey('files-location:${storage.connection}'),
+        onPressed: onTap,
+        builder: (context, states, _) => Container(
+          decoration: BoxDecoration(
+            color: selected
+                ? c.accentTint
+                : states.isHovered
+                ? c.hoverOverlay
+                : UiColors.transparent,
+            borderRadius: BorderRadius.circular(tokens.xs),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 15,
+                    color: selected ? c.accent : c.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      storage.label.isEmpty
+                          ? storage.connection
+                          : storage.label,
+                      style: UiType.textStyle(
+                        13,
+                        weight: selected ? FontWeight.w600 : FontWeight.w500,
+                        color: selected ? c.textStrong : c.textBody,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (storage.error != null)
-                      Icon(LucideIcons.triangleAlert, size: 13, color: c.error),
-                  ],
-                ),
-                if (fraction != null) ...[
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: fraction,
-                      minHeight: 3,
-                      backgroundColor: c.borderHairline,
-                      valueColor: AlwaysStoppedAnimation(
-                        fraction > 0.9 ? c.error : c.accent,
+                  ),
+                  if (storage.error != null)
+                    Icon(LucideIcons.triangleAlert, size: 13, color: c.error),
+                ],
+              ),
+              if (fraction != null) ...[
+                const SizedBox(height: 5),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: SizedBox(
+                    height: 3,
+                    child: ColoredBox(
+                      color: c.borderHairline,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: fraction.clamp(0.0, 1.0),
+                          child: ColoredBox(
+                            color: fraction > 0.9 ? c.error : c.accent,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ],
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -264,55 +275,56 @@ class _FolderTreeBranch extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: selected ? c.accentTint : Colors.transparent,
-          borderRadius: BorderRadius.circular(tokens.xs),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(tokens.xs),
-            onTap: () =>
-                controller.browse(folder.connection, folderId: folder.id),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(6 + depth * 14.0, 4, 8, 4),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => controller.toggleTreeFolder(
-                      folder.connection,
-                      folder.id,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        expanded
-                            ? LucideIcons.chevronDown
-                            : LucideIcons.chevronRight,
-                        size: 12,
-                        color: c.textMuted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    LucideIcons.folder,
-                    size: 14,
-                    color: selected ? c.accent : c.textMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      folder.name,
-                      style: UiType.textStyle(
-                        12.5,
-                        weight: selected ? FontWeight.w600 : FontWeight.w500,
-                        color: selected ? c.textStrong : c.textBody,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+        NakedButton(
+          onPressed: () =>
+              controller.browse(folder.connection, folderId: folder.id),
+          builder: (context, states, _) => Container(
+            decoration: BoxDecoration(
+              color: selected
+                  ? c.accentTint
+                  : states.isHovered
+                  ? c.hoverOverlay
+                  : UiColors.transparent,
+              borderRadius: BorderRadius.circular(tokens.xs),
+            ),
+            padding: EdgeInsets.fromLTRB(6 + depth * 14.0, 4, 8, 4),
+            child: Row(
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () =>
+                      controller.toggleTreeFolder(folder.connection, folder.id),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(
+                      expanded
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronRight,
+                      size: 12,
+                      color: c.textMuted,
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  LucideIcons.folder,
+                  size: 14,
+                  color: selected ? c.accent : c.textMuted,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    folder.name,
+                    style: UiType.textStyle(
+                      12.5,
+                      weight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? c.textStrong : c.textBody,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

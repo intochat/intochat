@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/primitives/primitives.dart';
@@ -112,26 +112,28 @@ class _ChatRightDrawerState extends State<ChatRightDrawer> {
     ChatRightDrawerTab current,
   ) {
     final sel = current == target;
-    return InkWell(
-      key: ValueKey('right-drawer-tab-${target.name}'),
-      onTap: () => widget.spacesController.toggleRightDrawer(tab: target),
-      borderRadius: BorderRadius.circular(tokens.sm),
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.p8,
-          vertical: tokens.p4,
-        ),
-        decoration: BoxDecoration(
-          color: sel ? c.surfaceCard : UiColors.transparent,
-          borderRadius: BorderRadius.circular(tokens.sm),
-          border: sel ? Border.all(color: c.borderHairline) : null,
-        ),
-        child: Text(
-          label,
-          style: UiType.textStyle(
-            12,
-            weight: sel ? FontWeight.w700 : FontWeight.w500,
-            color: sel ? c.textStrong : c.textMuted,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('right-drawer-tab-${target.name}'),
+        onTap: () => widget.spacesController.toggleRightDrawer(tab: target),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.p8,
+            vertical: tokens.p4,
+          ),
+          decoration: BoxDecoration(
+            color: sel ? c.surfaceCard : UiColors.transparent,
+            borderRadius: BorderRadius.circular(tokens.sm),
+            border: sel ? Border.all(color: c.borderHairline) : null,
+          ),
+          child: Text(
+            label,
+            style: UiType.textStyle(
+              12,
+              weight: sel ? FontWeight.w700 : FontWeight.w500,
+              color: sel ? c.textStrong : c.textMuted,
+            ),
           ),
         ),
       ),

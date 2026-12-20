@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -98,17 +98,19 @@ class QuickViewReadOnlyTextSurface extends StatelessWidget {
         maxHeight: 340,
       );
     }
-    return Container(
-      padding: const EdgeInsets.all(14),
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: c.surfaceCard,
         borderRadius: BorderRadius.circular(tokens.card),
         border: Border.all(color: c.borderHairline),
         boxShadow: UiShadows.md(c),
       ),
-      child: SelectableText(
-        text,
-        style: UiType.textStyle(13, color: c.textBody, height: 1.5),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Text(
+          text,
+          style: UiType.textStyle(13, color: c.textBody, height: 1.5),
+        ),
       ),
     );
   }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/primitives/primitives.dart';
@@ -310,23 +310,28 @@ class _FeedChannelViewState extends State<FeedChannelView> {
     Key? key,
     bool active = false,
     required VoidCallback onTap,
-  }) => InkWell(
-    key: key,
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(tokens.pill),
-    child: Container(
-      padding: EdgeInsets.symmetric(horizontal: tokens.p8, vertical: tokens.p4),
-      decoration: BoxDecoration(
-        color: active ? c.accentTint : c.surfaceSunk,
-        borderRadius: BorderRadius.circular(tokens.pill),
-        border: Border.all(color: active ? c.accentBorder : c.borderHairline),
-      ),
-      child: Text(
-        text,
-        style: UiType.tabularStyle(
-          12,
-          weight: FontWeight.w600,
-          color: active ? c.accent : c.textMuted,
+  }) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      key: key,
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.p8,
+          vertical: tokens.p4,
+        ),
+        decoration: BoxDecoration(
+          color: active ? c.accentTint : c.surfaceSunk,
+          borderRadius: BorderRadius.circular(tokens.pill),
+          border: Border.all(color: active ? c.accentBorder : c.borderHairline),
+        ),
+        child: Text(
+          text,
+          style: UiType.tabularStyle(
+            12,
+            weight: FontWeight.w600,
+            color: active ? c.accent : c.textMuted,
+          ),
         ),
       ),
     ),

@@ -26,8 +26,8 @@ class _FavouriteTileState extends State<_FavouriteTile> {
     final selected = widget.selected;
     final hasAttention = thread.unreadCount > 0;
 
-    return Tooltip(
-      message: thread.title,
+    return Semantics(
+      label: thread.title,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
@@ -178,7 +178,7 @@ class _InlineRenameRowState extends State<_InlineRenameRow> {
           }
           return KeyEventResult.ignored;
         },
-        child: TextField(
+        child: EditableText(
           key: const ValueKey('sidebar-inline-rename-field'),
           controller: _ctrl,
           focusNode: _focus,
@@ -187,14 +187,8 @@ class _InlineRenameRowState extends State<_InlineRenameRow> {
             weight: FontWeight.w600,
             color: c.textStrong,
           ),
-          decoration: const InputDecoration(
-            isDense: true,
-            filled: false,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
-          ),
+          cursorColor: c.accent,
+          backgroundCursorColor: c.borderHairline,
           onSubmitted: (_) => _commit(),
         ),
       ),
@@ -253,9 +247,8 @@ class _SidebarLinkAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(UiRadius.xs),
+    return NakedButton(
+      onPressed: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         child: Text(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../src/calls/call_api.dart';
 import '../../src/calls/call_overlay_shell.dart';

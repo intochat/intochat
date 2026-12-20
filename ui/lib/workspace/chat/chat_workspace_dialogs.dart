@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
@@ -27,11 +28,11 @@ class ChatWorkspaceDialogCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
-    return Dialog(
-      backgroundColor: UiColors.transparent,
+    return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: Container(
+          margin: EdgeInsets.all(tokens.p24),
           decoration: BoxDecoration(
             color: c.surfaceCard,
             borderRadius: BorderRadius.circular(tokens.card),
@@ -93,7 +94,6 @@ class _CreateRoomDialogState extends State<CreateRoomDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     return ChatWorkspaceDialogCard(
       title: 'New encrypted room',
@@ -124,39 +124,30 @@ class _CreateRoomDialogState extends State<CreateRoomDialog> {
               shrinkWrap: true,
               children: [
                 for (final f in widget.friends)
-                  CheckboxListTile(
-                    key: ValueKey('create-room-friend:${f.account}'),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: _selectedAccounts.contains(f.account),
-                    title: Text(
-                      f.displayName,
-                      style: UiType.textStyle(13.5, color: c.textStrong),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: UiMixCheckbox(
+                      key: ValueKey('create-room-friend:${f.account}'),
+                      value: _selectedAccounts.contains(f.account),
+                      label: f.displayName,
+                      onChanged: (v) => setState(() {
+                        if (v) {
+                          _selectedAccounts.add(f.account);
+                        } else {
+                          _selectedAccounts.remove(f.account);
+                        }
+                      }),
                     ),
-                    onChanged: (v) => setState(() {
-                      if (v == true) {
-                        _selectedAccounts.add(f.account);
-                      } else {
-                        _selectedAccounts.remove(f.account);
-                      }
-                    }),
                   ),
               ],
             ),
           ),
         ],
         SizedBox(height: tokens.p10),
-        Row(
-          children: [
-            Checkbox(
-              value: _includeIno,
-              onChanged: (v) => setState(() => _includeIno = v ?? true),
-            ),
-            Text(
-              'Include @Ino in this room',
-              style: UiType.textStyle(13.5, color: c.textBody),
-            ),
-          ],
+        UiMixCheckbox(
+          value: _includeIno,
+          label: 'Include @Ino in this room',
+          onChanged: (v) => setState(() => _includeIno = v),
         ),
       ],
     );
@@ -241,10 +232,9 @@ class _CreateSpaceChannelDialogState extends State<CreateSpaceChannelDialog> {
           runSpacing: tokens.p6,
           children: [
             for (final kind in SpaceChannelKind.values)
-              InkWell(
+              NakedButton(
                 key: ValueKey('channel-kind-option:${kind.name}'),
-                onTap: () => setState(() => _kind = kind),
-                borderRadius: BorderRadius.circular(tokens.pill),
+                onPressed: () => setState(() => _kind = kind),
                 child: Container(
                   padding: EdgeInsets.symmetric(
                     horizontal: tokens.p10,

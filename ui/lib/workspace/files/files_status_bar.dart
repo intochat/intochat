@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
@@ -77,7 +78,7 @@ class FilesWorkspaceStatusBar extends StatelessWidget {
   }
 }
 
-class FilesViewAndNewActions extends StatelessWidget {
+class FilesViewAndNewActions extends StatefulWidget {
   const FilesViewAndNewActions({
     super.key,
     required this.controller,
@@ -88,7 +89,16 @@ class FilesViewAndNewActions extends StatelessWidget {
   final VoidCallback onUpload;
 
   @override
+  State<FilesViewAndNewActions> createState() => _FilesViewAndNewActionsState();
+}
+
+class _FilesViewAndNewActionsState extends State<FilesViewAndNewActions> {
+  final MenuController _menuCtrl = MenuController();
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final c = UiColors.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -113,8 +123,12 @@ class FilesViewAndNewActions extends StatelessWidget {
           onPressed: controller.toggleQuickView,
         ),
         const SizedBox(width: 4),
-        MenuAnchor(
-          builder: (context, menuCtrl, _) => UiMixButton.preset(
+        UiPopover(
+          controller: _menuCtrl,
+          openOnTap: false,
+          width: 176,
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          trigger: UiMixButton.preset(
             key: const ValueKey('files-new-menu'),
             label: 'New',
             iconData: LucideIcons.plus,
@@ -123,41 +137,105 @@ class FilesViewAndNewActions extends StatelessWidget {
             allowEllipsis: false,
             enabled: controller.canCreateInCurrentFolder,
             onPressed: controller.canCreateInCurrentFolder
-                ? () => menuCtrl.isOpen ? menuCtrl.close() : menuCtrl.open()
+                ? () => _menuCtrl.isOpen ? _menuCtrl.close() : _menuCtrl.open()
                 : null,
           ),
-          menuChildren: [
-            MenuItemButton(
-              key: const ValueKey('files-menu-new-folder'),
-              leadingIcon: const Icon(LucideIcons.folderPlus, size: 15),
-              onPressed: controller.canCreateInCurrentFolder
-                  ? () => showNewFolderDialog(
-                      context,
-                      onCreate: controller.createFolder,
-                    )
-                  : null,
-              child: const Text('New Folder'),
-            ),
-            MenuItemButton(
-              key: const ValueKey('files-menu-new-text'),
-              leadingIcon: const Icon(LucideIcons.filePlus, size: 15),
-              onPressed: controller.canCreateInCurrentFolder
-                  ? () => showNewTextFileDialog(
-                      context,
-                      onCreate: controller.createTextFile,
-                    )
-                  : null,
-              child: const Text('New Text File'),
-            ),
-            MenuItemButton(
-              key: const ValueKey('files-menu-upload'),
-              leadingIcon: const Icon(LucideIcons.upload, size: 15),
-              onPressed: controller.canCreateInCurrentFolder ? onUpload : null,
-              child: const Text('Upload…'),
+          popoverBuilder: (popCtx) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _NewMenuRow(
+                key: const ValueKey('files-menu-new-folder'),
+                icon: LucideIcons.folderPlus,
+                label: 'New Folder',
+                color: c.textStrong,
+                hoverColor: c.hoverOverlay,
+                onTap: controller.canCreateInCurrentFolder
+                    ? () {
+                        _menuCtrl.close();
+                        showNewFolderDialog(
+                          context,
+                          onCreate: controller.createFolder,
+                        );
+                      }
+                    : null,
+              ),
+              _NewMenuRow(
+                key: const ValueKey('files-menu-new-text'),
+                icon: LucideIcons.filePlus,
+                label: 'New Text File',
+                color: c.textStrong,
+                hoverColor: c.hoverOverlay,
+                onTap: controller.canCreateInCurrentFolder
+                    ? () {
+                        _menuCtrl.close();
+                        showNewTextFileDialog(
+                          context,
+                          onCreate: controller.createTextFile,
+                        );
+                      }
+                    : null,
+              ),
+              _NewMenuRow(
+                key: const ValueKey('files-menu-upload'),
+                icon: LucideIcons.upload,
+                label: 'Upload…',
+                color: c.textStrong,
+                hoverColor: c.hoverOverlay,
+                onTap: controller.canCreateInCurrentFolder
+                    ? () {
+                        _menuCtrl.close();
+                        widget.onUpload();
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NewMenuRow extends StatelessWidget {
+  const _NewMenuRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.hoverColor,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color hoverColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return NakedButton(
+      enabled: onTap != null,
+      onPressed: onTap,
+      builder: (context, states, _) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        color: states.isHovered ? hoverColor : UiColors.transparent,
+        child: Row(
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: UiType.textStyle(13, color: color),
+              ),
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

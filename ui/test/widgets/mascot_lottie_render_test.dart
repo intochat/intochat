@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+// ignore: depend_on_referenced_packages
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/src/primitives/feedback/ui_lottie.dart';
@@ -39,14 +40,31 @@ Future<int> _countVisiblePixels(String path) async {
 void main() {
   test('all 10 mascots render visible pixels at 88x88', () async {
     final results = <String, int>{};
-    for (final m in ['ino', 'sizzy', 'yasya', 'vex', 'ember', 'mochi', 'nyx', 'pip', 'bramble', 'kumo']) {
-      final px = await _countVisiblePixels('assets/lottie/mascots/$m/$m.lottie');
+    for (final m in [
+      'ino',
+      'sizzy',
+      'yasya',
+      'vex',
+      'ember',
+      'mochi',
+      'nyx',
+      'pip',
+      'bramble',
+      'kumo',
+    ]) {
+      final px = await _countVisiblePixels(
+        'assets/lottie/mascots/$m/$m.lottie',
+      );
       results[m] = px;
       // ignore: avoid_print
       print('$m: $px px');
     }
     for (final e in results.entries) {
-      expect(e.value, greaterThan(400), reason: '${e.key} rendered too few pixels (${e.value})');
+      expect(
+        e.value,
+        greaterThan(400),
+        reason: '${e.key} rendered too few pixels (${e.value})',
+      );
     }
   });
 }

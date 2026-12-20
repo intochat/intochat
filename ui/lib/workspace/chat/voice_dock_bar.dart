@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/calls/livekit_call_controller.dart';
@@ -238,50 +238,48 @@ class _DockToggleButton extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.horizontal(
-                left: Radius.circular(tokens.sm),
-                right: onChevronTap == null
-                    ? Radius.circular(tokens.sm)
-                    : Radius.zero,
-              ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: tokens.p4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 12.5, color: fg),
-                    SizedBox(width: tokens.p4),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          11,
-                          weight: FontWeight.w600,
-                          color: fg,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: onTap,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tokens.p4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 12.5, color: fg),
+                      SizedBox(width: tokens.p4),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: UiType.textStyle(
+                            11,
+                            weight: FontWeight.w600,
+                            color: fg,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           if (onChevronTap != null) ...[
             Container(width: 1, height: 16, color: borderColor),
-            Tooltip(
-              message: chevronTooltip ?? 'Select device',
-              child: InkWell(
-                onTap: onChevronTap,
-                borderRadius: BorderRadius.horizontal(
-                  right: Radius.circular(tokens.sm),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Icon(LucideIcons.chevronUp, size: 11, color: fg),
+            Semantics(
+              tooltip: chevronTooltip ?? 'Select device',
+              button: true,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: onChevronTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(LucideIcons.chevronUp, size: 11, color: fg),
+                  ),
                 ),
               ),
             ),

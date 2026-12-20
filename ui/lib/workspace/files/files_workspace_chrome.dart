@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
@@ -11,6 +12,8 @@ import 'files_status_bar.dart';
 import 'files_workspace_controller.dart';
 
 export 'files_status_bar.dart';
+
+part 'files_workspace_chrome_menu.dart';
 
 class FilesWorkspaceToolbar extends StatelessWidget {
   const FilesWorkspaceToolbar({
@@ -122,7 +125,16 @@ class FilesWorkspaceToolbar extends StatelessWidget {
 
     Widget? selectionControl;
     if (hasSelection && selected != null) {
-      selectionControl = _buildSelectionMenu(selected, studioRoute);
+      selectionControl = _SelectionActionsMenu(
+        controller: controller,
+        selected: selected,
+        studioRoute: studioRoute,
+        onRename: onRename,
+        onTrash: onTrash,
+        onDownload: onDownload,
+        onAskIno: onAskIno,
+        onOpenStudio: onOpenStudio,
+      );
     } else if (controller.clipboard != null) {
       selectionControl = UiMixButton.preset(
         key: const ValueKey('files-paste-btn'),
@@ -225,76 +237,6 @@ class FilesWorkspaceToolbar extends StatelessWidget {
     );
   }
 
-  Widget _buildSelectionMenu(
-    FileItemDto selected,
-    ArtCraftStudioRoute? studioRoute,
-  ) {
-    return MenuAnchor(
-      builder: (context, menuCtrl, _) => UiMixButton.preset(
-        key: const ValueKey('files-selection-actions'),
-        label: '${controller.selectedIds.length} selected',
-        iconData: LucideIcons.ellipsis,
-        style: UiMixButtonStyle.secondary,
-        compact: true,
-        allowEllipsis: false,
-        onPressed: () => menuCtrl.isOpen ? menuCtrl.close() : menuCtrl.open(),
-      ),
-      menuChildren: [
-        if (controller.selectedIds.length == 1 &&
-            studioRoute != null &&
-            onOpenStudio != null)
-          MenuItemButton(
-            key: ValueKey('files-menu-edit-${studioRoute.studioId}'),
-            leadingIcon: const Icon(LucideIcons.externalLink, size: 15),
-            onPressed: () => onOpenStudio!(
-              studioRoute.studioId,
-              ArtCraftFileRouting.documentPathOf(selected),
-            ),
-            child: Text('Edit in ${studioRoute.studioTitle}'),
-          ),
-        if (controller.selectedIds.length == 1)
-          MenuItemButton(
-            leadingIcon: const Icon(LucideIcons.pencil, size: 15),
-            onPressed: () => onRename(selected),
-            child: const Text('Rename'),
-          ),
-        MenuItemButton(
-          leadingIcon: const Icon(LucideIcons.copy, size: 15),
-          onPressed: () => controller.copySelected(isMove: false),
-          child: const Text('Copy'),
-        ),
-        MenuItemButton(
-          leadingIcon: const Icon(LucideIcons.scissors, size: 15),
-          onPressed: () => controller.copySelected(isMove: true),
-          child: const Text('Move'),
-        ),
-        if (controller.clipboard != null)
-          MenuItemButton(
-            leadingIcon: const Icon(LucideIcons.clipboardPaste, size: 15),
-            onPressed: controller.paste,
-            child: const Text('Paste'),
-          ),
-        if (!selected.isFolder && selected.contentUrl != null)
-          MenuItemButton(
-            leadingIcon: const Icon(LucideIcons.download, size: 15),
-            onPressed: () => onDownload(selected),
-            child: const Text('Download'),
-          ),
-        if (onAskIno != null)
-          MenuItemButton(
-            leadingIcon: const Icon(LucideIcons.sparkles, size: 15),
-            onPressed: () => onAskIno!(selected),
-            child: const Text('Ask Ino'),
-          ),
-        MenuItemButton(
-          leadingIcon: const Icon(LucideIcons.trash2, size: 15),
-          onPressed: onTrash,
-          child: const Text('Delete'),
-        ),
-      ],
-    );
-  }
-
   Widget _buildSearchScopeBtn() => UiMixButton.preset(
     key: const ValueKey('files-search-scope'),
     label: controller.searchEverywhere ? 'All' : 'Folder',
@@ -334,10 +276,15 @@ class _BreadcrumbSegment extends StatelessWidget {
       ),
     );
     if (onTap == null) return text;
-    return InkWell(
-      borderRadius: BorderRadius.circular(tokens.xs),
-      onTap: onTap,
-      child: text,
+    return NakedButton(
+      onPressed: onTap,
+      builder: (context, states, _) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: states.isHovered ? c.hoverOverlay : UiColors.transparent,
+          borderRadius: BorderRadius.circular(tokens.xs),
+        ),
+        child: text,
+      ),
     );
   }
 }

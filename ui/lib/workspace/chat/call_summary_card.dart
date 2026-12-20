@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/primitives/primitives.dart';
@@ -134,39 +134,45 @@ class _CallSummaryCardState extends State<CallSummaryCard> {
               const SizedBox(height: 10),
               Container(height: 1, color: c.borderHairline),
               const SizedBox(height: 8),
-              InkWell(
-                key: ValueKey('call-transcript-toggle:${summary.callId}'),
-                onTap: () => setState(() => _expanded = !_expanded),
-                borderRadius: BorderRadius.circular(UiRadius.sm),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 4,
-                    horizontal: 2,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.fileText, size: 14, color: c.textMuted),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Transcript ($lineCount ${lineCount == 1 ? 'line' : 'lines'})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: UiType.tabularStyle(
-                            12.5,
-                            weight: FontWeight.w600,
-                            color: c.textBody,
+              MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  key: ValueKey('call-transcript-toggle:${summary.callId}'),
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 2,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          LucideIcons.fileText,
+                          size: 14,
+                          color: c.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Transcript ($lineCount ${lineCount == 1 ? 'line' : 'lines'})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.tabularStyle(
+                              12.5,
+                              weight: FontWeight.w600,
+                              color: c.textBody,
+                            ),
                           ),
                         ),
-                      ),
-                      Icon(
-                        _expanded
-                            ? LucideIcons.chevronUp
-                            : LucideIcons.chevronDown,
-                        size: 14,
-                        color: c.textMuted,
-                      ),
-                    ],
+                        Icon(
+                          _expanded
+                              ? LucideIcons.chevronUp
+                              : LucideIcons.chevronDown,
+                          size: 14,
+                          color: c.textMuted,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

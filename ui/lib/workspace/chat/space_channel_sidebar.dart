@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/primitives/primitives.dart';
@@ -168,38 +168,40 @@ class _CategoryHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              key: ValueKey('space-category:${category.categoryId}'),
-              onTap: onToggle,
-              borderRadius: BorderRadius.circular(tokens.xs),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tokens.p4,
-                  vertical: tokens.p4,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      collapsed
-                          ? LucideIcons.chevronRight
-                          : LucideIcons.chevronDown,
-                      size: 13,
-                      color: c.textMuted,
-                    ),
-                    SizedBox(width: tokens.p4),
-                    Expanded(
-                      child: Text(
-                        category.title.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          11.5,
-                          weight: FontWeight.w700,
-                          color: c.textMuted,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: ValueKey('space-category:${category.categoryId}'),
+                onTap: onToggle,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.p4,
+                    vertical: tokens.p4,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        collapsed
+                            ? LucideIcons.chevronRight
+                            : LucideIcons.chevronDown,
+                        size: 13,
+                        color: c.textMuted,
+                      ),
+                      SizedBox(width: tokens.p4),
+                      Expanded(
+                        child: Text(
+                          category.title.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: UiType.textStyle(
+                            11.5,
+                            weight: FontWeight.w700,
+                            color: c.textMuted,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -239,80 +241,82 @@ class _ChannelTile extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
-      child: InkWell(
-        key: ValueKey('space-channel:${channel.channelId}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(tokens.sm),
-        child: Container(
-          height: 32,
-          padding: EdgeInsets.symmetric(horizontal: tokens.p8),
-          decoration: BoxDecoration(
-            color: selected ? c.selectedOverlay : UiColors.transparent,
-            borderRadius: BorderRadius.circular(tokens.sm),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 15,
-                color: voiceConnected
-                    ? c.done
-                    : (selected ? c.textStrong : c.textMuted),
-              ),
-              SizedBox(width: tokens.p8),
-              Expanded(
-                child: Text(
-                  channel.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: UiType.textStyle(
-                    13.5,
-                    weight: selected || channel.unreadCount > 0
-                        ? FontWeight.w600
-                        : FontWeight.w500,
-                    color: selected ? c.textStrong : c.textBody,
-                  ),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: ValueKey('space-channel:${channel.channelId}'),
+          onTap: onTap,
+          child: Container(
+            height: 32,
+            padding: EdgeInsets.symmetric(horizontal: tokens.p8),
+            decoration: BoxDecoration(
+              color: selected ? c.selectedOverlay : UiColors.transparent,
+              borderRadius: BorderRadius.circular(tokens.sm),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: voiceConnected
+                      ? c.done
+                      : (selected ? c.textStrong : c.textMuted),
                 ),
-              ),
-              if (voiceConnected || channel.activeVoiceCount > 0)
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.p6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.doneBg,
-                    borderRadius: BorderRadius.circular(tokens.pill),
-                  ),
+                SizedBox(width: tokens.p8),
+                Expanded(
                   child: Text(
-                    voiceConnected ? 'LIVE' : '${channel.activeVoiceCount}',
-                    style: UiType.tabularStyle(
-                      11.5,
-                      weight: FontWeight.w700,
-                      color: c.done,
-                    ),
-                  ),
-                )
-              else if (channel.unreadCount > 0)
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.p6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.accentTint,
-                    borderRadius: BorderRadius.circular(tokens.pill),
-                  ),
-                  child: Text(
-                    '${channel.unreadCount}',
-                    style: UiType.tabularStyle(
-                      11.5,
-                      weight: FontWeight.w700,
-                      color: c.accent,
+                    channel.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      13.5,
+                      weight: selected || channel.unreadCount > 0
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      color: selected ? c.textStrong : c.textBody,
                     ),
                   ),
                 ),
-            ],
+                if (voiceConnected || channel.activeVoiceCount > 0)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.p6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.doneBg,
+                      borderRadius: BorderRadius.circular(tokens.pill),
+                    ),
+                    child: Text(
+                      voiceConnected ? 'LIVE' : '${channel.activeVoiceCount}',
+                      style: UiType.tabularStyle(
+                        11.5,
+                        weight: FontWeight.w700,
+                        color: c.done,
+                      ),
+                    ),
+                  )
+                else if (channel.unreadCount > 0)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.p6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.accentTint,
+                      borderRadius: BorderRadius.circular(tokens.pill),
+                    ),
+                    child: Text(
+                      '${channel.unreadCount}',
+                      style: UiType.tabularStyle(
+                        11.5,
+                        weight: FontWeight.w700,
+                        color: c.accent,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

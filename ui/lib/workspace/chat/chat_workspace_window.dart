@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/calls/call_api.dart';
@@ -9,6 +9,7 @@ import '../../src/composition/brain_session_controller.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
+import '../../src/theme/tokens/ui_shadows.dart';
 import '../../src/theme/tokens/ui_tokens.dart';
 import '../friends/friends_client.dart';
 import '../friends/friends_controller.dart';
@@ -27,6 +28,8 @@ import 'space_channel_sidebar.dart';
 import 'space_rail.dart';
 import 'spaces_client.dart';
 import 'spaces_controller.dart';
+
+part 'chat_workspace_window_layout.dart';
 
 class ChatWorkspaceWindow extends StatefulWidget {
   const ChatWorkspaceWindow({
@@ -162,6 +165,10 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
     }
   }
 
+  void _setNarrowDrawerOpen(bool open) {
+    setState(() => _narrowDrawerOpen = open);
+  }
+
   @override
   void dispose() {
     if (_ownsCallCoordinator) _callCoordinator.dispose();
@@ -170,15 +177,19 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
     super.dispose();
   }
 
+  Future<T?> _showChatDialog<T>(Widget dialog) => showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss',
+    barrierColor: UiColors.of(context).scrim,
+    pageBuilder: (_, _, _) => Center(child: dialog),
+  );
+
   Future<void> _openCreateRoomSheet() async {
     final result =
-        await showDialog<
+        await _showChatDialog<
           ({String title, bool includeIno, List<String> memberAccounts})
-        >(
-          context: context,
-          builder: (_) =>
-              CreateRoomDialog(friends: _controller.friends.friends),
-        );
+        >(CreateRoomDialog(friends: _controller.friends.friends));
     if (result == null || !mounted) return;
     await _controller.createRoom(
       result.title,
@@ -188,18 +199,16 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   }
 
   Future<void> _openRenameDialog(ChatShelfThreadDto thread) async {
-    final nextTitle = await showDialog<String>(
-      context: context,
-      builder: (_) => RenameThreadDialog(initialTitle: thread.title),
+    final nextTitle = await _showChatDialog<String>(
+      RenameThreadDialog(initialTitle: thread.title),
     );
     if (nextTitle == null || nextTitle.trim().isEmpty || !mounted) return;
     await _controller.renameThread(thread.threadId, nextTitle.trim());
   }
 
   Future<void> _openCreateOrJoinSpaceDialog() async {
-    final res = await showDialog<({bool join, String value})>(
-      context: context,
-      builder: (_) => const CreateOrJoinSpaceDialog(),
+    final res = await _showChatDialog<({bool join, String value})>(
+      const CreateOrJoinSpaceDialog(),
     );
     if (res == null || !mounted) return;
     if (res.join) {
@@ -210,9 +219,8 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   }
 
   Future<void> _openCreateChannelDialog(String? categoryId) async {
-    final res = await showDialog<({String name, SpaceChannelKind kind})>(
-      context: context,
-      builder: (_) => CreateSpaceChannelDialog(categoryId: categoryId),
+    final res = await _showChatDialog<({String name, SpaceChannelKind kind})>(
+      CreateSpaceChannelDialog(categoryId: categoryId),
     );
     if (res == null || !mounted) return;
     await _spacesController.createChannel(
@@ -261,200 +269,6 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
         builder: (context, constraints) =>
             _buildResponsive(context, c, constraints.maxWidth),
       ),
-    );
-  }
-
-  Widget _buildResponsive(BuildContext context, UiColors c, double maxWidth) {
-    final isNarrow = maxWidth < _sidebarBreakpoint;
-    final showDockedSidebar = !isNarrow && _controller.sidebarVisible;
-    final showSidebarToggle = isNarrow || !_controller.sidebarVisible;
-    final isMyBrain = _spacesController.isMyBrainMode;
-    final activeChannel = _spacesController.activeChannel;
-
-    final sidebar = isMyBrain
-        ? ChatSidebar(
-            controller: _controller,
-            activeCallThreadId: _callCoordinator.activeCallThreadId,
-            onHideSidebar: () {
-              if (isNarrow) {
-                setState(() => _narrowDrawerOpen = false);
-              } else {
-                _controller.setSidebarVisible(false);
-              }
-            },
-            onAddFriend: () => unawaited(
-              showAddFriendSheet(context, controller: _controller.friends),
-            ),
-            onCreateRoom: () => unawaited(_openCreateRoomSheet()),
-          )
-        : SpaceChannelSidebar(
-            controller: _spacesController,
-            onAddChannel: (catId) => unawaited(_openCreateChannelDialog(catId)),
-            onCopyInvite: () => unawaited(_copySpaceInvite()),
-            onToggleRightDrawer: _spacesController.toggleRightDrawer,
-          );
-
-    void toggleSidebar() {
-      if (isNarrow) {
-        setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
-      } else {
-        _controller.setSidebarVisible(true);
-      }
-    }
-
-    final Widget mainSurface;
-    if (!isMyBrain && activeChannel?.kind == SpaceChannelKind.feed) {
-      mainSurface = FeedChannelView(
-        controller: _spacesController,
-        onToggleRightDrawer: _spacesController.toggleRightDrawer,
-      );
-    } else {
-      mainSurface = switch (_controller.mode) {
-        ChatWorkspaceMode.thread => ChatThreadView(
-          controller: _controller,
-          callCoordinator: _callCoordinator,
-          session: widget.session,
-          showSidebarToggle: showSidebarToggle,
-          onToggleSidebar: toggleSidebar,
-          onRenameThread: (t) => unawaited(_openRenameDialog(t)),
-          spaceMembers: _spacesController.activeSpace?.members ?? const [],
-          onOpenSubThread: _spacesController.openSubThread,
-          isSkillEmbedInstalled: _spacesController.isSkillInstalled,
-          onInstallSkillEmbed: (e) =>
-              _spacesController.markSkillInstalled(e.targetId ?? e.title),
-        ),
-        ChatWorkspaceMode.people => _IntegratedSurface(
-          title: 'People & Friends',
-          showSidebarToggle: showSidebarToggle,
-          onToggleSidebar: toggleSidebar,
-          child: FriendsPanelView(
-            key: const ValueKey('chat-integrated-friends-panel'),
-            controller: _controller.friends,
-            onOpenThread: (f) => unawaited(_controller.openOrCreateDm(f)),
-            onStartAudioCall: (f) =>
-                unawaited(_startFriendCall(f, video: false)),
-            onStartVideoCall: (f) =>
-                unawaited(_startFriendCall(f, video: true)),
-          ),
-        ),
-        ChatWorkspaceMode.history => _IntegratedSurface(
-          title: 'History',
-          showSidebarToggle: showSidebarToggle,
-          onToggleSidebar: toggleSidebar,
-          child: ChatHistoryView(controller: _controller),
-        ),
-      };
-    }
-
-    final rail = SpaceRail(
-      controller: _spacesController,
-      myBrainUnreadCount: _controller.shelf.totalUnread,
-      onCreateOrJoinSpace: () => unawaited(_openCreateOrJoinSpaceDialog()),
-    );
-
-    return ColoredBox(
-      key: const ValueKey('chat-workspace-window'),
-      color: c.surfacePage,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!isNarrow) rail,
-              if (showDockedSidebar) sidebar,
-              Expanded(
-                child: UiFadeThroughTransition(
-                  contentKey: (
-                    _spacesController.activeSpaceId,
-                    activeChannel?.channelId,
-                    _controller.mode,
-                  ),
-                  child: mainSurface,
-                ),
-              ),
-              if (!isNarrow && _spacesController.rightDrawerOpen)
-                ChatRightDrawer(
-                  spacesController: _spacesController,
-                  chatController: _controller,
-                ),
-            ],
-          ),
-          if (isNarrow && _narrowDrawerOpen) ...[
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () => setState(() => _narrowDrawerOpen = false),
-                child: ColoredBox(color: c.scrim),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              child: Material(
-                color: UiColors.transparent,
-                elevation: 8,
-                child: Row(children: [rail, sidebar]),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _IntegratedSurface extends StatelessWidget {
-  const _IntegratedSurface({
-    required this.title,
-    required this.showSidebarToggle,
-    required this.onToggleSidebar,
-    required this.child,
-  });
-
-  final String title;
-  final bool showSidebarToggle;
-  final VoidCallback onToggleSidebar;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!showSidebarToggle) return child;
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 44,
-          padding: EdgeInsets.symmetric(horizontal: tokens.p12),
-          decoration: BoxDecoration(
-            color: c.surfacePage,
-            border: Border(bottom: BorderSide(color: c.borderHairline)),
-          ),
-          child: Row(
-            children: [
-              UiMixIconButton(
-                icon: LucideIcons.panelLeftOpen,
-                tooltip: 'Show sidebar',
-                size: 28,
-                iconSize: 15,
-                onPressed: onToggleSidebar,
-              ),
-              SizedBox(width: tokens.p8),
-              Text(
-                title,
-                style: UiType.textStyle(
-                  14,
-                  weight: FontWeight.w600,
-                  color: c.textStrong,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(child: child),
-      ],
     );
   }
 }

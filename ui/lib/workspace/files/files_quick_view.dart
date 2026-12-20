@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/primitives/primitives.dart';
@@ -35,6 +35,7 @@ enum _QuickViewTextMode { edit, preview }
 
 class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
   final _editCtrl = TextEditingController();
+  final _editFocusNode = FocusNode();
   String? _loadedItemId;
   bool _dirty = false;
   bool _saving = false;
@@ -43,6 +44,7 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
   @override
   void dispose() {
     _editCtrl.dispose();
+    _editFocusNode.dispose();
     super.dispose();
   }
 
@@ -243,17 +245,17 @@ class _FilesQuickViewPaneState extends State<FilesQuickViewPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
+          EditableText(
             key: const ValueKey('files-quick-view-editor'),
             controller: _editCtrl,
+            focusNode: _editFocusNode,
             maxLines: 12,
             style: isQuickViewCodeFile(title)
                 ? UiType.codeStyle(12.5, color: c.textBody)
                 : UiType.textStyle(13, color: c.textBody, height: 1.5),
-            decoration: const InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-            ),
+            cursorColor: c.accent,
+            backgroundCursorColor: c.surfaceSunk,
+            selectionColor: c.accent.withValues(alpha: 0.25),
             onChanged: (_) {
               if (!_dirty) setState(() => _dirty = true);
             },
