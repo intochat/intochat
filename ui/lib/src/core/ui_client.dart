@@ -31,6 +31,9 @@ part 'ui_client_auth.dart';
 part 'ui_client_notifications.dart';
 part 'ui_client_voice.dart';
 part 'ui_client_workspace.dart';
+part 'ui_client_auth_session.dart';
+part 'ui_client_voice_media.dart';
+part 'ui_client_workspace_actions.dart';
 
 final class IntoChatOSUiClient {
   static const authCheckPath = '/auth/check';
