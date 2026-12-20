@@ -38,6 +38,7 @@ public static class BrainRelayTransportHosting
         services.TryAddSingleton(BuildSealedTransport);
         services.TryAddSingleton<IBrainTransport>(static sp => sp.GetRequiredService<SealedRelayBrainTransport>());
         services.TryAddSingleton(BuildEnvelopeReceiver);
+        services.TryAddSingleton<IBrainEnvelopeReceiver>(static sp => sp.GetRequiredService<BrainEnvelopeReceiver>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, BrainRelayPollService>());
         return services;
     }

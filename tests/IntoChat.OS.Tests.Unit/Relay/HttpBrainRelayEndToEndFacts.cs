@@ -66,7 +66,7 @@ public sealed class HttpBrainRelayEndToEndFacts
             aliceKeys,
             brain => directory.TryGetValue(brain, out var keys) ? keys : null,
             aliceOS.Edge,
-            (target, call, token) => aliceOS.InvokeLocalAsync(target, call, token),
+            aliceOS.InvokeLocalAsync,
             (target, call) => aliceOS.PostLocalAsync(target, call));
 
     private static async Task SeedNoteAndOfferAsync(

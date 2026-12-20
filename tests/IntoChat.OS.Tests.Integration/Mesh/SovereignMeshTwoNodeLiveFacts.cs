@@ -149,6 +149,7 @@ public sealed class SovereignMeshTwoNodeLiveFacts
         builder.Services.AddSingleton<IMeshComputeExecutor>(nodeAComputeExecutor);
         builder.Services.AddSingleton<IStreamingMeshComputeExecutor>(nodeAComputeExecutor);
         builder.Services.AddSingleton(nodeAEnvelopeReceiver);
+        builder.Services.AddSingleton<IBrainEnvelopeReceiver>(nodeAEnvelopeReceiver);
 
         await using var nodeAApp = builder.Build();
         // UseMeshPortIsolation runs strictly FIRST before any Day-0 bootstrap or Owner routes!

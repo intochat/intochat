@@ -43,7 +43,6 @@ public sealed class ContextMapFacts
                 "DigitalBrain.Capabilities.Tools",
             ],
             ["Authoring", "Kernel", "Neurons", "Connections", "Work", "Limits", "Units", "Modules", "UI"]),
-        new("Graph", ["DigitalBrain.Graph"], ["Authoring", "Kernel", "Neurons", "Capabilities", "Modules", "Work", "Units"]),
     ];
 
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)

@@ -60,7 +60,9 @@
    Do instead: Use concrete arrays in persisted state, avoid self-calls on non-reentrant grains, and renew observer leases cleanly (`CLAUDE.md` L17).
 5. **[2026-12-17] Core `[Neuron]` actors and Flutter shell files have drifted to `1,000–2,500+` LOC**
    Do instead: Enforce `<= 250 LOC` per `[Neuron]` (extract git/regex/parsing helpers into stateless `Domain/` services) and `<= 350 LOC` per `ui/lib` Dart file.
-6. **[2026-12-17] Semantic code navigation beats text grep for C# and Dart refactors**
+6. **[2026-12-20] Static extension-method classes return `0` class-name hits in text grep and look falsely dead**
+   Do instead: Always use `codegraph_explore` / LSP symbol references on every extension method declared inside a `static class` (`CapabilityIdentity.Identity()`, `ConnectionTransitions`, `MeteredHttpClients`) before deleting any `0`-class-name-match file.
+7. **[2026-12-17] Semantic code navigation beats text grep for C# and Dart refactors**
    Do instead: Use LSP definitions/references/diagnostics and `codegraph_explore` before editing C# or Dart symbols; use `context-mode` for large outputs.
 
 ---
@@ -76,7 +78,9 @@
 4. **[2026-12-17] `PinVaultReceiverServer` socket/pipe loops can hang on stalled clients or die silently on `SocketException`**
    Do instead: Bound every `pin-vault4` (Schema v2) connection read with a short timeout (e.g., 5s) and handle `SocketException` in `TryBindUnixListener`.
 5. **[2026-12-17] Bare-Metal Sovereign OS runs `IntoChat.OS.Kernel` as `PID 1` with zero `systemd`**
-   Do instead: Never invoke `systemctl` inside Sovereign OS supervisors (`SovereignKvmMobyEngineSupervisor`); supervise `containerd` and `dockerd` directly from `PART4`.
+   Do instead: Never invoke `systemctl` inside Sovereign OS supervisors (`SovereignKvmMobyEngineSupervisor`); supervise `containerd` and `dockerd` directly from `PART4`, and ensure `PID 1` shutdown drains Orleans/RelateDB before invoking `libc` `sync()` + `reboot(2)`.
+6. **[2026-12-20] `IntoChat.OS.Release` is strictly build-time packaging tooling, never a runtime Kernel/Component dependency**
+   Do instead: Put shared release/verity/zero-shell primitives (`Sha256Digest`, `SecurityEpoch`, `DmVerityHashCalculator`, `ZeroShellRootfsPolicy`, `CanonicalReleaseSigningPayload`, `ClientPlatform`) in `IntoChat.OS.Contracts` and never reference `IntoChat.OS.Release` from `IntoChat.OS.Kernel` or `IntoChat.Components.SystemLifecycle`.
 
 ---
 

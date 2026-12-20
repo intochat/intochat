@@ -89,7 +89,7 @@ public sealed class BrainRelaySecurityFacts
 
         await using var aliceOS = TestOS.Local();
         aliceOS.Register<RemoteSecretNoteNeuron>();
-        var receiver = new BrainEnvelopeReceiver(b => b == aliceBrain, new BrainKeyPairSigner(aliceKeys), aliceDir.GetPinnedKeysAsync, aliceOS.Edge, (t, c, tok) => aliceOS.InvokeLocalAsync(t, c, tok), (t, c) => aliceOS.PostLocalAsync(t, c), timeProvider: clock);
+        var receiver = new BrainEnvelopeReceiver(b => b == aliceBrain, new BrainKeyPairSigner(aliceKeys), aliceDir.GetPinnedKeysAsync, aliceOS.Edge, aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c), timeProvider: clock);
         List<BrainEnvelope> oneWayPosted = [], rpcSent = [];
         TestOS? bobOSRef = null;
         var transport = new SealedRelayBrainTransport(
@@ -166,7 +166,7 @@ public sealed class BrainRelaySecurityFacts
             await aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey)).Offer(noteId, "bob", Role.Viewer, ct);
         }
 
-        var receiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, (t, c, tok) => aliceOS.InvokeLocalAsync(t, c, tok), clock: new FixedTimeProvider(baseTime));
+        var receiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, aliceOS.InvokeLocalAsync, clock: new FixedTimeProvider(baseTime));
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(new RemoteInvocationRequest(noteId, new RuntimeInvocation(string.Empty, "facts.transport.note", noteId.ToString(), nameof(IRemoteSecretNote.Read), []), "bob", "bob", bobBrain), RuntimeProtocol.Json);
         await AssertTimestampsAndReplayRejectedAsync(receiver, bobBrain, aliceBrain, bobKeys, aliceKeys, baseTime, plaintext, ct);
     }

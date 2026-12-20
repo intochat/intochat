@@ -77,8 +77,8 @@ public sealed class BrainTransportFacts
         Dictionary<BrainId, BrainPublicKeys> directory, TestOS aliceOS, List<BrainEnvelope> captured, Func<ICallerAmbient> getBobCallers)
     {
         var aliceReceiver = new BrainEnvelopeReceiver(aliceBrain, aliceKeys, b => directory.GetValueOrDefault(b), aliceOS.Edge,
-            (t, c, tok) => aliceOS.InvokeLocalAsync(t, c, tok), (t, c) => aliceOS.PostLocalAsync(t, c));
-        return new SealedRelayBrainTransport(bobBrain, bobKeys, b => directory.GetValueOrDefault(b), new DelegatingCallerAmbient(getBobCallers),
+            aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c));
+        return new SealedRelayBrainTransport(bobBrain, bobKeys, directory.GetValueOrDefault, new DelegatingCallerAmbient(getBobCallers),
             async (req, tok) => { captured.Add(req); Assert.Equal(aliceBrain, req.To); var res = await aliceReceiver.DeliverAsync(req, tok).ConfigureAwait(false); captured.Add(res); return res; });
     }
 

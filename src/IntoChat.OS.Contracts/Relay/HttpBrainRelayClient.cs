@@ -47,14 +47,14 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentException.ThrowIfNullOrEmpty(envelope.MessageId);
         if (!envelope.OneWay) { throw new ArgumentException("SendOneWayAsync requires an envelope sealed with OneWay = true.", nameof(envelope)); }
-        await PostJsonAsync(SendPath, envelope, RuntimeJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false);
+        await PostJsonAsync(SendPath, envelope, BrainRelayJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false);
     }
 
     public async Task<BrainEnvelope> SendAndWaitReplyAsync(BrainEnvelope envelope, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentException.ThrowIfNullOrEmpty(envelope.MessageId);
-        await PostJsonAsync(SendPath, envelope, RuntimeJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false);
+        await PostJsonAsync(SendPath, envelope, BrainRelayJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false);
         var replyUri = new Uri(_basePrefix + WaitReplyPrefix + Uri.EscapeDataString(envelope.MessageId));
         while (!ct.IsCancellationRequested)
         {
@@ -91,7 +91,7 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
         var incoming = await ReadEnvelopeAsync(response, ct).ConfigureAwait(false);
         var reply = await receiver.DeliverAsync(incoming, ct).ConfigureAwait(false);
         if (incoming.OneWay) { await AckAsync(incoming.MessageId, leaseId, ct).ConfigureAwait(false); }
-        else { await PostJsonAsync(ReplyPath, reply, RuntimeJsonContext.Default.BrainEnvelope, ct, leaseId).ConfigureAwait(false); }
+        else { await PostJsonAsync(ReplyPath, reply, BrainRelayJsonContext.Default.BrainEnvelope, ct, leaseId).ConfigureAwait(false); }
         return true;
     }
 
@@ -112,7 +112,7 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
     {
         ArgumentNullException.ThrowIfNull(bundle);
         FriendCodeBundleSigner.VerifyOrThrow(bundle, _timeProvider.GetUtcNow());
-        await PostJsonAsync(FriendCodesPath, bundle, RuntimeJsonContext.Default.FriendCodeBundle, ct).ConfigureAwait(false);
+        await PostJsonAsync(FriendCodesPath, bundle, BrainRelayJsonContext.Default.FriendCodeBundle, ct).ConfigureAwait(false);
     }
 
     public async Task<FriendCodeBundle?> ResolveFriendCodeAsync(string codeHash, CancellationToken ct = default)
@@ -123,13 +123,13 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
         }
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_basePrefix + FriendCodesResolvePath))
         {
-            Content = JsonContent.Create(new ResolveFriendCodeRequest(codeHash), RuntimeJsonContext.Default.ResolveFriendCodeRequest),
+            Content = JsonContent.Create(new ResolveFriendCodeRequest(codeHash), BrainRelayJsonContext.Default.ResolveFriendCodeRequest),
         };
         await AuthorizeAsync(request, ct).ConfigureAwait(false);
         using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) { return null; }
         response.EnsureSuccessStatusCode();
-        var resolved = await response.Content.ReadFromJsonAsync(RuntimeJsonContext.Default.ResolveFriendCodeResponse, ct).ConfigureAwait(false)
+        var resolved = await response.Content.ReadFromJsonAsync(BrainRelayJsonContext.Default.ResolveFriendCodeResponse, ct).ConfigureAwait(false)
             ?? throw new InvalidDataException("Relay response contained a null ResolveFriendCodeResponse.");
         var bundle = new FriendCodeBundle(codeHash, resolved.BrainId, resolved.SigningPublicKey, resolved.ExchangePublicKey, resolved.SelfSignature, resolved.RelayOrigin, resolved.ExpiresAt);
         FriendCodeBundleSigner.VerifyOrThrow(bundle, _timeProvider.GetUtcNow());
@@ -180,6 +180,6 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
     }
 
     private static async Task<BrainEnvelope> ReadEnvelopeAsync(HttpResponseMessage response, CancellationToken ct)
-        => await response.Content.ReadFromJsonAsync(RuntimeJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false)
+        => await response.Content.ReadFromJsonAsync(BrainRelayJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false)
             ?? throw new InvalidDataException("Relay response contained a null BrainEnvelope.");
 }

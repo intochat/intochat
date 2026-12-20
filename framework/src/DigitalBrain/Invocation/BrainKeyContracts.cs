@@ -2,6 +2,40 @@ using System.Security.Cryptography;
 
 namespace DigitalBrain.Invocation;
 
+public sealed record BrainPublicKeys(byte[] SigningKey, byte[] ExchangeKey)
+{
+    public bool Matches(BrainPublicKeys? other)
+        => other is not null
+            && SigningKey.AsSpan().SequenceEqual(other.SigningKey)
+            && ExchangeKey.AsSpan().SequenceEqual(other.ExchangeKey);
+}
+
+public sealed record BrainKeyRotationProof(
+    BrainId BrainId,
+    BrainPublicKeys PreviousKeys,
+    BrainPublicKeys NewKeys,
+    DateTimeOffset RotatedAtUtc,
+    byte[] Signature);
+
+public sealed record BrainEnvelope(
+    BrainId From,
+    BrainId To,
+    byte[] Ciphertext,
+    byte[] Signature,
+    string MessageId,
+    string? ReplyToMessageId = null,
+    byte[]? EphemeralPublicKey = null,
+    byte[]? Nonce = null,
+    byte[]? Tag = null,
+    DateTimeOffset? SentAtUtc = null,
+    bool OneWay = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BrainPublicKeys? SenderPublicKeys = null);
+
+public interface IBrainEnvelopeReceiver
+{
+    Task<BrainEnvelope> DeliverAsync(BrainEnvelope envelope, CancellationToken cancellationToken = default);
+}
+
 public interface IBrainKeySigner
 {
     ValueTask<BrainPublicKeys> GetPublicKeysAsync(BrainId brainId, CancellationToken ct = default);
@@ -34,18 +68,13 @@ public static class BrainPublicKeyValidation
 
     public static void ValidateNistP256SigningKey(ReadOnlySpan<byte> spki)
     {
-        if (spki.IsEmpty)
-        {
-            throw new CryptographicException("Signing public key cannot be empty.");
-        }
-
+        if (spki.IsEmpty) { throw new CryptographicException("Signing public key cannot be empty."); }
         using var key = ECDsa.Create();
         key.ImportSubjectPublicKeyInfo(spki, out var bytesRead);
         if (bytesRead != spki.Length || key.KeySize != 256)
         {
             throw new CryptographicException("Signing public key must be a valid NIST P-256 SPKI DER key.");
         }
-
         var parameters = key.ExportParameters(includePrivateParameters: false);
         if (!string.Equals(parameters.Curve.Oid?.Value, NistP256Oid, StringComparison.Ordinal))
         {
@@ -55,18 +84,13 @@ public static class BrainPublicKeyValidation
 
     public static void ValidateNistP256ExchangeKey(ReadOnlySpan<byte> spki)
     {
-        if (spki.IsEmpty)
-        {
-            throw new CryptographicException("Exchange public key cannot be empty.");
-        }
-
+        if (spki.IsEmpty) { throw new CryptographicException("Exchange public key cannot be empty."); }
         using var key = ECDiffieHellman.Create();
         key.ImportSubjectPublicKeyInfo(spki, out var bytesRead);
         if (bytesRead != spki.Length || key.KeySize != 256)
         {
             throw new CryptographicException("Exchange public key must be a valid NIST P-256 SPKI DER key.");
         }
-
         var parameters = key.ExportParameters(includePrivateParameters: false);
         if (!string.Equals(parameters.Curve.Oid?.Value, NistP256Oid, StringComparison.Ordinal))
         {

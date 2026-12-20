@@ -11,9 +11,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Webhooks/WebhookGoldenVectors.json" LogicalName="DigitalBrain.Runtime.Http.Webhooks.WebhookGoldenVectors.json" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
   </ItemGroup>
 </Project>

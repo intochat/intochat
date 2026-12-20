@@ -80,7 +80,6 @@ public static partial class OrleansRuntimeAot
         AddEnum<FundingKind>(services);
         AddEnum<PricingStatus>(services);
         AddEnum<ExternalChargePolicy>(services);
-        AddEnum<DigitalBrain.Graph.KnotModality>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Explicit closed-generic AOT registration table replacing Orleans open-generic reflection codecs/copiers.")]

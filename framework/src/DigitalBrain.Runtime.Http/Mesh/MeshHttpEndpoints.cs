@@ -147,7 +147,7 @@ public static class MeshHttpEndpoints
     private static async Task<IResult> PostEnvelopeAsync(HttpContext http, CapabilityGrantVerifier verifier, TimeProvider time, CancellationToken ct)
     {
         if (!MeshEndpointFilters.TryAuthorize(http, verifier, MeshScopes.EnvelopeRelay, 0, time, out _, out var denial)) { return denial!; }
-        if (http.RequestServices.GetService<BrainEnvelopeReceiver>() is not { } receiver) { return Results.StatusCode(StatusCodes.Status501NotImplemented); }
+        if (http.RequestServices.GetService<IBrainEnvelopeReceiver>() is not { } receiver) { return Results.StatusCode(StatusCodes.Status501NotImplemented); }
         var (envelope, err) = await MeshEndpointFilters.ReadJsonAsync(http.Request, RuntimeJsonContext.Default.BrainEnvelope, "Malformed BrainEnvelope.", ct).ConfigureAwait(false);
         if (err is not null) { return err; }
         var response = await receiver.DeliverAsync(envelope!, ct).ConfigureAwait(false);

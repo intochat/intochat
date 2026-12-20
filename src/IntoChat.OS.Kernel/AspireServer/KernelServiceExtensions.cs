@@ -62,6 +62,7 @@ public static partial class ServerHostingExtensions
     private static void ConfigureJsonSerialization(IHostApplicationBuilder builder)
     {
         RuntimeProtocol.Register(KernelMcpJsonContext.Default);
+        RuntimeProtocol.Register(BrainRelayJsonContext.Default);
         RuntimeProtocol.Register(DigitalBrain.Capabilities.Mesh.MeshJsonContext.Default);
         _ = builder.Services.ConfigureHttpJsonOptions(static options =>
         {

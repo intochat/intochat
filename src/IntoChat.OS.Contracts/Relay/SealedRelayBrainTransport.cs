@@ -107,7 +107,7 @@ public sealed class SealedRelayBrainTransport : IBrainTransport
             if (viaLifetime > RemoteViaProvenanceSigner.MaxLifetime) { viaLifetime = RemoteViaProvenanceSigner.MaxLifetime; }
             viaProvenance = await RemoteViaProvenanceSigner.SignAsync(via, senderBrain, target, person.Account, sentAtUtc, sentAtUtc + viaLifetime, _signer, ct).ConfigureAwait(false);
         }
-        var plaintext = JsonSerializer.SerializeToUtf8Bytes(new RemoteInvocationRequest(target, call, person.Account, person.Principal, caller.Brain, oneWay, viaProvenance), RuntimeJsonContext.Default.RemoteInvocationRequest);
+        var plaintext = JsonSerializer.SerializeToUtf8Bytes(new RemoteInvocationRequest(target, call, person.Account, person.Principal, caller.Brain, oneWay, viaProvenance), BrainRelayJsonContext.Default.RemoteInvocationRequest);
         var envelope = await BrainEnvelopeSealer.SealAsync(senderBrain, target.Brain, messageId, plaintext, _signer, recipientKeys, sentAtUtc: sentAtUtc, oneWay: oneWay, ct: ct).ConfigureAwait(false);
         return _includeSenderPublicKeys is not null && _includeSenderPublicKeys(target, call, caller)
             ? envelope with { SenderPublicKeys = await _signer.GetPublicKeysAsync(senderBrain, ct).ConfigureAwait(false) } : envelope;
@@ -127,7 +127,7 @@ public sealed class SealedRelayBrainTransport : IBrainTransport
         {
             throw new CryptographicException("Duplicate reply BrainEnvelope MessageId detected (replay rejected).");
         }
-        var response = JsonSerializer.Deserialize(replyPlaintext, RuntimeJsonContext.Default.RemoteInvocationResponse)
+        var response = JsonSerializer.Deserialize(replyPlaintext, BrainRelayJsonContext.Default.RemoteInvocationResponse)
             ?? throw new InvalidDataException("Remote reply payload was null.");
         if (response.ErrorType is not null) { ThrowRemoteError(response.ErrorType, response.ErrorMessage); }
         return response.Result;

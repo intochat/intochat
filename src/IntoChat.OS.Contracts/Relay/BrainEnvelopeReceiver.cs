@@ -4,7 +4,7 @@ using DigitalBrain.Access;
 
 namespace DigitalBrain.Invocation;
 
-public sealed class BrainEnvelopeReceiver
+public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
 {
     private readonly Func<BrainId, bool> _isLocalBrain;
     private readonly IBrainKeySigner _signer;
@@ -91,7 +91,7 @@ public sealed class BrainEnvelopeReceiver
         SealedRelayBrainTransport.ValidateFreshnessAndReplayPrecheck(envelope, now, _maxClockSkew, _replayCache);
         var (senderKeys, isUnpinnedHandshake) = await ResolveSenderKeysAsync(envelope, cancellationToken).ConfigureAwait(false);
         var plaintext = await BrainEnvelopeSealer.OpenAsync(envelope, _signer, senderKeys, cancellationToken).ConfigureAwait(false);
-        var request = JsonSerializer.Deserialize(plaintext, RuntimeJsonContext.Default.RemoteInvocationRequest)
+        var request = JsonSerializer.Deserialize(plaintext, BrainRelayJsonContext.Default.RemoteInvocationRequest)
             ?? throw new InvalidDataException("Remote invocation payload was null.");
         if (isUnpinnedHandshake && !_allowUnpinnedHandshake!(envelope, request, senderKeys))
         {
@@ -102,7 +102,7 @@ public sealed class BrainEnvelopeReceiver
             throw new CryptographicException($"Duplicate BrainEnvelope message '{envelope.MessageId}' from '{envelope.From.Value}' rejected as replay.");
         }
         var response = await AuthorizeAndExecuteAsync(envelope, request, senderKeys, isUnpinnedHandshake, now, cancellationToken).ConfigureAwait(false);
-        var replyPlaintext = JsonSerializer.SerializeToUtf8Bytes(response, RuntimeJsonContext.Default.RemoteInvocationResponse);
+        var replyPlaintext = JsonSerializer.SerializeToUtf8Bytes(response, BrainRelayJsonContext.Default.RemoteInvocationResponse);
         return await BrainEnvelopeSealer.SealAsync(
             envelope.To, envelope.From, Guid.NewGuid().ToString("N"), replyPlaintext, _signer, senderKeys,
             replyToMessageId: envelope.MessageId, sentAtUtc: _clock.GetUtcNow(), oneWay: false, ct: cancellationToken).ConfigureAwait(false);

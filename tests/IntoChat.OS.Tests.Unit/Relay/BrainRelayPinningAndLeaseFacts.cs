@@ -49,7 +49,7 @@ public sealed class BrainRelayPinningAndLeaseFacts
 
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
-        var receiver = new BrainEnvelopeReceiver(b => b == new BrainId("alice"), new BrainKeyPairSigner(aliceKeys), directory.GetPinnedKeysAsync, aliceOS.Edge, (t, c, tok) => aliceOS.InvokeLocalAsync(t, c, tok));
+        var receiver = new BrainEnvelopeReceiver(b => b == new BrainId("alice"), new BrainKeyPairSigner(aliceKeys), directory.GetPinnedKeysAsync, aliceOS.Edge, aliceOS.InvokeLocalAsync);
         var oldKeyEnvelope = BrainEnvelopeSealer.Seal(bobBrain, new BrainId("alice"), "msg-old-key", "{}"u8, bobOldKeys, aliceKeys.ExportPublicKeys());
         await Assert.ThrowsAsync<CryptographicException>(() => receiver.DeliverAsync(oldKeyEnvelope, ct));
     }
@@ -104,7 +104,7 @@ public sealed class BrainRelayPinningAndLeaseFacts
         if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/circle/v1/friends/codes/resolve")
         {
             var returned = new ResolveFriendCodeResponse(honestBundle.BrainId, state.TamperMode ? mitmKeys.ExportPublicKeys().SigningKey : honestBundle.SigningPublicKey, honestBundle.ExchangePublicKey, honestBundle.SelfSignature, honestBundle.RelayOrigin, honestBundle.ExpiresAt);
-            var json = JsonSerializer.Serialize(returned, RuntimeJsonContext.Default.ResolveFriendCodeResponse);
+            var json = JsonSerializer.Serialize(returned, BrainRelayJsonContext.Default.ResolveFriendCodeResponse);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         }
 
@@ -120,7 +120,7 @@ public sealed class BrainRelayPinningAndLeaseFacts
     {
         if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath == "/circle/v1/brains/next")
         {
-            var json = JsonSerializer.Serialize(oneWayEnvelope, RuntimeJsonContext.Default.BrainEnvelope);
+            var json = JsonSerializer.Serialize(oneWayEnvelope, BrainRelayJsonContext.Default.BrainEnvelope);
             var resp = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             resp.Headers.TryAddWithoutValidation("X-Brain-Lease-Id", "lease-42");
             return Task.FromResult(resp);
@@ -173,7 +173,7 @@ public sealed class BrainRelayPinningAndLeaseFacts
     {
         await using var aliceOS = TestOS.Local();
         aliceOS.Register<RemoteSecretNoteNeuron>();
-        var receiver = new BrainEnvelopeReceiver(new BrainId("alice"), aliceKeys, b => b == new BrainId("bob") ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, (t, c, tok) => aliceOS.InvokeLocalAsync(t, c, tok), (t, c) => aliceOS.PostLocalAsync(t, c), clock: clock);
+        var receiver = new BrainEnvelopeReceiver(new BrainId("alice"), aliceKeys, b => b == new BrainId("bob") ? bobKeys.ExportPublicKeys() : null, aliceOS.Edge, aliceOS.InvokeLocalAsync, (t, c) => aliceOS.PostLocalAsync(t, c), clock: clock);
 
         Assert.True(await client.PollOnceAsync(receiver, ct));
         Assert.Equal("/circle/v1/brains/ack/msg-oneway-ack-1", state.AckedPath);
