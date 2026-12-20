@@ -14,14 +14,11 @@ internal static class DecisionGateScorer
         string domain,
         float[] featureVec,
         string? explicitRep,
+        string[]? candidates,
         out CompiledDecisionHead? head,
         out DecisionGateEngine.LocalEvalOutcome outcome)
     {
-        if (!TryResolvePersonalHead(caches, domain, featureVec.Length, explicitRep, out head, out var cacheDomain))
-        {
-            outcome = default!;
-            return false;
-        }
+        if (!TryResolvePersonalHead(caches, domain, featureVec.Length, explicitRep, out head, out var cacheDomain)) { outcome = default!; return false; }
 
         if (explicitRep is not null)
         {
@@ -31,18 +28,10 @@ internal static class DecisionGateScorer
             { throw new InvalidOperationException($"VectorTag Dimensions mismatch for domain '{domain}': expected {head.Tag.Dimensions}, got {featureVec.Length}."); }
         }
 
-        if (featureVec.Length != head!.Tag.Dimensions || !PassesOodCheck(caches, cacheDomain, head.Tag.Dimensions, featureVec))
-        {
-            outcome = default!;
-            return false;
-        }
+        if (featureVec.Length != head!.Tag.Dimensions || !PassesOodCheck(caches, cacheDomain, head.Tag.Dimensions, featureVec)) { outcome = default!; return false; }
 
-        var eval = head.Evaluate(featureVec, candidateActions: null);
-        if (!eval.Abstained && !string.IsNullOrWhiteSpace(eval.ChosenAction))
-        {
-            outcome = new DecisionGateEngine.LocalEvalOutcome(domain, true, eval.ChosenAction, eval.Confidence, "venn-head", head.IsCalibrated);
-            return true;
-        }
+        var eval = head.Evaluate(featureVec, candidateActions: candidates);
+        if (!eval.Abstained && !string.IsNullOrWhiteSpace(eval.ChosenAction)) { outcome = new DecisionGateEngine.LocalEvalOutcome(domain, true, eval.ChosenAction, eval.Confidence, "venn-head", head.IsCalibrated); return true; }
 
         outcome = default!;
         return false;
@@ -187,24 +176,34 @@ internal static class DecisionGateScorer
         return hits.Length > 0 && hits[0].Similarity >= floor;
     }
 
-    private static bool TryResolvePersonalHead(DecisionGateEngine.DomainCaches caches, string domain, int dim, string? explicitRep, out CompiledDecisionHead? head, out string cacheDomain)
+private static bool TryResolvePersonalHead(DecisionGateEngine.DomainCaches caches, string domain, int dim, string? explicitRep, out CompiledDecisionHead? head, out string cacheDomain)
     {
-        if (caches.Compiled.TryGetValue(domain, out var direct)) { head = direct; cacheDomain = domain; return true; }
+        var rep = string.IsNullOrWhiteSpace(explicitRep) ? null : explicitRep.Trim();
+        CompiledDecisionHead? best = null;
+        var bestDomain = domain;
+        var bestVer = -1;
+        if (caches.Compiled.TryGetValue(domain, out var direct)) { best = direct; bestVer = ParseCompileVersion(direct); }
+
         if (caches.DomainToSkillIds.TryGetValue(domain, out var skillIds))
         {
-            var rep = string.IsNullOrWhiteSpace(explicitRep) ? null : explicitRep.Trim();
             foreach (var skillId in skillIds)
             {
-                if (caches.Compiled.TryGetValue(skillId, out var sHead) && sHead.Tag.Dimensions == dim && (rep is null || string.Equals(sHead.Tag.Representation, rep, StringComparison.Ordinal)))
-                { head = sHead; cacheDomain = skillId; return true; }
+                if (!caches.Compiled.TryGetValue(skillId, out var sHead) || sHead.Tag.Dimensions != dim || (rep is not null && !string.Equals(sHead.Tag.Representation, rep, StringComparison.Ordinal))) { continue; }
+                var ver = ParseCompileVersion(sHead);
+                if (best is null || ver > bestVer) { best = sHead; bestDomain = skillId; bestVer = ver; }
             }
         }
 
-        head = null;
-        cacheDomain = domain;
-        return false;
+        head = best;
+        cacheDomain = bestDomain;
+        return best is not null;
     }
 
+    private static int ParseCompileVersion(CompiledDecisionHead head)
+    {
+        var idx = head.HeadId.LastIndexOf(":compiled:v", StringComparison.OrdinalIgnoreCase);
+        return idx >= 0 && int.TryParse(head.HeadId[(idx + ":compiled:v".Length)..], out var v) ? v : 0;
+    }
     private static (string? BestAction, double BestScore) AggregateOutcomeHits(SimdSlabHit[] hits, float minCos, HashSet<string>? allowed)
     {
         var scores = new Dictionary<string, (double Weighted, double Weights, float MaxSim)>(StringComparer.Ordinal);

@@ -19,10 +19,12 @@ internal static class DecisionHeadCompiler
         SkillMountedHead[] matchingSkills)
     {
         var (refRep, refDim) = ResolveRefSignature(domainOutcomes, matchingSkills);
-        var tag = new VectorTag(Encoder: refRep, ReaderRevision: 1, Representation: refRep, Dimensions: refDim, Fields: ["context"]);
+        var encoder = string.Equals(refRep, DecisionGateScorer.DefaultRepresentation, StringComparison.Ordinal) ? DecisionGateScorer.DefaultEncoder : refRep;
+        var tag = new VectorTag(Encoder: encoder, ReaderRevision: 1, Representation: refRep, Dimensions: refDim, Fields: ["context"]);
         var compatible = domainOutcomes.Where(o => o.Vector.Length == refDim && string.Equals(o.Representation, refRep, StringComparison.Ordinal)).ToArray();
         var negatives = compatible.Where(static o => o.OutcomeScore < 0.0).ToArray();
-        var positiveCases = CollectSkillCases(matchingSkills, refRep, refDim, tag, negatives);
+        var positiveCases = compatible.Where(static o => o.OutcomeScore > 0.0).Select(o => new DecisionTrainingCase(o.Action, o.Vector, o.OutcomeScore, tag)).ToList();
+        AppendSkillCases(matchingSkills, refRep, refDim, tag, negatives, positiveCases);
         var caseList = BuildTrainingCases(compatible, positiveCases, tag);
         if (caseList.Count == 0)
         {
@@ -109,14 +111,14 @@ internal static class DecisionHeadCompiler
         return (first.Representation, first.Dimensions);
     }
 
-    private static List<DecisionTrainingCase> CollectSkillCases(
+    private static void AppendSkillCases(
         SkillMountedHead[] skills,
         string refRep,
         int refDim,
         VectorTag tag,
-        DecisionOutcomeRecord[] negatives)
+        DecisionOutcomeRecord[] negatives,
+        List<DecisionTrainingCase> cases)
     {
-        var cases = new List<DecisionTrainingCase>();
         foreach (var skill in skills)
         {
             if (skill.Head.Dimensions != refDim || !string.Equals(skill.Head.Representation, refRep, StringComparison.Ordinal)
@@ -127,8 +129,6 @@ internal static class DecisionHeadCompiler
 
             AddUnSuppressedPrototypes(skill, refDim, tag, negatives, cases);
         }
-
-        return cases;
     }
 
     private static void AddUnSuppressedPrototypes(

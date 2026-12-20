@@ -55,7 +55,7 @@ internal sealed class DecisionGateEngine(TimeProvider clock)
         if (!string.IsNullOrWhiteSpace(stimulus.ContextText) && string.Equals(rep, EntityPerceptionService.CodeStackRepresentation, StringComparison.Ordinal) && !Resonance.Domain.GiPreflightService.HasEngineeringIntent(stimulus.ContextText)) { return new LocalEvalOutcome(domain, false, null, 0.0, null, false); }
         var queryTag = new VectorTag(hasVec ? rep : DecisionGateScorer.DefaultEncoder, 1, rep, featureVec.Length, ["context"]);
 
-        if (DecisionGateScorer.TryEvalPersonalHead(_caches, domain, featureVec, hasVec ? stimulus.VectorRepresentation : null, out var head, out var personalHit))
+        if (DecisionGateScorer.TryEvalPersonalHead(_caches, domain, featureVec, hasVec ? stimulus.VectorRepresentation : null, stimulus.CandidateActions, out var head, out var personalHit))
         {
             return personalHit;
         }
