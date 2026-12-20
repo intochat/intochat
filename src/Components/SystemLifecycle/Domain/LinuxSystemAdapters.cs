@@ -21,6 +21,48 @@ public interface ISupervisedProcessSpawner
     void StopProcess(string serviceName, IDisposable? handle);
 }
 
+public sealed record PrivilegedToolInvocation(
+    string ExecutablePath,
+    IReadOnlyList<string> Arguments,
+    byte[]? StandardInputBytes = null);
+
+public interface IPrivilegedToolRunner
+{
+    Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(PrivilegedToolInvocation invocation, CancellationToken ct);
+}
+
+internal sealed class LinuxProcessToolRunner : IPrivilegedToolRunner
+{
+    public static LinuxProcessToolRunner Instance { get; } = new();
+
+    public async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(PrivilegedToolInvocation invocation, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(invocation);
+        var psi = new ProcessStartInfo(invocation.ExecutablePath)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = invocation.StandardInputBytes is not null,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in invocation.Arguments) { psi.ArgumentList.Add(arg); }
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Could not start '{invocation.ExecutablePath}'.");
+        if (invocation.StandardInputBytes is { } stdin)
+        {
+            await proc.StandardInput.BaseStream.WriteAsync(stdin, ct).ConfigureAwait(false);
+            await proc.StandardInput.BaseStream.FlushAsync(ct).ConfigureAwait(false);
+            proc.StandardInput.Close();
+        }
+
+        var outTask = proc.StandardOutput.ReadToEndAsync(ct);
+        var errTask = proc.StandardError.ReadToEndAsync(ct);
+        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+        return (proc.ExitCode, await outTask.ConfigureAwait(false), await errTask.ConfigureAwait(false));
+    }
+}
+
 public sealed class LinuxEfivarfsStore(string efivarsDirectory = "/sys/firmware/efi/efivars") : IEfiVariableStore
 {
     public const uint DefaultNvBsRtAttributes = 0x00000007U;

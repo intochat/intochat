@@ -142,14 +142,15 @@ public static class ReleasePipelineExtensions
 
     private static async Task RunVerifyReproAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)
     {
-        await using var task = await context.ReportingStep.CreateTaskAsync("Verifying bit-for-bit EROFS and dm-verity root reproducibility", context.CancellationToken);
-        var repro = SovereignReproducibilityVerifier.VerifyBitForBitReproducibility(RepoRoot(builder));
-        if (!repro.BitForBitIdentical)
+        await using var task = await context.ReportingStep.CreateTaskAsync("Verifying bit-for-bit EROFS, initramfs, and dm-verity root reproducibility", context.CancellationToken);
+        var requireAll = builder.Configuration.GetValue<bool>("Release:RequireAllInvariants");
+        var receipt = SovereignReproducibilityVerifier.VerifyAndEmitReceipt(RepoRoot(builder), requireAllInvariants: requireAll);
+        if (!receipt.BitForBitReproducible)
         {
-            throw new InvalidOperationException($"Reproducibility gate failed: A={repro.BuildADmVerityRootHash} B={repro.BuildBDmVerityRootHash}.");
+            throw new InvalidOperationException($"Reproducibility gate failed for dm-verity root '{receipt.DmVerityRootHash}'.");
         }
 
-        await task.SucceedAsync($"Reproducible EROFS & dm-verity root: {repro.BuildADmVerityRootHash}", context.CancellationToken);
+        await task.SucceedAsync($"Reproducible EROFS & dm-verity root: {receipt.DmVerityRootHash} (allPassed={receipt.AllPassed})", context.CancellationToken);
     }
 
     private static async Task RunBootVmAsync(IDistributedApplicationBuilder builder, PipelineStepContext context)

@@ -103,6 +103,7 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         services.TryAddSingleton(sp => new SystemUpdateDownloader(sp.GetRequiredService<IEgress>()));
         services.TryAddSingleton<UefiSecureBootKeyEnroller>();
         services.TryAddSingleton<PortablePartitionExpander>();
+        services.TryAddSingleton<IBareMetalBlockTarget, LinuxBareMetalBlockTarget>();
         services.TryAddSingleton<BareMetalNvmeInstaller>();
         services.TryAddSingleton<SovereignSiliconDiagnosticRunner>();
         services.TryAddSingleton<SovereignImageContainerBuilder>();
@@ -118,8 +119,14 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
     private static void RegisterHostedUpdateServices(IServiceCollection services, IConfiguration configuration)
     {
         var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
-        if (isSovereign || OperatingSystem.IsLinux())
+        var isBareMetalLinux = OperatingSystem.IsLinux() && HostBootAttestationProbe.ProbeCurrentHost().BootMode != IntoChat.OS.Host.Boot.SovereignBootMode.DesktopHost;
+        if (isSovereign || isBareMetalLinux)
         {
+            services.TryAddSingleton<ISystemUpdatePayloadSource>(sp => new HttpSovereignUpdatePayloadSource(
+                sp.GetRequiredService<SystemUpdateDownloader>(),
+                sp.GetRequiredService<Ed25519ReleaseVerifier>(),
+                sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration),
+                sp.GetService<SystemLifecycleOptions>()));
             services.TryAddSingleton(sp => new InactiveSlotBlockWriter(
                 sp.GetRequiredService<Ed25519ReleaseVerifier>(),
                 sp.GetRequiredService<IPartitionLayoutProbe>(),
@@ -128,7 +135,7 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
                 efiVariables: sp.GetRequiredService<IEfiVariableStore>()));
         }
 
-        services.TryAddSingleton<ISystemUpdateApplier>(sp => CreateApplier(sp, configuration, isSovereign));
+        services.TryAddSingleton<ISystemUpdateApplier>(sp => CreateApplier(sp, configuration, isSovereign || isBareMetalLinux));
         services.TryAddSingleton<IUpdateIdleActivityGuard, DelegateUpdateIdleActivityGuard>();
         services.TryAddSingleton<BackgroundUpdateScheduler>();
         services.TryAddSingleton<TrialBootCommitHostedService>();

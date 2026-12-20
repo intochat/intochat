@@ -11,6 +11,7 @@ namespace IntoChat.SystemLifecycle.Presentation;
 public static class SystemUpdateCacheEndpoints
 {
     public const string RoutePrefix = "/mesh/v1/os-image/velopack";
+    public const string SovereignRoutePrefix = "/mesh/v1/os-image/sovereign";
 
     public static void Map(IEndpointRouteBuilder endpoints, TimeProvider? clock = null)
     {
@@ -22,19 +23,27 @@ public static class SystemUpdateCacheEndpoints
             string asset,
             HttpContext http,
             SovereignHome home,
-            CapabilityGrantVerifier? verifier = null) => ServeCachedAsset(rid, asset, http, home, verifier, time));
+            CapabilityGrantVerifier? verifier = null) => ServeCachedAsset("velopack", rid, asset, http, home, verifier, time));
+
+        var sovereignGroup = endpoints.MapGroup(SovereignRoutePrefix).AllowAnonymous();
+        _ = sovereignGroup.MapGet("/{arch}/{asset}", (
+            string arch,
+            string asset,
+            HttpContext http,
+            SovereignHome home,
+            CapabilityGrantVerifier? verifier = null) => ServeCachedAsset("sovereign", arch, asset, http, home, verifier, time));
     }
 
     private static IResult ServeCachedAsset(
-        string rid, string asset, HttpContext http, SovereignHome home, CapabilityGrantVerifier? verifier, TimeProvider time)
+        string bucket, string rid, string asset, HttpContext http, SovereignHome home, CapabilityGrantVerifier? verifier, TimeProvider time)
     {
         if (!IsLoopbackOrAuthorizedMeshPeer(http, verifier, time, out var denial)) { return denial!; }
         if (!IsSafePathSegment(rid) || !IsAllowedCachedAssetName(asset))
         {
-            return Results.BadRequest("Invalid RID or Velopack cache asset name.");
+            return Results.BadRequest("Invalid RID or OS update cache asset name.");
         }
 
-        var ridDir = Path.GetFullPath(Path.Combine(home.RootPath, "cache", "updates", "velopack", rid));
+        var ridDir = Path.GetFullPath(Path.Combine(home.RootPath, "cache", "updates", bucket, rid));
         var fullAssetPath = Path.GetFullPath(Path.Combine(ridDir, asset));
         if (!fullAssetPath.StartsWith(ridDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullAssetPath))
         {
@@ -61,7 +70,9 @@ public static class SystemUpdateCacheEndpoints
         return asset.All(static ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')
             && (asset.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
                 || asset.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)
-                || asset.EndsWith(".zst", StringComparison.OrdinalIgnoreCase));
+                || asset.EndsWith(".zst", StringComparison.OrdinalIgnoreCase)
+                || asset.EndsWith(".efi", StringComparison.OrdinalIgnoreCase)
+                || asset.EndsWith(".erofs", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsLoopbackOrAuthorizedMeshPeer(

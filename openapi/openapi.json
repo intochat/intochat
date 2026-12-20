@@ -4188,6 +4188,36 @@
         }
       }
     },
+    "/mesh/v1/os-image/sovereign/{arch}/{asset}": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "arch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/mesh/v1/os-image/velopack/{rid}/{asset}": {
       "get": {
         "tags": [

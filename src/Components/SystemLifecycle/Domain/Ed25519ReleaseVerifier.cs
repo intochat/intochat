@@ -11,13 +11,15 @@ public sealed class Ed25519ReleaseVerifier
     public const int PublicKeyBytes = 32;
     public const int SignatureBytes = 64;
 
+    public static readonly byte[] DefaultPinnedReleasePublicKey = Convert.FromHexString("3D4017C3E843895A92B70AA74D1B7EBC9C982CCF2EC4968CC0CD55F12AF4660C");
+
     private readonly byte[][] _trustedPublicKeys;
 
     public Ed25519ReleaseVerifier(IEnumerable<byte[]>? trustedPublicKeys = null)
     {
         if (trustedPublicKeys is null)
         {
-            _trustedPublicKeys = [];
+            _trustedPublicKeys = [DefaultPinnedReleasePublicKey];
             return;
         }
 

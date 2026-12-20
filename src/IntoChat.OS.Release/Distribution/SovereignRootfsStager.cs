@@ -143,7 +143,7 @@ public static class SovereignRootfsStager
     private static void PopulateRootfsTree(string repoRoot, string stagingDir, byte[] kernel, byte[] sandbox, byte[] drm)
     {
         if (Directory.Exists(stagingDir)) { Directory.Delete(stagingDir, recursive: true); }
-        foreach (var rel in (string[])["sbin", "usr/lib/intochat/unithost", "usr/lib/intochat/shell", "etc", "var/lib/intochat"])
+        foreach (var rel in (string[])["sbin", "usr/lib/intochat/unithost", "usr/lib/intochat/shell", "usr/lib/intochat/repart.d", "etc", "var/lib/intochat"])
         {
             Directory.CreateDirectory(Path.Combine(stagingDir, rel));
         }
@@ -154,6 +154,17 @@ public static class SovereignRootfsStager
         File.WriteAllBytes(Path.Combine(stagingDir, "usr", "lib", "intochat", "shell", "intochat_drm_shell"), drm);
         var osReleaseSrc = Path.Combine(repoRoot, "eng", "os-image", "systemd-boot", "os-release");
         if (File.Exists(osReleaseSrc)) { File.Copy(osReleaseSrc, Path.Combine(stagingDir, "etc", "os-release"), overwrite: true); }
+        CopyRepartDefinitions(repoRoot, Path.Combine(stagingDir, "usr", "lib", "intochat", "repart.d"));
+    }
+
+    private static void CopyRepartDefinitions(string repoRoot, string destRepartDir)
+    {
+        var srcDir = Path.Combine(repoRoot, "eng", "os-image", "repart.d");
+        if (!Directory.Exists(srcDir)) { return; }
+        foreach (var conf in Directory.GetFiles(srcDir, "*.conf").OrderBy(Path.GetFileName, StringComparer.Ordinal))
+        {
+            File.Copy(conf, Path.Combine(destRepartDir, Path.GetFileName(conf)), overwrite: true);
+        }
     }
 
     private static void NormalizeTimestamps(string stagingDir, long sourceDateEpoch)

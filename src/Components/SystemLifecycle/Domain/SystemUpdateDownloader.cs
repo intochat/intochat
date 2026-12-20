@@ -31,11 +31,61 @@ public sealed class SystemUpdateDownloader
         }
 
         _ = resp.EnsureSuccessStatusCode();
-        await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         return await JsonSerializer.DeserializeAsync(
             stream,
             SystemLifecycleJsonContext.Default.SignedOsReleaseManifest,
             ct).ConfigureAwait(false);
+    }
+
+    public async Task<byte[]> DownloadBytesVerifiedAsync(
+        Uri publicCdnUri,
+        string expectedSha256Hex,
+        IReadOnlyList<Uri>? peerCacheUris = null,
+        HttpMessageInvoker? peerMtlsInvoker = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(publicCdnUri);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256Hex);
+
+        if (peerCacheUris is { Count: > 0 } && peerMtlsInvoker is not null)
+        {
+            foreach (var peerUri in peerCacheUris)
+            {
+                var peerBytes = await TryFetchVerifiedBytesAsync(peerUri, expectedSha256Hex, peerMtlsInvoker.SendAsync, ct).ConfigureAwait(false);
+                if (peerBytes is not null) { return peerBytes; }
+            }
+        }
+
+        using var publicClient = _egress.Client(PublicUpdateEgressClient);
+        var cdnBytes = await TryFetchVerifiedBytesAsync(
+            publicCdnUri,
+            expectedSha256Hex,
+            (req, token) => publicClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token),
+            ct).ConfigureAwait(false);
+        return cdnBytes ?? throw new IOException($"Failed to download verified payload '{publicCdnUri}' matching SHA-256 '{expectedSha256Hex}'.");
+    }
+
+    private async Task<byte[]?> TryFetchVerifiedBytesAsync(
+        Uri uri,
+        string expectedSha256Hex,
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> sendAsync,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+            using var resp = await sendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) { return null; }
+            var bytes = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            var actual = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            return string.Equals(actual, expectedSha256Hex, StringComparison.OrdinalIgnoreCase) ? bytes : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            _logger.LogDebug(ex, "Skipping failed update asset download from '{Uri}'.", uri);
+            return null;
+        }
     }
 
     public async Task DownloadResumableToFileAsync(

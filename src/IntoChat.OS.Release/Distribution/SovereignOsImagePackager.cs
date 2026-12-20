@@ -28,7 +28,7 @@ public static class SovereignOsImagePackager
     public const string ConfidentialEnclaveProfile = "confidential-enclave";
 
     public static readonly byte[] DeterministicCiSigningSeed32 = Convert.FromHexString("4CCD089B28FF96DA9DB6C346EC114E0F5B8A319F35ABA624DA8CF6ED4FB8A6FB");
-    public static readonly byte[] DefaultPinnedReleasePublicKey = Convert.FromHexString("9D61B19DEFFD5A60BA844AF492EC2CC44449C5697B326919703BAC031CAE7F60");
+    public static readonly byte[] DefaultPinnedReleasePublicKey = Convert.FromHexString("3D4017C3E843895A92B70AA74D1B7EBC9C982CCF2EC4968CC0CD55F12AF4660C");
 
     public static byte[] BuildSignedMultiProfileUki(string repoRoot, string architecture, string version, string dmVerityRootHash, long sourceDateEpoch = SovereignRootfsStager.DefaultReproducibleEpoch)
     {
@@ -40,15 +40,23 @@ public static class SovereignOsImagePackager
             throw new InvalidOperationException("ukify-profiles.conf must define Secure-Boot-signed profiles @0, @1, and @2.");
         }
 
+        var initrdBytes = SovereignInitramfsPacker.BuildDeterministicInitramfsArchive(repoRoot, architecture, sourceDateEpoch);
+        if (OperatingSystem.IsLinux() && SovereignInitramfsPacker.TryBuildWithSystemUkify(repoRoot, architecture, dmVerityRootHash, initrdBytes, out var realUki))
+        {
+            return realUki;
+        }
+
         return BuildUkiPayload(
             sourceDateEpoch,
             $"\nSECTION:.osrel=IntoChat Sovereign OS {version} ({architecture})\n" +
             $"SECTION:.cmdline=quiet loglevel=0 nvidia-drm.modeset=1 intochat.verity_roothash={dmVerityRootHash}\n" +
+            $"SECTION:.initrd.sha256={Convert.ToHexStringLower(SHA256.HashData(initrdBytes))}\n" +
             $"SECTION:.pcrsig=PCR11:SHA256:{dmVerityRootHash}\n" +
             $"SECTION:.profile@0=intochat.mode=ephemeral intochat.slot=a intochat.verity_roothash={dmVerityRootHash}\n" +
             $"SECTION:.profile@1=intochat.mode=portable intochat.slot=a intochat.verity_roothash={dmVerityRootHash}\n" +
             $"SECTION:.profile@2=intochat.mode=installer intochat.slot=a intochat.verity_roothash={dmVerityRootHash}\n" +
-            "AUTHENTICODE:CN=IntoChat Sovereign OS UKI Signer (db)\n");
+            "AUTHENTICODE:CN=IntoChat Sovereign OS UKI Signer (db)\n",
+            initrdBytes);
     }
 
     public static byte[] BuildHeadlessConfidentialEnclaveUki(string architecture, string version, string dmVerityRootHash, long sourceDateEpoch = SovereignRootfsStager.DefaultReproducibleEpoch)
@@ -102,7 +110,8 @@ public static class SovereignOsImagePackager
     public static PackagedSovereignOsArtifacts PackageDeterministicOsRelease(
         string repoRoot, string outputDir, string architecture = "x86_64", string version = "1.0.0",
         long securityEpoch = 1, long sourceDateEpoch = SovereignRootfsStager.DefaultReproducibleEpoch,
-        ReadOnlySpan<byte> signingSeedOverride = default, string profile = DefaultProfile, string avbDeviceTarget = "pixel")
+        ReadOnlySpan<byte> signingSeedOverride = default, string profile = DefaultProfile, string avbDeviceTarget = "pixel",
+        bool requireCompiledBinaries = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDir);
@@ -114,7 +123,7 @@ public static class SovereignOsImagePackager
         var workStage = Path.Combine(outputDir, $".rootfs-stage-{suffix}");
         try
         {
-            var staged = StageRootfs(repoRoot, workStage, arch, version, isEnclave, sourceDateEpoch);
+            var staged = StageRootfs(repoRoot, workStage, arch, version, isEnclave, sourceDateEpoch, requireCompiledBinaries);
             var ukiBytes = isEnclave ? BuildHeadlessConfidentialEnclaveUki(arch, version, staged.DmVerityRootHash, sourceDateEpoch) : BuildSignedMultiProfileUki(repoRoot, arch, version, staged.DmVerityRootHash, sourceDateEpoch);
             var (imgZstPath, isoPath, ukiPath) = WriteDiskArtifacts(outputDir, suffix, ukiBytes, staged.DeterministicErofsBytes);
             var signedManifest = SignManifest(new SovereignOsSignedManifest(version, securityEpoch, arch, staged.ErofsSha256, staged.DmVerityRootHash, Convert.ToHexStringLower(SHA256.HashData(ukiBytes)), new FileInfo(imgZstPath).Length, []), signingSeedOverride.IsEmpty ? DeterministicCiSigningSeed32 : signingSeedOverride);
@@ -125,7 +134,7 @@ public static class SovereignOsImagePackager
         finally { if (Directory.Exists(workStage)) { Directory.Delete(workStage, recursive: true); } }
     }
 
-    private static byte[] BuildUkiPayload(long sourceDateEpoch, string metadataText)
+    private static byte[] BuildUkiPayload(long sourceDateEpoch, string metadataText, ReadOnlySpan<byte> initrdBytes = default)
     {
         using var ms = new MemoryStream();
         ms.Write("MZ"u8);
@@ -133,21 +142,27 @@ public static class SovereignOsImagePackager
         BinaryPrimitives.WriteInt64LittleEndian(epochBytes, sourceDateEpoch);
         ms.Write(epochBytes);
         ms.Write(Encoding.UTF8.GetBytes(metadataText));
+        if (!initrdBytes.IsEmpty) { ms.Write(initrdBytes); }
         return ms.ToArray();
     }
 
-    private static StagedSovereignRootfs StageRootfs(string repoRoot, string workStage, string arch, string version, bool isEnclave, long sourceDateEpoch)
+    private static StagedSovereignRootfs StageRootfs(string repoRoot, string workStage, string arch, string version, bool isEnclave, long sourceDateEpoch, bool requireCompiled)
     {
         var rid = arch == "arm64" ? "linux-arm64" : "linux-x64";
-        var kernelBin = TryReadCompiledBinary(Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Kernel", $"release_{rid}", "IntoChat.OS.Kernel"), $"IntoChat.OS.Kernel:NativeAOT:{arch}:{version}:PageAlign16K");
-        var sandboxBin = TryReadCompiledBinary(Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Sandbox", $"release_{rid}", "IntoChat.OS.Sandbox"), $"IntoChat.OS.Sandbox:Confined:{arch}:{version}:PageAlign16K");
+        var kernelBin = ResolveBinaryOrStub(Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Kernel", $"release_{rid}", "IntoChat.OS.Kernel"), $"IntoChat.OS.Kernel:NativeAOT:{arch}:{version}:PageAlign16K", requireCompiled);
+        var sandboxBin = ResolveBinaryOrStub(Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.OS.Sandbox", $"release_{rid}", "IntoChat.OS.Sandbox"), $"IntoChat.OS.Sandbox:Confined:{arch}:{version}:PageAlign16K", requireCompiled);
         var drmFallback = isEnclave ? $"intochat_headless_tee_stub:{arch}:{version}" : $"intochat_drm_shell:DRM-GBM-EGL:{arch}:{version}:PageAlign16K";
-        var drmBin = isEnclave ? BuildSyntheticElfStub(drmFallback) : TryReadCompiledBinary(Path.Combine("/tmp", "intochat_drm_build", "intochat_drm_shell"), drmFallback);
+        var drmCandidate = File.Exists(Path.Combine(repoRoot, "artifacts", "os-image", arch, "intochat_drm_shell"))
+            ? Path.Combine(repoRoot, "artifacts", "os-image", arch, "intochat_drm_shell")
+            : Path.Combine("/tmp", "intochat_drm_build", "intochat_drm_shell");
+        var drmBin = isEnclave ? BuildSyntheticElfStub(drmFallback) : ResolveBinaryOrStub(drmCandidate, drmFallback, requireCompiled);
         return SovereignRootfsStager.StageMinimalZeroShellRootfs(repoRoot, workStage, kernelBin, sandboxBin, drmBin, sourceDateEpoch);
     }
 
-    private static byte[] TryReadCompiledBinary(string candidatePath, string deterministicStubLabel)
-        => File.Exists(candidatePath) ? File.ReadAllBytes(candidatePath) : BuildSyntheticElfStub(deterministicStubLabel);
+    private static byte[] ResolveBinaryOrStub(string candidatePath, string deterministicStubLabel, bool requireCompiled)
+        => File.Exists(candidatePath) ? File.ReadAllBytes(candidatePath)
+            : requireCompiled ? throw new FileNotFoundException($"Strict production Sovereign OS packaging requires compiled ELF binary '{candidatePath}'.", candidatePath)
+            : BuildSyntheticElfStub(deterministicStubLabel);
 
     private static byte[] BuildSyntheticElfStub(string label)
         => [0x7F, (byte)'E', (byte)'L', (byte)'F', 2, 1, 1, 0, .. Encoding.UTF8.GetBytes(label)];
@@ -166,13 +181,10 @@ public static class SovereignOsImagePackager
         isoHeader[32768] = 0x01;
         "CD001"u8.CopyTo(isoHeader.AsSpan(32769, 5));
         "INTOCHAT_SOVEREIGN_OS"u8.CopyTo(isoHeader.AsSpan(32808, 21));
-        using (var isoFs = new FileStream(isoPath, FileMode.Create, FileAccess.Write, FileShare.None))
-        {
-            isoFs.Write(isoHeader);
-            isoFs.Write(ukiBytes);
-            isoFs.Write(erofsBytes);
-        }
-
+        using var isoFs = new FileStream(isoPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        isoFs.Write(isoHeader);
+        isoFs.Write(ukiBytes);
+        isoFs.Write(erofsBytes);
         return (imgZstPath, isoPath, ukiPath);
     }
 
@@ -218,14 +230,7 @@ public static class SovereignOsImagePackager
     private static SovereignOsSignedManifest SignManifest(SovereignOsSignedManifest unsignedManifest, ReadOnlySpan<byte> ed25519PrivateKey32)
     {
         if (ed25519PrivateKey32.Length != 32) { throw new ArgumentException("Ed25519 private key seed must be 32 bytes.", nameof(ed25519PrivateKey32)); }
-        var canonical = CanonicalReleaseSigningPayload.BuildOsReleaseV1Bytes(
-            unsignedManifest.Version,
-            unsignedManifest.SecurityEpoch,
-            unsignedManifest.Architecture,
-            unsignedManifest.RootfsImageSha256,
-            unsignedManifest.DmVerityRootHash,
-            unsignedManifest.SignedUkiSha256,
-            unsignedManifest.CompressedBytes);
+        var canonical = CanonicalReleaseSigningPayload.BuildOsReleaseV1Bytes(unsignedManifest.Version, unsignedManifest.SecurityEpoch, unsignedManifest.Architecture, unsignedManifest.RootfsImageSha256, unsignedManifest.DmVerityRootHash, unsignedManifest.SignedUkiSha256, unsignedManifest.CompressedBytes);
         var signer = new Ed25519Signer();
         signer.Init(forSigning: true, new Ed25519PrivateKeyParameters(ed25519PrivateKey32.ToArray(), 0));
         signer.BlockUpdate(canonical, 0, canonical.Length);

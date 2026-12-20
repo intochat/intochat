@@ -118,6 +118,7 @@ internal sealed record PreflightJsonReport(int ExitCode, bool GpuDetected, Prefl
 [JsonSerializable(typeof(TrustedSigningMetadata))]
 [JsonSerializable(typeof(LatestReleaseDocument))]
 [JsonSerializable(typeof(SovereignOsSignedManifest))]
+[JsonSerializable(typeof(SovereignUnbreakableVerificationReceipt))]
 [JsonSerializable(typeof(SovereignOsCycloneDxDocument))]
 [JsonSerializable(typeof(SovereignOsSlsaStatement))]
 [JsonSerializable(typeof(DevicectlOutput))]

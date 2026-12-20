@@ -40,8 +40,11 @@ public sealed class BareMetalNvmeInstaller(
     public const long MinimumRamBytes = 8L * 1024 * 1024 * 1024;
     public const long MinimumDiskBytes = 32L * 1024 * 1024 * 1024;
 
-    private readonly IBareMetalBlockTarget _blockTarget = blockTarget ?? DefaultHostHardwareProbeTarget.Instance;
+    private readonly IBareMetalBlockTarget _blockTarget = blockTarget ?? new LinuxBareMetalBlockTarget();
     private readonly UefiSecureBootKeyEnroller _secureBootEnroller = secureBootEnroller ?? new UefiSecureBootKeyEnroller();
+
+    public static HardwareInstallReadiness ProbeDefaultHostHardware()
+        => DefaultHostHardwareProbeTarget.Instance.ProbeHardware();
 
     public HardwareInstallReadiness ProbeCandidateDisksAndHardware()
     {
