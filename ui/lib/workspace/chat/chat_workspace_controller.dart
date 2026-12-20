@@ -846,8 +846,15 @@ class ChatWorkspaceController extends ChangeNotifier {
         final account = rawAccount.toString().trim();
         final isTyping =
             payload['isTyping'] == true || payload['IsTyping'] == true;
+        final isAgentAccount =
+            account.startsWith('agent:') ||
+            account.toLowerCase() == 'ino' ||
+            (_activeThread?.presenceMembers.any(
+                  (m) => m.account == account && m.isAgent,
+                ) ??
+                false);
         _typingAccountTimers.remove(account)?.cancel();
-        if (isTyping) {
+        if (isTyping && !isAgentAccount) {
           var label = account;
           for (final member
               in _activeThread?.presenceMembers ??

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using IntoChat.OS.Modules.AI.Devices.Runtimes.Ollama;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 using OllamaSharp;
@@ -73,14 +74,22 @@ public sealed partial class OllamaRuntime
     public IChatClient Chat(ModelId id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id.Value);
+        var numCtx = Math.Clamp(_options.CurrentValue.Ollama.ContextWindowTokens, 4_096, 131_072);
         IChatClient inner = new OllamaApiClient(Endpoint, id.Value);
         return new ChatClientBuilder(inner)
-            .ConfigureOptions(static options =>
+            .Use(static client => new OllamaReasoningStreamFilter(client))
+            .ConfigureOptions(options =>
             {
-                if (options.Reasoning?.Effort is { } effort && options.RawRepresentationFactory is null)
+                if (options.RawRepresentationFactory is null)
                 {
-                    var think = effort != ReasoningEffort.None;
-                    options.RawRepresentationFactory = _ => new OllamaSharp.Models.Chat.ChatRequest { Think = think };
+                    var think = options.Reasoning?.Effort is { } effort
+                        ? effort != ReasoningEffort.None
+                        : (bool?)null;
+                    options.RawRepresentationFactory = _ => new OllamaSharp.Models.Chat.ChatRequest
+                    {
+                        Think = think,
+                        Options = new RequestOptions { NumCtx = numCtx },
+                    };
                 }
             })
             .Build();

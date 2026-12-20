@@ -72,7 +72,7 @@ internal static partial class ChatWorkspaceDomain
         }
         foreach (var agent in view.SeatedAgents)
         {
-            members[agent.AgentId] = new ChatPresenceMemberDto(agent.AgentId, agent.DisplayName, true, view.Active is not null, true, now);
+            members[agent.AgentId] = new ChatPresenceMemberDto(agent.AgentId, agent.DisplayName, true, false, true, now);
         }
 
         return [.. members.Values.OrderByDescending(static m => m.IsAgent).ThenByDescending(static m => m.IsOnline).ThenBy(static m => m.DisplayName, StringComparer.OrdinalIgnoreCase)];

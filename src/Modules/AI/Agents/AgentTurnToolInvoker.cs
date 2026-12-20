@@ -78,7 +78,17 @@ internal static class AgentTurnToolInvoker
         AddDynamicScreenTools(toolSurface, edge, plan.Conversation);
         var isLocal = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
         var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
-        var routed = AgentToolSet.SelectInitial(toolSurface.RoutableTools, inputText, plan.FastPath, toolSurface.Meta.Count > 0, plan.PreferredToolNames, isLocal ? AgentToolSet.LocalModelMaxActiveTools : null);
+        var sticky = ToolBelt.ReadSticky(plan.Conversation);
+        var mergedPreferred = plan.PreferredToolNames is { Length: > 0 } pref
+            ? [.. pref.Concat(sticky).Distinct(StringComparer.Ordinal)]
+            : (sticky.Length > 0 ? sticky : null);
+        var routed = AgentToolSet.SelectInitial(
+            toolSurface.RoutableTools,
+            inputText,
+            plan.FastPath,
+            toolSurface.Meta.Count > 0 || toolSurface.RoutableTools.Count > ToolBelt.DefaultMaxActiveTools,
+            mergedPreferred,
+            ToolBelt.DefaultMaxActiveTools);
         if (toolSurface.DeferredAppOperationTools.Count > 0)
         {
             toolSurface.RoutableTools.AddRange(toolSurface.DeferredAppOperationTools);
@@ -86,6 +96,7 @@ internal static class AgentTurnToolInvoker
         }
 
         PopulateActiveToolList(toolSurface, routed, plan, useNativeWebSearch);
+        ToolBelt.EnforceCap(toolSurface.ActiveTools, plan.Conversation, plan.FastPath, mergedPreferred, isLocal ? AgentToolSet.LocalModelMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
     }
 
     public static async ValueTask<object?> InvokeToolAsync(
@@ -121,6 +132,7 @@ internal static class AgentTurnToolInvoker
             return await AgentToolCallMiddleware.HandleToolFaultAsync(fault, call, emitAckAsync, tryEmit, invCt).ConfigureAwait(false);
         }
 
+        ToolBelt.RecordUsed(effectivePlan.Conversation, call.Name);
         AgentToolCallMiddleware.WidenAfterToolCall(context, call, result, serialized, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, setBudget, logger);
         var clipped = TurnCompactionFactory.ClipToolPayloadIfNeeded(serialized, getBudget().MaxToolResultChars);
         await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, clipped), invCt).ConfigureAwait(false);

@@ -100,16 +100,8 @@ internal sealed class AgentTurnExecutionHost(
             if (result.FailureError is "__CALLER_REFUSED__") { return new AgentTurnOutcome(false, ReplyMessageId: slice.Reply.EntryId.Value, Error: result.SingleTool); }
         }
         catch (OperationCanceledException) when (turnCts.IsCancellationRequested) { result = result with { CancelledByStop = true }; }
-        catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested)
-        {
-            logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey);
-            result = result with { CancelledByStop = true };
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            result = result with { FailureError = AgentTurnHelpers.SanitizeTurnError(ex.Message) };
-            logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey);
-        }
+        catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested) { logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey); result = result with { CancelledByStop = true }; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { result = result with { FailureError = AgentTurnHelpers.SanitizeTurnError(ex.Message) }; logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey); }
         finally { activeTurns.TryRemove(slice.Reply.ReplyId, out _); }
 
         return await FinalizeTurnAsync(conversation, slice.Reply, turnWorkId, result.SingleTool, result.ActualModelId, result.FailureError, result.GiReceipt, result.CancelledByStop, isSharedRoom, ct).ConfigureAwait(false);
@@ -145,6 +137,9 @@ internal sealed class AgentTurnExecutionHost(
         IConversation conversation, ReplyHandle replyHandle, string? turnWorkId, string? singleTool,
         string? actualModelId, string? failureError, GiTurnReceipt? giReceipt, bool cancelledByStop, bool isSharedRoom, CancellationToken ct)
     {
+        try { await conversation.SetTyping(isTyping: false, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogDebug(ex, "SetTyping(false) skipped for {ReplyId}.", replyHandle.ReplyId); }
+
         if (cancelledByStop)
         {
             await AgentTurnContextLoader.TryFinishTurnWorkAsync(brain, context, turnWorkId, "cancelled", error: null, logger, CancellationToken.None).ConfigureAwait(false);

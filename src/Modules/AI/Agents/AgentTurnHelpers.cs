@@ -74,7 +74,8 @@ internal static class AgentTurnHelpers
     {
         var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
             ? seated.Instructions.Trim()
-            : $"You are @{handle}, a helpful personal assistant in IntoChat OS.\nAnswer directly, clearly, and concisely; use your tools when needed and never invent tool names.";
+            : $"You are @{handle}, a helpful personal assistant in IntoChat OS.\nAnswer directly, clearly, and concisely; use your tools when needed, never invent tool names, and never dump raw tool schemas or descriptions.";
+        basePrompt += "\nAlways reply in the exact same human language as the user's latest message unless the user explicitly asks to translate or switch languages.";
 
         var prompt = string.IsNullOrWhiteSpace(ownerRulesBlock) ? basePrompt : basePrompt + "\n\n" + ownerRulesBlock;
         if (!string.IsNullOrWhiteSpace(codebaseBlock))

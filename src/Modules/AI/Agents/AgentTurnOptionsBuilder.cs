@@ -72,21 +72,14 @@ internal static class AgentTurnOptionsBuilder
         ILogger logger)
     {
         var isLocal = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
+        var cap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : ToolBelt.DefaultMaxActiveTools;
         if (toolSurface.RoutableTools.Count > toolSurface.ActiveTools.OfType<AIFunction>().Count()
-            && (toolSurface.Meta.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0))
+            && (toolSurface.Meta.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0 || toolSurface.RoutableTools.Count > cap))
         {
             var searchFn = AgentToolSet.CreateToolsSearchFunction(toolSurface.RoutableTools, toolSurface.ActiveTools, options);
             toolSurface.AllTools.Add(searchFn);
             toolSurface.ActiveTools.Add(searchFn);
             additionalTools.Add(searchFn);
-            if (isLocal) { AgentToolSet.CapForLocalModel(toolSurface.ActiveTools, effectivePlan.FastPath); }
-            options.Tools = [.. toolSurface.ActiveTools];
-            options.ToolMode = ChatToolMode.Auto;
-        }
-        else if (isLocal && toolSurface.ActiveTools.Count > AgentToolSet.LocalModelMaxActiveTools)
-        {
-            AgentToolSet.CapForLocalModel(toolSurface.ActiveTools, effectivePlan.FastPath);
-            options.Tools = [.. toolSurface.ActiveTools];
         }
 
         if (toolSurface.Restricted is not null
@@ -98,8 +91,11 @@ internal static class AgentTurnOptionsBuilder
             toolSurface.AllTools.Add(activateStudioFn);
             toolSurface.ActiveTools.Add(activateStudioFn);
             additionalTools.Add(activateStudioFn);
-            options.Tools = [.. toolSurface.ActiveTools];
         }
+
+        ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, effectivePlan.PreferredToolNames, cap);
+        options.Tools = [.. toolSurface.ActiveTools];
+        options.ToolMode = toolSurface.ActiveTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
     }
 
     public static async Task<ResolvedRoleClient?> TryResolveSummarizerAsync(

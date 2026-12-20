@@ -10,6 +10,7 @@ public sealed class OllamaRuntimeOptions
     public bool Enabled { get; set; } = true;
     public string Endpoint { get; set; } = IntoChatOSNames.LocalOllamaEndpoint;
     public int ProbeTimeoutMs { get; set; } = 1_500;
+    public int ContextWindowTokens { get; set; } = 16_384;
 }
 
 public sealed class FoundryLocalRuntimeOptions

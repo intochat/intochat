@@ -2,6 +2,7 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Attachments;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -42,6 +43,13 @@ internal sealed class ConversationResponderService(ConversationNeuron grain)
 
     public void RouteOrScheduleWatchdog(UserMessagePosted signal, bool isSharedRoomMention = false)
     {
+        if (grain.Services?.GetService<IDefaultBehaviorSeeder>() is not null
+            && grain.NeuronContextValue.ClassOf("behavior.host") is not null)
+        {
+            ScheduleDefaultAgentWatchdog(signal, isSharedRoomMention);
+            return;
+        }
+
         if (grain.Services?.GetService<IConversationTurnRouter>() is { } router)
         {
             using var moduleScope = Sup.OwnModuleIfForeign();

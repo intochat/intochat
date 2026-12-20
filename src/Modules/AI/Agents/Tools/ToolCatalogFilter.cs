@@ -70,18 +70,13 @@ internal static class ToolCatalogFilter
 
     private static HashSet<string>? AddExternalTools(List<AIFunction> selected, AIFunction[] externalSourceTools, string inputText)
     {
-        var positive = RankLexically(externalSourceTools, inputText, InlineExternalPackLimit, requirePositiveScore: true);
-        if (externalSourceTools.Length <= InlineExternalPackLimit)
+        var positive = RankLexically(externalSourceTools, inputText, 6, requirePositiveScore: true);
+        foreach (var tool in positive)
         {
-            selected.AddRange(positive.Count > 0 ? positive : externalSourceTools);
-            foreach (var tool in externalSourceTools) { if (!selected.Contains(tool)) { selected.Add(tool); } }
-        }
-        else
-        {
-            selected.AddRange(positive.Count > 0 ? positive : externalSourceTools.Take(InlineExternalPackLimit));
+            if (!selected.Contains(tool)) { selected.Add(tool); }
         }
 
-        return positive.Count > 0 ? positive.Take(6).Select(static t => t.Name).ToHashSet(StringComparer.Ordinal) : null;
+        return positive.Count > 0 ? positive.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal) : null;
     }
 
     private static void AddInternalOsTools(List<AIFunction> selected, AIFunction[] internalOsTools, string inputText, bool hasMetaDiscovery, int baseCount)

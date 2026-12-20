@@ -1132,7 +1132,7 @@ final class ChatPresenceDto {
       onlineCount: onlineHumans > 0 ? onlineHumans : onlineAny,
       typingNames: List.unmodifiable([
         for (final m in members)
-          if (m.isTyping) m.displayName,
+          if (m.isTyping && !m.isAgent) m.displayName,
       ]),
     );
   }
