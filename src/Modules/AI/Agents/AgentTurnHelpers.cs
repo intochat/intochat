@@ -130,8 +130,8 @@ internal static class AgentTurnHelpers
 
     internal static string AgentName(string conversation)
     {
-        var last = conversation.LastIndexOf('/');
-        return last >= 0 && last + 1 < conversation.Length ? conversation[(last + 1)..] : conversation;
+        var parts = conversation.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1 ? parts[1] : conversation;
     }
 
     internal static TurnPlan AdaptPlanToModelCapabilities(TurnPlan plan, ModelDescriptor descriptor)

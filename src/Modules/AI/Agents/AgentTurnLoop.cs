@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Access;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -87,7 +87,9 @@ internal sealed partial class AgentTurnLoop(
             new DigitalBrain.BrainId(brain),
             Cli.IAntigravityAgent.TypeName,
             $"{Cli.IAntigravityAgent.DefaultKey}/{conversation}");
-        var agent = proxies.Get<Cli.IAntigravityAgent>(neuronId);
+        Cli.IAntigravityAgent agent;
+        try { agent = proxies.Get<Cli.IAntigravityAgent>(neuronId); }
+        catch (InvalidOperationException) when (services.GetService<IChatClient>() is { } hostFallback) { return hostFallback; }
         var enableSensitiveData = SensitiveTelemetry
             || (services.GetService<global::Microsoft.Extensions.Options.IOptionsMonitor<AIOptions>>()?.CurrentValue.Telemetry.EnableSensitiveData ?? false)
             || string.Equals(Environment.GetEnvironmentVariable("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"), "true", StringComparison.OrdinalIgnoreCase);
