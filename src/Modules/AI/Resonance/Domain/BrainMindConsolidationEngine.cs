@@ -62,51 +62,50 @@ internal static class BrainMindConsolidationEngine
         {
             if (MathF.Abs(weight) < 0.05f) { continue; }
             edges.Add(new GraphEdgeRecord(
-                from, to, "RESONATES",
-                new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["weight"] = (double)weight,
-                    ["coActivations"] = coAct,
-                    ["updatedAtMs"] = nowMs,
-                }));
+                from, to, weight < 0f ? "INHIBITS" : "RESONATES_WITH", weight, nowMs,
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["coActivations"] = coAct }));
         }
 
-        if (nodes.Count > 0 || edges.Count > 0)
-        {
-            await mind.Repository.UpsertLongTermGraphAsync(mind.Brain, nodes, edges, ct);
-        }
-
+        await mind.Repository.UpsertLongTermGraphAsync(mind.Brain, nodes, edges, ct);
         return promotedCount;
     }
 
     public static async ValueTask<bool> RollbackCommitAsync(
         BrainMindAggregate mind,
-        string targetCommitCid,
+        string commitCid,
         CancellationToken ct)
     {
-        await mind.EnsureHydratedAsync(ct);
-        if (string.IsNullOrWhiteSpace(targetCommitCid)) { return false; }
+        if (string.IsNullOrWhiteSpace(commitCid) || !mind.CommitsByCid.TryGetValue(commitCid, out var commit))
+        {
+            return false;
+        }
 
-        var snapshot = await mind.Repository.LoadMerkleSnapshotAsync(mind.Brain, targetCommitCid, ct);
-        if (snapshot is null) { return false; }
+        var rawCsr = await mind.Repository.TryAssembleMerkleCommitBytesAsync(commit, ct);
+        if (rawCsr is null) { return false; }
 
-        mind.Arena.ImportCsrBinary(snapshot);
-        mind.Arena.LastMerkleCommitCid = targetCommitCid;
+        mind.Arena.HydrateFromCsrBinary(rawCsr);
+        mind.Arena.LastMerkleCommitCid = commitCid;
         await mind.Repository.SaveCsrSnapshotAsync(mind.Brain, mind.Arena, ct);
         return true;
     }
 
     public static async ValueTask<int> ImportSkillBundleAsync(
         BrainMindAggregate mind,
-        IReadOnlyList<RuleExpression> rules,
+        PromotedSkillMeshBundle bundle,
         CancellationToken ct)
     {
         await mind.EnsureHydratedAsync(ct);
         var imported = 0;
-        foreach (var rule in rules)
+        foreach (var item in bundle.Rules)
         {
-            var knots = rule.TriggerKnotIds ?? [];
-            mind.Arena.RegisterRuleNode(rule, knots);
+            var (valid, sha, _) = await mind.RuleEvaluator.ValidateAndCompileAsync(item.Rule, ct);
+            if (!valid)
+            {
+                mind.MarkRejectedPoisonedRule();
+                continue;
+            }
+
+            mind.Arena.RegisterRuleNode(item.Rule with { CompiledSha256 = sha }, item.KnotAnchors);
             imported++;
         }
 
@@ -124,39 +123,29 @@ internal static class BrainMindConsolidationEngine
         IReadOnlyList<RuleExpression>? externalCandidateRules,
         CancellationToken ct)
     {
-        var promotedCount = 0;
-        var rejectedCount = 0;
-        var synthesized = EpisodeClusterRuleSynthesizer.SynthesizeCandidates(mind, Math.Max(2, minClusterEpisodes));
-        foreach (var item in synthesized)
-        {
-            var promoted = await EpisodeClusterRuleSynthesizer.VerifyAgainst32FoilsAsync(mind, item.Candidate, item.SourceUtterances, ct);
-            if (promoted is null)
-            {
-                rejectedCount++;
-                continue;
-            }
-
-            mind.Arena.RegisterRuleNode(promoted, item.GovernedKnots);
-            await mind.ObserveKnotAsync(
-                new KnotObservation(
-                    $"zettel:recipe:{promoted.RuleId}",
-                    KnotModality.StablePattern,
-                    null,
-                    "consolidation",
-                    [.. item.GovernedKnots],
-                    null,
-                    1.15f,
-                    $"Promoted System-1 rule {promoted.RuleId}"),
-                ct);
-            promotedCount++;
-        }
-
+        var candidates = new List<SynthesizedRuleCandidate>(EpisodeClusterRuleSynthesizer.SynthesizeCandidates(mind, Math.Max(2, minClusterEpisodes)));
         if (externalCandidateRules is not null)
         {
-            foreach (var rule in externalCandidateRules)
+            var defaultKnots = mind.Arena.ConsolidatedPatterns.FirstOrDefault()?.KnotIds ?? ["knot:root"];
+            foreach (var ext in externalCandidateRules) { candidates.Add(new SynthesizedRuleCandidate(ext, defaultKnots)); }
+        }
+
+        var promotedCount = 0;
+        var rejectedCount = 0;
+        foreach (var item in candidates)
+        {
+            var (passed, sha) = await EpisodeClusterRuleSynthesizer.VerifyAgainst32FoilsAsync(mind, item.Rule, ct);
+            if (passed && !string.IsNullOrEmpty(sha))
             {
-                mind.Arena.RegisterRuleNode(rule, rule.TriggerKnotIds ?? []);
+                var promoted = item.Rule with { CompiledSha256 = sha, VerificationScore = 1.0f };
+                mind.Arena.RegisterRuleNode(promoted, item.GovernedKnots);
+                await mind.ObserveKnotAsync(new KnotObservation($"zettel:recipe:{promoted.RuleId}", KnotModality.StablePattern, null, "consolidation", [.. item.GovernedKnots], null, 1.15f, $"Promoted System-1 rule {promoted.RuleId}"), ct);
                 promotedCount++;
+            }
+            else
+            {
+                mind.MarkRejectedPoisonedRule();
+                rejectedCount++;
             }
         }
 
