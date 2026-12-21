@@ -1,3 +1,4 @@
+using DigitalBrain.Information;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
@@ -15,6 +16,8 @@ public interface IBrain : IAsyncDisposable
 {
     BrainId Id { get; }
 
+    IInformationStore Information { get; }
+
     IReadOnlyList<NeuronDescriptor> GetNeurons();
 
     IReadOnlyList<ISynapse> GetSynapses();
@@ -28,6 +31,16 @@ public interface IBrain : IAsyncDisposable
     ValueTask SetSynapseAsync(ISynapse synapse, CancellationToken ct = default);
 
     ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
+
+    ValueTask MountPackAsync(
+        PackId packId,
+        IEnumerable<ISynapse> synapses,
+        AuthorityRing maxRing = AuthorityRing.Imported,
+        CancellationToken ct = default);
+
+    ValueTask UnmountPackAsync(PackId packId, CancellationToken ct = default);
+
+    IReadOnlyDictionary<SynapseId, float> GetLearnedDeltas(PackId? packId = null);
 
     ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;
 

@@ -1,8 +1,17 @@
 using System.Text.Json.Serialization;
+using DigitalBrain.Information;
+using DigitalBrain.Vectors;
 
 namespace DigitalBrain;
 
-public abstract record Signal;
+public abstract record Signal
+{
+    [JsonIgnore]
+    public virtual SignalTypeId TypeId => SignalTypeId.ForType(GetType());
+
+    [JsonIgnore]
+    public virtual bool IsEphemeral => false;
+}
 
 public interface ITextSignal
 {
@@ -11,8 +20,6 @@ public interface ITextSignal
 
 public sealed record SignalEnvelope
 {
-    private readonly SignalTypeMetadata _metadata;
-
     [JsonConstructor]
     public SignalEnvelope(
         SignalId id,
@@ -20,7 +27,9 @@ public sealed record SignalEnvelope
         SignalId? parentId,
         DateTimeOffset occurredAt,
         NeuronId? publisher,
-        Signal payload)
+        Signal payload,
+        InformationSpan? information = null,
+        EmbeddingVector? meaning = null)
     {
         ArgumentNullException.ThrowIfNull(payload);
         Id = id;
@@ -29,7 +38,8 @@ public sealed record SignalEnvelope
         OccurredAt = occurredAt;
         Publisher = publisher;
         Payload = payload;
-        _metadata = SignalTypeId.InspectClrType(payload.GetType());
+        Information = information;
+        Meaning = meaning ?? (payload as ISemanticSignal)?.Meaning;
     }
 
     public SignalId Id { get; }
@@ -44,11 +54,15 @@ public sealed record SignalEnvelope
 
     public Signal Payload { get; }
 
-    [JsonIgnore]
-    public SignalTypeId SignalType => _metadata.TypeId;
+    public InformationSpan? Information { get; init; }
+
+    public EmbeddingVector? Meaning { get; init; }
 
     [JsonIgnore]
-    public bool IsEphemeral => _metadata.IsEphemeral;
+    public SignalTypeId SignalType => Payload.TypeId;
+
+    [JsonIgnore]
+    public bool IsEphemeral => Payload.IsEphemeral;
 }
 
 public sealed record StimulusOptions(
@@ -56,7 +70,9 @@ public sealed record StimulusOptions(
     SignalId? ParentId = null,
     NeuronId? Publisher = null,
     int? MaxPropagationHops = null,
-    int? MaxFrontierWidth = null);
+    int? MaxFrontierWidth = null,
+    InformationSpan? Information = null,
+    EmbeddingVector? Meaning = null);
 
 [EphemeralSignal]
 [SignalContract("digitalbrain.synapse-vetoed@1")]
@@ -66,4 +82,11 @@ public sealed record SynapseVetoed(
     CausalTraceId TraceId,
     SignalId TriggeringSignalId,
     NeuronId? TriggeringPublisher,
-    string Reason) : Signal;
+    string Reason) : Signal
+{
+    public static SignalTypeId ContractId { get; } = new("digitalbrain.synapse-vetoed@1");
+
+    public override SignalTypeId TypeId => ContractId;
+
+    public override bool IsEphemeral => true;
+}

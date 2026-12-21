@@ -5,13 +5,13 @@ using Orleans.Runtime.Placement;
 
 namespace DigitalBrain.Runtime.Orleans.Placement;
 
-[Serializable, GenerateSerializer, Immutable, SuppressReferenceTracking, Alias("brain.affine-placement")]
-internal sealed class BrainAffinePlacement : PlacementStrategy;
+[Serializable, GenerateSerializer, Immutable, SuppressReferenceTracking, Alias("digitalbrain.brain-affine-placement")]
+public sealed class BrainAffinePlacementStrategy : PlacementStrategy;
 
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
-internal sealed class BrainAffinePlacementAttribute() : PlacementAttribute(new BrainAffinePlacement());
+public sealed class BrainAffinePlacementAttribute() : PlacementAttribute(new BrainAffinePlacementStrategy());
 
-internal sealed class BrainAffinePlacementDirector : IPlacementDirector
+public sealed class BrainAffinePlacementDirector : IPlacementDirector
 {
     public Task<SiloAddress> OnAddActivation(PlacementStrategy strategy, PlacementTarget target, IPlacementContext context)
     {
@@ -20,35 +20,18 @@ internal sealed class BrainAffinePlacementDirector : IPlacementDirector
         if (silos.Length == 0) { throw new OrleansException($"No silo can host {target.GrainIdentity}."); }
         if (silos.Length == 1) { return Task.FromResult(silos[0]); }
 
-        var brain = BrainOf(target.GrainIdentity.Key.ToString()!);
-        SiloAddress bestSilo = silos[0];
-        ulong highestWeight = 0;
-
-        foreach (var silo in silos)
-        {
-            var weight = ComputeWeight(brain, silo.ToParsableString());
-            if (weight > highestWeight)
-            {
-                highestWeight = weight;
-                bestSilo = silo;
-            }
-        }
-
-        return Task.FromResult(bestSilo);
+        var brain = BrainOf(target.GrainIdentity.Key.ToString() ?? string.Empty);
+        return Task.FromResult(SelectTargetSilo(brain, silos));
     }
 
-    internal static string BrainOf(string key)
+    public static string BrainOf(string key)
     {
-        if (DigitalBrain.Identity.CompoundGrainKey.TryParse(key, out var compound))
-        {
-            return compound.Brain.Value;
-        }
-
+        ArgumentNullException.ThrowIfNull(key);
         var slash = key.IndexOf('/', StringComparison.Ordinal);
         return slash < 0 ? key : key[..slash];
     }
 
-    internal static ulong ComputeWeight(string brainId, string siloAddress)
+    public static ulong ComputeWeight(string brainId, string siloAddress)
     {
         ulong hash = 14695981039346656037UL;
         const ulong prime = 1099511628211UL;
@@ -64,5 +47,22 @@ internal sealed class BrainAffinePlacementDirector : IPlacementDirector
         hash ^= hash >> 33;
 
         return hash;
+    }
+
+    private static SiloAddress SelectTargetSilo(string brain, SiloAddress[] silos)
+    {
+        var bestSilo = silos[0];
+        ulong highestWeight = 0;
+        foreach (var silo in silos)
+        {
+            var weight = ComputeWeight(brain, silo.ToParsableString());
+            if (weight > highestWeight)
+            {
+                highestWeight = weight;
+                bestSilo = silo;
+            }
+        }
+
+        return bestSilo;
     }
 }

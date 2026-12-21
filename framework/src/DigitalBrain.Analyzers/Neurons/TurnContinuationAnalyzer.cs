@@ -59,7 +59,13 @@ public sealed class TurnContinuationAnalyzer : DiagnosticAnalyzer
     {
         for (var type = symbol as INamedTypeSymbol ?? symbol.ContainingType; type is not null; type = type.ContainingType)
         {
-            if (Rules.DerivesFrom(type, Rules.NeuronType) || Rules.Has(type, Rules.TurnBoundAttribute)) { return true; }
+            if (Rules.DerivesFrom(type, Rules.NeuronType)
+                || Rules.DerivesFrom(type, Rules.NeuronBaseType)
+                || Rules.Implements(type, Rules.NeuronInterface)
+                || Rules.Has(type, Rules.TurnBoundAttribute))
+            {
+                return true;
+            }
         }
         return false;
     }

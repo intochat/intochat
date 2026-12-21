@@ -95,6 +95,9 @@ internal static class Rules
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
     public const string SignalType = "DigitalBrain.Signal";
+    public const string NeuronInterface = "DigitalBrain.INeuron";
+    public const string NeuronBaseType = "DigitalBrain.NeuronBase";
+    public const string SynapseInterface = "DigitalBrain.ISynapse";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";
     public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";
     public const string TurnBoundAttribute = "DigitalBrain.Kernel.TurnBoundAttribute";
@@ -138,6 +141,18 @@ internal static class Rules
     {
         if (type is null) { return string.Empty; }
         return type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + type.MetadataName : type.MetadataName;
+    }
+
+    public static bool Implements(INamedTypeSymbol type, string interfaceFullName)
+    {
+        foreach (var iface in type.AllInterfaces)
+        {
+            if (MatchesTypeOrLegacyName(FullName(iface.OriginalDefinition), interfaceFullName))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static bool DerivesFrom(INamedTypeSymbol type, string fullName)

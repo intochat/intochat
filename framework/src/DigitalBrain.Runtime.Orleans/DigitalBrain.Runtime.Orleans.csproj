@@ -4,24 +4,19 @@
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>DigitalBrain.Runtime.Orleans</PackageId>
-    <Description>Orleans runtime for DigitalBrain: topology, storage, reminders, hosting.</Description>
+    <Description>Orleans runtime for DigitalBrain: brain-affine placement, neuron grains, persistent streams, broadcast channels, and pluggable persistence.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
-    <ProjectReference Include="../DigitalBrain.Identity.Local/DigitalBrain.Identity.Local.csproj" />
     <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="Microsoft.Orleans.Sdk" />
+    <PackageReference Include="Microsoft.Orleans.Streaming" />
     <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
-    <PackageReference Include="Microsoft.Orleans.Journaling" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Unit" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Integration" />
-    <!-- 04-15: the framework e2e reaches RuntimeTestHooks; the hooks stay internal so no production host can call them. -->
-    <InternalsVisibleTo Include="DigitalBrain.Framework.Tests.E2E" />
-    <!-- The packaged host-conformance targets (Conformance/Host/OrleansRun) drive the same hooks. -->
-    <InternalsVisibleTo Include="DigitalBrain.Testing.Silo" />
   </ItemGroup>
 </Project>

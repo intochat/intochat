@@ -52,11 +52,18 @@ public sealed class OrleansAttributeAnalyzer : DiagnosticAnalyzer
     {
         var type = (INamedTypeSymbol)context.Symbol;
         var attributes = type.GetAttributes();
-        if (!attributes.Any(data => Rules.IdentityAttributes.Contains(Rules.FullName(data.AttributeClass)))) { return; }
+        if (!IsDigitalBrainIdentity(type, attributes)) { return; }
         var orleans = attributes.FirstOrDefault(data => Rules.IsOrleans(data.AttributeClass));
         if (orleans is not null)
         {
             context.ReportDiagnostic(Diagnostic.Create(Rules.OrleansOnIdentity, type.Locations[0], type.Name, Rules.FullName(orleans.AttributeClass)));
         }
     }
+
+    private static bool IsDigitalBrainIdentity(INamedTypeSymbol type, ImmutableArray<AttributeData> attributes)
+        => attributes.Any(data => Rules.IdentityAttributes.Contains(Rules.FullName(data.AttributeClass)))
+            || Rules.Implements(type, Rules.NeuronInterface)
+            || Rules.Implements(type, Rules.SynapseInterface)
+            || Rules.DerivesFrom(type, Rules.NeuronBaseType)
+            || Rules.DerivesFrom(type, Rules.SignalType);
 }
