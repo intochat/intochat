@@ -51,9 +51,9 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         {
             await RunCleanEdgeAsync(async () =>
             {
-                using var elevated = await ElevateOwnerAsync(identityClient, brain, null, ownerPrincipalId, ownerAccountId, ct).ConfigureAwait(false);
-                if (elevated is null) { return; }
-                await GrantMissingTargetsAsync(identityClient, brain.Value, grantee, effectiveContracts).ConfigureAwait(false);
+                var ownerCaller = await ResolveDirectOwnerCallerAsync(identityClient, brain, caller, ownerPrincipalId, ownerAccountId, ct).ConfigureAwait(false);
+                if (ownerCaller is null) { return; }
+                await GrantMissingTargetsAsync(identityClient, Resolve<EdgeAuthority>(), ownerCaller, brain.Value, grantee, effectiveContracts).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
         catch (UnauthorizedAccessException ex) { LogGrantSkipped(logger, ex, scriptId, brain.Value); }
@@ -80,32 +80,43 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         {
             await RunCleanEdgeAsync(async () =>
             {
-                using var elevated = await ElevateOwnerAsync(identityClient, brain, null, null, null, ct).ConfigureAwait(false);
-                if (elevated is null) { return; }
+                var edge = Resolve<EdgeAuthority>();
+                var ownerCaller = await ResolveDirectOwnerCallerAsync(identityClient, brain, caller, null, null, ct).ConfigureAwait(false);
+                if (edge is null || ownerCaller is null) { return; }
                 var active = await identityClient.ListGrants(brain.Value).ConfigureAwait(false);
                 foreach (var grant in active.Where(g => string.Equals(g.Grantee, grantee, StringComparison.Ordinal) || string.Equals(g.AppId, appId, StringComparison.Ordinal)))
                 {
-                    await identityClient.RevokeAsOwner(brain.Value, grant.Id).ConfigureAwait(false);
+                    using (edge.Enter(ownerCaller))
+                    {
+                        await identityClient.RevokeAsOwner(brain.Value, grant.Id).ConfigureAwait(false);
+                    }
                 }
             }).ConfigureAwait(false);
         }
         catch (UnauthorizedAccessException ex) { LogRevokeSkipped(logger, ex, scriptId, brain.Value); }
     }
 
-    private async Task<IDisposable?> ElevateOwnerAsync(
+    private async Task<Caller?> ResolveDirectOwnerCallerAsync(
         IIdentityClient identityClient, BrainId brain, Caller? caller, string? ownerPrincipalId, string? ownerAccountId, CancellationToken ct)
     {
-        if (caller is { Actor: Actor.Person } && (caller.IsOwnerPresent || (caller.Via is null && !caller.Inside))) { return null; }
         var edge = Resolve<EdgeAuthority>();
         if (edge is null) { return null; }
+        if (caller is { Actor: Actor.Person p } && !AppPrincipal.IsApp(p.Principal))
+        {
+            return edge.Person(p.Principal, p.Account, brain);
+        }
         var stamp = await BrainOwners.ResolveOrFallbackStampAsync(identityClient, brain, ct).ConfigureAwait(false);
         var account = !string.IsNullOrWhiteSpace(ownerAccountId) ? ownerAccountId! : stamp.AccountId;
         var principal = !string.IsNullOrWhiteSpace(ownerPrincipalId) ? ownerPrincipalId! : stamp.PrincipalId;
-        return edge.Enter(edge.Person(principal, account, brain));
+        return edge.Person(principal, account, brain);
     }
 
     private static async Task GrantMissingTargetsAsync(
         IIdentityClient identityClient, string brainId, string grantee, string[] effectiveContracts)
+        => await GrantMissingTargetsAsync(identityClient, null, null, brainId, grantee, effectiveContracts).ConfigureAwait(false);
+
+    private static async Task GrantMissingTargetsAsync(
+        IIdentityClient identityClient, EdgeAuthority? edge, Caller? ownerCaller, string brainId, string grantee, string[] effectiveContracts)
     {
         var existing = await identityClient.ListGrants(brainId).ConfigureAwait(false);
         var granted = new HashSet<string>(
@@ -117,13 +128,19 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
             var target = $"{contract}/{brainId}/*";
             if (granted.Add(target))
             {
-                await identityClient.GrantAsOwner(brainId, Idn.Grant.Tuple($"brain:{brainId}", grantee, target, Idn.GrantRelations.Run)).ConfigureAwait(false);
+                using (edge is not null && ownerCaller is not null ? edge.Enter(ownerCaller) : null)
+                {
+                    await identityClient.GrantAsOwner(brainId, Idn.Grant.Tuple($"brain:{brainId}", grantee, target, Idn.GrantRelations.Run)).ConfigureAwait(false);
+                }
             }
         }
         var cursorTarget = $"{IScriptCursor.SubscriberType}/{brainId}/*";
         if (granted.Add(cursorTarget))
         {
-            await identityClient.GrantAsOwner(brainId, Idn.Grant.Tuple($"brain:{brainId}", grantee, cursorTarget, Idn.GrantRelations.Run)).ConfigureAwait(false);
+            using (edge is not null && ownerCaller is not null ? edge.Enter(ownerCaller) : null)
+            {
+                await identityClient.GrantAsOwner(brainId, Idn.Grant.Tuple($"brain:{brainId}", grantee, cursorTarget, Idn.GrantRelations.Run)).ConfigureAwait(false);
+            }
         }
     }
 

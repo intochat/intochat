@@ -38,7 +38,8 @@ internal static class SelfHostingFactoryScripts
             var gate = await Brain.Get<IDecisionGate>().EvaluateAsync(new DecisionStimulus("intochat/senior-csharp-ddd-architect", goal, ["architect-plan-required", "instant-edit", "parallel-orchestrated-slots"]), ct);
             var route = string.IsNullOrWhiteSpace(gate.ChosenAction) ? "architect-plan-required" : gate.ChosenAction;
             var docs = await Brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(goal, 3, ct);
-            _ = await Brain.Get<ICodeGraph>().SearchSymbols("default", goal, 8, ct);
+            try { _ = await Brain.Get<ICodeGraph>().SearchSymbols("default", goal, 8, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
             var slotCount = route == "parallel-orchestrated-slots" ? 2 : 1;
             var stages = new System.Collections.Generic.List<MissionStageSpec>
             {

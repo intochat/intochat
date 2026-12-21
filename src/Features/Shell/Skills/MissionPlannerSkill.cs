@@ -17,7 +17,7 @@ public static class MissionPlannerSkill
         "Decomposes engineering and multi-step intents into a contract-first IMissionOrchestrator DAG with disjoint OwnedPaths, Gemini Neon (Low) grounding, and terminal verification gates.",
         "compass",
         "Orchestration",
-        ["ai.orchestration", "ai.runtime", "ai.resonance", "ai.decision-gate", "ai.entity.docs", "roslyn.codegraph", "conversation"],
+        ["ai.orchestration", "ai.runtime", "ai.resonance", "ai.decision-gate", "ai.entity.docs", "ino.workbench", "roslyn.codegraph", "conversation"],
         [],
         BuildZettels(),
         [new(DecomposeScriptId, DecomposeScript(), string.Empty)],
@@ -60,6 +60,7 @@ public static class MissionPlannerSkill
         using IntoChat.OS.Modules.AI.Entities;
         using IntoChat.OS.Modules.AI.Orchestration;
         using IntoChat.OS.Modules.AI.Resonance;
+        using IntoChat.OS.Modules.Apps.DevBox;
         using IntoChat.OS.Modules.Flutter.Conversations;
         using IntoChat.OS.Modules.Microsoft.Roslyn;
 
@@ -76,13 +77,26 @@ public static class MissionPlannerSkill
             var prep = await Brain.Get<IResonanceField>().PrepareTurn(goal, convKey, "chat", null, ct);
             var gate = await Brain.Get<IDecisionGate>().EvaluateAsync(new DecisionStimulus("intochat/senior-csharp-ddd-architect", goal, ["architect-plan-required", "instant-edit", "parallel-orchestrated-slots"]), ct);
             var route = string.IsNullOrWhiteSpace(gate.ChosenAction) ? "architect-plan-required" : gate.ChosenAction;
-            var symbolSearch = await Brain.Get<ICodeGraph>().SearchSymbols("default", goal, 8, ct);
-            var symbols = symbolSearch.Symbols;
+            var symbolLines = new List<string>();
+            try
+            {
+                var symbolSearch = await Brain.Get<ICodeGraph>().SearchSymbols("default", goal, 8, ct);
+                symbolLines.AddRange(symbolSearch.Symbols.Take(6).Select(static s => $"{s.Name} ({s.RelativePath})"));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                try
+                {
+                    var wbHits = await Brain.Get<IInoWorkbench>().RoslynSearchSymbols(goal, null, 8, ct);
+                    symbolLines.AddRange(wbHits.Take(6).Select(static s => $"{s.Name} ({s.RelativePath})"));
+                }
+                catch (Exception wbEx) when (wbEx is not OperationCanceledException) { }
+            }
             var docs = await Brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(goal, 3, ct);
         """;
 
     private static string DecomposeBody() => """
-            var symbolContext = string.Join(", ", symbols.Take(6).Select(static s => $"{s.Name} ({s.RelativePath})"));
+            var symbolContext = string.Join(", ", symbolLines);
             var docContext = string.Join("; ", docs.Take(3).Select(static d => d.Title));
             var stages = new List<MissionStageSpec>();
             try
@@ -136,7 +150,7 @@ public static class MissionPlannerSkill
                 for (var i = 1; i < stages.Count - 1; i++) { stages[i] = stages[i] with { DependsOn = [stages[i - 1].StageId] }; }
                 mission = await orch.PlanMission(new MissionPlanSpec("mission.planner", $"plan:{req.EntryId.Value}", goal, convKey, stages.ToArray()), ct);
             }
-            await Brain.Get<IConversation>(convKey).PostReply("ino", $"Planned mission `{mission.MissionId}` ({mission.Stages.Length} stages, route=`{route}`, symbols={symbols.Count}, docs={docs.Length}).", ct: ct);
+            await Brain.Get<IConversation>(convKey).PostReply("ino", $"Planned mission `{mission.MissionId}` ({mission.Stages.Length} stages, route=`{route}`, symbols={symbolLines.Count}, docs={docs.Length}).", ct: ct);
         }
         """;
 }
