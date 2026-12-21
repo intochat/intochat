@@ -22,8 +22,8 @@ public sealed class AnalyzerDiagnosticsFacts
 
             public sealed class BadNeuron(NeuronId id) : NeuronBase(id)
             {
-                protected override async IAsyncEnumerable<Signal> ReactAsync(
-                    SignalEnvelope stimulus,
+                public override async IAsyncEnumerable<Signal> ReactAsync(
+                    IReadOnlyList<SignalEnvelope> stimuli,
                     [EnumeratorCancellation] CancellationToken ct = default)
                 {
                     await Task.Delay(1, ct).ConfigureAwait(false);

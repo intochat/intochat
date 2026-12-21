@@ -1,9 +1,8 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Vectors;
 
 namespace DigitalBrain.Testing;
 
-public class DelegateNeuron : NeuronBase
+public sealed class DelegateNeuron : NeuronBase
 {
     private readonly Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> _handler;
     private int _activationCount;
@@ -11,16 +10,18 @@ public class DelegateNeuron : NeuronBase
     public DelegateNeuron(
         NeuronId id,
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler,
-        ActivationThreshold? threshold = null)
-        : this(id, WrapSync(syncHandler), threshold)
+        float? threshold = null,
+        Embedding? meaning = null)
+        : this(id, WrapSync(syncHandler), threshold, meaning)
     {
     }
 
     public DelegateNeuron(
         NeuronId id,
         Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> asyncHandler,
-        ActivationThreshold? threshold = null)
-        : base(id, threshold)
+        float? threshold = null,
+        Embedding? meaning = null)
+        : base(id, threshold, meaning)
     {
         ArgumentNullException.ThrowIfNull(asyncHandler);
         _handler = asyncHandler;
@@ -38,9 +39,6 @@ public class DelegateNeuron : NeuronBase
             yield return emitted;
         }
     }
-
-    protected override IAsyncEnumerable<Signal> ReactAsync(SignalEnvelope stimulus, CancellationToken ct = default)
-        => _handler([stimulus], ct);
 
     private static Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> WrapSync(
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler)
@@ -65,31 +63,4 @@ public class DelegateNeuron : NeuronBase
 
         await Task.CompletedTask;
     }
-}
-
-public sealed class SemanticDelegateNeuron : DelegateNeuron, ISemanticNeuron
-{
-    public SemanticDelegateNeuron(
-        NeuronId id,
-        EmbeddingVector meaning,
-        Func<SignalEnvelope, IEnumerable<Signal>> syncHandler,
-        ActivationThreshold? threshold = null)
-        : base(id, syncHandler, threshold)
-    {
-        ArgumentNullException.ThrowIfNull(meaning);
-        Meaning = meaning;
-    }
-
-    public SemanticDelegateNeuron(
-        NeuronId id,
-        EmbeddingVector meaning,
-        Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> asyncHandler,
-        ActivationThreshold? threshold = null)
-        : base(id, asyncHandler, threshold)
-    {
-        ArgumentNullException.ThrowIfNull(meaning);
-        Meaning = meaning;
-    }
-
-    public EmbeddingVector Meaning { get; }
 }

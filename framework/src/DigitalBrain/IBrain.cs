@@ -1,13 +1,9 @@
-using DigitalBrain.Plasticity;
-using DigitalBrain.Specifications;
-using DigitalBrain.Streams;
-
 namespace DigitalBrain;
 
 public sealed record BrainEvent<TSignal>(
-    StreamCursor Cursor,
+    long Cursor,
     NeuronId? Publisher,
-    CausalTraceId TraceId,
+    string TraceId,
     DateTimeOffset OccurredAt,
     TSignal Signal) where TSignal : Signal;
 
@@ -48,20 +44,20 @@ public interface IBrain : IAsyncDisposable
         CancellationToken ct = default);
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
-        INeuronSpecification? sourceFilter = null,
-        SubscriptionId? subscriptionId = null,
-        StreamCursor? resumeAfterCursor = null,
+        NeuronSelector? sourceFilter = null,
+        string? subscriptionId = null,
+        long? resumeAfterCursor = null,
         CancellationToken ct = default) where TSignal : Signal;
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
         NeuronId sourceNeuron,
-        SubscriptionId? subscriptionId = null,
-        StreamCursor? resumeAfterCursor = null,
+        string? subscriptionId = null,
+        long? resumeAfterCursor = null,
         CancellationToken ct = default) where TSignal : Signal
-        => On<TSignal>(NeuronSpecifications.ForNeuron(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
+        => On<TSignal>(NeuronSelector.For(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
 
     ValueTask FeedbackAsync(
-        CausalTraceId traceId,
-        OutcomeValence outcome,
+        string traceId,
+        float outcome,
         CancellationToken ct = default);
 }

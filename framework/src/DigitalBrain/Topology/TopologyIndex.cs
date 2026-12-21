@@ -1,6 +1,3 @@
-using DigitalBrain.Specifications;
-using DigitalBrain.Vectors;
-
 namespace DigitalBrain.Topology;
 
 internal sealed class SynapseCell(ISynapse synapse)
@@ -17,8 +14,8 @@ internal sealed record TopologyIndex(
     Dictionary<NeuronId, NeuronDescriptor> NeuronsById,
     SynapseCell[] Cells,
     Dictionary<SynapseId, SynapseCell> CellsById,
-    Dictionary<(NeuronType, NeuronKey), List<IndexedSynapse>> ByExactAddress,
-    Dictionary<NeuronType, List<IndexedSynapse>> ByNeuronType,
+    Dictionary<(string Type, string Key), List<IndexedSynapse>> ByExactAddress,
+    Dictionary<string, List<IndexedSynapse>> ByNeuronType,
     IndexedSynapse[] General,
     ExternalRouteEntry[] ExternalRoutes)
 {
@@ -29,8 +26,8 @@ internal sealed record TopologyIndex(
         NeuronDescriptor[] neurons = [.. neuronsById.Values];
         var cells = new SynapseCell[synapsesById.Count];
         var cellsById = new Dictionary<SynapseId, SynapseCell>(synapsesById.Count);
-        var byExact = new Dictionary<(NeuronType, NeuronKey), List<IndexedSynapse>>();
-        var byType = new Dictionary<NeuronType, List<IndexedSynapse>>();
+        var byExact = new Dictionary<(string Type, string Key), List<IndexedSynapse>>();
+        var byType = new Dictionary<string, List<IndexedSynapse>>(StringComparer.Ordinal);
         var general = new List<IndexedSynapse>();
         var external = new List<ExternalRouteEntry>();
 
@@ -50,14 +47,14 @@ internal sealed record TopologyIndex(
     public static void AppendMatchingRoutes(
         IReadOnlyList<IndexedSynapse> candidates,
         NeuronId sourceId,
-        EmbeddingVector? meaning,
+        Embedding? meaning,
         List<SynapseRoute> destination)
     {
         for (var i = 0; i < candidates.Count; i++)
         {
             var item = candidates[i];
             var synapse = item.Cell.Synapse;
-            if (!synapse.Source.IsSatisfiedBy(sourceId, meaning)) { continue; }
+            if (!synapse.Source.Matches(sourceId, meaning)) { continue; }
             foreach (var target in item.Targets)
             {
                 if (target.Id != sourceId) { destination.Add(new SynapseRoute(synapse, target)); }
@@ -70,7 +67,7 @@ internal sealed record TopologyIndex(
         var list = new List<NeuronDescriptor>();
         foreach (var target in neurons)
         {
-            if (synapse.Target.IsSatisfiedBy(target.Id, target.Meaning)) { list.Add(target); }
+            if (synapse.Target.Matches(target.Id, target.Meaning)) { list.Add(target); }
         }
 
         return [.. list];
@@ -78,24 +75,24 @@ internal sealed record TopologyIndex(
 
     private static void BucketSynapse(
         IndexedSynapse entry,
-        Dictionary<(NeuronType, NeuronKey), List<IndexedSynapse>> byExact,
-        Dictionary<NeuronType, List<IndexedSynapse>> byType,
+        Dictionary<(string Type, string Key), List<IndexedSynapse>> byExact,
+        Dictionary<string, List<IndexedSynapse>> byType,
         List<IndexedSynapse> general,
         List<ExternalRouteEntry> external)
     {
         var source = entry.Cell.Synapse.Source;
-        if (source.MatchesExternalStimulus)
+        if (source.MatchesExternal)
         {
             foreach (var target in entry.Targets) { external.Add(new ExternalRouteEntry(entry.Cell, target)); }
         }
 
-        if (source is NeuronAddressSpecification addr)
+        if (source.Type is not null && source.Key is not null && source.NearMeaning is null)
         {
-            AddToBucket(byExact, (addr.NeuronType, addr.Key), entry);
+            AddToBucket(byExact, (source.Type, source.Key), entry);
         }
-        else if (source is NeuronTypeSpecification typeSpec)
+        else if (source.Type is not null && source.Key is null && source.NearMeaning is null)
         {
-            AddToBucket(byType, typeSpec.NeuronType, entry);
+            AddToBucket(byType, source.Type, entry);
         }
         else
         {

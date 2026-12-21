@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Specifications;
-using DigitalBrain.Synapses;
 
 namespace DigitalBrain.Examples.Calculator;
 
@@ -16,30 +14,40 @@ public sealed record CalculateRequested(double Left, CalculatorOp Operation, dou
 
 public sealed record CalculationCompleted(double Result) : Signal;
 
-public sealed record DivisionByZeroSpecification : ISignalSpecification
+public sealed record DivideByZeroVetoSynapse(
+    SynapseId Id,
+    NeuronSelector Source,
+    NeuronSelector Target) : ISynapse
 {
-    public bool IsSatisfiedBy(SignalEnvelope envelope)
-        => envelope.Payload is CalculateRequested { Operation: CalculatorOp.Divide, Right: 0d };
+    public SynapseEffect Evaluate(in SynapseContext context)
+        => context.Stimulus.Payload is CalculateRequested { Operation: CalculatorOp.Divide, Right: 0d }
+            ? SynapseEffect.Block
+            : SynapseEffect.None;
 }
 
 public sealed class CalculatorNeuron(NeuronId id) : NeuronBase(id)
 {
-    protected override async IAsyncEnumerable<Signal> ReactAsync(
-        SignalEnvelope stimulus,
+    public override async IAsyncEnumerable<Signal> ReactAsync(
+        IReadOnlyList<SignalEnvelope> stimuli,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        if (stimulus.Payload is not CalculateRequested req) { yield break; }
-        var result = req.Operation switch
+        foreach (var stimulus in stimuli)
         {
-            CalculatorOp.Add => req.Left + req.Right,
-            CalculatorOp.Subtract => req.Left - req.Right,
-            CalculatorOp.Multiply => req.Left * req.Right,
-            CalculatorOp.Divide => req.Left / req.Right,
-            _ => throw new ArgumentOutOfRangeException(nameof(stimulus)),
-        };
+            ct.ThrowIfCancellationRequested();
+            if (stimulus.Payload is not CalculateRequested req) { continue; }
+            var result = req.Operation switch
+            {
+                CalculatorOp.Add => req.Left + req.Right,
+                CalculatorOp.Subtract => req.Left - req.Right,
+                CalculatorOp.Multiply => req.Left * req.Right,
+                CalculatorOp.Divide => req.Left / req.Right,
+                _ => throw new ArgumentOutOfRangeException(nameof(stimuli)),
+            };
+
+            yield return new CalculationCompleted(result);
+        }
 
         await Task.CompletedTask;
-        yield return new CalculationCompleted(result);
     }
 }
 
@@ -48,25 +56,23 @@ public static class CalculatorBrainWiring
     public static async ValueTask<NeuronId> MountCalculatorAsync(IBrain brain, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var neuronId = new NeuronId(brain.Id, new NeuronType("calculator"), new NeuronKey("default"));
+        var neuronId = new NeuronId(brain.Id, "calculator", "default");
         await brain.MountAsync(new CalculatorNeuron(neuronId), ct);
 
         await brain.ConnectAsync(
-            new WeightedSynapse(
+            new Synapse(
                 new SynapseId("calc:route"),
-                NeuronSpecifications.Any(),
-                NeuronSpecifications.ForNeuron(neuronId),
+                NeuronSelector.Any,
+                NeuronSelector.For(neuronId),
                 0.9f,
-                SignalSpecifications.OfType<CalculateRequested>()),
+                signalType: SignalTypes.Of<CalculateRequested>()),
             ct);
 
         await brain.ConnectAsync(
-            new VetoSynapse(
+            new DivideByZeroVetoSynapse(
                 new SynapseId("calc:divisor-not-zero"),
-                NeuronSpecifications.Any(),
-                NeuronSpecifications.ForNeuron(neuronId),
-                new DivisionByZeroSpecification(),
-                "Division by zero is forbidden."),
+                NeuronSelector.Any,
+                NeuronSelector.For(neuronId)),
             ct);
 
         return neuronId;

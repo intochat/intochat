@@ -14,13 +14,13 @@ public interface ISynapseGraph
 
     bool TryGetNeuron(NeuronId neuronId, out NeuronDescriptor descriptor);
 
-    void Connect(ISynapse synapse);
+    ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
 
-    void Set(ISynapse synapse);
+    ValueTask SetAsync(ISynapse synapse, CancellationToken ct = default);
 
-    bool TryTransformSynapse(SynapseId synapseId, Func<ISynapse, ISynapse> transform);
+    ValueTask<bool> TryTransformSynapseAsync(SynapseId synapseId, Func<ISynapse, ISynapse> transform, CancellationToken ct = default);
 
-    bool Disconnect(SynapseId synapseId);
+    ValueTask<bool> DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
 
     bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse);
 

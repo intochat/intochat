@@ -1,4 +1,6 @@
 using DigitalBrain.Runtime.Orleans.Persistence;
+using DigitalBrain.Runtime.Orleans.Serialization;
+using DigitalBrain.Serialization;
 using DigitalBrain.Streams;
 using Xunit;
 
@@ -11,7 +13,7 @@ public sealed class InMemoryBrainPersistenceStoreTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new InMemoryBrainPersistenceStore();
-        var neuronId = new NeuronId(new BrainId("b1"), new NeuronType("mem"), new NeuronKey("n1"));
+        var neuronId = new NeuronId(new BrainId("b1"), "mem", "n1");
 
         var etag1 = await store.UpsertNeuronStateAsync(neuronId, new byte[] { 1, 2, 3 }, null, ct);
         var state = await store.ReadNeuronStateAsync(neuronId, ct);
@@ -30,8 +32,8 @@ public sealed class InMemoryBrainPersistenceStoreTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new InMemoryBrainPersistenceStore();
-        var topic = new SignalStreamTopic(new BrainId("b1"), new SignalTypeId("test.sig@1"));
-        var sub = new SubscriptionId("sub-1");
+        var topic = new SignalStreamTopic(new BrainId("b1"), "test.sig@1");
+        const string sub = "sub-1";
 
         var seq1 = await store.AppendSignalWalAsync(topic, new byte[] { 10 }, DateTimeOffset.UnixEpoch, ct);
         var seq2 = await store.AppendSignalWalAsync(topic, new byte[] { 20 }, DateTimeOffset.UnixEpoch, ct);
@@ -43,18 +45,30 @@ public sealed class InMemoryBrainPersistenceStoreTests
         var single = Assert.Single(replayed);
         Assert.Equal(2L, single.Sequence);
 
-        await store.CommitStreamCursorAsync(topic, sub, new StreamCursor(2L), ct);
+        await store.CommitStreamCursorAsync(topic, sub, 2L, ct);
         var committed = await store.GetStreamCursorAsync(topic, sub, ct);
-        Assert.Equal(new StreamCursor(2L), committed);
+        Assert.Equal(2L, committed);
     }
 
     [Fact]
-    public void SqlBrainPersistenceSchema_ContainsAllFourTables()
+    public async Task PersistedSynapseGraph_PersistsAndHydratesAcrossInstances()
     {
-        Assert.Contains("brain_neuron_state", SqlBrainPersistenceSchema.SqliteWalDdl, StringComparison.Ordinal);
-        Assert.Contains("brain_signal_wal", SqlBrainPersistenceSchema.SqliteWalDdl, StringComparison.Ordinal);
-        Assert.Contains("brain_synapses", SqlBrainPersistenceSchema.SqliteWalDdl, StringComparison.Ordinal);
-        Assert.Contains("brain_stream_cursors", SqlBrainPersistenceSchema.SqliteWalDdl, StringComparison.Ordinal);
-        Assert.Contains("pg_notify", SqlBrainPersistenceSchema.PostgresDdl, StringComparison.Ordinal);
+        var ct = TestContext.Current.CancellationToken;
+        var store = new InMemoryBrainPersistenceStore();
+        var codec = new OrleansJsonCodec(DigitalBrainJsonRegistry.DefaultOptions);
+        var brainId = new BrainId("b-syn");
+        var target = new NeuronId(brainId, "motor", "m1");
+        var synapseId = new SynapseId("s-1");
+
+        using var graph1 = new PersistedSynapseGraph(brainId, store, codec);
+        await graph1.ConnectAsync(new Synapse(synapseId, NeuronSelector.Any, NeuronSelector.For(target), 0.5f, plastic: true), ct);
+        _ = await graph1.TryTransformSynapseAsync(synapseId, static s => s.Reinforce(0.8f, 1.0f, 0.2f), ct);
+
+        using var graph2 = new PersistedSynapseGraph(brainId, store, codec);
+        await graph2.HydrateAsync(ct);
+
+        var loaded = Assert.IsType<Synapse>(Assert.Single(graph2.GetSynapses()));
+        Assert.Equal(synapseId, loaded.Id);
+        Assert.True(loaded.LearnedDelta > 0f);
     }
 }

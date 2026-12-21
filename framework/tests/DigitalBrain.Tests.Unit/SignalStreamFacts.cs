@@ -10,10 +10,10 @@ public sealed class SignalStreamFacts
     public async Task DurableCursorResumesWithoutLossAndWaitBackpressureDeliversAll()
     {
         var ct = TestContext.Current.CancellationToken;
-        var config = new BrainStreamConfig(MaxRetainedSignalsPerTopic: 64, SubscriberBufferCapacity: 16, BackpressureMode: StreamBackpressureMode.Wait);
+        var config = BrainConfig.Default with { MaxRetainedSignalsPerTopic = 64, SubscriberBufferCapacity = 16, BackpressureMode = StreamBackpressureMode.Wait };
         await using var stream = new InMemorySignalStream(config);
-        var topic = new SignalStreamTopic(new BrainId("stream-brain"), SignalTypeId.Of<PingSignal>());
-        var subId = new SubscriptionId("consumer-1");
+        var topic = new SignalStreamTopic(new BrainId("stream-brain"), SignalTypes.Of<PingSignal>());
+        const string subId = "consumer-1";
 
         var cursor1 = await stream.AppendAsync(topic, CreateEnvelope("m1"), ct);
         _ = await stream.AppendAsync(topic, CreateEnvelope("m2"), ct);
@@ -35,34 +35,27 @@ public sealed class SignalStreamFacts
     }
 
     [Fact]
-    public async Task AllSignalsIncludingDiagnosticsAreUniformlyRetainedForReplay()
+    public async Task ExplicitResumeAfterCursorReplaysOnlyLaterSignals()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var stream = new InMemorySignalStream();
-        var topic = new SignalStreamTopic(new BrainId("uniform-brain"), SynapseVetoed.ContractId);
-        var veto = new SynapseVetoed(
-            new SynapseId("v1"),
-            new NeuronId(new BrainId("uniform-brain"), new NeuronType("t"), new NeuronKey("k")),
-            CausalTraceId.NewUnique(),
-            SignalId.NewUnique(),
-            null,
-            "blocked");
+        var topic = new SignalStreamTopic(new BrainId("replay-brain"), SignalTypes.Of<PingSignal>());
 
-        _ = await stream.AppendAsync(topic, new SignalEnvelope(SignalId.NewUnique(), veto.TraceId, null, DateTimeOffset.UtcNow, null, veto), ct);
+        var c1 = await stream.AppendAsync(topic, CreateEnvelope("first"), ct);
+        _ = await stream.AppendAsync(topic, CreateEnvelope("second"), ct);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
-        var replayed = new List<SynapseVetoed>();
-        await foreach (var item in stream.ReadAsync(topic, ct: cts.Token))
+        var labels = new List<string>();
+        await foreach (var item in stream.ReadAsync(topic, resumeAfterCursor: c1, ct: cts.Token))
         {
-            replayed.Add((SynapseVetoed)item.Envelope.Payload);
+            labels.Add(((PingSignal)item.Envelope.Payload).Label);
             break;
         }
 
-        var single = Assert.Single(replayed);
-        Assert.Equal("blocked", single.Reason);
+        Assert.Equal(["second"], labels);
     }
 
     private static SignalEnvelope CreateEnvelope(string label)
-        => new(SignalId.NewUnique(), CausalTraceId.NewUnique(), null, DateTimeOffset.UtcNow, null, new PingSignal(label));
+        => new(Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), null, DateTimeOffset.UtcNow, null, new PingSignal(label));
 }

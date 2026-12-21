@@ -36,8 +36,9 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
     public bool TryGetNeuron(NeuronId neuronId, out NeuronDescriptor descriptor)
         => GetOrBuildIndex().NeuronsById.TryGetValue(neuronId, out descriptor);
 
-    public void Connect(ISynapse synapse)
+    public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(synapse);
         lock (_mutationGate)
         {
@@ -50,24 +51,30 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             _synapsesById.Add(synapse.Id, synapse);
             _index = null;
         }
+
+        return ValueTask.CompletedTask;
     }
 
-    public void Set(ISynapse synapse)
+    public ValueTask SetAsync(ISynapse synapse, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(synapse);
         lock (_mutationGate)
         {
             _synapsesById[synapse.Id] = synapse;
             _index = null;
         }
+
+        return ValueTask.CompletedTask;
     }
 
-    public bool TryTransformSynapse(SynapseId synapseId, Func<ISynapse, ISynapse> transform)
+    public ValueTask<bool> TryTransformSynapseAsync(SynapseId synapseId, Func<ISynapse, ISynapse> transform, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(transform);
         lock (_mutationGate)
         {
-            if (!_synapsesById.TryGetValue(synapseId, out var current)) { return false; }
+            if (!_synapsesById.TryGetValue(synapseId, out var current)) { return ValueTask.FromResult(false); }
             var updated = transform(current);
             ArgumentNullException.ThrowIfNull(updated);
             if (updated.Id != synapseId)
@@ -75,7 +82,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
                 throw new InvalidOperationException($"Synapse transform cannot change SynapseId from '{synapseId}' to '{updated.Id}'.");
             }
 
-            if (ReferenceEquals(current, updated) || Equals(current, updated)) { return false; }
+            if (ReferenceEquals(current, updated) || Equals(current, updated)) { return ValueTask.FromResult(false); }
             _synapsesById[synapseId] = updated;
             if (!Equals(current.Source, updated.Source) || !Equals(current.Target, updated.Target))
             {
@@ -86,17 +93,18 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
                 cell.Synapse = updated;
             }
 
-            return true;
+            return ValueTask.FromResult(true);
         }
     }
 
-    public bool Disconnect(SynapseId synapseId)
+    public ValueTask<bool> DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         lock (_mutationGate)
         {
-            if (!_synapsesById.Remove(synapseId)) { return false; }
+            if (!_synapsesById.Remove(synapseId)) { return ValueTask.FromResult(false); }
             _index = null;
-            return true;
+            return ValueTask.FromResult(true);
         }
     }
 

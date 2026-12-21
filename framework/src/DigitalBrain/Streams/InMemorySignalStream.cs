@@ -11,11 +11,11 @@ public sealed class InMemorySignalStream : ISignalStream
     private readonly int _subscriberBufferCapacity;
     private readonly BoundedChannelFullMode _fullMode;
     private readonly ConcurrentDictionary<SignalStreamTopic, BoundedTopicPartitionLog> _partitions = new();
-    private readonly ConcurrentDictionary<(SignalStreamTopic Topic, SubscriptionId SubscriptionId), StreamCursor> _committedCursors = new();
+    private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _committedCursors = new();
 
-    public InMemorySignalStream(BrainStreamConfig? config = null)
+    public InMemorySignalStream(BrainConfig? config = null)
     {
-        var cfg = config ?? new BrainStreamConfig();
+        var cfg = config ?? BrainConfig.Default;
         cfg.EnsureValid();
         _maxRetainedPerTopic = cfg.MaxRetainedSignalsPerTopic;
         _subscriberBufferCapacity = cfg.SubscriberBufferCapacity;
@@ -27,7 +27,7 @@ public sealed class InMemorySignalStream : ISignalStream
         };
     }
 
-    public ValueTask<StreamCursor> AppendAsync(SignalStreamTopic topic, SignalEnvelope envelope, CancellationToken ct = default)
+    public ValueTask<long> AppendAsync(SignalStreamTopic topic, SignalEnvelope envelope, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ct.ThrowIfCancellationRequested();
@@ -37,8 +37,8 @@ public sealed class InMemorySignalStream : ISignalStream
 
     public async IAsyncEnumerable<SequencedSignalEnvelope> ReadAsync(
         SignalStreamTopic topic,
-        SubscriptionId? durableSubscriptionId = null,
-        StreamCursor? resumeAfterCursor = null,
+        string? durableSubscriptionId = null,
+        long? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         var log = _partitions.GetOrAdd(topic, _ => new BoundedTopicPartitionLog(_maxRetainedPerTopic, _subscriberBufferCapacity, _fullMode));
@@ -47,19 +47,21 @@ public sealed class InMemorySignalStream : ISignalStream
         await foreach (var item in log.SubscribeFromAsync(startAfter, ct))
         {
             yield return item;
-            if (durableSubscriptionId is { } durableId)
+            if (!string.IsNullOrWhiteSpace(durableSubscriptionId))
             {
-                await CommitCursorAsync(topic, durableId, item.Cursor, ct);
+                await CommitCursorAsync(topic, durableSubscriptionId, item.Cursor, ct);
             }
         }
     }
 
     public ValueTask CommitCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
-        StreamCursor cursor,
+        string subscriptionId,
+        long cursor,
         CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
+        ArgumentOutOfRangeException.ThrowIfNegative(cursor);
         ct.ThrowIfCancellationRequested();
         _ = _committedCursors.AddOrUpdate(
             (topic, subscriptionId),
@@ -68,13 +70,14 @@ public sealed class InMemorySignalStream : ISignalStream
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<StreamCursor?> GetCommittedCursorAsync(
+    public ValueTask<long?> GetCommittedCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
+        string subscriptionId,
         CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
         ct.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<StreamCursor?>(
+        return ValueTask.FromResult<long?>(
             _committedCursors.TryGetValue((topic, subscriptionId), out var cursor) ? cursor : null);
     }
 
@@ -85,11 +88,20 @@ public sealed class InMemorySignalStream : ISignalStream
         return ValueTask.CompletedTask;
     }
 
-    private StreamCursor ResolveStartCursor(SignalStreamTopic topic, SubscriptionId? durableId, StreamCursor? explicitCursor)
+    private long ResolveStartCursor(SignalStreamTopic topic, string? durableId, long? explicitCursor)
     {
-        if (explicitCursor is { } cursor) { return cursor; }
-        if (durableId is { } id && _committedCursors.TryGetValue((topic, id), out var saved)) { return saved; }
-        return StreamCursor.Start;
+        if (explicitCursor is { } cursor)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cursor, nameof(explicitCursor));
+            return cursor;
+        }
+
+        if (!string.IsNullOrWhiteSpace(durableId) && _committedCursors.TryGetValue((topic, durableId), out var saved))
+        {
+            return saved;
+        }
+
+        return 0L;
     }
 
     private sealed class BoundedTopicPartitionLog(int maxRetained, int subscriberCapacity, BoundedChannelFullMode fullMode)
@@ -99,13 +111,13 @@ public sealed class InMemorySignalStream : ISignalStream
         private readonly List<ChannelWriter<SequencedSignalEnvelope>> _subscribers = [];
         private long _sequence;
 
-        public async ValueTask<StreamCursor> AppendAsync(SignalEnvelope envelope, CancellationToken ct)
+        public async ValueTask<long> AppendAsync(SignalEnvelope envelope, CancellationToken ct)
         {
             SequencedSignalEnvelope record;
             ChannelWriter<SequencedSignalEnvelope>[] writers;
             lock (_gate)
             {
-                record = new SequencedSignalEnvelope(new StreamCursor(++_sequence), envelope);
+                record = new SequencedSignalEnvelope(++_sequence, envelope);
                 _retained.Enqueue(record);
                 while (_retained.Count > maxRetained) { _ = _retained.Dequeue(); }
 
@@ -126,7 +138,7 @@ public sealed class InMemorySignalStream : ISignalStream
         }
 
         public async IAsyncEnumerable<SequencedSignalEnvelope> SubscribeFromAsync(
-            StreamCursor afterCursor,
+            long afterCursor,
             [EnumeratorCancellation] CancellationToken ct)
         {
             var (channel, replaySlice) = OpenSubscriptionChannel(afterCursor);
@@ -162,7 +174,7 @@ public sealed class InMemorySignalStream : ISignalStream
             }
         }
 
-        private (Channel<SequencedSignalEnvelope> Channel, SequencedSignalEnvelope[] Replay) OpenSubscriptionChannel(StreamCursor afterCursor)
+        private (Channel<SequencedSignalEnvelope> Channel, SequencedSignalEnvelope[] Replay) OpenSubscriptionChannel(long afterCursor)
         {
             var channel = Channel.CreateBounded<SequencedSignalEnvelope>(new BoundedChannelOptions(subscriberCapacity)
             {

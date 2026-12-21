@@ -11,7 +11,7 @@ public sealed class InMemoryBrainPersistenceStore(TimeProvider? timeProvider = n
     private readonly Dictionary<NeuronId, NeuronStateRecord> _neuronStates = [];
     private readonly ConcurrentDictionary<SignalStreamTopic, TopicWal> _signalWals = new();
     private readonly ConcurrentDictionary<BrainId, BrainSynapseTable> _synapses = new();
-    private readonly ConcurrentDictionary<(SignalStreamTopic Topic, SubscriptionId SubscriptionId), StreamCursor> _cursors = new();
+    private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _cursors = new();
     private long _etagVersion;
 
     public ValueTask<NeuronStateRecord?> ReadNeuronStateAsync(NeuronId neuronId, CancellationToken ct = default)
@@ -102,22 +102,24 @@ public sealed class InMemoryBrainPersistenceStore(TimeProvider? timeProvider = n
 
     public ValueTask CommitStreamCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
-        StreamCursor cursor,
+        string subscriptionId,
+        long cursor,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
         _cursors[(topic, subscriptionId)] = cursor;
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<StreamCursor?> GetStreamCursorAsync(
+    public ValueTask<long?> GetStreamCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
+        string subscriptionId,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(_cursors.TryGetValue((topic, subscriptionId), out var cursor) ? cursor : (StreamCursor?)null);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
+        return ValueTask.FromResult(_cursors.TryGetValue((topic, subscriptionId), out var cursor) ? cursor : (long?)null);
     }
 
     private sealed class TopicWal

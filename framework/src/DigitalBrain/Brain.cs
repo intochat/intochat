@@ -3,7 +3,6 @@ using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
-using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
 using DigitalBrain.Topology;
 
@@ -13,27 +12,28 @@ public sealed class Brain : IBrain
 {
     private readonly INeuronRuntime _neuronRuntime;
     private readonly ISynapseGraph _synapseGraph;
-    private readonly ISignalPropagator _propagator;
-    private readonly ISynapsePlasticity _plasticity;
+    private readonly EligibilityTracePlasticity _plasticity;
     private readonly ISignalStream _signalStream;
     private readonly TimeProvider _timeProvider;
-    private readonly ActivationThreshold _defaultThreshold;
+    private readonly float _defaultThreshold;
     private readonly int _defaultMaxHops;
     private readonly int _defaultMaxFrontier;
 
     internal Brain(
-        BrainId id, BrainConfig config, INeuronRuntime neuronRuntime, ISynapseGraph synapseGraph,
-        ISignalPropagator propagator, ISynapsePlasticity plasticity, ISignalStream signalStream,
+        BrainId id,
+        BrainConfig config,
+        INeuronRuntime neuronRuntime,
+        ISynapseGraph synapseGraph,
+        ISignalStream signalStream,
         TimeProvider timeProvider)
     {
         Id = id;
-        _defaultThreshold = new ActivationThreshold(config.Propagation.DefaultActivationThreshold);
-        _defaultMaxHops = config.Propagation.DefaultMaxPropagationHops;
-        _defaultMaxFrontier = config.Propagation.DefaultMaxFrontierWidth;
+        _defaultThreshold = config.DefaultThreshold;
+        _defaultMaxHops = config.DefaultMaxHops;
+        _defaultMaxFrontier = config.DefaultMaxFrontier;
         _neuronRuntime = neuronRuntime;
         _synapseGraph = synapseGraph;
-        _propagator = propagator;
-        _plasticity = plasticity;
+        _plasticity = new EligibilityTracePlasticity(config);
         _signalStream = signalStream;
         _timeProvider = timeProvider;
     }
@@ -41,6 +41,7 @@ public sealed class Brain : IBrain
     public BrainId Id { get; }
 
     public IReadOnlyList<NeuronDescriptor> GetNeurons() => _synapseGraph.GetNeurons();
+
     public IReadOnlyList<ISynapse> GetSynapses() => _synapseGraph.GetSynapses();
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
@@ -62,13 +63,13 @@ public sealed class Brain : IBrain
     }
 
     public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
-    { ct.ThrowIfCancellationRequested(); _synapseGraph.Connect(synapse); return ValueTask.CompletedTask; }
+        => _synapseGraph.ConnectAsync(synapse, ct);
 
     public ValueTask SetSynapseAsync(ISynapse synapse, CancellationToken ct = default)
-    { ct.ThrowIfCancellationRequested(); _synapseGraph.Set(synapse); return ValueTask.CompletedTask; }
+        => _synapseGraph.SetAsync(synapse, ct);
 
-    public ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
-    { ct.ThrowIfCancellationRequested(); _ = _synapseGraph.Disconnect(synapseId); return ValueTask.CompletedTask; }
+    public async ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
+        => _ = await _synapseGraph.DisconnectAsync(synapseId, ct);
 
     public async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
     {
@@ -103,25 +104,19 @@ public sealed class Brain : IBrain
             foreach (var active in currentHop) { yield return await AppendToStreamAsync(active.Envelope, ct); }
             if (hopDepth >= maxHops) { break; }
 
-            var step = _propagator.StepHop(_synapseGraph, _plasticity, currentHop, hopDepth, maxFrontier);
-            foreach (var diagnostic in step.Diagnostics)
-            {
-                var env = CreateEnvelope(diagnostic.Signal, diagnostic.TraceId, diagnostic.TriggeringSignalId, diagnostic.TriggeringPublisher);
-                yield return await AppendToStreamAsync(env, ct);
-            }
-
-            currentHop = await CollectNextHopAsync(step.ActivatedFrontier, ct);
+            var frontier = SignalPropagator.StepHop(_synapseGraph, _plasticity, currentHop, hopDepth, maxFrontier);
+            currentHop = await CollectNextHopAsync(frontier, ct);
             hopDepth++;
         }
     }
 
     public async IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
-        INeuronSpecification? sourceFilter = null,
-        SubscriptionId? subscriptionId = null,
-        StreamCursor? resumeAfterCursor = null,
+        NeuronSelector? sourceFilter = null,
+        string? subscriptionId = null,
+        long? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        var topic = new SignalStreamTopic(Id, SignalTypeId.Of<TSignal>());
+        var topic = new SignalStreamTopic(Id, SignalTypes.Of<TSignal>());
         await foreach (var item in _signalStream.ReadAsync(topic, subscriptionId, resumeAfterCursor, ct))
         {
             if (item.Envelope.Payload is not TSignal typed) { continue; }
@@ -130,29 +125,28 @@ public sealed class Brain : IBrain
         }
     }
 
-    public ValueTask FeedbackAsync(CausalTraceId traceId, OutcomeValence outcome, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        _ = _plasticity.ApplyOutcomeFeedback(traceId, outcome, _synapseGraph);
-        return ValueTask.CompletedTask;
-    }
+    public async ValueTask FeedbackAsync(string traceId, float outcome, CancellationToken ct = default)
+        => _ = await _plasticity.ApplyOutcomeFeedbackAsync(traceId, outcome, _synapseGraph, ct);
 
     public async ValueTask DisposeAsync()
     {
         await _neuronRuntime.DisposeAsync();
         await _signalStream.DisposeAsync();
+        if (_synapseGraph is IAsyncDisposable asyncGraph) { await asyncGraph.DisposeAsync(); }
+        else if (_synapseGraph is IDisposable syncGraph) { syncGraph.Dispose(); }
     }
 
-    private (int MaxHops, int MaxFrontier, CausalTraceId TraceId) ResolveStimulusParameters(StimulusOptions? options)
+    private (int MaxHops, int MaxFrontier, string TraceId) ResolveStimulusParameters(StimulusOptions? options)
     {
-        var maxHops = options?.MaxPropagationHops ?? _defaultMaxHops;
-        var maxFrontier = options?.MaxFrontierWidth ?? _defaultMaxFrontier;
+        var maxHops = options?.MaxHops ?? _defaultMaxHops;
+        var maxFrontier = options?.MaxFrontier ?? _defaultMaxFrontier;
         ArgumentOutOfRangeException.ThrowIfNegative(maxHops, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThan(maxFrontier, 1, nameof(options));
-        return (maxHops, maxFrontier, options?.TraceId ?? CausalTraceId.NewUnique());
+        var traceId = string.IsNullOrWhiteSpace(options?.TraceId) ? Guid.CreateVersion7().ToString("N") : options.TraceId;
+        return (maxHops, maxFrontier, traceId);
     }
 
-    private List<ActiveStimulus> BuildInitialHop(IReadOnlyList<Signal> stimuli, CausalTraceId traceId, StimulusOptions? options)
+    private List<ActiveStimulus> BuildInitialHop(IReadOnlyList<Signal> stimuli, string traceId, StimulusOptions? options)
     {
         var hop = new List<ActiveStimulus>(stimuli.Count);
         foreach (var stimulus in stimuli)
@@ -197,14 +191,13 @@ public sealed class Brain : IBrain
         return emittedList;
     }
 
-    private SignalEnvelope CreateEnvelope(
-        Signal payload, CausalTraceId traceId, SignalId? parentId, NeuronId? publisher)
-        => new(SignalId.NewUnique(), traceId, parentId, _timeProvider.GetUtcNow(), publisher, payload);
+    private SignalEnvelope CreateEnvelope(Signal payload, string traceId, string? parentId, NeuronId? publisher)
+        => new(Guid.CreateVersion7().ToString("N"), traceId, parentId, _timeProvider.GetUtcNow(), publisher, payload);
 
-    private bool MatchesPublisher(INeuronSpecification sourceFilter, NeuronId? publisherId)
+    private bool MatchesPublisher(NeuronSelector sourceFilter, NeuronId? publisherId)
     {
-        if (publisherId is null) { return sourceFilter.MatchesExternalStimulus; }
+        if (publisherId is null) { return sourceFilter.MatchesExternal; }
         var meaning = _synapseGraph.TryGetNeuron(publisherId.Value, out var mounted) ? mounted.Meaning : null;
-        return sourceFilter.IsSatisfiedBy(publisherId.Value, meaning);
+        return sourceFilter.Matches(publisherId.Value, meaning);
     }
 }

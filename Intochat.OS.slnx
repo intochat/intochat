@@ -13,16 +13,12 @@
     <Project Path="framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <Project Path="framework/src/DigitalBrain/DigitalBrain.csproj" />
   </Folder>
-  <Folder Name="/framework/templates/">
-    <Project Path="framework/templates/DigitalBrain.Templates/DigitalBrain.Templates.csproj" />
-  </Folder>
   <Folder Name="/framework/tests/">
     <Project Path="framework/tests/DigitalBrain.Architecture.Tests.Unit/DigitalBrain.Architecture.Tests.Unit.csproj" />
     <Project Path="framework/tests/DigitalBrain.Framework.Tests.E2E/DigitalBrain.Framework.Tests.E2E.csproj" />
     <Project Path="framework/tests/DigitalBrain.Runtime.Http.Tests.Integration/DigitalBrain.Runtime.Http.Tests.Integration.csproj" />
     <Project Path="framework/tests/DigitalBrain.Runtime.Orleans.Tests.Integration/DigitalBrain.Runtime.Orleans.Tests.Integration.csproj" />
     <Project Path="framework/tests/DigitalBrain.Runtime.Orleans.Tests.Unit/DigitalBrain.Runtime.Orleans.Tests.Unit.csproj" />
-    <Project Path="framework/tests/DigitalBrain.Templates.Tests.Integration/DigitalBrain.Templates.Tests.Integration.csproj" />
     <Project Path="framework/tests/DigitalBrain.Tests.Unit/DigitalBrain.Tests.Unit.csproj" />
   </Folder>
   <Folder Name="/src/">

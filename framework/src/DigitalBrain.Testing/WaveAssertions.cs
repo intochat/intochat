@@ -12,16 +12,6 @@ public static class WaveAssertions
         return match;
     }
 
-    public static SynapseVetoed AssertVetoed(IReadOnlyList<SignalEnvelope> wave, NeuronId blockedNeuronId)
-    {
-        ArgumentNullException.ThrowIfNull(wave);
-        var veto = wave.Select(static e => e.Payload)
-            .OfType<SynapseVetoed>()
-            .FirstOrDefault(v => v.BlockedNeuronId == blockedNeuronId);
-        Assert.NotNull(veto);
-        return veto;
-    }
-
     public static void AssertNotActivated(DelegateNeuron neuron)
     {
         ArgumentNullException.ThrowIfNull(neuron);
@@ -31,14 +21,14 @@ public static class WaveAssertions
     public static void AssertDeltaStrengthened(IBrain brain, SynapseId synapseId)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var synapse = brain.GetSynapses().OfType<IWeightedSynapse>().FirstOrDefault(s => s.Id == synapseId);
-        Assert.True(synapse is not null && synapse.Weight.LearnedDelta > 0f, $"Expected positive learned delta for '{synapseId}'.");
+        var synapse = brain.GetSynapses().OfType<Synapse>().FirstOrDefault(s => s.Id == synapseId);
+        Assert.True(synapse is not null && synapse.LearnedDelta > 0f, $"Expected positive learned delta for '{synapseId}'.");
     }
 
     public static void AssertDeltaInhibited(IBrain brain, SynapseId synapseId)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var synapse = brain.GetSynapses().OfType<IWeightedSynapse>().FirstOrDefault(s => s.Id == synapseId);
-        Assert.True(synapse is not null && synapse.Weight.LearnedDelta < 0f, $"Expected negative learned delta for '{synapseId}'.");
+        var synapse = brain.GetSynapses().OfType<Synapse>().FirstOrDefault(s => s.Id == synapseId);
+        Assert.True(synapse is not null && synapse.LearnedDelta < 0f, $"Expected negative learned delta for '{synapseId}'.");
     }
 }

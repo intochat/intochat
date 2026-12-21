@@ -20,7 +20,7 @@ public sealed class OrleansSignalStream(
     private readonly IBrainPersistenceStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly OrleansJsonCodec _codec = codec ?? throw new ArgumentNullException(nameof(codec));
 
-    public async ValueTask<StreamCursor> AppendAsync(
+    public async ValueTask<long> AppendAsync(
         SignalStreamTopic topic,
         SignalEnvelope envelope,
         CancellationToken ct = default)
@@ -31,46 +31,48 @@ public sealed class OrleansSignalStream(
         var sequence = await _store.AppendSignalWalAsync(topic, utf8, envelope.OccurredAt, ct);
         var stream = GetPersistentStream(topic);
         await stream.OnNextAsync(new SequencedOrleansPayload(sequence, utf8));
-        return new StreamCursor(sequence);
+        return sequence;
     }
 
     public async IAsyncEnumerable<SequencedSignalEnvelope> ReadAsync(
         SignalStreamTopic topic,
-        SubscriptionId? durableSubscriptionId = null,
-        StreamCursor? resumeAfterCursor = null,
+        string? durableSubscriptionId = null,
+        long? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         var startAfter = await ResolveStartCursorAsync(topic, durableSubscriptionId, resumeAfterCursor, ct);
-        var channel = Channel.CreateUnbounded<SequencedSignalEnvelope>(new UnboundedChannelOptions { SingleReader = true });
-        var handle = await GetPersistentStream(topic).SubscribeAsync(new ChannelStreamObserver(channel.Writer, _codec));
+        var channel = Channel.CreateBounded<SequencedOrleansPayload>(
+            new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
+        var handle = await GetPersistentStream(topic).SubscribeAsync(new ChannelStreamObserver(channel.Writer));
         try
         {
             var lastYielded = startAfter;
             await foreach (var replayed in ReplayWalAsync(topic, startAfter, ct))
             {
-                lastYielded = replayed.Cursor.Sequence;
+                lastYielded = replayed.Cursor;
                 yield return replayed;
             }
             await foreach (var live in channel.Reader.ReadAllAsync(ct))
             {
-                if (live.Cursor.Sequence <= lastYielded) { continue; }
-                lastYielded = live.Cursor.Sequence;
-                yield return live;
+                if (live.Sequence <= lastYielded) { continue; }
+                lastYielded = live.Sequence;
+                var envelope = _codec.Deserialize<SignalEnvelope>(live.Utf8Json);
+                yield return new SequencedSignalEnvelope(live.Sequence, envelope);
             }
         }
-        finally { _ = channel.Writer.TryComplete(); await handle.UnsubscribeAsync(); }
+        finally { await SafeUnsubscribeAsync(handle, channel.Writer); }
     }
 
     public ValueTask CommitCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
-        StreamCursor cursor,
+        string subscriptionId,
+        long cursor,
         CancellationToken ct = default)
         => _store.CommitStreamCursorAsync(topic, subscriptionId, cursor, ct);
 
-    public ValueTask<StreamCursor?> GetCommittedCursorAsync(
+    public ValueTask<long?> GetCommittedCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
+        string subscriptionId,
         CancellationToken ct = default)
         => _store.GetStreamCursorAsync(topic, subscriptionId, ct);
 
@@ -79,28 +81,21 @@ public sealed class OrleansSignalStream(
     private IAsyncStream<SequencedOrleansPayload> GetPersistentStream(SignalStreamTopic topic)
     {
         var provider = _services.GetRequiredKeyedService<IStreamProvider>(PersistentStreamProviderName);
-        var streamId = StreamId.Create($"digitalbrain.signals.{topic.SignalType.Value}", topic.Brain.Value);
+        var streamId = StreamId.Create($"digitalbrain.signals.{topic.SignalType}", topic.Brain.Value);
         return provider.GetStream<SequencedOrleansPayload>(streamId);
     }
 
     private async ValueTask<long> ResolveStartCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId? durableSubscriptionId,
-        StreamCursor? resumeAfterCursor,
+        string? durableSubscriptionId,
+        long? resumeAfterCursor,
         CancellationToken ct)
     {
-        if (resumeAfterCursor is not null)
+        if (resumeAfterCursor is not null) { return resumeAfterCursor.Value; }
+        if (!string.IsNullOrWhiteSpace(durableSubscriptionId))
         {
-            return resumeAfterCursor.Value.Sequence;
-        }
-
-        if (durableSubscriptionId is not null)
-        {
-            var committed = await _store.GetStreamCursorAsync(topic, durableSubscriptionId.Value, ct);
-            if (committed is not null)
-            {
-                return committed.Value.Sequence;
-            }
+            var committed = await _store.GetStreamCursorAsync(topic, durableSubscriptionId, ct);
+            if (committed is not null) { return committed.Value; }
         }
 
         return 0L;
@@ -120,23 +115,41 @@ public sealed class OrleansSignalStream(
             {
                 var envelope = _codec.Deserialize<SignalEnvelope>(entry.EnvelopeUtf8);
                 cursor = entry.Sequence;
-                yield return new SequencedSignalEnvelope(new StreamCursor(entry.Sequence), envelope);
+                yield return new SequencedSignalEnvelope(entry.Sequence, envelope);
             }
 
             if (batch.Count < 256) { yield break; }
         }
     }
 
+    private static async ValueTask SafeUnsubscribeAsync(
+        StreamSubscriptionHandle<SequencedOrleansPayload> handle,
+        ChannelWriter<SequencedOrleansPayload> writer)
+    {
+        _ = writer.TryComplete();
+        try
+        {
+            await handle.UnsubscribeAsync();
+        }
+        catch (OrleansException)
+        {
+            _ = writer.TryComplete();
+        }
+        catch (ObjectDisposedException)
+        {
+            _ = writer.TryComplete();
+        }
+        catch (OperationCanceledException)
+        {
+            _ = writer.TryComplete();
+        }
+    }
+
     private sealed class ChannelStreamObserver(
-        ChannelWriter<SequencedSignalEnvelope> writer,
-        OrleansJsonCodec codec) : IAsyncObserver<SequencedOrleansPayload>
+        ChannelWriter<SequencedOrleansPayload> writer) : IAsyncObserver<SequencedOrleansPayload>
     {
         public Task OnNextAsync(SequencedOrleansPayload item, StreamSequenceToken? token = null)
-        {
-            var envelope = codec.Deserialize<SignalEnvelope>(item.Utf8Json);
-            _ = writer.TryWrite(new SequencedSignalEnvelope(new StreamCursor(item.Sequence), envelope));
-            return Task.CompletedTask;
-        }
+            => writer.WriteAsync(item).AsTask();
 
         public Task OnCompletedAsync()
         {
