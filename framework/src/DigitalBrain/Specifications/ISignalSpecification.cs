@@ -3,31 +3,6 @@ using DigitalBrain.Vectors;
 
 namespace DigitalBrain.Specifications;
 
-public readonly record struct ProbabilityInterval
-{
-    public ProbabilityInterval(float lowerProbability, float upperProbability)
-    {
-        var low = Math.Clamp(lowerProbability, 0f, 1f);
-        var high = Math.Clamp(upperProbability, 0f, 1f);
-        LowerProbability = MathF.Min(low, high);
-        UpperProbability = MathF.Max(low, high);
-    }
-
-    public float LowerProbability { get; }
-
-    public float UpperProbability { get; }
-
-    public float EpistemicUncertaintyWidth => UpperProbability - LowerProbability;
-
-    public bool SatisfiesConfidencePolicy(float minimumLowerProbability = 0.55f, float maximumEpistemicWidth = 0.18f)
-        => LowerProbability >= minimumLowerProbability && EpistemicUncertaintyWidth <= maximumEpistemicWidth;
-}
-
-public interface IConfidenceIntervalEstimator
-{
-    ProbabilityInterval EstimateConfidence(SignalEnvelope envelope);
-}
-
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$signalSpec")]
 [JsonDerivedType(typeof(AnySignalSpecification), "any")]
 [JsonDerivedType(typeof(SignalContractSpecification), "contract")]
@@ -42,26 +17,17 @@ public static class SignalSpecifications
     public static ISignalSpecification Any() => AnySignalSpecification.Instance;
 
     public static ISignalSpecification OfType<TSignal>() where TSignal : Signal
-        => new SignalContractSpecification(SignalTypeId.FromSignalType<TSignal>());
+        => new SignalContractSpecification(SignalTypeId.Of<TSignal>());
 
     public static ISignalSpecification OfContract(SignalTypeId contractId)
         => new SignalContractSpecification(contractId);
 
-    public static ISignalSpecification NearMeaning(
-        SemanticVector targetMeaning,
-        float minimumSimilarity = 0.75f,
-        IVectorSimilarityMetric? metric = null)
-        => new SemanticProximitySignalSpecification(targetMeaning, minimumSimilarity, metric);
+    public static ISignalSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
+        => new SemanticProximitySignalSpecification(targetMeaning, minimumSimilarity);
 
     public static ISignalSpecification Where<TSignal>(Func<TSignal, bool> predicate, string description)
         where TSignal : Signal
         => new PredicateSignalSpecification<TSignal>(predicate, description);
-
-    public static ISignalSpecification WithCalibratedConfidence(
-        IConfidenceIntervalEstimator estimator,
-        float minimumLowerProbability = 0.55f,
-        float maximumEpistemicWidth = 0.18f)
-        => new CalibratedConfidenceSignalSpecification(estimator, minimumLowerProbability, maximumEpistemicWidth);
 }
 
 public sealed record AnySignalSpecification : ISignalSpecification
@@ -86,38 +52,29 @@ public sealed record SignalContractSpecification(SignalTypeId ExpectedSignalType
 
 public sealed record SemanticProximitySignalSpecification : ISignalSpecification
 {
-    private readonly IVectorSimilarityMetric _metric;
-
     [JsonConstructor]
-    public SemanticProximitySignalSpecification(SemanticVector targetMeaning, float minimumSimilarity = 0.75f)
-        : this(targetMeaning, minimumSimilarity, null)
-    {
-    }
-
-    public SemanticProximitySignalSpecification(
-        SemanticVector targetMeaning,
-        float minimumSimilarity,
-        IVectorSimilarityMetric? metric)
+    public SemanticProximitySignalSpecification(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
     {
         ArgumentNullException.ThrowIfNull(targetMeaning);
         TargetMeaning = targetMeaning;
         MinimumSimilarity = Math.Clamp(minimumSimilarity, -1f, 1f);
-        _metric = metric ?? TensorCosineSimilarityMetric.Instance;
     }
 
-    public SemanticVector TargetMeaning { get; }
+    public EmbeddingVector TargetMeaning { get; }
 
     public float MinimumSimilarity { get; }
 
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        if (envelope.MeaningVector is null || envelope.MeaningVector.Space != TargetMeaning.Space)
+        if (envelope.Payload is not ISemanticSignal semantic
+            || semantic.Meaning.Space != TargetMeaning.Space
+            || semantic.Meaning.Dimensions != TargetMeaning.Dimensions)
         {
             return false;
         }
 
-        return _metric.ComputeSimilarity(TargetMeaning, envelope.MeaningVector) >= MinimumSimilarity;
+        return TargetMeaning.CosineSimilarityTo(semantic.Meaning) >= MinimumSimilarity;
     }
 }
 
@@ -140,30 +97,5 @@ public sealed class PredicateSignalSpecification<TSignal> : ISignalSpecification
     {
         ArgumentNullException.ThrowIfNull(envelope);
         return envelope.Payload is TSignal typed && _predicate(typed);
-    }
-}
-
-public sealed class CalibratedConfidenceSignalSpecification : ISignalSpecification
-{
-    private readonly IConfidenceIntervalEstimator _estimator;
-    private readonly float _minimumLowerProbability;
-    private readonly float _maximumEpistemicWidth;
-
-    public CalibratedConfidenceSignalSpecification(
-        IConfidenceIntervalEstimator estimator,
-        float minimumLowerProbability = 0.55f,
-        float maximumEpistemicWidth = 0.18f)
-    {
-        ArgumentNullException.ThrowIfNull(estimator);
-        _estimator = estimator;
-        _minimumLowerProbability = Math.Clamp(minimumLowerProbability, 0f, 1f);
-        _maximumEpistemicWidth = Math.Clamp(maximumEpistemicWidth, 0f, 1f);
-    }
-
-    public bool IsSatisfiedBy(SignalEnvelope envelope)
-    {
-        ArgumentNullException.ThrowIfNull(envelope);
-        return _estimator.EstimateConfidence(envelope)
-            .SatisfiesConfidencePolicy(_minimumLowerProbability, _maximumEpistemicWidth);
     }
 }

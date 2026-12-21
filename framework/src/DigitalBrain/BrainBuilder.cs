@@ -1,4 +1,3 @@
-using DigitalBrain.Information;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
 using DigitalBrain.Streams;
@@ -8,11 +7,9 @@ namespace DigitalBrain;
 public sealed class BrainBuilder
 {
     private readonly BrainId _brainId;
-    private IContentAddressedStore? _contentStore;
     private ISignalStreamFabric? _streamFabric;
     private ISynapsePlasticityEngine? _plasticityEngine;
     private DecayingMembranePotentialTracker? _membranePotentials;
-    private IBrainPersistenceStore? _persistenceStore;
     private TimeProvider? _timeProvider;
 
     public BrainBuilder(BrainId brainId)
@@ -23,13 +20,6 @@ public sealed class BrainBuilder
         }
 
         _brainId = brainId;
-    }
-
-    public BrainBuilder WithContentAddressedStore(IContentAddressedStore contentStore)
-    {
-        ArgumentNullException.ThrowIfNull(contentStore);
-        _contentStore = contentStore;
-        return this;
     }
 
     public BrainBuilder WithSignalStreamFabric(ISignalStreamFabric streamFabric)
@@ -52,13 +42,6 @@ public sealed class BrainBuilder
         return this;
     }
 
-    public BrainBuilder WithPersistenceStore(IBrainPersistenceStore persistenceStore)
-    {
-        ArgumentNullException.ThrowIfNull(persistenceStore);
-        _persistenceStore = persistenceStore;
-        return this;
-    }
-
     public BrainBuilder WithTimeProvider(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -69,10 +52,8 @@ public sealed class BrainBuilder
     public Brain Build()
         => new(
             id: _brainId,
-            contentStore: _contentStore ?? new InMemoryContentAddressedStore(),
             streamFabric: _streamFabric ?? new InMemoryCursorSignalStreamFabric(),
             plasticity: _plasticityEngine ?? new EligibilityTracePlasticityEngine(),
             propagator: new ResonanceWavePropagator(_membranePotentials ?? new DecayingMembranePotentialTracker()),
-            timeProvider: _timeProvider ?? TimeProvider.System,
-            persistenceStore: _persistenceStore);
+            timeProvider: _timeProvider ?? TimeProvider.System);
 }

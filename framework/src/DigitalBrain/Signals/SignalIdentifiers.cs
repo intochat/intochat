@@ -7,20 +7,18 @@ using System.Text.Json.Serialization;
 namespace DigitalBrain;
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class SignalContractAttribute : Attribute
+public sealed class SignalContractAttribute(string contractId) : Attribute
 {
-    public SignalContractAttribute(string contractId)
-    {
-        ContractId = new SignalTypeId(contractId);
-    }
-
-    public SignalTypeId ContractId { get; }
+    public SignalTypeId ContractId { get; } = new(contractId);
 }
+
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class EphemeralSignalAttribute : Attribute;
 
 [JsonConverter(typeof(SignalTypeIdJsonConverter))]
 public readonly record struct SignalTypeId
 {
-    private static readonly ConcurrentDictionary<Type, SignalTypeId> MemoizedSignalTypeIds = new();
+    private static readonly ConcurrentDictionary<Type, SignalTypeId> MemoizedIdsByClrType = new();
 
     public SignalTypeId(string value)
     {
@@ -34,27 +32,24 @@ public readonly record struct SignalTypeId
 
     public string Value { get; }
 
-    public static SignalTypeId FromSignalType<TSignal>() where TSignal : Signal => FromSignalType(typeof(TSignal));
+    public static SignalTypeId Of<TSignal>() where TSignal : Signal => FromClrType(typeof(TSignal));
 
-    public static SignalTypeId FromSignalType(Type signalClrType)
+    public static SignalTypeId FromClrType(Type signalClrType)
     {
         ArgumentNullException.ThrowIfNull(signalClrType);
         if (!typeof(Signal).IsAssignableFrom(signalClrType))
         {
-            throw new ArgumentException($"Type '{signalClrType.FullName}' does not derive from DigitalBrain.Signal.", nameof(signalClrType));
+            throw new ArgumentException($"Type '{signalClrType.FullName}' must derive from Signal.", nameof(signalClrType));
         }
 
-        return MemoizedSignalTypeIds.GetOrAdd(signalClrType, static clrType =>
+        return MemoizedIdsByClrType.GetOrAdd(signalClrType, static clrType =>
         {
-            var attribute = clrType.GetCustomAttribute<SignalContractAttribute>(inherit: false);
-            if (attribute is not null) { return attribute.ContractId; }
-            var fullName = (clrType.FullName ?? clrType.Name).Replace('+', '.');
-            return new SignalTypeId(fullName);
+            var attr = clrType.GetCustomAttribute<SignalContractAttribute>(inherit: false);
+            return attr is not null
+                ? attr.ContractId
+                : new SignalTypeId((clrType.FullName ?? clrType.Name).Replace('+', '.'));
         });
     }
-
-    public static SignalTypeId Parse(string text)
-        => TryParse(text, out var id) ? id : throw new FormatException($"'{text}' is not a valid SignalTypeId.");
 
     public static bool TryParse([NotNullWhen(true)] string? text, out SignalTypeId id)
     {
@@ -75,12 +70,9 @@ public readonly record struct SignalTypeId
 public sealed class SignalTypeIdJsonConverter : JsonConverter<SignalTypeId>
 {
     public override SignalTypeId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
-        return SignalTypeId.TryParse(text, out var id)
+        => SignalTypeId.TryParse(reader.GetString(), out var id)
             ? id
-            : throw new JsonException($"'{text}' is not a valid SignalTypeId.");
-    }
+            : throw new JsonException("Invalid SignalTypeId JSON value.");
 
     public override void Write(Utf8JsonWriter writer, SignalTypeId value, JsonSerializerOptions options)
     {
@@ -105,9 +97,7 @@ public readonly record struct SignalId
 
     public string Value { get; }
 
-    public static SignalId NewUnique() => new($"sig:{Guid.NewGuid():N}");
-
-    public static SignalId Sequential(long counter) => new($"sig:{counter:D8}");
+    public static SignalId Sequential(long sequence) => new($"sig:{sequence:D8}");
 
     public override string ToString() => Value ?? string.Empty;
 }
@@ -157,4 +147,21 @@ public sealed class CausalTraceIdJsonConverter : JsonConverter<CausalTraceId>
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteStringValue(value.ToString());
     }
+}
+
+public readonly record struct OutcomeValence
+{
+    public static OutcomeValence Neutral { get; } = new(0f);
+    public static OutcomeValence Positive { get; } = new(1f);
+    public static OutcomeValence Negative { get; } = new(-1f);
+
+    public OutcomeValence(float value)
+    {
+        if (float.IsNaN(value)) { throw new ArgumentOutOfRangeException(nameof(value)); }
+        Value = Math.Clamp(value, -1f, 1f);
+    }
+
+    public float Value { get; }
+
+    public bool IsNonZero => MathF.Abs(Value) > 1e-5f;
 }

@@ -5,7 +5,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <PackageId>DigitalBrain</PackageId>
-    <Description>Pure Decentralized General Intelligence (DGI) kernel: IBrain, INeuron, ISynapse, Signal, content-addressed information, SIMD semantic vectors, memoized CSR synapse topology, and reactive signal streams.</Description>
+    <Description>Pure 4-pillar Decentralized General Intelligence kernel: IBrain, INeuron, ISynapse, and Signal.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Numerics.Tensors" />

@@ -1,9 +1,84 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
-using DigitalBrain.Synapses;
 
 namespace DigitalBrain.Streams;
+
+[JsonConverter(typeof(SubscriptionIdJsonConverter))]
+public readonly record struct SubscriptionId
+{
+    public SubscriptionId(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        if (value.Length > 160 || value.Any(char.IsControl))
+        {
+            throw new ArgumentException("SubscriptionId must be 1-160 printable characters.", nameof(value));
+        }
+
+        Value = value;
+    }
+
+    public string Value { get; }
+
+    public static SubscriptionId Parse(string text) => new(text);
+
+    public static SubscriptionId NewEphemeral(SignalTypeId signalType)
+        => new($"subscription:{signalType.Value}:{Guid.NewGuid():N}");
+
+    public override string ToString() => Value ?? string.Empty;
+}
+
+public sealed class SubscriptionIdJsonConverter : JsonConverter<SubscriptionId>
+{
+    public override SubscriptionId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new(reader.GetString() ?? throw new JsonException("SubscriptionId cannot be null."));
+
+    public override void Write(Utf8JsonWriter writer, SubscriptionId value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.ToString());
+    }
+}
+
+[JsonConverter(typeof(StreamCursorJsonConverter))]
+public readonly record struct StreamCursor : IComparable<StreamCursor>
+{
+    public static StreamCursor Start { get; } = new(0L);
+
+    public StreamCursor(long sequence)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(sequence);
+        Sequence = sequence;
+    }
+
+    public long Sequence { get; }
+
+    public static bool operator <(StreamCursor left, StreamCursor right) => left.Sequence < right.Sequence;
+    public static bool operator <=(StreamCursor left, StreamCursor right) => left.Sequence <= right.Sequence;
+    public static bool operator >(StreamCursor left, StreamCursor right) => left.Sequence > right.Sequence;
+    public static bool operator >=(StreamCursor left, StreamCursor right) => left.Sequence >= right.Sequence;
+
+    public bool IsAfter(StreamCursor other) => Sequence > other.Sequence;
+
+    public int CompareTo(StreamCursor other) => Sequence.CompareTo(other.Sequence);
+
+    public override string ToString() => Sequence.ToString(CultureInfo.InvariantCulture);
+}
+
+public sealed class StreamCursorJsonConverter : JsonConverter<StreamCursor>
+{
+    public override StreamCursor Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new(reader.GetInt64());
+
+    public override void Write(Utf8JsonWriter writer, StreamCursor value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteNumberValue(value.Sequence);
+    }
+}
 
 public readonly record struct SignalStreamTopic(BrainId Brain, SignalTypeId SignalType)
 {
@@ -14,36 +89,15 @@ public sealed record SequencedSignalEnvelope(StreamCursor Cursor, SignalEnvelope
 
 public interface ISignalStreamFabric
 {
-    ValueTask<StreamCursor> AppendToTopicAsync(SignalStreamTopic topic, SignalEnvelope envelope, CancellationToken ct = default);
+    ValueTask<StreamCursor> AppendAsync(SignalStreamTopic topic, SignalEnvelope envelope, CancellationToken ct = default);
 
-    IAsyncEnumerable<SequencedSignalEnvelope> SubscribeFromCursorAsync(
+    IAsyncEnumerable<SequencedSignalEnvelope> ReadFromCursorAsync(
         SignalStreamTopic topic,
         SubscriptionId subscriptionId,
         StreamCursor? resumeAfterCursor = null,
         CancellationToken ct = default);
 
-    ValueTask CommitCursorAsync(SubscriptionId subscriptionId, StreamCursor cursor, CancellationToken ct = default);
-
     ValueTask<StreamCursor?> GetCommittedCursorAsync(SubscriptionId subscriptionId, CancellationToken ct = default);
-}
-
-public interface IBrainPersistenceStore
-{
-    ValueTask AppendSignalWalAsync(BrainId brain, StreamCursor cursor, SignalEnvelope envelope, CancellationToken ct = default);
-
-    ValueTask SaveKnowledgeTopologyAsync(BrainId brain, KnowledgePack snapshot, CancellationToken ct = default);
-
-    ValueTask<KnowledgePack?> LoadKnowledgeTopologyAsync(BrainId brain, CancellationToken ct = default);
-
-    ValueTask SaveNeuronStateAsync<TState>(
-        NeuronId neuron,
-        TState state,
-        ConcurrencyToken concurrencyToken,
-        CancellationToken ct = default);
-
-    ValueTask<(TState? State, ConcurrencyToken? Token)> LoadNeuronStateAsync<TState>(
-        NeuronId neuron,
-        CancellationToken ct = default);
 }
 
 public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
@@ -51,7 +105,7 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
     private readonly ConcurrentDictionary<SignalStreamTopic, TopicPartitionLog> _partitions = new();
     private readonly ConcurrentDictionary<SubscriptionId, StreamCursor> _committedCursors = new();
 
-    public ValueTask<StreamCursor> AppendToTopicAsync(
+    public ValueTask<StreamCursor> AppendAsync(
         SignalStreamTopic topic,
         SignalEnvelope envelope,
         CancellationToken ct = default)
@@ -61,7 +115,7 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
         return ValueTask.FromResult(log.Append(envelope));
     }
 
-    public async IAsyncEnumerable<SequencedSignalEnvelope> SubscribeFromCursorAsync(
+    public async IAsyncEnumerable<SequencedSignalEnvelope> ReadFromCursorAsync(
         SignalStreamTopic topic,
         SubscriptionId subscriptionId,
         StreamCursor? resumeAfterCursor = null,
@@ -69,7 +123,7 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
     {
         if (string.IsNullOrEmpty(subscriptionId.Value))
         {
-            throw new ArgumentException("SubscribeFromCursorAsync requires a valid SubscriptionId.", nameof(subscriptionId));
+            throw new ArgumentException("ReadFromCursorAsync requires a valid SubscriptionId.", nameof(subscriptionId));
         }
 
         var log = _partitions.GetOrAdd(topic, static _ => new TopicPartitionLog());
@@ -81,13 +135,6 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
             _committedCursors[subscriptionId] = item.Cursor;
             yield return item;
         }
-    }
-
-    public ValueTask CommitCursorAsync(SubscriptionId subscriptionId, StreamCursor cursor, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        _committedCursors[subscriptionId] = cursor;
-        return ValueTask.CompletedTask;
     }
 
     public ValueTask<StreamCursor?> GetCommittedCursorAsync(SubscriptionId subscriptionId, CancellationToken ct = default)
@@ -110,8 +157,7 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
             ChannelWriter<SequencedSignalEnvelope>[] subscribers;
             lock (_gate)
             {
-                var cursor = new StreamCursor(++_sequence);
-                record = new SequencedSignalEnvelope(cursor, envelope);
+                record = new SequencedSignalEnvelope(new StreamCursor(++_sequence), envelope);
                 _records.Add(record);
                 subscribers = [.. _liveSubscribers];
             }

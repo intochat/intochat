@@ -3,15 +3,16 @@ using DigitalBrain.Vectors;
 
 namespace DigitalBrain.Specifications;
 
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$spec")]
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "$neuronSpec")]
 [JsonDerivedType(typeof(AnyNeuronSpecification), "any")]
 [JsonDerivedType(typeof(NeuronAddressSpecification), "address")]
 [JsonDerivedType(typeof(NeuronTypeSpecification), "type")]
-[JsonDerivedType(typeof(CapabilityNeuronSpecification), "capability")]
 [JsonDerivedType(typeof(SemanticProximityNeuronSpecification), "semantic")]
 [JsonDerivedType(typeof(CompositeAndNeuronSpecification), "and")]
 public interface INeuronSpecification
 {
+    bool MatchesExternalStimulus { get; }
+
     bool IsSatisfiedBy(INeuron candidate);
 }
 
@@ -25,13 +26,8 @@ public static class NeuronSpecifications
 
     public static INeuronSpecification ForType(NeuronType neuronType) => new NeuronTypeSpecification(neuronType);
 
-    public static INeuronSpecification ForCapability(CapabilityId capability) => new CapabilityNeuronSpecification(capability);
-
-    public static INeuronSpecification NearMeaning(
-        SemanticVector targetMeaning,
-        float minimumSimilarity = 0.75f,
-        IVectorSimilarityMetric? metric = null)
-        => new SemanticProximityNeuronSpecification(targetMeaning, minimumSimilarity, metric);
+    public static INeuronSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
+        => new SemanticProximityNeuronSpecification(targetMeaning, minimumSimilarity);
 
     public static INeuronSpecification And(this INeuronSpecification left, INeuronSpecification right)
         => new CompositeAndNeuronSpecification([left, right]);
@@ -40,6 +36,8 @@ public static class NeuronSpecifications
 public sealed record AnyNeuronSpecification : INeuronSpecification
 {
     public static AnyNeuronSpecification Instance { get; } = new();
+
+    public bool MatchesExternalStimulus => true;
 
     public bool IsSatisfiedBy(INeuron candidate)
     {
@@ -50,6 +48,8 @@ public sealed record AnyNeuronSpecification : INeuronSpecification
 
 public sealed record NeuronAddressSpecification(NeuronType NeuronType, NeuronKey Key) : INeuronSpecification
 {
+    public bool MatchesExternalStimulus => false;
+
     public bool IsSatisfiedBy(INeuron candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
@@ -59,6 +59,8 @@ public sealed record NeuronAddressSpecification(NeuronType NeuronType, NeuronKey
 
 public sealed record NeuronTypeSpecification(NeuronType NeuronType) : INeuronSpecification
 {
+    public bool MatchesExternalStimulus => false;
+
     public bool IsSatisfiedBy(INeuron candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
@@ -66,55 +68,41 @@ public sealed record NeuronTypeSpecification(NeuronType NeuronType) : INeuronSpe
     }
 }
 
-public sealed record CapabilityNeuronSpecification(CapabilityId RequiredCapability) : INeuronSpecification
-{
-    public bool IsSatisfiedBy(INeuron candidate)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-        return candidate.Capabilities.Any(cap => cap.Satisfies(RequiredCapability));
-    }
-}
-
 public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
 {
-    private readonly IVectorSimilarityMetric _metric;
-
     [JsonConstructor]
-    public SemanticProximityNeuronSpecification(SemanticVector targetMeaning, float minimumSimilarity = 0.75f)
-        : this(targetMeaning, minimumSimilarity, null)
-    {
-    }
-
-    public SemanticProximityNeuronSpecification(
-        SemanticVector targetMeaning,
-        float minimumSimilarity,
-        IVectorSimilarityMetric? metric)
+    public SemanticProximityNeuronSpecification(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
     {
         ArgumentNullException.ThrowIfNull(targetMeaning);
         TargetMeaning = targetMeaning;
         MinimumSimilarity = Math.Clamp(minimumSimilarity, -1f, 1f);
-        _metric = metric ?? TensorCosineSimilarityMetric.Instance;
     }
 
-    public SemanticVector TargetMeaning { get; }
+    public EmbeddingVector TargetMeaning { get; }
 
     public float MinimumSimilarity { get; }
+
+    public bool MatchesExternalStimulus => false;
 
     public bool IsSatisfiedBy(INeuron candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        if (candidate.MeaningAnchor is null || candidate.MeaningAnchor.Space != TargetMeaning.Space)
+        if (candidate is not ISemanticNeuron semantic
+            || semantic.Meaning.Space != TargetMeaning.Space
+            || semantic.Meaning.Dimensions != TargetMeaning.Dimensions)
         {
             return false;
         }
 
-        return _metric.ComputeSimilarity(TargetMeaning, candidate.MeaningAnchor) >= MinimumSimilarity;
+        return TargetMeaning.CosineSimilarityTo(semantic.Meaning) >= MinimumSimilarity;
     }
 }
 
 public sealed record CompositeAndNeuronSpecification(IReadOnlyList<INeuronSpecification> Specifications)
     : INeuronSpecification
 {
+    public bool MatchesExternalStimulus => Specifications.All(static s => s.MatchesExternalStimulus);
+
     public bool IsSatisfiedBy(INeuron candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);

@@ -5,13 +5,13 @@ namespace DigitalBrain.Runtime.Orleans;
 
 public interface IBrainTopologyGrain : IGrainWithStringKey
 {
-    Task MountKnowledgePackAsync(KnowledgePack pack, AuthorityRing ring);
+    Task ConnectSynapsesAsync(IReadOnlyList<SynapseSnapshot> synapses);
 
-    Task UnmountKnowledgePackAsync(KnowledgePackId packId);
+    Task DisconnectSynapseAsync(SynapseId synapseId);
 
-    Task<KnowledgePack> ExportKnowledgePackAsync(KnowledgeExportQuery? query);
+    Task<IReadOnlyList<SynapseSnapshot>> ExportSynapsesAsync();
 
-    Task RecordVerificationOutcomeAsync(CausalTraceId traceId, OutcomeValence outcome);
+    Task FeedbackAsync(CausalTraceId traceId, OutcomeValence outcome);
 }
 
 public static class OrleansSignalStreamRoutingPolicy
@@ -46,9 +46,7 @@ public static class PostgresBrainPersistenceSchema
             signal_id       TEXT NOT NULL,
             causal_trace_id TEXT NOT NULL,
             signal_type_id  TEXT NOT NULL,
-            publisher_id    TEXT NOT NULL,
-            authority_ring  SMALLINT NOT NULL,
-            outcome_valence REAL NOT NULL,
+            publisher_id    TEXT NULL,
             envelope_json   JSONB NOT NULL,
             created_at_utc  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (brain_id, cursor_sequence)
@@ -58,14 +56,12 @@ public static class PostgresBrainPersistenceSchema
             ON brain_signal_wal (brain_id, signal_type_id, cursor_sequence);
 
         CREATE TABLE IF NOT EXISTS brain_synapse_topology (
-            brain_id          TEXT NOT NULL,
-            synapse_id        TEXT NOT NULL,
-            knowledge_pack_id TEXT NULL,
-            authority_ring    SMALLINT NOT NULL,
-            base_weight       REAL NOT NULL,
-            learned_delta     REAL NOT NULL,
-            descriptor_json   JSONB NOT NULL,
-            updated_at_utc    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            brain_id       TEXT NOT NULL,
+            synapse_id     TEXT NOT NULL,
+            base_weight    REAL NOT NULL,
+            learned_delta  REAL NOT NULL,
+            snapshot_json  JSONB NOT NULL,
+            updated_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (brain_id, synapse_id)
         );
 
