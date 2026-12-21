@@ -4,6 +4,7 @@ using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Model;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
@@ -11,6 +12,18 @@ namespace IntoChat.OS.Apps.Settings.Sections;
 
 internal static class AiLocalRuntimeSubpage
 {
+    private static readonly ModelCard[] CuratedCatalogCards =
+    [
+        KnownModels.MuseGlimmer15,
+        KnownModels.Qwen25Coder14B,
+        KnownModels.MiniCpm515BA25BUncensored,
+        KnownModels.Qwen35,
+        KnownModels.WhisperLargeV3Turbo,
+        KnownModels.Kokoro82M,
+        KnownModels.Supertonic3,
+        KnownModels.EmbeddingGemma,
+    ];
+
     public static bool InstallsAllowed(ModelsBillingSettingsState state) => !state.IsCloudTopology;
 
     public static SettingsGroupModel VoiceRolesAndPersonaGroup(SettingsContext context) => SettingsFields.Group(
@@ -25,31 +38,27 @@ internal static class AiLocalRuntimeSubpage
 
     public static SettingsGroupModel InstallsGroup(ModelsBillingSettingsState state)
     {
+        var hw = state.Device?.Hardware ?? new Hardware(0L, 0L, []);
         var deviceModels = state.Device?.Models ?? [];
-        var installQueue = state.Device?.Queue ?? [];
-        var rows = new List<SettingsRowModel>(deviceModels.Length + installQueue.Length + 2);
-        foreach (var dm in deviceModels)
+        var queueById = BuildQueueIndex(state.Device?.Queue ?? []);
+        var deviceById = BuildDeviceModelIndex(deviceModels);
+        var rows = new List<SettingsRowModel>(CuratedCatalogCards.Length + deviceModels.Length + 4)
         {
-            var sizeGiB = dm.Card.Bytes is { } b && b > 0 ? string.Create(CultureInfo.InvariantCulture, $" · {b / (1024d * 1024d * 1024d):0.##} GB") : string.Empty;
-            rows.Add(new SettingsRowModel($"models:catalog:{dm.Card.Id.Value}", dm.Card.Name,
-                $"{dm.Card.Id.Value} · {dm.Runtime.Value}{sizeGiB} · Fit: {dm.Fit}", Control: _ => StatusPill(InstallStatusKind(dm.State), dm.State.ToString())));
+            new("models:hardware:banner", "Hardware probe", Custom: new SettingsCustomField(_ => SettingsControls.HardwareReadinessBanner(hw))),
+        };
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in CuratedCatalogCards)
+        {
+            seen.Add(card.Id.Value);
+            deviceById.TryGetValue(card.Id.Value, out var dm);
+            queueById.TryGetValue(card.Id.Value, out var activeInstall);
+            rows.Add(BuildCatalogCardRow(card, dm, activeInstall, hw));
         }
 
-        if (installQueue.Length > 0)
-        {
-            foreach (var install in installQueue)
-            {
-                rows.Add(new SettingsRowModel($"models:install:{install.Model.Value}", KnownModels.Find(install.Model.Value)?.Name ?? install.Model.Value,
-                    install.Runtime.Value, Control: _ => StatusPill(InstallStatusKind(install.State), FormatInstallStatus(install))));
-            }
-        }
-        else if (deviceModels.Length == 0)
-        {
-            rows.Add(new SettingsRowModel("models:install:none", "No model installs in progress."));
-        }
-
-        rows.Add(new SettingsRowModel("models:install:form", "Install a local model", Below: _ => SettingsControls.InstallModelForm(state)));
-        return new SettingsGroupModel("installs", "Local installs", rows);
+        AppendRemainingDeviceRows(deviceModels, queueById, seen, hw, rows);
+        rows.Add(SettingsControls.CustomModelDrawerRow(state));
+        return new SettingsGroupModel("installs", "Models & Downloads", rows);
     }
 
     public static SettingsPageModel LocalServerPage(SettingsContext context)
@@ -64,6 +73,70 @@ internal static class AiLocalRuntimeSubpage
         return new SettingsPageModel("detail-local-server", heading, "Ollama Local Server · Zero-telemetry local inference endpoint.",
             [new SettingsGroupModel("details", "AI / local-server", [new("details:table", heading, Custom: new SettingsCustomField(_ => Table(heading, ["Property", "Value"], rows)))])],
             BackLabel: "Back to AI", Back: _ => Sends(new SettingsGoBack()));
+    }
+
+    private static SettingsRowModel BuildCatalogCardRow(ModelCard card, DeviceModel? dm, Install? activeInstall, Hardware hw)
+    {
+        var fit = HardwareReadinessTierEvaluator.EvaluateModelFit(card, hw);
+        var installState = activeInstall?.State ?? dm?.State ?? InstallState.Available;
+        var detail = SettingsControls.FormatCatalogCardDetail(card, hw, fit, activeInstall);
+        var (fitKind, fitLabel) = SettingsControls.FitBadge(fit);
+        var statusLabel = activeInstall is not null ? FormatInstallStatus(activeInstall) : installState.ToString();
+
+        return new SettingsRowModel(
+            $"models:catalog:{card.Id.Value}",
+            card.Name,
+            detail,
+            Control: _ => HStack(Space.Xs)[StatusPill(fitKind, fitLabel), StatusPill(InstallStatusKind(installState), statusLabel)].ToNode(),
+            Below: _ => BuildCatalogCardBelow(card, fit, installState, activeInstall));
+    }
+
+    private static Node BuildCatalogCardBelow(ModelCard card, Fit fit, InstallState installState, Install? activeInstall)
+    {
+        var actions = SettingsControls.ModelCatalogCardActions(card, fit, installState);
+        if (activeInstall is null || installState is not (InstallState.Downloading or InstallState.Paused or InstallState.Verifying or InstallState.Queued))
+        {
+            return actions;
+        }
+
+        var ratio = Math.Clamp(activeInstall.Percent / 100d, 0d, 1d);
+        return VStack(Space.Xs)[new Progress(card.Name, ratio, FormatInstallStatus(activeInstall)), actions].ToNode();
+    }
+
+    private static void AppendRemainingDeviceRows(
+        DeviceModel[] deviceModels,
+        Dictionary<string, Install> queueById,
+        HashSet<string> seen,
+        Hardware hw,
+        List<SettingsRowModel> rows)
+    {
+        foreach (var dm in deviceModels)
+        {
+            if (!seen.Add(dm.Card.Id.Value)) { continue; }
+            queueById.TryGetValue(dm.Card.Id.Value, out var activeInstall);
+            rows.Add(BuildCatalogCardRow(dm.Card, dm, activeInstall, hw));
+        }
+
+        foreach (var (modelId, install) in queueById)
+        {
+            if (!seen.Add(modelId)) { continue; }
+            var card = KnownModels.Find(modelId) ?? new ModelCard(install.Model, AiProvider.Ollama, install.Runtime.Value, modelId, Where.Device, Abilities.Text, Tier.Balanced, Bytes: install.TotalBytes > 0 ? install.TotalBytes : null);
+            rows.Add(BuildCatalogCardRow(card, null, install, hw));
+        }
+    }
+
+    private static Dictionary<string, Install> BuildQueueIndex(Install[] queue)
+    {
+        var map = new Dictionary<string, Install>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in queue) { map.TryAdd(entry.Model.Value, entry); }
+        return map;
+    }
+
+    private static Dictionary<string, DeviceModel> BuildDeviceModelIndex(DeviceModel[] models)
+    {
+        var map = new Dictionary<string, DeviceModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dm in models) { map.TryAdd(dm.Card.Id.Value, dm); }
+        return map;
     }
 
     private static ChoiceField VoiceField(ModelsBillingSettingsState state) => new(
@@ -95,6 +168,7 @@ internal static class AiLocalRuntimeSubpage
     {
         InstallState.Queued => "Queued",
         InstallState.Downloading => string.Create(CultureInfo.InvariantCulture, $"Downloading {(int)Math.Floor(Math.Clamp(install.Percent, 0d, 100d))}%"),
+        InstallState.Paused => string.Create(CultureInfo.InvariantCulture, $"Paused {(int)Math.Floor(Math.Clamp(install.Percent, 0d, 100d))}%"),
         InstallState.Verifying => "Verifying",
         InstallState.Ready => "Ready",
         InstallState.Loaded => "Loaded",
@@ -107,6 +181,7 @@ internal static class AiLocalRuntimeSubpage
     {
         InstallState.Ready or InstallState.Loaded => StatusKind.Done,
         InstallState.Queued or InstallState.Downloading or InstallState.Verifying => StatusKind.Working,
+        InstallState.Paused => StatusKind.NeedsYou,
         InstallState.Failed => StatusKind.Error,
         _ => StatusKind.Idle,
     };

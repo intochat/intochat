@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Http;
+using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -23,6 +24,7 @@ internal static partial class ArtCraftWebEndpoints
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        OperationTool.RegisterStudioMountWaiter(WaitForStudioBridgeReadyAsync);
         endpoints.MapGet("/artcraft/catalog.json", static () =>
             TypedResults.Json(ArtCraftCatalog.All.Select(ToCatalogWire).ToArray(), WorkspaceJsonContext.Default.ArtCraftCatalogItemWireArray))
             .AllowAnonymous().WithOrder(-100);
@@ -52,6 +54,11 @@ internal static partial class ArtCraftWebEndpoints
             GetStudioRecentsAsync(brain, studioId, context, ct)).AllowAnonymous().WithMetadata(OptionalSessionMetadata.Instance).WithOrder(-100);
         endpoints.MapPost("/brains/{brain}/studios/{studioId}/recents", static (string brain, string studioId, HttpContext context, CancellationToken ct) =>
             RecordStudioRecentAsync(brain, studioId, context, ct)).AllowAnonymous().WithMetadata(OptionalSessionMetadata.Instance).WithOrder(-100);
+        endpoints.MapPost("/brains/{brain}/studios/{studioId}/bridge-ready", static (string brain, string studioId, HttpContext context, CancellationToken ct) =>
+            MarkBridgeReadyAsync(brain, studioId, context, ct)).WithOrder(-100);
+        endpoints.MapGet("/brains/{brain}/studios/{studioId}/bridge-ready", static (string brain, string studioId, HttpContext context) =>
+            GetBridgeReady(brain, studioId, context)).WithOrder(-100);
+        endpoints.MapGet("/brains/{brain}/studios/{studioId}/rpc", AcceptStudioLoopbackRpcAsync).WithOrder(-100);
     }
 
     private static ArtCraftCatalogItemWire ToCatalogWire(ArtCraftAppDescriptor d) => new(
@@ -90,7 +97,7 @@ internal static partial class ArtCraftWebEndpoints
                 await context.Response.Body.FlushAsync(ct).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         finally { unsubscribe(); }
     }
 

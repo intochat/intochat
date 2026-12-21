@@ -48,17 +48,30 @@ class _CommandPaletteState extends State<CommandPalette> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   int _selectedIndex = 0;
+  List<CommandPaletteEntry>? _cachedBaseEntries;
+  List<CommandPaletteEntry>? _cachedQuickCommands;
+  List<String>? _cachedBaseSearchKeys;
+  List<String>? _cachedQuickSearchKeys;
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(() => setState(() => _selectedIndex = 0));
+    _text.addListener(_onQueryChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
+
+  void _onQueryChanged() => setState(() => _selectedIndex = 0);
 
   @override
   void didUpdateWidget(covariant CommandPalette oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.apps != widget.apps ||
+        oldWidget.activeDensity != widget.activeDensity ||
+        oldWidget.onCycleBarLayout != widget.onCycleBarLayout ||
+        oldWidget.onSelectDensity != widget.onSelectDensity) {
+      _cachedBaseEntries = null;
+      _cachedBaseSearchKeys = null;
+    }
     if (oldWidget.focusNonce != widget.focusNonce) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
@@ -68,19 +81,26 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   @override
   void dispose() {
+    _text.removeListener(_onQueryChanged);
     _text.dispose();
     _focus.dispose();
     super.dispose();
   }
 
   static const _pinnedIds = ['notes', 'codebase', 'files', 'marketplace'];
-  static const _studioIds = ['figcraft', 'filmcraft', 'photocraft', 'artcraft'];
+  static const _studioIds = [
+    'figcraft',
+    'filmcraft',
+    'photocraft',
+    'artcraft',
+    'gridcraft',
+  ];
 
   static String _plainName(SmartAppTileSpec spec) =>
       switch (spec.id.trim().toLowerCase()) {
-        'marketplace' => 'Knowledge Packs',
+        'marketplace' => 'Marketplace',
         'vault' => 'Secret Vault',
-        'creator' => 'Skill Builder',
+        'creator' => 'Skill & Pack Builder',
         'notes' || 'rec' => 'Notes & Recorder',
         'figcraft' => 'FigCraft & Creative Studios',
         _ => spec.name,
@@ -95,9 +115,10 @@ class _CommandPaletteState extends State<CommandPalette> {
         'filmcraft' => 'Edit video timelines and trim clips',
         'photocraft' => 'Retouch and compose images',
         'artcraft' => 'Paint and illustrate on an infinite canvas',
-        'marketplace' => 'Install and manage Knowledge Packs',
+        'gridcraft' => 'Spreadsheets, tables, and live data models',
+        'marketplace' => 'Install apps, skills, and knowledge packs',
         'vault' => 'Hardware-locked API keys and credentials',
-        'creator' => 'Save or share a reusable Knowledge Pack',
+        'creator' => 'Author and package reusable skills and packs',
         'settings' => 'Models, Memory, Companion, and Secret Vault',
         'ino' || 'chat' => 'Chat with Ino and manage sessions',
         _ => '${spec.category} tool',

@@ -40,7 +40,7 @@ internal static class SkillSigningAndWeightCodec
         return trimmed.ToLowerInvariant() switch
         {
             "creativestudio" or "creative-studio" or "into-chat/creative-studio" or "intochat/creative-studio" => "intochat/creative-studio",
-            "removebackground" or "remove-background" or "into-chat/remove-background" or "intochat/remove-background" => "intochat/remove-background",
+            "removebackground" or "remove-background" or "smart-remove-background" or "into-chat/remove-background" or "intochat/remove-background" or "intochat/smart-remove-background" => "intochat/remove-background",
             "softwareengineering" or "software-engineering" or "into-chat/software-engineering" or "intochat/software-engineering" => "intochat/software-engineering",
             _ => trimmed,
         };

@@ -27,6 +27,19 @@ internal sealed record ActiveToolSurface(
 
 internal static class AgentTurnToolInvoker
 {
+    private static readonly string[] LocalEngineeringBaselineTools =
+    [
+        "fs_read",
+        "fs_edit",
+        "fs_glob",
+        "fs_grep",
+        "os_shell_run",
+        "os_shell_which",
+        "fs_write",
+        "ino_workbench_delegate_mission",
+        "ai_brain_memory_search_memory",
+    ];
+
     public static async Task<ActiveToolSurface> BuildSurfaceAsync(
         IServiceProvider services,
         TurnPlan plan,
@@ -53,37 +66,12 @@ internal static class AgentTurnToolInvoker
     }
 
     public static async Task FinalizeActiveToolsAsync(
-        ActiveToolSurface toolSurface,
-        TurnPlan plan,
-        ResolvedModel resolved,
-        EdgeAuthority? edge,
-        ILogger logger,
-        CancellationToken ct)
+        ActiveToolSurface toolSurface, TurnPlan plan, ResolvedModel resolved, EdgeAuthority? edge, ILogger logger, CancellationToken ct)
     {
-        if (toolSurface.Restricted is null && toolSurface.RoutableTools.Count == 0 && toolSurface.DeferredAppOperationTools.Count == 0)
-        {
-            return;
-        }
-
-        var useNativeWebSearch = toolSurface.Restricted is not null
-            && resolved.Provider == AiProvider.Anthropic
-            && Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IWebSearch))
-            && await AgentTurnWorkspaceReader.IsNativeWebSearchEnabledAsync(toolSurface.Restricted, edge, plan.Conversation, logger, ct).ConfigureAwait(false);
-        if (useNativeWebSearch)
-        {
-            toolSurface.RoutableTools.RemoveAll(AgentToolSet.IsWebSearchTool);
-            toolSurface.AllTools.RemoveAll(AgentToolSet.IsWebSearchTool);
-        }
-
+        if (toolSurface.Restricted is null && toolSurface.RoutableTools.Count == 0 && toolSurface.DeferredAppOperationTools.Count == 0) { return; }
+        var useNativeWebSearch = await TryRemoveNativeWebSearchToolsAsync(toolSurface, plan, resolved, edge, logger, ct).ConfigureAwait(false);
         AddDynamicScreenTools(toolSurface, edge, plan.Conversation);
-        var isLocal = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
-        var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
-        var hasEngIntent = !isLocal && Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
-        var maxCap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : (hasEngIntent ? ToolBelt.CloudEngineeringMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
-        var sticky = ToolBelt.ReadSticky(plan.Conversation);
-        var engSeed = hasEngIntent ? ToolBelt.EngineeringBaselineTools : [];
-        var mergedSeed = (plan.PreferredToolNames ?? []).Concat(engSeed).Concat(sticky).Distinct(StringComparer.Ordinal).ToArray();
-        var mergedPreferred = mergedSeed.Length > 0 ? mergedSeed : null;
+        var (inputText, mergedPreferred, maxCap) = BuildSelectionParameters(plan, resolved);
         if (toolSurface.DeferredAppOperationTools.Count > 0)
         {
             toolSurface.RoutableTools.AddRange(toolSurface.DeferredAppOperationTools);
@@ -91,57 +79,78 @@ internal static class AgentTurnToolInvoker
         }
 
         List<AITool> pinned = useNativeWebSearch ? [new HostedWebSearchTool()] : [];
-        var belt = CapabilityBelt.Select(
-            toolSurface.RoutableTools,
-            inputText,
-            plan.Conversation,
-            plan.FastPath,
-            mergedPreferred,
-            plan.RequireApprovalForWrites,
-            maxCap,
-            pinned);
+        var belt = CapabilityBelt.Select(toolSurface.RoutableTools, inputText, plan.Conversation, plan.FastPath, mergedPreferred, plan.RequireApprovalForWrites, maxCap, pinned);
         toolSurface.ActiveTools.Clear();
         toolSurface.ActiveTools.AddRange(belt.ActiveTools);
     }
 
+    private static async Task<bool> TryRemoveNativeWebSearchToolsAsync(
+        ActiveToolSurface toolSurface, TurnPlan plan, ResolvedModel resolved, EdgeAuthority? edge, ILogger logger, CancellationToken ct)
+    {
+        var enabled = toolSurface.Restricted is not null
+            && resolved.Provider == AiProvider.Anthropic
+            && Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IWebSearch))
+            && await AgentTurnWorkspaceReader.IsNativeWebSearchEnabledAsync(toolSurface.Restricted, edge, plan.Conversation, logger, ct).ConfigureAwait(false);
+        if (enabled)
+        {
+            toolSurface.RoutableTools.RemoveAll(AgentToolSet.IsWebSearchTool);
+            toolSurface.AllTools.RemoveAll(AgentToolSet.IsWebSearchTool);
+        }
+
+        return enabled;
+    }
+
+    private static (string InputText, string[]? MergedPreferred, int MaxCap) BuildSelectionParameters(TurnPlan plan, ResolvedModel resolved)
+    {
+        var isLocal = AgentTurnOptionsBuilder.IsLocalProvider(resolved.Provider);
+        var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
+        var hasEngIntent = Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
+        var maxCap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : (hasEngIntent ? ToolBelt.CloudEngineeringMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
+        var engSeed = hasEngIntent ? (isLocal ? LocalEngineeringBaselineTools : ToolBelt.EngineeringBaselineTools) : [];
+        var mergedSeed = (plan.PreferredToolNames ?? []).Concat(engSeed).Concat(ToolBelt.ReadSticky(plan.Conversation)).Distinct(StringComparer.Ordinal).ToArray();
+        return (inputText, mergedSeed.Length > 0 ? mergedSeed : null, maxCap);
+    }
+
     public static async ValueTask<object?> InvokeToolAsync(
-        FunctionInvocationContext context,
-        TurnPlan effectivePlan,
-        ResolvedModel activeResolved,
-        ModelDescriptor activeDescriptor,
-        ChatOptions initialOptions,
-        IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface,
-        List<AITool> additionalTools,
-        EdgeAuthority? edge,
-        bool sensitiveTelemetry,
-        Func<TurnCompactionBudget> getBudget,
-        Action<TurnCompactionBudget> setBudget,
-        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync,
-        Action<AgentTurnEvent> tryEmit,
-        ILogger logger,
-        CancellationToken invCt)
+        FunctionInvocationContext context, TurnPlan effectivePlan, ResolvedModel activeResolved, ModelDescriptor activeDescriptor,
+        ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages, ActiveToolSurface toolSurface, List<AITool> additionalTools,
+        EdgeAuthority? edge, bool sensitiveTelemetry, Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
+        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Action<AgentTurnEvent> tryEmit, ILogger logger, CancellationToken invCt, IServiceProvider? services = null)
     {
         var call = context.CallContent;
         await emitAckAsync(new AgentTurnEvent.ToolStarted(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)), invCt).ConfigureAwait(false);
-        if (context.Function is UnavailableToolFunction)
-        {
-            var unavailable = new Dictionary<string, object?> { ["isError"] = true, ["code"] = "tool_unavailable", ["tool"] = call.Name, ["message"] = "This tool is not available in this turn." };
-            await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, ToolJson.Serialize(unavailable)), invCt).ConfigureAwait(false);
-            return unavailable;
-        }
-
-        var (result, serialized, fault) = await AgentToolCallMiddleware.ExecuteToolCallAsync(context, call, sensitiveTelemetry, invCt).ConfigureAwait(false);
-        if (fault is not null)
-        {
-            return await AgentToolCallMiddleware.HandleToolFaultAsync(fault, call, emitAckAsync, tryEmit, invCt).ConfigureAwait(false);
-        }
+        if (await CheckPreExecutionBlockAsync(context, call, effectivePlan, services, emitAckAsync, invCt).ConfigureAwait(false) is { } blocked) { return blocked; }
+        var (result, serialized, fault) = await RootConsentElevation.ExecuteWithRootConsentAsync(
+            context, call, effectivePlan, edge, sensitiveTelemetry, services, emitAckAsync, invCt).ConfigureAwait(false);
+        if (fault is not null) { return await AgentToolCallMiddleware.HandleToolFaultAsync(fault, call, emitAckAsync, tryEmit, invCt).ConfigureAwait(false); }
+        if (result is Dictionary<string, object?> { } earlyErr && earlyErr.ContainsKey("isError")) { return earlyErr; }
 
         ToolBelt.RecordUsed(effectivePlan.Conversation, call.Name);
         AgentToolCallMiddleware.WidenAfterToolCall(context, call, result, serialized, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, setBudget, logger);
         var clipped = TurnCompactionFactory.ClipToolPayloadIfNeeded(serialized, getBudget().MaxToolResultChars);
         await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, clipped), invCt).ConfigureAwait(false);
         return ReferenceEquals(clipped, serialized) ? result : clipped;
+    }
+
+    private static async Task<object?> CheckPreExecutionBlockAsync(
+        FunctionInvocationContext context, FunctionCallContent call, TurnPlan effectivePlan,
+        IServiceProvider? services, Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, CancellationToken invCt)
+    {
+        if (context.Function is UnavailableToolFunction)
+        {
+            var payload = new Dictionary<string, object?> { ["isError"] = true, ["code"] = "tool_unavailable", ["tool"] = call.Name, ["message"] = "This tool is not available in this turn." };
+            await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, ToolJson.Serialize(payload)), invCt).ConfigureAwait(false);
+            return payload;
+        }
+        if (effectivePlan.RequireApprovalForWrites
+            && ToolApproval.RequiresTierTwoApproval(context.Function, context.Arguments, effectivePlan.Conversation)
+            && !await ToolApproval.TryAuthorizeTierTwoAsync(services, effectivePlan.ScopeId, effectivePlan.Conversation, call, context.Arguments, invCt).ConfigureAwait(false))
+        {
+            var denied = new Dictionary<string, object?> { ["isError"] = true, ["code"] = "approval_denied", ["tool"] = call.Name, ["message"] = "Action was denied by the owner." };
+            await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, ToolJson.Serialize(denied)), invCt).ConfigureAwait(false);
+            return denied;
+        }
+        return null;
     }
 
     private static async Task<(NeuronSurface? Restricted, IReadOnlyList<AIFunction> Meta, Type[] ContractTypes)> PopulateContractToolsAsync(
@@ -165,7 +174,6 @@ internal static class AgentTurnToolInvoker
         var contractTypes = callable.Select(surface.FindContract).Distinct().ToArray();
         routable.AddRange(AgentTools.For(edge, restricted, contractTypes, plan.Conversation, plan.MemoryScopeKey));
         if (plan.ToolSources is null) { routable.AddRange(await ToolSourceTools.For(restricted, contractTypes, edge, plan.Conversation, ct, logger).ConfigureAwait(false)); }
-        // Deferred meta tools stay callable in `all` for dynamic discovery/replay without burning active tool-belt slots upfront.
         all.AddRange(meta);
         all.AddRange(routable);
         return (restricted, meta, contractTypes);

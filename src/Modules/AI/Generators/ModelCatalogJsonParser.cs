@@ -11,7 +11,7 @@ internal static class ModelCatalogJsonParser
     private static readonly HashSet<string> ValidRoles = new(StringComparer.Ordinal) { "Chat", "Think", "Fast", "Hear", "Speak", "Talk", "Embed", "Image" };
     private static readonly Dictionary<string, HashSet<string>> EnumSets = new(StringComparer.Ordinal)
     {
-        ["provider"] = new(StringComparer.Ordinal) { "OpenAI", "Anthropic", "Google", "XAI", "Ollama", "FoundryLocal", "OpenRouter", "TypeSafe", "Host", "OpenAICompatible", "SherpaOnnx", "AzureFoundry", "LlamaCpp", "Antigravity" },
+        ["provider"] = new(StringComparer.Ordinal) { "OpenAI", "Anthropic", "Google", "XAI", "Ollama", "FoundryLocal", "OpenRouter", "TypeSafe", "Host", "OpenAICompatible", "SherpaOnnx", "AzureFoundry", "LlamaCpp", "Antigravity", "ClaudeCli", "CodexCli" },
         ["where"] = new(StringComparer.Ordinal) { "Device", "Server", "Cloud" },
         ["tier"] = new(StringComparer.Ordinal) { "Fast", "Balanced", "Deep" },
     };

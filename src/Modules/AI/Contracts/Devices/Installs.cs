@@ -5,7 +5,24 @@ using IntoChat.OS.Modules.AI.Models;
 namespace IntoChat.OS.Modules.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<InstallState>))]
-public enum InstallState { Available, Queued, Downloading, Verifying, Ready, Loaded, Failed, Cancelled }
+public enum InstallState { Available, Queued, Downloading, Verifying, Ready, Loaded, Failed, Cancelled, Paused }
+
+[JsonConverter(typeof(JsonStringEnumConverter<DownloadLifecycleState>))]
+public enum DownloadLifecycleState { Queued, Downloading, Paused, Verifying, Ready, Failed, Cancelled }
+
+public static class DownloadLifecycleStates
+{
+    public static DownloadLifecycleState FromInstallState(InstallState state) => state switch
+    {
+        InstallState.Downloading => DownloadLifecycleState.Downloading,
+        InstallState.Paused => DownloadLifecycleState.Paused,
+        InstallState.Verifying => DownloadLifecycleState.Verifying,
+        InstallState.Ready or InstallState.Loaded => DownloadLifecycleState.Ready,
+        InstallState.Failed => DownloadLifecycleState.Failed,
+        InstallState.Cancelled => DownloadLifecycleState.Cancelled,
+        _ => DownloadLifecycleState.Queued,
+    };
+}
 
 [GenerateSerializer, Alias("devices.install-progress")]
 public sealed record InstallProgress(

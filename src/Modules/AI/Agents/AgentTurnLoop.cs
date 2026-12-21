@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Access;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
@@ -34,50 +35,43 @@ internal sealed partial class AgentTurnLoop(
         => Run(plan, resonanceProvider: null, ct);
 
     public async IAsyncEnumerable<AgentTurnEvent> Run(
-        TurnPlan plan,
-        ResonanceContextProvider? resonanceProvider,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        TurnPlan plan, ResonanceContextProvider? resonanceProvider, [EnumeratorCancellation] CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         using var turn = AgentTelemetry.Turn(plan.AgentName ?? AgentName(plan.Conversation), plan.Conversation, plan.RunId);
         var brain = DigitalBrain.Brains.BrainKey.BrainOf(plan.Conversation);
         var contexts = await AgentTurnWorkspaceReader.ReadContextsAsync(services, plan.Contexts, brain, readContext, _logger, ct).ConfigureAwait(false);
-        if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held)
-        {
-            yield return new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true);
-            yield break;
-        }
+        if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held) { yield return new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true); yield break; }
 
         var edge = services.GetService<EdgeAuthority>();
         var overrides = contexts.Where(static e => e.EffectiveTags.Contains(ContextTags.Inference)).Select(static e => InferenceOverride.Parse(e.Text)).OfType<InferenceOverride>().ToArray();
         var toolSurface = await AgentTurnToolInvoker.BuildSurfaceAsync(
             services, plan, edge, (b, token) => AgentTurnWorkspaceReader.ReadOpenAppsAsync(services.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>(), b, readOpenApps, _logger, token), _logger, ct).ConfigureAwait(false);
-        var catalog = services.GetRequiredService<ModelCatalog>();
-        var (selection, settings) = MergeSelection(plan, overrides);
-        var (resolved, client) = await ResolvePrimaryModelAndClientAsync(catalog, plan.ScopeId, selection, toolSurface.AllTools.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0, ct).ConfigureAwait(false);
-        await AgentTurnToolInvoker.FinalizeActiveToolsAsync(toolSurface, plan, resolved, edge, _logger, ct).ConfigureAwait(false);
-        var (options, selectedDescriptor, effectivePlan) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, plan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps);
+        var (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings) = await PrepareTurnSetupAsync(plan, brain, overrides, toolSurface, edge, ct).ConfigureAwait(false);
         var additionalTools = new List<AITool>(toolSurface.AllTools);
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
-
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
-        if (resolved.Provider == AiProvider.Antigravity)
-        {
-            client = CreateAntigravityClient(brain, effectivePlan.Conversation, resolved);
-        }
-
+        client = resolved.Provider == AiProvider.Antigravity ? CreateAntigravityClient(brain, effectivePlan.Conversation, resolved) : client;
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
         var (historyMessages, knowledgeMessages, inputMessage) = BuildTurnMessages(contexts, effectivePlan, toolSurface.ActiveTools, turn);
         var compactionBudget = BuildCompactionBudget(resolved, selectedDescriptor, effectivePlan, options, toolSurface.ActiveTools, knowledgeMessages);
         using var summarizerLease = await AgentTurnOptionsBuilder.TryResolveSummarizerAsync(catalog, effectivePlan.ScopeId, resolved, historyMessages, compactionBudget, _logger, ct).ConfigureAwait(false);
-
         await foreach (var ev in ExecutePipelineAsync(
             client, catalog, effectivePlan, selection, settings, resolved, selectedDescriptor, compactionBudget,
             options, historyMessages, knowledgeMessages, inputMessage, toolSurface, additionalTools, edge,
-            turn, summarizerLease?.Client, resonanceProvider, ct))
-        {
-            yield return ev;
-        }
+            turn, summarizerLease?.Client, resonanceProvider, ct)) { yield return ev; }
+    }
+
+    private async Task<(ResolvedModel Resolved, IChatClient? Client, ChatOptions Options, ModelDescriptor Descriptor, TurnPlan EffectivePlan, ModelCatalog Catalog, ModelSelection? Selection, InferenceOptions? Settings)> PrepareTurnSetupAsync(
+        TurnPlan plan, string brain, InferenceOverride[] overrides, ActiveToolSurface toolSurface, EdgeAuthority? edge, CancellationToken ct)
+    {
+        var catalog = services.GetRequiredService<ModelCatalog>();
+        var (selection, settings) = MergeSelection(plan, overrides);
+        var (resolved, client) = await ResolvePrimaryModelAndClientAsync(catalog, plan.ScopeId, selection, toolSurface.AllTools.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0, ct).ConfigureAwait(false);
+        await AgentTurnToolInvoker.FinalizeActiveToolsAsync(toolSurface, plan, resolved, edge, _logger, ct).ConfigureAwait(false);
+        var environment = services.GetService<IToolEnvironmentProbe>() is { } envProbe ? await envProbe.ProbeAsync(brain, ct).ConfigureAwait(false) : null;
+        var (options, selectedDescriptor, effectivePlan) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, plan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, environment);
+        return (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings);
     }
 
     private IChatClient CreateAntigravityClient(string brain, string conversation, ResolvedModel resolved)
@@ -158,27 +152,35 @@ internal sealed partial class AgentTurnLoop(
         ValueTask EmitBufferedAsync(AgentTurnEvent ev, CancellationToken token) => AgentTurnChannelPump.EmitBufferedAsync(writer, ev, token);
         var provider = resonanceProvider ?? new ResonanceContextProvider(effectivePlan.ResonantPlaybookInstructions);
         provider.AttachToolSurface(toolSurface.RoutableTools, toolSurface.ActiveTools, additionalTools, effectivePlan.RequireApprovalForWrites);
-
-        var failoverClient = new DeviceFailoverChatClient(primaryClient, async (reason, currentOptions, fallbackCt) =>
-        {
-            if (activeResolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
-            activeResolved = await catalog.ResolveCloudFallbackAsync(effectivePlan.ScopeId, ModelRole.Chat, selection, toolSurface.AllTools.Count > 0, activeResolved.Model, reason, fallbackCt).ConfigureAwait(false);
-            var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, effectivePlan, selection, settings, activeResolved, toolSurface.ActiveTools, toolSurface.OpenApps);
-            activeDescriptor = descriptor;
-            activeBudget = TurnCompactionFactory.CalculateBudget(activeResolved, activeDescriptor, rebuilt.Instructions, toolSurface.ActiveTools, knowledgeMessages);
-            AgentTurnOptionsBuilder.CopyChatOptions(rebuilt, currentOptions);
-            await EmitAckAsync(new AgentTurnEvent.ModelSelected(activeResolved, descriptor), fallbackCt).ConfigureAwait(false);
-            return (await catalog.CreateClient(effectivePlan.ScopeId, activeResolved, fallbackCt).ConfigureAwait(false), currentOptions ?? rebuilt);
-        });
-
-        using var pipelineClient = BuildPipelineClient(
-            failoverClient, effectivePlan, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, provider,
-            () => activeResolved, () => activeDescriptor, () => activeBudget, b => activeBudget = b, EmitAckAsync, EmitBufferedAsync, ev => writer.TryWrite((ev, null)));
+        var failoverClient = CreateFailoverClient(
+            primaryClient, catalog, effectivePlan, selection, settings, knowledgeMessages, toolSurface,
+            () => activeResolved, r => activeResolved = r, () => activeDescriptor, d => activeDescriptor = d, b => activeBudget = b, EmitAckAsync);
+        using var pipelineClient = BuildPipelineClient(failoverClient, effectivePlan, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, provider, () => activeResolved, () => activeDescriptor, () => activeBudget, b => activeBudget = b, EmitAckAsync, EmitBufferedAsync, ev => writer.TryWrite((ev, null)));
         var agent = BuildChatClientAgent(pipelineClient, effectivePlan, initialOptions, historyMessages, knowledgeMessages, toolSurface.ActiveTools, activeBudget, summarizerClient, provider);
         using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var runTask = AgentTurnChannelPump.RunAgentTaskAsync(agent, inputMessage, effectivePlan.Streaming, provider, writer, EmitBufferedAsync, turn, runCts.Token);
         await foreach (var ev in AgentTurnChannelPump.DrainChannelAsync(channel, runTask, runCts, _logger, ct)) { yield return ev; }
     }
+
+    private DeviceFailoverChatClient CreateFailoverClient(
+        IChatClient primaryClient, ModelCatalog catalog, TurnPlan effectivePlan, ModelSelection? selection, InferenceOptions? settings,
+        IReadOnlyList<ChatMessage> knowledgeMessages, ActiveToolSurface toolSurface,
+        Func<ResolvedModel> getResolved, Action<ResolvedModel> setResolved, Func<ModelDescriptor> getDescriptor, Action<ModelDescriptor> setDescriptor,
+        Action<TurnCompactionBudget> setBudget, Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync)
+        => new(primaryClient, async (reason, currentOptions, fallbackCt) =>
+        {
+            var resolved = getResolved();
+            if (resolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
+            resolved = await catalog.ResolveCloudFallbackAsync(effectivePlan.ScopeId, ModelRole.Chat, selection, toolSurface.AllTools.Count > 0, resolved.Model, reason, fallbackCt).ConfigureAwait(false);
+            setResolved(resolved);
+            var env = services.GetService<IToolEnvironmentProbe>() is { } envProbe ? await envProbe.ProbeAsync(DigitalBrain.Brains.BrainKey.BrainOf(effectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
+            var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, effectivePlan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, env);
+            setDescriptor(descriptor);
+            setBudget(TurnCompactionFactory.CalculateBudget(resolved, getDescriptor(), rebuilt.Instructions, toolSurface.ActiveTools, knowledgeMessages));
+            AgentTurnOptionsBuilder.CopyChatOptions(rebuilt, currentOptions);
+            await emitAckAsync(new AgentTurnEvent.ModelSelected(resolved, descriptor), fallbackCt).ConfigureAwait(false);
+            return (await catalog.CreateClient(effectivePlan.ScopeId, resolved, fallbackCt).ConfigureAwait(false), currentOptions ?? rebuilt);
+        });
 
     private IChatClient BuildPipelineClient(
         IChatClient failoverClient, TurnPlan effectivePlan, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
@@ -187,8 +189,8 @@ internal sealed partial class AgentTurnLoop(
         Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Func<AgentTurnEvent, CancellationToken, ValueTask> emitBufferedAsync, Action<AgentTurnEvent> tryEmit)
     {
         var writeToolGate = new SemaphoreSlim(1, 1);
-        var builder = new ChatClientBuilder(failoverClient)
-            .Use(inner => new CallIdNormalizerChatClient(inner, new HashSet<string>(StringComparer.Ordinal), additionalTools))
+        var builder = new ChatClientBuilder(failoverClient);
+        builder.Use(inner => new CallIdNormalizerChatClient(inner, new HashSet<string>(StringComparer.Ordinal), additionalTools))
             .UseFunctionInvocation(loggerFactory, cfg =>
             {
                 cfg.MaximumIterationsPerRequest = effectivePlan.MaxModelCalls;
@@ -197,8 +199,9 @@ internal sealed partial class AgentTurnLoop(
                 cfg.AdditionalTools = additionalTools;
                 cfg.FunctionInvoker = (ctx, invCt) => AgentToolCallMiddleware.InvokeToolWithConcurrencyPolicyAsync(
                     ctx, writeToolGate, effectivePlan, getResolved(), getDescriptor(), initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, SensitiveTelemetry,
-                    getBudget, setBudget, emitAckAsync, tryEmit, _logger, invCt);
+                    getBudget, setBudget, emitAckAsync, tryEmit, _logger, invCt, services);
             });
+        if (AgentTurnOptionsBuilder.IsLocalProvider(getResolved().Provider)) { builder.Use(inner => new ToolCallRecoveryChatClient(inner, loggerFactory?.CreateLogger<ToolCallRecoveryChatClient>())); }
         if (loggerFactory is not null) { builder.UseLogging(loggerFactory); }
         return builder.Use(inner => new SystemOneFastPathChatClient(
             inner, provider, provider.TurnContext?.ScopedServices, provider.TurnContext?.Edge ?? edge,

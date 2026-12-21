@@ -46,35 +46,58 @@ internal static class OllamaCards
             Family: family,
             Name: displayName,
             Where: Where.Device,
-            Can: MapCapabilities(show?.Capabilities),
+            Can: MapCapabilities(show?.Capabilities, tag.Name, details?.Family, show?.Template),
             Tier: TierFromParameterSize(paramSize),
             Price: null,
             Bytes: bytes);
     }
 
     internal static Abilities MapCapabilities(string[]? capabilities)
+        => MapCapabilities(capabilities, tagName: null, family: null, template: null);
+
+    internal static Abilities MapCapabilities(string[]? capabilities, string? tagName, string? family, string? template)
     {
-        if (capabilities is null || capabilities.Length == 0)
+        var abilities = Abilities.None;
+        if (capabilities is not null)
         {
-            return Abilities.Text;
+            foreach (var raw in capabilities)
+            {
+                abilities |= raw?.Trim().ToLowerInvariant() switch
+                {
+                    "completion" => Abilities.Text,
+                    "tools" => Abilities.Tools,
+                    "vision" => Abilities.Vision,
+                    "thinking" => Abilities.Reasoning,
+                    "embedding" => Abilities.Embed,
+                    _ => Abilities.None,
+                };
+            }
         }
 
-        var abilities = Abilities.None;
-        foreach (var raw in capabilities)
+        if ((abilities & Abilities.Embed) == 0 && !IsEmbeddingTag(tagName, family))
         {
-            abilities |= raw?.Trim().ToLowerInvariant() switch
-            {
-                "completion" => Abilities.Text,
-                "tools" => Abilities.Tools,
-                "vision" => Abilities.Vision,
-                "thinking" => Abilities.Reasoning,
-                "embedding" => Abilities.Embed,
-                _ => Abilities.None,
-            };
+            if ((abilities & Abilities.Tools) == 0 && SupportsToolsByTagOrTemplate(tagName, family, template)) { abilities |= Abilities.Tools; }
+            if ((abilities & Abilities.Reasoning) == 0 && SupportsReasoningByTagOrFamily(tagName, family)) { abilities |= Abilities.Reasoning; }
         }
 
         return abilities == Abilities.None ? Abilities.Text : abilities;
     }
+
+    private static bool IsEmbeddingTag(string? tagName, string? family)
+        => ContainsAny(tagName, "embed", "bge-") || ContainsAny(family, "embed", "bert");
+
+    private static bool SupportsToolsByTagOrTemplate(string? tagName, string? family, string? template)
+    {
+        if (ContainsAny(template, ".Tools", "<tool_call>")) { return true; }
+        return ContainsAny(tagName, "qwen3", "qwen2.5", "qwen2", "llama3.1", "llama3.2", "llama3.3", "llama4", "mistral", "mixtral", "devstral", "command-r", "deepseek", "gpt-oss", "hermes", "glm4", "functionary")
+            || ContainsAny(family, "qwen3", "qwen2", "llama", "mistral", "deepseek", "glm4");
+    }
+
+    private static bool SupportsReasoningByTagOrFamily(string? tagName, string? family)
+        => ContainsAny(tagName, "qwen3", "deepseek-r1", "qwq", "gpt-oss") || ContainsAny(family, "qwen3");
+
+    private static bool ContainsAny(string? value, params string[] needles)
+        => !string.IsNullOrWhiteSpace(value) && needles.Any(n => value.Contains(n, StringComparison.OrdinalIgnoreCase));
 
     internal static Tier TierFromParameterSize(string? parameterSize)
     {

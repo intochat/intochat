@@ -20,7 +20,8 @@ internal static class GiPreflightService
         "file", "folder", "path", "csproj", "slnx", "json", "yaml", "docker", "api", "endpoint",
         "grpc", "http", "websocket", "mcp", "sdk", "package", "nuget", "aot", "simd", "latency",
         "benchmark", "profiler", "memory leak", "deadlock", "async", "await", "roslyn", "analyzer",
-        ".cs", ".dart", ".ts", ".js", ".py", ".md", ".csproj", "src/", "tests/"
+        ".cs", ".dart", ".ts", ".js", ".py", ".md", ".csproj", "src/", "tests/",
+        ".exe", ".dll", "disassemble", "decompile", "binary", "inspect", "powershell", "cmd", "cli", "grep", "glob"
     ];
 
     private static readonly string[] VibeOsActionTokens = ["build", "create", "make", "open", "vibe", "compose"];

@@ -1,3 +1,4 @@
+#if INTOCHAT_OS_AZURE_STORAGE
 using Azure.Core;
 using Azure.Data.Tables;
 using Azure.Identity;
@@ -88,3 +89,4 @@ public sealed class CloudStorageAccount
 
     private Uri Endpoint(string service) => new($"https://{_account}.{service}.{_suffix}/");
 }
+#endif

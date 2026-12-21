@@ -45,7 +45,9 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         public bool Running { get; set; }
         public bool Completed { get; set; }
         public bool CancelledByUser { get; set; }
+        public bool PausedByUser { get; set; }
         public bool CancelledByShutdown { get; set; }
+        public DownloadLifecycleState LifecycleState { get; set; } = DownloadLifecycleState.Queued;
         public InstallProgress? LastProgress { get; set; }
     }
 
@@ -106,7 +108,7 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
     private bool EnqueueLocked(NeuronId deviceId, ModelId model, ILocalRuntime runtime, IDeviceInstallReports reports, out InstallProgress? replay)
     {
         replay = null;
-        if (_active.TryGetValue(model, out var existing) && !existing.Completed)
+        if (_active.TryGetValue(model, out var existing) && !existing.Completed && !existing.CancelledByUser && !existing.PausedByUser)
         {
             if (!existing.Targets.Any(t => t.DeviceId == deviceId))
             {
@@ -120,7 +122,7 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
         var job = new Job(model, runtime, new Target(deviceId, reports), _shutdown.Token);
         _active[model] = job;
         var activeNow = _current is null && _active.Count == 1;
-        if (activeNow) { job.Running = true; _current = job; }
+        if (activeNow) { job.Running = true; job.LifecycleState = DownloadLifecycleState.Downloading; _current = job; }
         _channel.Writer.TryWrite(job);
         return activeNow;
     }
@@ -157,6 +159,36 @@ internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogge
 
         if (toCancel is not null) { toCancel.Cancel(); }
         else if (detachedTarget is not null) { _ = DeliverAsync([detachedTarget], new InstallProgress(model, InstallState.Cancelled, 0, 0, 0)); }
+        return wasRunning;
+    }
+
+    internal bool Pause(NeuronId deviceId, ModelId model)
+    {
+        CancellationTokenSource? toCancel = null;
+        Target? detachedTarget = null;
+        InstallProgress? pausedProgress = null;
+        bool wasRunning;
+
+        lock (_gate)
+        {
+            if (!_active.TryGetValue(model, out var job) || job.Completed) { return false; }
+            wasRunning = job.Running || ReferenceEquals(_current, job);
+            if (job.Targets.Count <= 1)
+            {
+                job.PausedByUser = true;
+                job.LifecycleState = DownloadLifecycleState.Paused;
+                toCancel = job.Cts;
+            }
+            else if (job.Targets.FindIndex(t => t.DeviceId == deviceId) is >= 0 and var index)
+            {
+                detachedTarget = job.Targets[index];
+                pausedProgress = TerminalFromLast(job, InstallState.Paused, error: null);
+                job.Targets.RemoveAt(index);
+            }
+        }
+
+        if (toCancel is not null) { toCancel.Cancel(); }
+        else if (detachedTarget is not null && pausedProgress is not null) { _ = DeliverAsync([detachedTarget], pausedProgress); }
         return wasRunning;
     }
 

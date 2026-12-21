@@ -4,7 +4,7 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Release.Distribution;
 
-public static class DesktopDistributionPackager
+public static partial class DesktopDistributionPackager
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -18,22 +18,17 @@ public static class DesktopDistributionPackager
         }
 
         var outputDir = options.ResolveOutputDir();
-        Directory.CreateDirectory(outputDir);
+        _ = Directory.CreateDirectory(outputDir);
+        if (options.Platform.IsMacOsDesktop() && OperatingSystem.IsMacOS())
+        {
+            await SignMacAppInsideOutAsync(options, bundleDir, cancellationToken).ConfigureAwait(false);
+        }
+
         var channel = options.Platform.VelopackChannel();
         await TryDownloadPriorVelopackFeedAsync(options.RepoRoot, outputDir, channel, cancellationToken).ConfigureAwait(false);
-
-        var trustedSignMetadata = await WriteTrustedSigningMetadataIfNeededAsync(options, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var vpkArgs = BuildVelopackArguments(options, bundleDir, outputDir, channel, trustedSignMetadata);
-            await CompanionArchiveExtractor.RunCheckedAsync("dotnet", vpkArgs, options.RepoRoot, cancellationToken, ChildEnvironmentPolicyForwardList()).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (trustedSignMetadata is not null && File.Exists(trustedSignMetadata)) { File.Delete(trustedSignMetadata); }
-        }
-
+        await RunVelopackPackAsync(options, bundleDir, outputDir, channel, cancellationToken).ConfigureAwait(false);
         await DistributionAliases.FinalizeDesktopDistributionAsync(options, bundleDir, outputDir, cancellationToken).ConfigureAwait(false);
+        await EmitAdditionalPlatformInstallersAsync(options, bundleDir, outputDir, cancellationToken).ConfigureAwait(false);
     }
 
     public static (string PackDir, string MainExe) ResolveVelopackPackTarget(ClientPlatform platform, string bundleDir)
@@ -79,6 +74,52 @@ public static class DesktopDistributionPackager
         else if (options.Platform.IsMacOsDesktop()) { AppendMacOsArgs(args, options, packDir); }
         else if (options.Platform.IsLinuxDesktop()) { AppendLinuxArgs(args, options.RepoRoot); }
         return args;
+    }
+
+    internal static List<string> BuildInnoSetupArguments(
+        DistributionOptions options,
+        string bundleDir,
+        string outputDir,
+        string issPath)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var rid = options.Platform.ToToken();
+        List<string> args =
+        [
+            $"/DAppVersion={options.Stamp.Version}",
+            $"/DRid={rid}",
+            $"/DSourceDir={bundleDir}",
+            $"/DOutputDir={outputDir}",
+            $"/DOutputBaseFilename=IntoChat-Setup-{options.Stamp.Version}-{rid}",
+        ];
+        if (options.HasAzureTrustedSigning)
+        {
+            var signCmd = $"AzureSignTool.exe sign -du https://intochat.io -kvu {options.AzureSigningEndpoint} -kvc {options.AzureSigningProfile} -kvi {options.AzureSigningAccount} $f";
+            args.Add("/DUseSignTool=1");
+            args.Add($"/Sazsign={signCmd}");
+        }
+
+        args.Add(issPath);
+        return args;
+    }
+
+    private static async Task RunVelopackPackAsync(
+        DistributionOptions options,
+        string bundleDir,
+        string outputDir,
+        string channel,
+        CancellationToken cancellationToken)
+    {
+        var trustedSignMetadata = await WriteTrustedSigningMetadataIfNeededAsync(options, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var vpkArgs = BuildVelopackArguments(options, bundleDir, outputDir, channel, trustedSignMetadata);
+            await CompanionArchiveExtractor.RunCheckedAsync("dotnet", vpkArgs, options.RepoRoot, cancellationToken, ChildEnvironmentPolicyForwardList()).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (trustedSignMetadata is not null && File.Exists(trustedSignMetadata)) { File.Delete(trustedSignMetadata); }
+        }
     }
 
     private static void AppendWindowsArgs(List<string> args, string repoRoot, string? trustedSignMetadataPath)

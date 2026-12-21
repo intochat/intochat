@@ -2008,6 +2008,28 @@
         }
       }
     },
+    "/brains/{brainId}/devices/onboarding/probe": {
+      "get": {
+        "tags": [
+          "Untyped"
+        ],
+        "parameters": [
+          {
+            "name": "brainId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brainId}/devices/this": {
       "get": {
         "tags": [
@@ -2061,6 +2083,66 @@
       }
     },
     "/brains/{brainId}/devices/{machineId}/install": {
+      "post": {
+        "tags": [
+          "Untyped"
+        ],
+        "parameters": [
+          {
+            "name": "brainId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "machineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/devices/{machineId}/pause": {
+      "post": {
+        "tags": [
+          "Untyped"
+        ],
+        "parameters": [
+          {
+            "name": "brainId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "machineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/devices/{machineId}/resume": {
       "post": {
         "tags": [
           "Untyped"
@@ -3412,6 +3494,64 @@
         }
       }
     },
+    "/brains/{brain}/studios/{studioId}/bridge-ready": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "brain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "brain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brain}/studios/{studioId}/events": {
       "get": {
         "tags": [
@@ -3474,6 +3614,36 @@
       "post": {
         "tags": [
           "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "brain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brain}/studios/{studioId}/rpc": {
+      "get": {
+        "tags": [
+          "ArtCraftWebEndpoints"
         ],
         "parameters": [
           {

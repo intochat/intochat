@@ -9,7 +9,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;
     var target = routed.ExperienceId?.Trim().TrimStart('@').ToLowerInvariant();
-    if (target is not "remove-background")
+    if (target is not ("remove-background" or "smart-remove-background"))
     {
         continue;
     }
@@ -41,7 +41,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         new DecisionStimulus(
             Domain: "photocraft.remove-bg.strategy",
             ContextText: normalized,
-            CandidateActions: ["fast-white-mask", "neural-matting"],
+            CandidateActions: ["fast-white-mask", "chroma-key-fast", "neural-matting"],
             FeatureVector: perception.Vector,
             VectorRepresentation: perception.Representation),
         ct);
@@ -63,9 +63,12 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             ct);
     }
 
-    var paramsJson = string.Equals(strategy, "fast-white-mask", StringComparison.Ordinal)
-        ? "{\"strategy\":\"fast-white-mask\",\"featherPx\":1,\"threshold\":242,\"output\":\"layer-mask\"}"
-        : "{\"strategy\":\"neural-matting\",\"featherPx\":2,\"output\":\"layer-mask\"}";
+    var paramsJson = strategy switch
+    {
+        "fast-white-mask" => "{\"strategy\":\"fast-white-mask\",\"featherPx\":1,\"threshold\":242,\"output\":\"layer-mask\"}",
+        "chroma-key-fast" => "{\"strategy\":\"chroma-key-fast\",\"featherPx\":1,\"tolerance\":36,\"output\":\"layer-mask\"}",
+        _ => "{\"strategy\":\"neural-matting\",\"featherPx\":2,\"output\":\"layer-mask\"}",
+    };
 
     var result = await Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey).EditDocument(
         app: "photocraft",

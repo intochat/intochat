@@ -7,7 +7,10 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Host.Devices;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Onboarding;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -30,6 +33,10 @@ internal sealed record DeviceErrorResponse(string Error);
 [JsonSerializable(typeof(ConnectedComputeNode[]))]
 [JsonSerializable(typeof(Link.LinkStatus))]
 [JsonSerializable(typeof(PendingDeviceEnrollmentInfo))]
+[JsonSerializable(typeof(DetectedSubscriptionDto))]
+[JsonSerializable(typeof(DetectedSubscriptionDto[]))]
+[JsonSerializable(typeof(HardwareFitSummaryDto))]
+[JsonSerializable(typeof(OnboardingProbeResponse))]
 internal sealed partial class DevicesHttpJson : JsonSerializerContext;
 
 internal static partial class DevicesEndpoints
@@ -39,11 +46,14 @@ internal static partial class DevicesEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var group = BrainRouteGroups.Brain(endpoints, "/devices").WithMetadata(BrainRouteGroups.GuestClosed.Instance);
-        group.MapGet("/this", GetThisAsync);
-        group.MapGet("/compute/nodes", GetComputeNodesAsync);
+        _ = group.MapGet("/this", GetThisAsync);
+        _ = group.MapGet("/onboarding/probe", GetOnboardingProbeAsync);
+        _ = group.MapGet("/compute/nodes", GetComputeNodesAsync);
         MapLinkEndpoints(group);
-        group.MapGet("/{machineId}", GetDeviceAsync);
-        group.MapPost("/{machineId}/install", PostInstallAsync);
+        _ = group.MapGet("/{machineId}", GetDeviceAsync);
+        _ = group.MapPost("/{machineId}/install", PostInstallAsync);
+        _ = group.MapPost("/{machineId}/pause", PostPauseAsync);
+        _ = group.MapPost("/{machineId}/resume", PostResumeAsync);
     }
 
     private static bool InPerson(HttpContext http, bool ownerOnly)
@@ -82,7 +92,8 @@ internal static partial class DevicesEndpoints
 
         try
         {
-            var device = SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(BrainScope.CurrentId(), machineId));
+            var device = http.RequestServices.GetService<IDevice>()
+                ?? SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(BrainScope.CurrentId(), machineId));
             var view = await device.Read().ConfigureAwait(false);
             http.Response.ContentType = "application/json; charset=utf-8";
             await JsonSerializer.SerializeAsync(http.Response.Body, view, DevicesHttpJson.Default.DeviceView, http.RequestAborted).ConfigureAwait(false);
@@ -91,6 +102,39 @@ internal static partial class DevicesEndpoints
     }
 
     private static async Task PostInstallAsync(HttpContext http)
+        => await PostDeviceQueueActionAsync(http, static (device, model) => device.Install(model)).ConfigureAwait(false);
+
+    private static async Task PostPauseAsync(HttpContext http)
+        => await PostDeviceQueueActionAsync(http, static (device, model) => device.Pause(model)).ConfigureAwait(false);
+
+    private static async Task PostResumeAsync(HttpContext http)
+        => await PostDeviceQueueActionAsync(http, static (device, model) => device.Resume(model)).ConfigureAwait(false);
+
+    private static async Task GetOnboardingProbeAsync(HttpContext http)
+    {
+        if (!InPerson(http, ownerOnly: false)) { http.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
+
+        var probe = CreateOnboardingProbe(http.RequestServices);
+        var result = await probe.ProbeAsync(http.RequestAborted).ConfigureAwait(false);
+        http.Response.ContentType = "application/json; charset=utf-8";
+        await JsonSerializer.SerializeAsync(http.Response.Body, result, DevicesHttpJson.Default.OnboardingProbeResponse, http.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static SubscriptionOnboardingProbe CreateOnboardingProbe(IServiceProvider services)
+    {
+        if (services.GetService<SubscriptionOnboardingProbe>() is { } custom) { return custom; }
+        var deploymentCreds = services.GetService<IAiCredentials>();
+        var keys = services.GetService<BrainKeyAvailability>();
+        var scopedCreds = deploymentCreds is not null && keys is not null
+            ? new BrainAwareCredentials(deploymentCreds, keys, BrainScope.CurrentId())
+            : deploymentCreds;
+        return new SubscriptionOnboardingProbe(
+            services.GetService<IHardwareProbe>(),
+            scopedCreds,
+            services.GetServices<ILocalRuntime>());
+    }
+
+    private static async Task PostDeviceQueueActionAsync(HttpContext http, Func<IDevice, ModelId, Task> action)
     {
         if (!InPerson(http, ownerOnly: true)) { http.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
 
@@ -102,8 +146,9 @@ internal static partial class DevicesEndpoints
 
         try
         {
-            var device = SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(BrainScope.CurrentId(), machineId));
-            await device.Install(new ModelId(request.Model.Trim())).ConfigureAwait(false);
+            var device = http.RequestServices.GetService<IDevice>()
+                ?? SiloNeurons.Get<IDevice>(http.RequestServices, IDevice.Key(BrainScope.CurrentId(), machineId));
+            await action(device, new ModelId(request.Model.Trim())).ConfigureAwait(false);
             http.Response.StatusCode = StatusCodes.Status202Accepted;
         }
         catch (ArgumentException error) { await WriteErrorAsync(http, StatusCodes.Status400BadRequest, error.Message).ConfigureAwait(false); }

@@ -37,6 +37,8 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
 
 internal sealed class BrainAwareCredentials(IAiCredentials deployment, BrainKeyAvailability keys, string brainId) : IAiCredentials
 {
+    internal IAiCredentials Deployment => deployment;
+
     public async Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
         => Keyed(integrationId) is { } provider && (await keys.Read(brainId, provider, cancellationToken).ConfigureAwait(false)).HasKey
             ? Ready(integrationId)

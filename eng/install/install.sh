@@ -13,6 +13,7 @@ EXPECTED_SHA256="${INTOCHAT_ARCHIVE_SHA256:-}"
 NO_LAUNCH=0
 NO_PATH="${INTOCHAT_NO_PATH:-0}"
 DRY_RUN=0
+PACKAGE_KIND="${INTOCHAT_PACKAGE_KIND:-tarball}"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -38,6 +39,11 @@ while [ "$#" -gt 0 ]; do
         --no-path)
             NO_PATH=1
             shift
+            ;;
+        --package)
+            [ "$#" -ge 2 ] || { echo "Missing value for --package" >&2; exit 2; }
+            PACKAGE_KIND="$2"
+            shift 2
             ;;
         --dry-run)
             DRY_RUN=1
@@ -169,7 +175,7 @@ fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
     preview_ver="${VERSION:-latest}"
-    step "[DryRun] Would download https://releases.$PUBLIC_DOMAIN/$CHANNEL/$preview_ver/intochat-$preview_ver-$RID.tar.gz, verify SHA-256, and stage into $BIN_DIR."
+    step "[DryRun] Would download https://releases.$PUBLIC_DOMAIN/$CHANNEL/$preview_ver/intochat-$preview_ver-$RID.tar.gz (package=$PACKAGE_KIND), verify SHA-256, and stage into $BIN_DIR."
     exit 0
 fi
 

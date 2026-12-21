@@ -126,6 +126,96 @@ internal static partial class ResonanceContextReceiptHelper
         _ => "Abstain",
     };
 
+    public static List<(string FailureClass, string FailedTarget, string? ReplacementTarget)> DetectToolFailureRecoveries(
+        IReadOnlyList<(string ToolName, string ArgumentsJson, string ResultJson)> traces)
+    {
+        var results = new List<(string FailureClass, string FailedTarget, string? ReplacementTarget)>();
+        var pendingFailures = new List<(string FailureClass, string FailedTarget)>();
+        foreach (var (toolName, argsJson, resultJson) in traces)
+        {
+            var failureClass = ClassifyToolFailure(toolName, resultJson);
+            var target = ExtractCommandExecutable(toolName, argsJson) ?? toolName;
+            if (failureClass is not null)
+            {
+                pendingFailures.Add((failureClass, target));
+                continue;
+            }
+
+            if (pendingFailures.Count > 0)
+            {
+                foreach (var (fc, ft) in pendingFailures)
+                {
+                    if (!string.Equals(ft, target, StringComparison.OrdinalIgnoreCase)) { results.Add((fc, ft, target)); }
+                }
+
+                pendingFailures.Clear();
+            }
+        }
+
+        foreach (var (fc, ft) in pendingFailures) { results.Add((fc, ft, null)); }
+        return results;
+    }
+
+    public static async Task RecordRemoteFailureRecoveriesAsync(
+        IResonanceField field, List<(string FailureClass, string FailedTarget, string? ReplacementTarget)> recoveries, CancellationToken ct)
+    {
+        foreach (var (fc, ft, rep) in recoveries)
+        {
+            await field.Inhibit(new KnotInhibition($"error:{fc}", [$"tool:{ft}"], -0.85f, fc), ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(rep))
+            {
+                await field.Observe(new KnotObservation(
+                    $"tool:{rep}", DigitalBrain.Graph.KnotModality.ToolBinding, null, "resonance/error-recovery",
+                    [$"tool:{ft}", $"error:{fc}", "knot:substitution"], OutcomeScore: 0.94f, Summary: $"{ft} -> {rep}"), ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static string? ClassifyToolFailure(string toolName, string resultJson)
+    {
+        if (string.IsNullOrWhiteSpace(resultJson)) { return null; }
+        if (resultJson.Contains("confinement_denied", StringComparison.OrdinalIgnoreCase)
+            || resultJson.Contains(DigitalBrain.Capabilities.Storage.Confinement.ConfinementDenied.FixedMessage, StringComparison.Ordinal))
+        {
+            return "ConfinementDenied";
+        }
+
+        if (resultJson.Contains("is not recognized", StringComparison.OrdinalIgnoreCase)
+            || resultJson.Contains("command not found", StringComparison.OrdinalIgnoreCase)
+            || resultJson.Contains("\"found\":false", StringComparison.OrdinalIgnoreCase))
+        {
+            return "missing_executable";
+        }
+
+        return toolName.StartsWith("os_shell", StringComparison.OrdinalIgnoreCase)
+            && resultJson.Contains("\"exitCode\":", StringComparison.OrdinalIgnoreCase)
+            && !resultJson.Contains("\"exitCode\":0", StringComparison.OrdinalIgnoreCase)
+            ? "non_zero_exit"
+            : null;
+    }
+
+    private static string? ExtractCommandExecutable(string toolName, string argsJson)
+    {
+        if (!toolName.StartsWith("os_shell", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(argsJson)) { return null; }
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(argsJson);
+            if (!doc.RootElement.TryGetProperty("command", out var cmdEl) || cmdEl.GetString() is not { } cmd) { return null; }
+            var first = cmd.Trim().Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(first)) { return null; }
+            var fileName = Path.GetFileName(first.Trim('"', '\''));
+            var ext = Path.GetExtension(fileName);
+            return ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".bat", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".ps1", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals(".sh", StringComparison.OrdinalIgnoreCase)
+                ? fileName[..^ext.Length]
+                : fileName;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     [GeneratedRegex(@"-\s*\([0-9.]+\)\s*\[([^\]]+)\]", RegexOptions.CultureInvariant)]
     private static partial Regex ZettelBracketPattern();
 }

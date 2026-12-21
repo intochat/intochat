@@ -50,7 +50,6 @@ internal sealed partial class LlamaCppRuntime
             completedBytes = await DownloadFileAssetAsync(id, client, binPkg.PrimaryArchive, primaryFile, completedBytes, totalBytes, writer, ct).ConfigureAwait(false);
             var companionFile = await DownloadOptionalCompanionAsync(id, client, binPkg.CompanionArchive, binStaging, completedBytes, totalBytes, writer, ct).ConfigureAwait(false);
             completedBytes += binPkg.CompanionArchive?.Bytes ?? 0L;
-
             var extractDir = Path.Combine(binStaging, "extract");
             await LlamaCppProcessHost.ExtractArchiveAsync(primaryFile, extractDir, ct).ConfigureAwait(false);
             if (companionFile is not null) { await LlamaCppProcessHost.ExtractArchiveAsync(companionFile, extractDir, ct).ConfigureAwait(false); }
@@ -132,8 +131,8 @@ internal sealed partial class LlamaCppRuntime
         if (File.Exists(finalPath) && new FileInfo(finalPath).Length == asset.Bytes)
         {
             writer.TryWrite(new InstallProgress(id, InstallState.Verifying, 99, baseBytes, totalBytes));
-            var existingSha = await VerifiedAssetDownloader.ComputeSha256Async(finalPath, 262_144, ct).ConfigureAwait(false);
-            if (string.Equals(existingSha, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(asset.Sha256)
+                || string.Equals(await VerifiedAssetDownloader.ComputeSha256Async(finalPath, 262_144, ct).ConfigureAwait(false), asset.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 var updated = baseBytes + asset.Bytes;
                 writer.TryWrite(ProgressOf(id, InstallState.Downloading, updated, totalBytes));

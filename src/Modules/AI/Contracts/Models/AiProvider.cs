@@ -17,4 +17,6 @@ public enum AiProvider
     AzureFoundry,
     LlamaCpp,
     Antigravity,
+    ClaudeCli,
+    CodexCli,
 }

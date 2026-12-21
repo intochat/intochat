@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Neurons;
@@ -88,18 +89,48 @@ internal sealed partial class ArtCraftTools(
             var normalizedStudio = StudioId.Parse(studio).Value;
             var argsJson = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments;
             var result = await Studio(stamped.Brain).RunTool(normalizedStudio, tool, argsJson, cancellationToken).ConfigureAwait(false);
-            if (!result.IsError && !string.IsNullOrWhiteSpace(notifyDocumentPath))
-            {
-                notifier?.PublishDocumentUpdated(stamped.Brain.Value, normalizedStudio, ArtCraftWorkspaceMount.ToStoredPath(notifyDocumentPath));
-            }
+            PublishStudioNotificationIfSucceeded(stamped.Brain.Value, normalizedStudio, notifyDocumentPath, argsJson, result.IsError, result.Text);
 
             var payload = new ArtCraftToolCallResult(normalizedStudio, tool, result.IsError, result.Text, result.Blobs ?? []);
             var callResult = McpToolResults.Json(payload, KernelMcpJsonContext.Default.ArtCraftToolCallResult);
-            if (result.IsError)
-            {
-                callResult.IsError = true;
-            }
-
+            if (result.IsError) { callResult.IsError = true; }
             return callResult;
         });
+
+    private void PublishStudioNotificationIfSucceeded(string brain, string studioId, string? explicitPath, string argsJson, bool isError, string? resultText)
+    {
+        if (isError || notifier is null) { return; }
+        var docPath = !string.IsNullOrWhiteSpace(explicitPath) ? explicitPath : TryExtractDocumentPath(argsJson, resultText);
+        if (!string.IsNullOrWhiteSpace(docPath))
+        {
+            notifier.PublishDocumentUpdated(brain, studioId, ArtCraftWorkspaceMount.ToStoredPath(docPath));
+        }
+    }
+
+    private static string? TryExtractDocumentPath(string argsJson, string? resultText)
+        => TryFindPathProperty(argsJson) ?? TryFindPathProperty(resultText);
+
+    private static string? TryFindPathProperty(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) { return null; }
+        var trimmed = json.TrimStart();
+        if (!trimmed.StartsWith('{')) { return null; }
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) { return null; }
+            foreach (var name in new[] { "outputPath", "out", "documentPath", "doc", "path", "file", "target" })
+            {
+                if (doc.RootElement.TryGetProperty(name, out var prop)
+                    && prop.ValueKind == JsonValueKind.String
+                    && prop.GetString() is { Length: > 0 } candidate
+                    && !candidate.Contains("..", StringComparison.Ordinal))
+                {
+                    return candidate.Trim();
+                }
+            }
+        }
+        catch (JsonException) { return null; }
+        return null;
+    }
 }

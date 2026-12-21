@@ -17,6 +17,7 @@ public enum ResourceBacking
     Off,
     LocalContainer,
     LocalProcess,
+    Embedded,
     Cloud,
     ExplicitStart,
 }
@@ -66,7 +67,7 @@ public sealed class InfrastructureBackingBuilder
 
     public InfrastructureBackingBuilder Azurite(ResourceBacking backing = ResourceBacking.LocalContainer, string? dataVolume = "intochat-azurite-data")
     {
-        EnsureNotLocalProcess(backing, nameof(Azurite));
+        EnsureNotLocalProcess("azurite", backing, nameof(Azurite));
         _policies["azurite"] = (backing, string.IsNullOrWhiteSpace(dataVolume) ? null : dataVolume.Trim());
         return this;
     }
@@ -90,7 +91,7 @@ public sealed class InfrastructureBackingBuilder
 
     private InfrastructureBackingBuilder SetPolicy(string id, string label, ResourceBacking backing, string? databaseName)
     {
-        EnsureNotLocalProcess(backing, label);
+        EnsureNotLocalProcess(id, backing, label);
         if (databaseName is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
@@ -158,9 +159,18 @@ public sealed class InfrastructureBackingBuilder
 
     private IntoChatOSBuilder ApplyArtCraft(IntoChatOSBuilder os, DeploymentProfile profile)
     {
-        if (!_policies.TryGetValue("artcraft", out var ac)
-            || ac.Backing is not (ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart)
-            || !ShouldProvision(profile, "artcraft", ac.Backing))
+        if (!_policies.TryGetValue("artcraft", out var ac) || !ShouldProvision(profile, "artcraft", ac.Backing))
+        {
+            return os;
+        }
+
+        if (ac.Backing == ResourceBacking.Embedded)
+        {
+            ProjectLocalEnablement(os, profile, "artcraft", ac.Backing);
+            return os;
+        }
+
+        if (ac.Backing is not (ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart))
         {
             return os;
         }
@@ -214,9 +224,14 @@ public sealed class InfrastructureBackingBuilder
         }
     }
 
-    private static void EnsureNotLocalProcess(ResourceBacking backing, string resource)
+    private static bool IsContainerOnlySandbox(string id)
+        => string.Equals(id, SandboxModuleHosting.ModuleName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "playwright", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "azurite", StringComparison.OrdinalIgnoreCase);
+
+    private static void EnsureNotLocalProcess(string id, ResourceBacking backing, string resource)
     {
-        if (backing == ResourceBacking.LocalProcess)
+        if (backing == ResourceBacking.LocalProcess && IsContainerOnlySandbox(id))
         {
             throw new ArgumentException(
                 $"{resource} does not support {nameof(ResourceBacking)}.{nameof(ResourceBacking.LocalProcess)}; use {nameof(ResourceBacking.LocalContainer)}, {nameof(ResourceBacking.Cloud)}, or {nameof(ResourceBacking.Off)}.",

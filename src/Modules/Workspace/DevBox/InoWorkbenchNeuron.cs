@@ -9,16 +9,15 @@ using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
 [GenerateSerializer, Alias("ino.workbench.cmd-receipt")]
-internal sealed record PersistedCommandWorkReceipt(
-    [property: Id(0)] string WorkId,
-    [property: Id(1)] DevBoxCommandResult Result,
-    [property: Id(2)] DateTimeOffset CompletedAt);
+internal sealed record PersistedCommandWorkReceipt([property: Id(0)] string WorkId, [property: Id(1)] DevBoxCommandResult Result, [property: Id(2)] DateTimeOffset CompletedAt);
 
 [GenerateSerializer, Alias("ino.workbench.state")]
 [ExportableState]
@@ -30,17 +29,10 @@ internal sealed record InoWorkbenchState
 }
 
 [Neuron("ino.workbench")]
-internal sealed class InoWorkbenchNeuron(
-    ILocalDevBoxExecutor localExecutor,
-    IProcessRunner processes,
-    EdgeAuthority? edge = null,
-    IConfiguration? configuration = null,
-    TimeProvider? clock = null,
-    ILogger<InoWorkbenchNeuron>? logger = null,
-    ICompartmentSlotPool? slotPool = null,
-    OrchestratedSlotIdleTracker? idleTracker = null,
-    IOrchestratorSlotOperations? slotOps = null,
-    SlotProxyAuthBridge? proxyBridge = null,
+internal sealed partial class InoWorkbenchNeuron(
+    ILocalDevBoxExecutor localExecutor, IProcessRunner processes, EdgeAuthority? edge = null, IConfiguration? configuration = null,
+    TimeProvider? clock = null, ILogger<InoWorkbenchNeuron>? logger = null, ICompartmentSlotPool? slotPool = null,
+    OrchestratedSlotIdleTracker? idleTracker = null, IOrchestratorSlotOperations? slotOps = null, SlotProxyAuthBridge? proxyBridge = null,
     IServiceProvider? services = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -116,17 +108,6 @@ internal sealed class InoWorkbenchNeuron(
         return result;
     }
 
-    public async Task<InoDelegatedMissionResult> DelegateMission(string goal, string targetExperience = "software-engineering", string conversationId = "main", CancellationToken ct = default)
-    {
-        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); ArgumentException.ThrowIfNullOrWhiteSpace(goal);
-        var target = WorkbenchTextAndGitHelpers.NormalizeTargetExperience(targetExperience);
-        var convId = ConversationId.TryParse(WorkbenchTextAndGitHelpers.NormalizeConversationId(conversationId), out var p) ? p : ConversationId.Parse("main");
-        var entryId = new EntryId($"delegated-{Guid.NewGuid():N}"[..22]);
-        await WorkbenchNeuronHelpers.TrySeedDefaultBehaviorsAsync(Id.Brain, Brain, c => Context.ClassOf(c) is not null, edge, services, logger, ct).ConfigureAwait(true);
-        await Publish(new ExperienceRequestRouted(convId, entryId, target, goal.Trim())).ConfigureAwait(true);
-        return new InoDelegatedMissionResult(true, target, convId.Value, entryId.Value, $"Delegated mission to @{target} on conversation '{convId.Value}'.");
-    }
-
     [ReadOnlyCall]
     public Task<string> ReadFile(string relativePath, string? worktreeId = null, int? startLine = null, int? maxLines = null, CancellationToken ct = default)
     { WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return WorkbenchNeuronHelpers.ReadFileAsync(Id.Brain, State, _slots, _cmd, relativePath, worktreeId, startLine, maxLines, ct); }
@@ -197,19 +178,15 @@ internal sealed class InoWorkbenchNeuron(
     [ReadOnlyCall, Interleaves]
     public Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
     {
-        ct.ThrowIfCancellationRequested();
-        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
-        if (string.IsNullOrWhiteSpace(workId)) { return Task.FromResult<DevBoxCommandResult?>(null); }
-        var hit = Array.Find(State.CommandReceipts, r => string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal));
-        return Task.FromResult(hit?.Result);
+        ct.ThrowIfCancellationRequested(); WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
+        return Task.FromResult(string.IsNullOrWhiteSpace(workId) ? null : Array.Find(State.CommandReceipts, r => string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal))?.Result);
     }
 
     public async Task<bool> CancelCommandWork(string workId, CancellationToken ct = default)
     {
         WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
         if (string.IsNullOrWhiteSpace(workId)) { return false; }
-        var clean = workId.Trim();
-        var cancelledLocal = _runningCommands.TryRemove(clean, out var cts);
+        var clean = workId.Trim(); var cancelledLocal = _runningCommands.TryRemove(clean, out var cts);
         if (cts is not null) { await cts.CancelAsync(); cts.Dispose(); }
         if (Context.ClassOf("ai.work") is not null) { _ = await Brain.Get<IWork>(IWork.DefaultKey).Cancel(clean, "Cancelled by caller.", ct); }
         return cancelledLocal;
@@ -218,14 +195,9 @@ internal sealed class InoWorkbenchNeuron(
     [Interleaves]
     public async Task RecordCommandWorkResult(string workId, DevBoxCommandResult result, CancellationToken ct = default)
     {
-        ct.ThrowIfCancellationRequested();
-        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
+        ct.ThrowIfCancellationRequested(); WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
         if (string.IsNullOrWhiteSpace(workId) || result is null) { return; }
-        var updated = State.CommandReceipts
-            .Where(r => !string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal))
-            .TakeLast(63)
-            .Append(new PersistedCommandWorkReceipt(workId.Trim(), result, _clock.GetUtcNow()))
-            .ToArray();
+        var updated = State.CommandReceipts.Where(r => !string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal)).TakeLast(63).Append(new PersistedCommandWorkReceipt(workId.Trim(), result, _clock.GetUtcNow())).ToArray();
         await Store(State with { CommandReceipts = updated });
     }
 

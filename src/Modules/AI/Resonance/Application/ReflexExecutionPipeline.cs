@@ -35,17 +35,11 @@ internal static class ReflexExecutionPipeline
         if (plannedCalls.Count > 0)
         {
             var availableTools = await ResolveAvailableToolsAsync(scopedServices, edge, capturedCaller, conversationKey, seated, ct).ConfigureAwait(false);
-            if (availableTools is null || plannedCalls.Any(p => !availableTools.ContainsKey(p.ToolOrContractName)))
-            {
-                return new ReflexExecutionOutcome(false, string.Empty, traces);
-            }
-
+            if (availableTools is null || plannedCalls.Any(p => ResolveTool(availableTools, p.ToolOrContractName) is null))
+            { return new ReflexExecutionOutcome(false, string.Empty, traces); }
             if (!await ExecutePlannedCallsAsync(plannedCalls, availableTools, stepOutputs, traces, edge, capturedCaller, replyId, onEventAsync, ct).ConfigureAwait(false))
-            {
-                return new ReflexExecutionOutcome(false, string.Empty, traces);
-            }
+            { return new ReflexExecutionOutcome(false, string.Empty, traces); }
         }
-
         var rawReply = string.IsNullOrWhiteSpace(groundedReplyText) ? "Done." : groundedReplyText;
         return new ReflexExecutionOutcome(true, BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(rawReply, stepOutputs, escapeForJson: false), traces);
     }
@@ -86,31 +80,37 @@ internal static class ReflexExecutionPipeline
         {
             idx++;
             var callId = $"gi-s1-{replyId}-{idx}";
-            var tool = availableTools[planned.ToolOrContractName];
-            var argsJson = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(planned.ArgumentsJson, stepOutputs, escapeForJson: true);
-            if (onEventAsync is not null) { await onEventAsync(new AgentTurnEvent.ToolStarted(callId, tool.Name, argsJson), ct).ConfigureAwait(false); }
-
-            try
+            var tool = ResolveTool(availableTools, planned.ToolOrContractName) ?? throw new KeyNotFoundException($"Unknown System-1 tool '{planned.ToolOrContractName}'.");
+            if (!await ExecuteSinglePlannedCallAsync(planned, tool, callId, stepOutputs, traces, edge, capturedCaller, onEventAsync, ct).ConfigureAwait(false))
             {
-                object? toolRes;
-                using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
-                {
-                    toolRes = await tool.InvokeAsync(ParseFlatArgs(argsJson), ct).ConfigureAwait(false);
-                }
-
-                var serialized = ToolJson.Serialize(toolRes);
-                stepOutputs.Add(BrainResonanceCoordinator.ExtractFlatJsonResultFields(serialized));
-                traces.Add((tool.Name, argsJson, serialized));
-                if (onEventAsync is not null) { await onEventAsync(new AgentTurnEvent.ToolCompleted(callId, tool.Name, serialized), ct).ConfigureAwait(false); }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                if (onEventAsync is not null) { await onEventAsync(new AgentTurnEvent.ToolFailed(callId, tool.Name, "tool_failed", ex.Message), ct).ConfigureAwait(false); }
                 return false;
             }
         }
-
         return true;
+    }
+
+    private static async Task<bool> ExecuteSinglePlannedCallAsync(
+        PlannedRuleCapabilityWire planned, ContractTool tool, string callId, List<Dictionary<string, string>> stepOutputs,
+        List<(string ToolName, string ArgumentsJson, string ResultJson)> traces, EdgeAuthority? edge, Caller? capturedCaller,
+        Func<AgentTurnEvent, CancellationToken, Task>? onEventAsync, CancellationToken ct)
+    {
+        var argsJson = BrainResonanceCoordinator.ResolveStepDataflowPlaceholders(planned.ArgumentsJson, stepOutputs, escapeForJson: true);
+        if (onEventAsync is not null) { await onEventAsync(new AgentTurnEvent.ToolStarted(callId, tool.Name, argsJson), ct).ConfigureAwait(false); }
+        try
+        {
+            object? toolRes;
+            using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null) { toolRes = await tool.InvokeAsync(ParseFlatArgs(argsJson), ct).ConfigureAwait(false); }
+            var serialized = ToolJson.Serialize(toolRes);
+            stepOutputs.Add(BrainResonanceCoordinator.ExtractFlatJsonResultFields(serialized));
+            traces.Add((tool.Name, argsJson, serialized));
+            if (onEventAsync is not null) { await onEventAsync(new AgentTurnEvent.ToolCompleted(callId, tool.Name, serialized), ct).ConfigureAwait(false); }
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (onEventAsync is not null) { await onEventAsync(new AgentTurnEvent.ToolFailed(callId, tool.Name, "tool_failed", ex.Message), ct).ConfigureAwait(false); }
+            return false;
+        }
     }
 
     private static AIFunctionArguments ParseFlatArgs(string argsJson)
@@ -140,5 +140,20 @@ internal static class ReflexExecutionPipeline
         }
 
         return args;
+    }
+
+    internal static bool IsSafeSystemOneProbeTool(string toolName)
+        => toolName is "os_shell_which" or "os_which" or "fs_glob" or "fs_read" or "fs_grep" or "windows_roots" or "windows_facts";
+
+    private static ContractTool? ResolveTool(Dictionary<string, ContractTool> availableTools, string toolName)
+    {
+        if (availableTools.TryGetValue(toolName, out var exact)) { return exact; }
+        if (string.Equals(toolName, "os_which", StringComparison.OrdinalIgnoreCase)
+            && availableTools.TryGetValue("os_shell_which", out var aliased))
+        {
+            return aliased;
+        }
+
+        return null;
     }
 }

@@ -160,6 +160,12 @@ internal sealed class SettingsCommandRouter
             case "display-name": return WrapOutcome(await Appearance.SavePreferencesAsync(turn, state, new SettingsSavePreferences(DisplayName: val)));
             case "searxng-url": var (sn, sr) = await Models.SetSearxngUrlAsync(turn, state, val); return new(sn, Rejection: sr, ForceShow: true);
             case "install-model": return new(await Models.InstallModelAsync(turn, state, string.IsNullOrWhiteSpace(val) ? null : val), ForceShow: true);
+            case "pause-model": return new(await Models.PauseModelAsync(turn, state, string.IsNullOrWhiteSpace(val) ? null : val), ForceShow: true);
+            case "resume-model": return new(await Models.ResumeModelAsync(turn, state, string.IsNullOrWhiteSpace(val) ? null : val), ForceShow: true);
+            case "cancel-model": return new(await Models.CancelModelAsync(turn, state, string.IsNullOrWhiteSpace(val) ? null : val), ForceShow: true);
+            case var f when f.StartsWith("bind-role:", StringComparison.Ordinal):
+                var (bn, br) = await Models.BindModelRoleAsync(turn, state, f["bind-role:".Length..], val);
+                return new(bn, Rejection: br, ForceShow: true);
             case "friend-handle": return WrapOutcome(await Workspace.LookupHandleAsync(turn, state, new SettingsLookupHandle(val)));
             case "friend-redeem": var (fn, fr) = await Workspace.RedeemFriendCodeAsync(turn, state, new SettingsRedeemFriendCode(val)); return new(fn, Rejection: fr);
             case "ollama-endpoint": var (on, or) = await SettingsSheetSubmitter.SubmitAsync(this, turn, state, new SettingsSubmitSheet("ollama-config", new Dictionary<string, string> { ["endpoint"] = val })); return new(on, Rejection: or);

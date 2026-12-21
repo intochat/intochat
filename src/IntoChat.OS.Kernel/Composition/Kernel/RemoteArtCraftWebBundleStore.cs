@@ -1,3 +1,4 @@
+#if INTOCHAT_OS_AZURE_STORAGE
 using System.Collections.Concurrent;
 using Azure;
 using Azure.Storage.Blobs;
@@ -132,3 +133,19 @@ internal sealed class RemoteArtCraftWebBundleStore(
         yield return (string.Empty, null);
     }
 }
+#else
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.ArtCraft;
+
+namespace IntoChat.OS.Kernel.Composition.Kernel;
+
+internal sealed class RemoteArtCraftWebBundleStore : IArtCraftWebBundleStore
+{
+    public Task<string?> ReadIndexHtmlAsync(ArtCraftAppDescriptor descriptor, CancellationToken ct = default)
+        => Task.FromResult<string?>(null);
+
+    public Task<ArtCraftWebAsset?> OpenAssetAsync(
+        ArtCraftAppDescriptor descriptor, string assetPath, string? acceptEncoding, CancellationToken ct = default)
+        => Task.FromResult<ArtCraftWebAsset?>(null);
+}
+#endif

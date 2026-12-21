@@ -32,6 +32,8 @@ internal sealed partial class LocalRuntimeInventory
         AiProvider.OpenRouter,
         AiProvider.AzureFoundry,
         AiProvider.Antigravity,
+        AiProvider.ClaudeCli,
+        AiProvider.CodexCli,
     ];
 
     internal LocalRuntimeInventory(
@@ -57,7 +59,7 @@ internal sealed partial class LocalRuntimeInventory
     }
 
     internal static bool IsCloudChatProvider(AiProvider provider)
-        => provider is AiProvider.OpenAI or AiProvider.Anthropic or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter or AiProvider.AzureFoundry or AiProvider.Antigravity;
+        => provider is AiProvider.OpenAI or AiProvider.Anthropic or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter or AiProvider.AzureFoundry or AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli;
 
     internal static bool IsDeviceProvider(AiProvider provider)
         => provider is AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.OpenAICompatible or AiProvider.SherpaOnnx or AiProvider.LlamaCpp;

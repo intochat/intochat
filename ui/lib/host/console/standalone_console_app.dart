@@ -42,7 +42,7 @@ class StandaloneConsoleApp extends StatefulWidget {
     ),
     SmartAppTileSpec(
       id: 'marketplace',
-      name: 'Knowledge Packs',
+      name: 'Marketplace',
       category: 'Pinned',
       icon: LucideIcons.package,
       color: Colors.deepPurple,
@@ -128,48 +128,45 @@ class _StandaloneConsoleAppState extends State<StandaloneConsoleApp> {
     _invokeSafe('focusMainWindow', {'prompt': prompt});
   }
 
+  ThemeData _transparentTheme(ThemeData base) => base.copyWith(
+    canvasColor: Colors.transparent,
+    scaffoldBackgroundColor: Colors.transparent,
+  );
+
+  Widget _buildCommandPalette() => CommandPalette(
+    standalone: true,
+    focusNonce: _focusNonce,
+    apps: widget.apps,
+    onClose: _hideConsole,
+    onLaunchApp: _launchApp,
+    onAskIno: _askIno,
+    onStartVoiceRecord: () {
+      _hideConsole();
+      _invokeSafe('startVoiceRecord');
+    },
+    onSwitchMascot: (mascot) {
+      _hideConsole();
+      _invokeSafe('setMascot', {'mascot': mascot});
+    },
+    onToggleCompanion: () {
+      _hideConsole();
+      _invokeSafe('toggleCompanionOrb');
+    },
+    onCheckForUpdates: () {
+      _hideConsole();
+      _invokeSafe('checkForUpdates');
+    },
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final lightTheme = UiTheme.light('warm-paper').copyWith(
-      canvasColor: Colors.transparent,
-      scaffoldBackgroundColor: Colors.transparent,
-    );
-    final darkTheme = UiTheme.dark('warm-paper').copyWith(
-      canvasColor: Colors.transparent,
-      scaffoldBackgroundColor: Colors.transparent,
-    );
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
-      theme: lightTheme,
-      darkTheme: darkTheme,
-      home: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: CommandPalette(
-          standalone: true,
-          focusNonce: _focusNonce,
-          apps: widget.apps,
-          onClose: _hideConsole,
-          onLaunchApp: _launchApp,
-          onAskIno: _askIno,
-          onStartVoiceRecord: () {
-            _hideConsole();
-            _invokeSafe('startVoiceRecord');
-          },
-          onSwitchMascot: (mascot) {
-            _hideConsole();
-            _invokeSafe('setMascot', {'mascot': mascot});
-          },
-          onToggleCompanion: () {
-            _hideConsole();
-            _invokeSafe('toggleCompanionOrb');
-          },
-          onCheckForUpdates: () {
-            _hideConsole();
-            _invokeSafe('checkForUpdates');
-          },
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    themeMode: ThemeMode.system,
+    theme: _transparentTheme(UiTheme.light('warm-paper')),
+    darkTheme: _transparentTheme(UiTheme.dark('warm-paper')),
+    home: Scaffold(
+      backgroundColor: Colors.transparent,
+      body: _buildCommandPalette(),
+    ),
+  );
 }

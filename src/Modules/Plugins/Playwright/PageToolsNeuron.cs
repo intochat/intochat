@@ -17,10 +17,13 @@ internal sealed class PageToolsStore
 }
 
 [Neuron("playwright.page-tools", State = "playwright.page-tools")]
-internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger = null) : Neuron<PageToolsStore>, IPageTools
+internal sealed partial class PageToolsNeuron(
+    ILogger<PageToolsNeuron>? logger = null,
+    TimeProvider? timeProvider = null) : Neuron<PageToolsStore>, IPageTools
 {
     private const int RenderingBudgetMs = 15_000;
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PageToolsNeuron>.Instance;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     private static readonly ToolDescriptor[] Descriptors =
     [
@@ -39,7 +42,8 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.Title);
         if (!ApiName().IsMatch(spec.Api)) { throw new ArgumentException($"'{spec.Api}' is not a JavaScript identifier.", nameof(spec)); }
-        if (!spec.Driver.StartsWith(BrainId + "/", StringComparison.Ordinal))
+        var isLoopbackDriver = IsLoopbackDriver(spec.Driver);
+        if (!isLoopbackDriver && !spec.Driver.StartsWith(BrainId + "/", StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException($"The driver '{spec.Driver}' is not in brain '{BrainId}'.");
         }
@@ -59,9 +63,11 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
             : throw new InvalidOperationException("The page tools are not configured.");
         using var document = Arguments(arguments);
         var input = document.RootElement;
-        var expression = $"Promise.race([{BuildCall(state.Api, tool, input)}, new Promise((_, reject) => setTimeout(() => reject(new Error('page not rendering')), {RenderingBudgetMs}))])";
         string json;
-        try { json = await Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct); }
+        try
+        {
+            json = await InvokePageOrLoopbackAsync(state, tool, input, ct);
+        }
         catch (Exception error) when (error.Message.Contains("page not rendering", StringComparison.Ordinal))
         {
             WarnPageToolHidden(_logger, error);
@@ -73,6 +79,30 @@ internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger =
         }
         return new ToolResult(false, json, []);
     }
+
+    private Task<string> InvokePageOrLoopbackAsync(PageToolsState state, string tool, JsonElement input, CancellationToken ct)
+    {
+        if (IsLoopbackDriver(state.Driver) || StudioLoopbackWebViewRpc.HasActiveSession(BrainId, state.Api))
+        {
+            var target = tool switch
+            {
+                "commands" => "engine.commands",
+                "execute" => Required(input, "command"),
+                "request" => Required(input, "method"),
+                _ => throw new ArgumentException($"Unknown page tool '{tool}'.", nameof(tool)),
+            };
+            return StudioLoopbackWebViewRpc.InvokeAsync(
+                BrainId, state.Api, tool, target, Params(input), TimeSpan.FromMilliseconds(RenderingBudgetMs), _timeProvider, ct);
+        }
+
+        var expression = $"Promise.race([{BuildCall(state.Api, tool, input)}, new Promise((_, reject) => setTimeout(() => reject(new Error('page not rendering')), {RenderingBudgetMs}))])";
+        return Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct);
+    }
+
+    private static bool IsLoopbackDriver(string? driver)
+        => string.IsNullOrWhiteSpace(driver)
+            || driver.StartsWith("loopback", StringComparison.OrdinalIgnoreCase)
+            || driver.StartsWith("webview", StringComparison.OrdinalIgnoreCase);
 
     private static string BuildCall(string api, string tool, JsonElement input) => tool switch
     {

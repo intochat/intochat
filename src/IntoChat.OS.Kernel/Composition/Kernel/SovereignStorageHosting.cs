@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Orleans.Configuration;
 using Orleans.Hosting;
 using Orleans.Journaling;
 using Orleans.Storage;
@@ -35,7 +36,7 @@ internal static class SovereignStorageHosting
         }
 
         var home = ResolveOrRegisterHome(silo.Services, silo.Configuration);
-        var suite = SovereignStorageSuites.ForHome(home);
+        var suite = SovereignLocalStorageSuite.ForHome(home);
         _ = silo.Services.AddDigitalBrain().UseStorageSuite(suite);
         silo.Services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
         silo.Services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
@@ -57,7 +58,7 @@ internal static class SovereignStorageHosting
         var home = ResolveOrRegisterHome(services, configuration);
         if (services.All(static d => d.ServiceType != typeof(SqliteBrainStateStore)))
         {
-            var suite = SovereignStorageSuites.ForHome(home);
+            var suite = SovereignLocalStorageSuite.ForHome(home);
             _ = services.AddDigitalBrain().UseStorageSuite(suite);
             services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
             services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
@@ -67,7 +68,27 @@ internal static class SovereignStorageHosting
         RegisterSqliteGrainStores(services, ResolvePlatformStoreNames(services));
         _ = services.RemoveAll<IReminderTable>();
         _ = services.AddSingleton<IReminderTable>(static sp => new SqliteReminderTable(sp.GetRequiredService<SqliteBrainStateStore>()));
+        AddSqliteClusterMembership(services, configuration);
     }
+
+    public static void AddSqliteClusterMembership(IServiceCollection services, IConfiguration? configuration = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (IsCloud(services) || IsAspireDevelopmentClustering(services, configuration))
+        {
+            return;
+        }
+
+        _ = services.RemoveAll<IMembershipTable>();
+        _ = services.AddSingleton<IMembershipTable>(static sp => new SqliteMembershipTable(
+            sp.GetRequiredService<SqliteBrainStateStore>(),
+            sp.GetService<IOptions<ClusterOptions>>()));
+    }
+
+    private static bool IsAspireDevelopmentClustering(IServiceCollection services, IConfiguration? configuration)
+        => string.Equals(configuration?["Orleans:Clustering:ProviderType"], "Development", StringComparison.OrdinalIgnoreCase)
+            || services.Any(static d => d.ServiceType == typeof(IMembershipTable)
+                && d.ImplementationType?.Name.Contains("Development", StringComparison.OrdinalIgnoreCase) == true);
 
     private static HashSet<string> ResolvePlatformStoreNames(IServiceCollection services)
     {
@@ -115,6 +136,7 @@ internal static class SovereignStorageHosting
 
     private static void BindCloudBlobClients(IServiceCollection services)
     {
+#if INTOCHAT_OS_AZURE_STORAGE
         services.AddOptions<Orleans.Configuration.AzureBlobStorageOptions>(IntoChatOSNames.PlatformGrainStorage)
             .Configure<IOptions<OrleansOptions>>(static (options, module) => options.ContainerName = module.Value.GrainStateContainer);
         services.AddKeyedSingleton(IntoChatOSNames.GrainState, static (sp, _) =>
@@ -122,6 +144,10 @@ internal static class SovereignStorageHosting
         services.AddKeyedSingleton<Azure.Storage.Blobs.BlobContainerClient>(IntoChatOSNames.GrainState, static (sp, _) =>
             sp.GetRequiredKeyedService<Azure.Storage.Blobs.BlobServiceClient>(IntoChatOSNames.GrainState).GetBlobContainerClient(
                 sp.GetRequiredService<IOptions<OrleansOptions>>().Value.GrainStateContainer));
+#else
+        _ = services;
+        throw new PlatformNotSupportedException("Azure cloud storage is excluded from this build (IntoChatOSBundleAzureStorage=false).");
+#endif
     }
 
     private sealed class SovereignJournalingPreConfigured;

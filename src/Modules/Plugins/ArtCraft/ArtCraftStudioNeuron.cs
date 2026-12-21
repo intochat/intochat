@@ -12,14 +12,20 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
     private readonly IOptions<ArtCraftModuleOptions> _options;
     private readonly NativeFigCraftEngine _nativeFigCraft = new();
     private readonly Backends.IStudio3dBackend[] _backends3d;
+    private readonly Backends.IStudio3dDocumentSink? _documentSink;
+    private readonly Backends.IProcess3dCommandRunner? _processRunner;
 
     [ActivatorUtilitiesConstructor]
     public ArtCraftStudioNeuron(
         IOptions<ArtCraftModuleOptions>? options = null,
-        IEnumerable<Backends.IStudio3dBackend>? backends3d = null)
+        IEnumerable<Backends.IStudio3dBackend>? backends3d = null,
+        Backends.IStudio3dDocumentSink? documentSink = null,
+        Backends.IProcess3dCommandRunner? processRunner = null)
     {
         _options = options ?? Options.Create(new ArtCraftModuleOptions());
         _backends3d = backends3d?.ToArray() ?? [];
+        _documentSink = documentSink;
+        _processRunner = processRunner;
     }
 
     public Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
@@ -35,7 +41,7 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
         return ResolveBackend(StudioId.Parse(app)).RunToolAsync(toolName, normalizedArgs, ct);
     }
 
-    public Task<StudioEditResult> EditDocument(
+    public async Task<StudioEditResult> EditDocument(
         string app,
         string documentPath,
         string commandId,
@@ -49,7 +55,12 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
         ArgumentException.ThrowIfNullOrWhiteSpace(commandId);
         var normalizedParams = StudioJsonPayloads.NormalizeJsonObject(paramsJson, nameof(paramsJson));
         var request = new DocumentEditSpec(documentPath.Trim(), commandId.Trim(), normalizedParams, outputPath?.Trim());
-        return ResolveBackend(StudioId.Parse(app)).EditDocumentAsync(request, ct);
+        var result = await ResolveBackend(StudioId.Parse(app)).EditDocumentAsync(request, ct);
+        if (!string.IsNullOrWhiteSpace(result.OutputDocument))
+        {
+            _documentSink?.OnDocumentExported(Id.Brain.Value, result.App, result.OutputDocument);
+        }
+        return result;
     }
 
     internal static string FormatPreviewDataUrl(ToolResult screenshotResult)
@@ -75,6 +86,11 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
             var preferred3d = _backends3d.FirstOrDefault(static b => string.Equals(b.BackendId, Backends.ScultaMcp3dBackend.Id, StringComparison.OrdinalIgnoreCase))
                 ?? _backends3d[0];
             return new Studio3dBackendAdapter(Id.Brain, webPath, _options.Value.WorkspaceMountRoot, preferred3d, _backends3d);
+        }
+        if (!string.IsNullOrWhiteSpace(descriptor.CliBinary)
+            && NativeCliStudioBackend.TryResolveCliBinary(descriptor.CliBinary, out var cliPath))
+        {
+            return new NativeCliStudioBackend(Id.Brain, studio, descriptor, cliPath, webPath, _options.Value.WorkspaceMountRoot, _processRunner);
         }
         throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
     }

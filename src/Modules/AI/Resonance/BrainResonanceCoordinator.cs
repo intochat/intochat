@@ -94,6 +94,26 @@ public sealed class BrainResonanceCoordinator
         float[] canonicalEmbedding, string modality = "chat", string environmentAnchor = "conversations/main", CancellationToken ct = default)
         => MindFor(brain).RecordSystemTwoEpisodeAsync(runId, utterance, replyText, toolCalls, canonicalEmbedding, modality, environmentAnchor, ct);
 
+    public async ValueTask RecordToolFailureRecoveryAsync(
+        BrainId brain, string runId, string failureClass, string failedToolOrBinary,
+        string? replacementToolOrBinary = null, string? utterance = null, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(failureClass);
+        ArgumentException.ThrowIfNullOrWhiteSpace(failedToolOrBinary);
+        var failedKnot = $"tool:{failedToolOrBinary.Trim()}";
+        var errorKnot = $"error:{failureClass.Trim()}";
+        _ = await InhibitKnotAsync(brain, new KnotInhibition(errorKnot, [failedKnot], -0.85f, $"Failure {failureClass} for {failedToolOrBinary} ({runId})"), ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(replacementToolOrBinary)) { return; }
+
+        var summary = string.IsNullOrWhiteSpace(utterance)
+            ? $"Substitute {failedToolOrBinary} -> {replacementToolOrBinary} after {failureClass}"
+            : $"Substitute {failedToolOrBinary} -> {replacementToolOrBinary} after {failureClass} for: {utterance.Trim()}";
+        _ = await ObserveKnotAsync(
+            brain,
+            new KnotObservation($"tool:{replacementToolOrBinary.Trim()}", KnotModality.ToolBinding, null, "resonance/error-recovery", [failedKnot, errorKnot, "knot:substitution"], OutcomeScore: 0.94f, Summary: summary),
+            ct).ConfigureAwait(false);
+    }
+
     public ValueTask<SleepConsolidationReport> RunSleepConsolidationAsync(
         BrainId brain, int minClusterEpisodes = 2,
         Func<IReadOnlyList<CognitiveEpisodeTrace>, CancellationToken, Task<string?>>? optionalTeacherSynthesizer = null,

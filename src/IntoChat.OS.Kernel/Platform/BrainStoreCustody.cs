@@ -22,12 +22,13 @@ public static class BrainStoreCustody
         var custody = services.GetRequiredService<IMasterKeyCustody>();
         var actualKind = HostCustodyHosting.ResolveCustodyKind(custody);
         var configuration = services.GetService<IConfiguration>();
-        if (IntoChatOSNames.IsSovereignTopology(configuration?[IntoChatOSNames.TopologyKey]))
+        var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration?[IntoChatOSNames.TopologyKey]);
+        if (isSovereign)
         {
             ValidateSovereignStore(services, configuration, options, custody, actualKind);
         }
 
-        ValidateDeclaredCustodyInstance(options.Custody, custody, actualKind);
+        ValidateDeclaredCustodyInstance(options.Custody, custody, actualKind, isSovereign);
     }
 
     private static void ValidateSovereignStore(
@@ -37,10 +38,10 @@ public static class BrainStoreCustody
         IMasterKeyCustody custody,
         MasterKeyCustodyKind actualKind)
     {
-        if (custody is FileMasterKeyCustody or ConfiguredMasterKeyCustody)
+        if (custody is FileMasterKeyCustody or ConfiguredMasterKeyCustody or DpapiUserMasterKeyCustody or LinuxUserKeyringCustody)
         {
             throw new InvalidOperationException(
-                "Sovereign OS forbids plaintext file or env-configured master key custody; use TPM2, PortableFido2, EphemeralRam, or StrongBox.");
+                "Sovereign OS forbids plaintext file, env-configured, or local user fallback custody; use TPM2, PortableFido2, EphemeralRam, or StrongBox.");
         }
 
         if (services.GetService<IMachineKeyProtector>() is KeyFileMachineKeyProtector)
@@ -61,11 +62,23 @@ public static class BrainStoreCustody
         }
     }
 
-    private static void ValidateDeclaredCustodyInstance(MasterKeyCustodyKind declared, IMasterKeyCustody custody, MasterKeyCustodyKind actualKind)
+    private static void ValidateDeclaredCustodyInstance(
+        MasterKeyCustodyKind declared,
+        IMasterKeyCustody custody,
+        MasterKeyCustodyKind actualKind,
+        bool isSovereign)
     {
-        if (declared == MasterKeyCustodyKind.Tpm && custody is ConfiguredMasterKeyCustody or FileMasterKeyCustody)
+        if (declared == MasterKeyCustodyKind.Tpm)
         {
-            throw new InvalidOperationException("TPM custody requires an available hardware TPM 2.0 or Windows Platform Crypto Provider.");
+            if (custody is ConfiguredMasterKeyCustody or FileMasterKeyCustody)
+            {
+                throw new InvalidOperationException("TPM custody requires an available hardware TPM 2.0 or Windows Platform Crypto Provider.");
+            }
+
+            if (isSovereign && custody is DpapiUserMasterKeyCustody or LinuxUserKeyringCustody)
+            {
+                throw new InvalidOperationException("Sovereign OS TPM custody requires a hardware TPM 2.0 or Windows Platform Crypto Provider.");
+            }
         }
 
         if (declared == MasterKeyCustodyKind.PortableFido2 && custody is not PortableFido2Argon2Custody && actualKind != MasterKeyCustodyKind.PortableFido2)

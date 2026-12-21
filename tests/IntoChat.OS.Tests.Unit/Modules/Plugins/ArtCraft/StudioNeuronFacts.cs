@@ -8,8 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.ArtCraft.Tests;
 
-// The plain studio neuron (06-06a). The Unit tier runs each fact on TestOS.
-// Opening a served app is proven against a live MCP server in ArtCraftStudioFacts.
 public sealed class StudioNeuronFacts(ArtCraftFixture fixture) : IClassFixture<ArtCraftFixture>
 {
     private static readonly BrainId FactsBrain = new("facts");
@@ -51,44 +49,48 @@ public sealed class StudioNeuronFacts(ArtCraftFixture fixture) : IClassFixture<A
         var ct = TestContext.Current.CancellationToken;
         RecordingMcpToolConnectionNeuron.Calls.Clear();
         RecordingMcpToolConnectionNeuron.DropFirstRunCall = true;
+        await using var os = CreateMcpStudioTestOs();
+        using var person = os.Edge.Enter(os.Edge.Person("facts", "facts", FactsBrain));
+        var studio = os.Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
 
+        await AssertPdfCraftProtocolAsync(studio, ct);
+        await AssertFilmCraftProtocolAsync(studio, ct);
+    }
+
+    private static TestOS CreateMcpStudioTestOs()
+    {
         var services = new ServiceCollection();
         services.Configure<ArtCraftModuleOptions>(o =>
         {
             o.BaseUrl = "http://artcraft-suite:8000";
             o.WorkspaceMountRoot = "/workspaces";
         });
-
-        await using var os = TestOS.Local(o =>
+        var os = TestOS.Local(o =>
         {
             o.DefaultBrain = FactsBrain;
             o.Services = services.BuildServiceProvider();
         });
         os.Register<ArtCraftStudioNeuron>();
         os.Register<RecordingMcpToolConnectionNeuron>();
+        return os;
+    }
 
-        using var person = os.Edge.Enter(os.Edge.Person("facts", "facts", FactsBrain));
-        var studio = os.Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
-
-        // 1. PdfCraft uses doc_open -> command_run ("id") -> render_preview -> doc_save (with extracted doc id) + auto-reconnects on first drop
+    private static async Task AssertPdfCraftProtocolAsync(IArtCraftStudio studio, CancellationToken ct)
+    {
         var pdfResult = await studio.EditDocument(
-            "pdfcraft",
-            "/work/contracts/nda.pdf",
-            "pdf.optimizeAndOcr",
-            "{\"dpi\":300}",
-            "/work/contracts/nda.ocr.pdf",
-            ct: ct);
+            "pdfcraft", "/work/contracts/nda.pdf", "pdf.optimizeAndOcr", "{\"dpi\":300}", "/work/contracts/nda.ocr.pdf", ct: ct);
 
         Assert.Equal("pdfcraft", pdfResult.App);
         Assert.Equal("/work/contracts/nda.pdf", pdfResult.InputDocument);
         Assert.Equal("/work/contracts/nda.ocr.pdf", pdfResult.OutputDocument);
         Assert.Equal("data:image/png;base64,QUJD", pdfResult.PreviewDataUrl);
-
         Assert.Contains(RecordingMcpToolConnectionNeuron.Calls, c => c.Tool == "doc_open" && c.Args.Contains("/workspaces/brains/facts/workspace/contracts/nda.pdf", StringComparison.Ordinal));
         Assert.Contains(RecordingMcpToolConnectionNeuron.Calls, c => c.Tool == "command_run" && c.Args.Contains("\"id\":\"pdf.optimizeAndOcr\"", StringComparison.Ordinal));
         Assert.Contains(RecordingMcpToolConnectionNeuron.Calls, c => c.Tool == "doc_save" && c.Args.Contains("\"doc\":7", StringComparison.Ordinal));
+    }
 
-        // 2. FilmCraft uses media_import with paths array and skips save when SaveTool is null
+    private static async Task AssertFilmCraftProtocolAsync(IArtCraftStudio studio, CancellationToken ct)
+    {
         RecordingMcpToolConnectionNeuron.Calls.Clear();
         var filmResult = await studio.EditDocument("filmcraft", "clips/intro.mp4", "timeline.razor", "{\"track\":\"V1\"}", ct: ct);
         Assert.Equal("/work/intro.edited.mp4", filmResult.OutputDocument);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,13 +22,18 @@ class HostTrayAndOrbController extends ChangeNotifier {
     this.onSwitchMascot,
     this.onSnapOrbToEdge,
     this.onDeepLink,
+    this.onWebBridgeReady,
     this.localCache = const CompanionLocalCache(),
-  }) {
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now {
     channel.setMethodCallHandler(_handleNativeCall);
   }
 
+  static const Duration _paletteDebounceWindow = Duration(milliseconds: 80);
+
   final MethodChannel channel;
   final CompanionLocalCache localCache;
+  final DateTime Function() _now;
   final VoidCallback? onStartVoiceRecord;
   final VoidCallback? onOpenChat;
   final VoidCallback? onOpenConsole;
@@ -35,9 +42,11 @@ class HostTrayAndOrbController extends ChangeNotifier {
   final ValueChanged<String>? onSwitchMascot;
   final ValueChanged<Offset>? onSnapOrbToEdge;
   final ValueChanged<Uri>? onDeepLink;
+  final ValueChanged<String>? onWebBridgeReady;
 
   InoPersonaState _personaState = InoPersonaState.idle;
   bool _companionOrbEnabled = false;
+  bool _disposed = false;
   String _mascotId = 'ino';
   String _globalHotkey = defaultTargetPlatform == TargetPlatform.macOS
       ? '⌘/+/'
@@ -45,11 +54,10 @@ class HostTrayAndOrbController extends ChangeNotifier {
   String _companionStateName = 'idle';
   double _audioLevel = 0.0;
   String? _activeToolLabel;
+  DateTime? _lastQuickPaletteAt;
 
   InoPersonaState get personaState => _personaState;
-
   bool get companionOrbEnabled => _companionOrbEnabled;
-
   String get mascotId => _mascotId;
   String get globalHotkey => _globalHotkey;
   String get companionStateName => _companionStateName;
@@ -61,35 +69,49 @@ class HostTrayAndOrbController extends ChangeNotifier {
     return kCompanionMascotIds.contains(lower) ? lower : 'ino';
   }
 
+  void triggerQuickPalette() {
+    if (_disposed) return;
+    final current = _now();
+    final previous = _lastQuickPaletteAt;
+    if (previous != null &&
+        current.difference(previous) < _paletteDebounceWindow) {
+      return;
+    }
+    _lastQuickPaletteAt = current;
+    onOpenConsole?.call();
+  }
+
   Future<void> syncPersonaState(InoPersonaState state) async {
-    if (_personaState == state && _companionStateName == state.name) return;
+    if (_disposed ||
+        (_personaState == state && _companionStateName == state.name)) {
+      return;
+    }
     _personaState = state;
     _companionStateName = state.name;
     notifyListeners();
     await _invokeSafe('updatePresenceState', {'state': state.name});
   }
 
-  /// Hydrates companion enabled/mascot state from local cache on startup so
-  /// preferences survive rebuilds and restarts without waiting for Kernel.
   Future<void> hydrateFromCache() async {
     final cached = await localCache.read();
-    if (cached == null) return;
+    if (_disposed || cached == null) return;
     final nextMascot = normalizeMascotId(cached.mascotId);
     final changed =
         _companionOrbEnabled != cached.enabled || _mascotId != nextMascot;
     _companionOrbEnabled = cached.enabled;
     _mascotId = nextMascot;
     if (changed) notifyListeners();
-    await _invokeSafe('setMascot', {'mascot': _mascotId});
-    await _invokeSafe('setCompanionOrbVisible', {
-      'visible': _companionOrbEnabled,
-      'enabled': _companionOrbEnabled,
-    });
+    await Future.wait([
+      _invokeSafe('setMascot', {'mascot': _mascotId}),
+      _invokeSafe('setCompanionOrbVisible', {
+        'visible': _companionOrbEnabled,
+        'enabled': _companionOrbEnabled,
+      }),
+    ]);
   }
 
-  /// Applies companion state projected from the Kernel without invoking
-  /// [onSwitchMascot] or [onCompanionOrbToggled], preventing echo loops.
   Future<void> applyFromKernel({String? mascotId, bool? enabled}) async {
+    if (_disposed) return;
     final nextMascot = mascotId != null
         ? normalizeMascotId(mascotId)
         : _mascotId;
@@ -100,27 +122,36 @@ class HostTrayAndOrbController extends ChangeNotifier {
     _mascotId = nextMascot;
     _companionOrbEnabled = nextEnabled;
     notifyListeners();
-    await localCache.write(
-      CompanionLocalConfig(enabled: _companionOrbEnabled, mascotId: _mascotId),
+    unawaited(
+      localCache.write(
+        CompanionLocalConfig(
+          enabled: _companionOrbEnabled,
+          mascotId: _mascotId,
+        ),
+      ),
     );
-    if (mascotChanged) {
-      await _invokeSafe('setMascot', {'mascot': _mascotId});
-    }
-    if (enabledChanged) {
-      await _invokeSafe('setCompanionOrbVisible', {
-        'visible': _companionOrbEnabled,
-        'enabled': _companionOrbEnabled,
-      });
-    }
+    await Future.wait([
+      if (mascotChanged) _invokeSafe('setMascot', {'mascot': _mascotId}),
+      if (enabledChanged)
+        _invokeSafe('setCompanionOrbVisible', {
+          'visible': _companionOrbEnabled,
+          'enabled': _companionOrbEnabled,
+        }),
+    ]);
   }
 
   Future<void> setCompanionOrbEnabled(bool enabled) async {
-    if (_companionOrbEnabled == enabled) return;
+    if (_disposed || _companionOrbEnabled == enabled) return;
     _companionOrbEnabled = enabled;
     notifyListeners();
     onCompanionOrbToggled?.call(enabled);
-    await localCache.write(
-      CompanionLocalConfig(enabled: _companionOrbEnabled, mascotId: _mascotId),
+    unawaited(
+      localCache.write(
+        CompanionLocalConfig(
+          enabled: _companionOrbEnabled,
+          mascotId: _mascotId,
+        ),
+      ),
     );
     await _invokeSafe('setCompanionOrbVisible', {
       'visible': enabled,
@@ -129,13 +160,19 @@ class HostTrayAndOrbController extends ChangeNotifier {
   }
 
   Future<void> setMascot(String mascotId) async {
+    if (_disposed) return;
     final normalized = normalizeMascotId(mascotId);
     if (_mascotId == normalized) return;
     _mascotId = normalized;
     notifyListeners();
     onSwitchMascot?.call(normalized);
-    await localCache.write(
-      CompanionLocalConfig(enabled: _companionOrbEnabled, mascotId: _mascotId),
+    unawaited(
+      localCache.write(
+        CompanionLocalConfig(
+          enabled: _companionOrbEnabled,
+          mascotId: _mascotId,
+        ),
+      ),
     );
     await _invokeSafe('setMascot', {'mascot': normalized});
   }
@@ -191,43 +228,63 @@ class HostTrayAndOrbController extends ChangeNotifier {
       case 'openChat':
         onOpenChat?.call();
       case 'openConsole':
-        onOpenConsole?.call();
+        triggerQuickPalette();
       case 'openSettings':
         onOpenSettings?.call();
       case 'switchMascot':
-        final raw = args is Map
-            ? (args['mascot'] ?? args['mascotId']) as String?
-            : null;
-        if (raw != null && raw.isNotEmpty) {
-          await setMascot(raw);
-        } else {
-          final idx = kCompanionMascotIds.indexOf(_mascotId);
-          final next =
-              kCompanionMascotIds[(idx + 1) % kCompanionMascotIds.length];
-          await setMascot(next);
-        }
+        await _handleSwitchMascotCall(args);
       case 'snapOrbToEdge':
-        if (args is Map) {
-          final dx = (args['dx'] ?? args['x'] ?? 0) as num;
-          final dy = (args['dy'] ?? args['y'] ?? 0) as num;
-          onSnapOrbToEdge?.call(Offset(dx.toDouble(), dy.toDouble()));
-        }
+        _handleSnapOrbCall(args);
       case 'openDeepLink':
-        final rawUri = args is Map ? args['uri'] as String? : null;
-        final parsed = rawUri != null ? Uri.tryParse(rawUri) : null;
-        if (parsed != null) onDeepLink?.call(parsed);
+        _handleOpenDeepLinkCall(args);
       case 'toggleCompanionOrb':
-        final next = args is Map && args['enabled'] is bool
-            ? args['enabled'] as bool
-            : !_companionOrbEnabled;
-        _companionOrbEnabled = next;
-        notifyListeners();
-        onCompanionOrbToggled?.call(next);
+        _handleToggleOrbCall(args);
+      case 'webBridgeReady':
+        final windowId = args is Map ? args['windowId'] as String? : null;
+        if (windowId != null && windowId.isNotEmpty) {
+          onWebBridgeReady?.call(windowId);
+        }
     }
+  }
+
+  Future<void> _handleSwitchMascotCall(dynamic args) async {
+    final raw = args is Map
+        ? (args['mascot'] ?? args['mascotId']) as String?
+        : null;
+    if (raw != null && raw.isNotEmpty) {
+      await setMascot(raw);
+      return;
+    }
+    final idx = kCompanionMascotIds.indexOf(_mascotId);
+    final next = kCompanionMascotIds[(idx + 1) % kCompanionMascotIds.length];
+    await setMascot(next);
+  }
+
+  void _handleSnapOrbCall(dynamic args) {
+    if (args is! Map) return;
+    final dx = (args['dx'] ?? args['x'] ?? 0) as num;
+    final dy = (args['dy'] ?? args['y'] ?? 0) as num;
+    onSnapOrbToEdge?.call(Offset(dx.toDouble(), dy.toDouble()));
+  }
+
+  void _handleOpenDeepLinkCall(dynamic args) {
+    final rawUri = args is Map ? args['uri'] as String? : null;
+    final parsed = rawUri != null ? Uri.tryParse(rawUri) : null;
+    if (parsed != null) onDeepLink?.call(parsed);
+  }
+
+  void _handleToggleOrbCall(dynamic args) {
+    final next = args is Map && args['enabled'] is bool
+        ? args['enabled'] as bool
+        : !_companionOrbEnabled;
+    _companionOrbEnabled = next;
+    notifyListeners();
+    onCompanionOrbToggled?.call(next);
   }
 
   @override
   void dispose() {
+    _disposed = true;
     channel.setMethodCallHandler(null);
     super.dispose();
   }

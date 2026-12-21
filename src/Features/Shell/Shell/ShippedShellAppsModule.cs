@@ -122,7 +122,7 @@ public sealed class ShippedShellAppsModule : Module
                 .GroupBy(static b => b.Manifest.SkillId, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(static g => g.Key, static g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            foreach (var skillId in AutoMountedSkillIds.Concat(bundles.Keys.Where(static k => k is "intochat/software-engineering" or "intochat/creative-studio")))
+            foreach (var skillId in AutoMountedSkillIds.Concat(bundles.Keys.Where(static k => k is "intochat/software-engineering" or "intochat/creative-studio" or "intochat/remove-background")))
             {
                 if (!bundles.TryGetValue(skillId, out var bundle))
                 {
@@ -161,13 +161,8 @@ public sealed class ShippedShellAppsModule : Module
         }
 
         private async Task<string[]?> EnsureScriptMountedAsync(
-            IBehaviorHost host,
-            Dictionary<string, BehaviorScriptManifest> mounted,
-            string scriptId,
-            string source,
-            string sha,
-            string experienceId,
-            CancellationToken ct)
+            IBehaviorHost host, Dictionary<string, BehaviorScriptManifest> mounted, string scriptId,
+            string source, string sha, string experienceId, CancellationToken ct)
         {
             if (mounted.TryGetValue(scriptId, out var existing)
                 && string.Equals(existing.Sha256, sha, StringComparison.OrdinalIgnoreCase)
@@ -184,11 +179,7 @@ public sealed class ShippedShellAppsModule : Module
                 return null;
             }
 
-            if (result.Manifest is not null)
-            {
-                mounted[scriptId] = result.Manifest;
-            }
-
+            if (result.Manifest is not null) { mounted[scriptId] = result.Manifest; }
             return result.Manifest?.ScopedContracts ?? [];
         }
 

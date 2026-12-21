@@ -1,6 +1,8 @@
 using System.Reflection;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules;
+using DigitalBrain.State;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
@@ -39,17 +41,27 @@ public sealed class InfrastructureModule : DigitalBrain.Modules.Module
             var home = sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration);
             return new AtomicSqliteNeuronStore(Path.Combine(home.RootPath, "neurons.atomic.db"));
         });
-        services.TryAddSingleton<IGraphBCsrStore>(sp =>
-            sp.GetService<SovereignGraphBCsrStore>()
-            ?? new SovereignGraphBCsrStore(
-                sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration),
-                sp.GetService<IMasterKeyCustody>()));
-        services.TryAddSingleton<ICompactableVectorStore>(sp =>
-            sp.GetService<SlabBrainVectorStore>()
-            ?? new SlabBrainVectorStore(
-                sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration),
-                sp.GetService<IMasterKeyCustody>()));
+        RegisterStorageStores(services, configuration);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, TableStorageHook>());
         services.TryAddSingleton<IConsentedFolderRootProvider, WindowsConsentedFolderRootProvider>();
+    }
+
+    private static void RegisterStorageStores(IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton<IGraphBCsrStore>(sp =>
+            sp.GetService<SovereignGraphBCsrStore>()
+            ?? new SovereignGraphBCsrStore(sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration), sp.GetService<IMasterKeyCustody>()));
+        services.TryAddSingleton<ICompactableVectorStore>(sp =>
+            sp.GetService<SlabBrainVectorStore>()
+            ?? new SlabBrainVectorStore(sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration), sp.GetService<IMasterKeyCustody>()));
+        services.TryAddSingleton(sp => sp.GetService<SqliteBrainGraphStore>() ?? new SqliteBrainGraphStore(sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration)));
+        services.TryAddSingleton<IBrainGraphStore>(sp =>
+            sp.GetService<RelateDbBrainGraphStore>()
+            ?? new RelateDbBrainGraphStore(sp.GetRequiredService<RelateDb.IRelateGraphs>(), sp.GetRequiredService<SqliteBrainGraphStore>(), sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration), sp.GetService<IMasterKeyCustody>()));
+        services.TryAddSingleton(sp => sp.GetService<SqliteTableStore>() ?? new SqliteTableStore(sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration)));
+        if (!string.Equals(configuration[LocalRunDefaults.EnabledKey("postgres")], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            services.TryAddSingleton<ITableStore>(static sp => sp.GetRequiredService<SqliteTableStore>());
+        }
     }
 }

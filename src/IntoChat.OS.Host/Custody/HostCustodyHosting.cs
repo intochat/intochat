@@ -25,10 +25,13 @@ public static class HostCustodyHosting
         ArgumentNullException.ThrowIfNull(configuration);
 
         var requestedKind = ResolveRequestedKind(services, configuration);
+        var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
+        var hasConfiguredMasterKey = !string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.MasterKeyConfigurationKey]);
+        var usesLocalDefaults = IntoChatOSNames.UsesLocalModuleDefaults(configuration[IntoChatOSNames.TopologyKey]);
         if (requestedKind == MasterKeyCustodyKind.Tpm
-            || (requestedKind is null && OperatingSystem.IsMacOS() && string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.MasterKeyConfigurationKey])))
+            || (requestedKind is null && !hasConfiguredMasterKey && usesLocalDefaults))
         {
-            RegisterPlatformTpmCustody(services);
+            RegisterPlatformTpmCustody(services, configuration, isSovereign);
         }
         else if (requestedKind == MasterKeyCustodyKind.PortableFido2)
         {
@@ -90,11 +93,12 @@ public static class HostCustodyHosting
         return null;
     }
 
-    private static void RegisterPlatformTpmCustody(IServiceCollection services)
+    private static void RegisterPlatformTpmCustody(IServiceCollection services, IConfiguration configuration, bool isSovereign)
     {
+        var custodyDirectory = ResolveLocalCustodyDirectory(configuration);
         if (OperatingSystem.IsWindows())
         {
-            RegisterWindowsTpmCustody(services);
+            RegisterWindowsTpmCustody(services, custodyDirectory, isSovereign);
         }
         else if (OperatingSystem.IsMacOS())
         {
@@ -102,11 +106,33 @@ public static class HostCustodyHosting
         }
         else if (OperatingSystem.IsLinux())
         {
-            services.RemoveAll<IMasterKeyCustody>();
-            services.AddSingleton<IMasterKeyCustody>(static _ => DevTpmRm0Transport.IsAvailable()
-                ? new LinuxTpm2MasterKeyCustody()
-                : throw new InvalidOperationException("Linux TPM 2.0 Resource Manager (/dev/tpmrm0) is not available on this machine."));
+            RegisterLinuxCustody(services, custodyDirectory, isSovereign);
         }
+    }
+
+    private static string? ResolveLocalCustodyDirectory(IConfiguration configuration)
+    {
+        var home = SovereignHome.Resolve(configuration);
+        return home.IsInMemory ? null : Path.Combine(home.RootPath, "custody");
+    }
+
+    private static void RegisterLinuxCustody(IServiceCollection services, string? custodyDirectory, bool isSovereign)
+    {
+        services.RemoveAll<IMasterKeyCustody>();
+        if (DevTpmRm0Transport.IsAvailable())
+        {
+            services.AddSingleton<IMasterKeyCustody>(static _ => new LinuxTpm2MasterKeyCustody());
+            return;
+        }
+
+        if (!isSovereign)
+        {
+            services.AddSingleton<IMasterKeyCustody>(_ => new LinuxUserKeyringCustody(custodyDirectory));
+            return;
+        }
+
+        services.AddSingleton<IMasterKeyCustody>(static _ =>
+            throw new InvalidOperationException("Linux TPM 2.0 Resource Manager (/dev/tpmrm0) is not available on this machine."));
     }
 
     public static PortableFido2Argon2Custody EnrollOrUnlockPortableCustody(
@@ -168,12 +194,23 @@ public static class HostCustodyHosting
     }
 
     [SupportedOSPlatform("windows")]
-    private static void RegisterWindowsTpmCustody(IServiceCollection services)
+    private static void RegisterWindowsTpmCustody(IServiceCollection services, string? custodyDirectory, bool isSovereign)
     {
         services.RemoveAll<IMasterKeyCustody>();
-        services.AddSingleton<IMasterKeyCustody>(static _ => WindowsCngTpmMasterKeyCustody.IsAvailable()
-            ? new WindowsCngTpmMasterKeyCustody()
-            : throw new InvalidOperationException("The Microsoft Platform Crypto Provider (TPM) is not available on this machine."));
+        if (WindowsCngTpmMasterKeyCustody.IsAvailable())
+        {
+            services.AddSingleton<IMasterKeyCustody>(static _ => new WindowsCngTpmMasterKeyCustody());
+            return;
+        }
+
+        if (!isSovereign)
+        {
+            services.AddSingleton<IMasterKeyCustody>(_ => new DpapiUserMasterKeyCustody(custodyDirectory));
+            return;
+        }
+
+        services.AddSingleton<IMasterKeyCustody>(static _ =>
+            throw new InvalidOperationException("The Microsoft Platform Crypto Provider (TPM) is not available on this machine."));
     }
 
     [SupportedOSPlatform("macos")]

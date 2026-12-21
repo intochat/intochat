@@ -1,6 +1,7 @@
 using System.ClientModel;
 using DigitalBrain;
 using DigitalBrain.Brains;
+using IntoChat.OS.Modules.AI.Clients;
 using IntoChat.OS.Modules.AI.Connections;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,7 @@ internal sealed partial class ProviderClientBuilder
             return services.GetRequiredService<InferenceConnectionClients>().CreateChatClient(new BrainId(brainId), nodeConnId, nodeModelId);
         }
 
+        if (TryCreateCliChatClient(resolved) is { } cliClient) { return cliClient; }
         if (LocalRuntimeInventory.IsDeviceProvider(resolved.Provider)) { return await CreateDeviceChatClientAsync(resolved, ct).ConfigureAwait(false); }
 
         var credentials = CredentialsFor(brainId);
@@ -29,6 +31,13 @@ internal sealed partial class ProviderClientBuilder
             token => BuildCloudChatClientAsync(brainId, resolved, configuration, token),
             token => AiIntegrations.KeyedProviders.Contains(resolved.Provider) ? credentials.GenerationOf(AiIntegrations.IdOf(resolved.Provider), token) : Task.FromResult(0L));
     }
+
+    private static IChatClient? TryCreateCliChatClient(ResolvedModel resolved) => resolved.Provider switch
+    {
+        AiProvider.ClaudeCli => new ClaudeCliChatClient(resolved.Model, resolved.Reasoning),
+        AiProvider.CodexCli => new CodexCliChatClient(resolved.Model, resolved.Reasoning),
+        _ => null,
+    };
 
     private static IChatClient PinResolvedOptions(IChatClient inner, ResolvedModel resolved)
         => new ChatClientBuilder(inner).ConfigureOptions(request =>

@@ -110,6 +110,8 @@ internal static class SettingsProviderProjection
         AiProvider.LlamaCpp => "llama.cpp (GGUF)",
         AiProvider.FoundryLocal => "Foundry Local",
         AiProvider.Antigravity => "Antigravity",
+        AiProvider.ClaudeCli => "Claude Code CLI",
+        AiProvider.CodexCli => "Codex CLI",
         AiProvider.AzureFoundry => "Azure AI Foundry (Cloud Platform)",
         _ => ProviderTable.Get(provider)?.DisplayName ?? fallback,
     };
@@ -119,6 +121,8 @@ internal static class SettingsProviderProjection
         {
             AiProvider.AzureFoundry => isCloudProviderReady(provider) ? "Ready · Managed Entra ID" : "Not configured",
             AiProvider.Antigravity => isCloudProviderReady(provider) ? "Ready · agy CLI" : "Not detected (install agy CLI)",
+            AiProvider.ClaudeCli => isCloudProviderReady(provider) ? "Ready · claude CLI" : "Not detected (install claude CLI)",
+            AiProvider.CodexCli => isCloudProviderReady(provider) ? "Ready · codex CLI" : "Not detected (install codex CLI)",
             AiProvider.FoundryLocal => FormatDeviceRuntime(deviceView, RuntimeId.FoundryLocal, "Not available"),
             AiProvider.LlamaCpp => FormatDeviceRuntime(deviceView, RuntimeId.LlamaCpp, "On-demand · 0 installed"),
             AiProvider.Ollama => FormatOllamaStatus(deviceView, localEndpoint, readyLocalOllamaCount),

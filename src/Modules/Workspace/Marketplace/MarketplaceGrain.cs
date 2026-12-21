@@ -1,4 +1,5 @@
 using DigitalBrain.Access;
+using DigitalBrain.Graph;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Apps.Installations;
 using Orleans.Runtime;
@@ -27,6 +28,42 @@ internal sealed class MarketplaceGrain(
     public Task<SkillManifest[]> ListSkills() => _core.ListSkills();
     public Task<SkillBundle?> ReadSkill(string skillId) => _core.ReadSkill(skillId);
     public Task UpsertSkill(SkillBundle bundle) => _core.UpsertSkill(bundle);
+
+    public Task<KnowledgePackManifest[]> ListKnowledgePacks() => ListKnowledgePacksCore(store);
+
+    public Task<KnowledgePackManifest?> ReadKnowledgePack(string packCid) => ReadKnowledgePackCore(store, packCid);
+
+    public Task UpsertKnowledgePack(KnowledgePackManifest manifest) => UpsertKnowledgePackCoreAsync(store, callerAmbient, manifest);
+
+    internal static Task<KnowledgePackManifest[]> ListKnowledgePacksCore(IPersistentState<MarketplaceState> store)
+        => Task.FromResult((store.State.KnowledgePacks ?? []).OrderBy(static p => p.Name, StringComparer.OrdinalIgnoreCase).ToArray());
+
+    internal static Task<KnowledgePackManifest?> ReadKnowledgePackCore(IPersistentState<MarketplaceState> store, string packCid)
+    {
+        if (string.IsNullOrWhiteSpace(packCid)) { return Task.FromResult<KnowledgePackManifest?>(null); }
+        var normalized = packCid.Trim();
+        return Task.FromResult((store.State.KnowledgePacks ?? [])
+            .FirstOrDefault(p => string.Equals(p.PackCid.Value, normalized, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    internal static async Task UpsertKnowledgePackCoreAsync(
+        IPersistentState<MarketplaceState> store,
+        ICallerAmbient? callerAmbient,
+        KnowledgePackManifest manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentException.ThrowIfNullOrWhiteSpace(manifest.PackCid.Value);
+        ArgumentException.ThrowIfNullOrWhiteSpace(manifest.Name);
+        _ = MarketplaceAuthHelpers.EnsureAuthenticatedCaller(callerAmbient, "publish knowledge packs");
+        var next = (store.State.KnowledgePacks ?? [])
+            .Where(p => !string.Equals(p.PackCid.Value, manifest.PackCid.Value, StringComparison.OrdinalIgnoreCase))
+            .Append(manifest)
+            .OrderBy(static p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        store.State = store.State with { KnowledgePacks = next };
+        await store.WriteStateAsync().ConfigureAwait(true);
+    }
+
     public Task<CapabilityArtifact?> Resolve(string publisher, string slug, string? version, string? digest, CancellationToken ct = default)
         => _core.Resolve(publisher, slug, version, digest, ct);
     public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)

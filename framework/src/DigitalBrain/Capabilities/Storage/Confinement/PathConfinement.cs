@@ -174,13 +174,33 @@ public static class PathConfinement
             var next = Path.Combine(current, parts[i]);
             if (!Exists(next))
             {
+                if (IsReparsePointOrLink(next)) { throw new ConfinementDenied(ConfinementReason.LinkEscape); }
                 for (var j = i; j < parts.Length; j++) { current = Path.Combine(current, parts[j]); }
                 return Path.TrimEndingDirectorySeparator(current);
             }
-            var target = Info(next).ResolveLinkTarget(returnFinalTarget: true);
-            current = target is null ? next : Path.TrimEndingDirectorySeparator(target.FullName);
+
+            var target = ResolveLinkTargetSafe(next);
+            current = target is null ? next : Path.TrimEndingDirectorySeparator(target);
         }
+
         return Path.TrimEndingDirectorySeparator(current);
+    }
+
+    private static bool IsReparsePointOrLink(string path)
+    {
+        try
+        {
+            return new FileInfo(path).LinkTarget is not null
+                || new DirectoryInfo(path).LinkTarget is not null
+                || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return false; }
+    }
+
+    private static string? ResolveLinkTargetSafe(string path)
+    {
+        try { return Info(path).ResolveLinkTarget(returnFinalTarget: true)?.FullName; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { throw new ConfinementDenied(ConfinementReason.LinkEscape); }
     }
 
     private static void Deny(string full, PathFlavor flavor, string? osStateDir, string? secretsDir)

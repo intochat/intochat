@@ -3,7 +3,10 @@ using System.Text.Json;
 using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Agents.Tools;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Screens;
+using IntoChat.OS.Modules.Flutter.Workspace;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.Logging;
@@ -13,16 +16,19 @@ using ModelContextProtocol.Server;
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 
 [McpServerToolType]
-internal sealed class ScreenTools(
+internal sealed partial class ScreenTools(
     INeuronProxies brain,
     McpCaller caller,
     ILogger<ScreenTools> logger,
-    IBrainCapabilityPolicy? capabilityPolicy = null) : KernelToolBase(caller, logger)
+    IBrainCapabilityPolicy? capabilityPolicy = null,
+    TimeProvider? timeProvider = null) : KernelToolBase(caller, logger)
 {
     private const string ListName = CanonicalScreenTools.ListName;
     private const string ReadName = CanonicalScreenTools.ReadName;
     private const string ActName = CanonicalScreenTools.ActName;
     private const string ComposeName = CanonicalScreenTools.ComposeName;
+    private static readonly TimeSpan StudioMountWaitBudget = TimeSpan.FromMilliseconds(150);
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     private IScreenDirectory Directory(string tool) => brain.Get<IScreenDirectory>(IScreenDirectory.Key(Stamp(tool).Brain.Value));
     private IDynamicScreen DynamicScreen(string tool, string screenId) => brain.Get<IDynamicScreen>(IDynamicScreen.Key(Stamp(tool).Brain.Value, screenId));
@@ -55,9 +61,34 @@ internal sealed class ScreenTools(
         => ExecuteAsync<ScreenTools>(async () =>
         {
             await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
+            var windowOpenUri = await TryPrepareStudioOpenAsync(ActName, appId, value, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (windowOpenUri is not null && !result.Message.Contains("os://window/open", StringComparison.OrdinalIgnoreCase))
+            {
+                result = result with { Message = $"{result.Message} ({windowOpenUri})" };
+            }
             return McpToolResults.Json(result, KernelMcpJsonContext.Default.ScreenActionResult);
         });
+
+    internal static string BuildWindowOpenUri(string appId, string? doc = null)
+        => OperationTool.BuildWindowOpenUri(appId, doc);
+
+    private async Task<string?> TryPrepareStudioOpenAsync(string tool, string appId, string? value, CancellationToken ct)
+    {
+        var shortId = appId.Trim();
+        if (shortId.StartsWith("app.", StringComparison.OrdinalIgnoreCase)) { shortId = shortId[4..]; }
+        if (!ArtCraftCatalog.IsArtCraftApp(shortId)) { return null; }
+        var brainId = Stamp(tool).Brain.Value;
+        try { _ = await brain.Get<IWorkspace>(IWorkspace.Key(brainId)).OpenWindow(shortId).WaitAsync(ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { LogStudioPrepSkipped(logger, ex, shortId); }
+        try { _ = await ArtCraftWebEndpoints.WaitForStudioBridgeReadyAsync(brainId, shortId, StudioMountWaitBudget, _timeProvider, ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { LogStudioPrepSkipped(logger, ex, shortId); }
+        var doc = !string.IsNullOrWhiteSpace(value) && (value.Contains('/', StringComparison.Ordinal) || value.Contains('.', StringComparison.Ordinal)) ? value : null;
+        return BuildWindowOpenUri(shortId, doc);
+    }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional studio window open or bridge handshake skipped for '{AppId}'.")]
+    private static partial void LogStudioPrepSkipped(ILogger logger, Exception exception, string appId);
 
     [McpServerTool(Name = ComposeName), Description(CanonicalScreenTools.ComposeDescription)]
     public Task<CallToolResult> Compose(

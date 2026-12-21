@@ -37,9 +37,42 @@ public sealed record ConfirmationPlan(
 
     public const string AskKind = "confirmation.ask";
 
+    public const string FolderRootGrantKind = "grant.folder-root";
+
     public string[] Options { get; init; } = [];
 
     public int? RecommendedOptionIndex { get; init; }
+
+    public static ConfirmationPlan AskFolderRootConsent(
+        string id,
+        string folderPath,
+        string? toolName = null,
+        TimeSpan? expiry = null,
+        bool allowReadOnlyOnce = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
+        var normalized = folderPath.Trim();
+        var reason = string.IsNullOrWhiteSpace(toolName)
+            ? $"An action needs access to '{normalized}'."
+            : $"Tool '{toolName.Trim()}' needs access to '{normalized}'.";
+        string[] options = allowReadOnlyOnce
+            ? ["Allow once (read-only)", "Allow folder for this session", "Always allow this folder"]
+            : ["Allow folder for this session", "Always allow this folder"];
+        var body = allowReadOnlyOnce
+            ? $"{reason}\n1. Allow once (read-only)\n2. Allow folder for this session (Recommended)\n3. Always allow this folder"
+            : $"{reason}\n1. Allow folder for this session (Recommended)\n2. Always allow this folder";
+        return Ask(
+            id,
+            $"Allow access to '{normalized}'?",
+            options,
+            recommended: allowReadOnlyOnce ? 1 : 0,
+            body: body,
+            targetLabel: normalized,
+            expiry: expiry,
+            kind: FolderRootGrantKind,
+            subject: normalized);
+    }
 
     public static ConfirmationPlan Ask(
         string id, string question, string[] options, int? recommended = null, string? body = null,

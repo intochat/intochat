@@ -6,7 +6,7 @@ using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 
-internal sealed record LlamaCppAssetFile(string FileName, Uri Url, long Bytes, string Sha256);
+internal sealed record LlamaCppAssetFile(string FileName, Uri Url, long Bytes, string? Sha256);
 
 internal sealed record LlamaCppModelSpec(
     ModelId Id,
@@ -14,7 +14,12 @@ internal sealed record LlamaCppModelSpec(
     LlamaCppAssetFile? Mmproj,
     bool IsSparseMoe,
     bool UsesLazyMmap,
-    string? ChatTemplate = null)
+    string? ChatTemplate = null,
+    int MaxContextTokens = 131_072,
+    bool UsesHybridGlobalAttention = false,
+    int GlobalAttentionLayers = 0,
+    int TotalLayers = 0,
+    int KvHeads = 0)
 {
     public long TotalBytes => Weights.Bytes + (Mmproj?.Bytes ?? 0L);
 }
@@ -81,6 +86,26 @@ internal static class LlamaCppModels
         UsesLazyMmap: false,
         ChatTemplate: "chatml");
 
+    public static readonly LlamaCppModelSpec MuseGlimmer15 = new(
+        Id: KnownModels.MuseGlimmer15.Id,
+        Weights: new LlamaCppAssetFile(
+            "Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+            new Uri("https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/resolve/main/Muse-Glimmer-1.5-30B-Q4_K_M.gguf"),
+            15_500_000_000L,
+            null),
+        Mmproj: new LlamaCppAssetFile(
+            "mmproj-Muse-Glimmer-1.5-30B-F16.gguf",
+            new Uri("https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/resolve/main/mmproj-Muse-Glimmer-1.5-30B-F16.gguf"),
+            1_500_000_000L,
+            null),
+        IsSparseMoe: false,
+        UsesLazyMmap: true,
+        MaxContextTokens: 1_048_576,
+        UsesHybridGlobalAttention: true,
+        GlobalAttentionLayers: 13,
+        TotalLayers: 52,
+        KvHeads: 2);
+
     public static readonly FrozenDictionary<string, LlamaCppModelSpec> Catalog =
         new Dictionary<string, LlamaCppModelSpec>(StringComparer.OrdinalIgnoreCase)
         {
@@ -88,6 +113,7 @@ internal static class LlamaCppModels
             [Qwen25Coder14BUncensored.Id.Value] = Qwen25Coder14BUncensored,
             [MiniCpm515BA25BUncensored.Id.Value] = MiniCpm515BA25BUncensored,
             [Lfm317BUncensored.Id.Value] = Lfm317BUncensored,
+            [MuseGlimmer15.Id.Value] = MuseGlimmer15,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static LlamaCppBinaryPackage SelectBinaryPackage(Hardware hardware)
@@ -155,21 +181,16 @@ internal static class LlamaCppModels
         ArgumentException.ThrowIfNullOrWhiteSpace(weightsPath);
         ArgumentNullException.ThrowIfNull(hardware);
 
+        var clampedCtx = HardwareReadinessTierEvaluator.ClampContextForHardware(spec, contextWindowTokens, hardware);
         var args = new List<string>(24)
         {
-            "-m", weightsPath,
-            "--alias", spec.Id.Value,
-            "--host", "127.0.0.1",
-            "--port", port.ToString(CultureInfo.InvariantCulture),
-            "-c", Math.Clamp(contextWindowTokens, 512, 1_048_576).ToString(CultureInfo.InvariantCulture),
-            "--jinja",
-            "--no-warmup",
-            "-np", "1",
+            "-m", weightsPath, "--alias", spec.Id.Value, "--host", "127.0.0.1",
+            "--port", port.ToString(CultureInfo.InvariantCulture), "-c", clampedCtx.ToString(CultureInfo.InvariantCulture),
+            "--jinja", "--no-warmup", "-np", "1",
         };
-
         if (!string.IsNullOrWhiteSpace(spec.ChatTemplate)) { args.AddRange(["--chat-template", spec.ChatTemplate]); }
         if (!string.IsNullOrWhiteSpace(mmprojPath) && File.Exists(mmprojPath)) { args.AddRange(["--mmproj", mmprojPath]); }
-        AppendAccelerationArgs(args, spec, contextWindowTokens, hardware);
+        AppendAccelerationArgs(args, spec, clampedCtx, hardware);
         if (spec.UsesLazyMmap) { args.AddRange(["--load-mode", "mmap"]); }
         args.AddRange(["-t", Math.Clamp(Environment.ProcessorCount / 2, 2, 16).ToString(CultureInfo.InvariantCulture)]);
         return [.. args];

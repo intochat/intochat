@@ -22,6 +22,8 @@ public interface IDevice
     [ReadOnlyCall, Interleaves] Task<DeviceView> Read();
     Task Use(ModelRole role, ModelId model);
     Task Install(ModelId model);
+    Task Pause(ModelId model);
+    Task Resume(ModelId model);
     Task Cancel(ModelId model);
     Task Remove(ModelId model);
 }
