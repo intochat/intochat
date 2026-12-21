@@ -116,7 +116,7 @@
     <PackageVersion Include="Livekit.Rtc.Dotnet" Version="0.1.9" />
     <PackageVersion Include="NAudio" Version="3.3.0" />
     <PackageVersion Include="NLayer" Version="3.0.1" />
-    <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
+    <PackageVersion Include="MimeKit.Core" Version="5.1.1" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageVersion Include="Pulumi" Version="3.121.0" />
     <PackageVersion Include="Pulumi.Automation" Version="3.121.0" />
