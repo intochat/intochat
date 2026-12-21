@@ -123,8 +123,7 @@ public readonly record struct NeuronId : IParsable<NeuronId>
     public override string ToString() => Type.Value is null ? string.Empty : $"{Brain.Value}/{Type.Value}/{Key.Value}";
 }
 
-[JsonConverter(typeof(SingleScalarJsonConverter<ActivationThreshold>))]
-public readonly record struct ActivationThreshold : IScalarValue<ActivationThreshold, float>
+public readonly record struct ActivationThreshold
 {
     public ActivationThreshold(float value)
     {
@@ -137,8 +136,6 @@ public readonly record struct ActivationThreshold : IScalarValue<ActivationThres
     }
 
     public float Value { get; }
-
-    public static ActivationThreshold CreateChecked(float value) => new(value);
 
     public bool IsReachedBy(float squashedActivation) => squashedActivation >= Value;
 }

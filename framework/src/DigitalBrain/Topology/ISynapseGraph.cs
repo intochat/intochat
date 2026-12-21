@@ -6,6 +6,8 @@ using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Topology;
 
+public readonly record struct SynapseRoute(ISynapse Synapse, NeuronDescriptor Target);
+
 public interface ISynapseGraph
 {
     void Connect(ISynapse synapse);
@@ -16,9 +18,9 @@ public interface ISynapseGraph
 
     IReadOnlyList<SynapseSnapshot> ExportSnapshots();
 
-    void NotifyWeightsModified();
+    IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(INeuronRuntime neuronRuntime, NeuronId? publisherId);
 
-    CompiledAdjacencySnapshot GetCompiledSnapshot(INeuronRuntime neuronRuntime);
+    IReadOnlyList<ISynapse> ResolveVetoSynapses(INeuronRuntime neuronRuntime, NeuronId? publisherId, NeuronDescriptor subscriber);
 }
 
 public sealed class InMemorySynapseGraph : ISynapseGraph
@@ -26,15 +28,14 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
     private readonly Lock _mutationGate = new();
     private readonly Dictionary<SynapseId, ISynapse> _synapsesById = [];
     private readonly ActivationThreshold _defaultThreshold;
-    private readonly float _maxExcitatoryRowBudget;
     private long _synapseVersion;
-    private CompiledAdjacencySnapshot? _compiledSnapshot;
+    private MemoizedRoutingTable? _memoizedTable;
 
     public InMemorySynapseGraph(IOptions<BrainOptions>? options = null)
     {
-        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
-        _defaultThreshold = validated.DefaultActivationThreshold;
-        _maxExcitatoryRowBudget = validated.MaxExcitatoryRowBudget;
+        var opts = options?.Value ?? new BrainOptions();
+        opts.EnsureValid();
+        _defaultThreshold = new ActivationThreshold(opts.Propagation.DefaultActivationThreshold);
     }
 
     public void Connect(ISynapse synapse)
@@ -50,7 +51,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
 
             _synapsesById.Add(synapse.Id, synapse);
             _synapseVersion++;
-            _compiledSnapshot = null;
+            _memoizedTable = null;
         }
     }
 
@@ -60,7 +61,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         {
             if (!_synapsesById.Remove(synapseId)) { return false; }
             _synapseVersion++;
-            _compiledSnapshot = null;
+            _memoizedTable = null;
             return true;
         }
     }
@@ -76,128 +77,121 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
     public IReadOnlyList<SynapseSnapshot> ExportSnapshots()
     {
         ISynapse[] copy;
-        lock (_mutationGate)
-        {
-            copy = [.. _synapsesById.Values];
-        }
-
+        lock (_mutationGate) { copy = [.. _synapsesById.Values]; }
         return [.. copy.Where(static s => s.CanSnapshot).Select(static s => s.ToSnapshot())];
     }
 
-    public void NotifyWeightsModified()
+    public IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(INeuronRuntime neuronRuntime, NeuronId? publisherId)
     {
-        lock (_mutationGate)
-        {
-            _synapseVersion++;
-            _compiledSnapshot = null;
-        }
+        var table = GetOrBuildMemoizedTable(neuronRuntime);
+        if (publisherId is null) { return table.ExternalRoutes; }
+        if (table.RoutesByNeuron.TryGetValue(publisherId.Value, out var routes)) { return routes; }
+
+        var unmountedSource = NeuronDescriptor.Unmounted(publisherId.Value, _defaultThreshold);
+        return BuildRoutesForSource(unmountedSource, table.Neurons, table.AllSynapses);
     }
 
-    public CompiledAdjacencySnapshot GetCompiledSnapshot(INeuronRuntime neuronRuntime)
+    public IReadOnlyList<ISynapse> ResolveVetoSynapses(
+        INeuronRuntime neuronRuntime,
+        NeuronId? publisherId,
+        NeuronDescriptor subscriber)
+    {
+        var table = GetOrBuildMemoizedTable(neuronRuntime);
+        var publisherDesc = publisherId is { } id
+            ? (neuronRuntime.TryGetDescriptor(id, out var mounted) ? mounted : NeuronDescriptor.Unmounted(id, _defaultThreshold))
+            : (NeuronDescriptor?)null;
+
+        var vetoes = new List<ISynapse>();
+        foreach (var synapse in table.AllSynapses)
+        {
+            if (synapse is not VetoSynapse) { continue; }
+            var sourceMatches = publisherDesc is { } pub
+                ? synapse.Source.IsSatisfiedBy(pub)
+                : synapse.Source.MatchesExternalStimulus;
+            if (sourceMatches && synapse.Target.IsSatisfiedBy(subscriber))
+            {
+                vetoes.Add(synapse);
+            }
+        }
+
+        return vetoes;
+    }
+
+    private MemoizedRoutingTable GetOrBuildMemoizedTable(INeuronRuntime neuronRuntime)
     {
         ArgumentNullException.ThrowIfNull(neuronRuntime);
-        var currentNeuronVersion = neuronRuntime.TopologyVersion;
-        var current = Volatile.Read(ref _compiledSnapshot);
-        if (current is not null
-            && current.NeuronVersion == currentNeuronVersion
-            && current.SynapseVersion == Volatile.Read(ref _synapseVersion))
+        var neuronVer = neuronRuntime.TopologyVersion;
+        var current = Volatile.Read(ref _memoizedTable);
+        if (current is not null && current.NeuronVersion == neuronVer && current.SynapseVersion == Volatile.Read(ref _synapseVersion))
         {
             return current;
         }
 
         lock (_mutationGate)
         {
-            currentNeuronVersion = neuronRuntime.TopologyVersion;
-            if (_compiledSnapshot is not null
-                && _compiledSnapshot.NeuronVersion == currentNeuronVersion
-                && _compiledSnapshot.SynapseVersion == _synapseVersion)
+            neuronVer = neuronRuntime.TopologyVersion;
+            if (_memoizedTable is not null && _memoizedTable.NeuronVersion == neuronVer && _memoizedTable.SynapseVersion == _synapseVersion)
             {
-                return _compiledSnapshot;
+                return _memoizedTable;
             }
 
-            var rebuilt = BuildSnapshot(
-                neuronRuntime.GetNeurons(),
-                currentNeuronVersion,
-                [.. _synapsesById.Values],
-                _synapseVersion,
-                _defaultThreshold,
-                _maxExcitatoryRowBudget);
-            Volatile.Write(ref _compiledSnapshot, rebuilt);
+            var rebuilt = BuildTable(neuronRuntime.GetNeurons(), [.. _synapsesById.Values], neuronVer, _synapseVersion);
+            Volatile.Write(ref _memoizedTable, rebuilt);
             return rebuilt;
         }
     }
 
-    internal static void CompileRow(
-        int sourceIndex,
+    private static MemoizedRoutingTable BuildTable(
         IReadOnlyList<NeuronDescriptor> neurons,
-        IReadOnlyList<ISynapse> rowSynapses,
-        float maxExcitatoryRowBudget,
-        List<CompiledAdjacencyEdge> destination)
+        ISynapse[] synapses,
+        long neuronVersion,
+        long synapseVersion)
     {
-        var positiveSum = 0f;
-        var pairs = new List<(int TargetIndex, ISynapse Synapse)>();
-        foreach (var synapse in rowSynapses)
+        var byNeuron = new Dictionary<NeuronId, SynapseRoute[]>(neurons.Count);
+        foreach (var source in neurons)
         {
-            for (var dst = 0; dst < neurons.Count; dst++)
+            byNeuron[source.Id] = BuildRoutesForSource(source, neurons, synapses);
+        }
+
+        var external = new List<SynapseRoute>();
+        foreach (var synapse in synapses)
+        {
+            if (!synapse.Source.MatchesExternalStimulus) { continue; }
+            foreach (var target in neurons)
             {
-                if (dst == sourceIndex || !synapse.Target.IsSatisfiedBy(neurons[dst])) { continue; }
-                pairs.Add((dst, synapse));
-                if (synapse.IsExcitatory)
+                if (synapse.Target.IsSatisfiedBy(target)) { external.Add(new SynapseRoute(synapse, target)); }
+            }
+        }
+
+        return new MemoizedRoutingTable(neuronVersion, synapseVersion, [.. neurons], synapses, byNeuron, [.. external]);
+    }
+
+    private static SynapseRoute[] BuildRoutesForSource(
+        NeuronDescriptor source,
+        IReadOnlyList<NeuronDescriptor> targets,
+        ISynapse[] synapses)
+    {
+        var routes = new List<SynapseRoute>();
+        foreach (var synapse in synapses)
+        {
+            if (!synapse.Source.IsSatisfiedBy(source)) { continue; }
+            foreach (var target in targets)
+            {
+                if (target.Id != source.Id && synapse.Target.IsSatisfiedBy(target))
                 {
-                    var w = synapse.Weight.EffectiveWeight;
-                    if (w > 0f) { positiveSum += w; }
+                    routes.Add(new SynapseRoute(synapse, target));
                 }
             }
         }
 
-        var scale = positiveSum > maxExcitatoryRowBudget ? maxExcitatoryRowBudget / positiveSum : 1f;
-        foreach (var (dst, synapse) in pairs)
-        {
-            destination.Add(new CompiledAdjacencyEdge(dst, synapse, synapse.IsExcitatory ? scale : 1f));
-        }
+        return [.. routes];
     }
 
-    private static CompiledAdjacencySnapshot BuildSnapshot(
-        IReadOnlyList<NeuronDescriptor> neuronList,
-        long neuronVersion,
-        ISynapse[] synapses,
-        long synapseVersion,
-        ActivationThreshold defaultThreshold,
-        float maxExcitatoryRowBudget)
-    {
-        NeuronDescriptor[] neurons = [.. neuronList];
-        var indices = new Dictionary<NeuronId, int>(neurons.Length);
-        var buckets = new List<ISynapse>[neurons.Length];
-        for (var i = 0; i < neurons.Length; i++)
-        {
-            indices[neurons[i].Id] = i;
-            buckets[i] = [];
-        }
-
-        var externalBucket = new List<ISynapse>();
-        foreach (var synapse in synapses)
-        {
-            if (synapse.Source.MatchesExternalStimulus) { externalBucket.Add(synapse); }
-            for (var src = 0; src < neurons.Length; src++)
-            {
-                if (synapse.Source.IsSatisfiedBy(neurons[src])) { buckets[src].Add(synapse); }
-            }
-        }
-
-        var offsets = new int[neurons.Length + 1];
-        var outgoing = new List<CompiledAdjacencyEdge>();
-        for (var src = 0; src < neurons.Length; src++)
-        {
-            offsets[src] = outgoing.Count;
-            CompileRow(src, neurons, buckets[src], maxExcitatoryRowBudget, outgoing);
-        }
-
-        offsets[neurons.Length] = outgoing.Count;
-        var externalEdges = new List<CompiledAdjacencyEdge>();
-        CompileRow(sourceIndex: -1, neurons, externalBucket, maxExcitatoryRowBudget, externalEdges);
-
-        return new CompiledAdjacencySnapshot(
-            neuronVersion, synapseVersion, neurons, indices, synapses,
-            offsets, [.. outgoing], [.. externalEdges], defaultThreshold, maxExcitatoryRowBudget);
-    }
+    private sealed record MemoizedRoutingTable(
+        long NeuronVersion,
+        long SynapseVersion,
+        NeuronDescriptor[] Neurons,
+        ISynapse[] AllSynapses,
+        Dictionary<NeuronId, SynapseRoute[]> RoutesByNeuron,
+        SynapseRoute[] ExternalRoutes);
 }

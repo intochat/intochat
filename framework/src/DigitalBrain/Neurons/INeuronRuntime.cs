@@ -31,8 +31,9 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
 
     public InMemoryNeuronRuntime(IOptions<BrainOptions>? options = null)
     {
-        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
-        _defaultThreshold = validated.DefaultActivationThreshold;
+        var opts = options?.Value ?? new BrainOptions();
+        opts.EnsureValid();
+        _defaultThreshold = new ActivationThreshold(opts.Propagation.DefaultActivationThreshold);
     }
 
     public long TopologyVersion => Volatile.Read(ref _version);
@@ -97,8 +98,7 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
 
     public async ValueTask DisposeAsync()
     {
-        var keys = _slots.Keys.ToArray();
-        foreach (var key in keys)
+        foreach (var key in _slots.Keys.ToArray())
         {
             if (_slots.TryRemove(key, out var slot))
             {
@@ -116,14 +116,8 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         public async ValueTask ActivateAsync(CancellationToken ct)
         {
             await _mailboxGate.WaitAsync(ct);
-            try
-            {
-                await neuron.OnActivatedAsync(ct);
-            }
-            finally
-            {
-                _ = _mailboxGate.Release();
-            }
+            try { await neuron.OnActivatedAsync(ct); }
+            finally { _ = _mailboxGate.Release(); }
         }
 
         public async IAsyncEnumerable<Signal> ExecuteSerializedTurnAsync(
@@ -138,19 +132,13 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
                     yield return signal;
                 }
             }
-            finally
-            {
-                _ = _mailboxGate.Release();
-            }
+            finally { _ = _mailboxGate.Release(); }
         }
 
         public async ValueTask DeactivateAndDisposeAsync(CancellationToken ct)
         {
             await _mailboxGate.WaitAsync(ct);
-            try
-            {
-                await neuron.OnDeactivatedAsync(ct);
-            }
+            try { await neuron.OnDeactivatedAsync(ct); }
             finally
             {
                 _ = _mailboxGate.Release();
