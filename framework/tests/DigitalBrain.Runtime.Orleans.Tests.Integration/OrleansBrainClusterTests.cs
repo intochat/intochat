@@ -1,12 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
-using DigitalBrain.Plasticity;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Runtime.Orleans.Persistence;
-using DigitalBrain.Serialization;
-using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
-using DigitalBrain.Synapses;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Hosting;
 using Orleans.TestingHost;
@@ -14,29 +9,13 @@ using Xunit;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 
-[SignalContract("test.int.ask@1")]
-public sealed record IntegrationAskSignal(string Text) : Signal, ITextSignal
-{
-    public static SignalTypeId ContractId { get; } = new("test.int.ask@1");
-}
+public sealed record IntegrationAskSignal(string Text) : Signal;
 
-[SignalContract("test.int.mid@1")]
-public sealed record IntegrationMidSignal(string Text) : Signal, ITextSignal
-{
-    public static SignalTypeId ContractId { get; } = new("test.int.mid@1");
-}
+public sealed record IntegrationMidSignal(string Text) : Signal;
 
-[SignalContract("test.int.reply@1")]
-public sealed record IntegrationReplySignal(string Text) : Signal, ITextSignal
-{
-    public static SignalTypeId ContractId { get; } = new("test.int.reply@1");
-}
+public sealed record IntegrationReplySignal(string Text) : Signal;
 
-[SignalContract("test.int.note@1")]
-public sealed record IntegrationNoteSignal(string Text) : Signal, ITextSignal
-{
-    public static SignalTypeId ContractId { get; } = new("test.int.note@1");
-}
+public sealed record IntegrationNoteSignal(string Text) : Signal;
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(IntegrationAskSignal))]
@@ -52,10 +31,10 @@ public sealed class DigitalBrainTestSiloConfigurator : ISiloConfigurator
         _ = siloBuilder.UseDigitalBrainOrleans(registry =>
         {
             _ = registry
-                .RegisterSignal<IntegrationAskSignal>(IntegrationAskSignal.ContractId.Value, IntegrationTestSignalJsonContext.Default)
-                .RegisterSignal<IntegrationMidSignal>(IntegrationMidSignal.ContractId.Value, IntegrationTestSignalJsonContext.Default)
-                .RegisterSignal<IntegrationReplySignal>(IntegrationReplySignal.ContractId.Value, IntegrationTestSignalJsonContext.Default)
-                .RegisterSignal<IntegrationNoteSignal>(IntegrationNoteSignal.ContractId.Value, IntegrationTestSignalJsonContext.Default);
+                .RegisterSignal<IntegrationAskSignal>("test.int.ask@1", IntegrationTestSignalJsonContext.Default)
+                .RegisterSignal<IntegrationMidSignal>("test.int.mid@1", IntegrationTestSignalJsonContext.Default)
+                .RegisterSignal<IntegrationReplySignal>("test.int.reply@1", IntegrationTestSignalJsonContext.Default)
+                .RegisterSignal<IntegrationNoteSignal>("test.int.note@1", IntegrationTestSignalJsonContext.Default);
         });
     }
 }
@@ -88,8 +67,6 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 {
     private OrleansBrainFactory Factory => fixture.SiloServices.GetRequiredService<OrleansBrainFactory>();
 
-    private IBrainPersistenceStore Store => fixture.SiloServices.GetRequiredService<IBrainPersistenceStore>();
-
     private ISignalStream SignalStream => fixture.SiloServices.GetRequiredService<ISignalStream>();
 
     [Fact]
@@ -98,41 +75,34 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-hop-{Guid.NewGuid():N}");
         await using var brain = Factory.CreateBrain(brainId);
-        var sensorId = new NeuronId(brainId, new NeuronType("sensor"), new NeuronKey("s1"));
-        var motorId = new NeuronId(brainId, new NeuronType("motor"), new NeuronKey("m1"));
+        var sensorId = new NeuronId(brainId, "sensor", "s1");
+        var motorId = new NeuronId(brainId, "motor", "m1");
 
         await brain.MountAsync(new RelayNeuron(sensorId, static s => new IntegrationMidSignal($"{((IntegrationAskSignal)s.Payload).Text}->mid")), ct);
         await brain.MountAsync(new RelayNeuron(motorId, static s => new IntegrationReplySignal($"{((IntegrationMidSignal)s.Payload).Text}->reply")), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("ext-sensor"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(sensorId), new SignalContractSpecification(IntegrationAskSignal.ContractId), new SynapseWeight(0.9f)), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("sensor-motor"), NeuronSpecifications.ForNeuron(sensorId), NeuronSpecifications.ForNeuron(motorId), new SignalContractSpecification(IntegrationMidSignal.ContractId), new SynapseWeight(0.9f)), ct);
+        await brain.ConnectAsync(new Synapse(new SynapseId("ext-sensor"), NeuronSelector.Any, NeuronSelector.For(sensorId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(new Synapse(new SynapseId("sensor-motor"), NeuronSelector.For(sensorId), NeuronSelector.For(motorId), 0.9f, signalType: SignalTypes.Of<IntegrationMidSignal>()), ct);
 
         var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("ping"), ct: ct);
         Assert.Equal("ping->mid->reply", reply.Text);
     }
 
     [Fact]
-    public async Task VetoSynapse_BlocksTargetNeuron_AndEmitsDiagnosticToWal()
+    public async Task VetoSynapse_BlocksTargetNeuron()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-veto-{Guid.NewGuid():N}");
         await using var brain = Factory.CreateBrain(brainId);
-        var importedId = new NeuronId(brainId, new NeuronType("imported"), new NeuronKey("m1"));
+        var importedId = new NeuronId(brainId, "imported", "m1");
         var fired = false;
 
         await brain.MountAsync(new ImportedNeuron(importedId, () => fired = true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("ext-imp"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(importedId), new SignalContractSpecification(IntegrationAskSignal.ContractId), new SynapseWeight(0.9f)), ct);
-        await brain.ConnectAsync(new VetoSynapse(new SynapseId("owner-veto"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(importedId), new SignalContractSpecification(IntegrationAskSignal.ContractId), "policy-block"), ct);
+        await brain.ConnectAsync(new Synapse(new SynapseId("ext-imp"), NeuronSelector.Any, NeuronSelector.For(importedId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(new VetoSynapse(new SynapseId("owner-veto"), NeuronSelector.Any, NeuronSelector.For(importedId), SignalTypes.Of<IntegrationAskSignal>()), ct);
 
-        var results = new List<SignalEnvelope>();
-        await foreach (var env in brain.StimulateAsync(new IntegrationAskSignal("blocked"), ct: ct))
-        {
-            results.Add(env);
-        }
+        await foreach (var _ in brain.StimulateAsync(new IntegrationAskSignal("blocked"), ct: ct)) { }
 
         Assert.False(fired);
-        Assert.Contains(results, static e => e.Payload is SynapseVetoed);
-        var vetoWal = await Store.ReadSignalWalAsync(new SignalStreamTopic(brainId, SynapseVetoed.ContractId), 0L, ct: ct);
-        _ = Assert.Single(vetoWal);
     }
 
     [Fact]
@@ -141,14 +111,14 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-stream-{Guid.NewGuid():N}");
         await using var brain = Factory.CreateBrain(brainId);
-        var sub = new SubscriptionId("durable-sub-1");
+        const string sub = "durable-sub-1";
 
         await brain.PublishAsync(new IntegrationNoteSignal("first"), ct);
         await brain.PublishAsync(new IntegrationNoteSignal("second"), ct);
 
         var firstBatch = await ReadCountAsync(brain.On<IntegrationNoteSignal>(subscriptionId: sub, ct: ct), 2, ct);
         Assert.Equal(["first", "second"], [.. firstBatch.Select(static e => e.Signal.Text)]);
-        await SignalStream.CommitCursorAsync(new SignalStreamTopic(brainId, IntegrationNoteSignal.ContractId), sub, firstBatch[1].Cursor, ct);
+        await SignalStream.CommitCursorAsync(new SignalStreamTopic(brainId, SignalTypes.Of<IntegrationNoteSignal>()), sub, firstBatch[1].Cursor, ct);
 
         await brain.PublishAsync(new IntegrationNoteSignal("third"), ct);
         var resumed = await ReadCountAsync(brain.On<IntegrationNoteSignal>(subscriptionId: sub, ct: ct), 1, ct);
@@ -157,23 +127,31 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task FeedbackAsync_AppliesThreeFactorPlasticityOnPlasticSynapse()
+    public async Task OpenBrainAsync_HydratesPersistedSynapsesAndLearnedDeltasAcrossInstances()
     {
         var ct = TestContext.Current.CancellationToken;
-        var brainId = new BrainId($"brain-plastic-{Guid.NewGuid():N}");
-        await using var brain = Factory.CreateBrain(brainId);
-        var motorId = new NeuronId(brainId, new NeuronType("motor"), new NeuronKey("m1"));
+        var brainId = new BrainId($"brain-persist-{Guid.NewGuid():N}");
+        var motorId = new NeuronId(brainId, "motor", "m1");
         var synapseId = new SynapseId("plastic-1");
+        float expectedDelta;
 
-        await brain.MountAsync(new RelayNeuron(motorId, static _ => new IntegrationReplySignal("ok")), ct);
-        await brain.ConnectAsync(new PlasticWeightedSynapse(synapseId, NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(motorId), new SignalContractSpecification(IntegrationAskSignal.ContractId), new SynapseWeight(0.5f)), ct);
+        await using (var brain1 = Factory.CreateBrain(brainId))
+        {
+            await brain1.MountAsync(new RelayNeuron(motorId, static _ => new IntegrationReplySignal("ok")), ct);
+            await brain1.ConnectAsync(new Synapse(synapseId, NeuronSelector.Any, NeuronSelector.For(motorId), 0.5f, plastic: true, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
 
-        var traceId = new CausalTraceId("trace-plastic-1");
-        await foreach (var _ in brain.StimulateAsync(new IntegrationAskSignal("go"), new StimulusOptions(TraceId: traceId), ct)) { }
+            const string traceId = "trace-plastic-1";
+            await foreach (var _ in brain1.StimulateAsync(new IntegrationAskSignal("go"), new StimulusOptions(TraceId: traceId), ct)) { }
 
-        await brain.FeedbackAsync(traceId, new OutcomeValence(0.8f), ct);
-        var plastic = Assert.IsType<PlasticWeightedSynapse>(Assert.Single(brain.GetSynapses(), s => s.Id == synapseId));
-        Assert.True(plastic.Weight.LearnedDelta > 0f);
+            await brain1.FeedbackAsync(traceId, 0.8f, ct);
+            var learned = Assert.IsType<Synapse>(Assert.Single(brain1.GetSynapses(), s => s.Id == synapseId));
+            Assert.True(learned.LearnedDelta > 0f);
+            expectedDelta = learned.LearnedDelta;
+        }
+
+        await using var brain2 = await Factory.OpenBrainAsync(brainId, ct: ct);
+        var reloaded = Assert.IsType<Synapse>(Assert.Single(brain2.GetSynapses(), s => s.Id == synapseId));
+        Assert.Equal(expectedDelta, reloaded.LearnedDelta);
     }
 
     private static async Task<List<BrainEvent<TSignal>>> ReadCountAsync<TSignal>(
@@ -193,12 +171,15 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 
     private sealed class RelayNeuron(NeuronId id, Func<SignalEnvelope, Signal> map) : NeuronBase(id)
     {
-        protected override async IAsyncEnumerable<Signal> ReactAsync(
-            SignalEnvelope stimulus,
+        public override async IAsyncEnumerable<Signal> ReactAsync(
+            IReadOnlyList<SignalEnvelope> stimuli,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
             await Task.CompletedTask;
-            yield return map(stimulus);
+            foreach (var stimulus in stimuli)
+            {
+                yield return map(stimulus);
+            }
         }
     }
 

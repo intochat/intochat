@@ -1,7 +1,5 @@
 using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
-using DigitalBrain.Plasticity;
-using DigitalBrain.Propagation;
 using DigitalBrain.Streams;
 using DigitalBrain.Topology;
 
@@ -13,8 +11,6 @@ public sealed class BrainBuilder
     private BrainConfig _config;
     private INeuronRuntime? _neuronRuntime;
     private ISynapseGraph? _synapseGraph;
-    private ISignalPropagator? _propagator;
-    private ISynapsePlasticity? _plasticity;
     private ISignalStream? _signalStream;
     private TimeProvider? _timeProvider;
 
@@ -57,20 +53,6 @@ public sealed class BrainBuilder
         return this;
     }
 
-    public BrainBuilder WithSignalPropagator(ISignalPropagator propagator)
-    {
-        ArgumentNullException.ThrowIfNull(propagator);
-        _propagator = propagator;
-        return this;
-    }
-
-    public BrainBuilder WithPlasticity(ISynapsePlasticity plasticity)
-    {
-        ArgumentNullException.ThrowIfNull(plasticity);
-        _plasticity = plasticity;
-        return this;
-    }
-
     public BrainBuilder WithSignalStream(ISignalStream signalStream)
     {
         ArgumentNullException.ThrowIfNull(signalStream);
@@ -93,9 +75,7 @@ public sealed class BrainBuilder
             config: _config,
             neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(),
             synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(),
-            propagator: _propagator ?? new SignalPropagator(),
-            plasticity: _plasticity ?? new EligibilityTracePlasticity(_config.Plasticity),
-            signalStream: _signalStream ?? new InMemorySignalStream(_config.Streams),
+            signalStream: _signalStream ?? new InMemorySignalStream(_config),
             timeProvider: _timeProvider ?? TimeProvider.System);
     }
 }

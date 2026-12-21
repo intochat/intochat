@@ -1,6 +1,4 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Specifications;
-using DigitalBrain.Synapses;
 using DigitalBrain.Testing;
 using Xunit;
 
@@ -25,8 +23,8 @@ public sealed class WavePropagationAndConcurrencyFacts
 
         await host.Brain.MountAsync(n1, ct);
         await host.Brain.MountAsync(n2, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s1"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(n1.Id), 0.9f, SignalSpecifications.OfType<PingSignal>()), ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s2"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(n2.Id), 0.6f, SignalSpecifications.OfType<PingSignal>()), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("s1"), NeuronSelector.Any, NeuronSelector.For(n1.Id), 0.9f, signalType: SignalTypes.Of<PingSignal>()), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("s2"), NeuronSelector.Any, NeuronSelector.For(n2.Id), 0.6f, signalType: SignalTypes.Of<PingSignal>()), ct);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
@@ -41,17 +39,17 @@ public sealed class WavePropagationAndConcurrencyFacts
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = TestBrainHost.Create("coincidence-brain");
-        var targetId = new NeuronId(host.Brain.Id, new NeuronType("target"), new NeuronKey("main"));
-        var target = new DelegateNeuron(targetId, _ => [new PongSignal("fired")], threshold: new ActivationThreshold(0.6f));
+        var targetId = new NeuronId(host.Brain.Id, "target", "main");
+        var target = new DelegateNeuron(targetId, _ => [new PongSignal("fired")], threshold: 0.6f);
 
         await host.Brain.MountAsync(target, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("w1"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(targetId), 0.4f), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("w1"), NeuronSelector.Any, NeuronSelector.For(targetId), 0.4f), ct);
 
         var singleWave = await host.StimulateAndRecordAsync(new PingSignal("one"), ct: ct);
         WaveAssertions.AssertNotActivated(target);
         Assert.DoesNotContain(singleWave, static e => e.Payload is PongSignal);
 
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("w2"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(targetId), 0.4f), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("w2"), NeuronSelector.Any, NeuronSelector.For(targetId), 0.4f), ct);
         var combinedWave = await host.StimulateAndRecordAsync(new PingSignal("two"), ct: ct);
 
         var pong = WaveAssertions.AssertFired<PongSignal>(combinedWave);
@@ -64,8 +62,8 @@ public sealed class WavePropagationAndConcurrencyFacts
         TaskCompletionSource ownEntered,
         TaskCompletionSource peerEntered)
     {
-        var id = new NeuronId(brainId, new NeuronType("worker"), new NeuronKey(key));
-        return new DelegateNeuron(id, (stimuli, ct) => ReactWithBarrierAsync(key, ownEntered, peerEntered, ct));
+        var id = new NeuronId(brainId, "worker", key);
+        return new DelegateNeuron(id, (_, ct) => ReactWithBarrierAsync(key, ownEntered, peerEntered, ct));
     }
 
     private static async IAsyncEnumerable<Signal> ReactWithBarrierAsync(

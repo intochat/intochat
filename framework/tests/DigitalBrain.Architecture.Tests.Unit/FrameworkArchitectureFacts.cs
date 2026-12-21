@@ -1,7 +1,6 @@
 using System.Reflection;
-using System.Text.Json.Serialization;
+using System.Runtime.CompilerServices;
 using DigitalBrain.Serialization;
-using DigitalBrain.Specifications;
 using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
@@ -29,7 +28,7 @@ public sealed class FrameworkArchitectureFacts
     }
 
     [Fact]
-    public void DigitalBrainSourceFilesRespectLengthAndZeroCommentRules()
+    public void DigitalBrainSourceFilesRespectLengthFileCountAndZeroCommentRules()
     {
         var coreDir = LocateFrameworkCoreDirectory();
         var csFiles = Directory.GetFiles(coreDir, "*.cs", SearchOption.AllDirectories)
@@ -38,34 +37,39 @@ public sealed class FrameworkArchitectureFacts
             .ToArray();
 
         Assert.NotEmpty(csFiles);
+        Assert.True(csFiles.Length <= 20, $"Expected <= 20 core .cs files, found {csFiles.Length}.");
         foreach (var file in csFiles)
         {
             var lines = File.ReadAllLines(file);
-            Assert.True(lines.Length <= 250, $"{Path.GetFileName(file)} has {lines.Length} lines (max 250).");
+            Assert.True(lines.Length <= 240, $"{Path.GetFileName(file)} has {lines.Length} lines (max 240).");
             Assert.DoesNotContain(lines, static l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("/*", StringComparison.Ordinal));
         }
     }
 
     [Fact]
-    public void EveryPublicKernelPolymorphicTypeIsRegisteredInDigitalBrainJsonContext()
+    public void SignalIsAnEmptyAbstractRecordAndEveryPublicSynapseIsRegisteredInJsonContext()
     {
-        var required = typeof(Brain).Assembly.GetExportedTypes()
-            .Where(static t => t.IsClass && !t.IsAbstract && IsKernelPolymorphicType(t))
+        Assert.True(typeof(Signal).IsAbstract);
+        var declaredProps = typeof(Signal).GetProperties(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance);
+        Assert.Empty(declaredProps);
+
+        var customMethods = typeof(Signal)
+            .GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance)
+            .Where(static m => !m.IsSpecialName && m.GetCustomAttribute<CompilerGeneratedAttribute>() is null)
+            .Where(static m => m.Name is not ("Equals" or "GetHashCode" or "ToString" or "<Clone>$"))
+            .ToArray();
+        Assert.Empty(customMethods);
+
+        var synapses = typeof(Brain).Assembly.GetExportedTypes()
+            .Where(static t => t.IsClass && !t.IsAbstract && typeof(ISynapse).IsAssignableFrom(t))
             .ToArray();
 
-        Assert.NotEmpty(required);
-        foreach (var type in required)
+        Assert.NotEmpty(synapses);
+        foreach (var type in synapses)
         {
-            var typeInfo = DigitalBrainJsonContext.Default.GetTypeInfo(type);
-            Assert.True(typeInfo is not null, $"{type.FullName} must be registered on DigitalBrainJsonContext.");
+            Assert.NotNull(DigitalBrainJsonContext.Default.GetTypeInfo(type));
         }
     }
-
-    private static bool IsKernelPolymorphicType(Type type)
-        => typeof(Signal).IsAssignableFrom(type)
-            || typeof(ISynapse).IsAssignableFrom(type)
-            || typeof(INeuronSpecification).IsAssignableFrom(type)
-            || typeof(ISignalSpecification).IsAssignableFrom(type);
 
     private static string LocateFrameworkCoreDirectory()
     {

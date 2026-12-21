@@ -3,66 +3,37 @@ using DigitalBrain.Topology;
 
 namespace DigitalBrain.Plasticity;
 
-public readonly record struct OutcomeValence
-{
-    public static OutcomeValence Neutral { get; } = new(0f);
-    public static OutcomeValence Positive { get; } = new(1f);
-    public static OutcomeValence Negative { get; } = new(-1f);
-
-    public OutcomeValence(float value)
-    {
-        if (!float.IsFinite(value)) { throw new ArgumentOutOfRangeException(nameof(value)); }
-        Value = Math.Clamp(value, -1f, 1f);
-    }
-
-    public float Value { get; }
-
-    public bool IsNonZero => MathF.Abs(Value) > 1e-5f;
-}
-
-public readonly record struct CausalEligibilityTraceEntry(
+internal readonly record struct CausalEligibilityTraceEntry(
     SynapseId SynapseId,
     float PreSynapticActivation,
     float PostSynapticActivation,
     int PropagationHopDepth);
 
-public interface ISynapsePlasticity
-{
-    void RecordCausalTraversal(
-        CausalTraceId traceId,
-        SynapseId synapseId,
-        float preSynapticActivation,
-        float postSynapticActivation,
-        int propagationHopDepth);
-
-    int ApplyOutcomeFeedback(CausalTraceId traceId, OutcomeValence outcome, ISynapseGraph synapseGraph);
-}
-
-public sealed class EligibilityTracePlasticity : ISynapsePlasticity
+internal sealed class EligibilityTracePlasticity
 {
     private readonly Lock _gate = new();
-    private readonly OrderedDictionary<CausalTraceId, List<CausalEligibilityTraceEntry>> _traces = new();
+    private readonly OrderedDictionary<string, List<CausalEligibilityTraceEntry>> _traces = new(StringComparer.Ordinal);
     private readonly float _learningRate;
     private readonly float _hopDecayFactor;
     private readonly int _maxRetainedTraces;
 
-    public EligibilityTracePlasticity(BrainPlasticityConfig? config = null)
+    public EligibilityTracePlasticity(BrainConfig config)
     {
-        var cfg = config ?? new BrainPlasticityConfig();
-        cfg.EnsureValid();
-        _learningRate = cfg.LearningRate;
-        _hopDecayFactor = cfg.HopDecayFactor;
-        _maxRetainedTraces = cfg.MaxRetainedTraces;
+        ArgumentNullException.ThrowIfNull(config);
+        config.EnsureValid();
+        _learningRate = config.LearningRate;
+        _hopDecayFactor = config.HopDecay;
+        _maxRetainedTraces = config.MaxRetainedTraces;
     }
 
     public void RecordCausalTraversal(
-        CausalTraceId traceId,
+        string traceId,
         SynapseId synapseId,
         float preSynapticActivation,
         float postSynapticActivation,
         int propagationHopDepth)
     {
-        if (string.IsNullOrEmpty(traceId.Value) || string.IsNullOrEmpty(synapseId.Value) || postSynapticActivation <= 0f)
+        if (string.IsNullOrWhiteSpace(traceId) || string.IsNullOrEmpty(synapseId.Value) || postSynapticActivation <= 0f)
         {
             return;
         }
@@ -83,22 +54,24 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         }
     }
 
-    public int ApplyOutcomeFeedback(CausalTraceId traceId, OutcomeValence outcome, ISynapseGraph synapseGraph)
+    public async ValueTask<int> ApplyOutcomeFeedbackAsync(string traceId, float outcome, ISynapseGraph synapseGraph, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(synapseGraph);
-        if (string.IsNullOrEmpty(traceId.Value) || !outcome.IsNonZero) { return 0; }
+        if (string.IsNullOrWhiteSpace(traceId) || !float.IsFinite(outcome)) { return 0; }
+        var clampedOutcome = Math.Clamp(outcome, -1f, 1f);
+        if (MathF.Abs(clampedOutcome) <= 1e-5f) { return 0; }
 
         var snapshot = DetachTraceEntries(traceId);
         var modifiedCount = 0;
         foreach (var entry in snapshot)
         {
-            if (TryReinforceEntry(entry, outcome, synapseGraph)) { modifiedCount++; }
+            if (await TryReinforceEntryAsync(entry, clampedOutcome, synapseGraph, ct)) { modifiedCount++; }
         }
 
         return modifiedCount;
     }
 
-    private CausalEligibilityTraceEntry[] DetachTraceEntries(CausalTraceId traceId)
+    private CausalEligibilityTraceEntry[] DetachTraceEntries(string traceId)
     {
         lock (_gate)
         {
@@ -106,7 +79,7 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         }
     }
 
-    private bool TryReinforceEntry(CausalEligibilityTraceEntry entry, OutcomeValence outcome, ISynapseGraph synapseGraph)
+    private ValueTask<bool> TryReinforceEntryAsync(CausalEligibilityTraceEntry entry, float outcome, ISynapseGraph synapseGraph, CancellationToken ct)
     {
         var eligibility = Math.Clamp(
             MathF.Abs(entry.PreSynapticActivation)
@@ -114,10 +87,11 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
             * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth)),
             0f,
             1f);
-        if (eligibility <= 1e-6f) { return false; }
+        if (eligibility <= 1e-6f) { return ValueTask.FromResult(false); }
 
-        return synapseGraph.TryTransformSynapse(
+        return synapseGraph.TryTransformSynapseAsync(
             entry.SynapseId,
-            current => current is IPlasticSynapse plastic ? plastic.Reinforce(outcome, eligibility, _learningRate) : current);
+            current => current.Reinforce(outcome, eligibility, _learningRate),
+            ct);
     }
 }

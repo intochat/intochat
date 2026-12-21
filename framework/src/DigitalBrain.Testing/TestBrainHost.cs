@@ -81,8 +81,8 @@ public sealed class TestBrainHost : IAsyncDisposable
     }
 
     public float GetSynapseEffectiveWeight(SynapseId synapseId)
-        => _graph.TryGetSynapse(synapseId, out var synapse) && synapse is IWeightedSynapse weighted
-            ? weighted.Weight.EffectiveWeight
+        => _graph.TryGetSynapse(synapseId, out var synapse) && synapse is Synapse weighted
+            ? weighted.EffectiveWeight
             : 0f;
 
     public void AssertSynapseEffectiveWeight(SynapseId synapseId, float expected, float tolerance = 1e-4f)

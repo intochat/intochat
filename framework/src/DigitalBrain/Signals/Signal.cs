@@ -1,25 +1,45 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 
 namespace DigitalBrain;
 
 public abstract record Signal;
 
-public interface ITextSignal
+public static class SignalTypes
 {
-    string Text { get; }
+    private static readonly ConcurrentDictionary<Type, string> Cache = new();
+
+    public static void Register<TSignal>(string alias) where TSignal : Signal
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
+        Cache[typeof(TSignal)] = alias;
+    }
+
+    public static string Of<TSignal>() where TSignal : Signal => Resolve(typeof(TSignal));
+
+    public static string Of(Signal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        return Resolve(signal.GetType());
+    }
+
+    private static string Resolve(Type type)
+        => Cache.GetOrAdd(type, static t => (t.FullName ?? t.Name).Replace('+', '.'));
 }
 
 public sealed record SignalEnvelope
 {
     [JsonConstructor]
     public SignalEnvelope(
-        SignalId id,
-        CausalTraceId traceId,
-        SignalId? parentId,
+        string id,
+        string traceId,
+        string? parentId,
         DateTimeOffset occurredAt,
         NeuronId? publisher,
         Signal payload)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(traceId);
         ArgumentNullException.ThrowIfNull(payload);
         Id = id;
         TraceId = traceId;
@@ -29,11 +49,11 @@ public sealed record SignalEnvelope
         Payload = payload;
     }
 
-    public SignalId Id { get; }
+    public string Id { get; }
 
-    public CausalTraceId TraceId { get; }
+    public string TraceId { get; }
 
-    public SignalId? ParentId { get; }
+    public string? ParentId { get; }
 
     public DateTimeOffset OccurredAt { get; }
 
@@ -42,24 +62,12 @@ public sealed record SignalEnvelope
     public Signal Payload { get; }
 
     [JsonIgnore]
-    public SignalTypeId SignalType => SignalTypeId.Of(Payload);
+    public string SignalType => SignalTypes.Of(Payload);
 }
 
 public sealed record StimulusOptions(
-    CausalTraceId? TraceId = null,
-    SignalId? ParentId = null,
+    string? TraceId = null,
+    string? ParentId = null,
     NeuronId? Publisher = null,
-    int? MaxPropagationHops = null,
-    int? MaxFrontierWidth = null);
-
-[SignalContract("digitalbrain.synapse-vetoed@1")]
-public sealed record SynapseVetoed(
-    SynapseId SynapseId,
-    NeuronId BlockedNeuronId,
-    CausalTraceId TraceId,
-    SignalId TriggeringSignalId,
-    NeuronId? TriggeringPublisher,
-    string Reason) : Signal
-{
-    public static SignalTypeId ContractId { get; } = new("digitalbrain.synapse-vetoed@1");
-}
+    int? MaxHops = null,
+    int? MaxFrontier = null);

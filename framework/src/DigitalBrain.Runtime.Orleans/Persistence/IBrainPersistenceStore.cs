@@ -41,12 +41,12 @@ public interface IBrainPersistenceStore
 
     ValueTask CommitStreamCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
-        StreamCursor cursor,
+        string subscriptionId,
+        long cursor,
         CancellationToken ct = default);
 
-    ValueTask<StreamCursor?> GetStreamCursorAsync(
+    ValueTask<long?> GetStreamCursorAsync(
         SignalStreamTopic topic,
-        SubscriptionId subscriptionId,
+        string subscriptionId,
         CancellationToken ct = default);
 }
