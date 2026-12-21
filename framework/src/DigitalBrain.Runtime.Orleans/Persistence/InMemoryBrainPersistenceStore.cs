@@ -1,55 +1,13 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using DigitalBrain.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Persistence;
 
-public sealed class InMemoryBrainPersistenceStore(TimeProvider? timeProvider = null) : IBrainPersistenceStore
+public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
 {
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    private readonly Lock _stateLock = new();
-    private readonly Dictionary<NeuronId, NeuronStateRecord> _neuronStates = [];
     private readonly ConcurrentDictionary<SignalStreamTopic, TopicWal> _signalWals = new();
     private readonly ConcurrentDictionary<BrainId, BrainSynapseTable> _synapses = new();
     private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _cursors = new();
-    private long _etagVersion;
-
-    public ValueTask<NeuronStateRecord?> ReadNeuronStateAsync(NeuronId neuronId, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        lock (_stateLock)
-        {
-            return ValueTask.FromResult(_neuronStates.TryGetValue(neuronId, out var record) ? record : (NeuronStateRecord?)null);
-        }
-    }
-
-    public ValueTask<string> UpsertNeuronStateAsync(
-        NeuronId neuronId,
-        ReadOnlyMemory<byte> payload,
-        string? expectedETag,
-        CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        lock (_stateLock)
-        {
-            if (_neuronStates.TryGetValue(neuronId, out var existing))
-            {
-                if (expectedETag is not null && !string.Equals(existing.ETag, expectedETag, StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        $"ETag mismatch for neuron '{neuronId}': expected '{expectedETag}', actual '{existing.ETag}'.");
-                }
-            }
-            else if (expectedETag is not null)
-            {
-                throw new InvalidOperationException($"ETag mismatch for neuron '{neuronId}': no existing state.");
-            }
-
-            var nextETag = Interlocked.Increment(ref _etagVersion).ToString(CultureInfo.InvariantCulture);
-            _neuronStates[neuronId] = new NeuronStateRecord(payload.ToArray(), nextETag, _timeProvider.GetUtcNow());
-            return ValueTask.FromResult(nextETag);
-        }
-    }
 
     public ValueTask<long> AppendSignalWalAsync(
         SignalStreamTopic topic,
@@ -142,15 +100,9 @@ public sealed class InMemoryBrainPersistenceStore(TimeProvider? timeProvider = n
         {
             lock (_gate)
             {
-                var result = new List<SignalWalEntry>();
-                foreach (var entry in _entries)
-                {
-                    if (entry.Sequence <= afterSequence) { continue; }
-                    result.Add(entry);
-                    if (result.Count >= maxCount) { break; }
-                }
-
-                return result;
+                var start = (int)Math.Clamp(afterSequence, 0, _entries.Count);
+                var count = Math.Min(maxCount, _entries.Count - start);
+                return count <= 0 ? [] : _entries.GetRange(start, count);
             }
         }
     }

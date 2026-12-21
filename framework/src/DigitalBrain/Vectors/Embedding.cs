@@ -38,7 +38,7 @@ public sealed class Embedding : IEquatable<Embedding>
     public Embedding ToUnit()
     {
         var norm = TensorPrimitives.Norm(_values);
-        if (norm <= 1e-12f) { throw new InvalidOperationException("Cannot normalize a zero-magnitude embedding."); }
+        if (norm <= DgiMath.Epsilon) { throw new InvalidOperationException("Cannot normalize a zero-magnitude embedding."); }
 
         var normalized = new float[_values.Length];
         TensorPrimitives.Divide(_values, norm, normalized);

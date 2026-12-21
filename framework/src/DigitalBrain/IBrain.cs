@@ -25,7 +25,10 @@ public interface IBrain : IAsyncDisposable
 
     ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
 
-    ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;
+    async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
+    {
+        await foreach (var _ in StimulateAsync([signal], ct: ct)) { }
+    }
 
     ValueTask<TReply> AskAsync<TReply>(
         Signal request,

@@ -2,8 +2,6 @@ using DigitalBrain.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Persistence;
 
-public readonly record struct NeuronStateRecord(byte[] Payload, string ETag, DateTimeOffset UpdatedAt);
-
 public readonly record struct SignalWalEntry(long Sequence, byte[] EnvelopeUtf8, DateTimeOffset OccurredAt);
 
 public sealed record PersistedSynapseRecord(
@@ -13,14 +11,6 @@ public sealed record PersistedSynapseRecord(
 
 public interface IBrainPersistenceStore
 {
-    ValueTask<NeuronStateRecord?> ReadNeuronStateAsync(NeuronId neuronId, CancellationToken ct = default);
-
-    ValueTask<string> UpsertNeuronStateAsync(
-        NeuronId neuronId,
-        ReadOnlyMemory<byte> payload,
-        string? expectedETag,
-        CancellationToken ct = default);
-
     ValueTask<long> AppendSignalWalAsync(
         SignalStreamTopic topic,
         ReadOnlyMemory<byte> envelopeUtf8,

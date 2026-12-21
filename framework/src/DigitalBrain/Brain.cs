@@ -12,30 +12,33 @@ public sealed class Brain : IBrain
 {
     private readonly INeuronRuntime _neuronRuntime;
     private readonly ISynapseGraph _synapseGraph;
-    private readonly EligibilityTracePlasticity _plasticity;
+    private readonly PlasticityTracker _plasticity;
     private readonly ISignalStream _signalStream;
     private readonly TimeProvider _timeProvider;
     private readonly float _defaultThreshold;
     private readonly int _defaultMaxHops;
     private readonly int _defaultMaxFrontier;
 
-    internal Brain(
+    public Brain(
         BrainId id,
-        BrainConfig config,
-        INeuronRuntime neuronRuntime,
-        ISynapseGraph synapseGraph,
-        ISignalStream signalStream,
-        TimeProvider timeProvider)
+        BrainConfig? config = null,
+        INeuronRuntime? neuronRuntime = null,
+        ISynapseGraph? synapseGraph = null,
+        ISignalStream? signalStream = null,
+        TimeProvider? timeProvider = null)
     {
+        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("Brain requires a valid BrainId.", nameof(id)); }
+        var cfg = config ?? BrainConfig.Default;
+        cfg.EnsureValid();
         Id = id;
-        _defaultThreshold = config.DefaultThreshold;
-        _defaultMaxHops = config.DefaultMaxHops;
-        _defaultMaxFrontier = config.DefaultMaxFrontier;
-        _neuronRuntime = neuronRuntime;
-        _synapseGraph = synapseGraph;
-        _plasticity = new EligibilityTracePlasticity(config);
-        _signalStream = signalStream;
-        _timeProvider = timeProvider;
+        _defaultThreshold = cfg.DefaultThreshold;
+        _defaultMaxHops = cfg.DefaultMaxHops;
+        _defaultMaxFrontier = cfg.DefaultMaxFrontier;
+        _neuronRuntime = neuronRuntime ?? new InMemoryNeuronRuntime();
+        _synapseGraph = synapseGraph ?? new InMemorySynapseGraph();
+        _plasticity = new PlasticityTracker(cfg);
+        _signalStream = signalStream ?? new InMemorySignalStream(cfg);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public BrainId Id { get; }
@@ -70,11 +73,6 @@ public sealed class Brain : IBrain
 
     public async ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
         => _ = await _synapseGraph.DisconnectAsync(synapseId, ct);
-
-    public async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
-    {
-        await foreach (var _ in StimulateAsync([signal], ct: ct)) { }
-    }
 
     public async ValueTask<TReply> AskAsync<TReply>(Signal request, StimulusOptions? options = null, CancellationToken ct = default)
         where TReply : Signal
@@ -126,7 +124,7 @@ public sealed class Brain : IBrain
     }
 
     public async ValueTask FeedbackAsync(string traceId, float outcome, CancellationToken ct = default)
-        => _ = await _plasticity.ApplyOutcomeFeedbackAsync(traceId, outcome, _synapseGraph, ct);
+        => _ = await _plasticity.ApplyFeedbackAsync(traceId, outcome, _synapseGraph, ct);
 
     public async ValueTask DisposeAsync()
     {

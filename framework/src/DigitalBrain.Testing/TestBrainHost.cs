@@ -50,11 +50,8 @@ public sealed class TestBrainHost : IAsyncDisposable
     {
         var time = new FakeTimeProvider(startTime ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var graph = new InMemorySynapseGraph();
-        var builder = new BrainBuilder(new BrainId(brainId), config)
-            .WithSynapseGraph(graph)
-            .WithTimeProvider(time);
-        if (signalStream is not null) { _ = builder.WithSignalStream(signalStream); }
-        return new TestBrainHost(builder.Build(), graph, time, new SignalRecorder());
+        var brain = new Brain(new BrainId(brainId), config, synapseGraph: graph, signalStream: signalStream, timeProvider: time);
+        return new TestBrainHost(brain, graph, time, new SignalRecorder());
     }
 
     public void AdvanceTime(TimeSpan delta) => Time.Advance(delta);

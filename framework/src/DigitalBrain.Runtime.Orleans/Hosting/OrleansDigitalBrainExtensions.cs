@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Neurons;
@@ -37,13 +36,8 @@ public sealed class OrleansBrainFactory(
         return BuildBrain(brainId, config, graph);
     }
 
-    private IBrain BuildBrain(BrainId brainId, BrainConfig? config, PersistedSynapseGraph graph)
-        => new BrainBuilder(brainId, config)
-            .WithNeuronRuntime(_neuronRuntime)
-            .WithSynapseGraph(graph)
-            .WithSignalStream(_signalStream)
-            .WithTimeProvider(_timeProvider)
-            .Build();
+    private Brain BuildBrain(BrainId brainId, BrainConfig? config, PersistedSynapseGraph graph)
+        => new(brainId, config, _neuronRuntime, graph, _signalStream, _timeProvider);
 }
 
 public static class OrleansDigitalBrainExtensions
@@ -59,6 +53,18 @@ public static class OrleansDigitalBrainExtensions
         _ = siloBuilder.AddMemoryStreams(OrleansSignalStream.PersistentStreamProviderName);
 
         _ = siloBuilder.ConfigureServices(services => RegisterCoreServices(services, configureRegistry));
+        return siloBuilder;
+    }
+
+    public static ISiloBuilder AddDigitalBrainNeuron(
+        this ISiloBuilder siloBuilder,
+        string neuronType,
+        Func<IServiceProvider, NeuronId, INeuron> factory)
+    {
+        ArgumentNullException.ThrowIfNull(siloBuilder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(neuronType);
+        ArgumentNullException.ThrowIfNull(factory);
+        _ = siloBuilder.ConfigureServices(services => services.AddSingleton(new NeuronFactoryRegistration(neuronType, factory)));
         return siloBuilder;
     }
 
