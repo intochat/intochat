@@ -9,7 +9,6 @@ using DigitalBrain.Serialization;
 using DigitalBrain.Streams;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Orleans.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
