@@ -35,7 +35,7 @@ internal static class CompiledApps
     internal static bool IsRegisteredCompiledType(string typeName)
     {
         if (string.IsNullOrWhiteSpace(typeName)) { return false; }
-        if (BuiltInTypesByName.ContainsKey(typeName)) { return true; }
+        if (BuiltInTypesByName.ContainsKey(typeName) || CompiledAppBundles.IsRegisteredType(typeName)) { return true; }
         foreach (var reg in ComponentCatalog.All)
         {
             var clrType = reg switch
@@ -76,9 +76,16 @@ internal static class CompiledApps
             var name = reg.Id.Value["app.".Length..];
             if (!emitted.Add(name)) { continue; }
             var component = ComponentManifests.Of(reg.ClrType) ?? ComponentManifests.Of(reg.Id);
-            var overlay = BuiltInBundles.GetValueOrDefault(reg.ClrType);
+            var overlay = BuiltInBundles.GetValueOrDefault(reg.ClrType)
+                ?? (CompiledAppBundles.TryGet(reg.ClrType, out var registered) ? registered : null);
             if (component is null && overlay is null) { continue; }
             yield return CreateCompiled(name, reg.ClrType, component, overlay, origin);
+        }
+
+        foreach (var (type, bundle) in CompiledAppBundles.ForAssembly(assembly))
+        {
+            if (bundle.Name.Length == 0 || !emitted.Add(bundle.Name)) { continue; }
+            yield return CreateCompiled(bundle.Name, type, ComponentManifests.Of(type), bundle, origin);
         }
     }
 
@@ -124,6 +131,7 @@ internal sealed class CompiledAppsList(IEnumerable<CompiledAppsRegistration> reg
     public IReadOnlyList<CompiledApp> List()
         => [.. registrations
             .Select(r => r.Assembly)
+            .Append(typeof(AppsModule).Assembly)
             .Distinct()
             .SelectMany(CompiledApps.Of)
             .Select(c => new CompiledApp(c.Bundle.Name, c.Bundle.Manifest.Title))];

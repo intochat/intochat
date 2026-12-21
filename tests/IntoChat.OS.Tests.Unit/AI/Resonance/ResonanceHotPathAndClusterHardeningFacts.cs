@@ -20,6 +20,11 @@ public sealed class ResonanceHotPathAndClusterHardeningFacts
     {
         var coordinator = new BrainResonanceCoordinator();
         var brain = new BrainId("test-p1-hotpath");
+        var arena = coordinator.ArenaFor(brain);
+        arena.RegisterRuleNode(
+            new RuleExpression("rule:p1-seed", "return Abstain();", Seed: 1, ContextBindings: new Dictionary<string, string>(), Score: 0.9f, HierarchyLevel: 1),
+            ["concept:unrelated-anchor"]);
+        arena.EnsureNode("concept:p1-seed");
         var host = coordinator.HostFor(brain);
         var stalledEmbedder = new StalledMemoryEmbedder();
         var ctxRay = new ContextKnot("ctx:p1", 1_700_000_000_000, "chat", "conversations/main");
@@ -30,7 +35,7 @@ public sealed class ResonanceHotPathAndClusterHardeningFacts
             brain,
             "zxqvbnm_unmatched_token_98765",
             ctxRay,
-            extraSeeds: null,
+            extraSeeds: [("concept:p1-seed", 0.50f)],
             stalledEmbedder,
             vectorStore: null,
             CancellationToken.None);

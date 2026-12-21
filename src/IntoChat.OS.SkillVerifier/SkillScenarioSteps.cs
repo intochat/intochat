@@ -124,7 +124,9 @@ internal static class SkillScenarioSteps
         ctx.EnsureInitialized("creator-behavior-os", os =>
         {
             box.Os = os;
-            os.Register(typeof(AIModule).Assembly, [typeof(AIModule), typeof(AppsModule), typeof(RoslynModule)]);
+            os.Register(typeof(AIModule).Assembly, [typeof(AIModule)]);
+            os.Register(typeof(AppsModule).Assembly, [typeof(AppsModule)]);
+            os.Register(typeof(RoslynModule).Assembly, [typeof(RoslynModule)]);
             ctx.TrackDisposable(os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain)));
         });
 

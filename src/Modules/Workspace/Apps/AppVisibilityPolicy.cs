@@ -1,5 +1,5 @@
 using DigitalBrain.Access;
-using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 
@@ -7,39 +7,45 @@ namespace IntoChat.OS.Modules.Apps;
 
 public sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
 {
-    public const string DeveloperCategory = "Developer";
     public const string DeveloperModeKey = "IntoChatOS:DeveloperMode";
+    public const string DeveloperCategory = "Developer";
+
+    internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "gallery", "uikit"];
+    internal static readonly string[] FoldedApps = ["usage", "friends", "vault"];
 
     public bool Visible(string id, string? category, Caller? caller, string brain)
     {
-        if (string.IsNullOrWhiteSpace(id)) { return false; }
-
-        if (string.Equals(id, "installer", StringComparison.OrdinalIgnoreCase)
+        if (string.IsNullOrWhiteSpace(id) || FoldedApps.Contains(id, StringComparer.OrdinalIgnoreCase)) { return false; }
+        if ((string.Equals(id, "installer", StringComparison.OrdinalIgnoreCase)
             || string.Equals(id, "os-installer", StringComparison.OrdinalIgnoreCase))
+            && !IsInstallerVisible())
         {
-            return IsInstallerBoot();
+            return false;
         }
-
-        if (IsGuest(caller, brain) && (IsAdminTool(id) || IsInfrastructureCategory(category))) { return false; }
-        if (!LocalBacked(id)) { return false; }
-        if (string.Equals(id, "aspire", StringComparison.OrdinalIgnoreCase) && !Backed(id)) { return false; }
-        return true;
+        if (!IsDeveloperApp(id, category)) { return true; }
+        if (IsGuest(caller, brain) || !DeveloperMode) { return false; }
+        return Cloud ? Backed(id) : LocalBacked(id);
     }
 
-    private static bool IsAdminTool(string id) => id.ToLowerInvariant() switch
-    {
-        "aspire" or "devui" or "orleans" or "settings" or "installer" or "os-installer" => true,
-        _ => false,
-    };
+    public static bool IsDeveloperApp(string id, string? category)
+        => string.Equals(category, DeveloperCategory, StringComparison.OrdinalIgnoreCase)
+            || DeveloperApps.Contains(id, StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsInfrastructureCategory(string? category)
-        => string.Equals(category, "System", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(category, "Observability", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(category, "Developer", StringComparison.OrdinalIgnoreCase);
+    private string? Topology => IntoChatOSNames.CanonicalTopology(configuration?[IntoChatOSNames.TopologyKey]);
 
-    private bool IsInstallerBoot()
+    private bool Cloud => Topology == IntoChatOSNames.TopologyCloud;
+
+    private bool DeveloperMode => (configuration is null ? null : Flag(DeveloperModeKey)) ?? !Cloud;
+
+    private bool IsInstallerVisible()
     {
-        if (Flag("IntoChatOS:LiveIso") == true) { return true; }
+        if (Flag("IntoChatOS:Installer:Enabled") == true || Flag("IntoChatOS:LiveIso") == true) { return true; }
+        var enableFlag = ReadSetting("INTOCHAT_ENABLE_INSTALLER");
+        if (string.Equals(enableFlag, "1", StringComparison.Ordinal)
+            || string.Equals(enableFlag, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
         if (string.Equals(ReadSetting("INTOCHAT_BOOT_MODE"), "installer", StringComparison.OrdinalIgnoreCase)
             || string.Equals(ReadSetting("INTOCHAT_INITIAL_APP"), "app.installer", StringComparison.OrdinalIgnoreCase))
         {
@@ -71,9 +77,7 @@ public sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
         _ => true,
     };
 
-    private string? ReadSetting(string key)
-        => configuration?[key] ?? Environment.GetEnvironmentVariable(key);
+    private string? ReadSetting(string key) => configuration?[key] ?? Environment.GetEnvironmentVariable(key);
 
-    private bool? Flag(string key)
-        => bool.TryParse(configuration?[key], out var value) ? value : null;
+    private bool? Flag(string key) => bool.TryParse(configuration?[key], out var value) ? value : null;
 }

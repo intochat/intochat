@@ -205,23 +205,23 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
 
         Assert.True(AIProfile.SovereignJarvis.HasDevice);
         Assert.True(AIProfile.SovereignJarvis.HasCloud);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Chat)]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Think)]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Fast)]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Chat)]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Think)]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Fast)]);
         Assert.Equal(KnownModels.DeepSeekV41Flash, AIProfile.SovereignJarvis.Roles[(Where.Cloud, ModelRole.Chat)]);
         Assert.Equal(KnownModels.WhisperSmall, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Hear)]);
         Assert.Equal(KnownModels.Kokoro82M, AIProfile.SovereignJarvis.Roles[(Where.Device, ModelRole.Speak)]);
 
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored, AIProfile.Local.Roles[(Where.Device, ModelRole.Chat)]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored, AIProfile.Local.Roles[(Where.Device, ModelRole.Think)]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored, AIProfile.Local.Roles[(Where.Device, ModelRole.Fast)]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B, AIProfile.Local.Roles[(Where.Device, ModelRole.Chat)]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B, AIProfile.Local.Roles[(Where.Device, ModelRole.Think)]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B, AIProfile.Local.Roles[(Where.Device, ModelRole.Fast)]);
         Assert.Equal(KnownModels.WhisperLargeV3Turbo, AIProfile.Local.Roles[(Where.Device, ModelRole.Hear)]);
         Assert.Equal(KnownModels.Kokoro82M, AIProfile.Local.Roles[(Where.Device, ModelRole.Speak)]);
         Assert.Equal(KnownModels.EmbeddingGemma, AIProfile.Local.Roles[(Where.Device, ModelRole.Embed)]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Chat]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Think]);
-        Assert.Equal(KnownModels.Qwen25Coder14BUncensored.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Fast]);
-        Assert.Equal(AiProvider.LlamaCpp, ModelPreset.LocalSelfHosted.PrimaryProvider);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Chat]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Think]);
+        Assert.Equal(KnownModels.Qwen3Abliterated14B.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Fast]);
+        Assert.Equal(AiProvider.Ollama, ModelPreset.LocalSelfHosted.PrimaryProvider);
         Assert.Equal(KnownModels.Kokoro82M.Id, ModelPreset.LocalSelfHosted.Roles[ModelRole.Speak]);
 
         var inoDef = InoAssistantDefinition.For(settings: null);

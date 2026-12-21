@@ -34,7 +34,7 @@ public sealed class AspireAppFacts
         "deckcraft", "designcraft", "devui", "effectcraft", "engineer", "figcraft", "files", "filmcraft",
         "gallery", "gridcraft", "ino", "installer", "lightcraft", "linear", "markdraw", "marketplace",
         "materialcraft", "media", "muncly", "pdfcraft", "photocraft", "settings", "solidcraft",
-        "soundcraft", "tasks", "texturecraft", "usage", "vectorcraft", "wordcraft",
+        "soundcraft", "swarm", "tasks", "texturecraft", "usage", "vectorcraft", "wordcraft",
     ];
 
     private static readonly BrainId TestBrain = new("infra-test");
@@ -54,19 +54,24 @@ public sealed class AspireAppFacts
     }
 
     private static FeatureCatalog DefaultCatalog()
-        => new(RegisteredBy(AppsModule.ConfigureServices, ShippedShellAppsModule.ConfigureServices, AspireModule.ConfigureServices, IntoChat.Markdraw.MarkdrawModule.ConfigureServices));
+        => new(RegisteredBy(
+            AppsModule.ConfigureServices,
+            ShippedShellAppsModule.ConfigureServices,
+            AspireModule.ConfigureServices,
+            IntoChat.Markdraw.MarkdrawModule.ConfigureServices,
+            IntoChat.SystemLifecycle.SystemLifecycleModule.ConfigureServices));
 
     [Fact]
     public async Task TheAspireAppIsShippedOnceViaCanonicalAppsCatalogWithoutDuplicateModuleRegistration()
     {
         var byAspireOnly = RegisteredBy(AspireModule.ConfigureServices);
-        var byShellAppsOnly = RegisteredBy(ShippedShellAppsModule.ConfigureServices);
-        Assert.Empty(byAspireOnly);
-        Assert.Empty(byShellAppsOnly);
+        var byAppsOnly = RegisteredBy(AppsModule.ConfigureServices);
+        Assert.Single(byAspireOnly, typeof(AspireModule).Assembly);
+        Assert.DoesNotContain(typeof(AspireModule).Assembly, byAppsOnly);
 
-        var byCanonical = await new FeatureCatalog(RegisteredBy(AppsModule.ConfigureServices)).Bundles();
-        Assert.Contains(("os", "aspire"), byCanonical.Keys);
-        Assert.Equal(typeof(AspireApp).AssemblyQualifiedName, byCanonical[("os", "aspire")].CompiledType);
+        var byCombined = await new FeatureCatalog(RegisteredBy(AppsModule.ConfigureServices, AspireModule.ConfigureServices)).Bundles();
+        Assert.Contains(("os", "aspire"), byCombined.Keys);
+        Assert.Equal(typeof(AspireApp).AssemblyQualifiedName, byCombined[("os", "aspire")].CompiledType);
     }
 
     [Fact]

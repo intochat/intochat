@@ -133,6 +133,7 @@ internal sealed partial class ResonanceFieldNeuron(
     public Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return ResonanceFieldUpdater.IngestSourceAsync(MindHost(), Brain, Context, Id.Brain, services, _logger, rootPath, focusTopic, maxFiles, useTeacherModel, ct); }
 
+    [Interleaves]
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)
     {
         RequireTrustedBrainCaller();

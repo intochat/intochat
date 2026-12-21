@@ -105,5 +105,5 @@ internal sealed class InMemoryBrainVectorStore(ProcrustesCompassAligner aligner)
     }
 
     private static VectorCompassHit ToHit(StoredEntry s, double score)
-        => new(s.Collection, s.Entry.EntryId, s.Entry.Kind, s.Entry.Title, s.Entry.Text, score, s.Entry.OccurredAtUnixMs, s.Entry.Metadata);
+        => new(s.Entry.EntryId, s.Collection, s.Entry.Kind, s.Entry.Title, s.Entry.Text, score, s.Entry.OccurredAtUnixMs, s.Entry.Metadata);
 }

@@ -199,17 +199,26 @@ public sealed class SovereignMeshMobileEdgeAndRelayFacts
             await wsPhone.SendAsync(regFrame, WebSocketMessageType.Binary, true, Ct);
 
             var payloadToPc = Encoding.UTF8.GetBytes("E2EE_MOBILE_SWARM_APPROVAL_FRAME");
-            await wsPhone.SendAsync(BlindMeshRelay.PackFrame(BlindMeshRelay.OpForwardCiphertext, token, payloadToPc), WebSocketMessageType.Binary, true, Ct);
-
+            var forwardFrame = BlindMeshRelay.PackFrame(BlindMeshRelay.OpForwardCiphertext, token, payloadToPc);
             var rxBuf = new byte[1024];
-            var rxPc = await wsPc.ReceiveAsync(rxBuf, Ct);
+            using var rxTimeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            rxTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var rxTask = wsPc.ReceiveAsync(rxBuf, rxTimeout.Token);
+            while (!rxTask.IsCompleted)
+            {
+                await wsPhone.SendAsync(forwardFrame, WebSocketMessageType.Binary, true, rxTimeout.Token);
+                var finished = await Task.WhenAny(rxTask, Task.Delay(50, rxTimeout.Token));
+                if (finished == rxTask) { break; }
+            }
+
+            var rxPc = await rxTask;
             Assert.Equal(WebSocketMessageType.Binary, rxPc.MessageType);
             Assert.Equal(BlindMeshRelay.FrameMagic, rxBuf[0]);
             Assert.Equal(BlindMeshRelay.OpForwardCiphertext, rxBuf[1]);
             Assert.Equal(payloadToPc, rxBuf.AsSpan(BlindMeshRelay.HeaderBytes, rxPc.Count - BlindMeshRelay.HeaderBytes).ToArray());
 
-            await wsPc.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", Ct);
-            await wsPhone.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", Ct);
+            await wsPc.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", Ct);
+            await wsPhone.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", Ct);
         }
         finally
         {

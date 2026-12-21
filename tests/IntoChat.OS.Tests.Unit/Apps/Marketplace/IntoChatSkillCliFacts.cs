@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.Apps;
@@ -11,6 +12,7 @@ public sealed class IntoChatSkillCliFacts
     [Fact]
     public async Task PackVerifyAndPublishDryRunRoundTripShippedSkillAndRejectTampering()
     {
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.OS.Apps.Skills.ShippedSkillCatalog).Assembly.ManifestModule.ModuleHandle);
         var tempDir = Directory.CreateTempSubdirectory("intochat-skill-cli-");
         try
         {

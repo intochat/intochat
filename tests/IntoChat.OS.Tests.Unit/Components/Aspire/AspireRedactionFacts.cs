@@ -93,6 +93,7 @@ public sealed class AspireRedactionFacts
         {
             [nameof(IAspire.Resources)] = static async aspire => await aspire.Resources(),
             [nameof(IAspire.ConsoleLog)] = static async aspire => await aspire.ConsoleLog("os", 10),
+            [nameof(IAspire.TelemetrySnapshot)] = static async aspire => await aspire.TelemetrySnapshot(),
             [nameof(IAspire.Execute)] = static async aspire => new object[]
             {
                 await aspire.Execute("os", "fail"),
@@ -113,6 +114,9 @@ public sealed class AspireRedactionFacts
         await using var harness = await Harness.Start();
         using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", harness.Brain)))
         {
+            await harness.Aspire.RecordLogAsync(new AspireLogEntry(DateTimeOffset.UnixEpoch, "os", "Information", ShellStartLine, SignedInUrl));
+            await harness.Aspire.RecordTraceAsync(new AspireTraceSpan("t", "s", "os", "GET " + SignedInUrl, "Error", 1, ShellStartLine));
+
             foreach (var (name, read) in outputs)
             {
                 var json = JsonSerializer.Serialize(await read(harness.Aspire));

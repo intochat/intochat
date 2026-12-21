@@ -14,7 +14,7 @@ internal static class AppPublicationDigest
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => new DigestFileWire(pair.Key, pair.Value))
             .ToArray();
-        var envelope = new DigestEnvelopeWire(bundle.Name, bundle.Version, manifestJson, bundle.Spec, files, bundle.CompiledType);
+        var envelope = new DigestEnvelopeWire(manifestJson, bundle.Spec, files);
         var json = JsonSerializer.Serialize(envelope, WorkspaceJsonContext.Default.DigestEnvelopeWire);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
     }
@@ -22,10 +22,4 @@ internal static class AppPublicationDigest
 
 internal sealed record DigestFileWire(string Key, string Value);
 
-internal sealed record DigestEnvelopeWire(
-    string Name,
-    string Version,
-    string Manifest,
-    string Spec,
-    DigestFileWire[] Files,
-    string? CompiledType);
+internal sealed record DigestEnvelopeWire(string Manifest, string Spec, DigestFileWire[] Files);

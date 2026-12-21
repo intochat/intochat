@@ -64,6 +64,7 @@ public sealed class NeuronAliasBootSmokeTests
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "intochat-llamacpp-smoke-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
+        File.WriteAllBytes(Path.Combine(tempDir, "model.gguf"), []);
         try
         {
             var services = new ServiceCollection();
@@ -71,7 +72,7 @@ public sealed class NeuronAliasBootSmokeTests
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["IntoChatOS:Topology"] = "cloud",
-                    ["Modules:devices:LlamaCpp:ModelDirectory"] = tempDir,
+                    [$"{DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("devices")}:LlamaCpp:ModelDirectory"] = tempDir,
                 })
                 .Build();
 

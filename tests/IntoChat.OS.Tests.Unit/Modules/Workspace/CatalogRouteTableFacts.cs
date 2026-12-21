@@ -19,6 +19,7 @@ public sealed class CatalogRouteTableFacts
         "GET /artcraft/{appId}/index.html anonymous order=-100",
         "GET /artcraft/{appId}/{**assetPath} anonymous order=-100",
         "GET /brains/{brainId}/apps/",
+        "GET /brains/{brainId}/apps/manifest",
         "GET /brains/{brainId}/apps/{name}",
         "GET /brains/{brainId}/apps/{name}/export",
         "GET /brains/{brainId}/apps/{name}/icon",
@@ -27,6 +28,7 @@ public sealed class CatalogRouteTableFacts
         "GET /brains/{brainId}/spaces/{spaceId}",
         "GET /brains/{brainId}/spaces/{spaceId}/feeds/{channelId}",
         "GET /brains/{brain}/studios/{studioId}/events anonymous order=-100",
+        "GET /brains/{brain}/studios/{studioId}/recents anonymous order=-100",
         "POST /artcraft/{appId}/install anonymous order=-100",
         "POST /brains/{brainId}/apps/import",
         "POST /brains/{brainId}/apps/install",
@@ -46,6 +48,7 @@ public sealed class CatalogRouteTableFacts
         "POST /brains/{brainId}/spaces/{spaceId}/feeds/{channelId}/{postId}/react",
         "POST /brains/{brainId}/spaces/{spaceId}/invites",
         "POST /brains/{brainId}/spaces/{spaceId}/members",
+        "POST /brains/{brain}/studios/{studioId}/recents anonymous order=-100",
         "PUT /brains/{brainId}/apps/{name}/settings",
         "PUT /brains/{brainId}/spaces/{spaceId}",
     ];

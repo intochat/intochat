@@ -37,8 +37,6 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     internal const string ConsentRefused = DevicesSettingsDomain.ConsentRefused;
 
     private SettingsCommandRouter Router { get; }
-    private readonly IConnectionCommands? _connectionCommands;
-    private readonly IConnectionSecretBinder? _secretBinder;
     private ILogger Log { get; }
 
     public SettingsApp() : this(preferenceStore: null) { }
@@ -64,18 +62,19 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
         IEnumerable<ICredentialVault>? credentialVaults = null,
         ILogger<SettingsApp>? logger = null,
         IHostHardwareStatusPort? hostHardwarePort = null,
-        IMeshSettingsPort? meshSettingsPort = null)
+        IMeshSettingsPort? meshSettingsPort = null,
+        IntoChat.OS.Host.Custody.PinVault.PinVaultStatusReader? pinVaultStatusReader = null,
+        IntoChat.OS.Host.Custody.PinVault.PinVaultProvisioner? pinVaultProvisioner = null)
     {
-        _connectionCommands = connectionCommands;
-        _secretBinder = secretBinder;
+        var effectiveHostPort = hostHardwarePort ?? PinVaultHardwareStatusPort.TryCreate(pinVaultStatusReader, pinVaultProvisioner);
         Router = new SettingsCommandRouter(
             new AppearanceDomain(preferenceStore),
-            new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, hostHardwarePort, meshSettingsPort),
-            new ConnectionsSettingsDomain(brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions, hostHardwarePort),
+            new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser, effectiveHostPort, meshSettingsPort),
+            new ConnectionsSettingsDomain(brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions, effectiveHostPort),
             new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults?.ToArray() ?? [], configuration, secretBinder),
             new WorkspaceSettingsDomain(),
             new AppsSettingsDomain(),
-            hostHardwarePort);
+            effectiveHostPort);
         Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 

@@ -398,7 +398,7 @@ public sealed class CreatorBehaviorWorkbenchFacts
             """;
 
         var caps = new BehaviorCapabilities("custom/uikit-check", CreatorBehaviorCatalog.ComputeSha256(validKitScript), [], ["conversation.user-message-posted"], [], IsValid: true, []);
-        var report = await CreatorBehaviorVerifier.RunAsync("custom/uikit-check", feature, validKitScript, caps, TestContext.Current.CancellationToken);
+        var report = await CreatorBehaviorVerifier.RunAsync("custom/uikit-check", feature, validKitScript, caps, TestContext.Current.CancellationToken, roslynBridge: IntoChat.OS.Sandbox.Wire.IRoslynSandboxBridge.TestDefault);
         Assert.True(report.Passed, report.Summary);
 
         const string dotScript = """

@@ -107,11 +107,12 @@ public sealed class MemoryLegacyMigrationFacts
                 $"Legacy key '{key}' must forward to the baseline aggregate, not write its own state.");
         }
 
-        Assert.Contains((await Memory(os, MemoryScope.Agent("alpha").ToString()).Read()).Facts, static f => f.Text.Contains("alpha", StringComparison.Ordinal));
-        Assert.Contains((await Memory(os, MemoryScope.Agent("alpha").ToString()).Read()).Facts, static f => f.Text.Contains("memory", StringComparison.Ordinal));
+        Assert.Contains((await Memory(os, MemoryScope.Agent("alpha").ToString()).Read()).Facts, static f => f.Text == "token for memory/bots/alpha");
+        Assert.Contains(await Memory(os, MemoryScope.Agent("alpha").ToString()).Search("token"), static h => h.Scope == IMemory.DefaultKey);
         Assert.DoesNotContain((await Memory(os, MemoryScope.Agent("alpha").ToString()).Read()).Facts, static f => f.Text.Contains("weather", StringComparison.Ordinal));
         Assert.DoesNotContain((await Memory(os, IMemory.DefaultKey).Read()).Facts, static f => f.Text.Contains("alpha", StringComparison.Ordinal));
-        Assert.DoesNotContain((await Memory(os, MemoryScope.App("weather").ToString()).Read()).Facts, static f => f.Text.Contains("memory", StringComparison.Ordinal));
+        Assert.DoesNotContain((await Memory(os, MemoryScope.App("weather").ToString()).Read()).Facts, static f => f.Text == "token for memory");
+        Assert.DoesNotContain(await Memory(os, MemoryScope.App("weather").ToString()).Search("token"), static h => h.Scope == IMemory.DefaultKey);
     }
 
     [Fact]

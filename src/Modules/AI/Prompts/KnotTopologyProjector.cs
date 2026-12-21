@@ -11,7 +11,8 @@ internal static class KnotTopologyProjector
         ResonanceArena arena,
         IReadOnlyDictionary<string, ZettelKnotRecord> zettels,
         ResonanceWaveResult wave,
-        IReadOnlySet<string>? activeTools = null)
+        IReadOnlySet<string>? activeTools = null,
+        IReadOnlySet<string>? queryConcepts = null)
     {
         if (wave.ActiveKnots.Count == 0 && wave.Patterns.Count == 0)
         {
@@ -20,7 +21,7 @@ internal static class KnotTopologyProjector
 
         var activeMap = wave.ActiveKnots.ToDictionary(static k => k.KnotId, static k => k.Activation, StringComparer.Ordinal);
         var preferredTools = new List<string>();
-        var topZettels = RankZettels(arena, zettels, wave.ActiveKnots, activeMap);
+        var topZettels = RankZettels(arena, zettels, wave.ActiveKnots, activeMap, queryConcepts);
         CollectWaveTools(wave.ActiveKnots, activeTools, preferredTools);
 
         var topRefs = wave.ActiveKnots
@@ -70,7 +71,8 @@ internal static class KnotTopologyProjector
         ResonanceArena arena,
         IReadOnlyDictionary<string, ZettelKnotRecord> zettels,
         IReadOnlyList<(string KnotId, float Activation)> activeKnots,
-        Dictionary<string, float> activeMap)
+        Dictionary<string, float> activeMap,
+        IReadOnlySet<string>? queryConcepts)
     {
         var ranked = new List<(ZettelKnotRecord Zettel, float Score)>();
         foreach (var (knotId, zettel) in zettels)
@@ -82,7 +84,8 @@ internal static class KnotTopologyProjector
             }
 
             var (tiedActivation, tiedHits) = SumTiedActivations(zettel.TiedKnotIds, activeMap);
-            var score = ((directAct * 0.65f) + (MathF.Min(3, tiedHits) * 0.15f) + (tiedActivation * 0.10f))
+            var queryHits = queryConcepts is { Count: > 0 } ? CountQueryConceptHits(zettel.TiedKnotIds, queryConcepts) : 0;
+            var score = ((directAct * 0.65f) + (MathF.Min(3, tiedHits) * 0.15f) + (tiedActivation * 0.10f) + (MathF.Min(6, queryHits) * 0.25f))
                         * Math.Clamp(zettel.QualityScore, 0.4f, 1.35f);
             if (score >= 0.24f)
             {
@@ -90,7 +93,17 @@ internal static class KnotTopologyProjector
             }
         }
 
-        return [.. ranked.OrderByDescending(static x => x.Score).Take(3)];
+        return [.. ranked.OrderByDescending(static x => x.Score).Take(4)];
+    }
+
+    private static int CountQueryConceptHits(string[] tiedIds, IReadOnlySet<string> queryConcepts)
+    {
+        var hits = 0;
+        foreach (var tied in tiedIds)
+        {
+            if (queryConcepts.Contains(tied)) { hits++; }
+        }
+        return hits;
     }
 
     private static (float Activation, int Hits) SumTiedActivations(string[] tiedIds, Dictionary<string, float> activeMap)

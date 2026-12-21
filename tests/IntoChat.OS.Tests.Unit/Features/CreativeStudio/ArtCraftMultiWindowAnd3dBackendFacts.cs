@@ -28,6 +28,7 @@ public sealed class ArtCraftMultiWindowAnd3dBackendFacts
         await using var os = TestOS.Local();
         os.RegisterCatalog();
         os.Register(typeof(ArtCraftHubScreen).Assembly);
+        os.Register<WorkspaceNeuron>();
 
         var hub = await os.Install<ArtCraftHubScreen>();
         var view = hub.App.PreviewView(new CreativeStudioAppState());
@@ -55,6 +56,7 @@ public sealed class ArtCraftMultiWindowAnd3dBackendFacts
         await using var os = TestOS.Local();
         os.RegisterCatalog();
         os.Register(typeof(ArtCraftHubScreen).Assembly);
+        os.Register<WorkspaceNeuron>();
 
         var studios = ArtCraftCatalog.All.Where(static s => s.Id != ArtCraftCatalog.HubId).ToArray();
         Assert.Equal(16, studios.Length);

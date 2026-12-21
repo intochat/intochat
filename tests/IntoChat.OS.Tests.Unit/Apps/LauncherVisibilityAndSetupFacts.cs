@@ -78,11 +78,16 @@ public sealed class LauncherVisibilityAndSetupFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.OS.Apps.Data.DataStudioApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
+        CompiledAppBundles.Register(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
+        CompiledAppBundles.Register(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
+        CompiledAppBundles.Register(typeof(BareContractProbeScreen), static () => BareContractProbeScreen.Bundle);
 
         // When a dependency contract is unhosted, dependent compiled apps (DependentProbeScreen, BareContractProbeScreen) are excluded.
         var unhostedDepCatalog = new FeatureCatalog(
-            [typeof(AppsModule).Assembly, typeof(LauncherVisibilityAndSetupFacts).Assembly],
+            [typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(LauncherVisibilityAndSetupFacts).Assembly],
             isNeuronTypeHosted: static _ => true,
             isContractHosted: static c => c != typeof(IProbeDependency) && c != typeof(IBareProbeContract));
         var unhostedServices = new ServiceCollection()
@@ -103,7 +108,7 @@ public sealed class LauncherVisibilityAndSetupFacts
 
         // When a dependency neuron type is unhosted (and isContractHosted is null), dependent compiled apps are excluded.
         var unhostedNeuronCatalog = new FeatureCatalog(
-            [typeof(AppsModule).Assembly, typeof(LauncherVisibilityAndSetupFacts).Assembly],
+            [typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(LauncherVisibilityAndSetupFacts).Assembly],
             isNeuronTypeHosted: static n => !string.Equals(n, "probe.dependency", StringComparison.Ordinal)
                 && !string.Equals(n, "probe.concrete-dep", StringComparison.Ordinal),
             isContractHosted: null);
@@ -156,11 +161,18 @@ public sealed class LauncherVisibilityAndSetupFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", OwnerBrain));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.OS.Apps.Data.DataStudioApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
 
         // 1. Default desktop hides app.installer and excludes NeedsProvisioning apps via FeatureCatalog.Availability.
         var defaultCatalog = new FeatureCatalog(
-            [typeof(AppsModule).Assembly],
+            [
+                typeof(AppsModule).Assembly,
+                typeof(SettingsApp).Assembly,
+                typeof(IntoChat.OS.Apps.Data.DataStudioApp).Assembly,
+                typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly,
+            ],
             isNeuronTypeHosted: static n => !string.Equals(n, "app.data", StringComparison.Ordinal));
         var defaultServices = new ServiceCollection()
             .AddSingleton(defaultCatalog)
@@ -186,7 +198,13 @@ public sealed class LauncherVisibilityAndSetupFacts
             })
             .Build();
         var installerServices = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly]))
+            .AddSingleton(new FeatureCatalog(
+            [
+                typeof(AppsModule).Assembly,
+                typeof(SettingsApp).Assembly,
+                typeof(IntoChat.OS.Apps.Data.DataStudioApp).Assembly,
+                typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly,
+            ]))
             .AddSingleton<IConfiguration>(installerConfig)
             .BuildServiceProvider();
 

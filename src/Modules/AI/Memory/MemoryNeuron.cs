@@ -97,7 +97,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryAggregateState>, IMemory, IMem
 
     internal async Task CommitAsync()
     {
-        var revision = Aggregate.Revision + 1;
+        var revision = Aggregate.Revision;
         var state = Aggregate.Materialize(revision);
         await Save(state, new MemoryChanged(revision, state.Episodes.Length, state.Facts.Length) { NoteCount = state.Notes.Length });
         Aggregate = MemoryAggregate.Load(state);

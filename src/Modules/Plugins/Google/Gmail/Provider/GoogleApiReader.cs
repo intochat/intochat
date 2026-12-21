@@ -128,7 +128,7 @@ internal static class GoogleApiReader
             return;
         }
 
-        if (part.TryGetProperty("body", out var body)) { ReadPartBody(part, body, id, type, filename, state); }
+        if (part.TryGetProperty("body", out var body) && !ReadPartBody(part, body, id, type, filename, state)) { return; }
         if (!part.TryGetProperty("parts", out var children)) { return; }
         if (children.ValueKind != JsonValueKind.Array) { throw new GoogleInvalidResponseException(); }
         foreach (var child in children.EnumerateArray())
@@ -138,15 +138,16 @@ internal static class GoogleApiReader
         }
     }
 
-    private static void ReadPartBody(JsonElement part, JsonElement body, string id, string? type, string? filename, MessageParseState state)
+    private static bool ReadPartBody(JsonElement part, JsonElement body, string id, string? type, string? filename, MessageParseState state)
     {
-        if (Optional(body, "attachmentId") is not null) { state.Attachments = true; state.Omissions.Add(new(id, type, "attachment_data_not_fetched")); return; }
+        if (Optional(body, "attachmentId") is not null) { state.Attachments = true; state.Omissions.Add(new(id, type, "attachment_data_not_fetched")); return false; }
         var data = Optional(body, "data", MaxResponseBytes);
-        if (data is null || (data.Length == 0 && type is not ("text/plain" or "text/html"))) { return; }
-        if (type is not ("text/plain" or "text/html") || !string.IsNullOrEmpty(filename)) { state.Attachments = true; state.Omissions.Add(new(id, type, "unsupported_body_type")); return; }
+        if (data is null || (data.Length == 0 && type is not ("text/plain" or "text/html"))) { return true; }
+        if (type is not ("text/plain" or "text/html") || !string.IsNullOrEmpty(filename)) { state.Attachments = true; state.Omissions.Add(new(id, type, "unsupported_body_type")); return true; }
         var decoded = DecodeBodyBase64Url(data);
-        if (!TryDecodeText(part, decoded, out var text)) { state.Omissions.Add(new(id, type, "unsupported_body_type")); return; }
+        if (!TryDecodeText(part, decoded, out var text)) { state.Omissions.Add(new(id, type, "unsupported_body_type")); return false; }
         AppendBoundedBody(id, type, text, state);
+        return true;
     }
 
     private static byte[] DecodeBodyBase64Url(string data)

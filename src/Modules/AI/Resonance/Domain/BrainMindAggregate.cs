@@ -24,7 +24,8 @@ internal sealed class BrainMindAggregate(
     private readonly ConcurrentDictionary<string, ConsciousnessDagCommit> _commitsByCid = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ZettelKnotRecord> _zettelsById = new(StringComparer.Ordinal);
 
-    private bool _hydrated;
+    private readonly SemaphoreSlim _hydrateGate = new(1, 1);
+    private volatile bool _hydrated;
     private long _system1FastPathHits;
     private long _system2Escalations;
     private long _rejectedPoisonedRules;
@@ -60,18 +61,27 @@ internal sealed class BrainMindAggregate(
     public async ValueTask EnsureHydratedAsync(CancellationToken ct = default)
     {
         if (_hydrated) { return; }
-        await repository.HydrateAggregateAsync(brain, this, ct);
-        var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
-        var seededZettels = new List<(ZettelKnotRecord Zettel, float[] Vec)>();
-        if (IntoChatSelfModelConstitution.SeedInMemoryIfMissing(Arena, nowMs, (z, v) => { _zettelsById.TryAdd(z.KnotId, z); seededZettels.Add((z, v)); }) > 0)
+        await _hydrateGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            foreach (var (zettel, vec) in seededZettels)
+            if (_hydrated) { return; }
+            await repository.HydrateAggregateAsync(brain, this, ct).ConfigureAwait(false);
+            var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
+            var seededZettels = new List<(ZettelKnotRecord Zettel, float[] Vec)>();
+            if (IntoChatSelfModelConstitution.SeedInMemoryIfMissing(Arena, nowMs, (z, v) => { _zettelsById.TryAdd(z.KnotId, z); seededZettels.Add((z, v)); }) > 0)
             {
-                await repository.PersistZettelObservationAsync(brain, Arena, zettel, zettel.Summary, vec, nowMs, ct);
+                foreach (var (zettel, vec) in seededZettels)
+                {
+                    await repository.PersistZettelObservationAsync(brain, Arena, zettel, zettel.Summary, vec, nowMs, ct).ConfigureAwait(false);
+                }
             }
-        }
 
-        _hydrated = true;
+            _hydrated = true;
+        }
+        finally
+        {
+            _hydrateGate.Release();
+        }
     }
 
     public ValueTask<string> ObserveKnotAsync(KnotObservation observation, CancellationToken ct = default)

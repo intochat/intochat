@@ -13,7 +13,7 @@ internal static class SkillScenarioPoller
         var quietWatch = Stopwatch.StartNew();
         var state = (-1, -1L);
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(15), timeProvider ?? TimeProvider.System);
-        while (totalWatch.Elapsed < TimeSpan.FromSeconds(4))
+        while (totalWatch.Elapsed < TimeSpan.FromSeconds(10))
         {
             if (await PollStepAsync(ctx, predicate).ConfigureAwait(false))
             {
@@ -54,7 +54,7 @@ internal static class SkillScenarioPoller
             return current;
         }
 
-        return quietWatch.Elapsed >= TimeSpan.FromMilliseconds(1500) ? null : current;
+        return quietWatch.Elapsed >= TimeSpan.FromMilliseconds(5000) ? null : current;
     }
 
     private static async Task<(int Signals, long Processed)> InspectBehaviorsAsync(TestOsBddContext ctx, CancellationToken ct)

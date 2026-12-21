@@ -76,14 +76,14 @@ internal static class SafeZipBundleReader
         var normalized = entryName.Replace('\\', '/').TrimStart('/');
         if (string.IsNullOrWhiteSpace(normalized) || normalized.Contains('\0', StringComparison.Ordinal))
         {
-            throw new InvalidDataException($"Invalid zip entry path '{entryName}'.");
+            throw new InvalidDataException($"Refusing zip entry '{entryName}': invalid path.");
         }
         var segments = normalized.Split('/');
         foreach (var segment in segments)
         {
             if (segment is "." or ".." || segment.Contains(':', StringComparison.Ordinal))
             {
-                throw new InvalidDataException($"Unsafe zip entry path '{entryName}'.");
+                throw new InvalidDataException($"Refusing zip entry '{entryName}': path escapes destination.");
             }
         }
         return normalized;

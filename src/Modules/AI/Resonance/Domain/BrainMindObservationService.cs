@@ -179,7 +179,8 @@ internal static class BrainMindObservationService
     {
         if (observation.Embedding is not { Length: > 0 })
         {
-            return HybridMemoryEmbedder.LocalDeterministicEmbed(summaryBody);
+            return HybridMemoryEmbedder.LocalDeterministicEmbed(
+                $"{observation.PrimaryKnotId} {observation.EnvironmentAnchor} {string.Join(' ', observation.TiedKnotIds)} {summaryBody}");
         }
 
         return observation.Embedding.Length == mind.Aligner.TargetDimensions

@@ -36,6 +36,11 @@ internal sealed partial class SystemOneNeuron(
             return mention;
         }
 
+        if (ConversationRoutingPolicy.TryMatchStandingOwnerRule(text) is { } standingRule)
+        {
+            return standingRule;
+        }
+
         var criteria = ConversationRoutingPolicy.BuildCriteria(request.AvailableAgents);
         if (await TryRouteViaDecisionGateAsync(text, criteria, ct).ConfigureAwait(true) is { } gateDecision)
         {

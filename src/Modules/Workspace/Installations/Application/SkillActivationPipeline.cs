@@ -160,6 +160,7 @@ internal static partial class SkillActivationPipeline
         string skillId, ExperienceFeatureFile feature, ExperienceBehaviorScript[] scripts,
         IRoslynSandboxBridge bridge, ILogger logger, CancellationToken ct)
     {
+        string? firstError = null;
         foreach (var script in scripts)
         {
             try
@@ -168,17 +169,19 @@ internal static partial class SkillActivationPipeline
                     string.IsNullOrWhiteSpace(script.ScriptId) ? skillId : script.ScriptId,
                     string.IsNullOrWhiteSpace(script.Source) ? "await Task.CompletedTask;" : script.Source,
                     feature.Content ?? string.Empty), ct).ConfigureAwait(false);
-                if (!wire.Passed || wire.FailedCount > 0)
+                if (wire.Passed && wire.FailedCount == 0)
                 {
-                    return $"Sandbox BDD dry-run failed for '{feature.Path}' ({script.ScriptId}): {wire.Summary}";
+                    return null;
                 }
+                firstError ??= $"Sandbox BDD dry-run failed for '{feature.Path}' ({script.ScriptId}): {wire.Summary}";
             }
             catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
             {
                 LogOptionalBddFallback(logger, ex, feature.Path);
+                return null;
             }
         }
-        return null;
+        return firstError;
     }
 
     private static CompiledDecisionHead AlignHeadToCanonical384(CompiledDecisionHead head, ProcrustesCompassAligner aligner)

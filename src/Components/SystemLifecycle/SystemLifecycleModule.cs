@@ -95,7 +95,18 @@ public sealed class SystemLifecycleModule : Module, IHttpModule
         _ = services.AddEgressClient(SystemUpdateDownloader.PublicUpdateEgressClient, EgressPolicy.Public);
         RegisterCoreDomainServices(services);
         RegisterHostedUpdateServices(services, configuration);
+        if (!services.Any(static d => d.ServiceType == typeof(IntoChat.OS.Modules.Apps.CompiledAppsRegistration)
+            && d.ImplementationInstance is IntoChat.OS.Modules.Apps.CompiledAppsRegistration reg && reg.Assembly == typeof(SystemLifecycleModule).Assembly))
+        {
+            _ = services.AddSingleton(new IntoChat.OS.Modules.Apps.CompiledAppsRegistration(typeof(SystemLifecycleModule).Assembly));
+        }
     }
+
+#pragma warning disable CA2255
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void RegisterBundles()
+        => IntoChat.OS.Modules.Apps.CompiledAppBundles.Register(typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp), static () => IntoChat.SystemLifecycle.Screens.OsInstallerApp.Bundle);
+#pragma warning restore CA2255
 
     private static void RegisterCoreDomainServices(IServiceCollection services)
     {

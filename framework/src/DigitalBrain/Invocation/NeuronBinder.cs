@@ -64,7 +64,7 @@ public sealed class NeuronBinder(int? maximumArgumentBytes = null)
             if (call.Arguments[i].ValueKind == JsonValueKind.Undefined) { throw new BindingException($"{contract.Name}.{call.Method}: an argument is missing."); }
             documents[i] = call.Arguments[i];
         }
-        var method = Arrange(contract, call.Method, ToShape(documents)).Method;
+        var method = Arrange(contract, call.Method, RuntimeProtocol.Shape(documents)).Method;
         return CallCatalog.GetOrCreate(contract).Descriptors.First(descriptor => descriptor.Method == method);
     }
 
@@ -89,19 +89,6 @@ public sealed class NeuronBinder(int? maximumArgumentBytes = null)
             throw new BindingException($"{method.DeclaringType?.Name}.{method.Name}: argument {argIndex} cannot be null.");
         }
         return value;
-    }
-
-    private static JsonElement ToShape(JsonElement[] arguments)
-    {
-        if (arguments.Length == 0) { return default; }
-        var buffer = new System.Buffers.ArrayBufferWriter<byte>(256);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartArray();
-            foreach (var argument in arguments) { argument.WriteTo(writer); }
-            writer.WriteEndArray();
-        }
-        return JsonElement.Parse(buffer.WrittenSpan);
     }
 
     private static ArrangedCall Resolve(IReadOnlyList<CallDescriptor> descriptors, Type contract, string method, JsonElement arguments)

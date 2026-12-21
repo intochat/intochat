@@ -22,6 +22,7 @@ public sealed class ConnectionsSettingsDomain(
     IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null,
     IHostHardwareStatusPort? hostPort = null)
 {
+    internal IConnectionCommands? Commands => commands;
     internal IConnectionSecretBinder? SecretBinder => secretBinder;
     public async Task<ConnectionsSettingsState> HydrateAsync(
         SettingsTurn turn, ConnectionsSettingsState current, string[]? managedControls = null)

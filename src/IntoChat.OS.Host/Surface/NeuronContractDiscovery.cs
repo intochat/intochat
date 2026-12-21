@@ -17,7 +17,9 @@ public static partial class NeuronContractDiscovery
     public static bool IsAuthorityOrInternal(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return HasRestrictedAccess(type) || DeclaresExplicitNonPublicAccess(type);
+        return string.Equals(type.Namespace, "DigitalBrain.Confirmation", StringComparison.Ordinal)
+            || HasRestrictedAccess(type)
+            || DeclaresExplicitNonPublicAccess(type);
     }
 
     public static bool IsDiscoverableContract(Type type)

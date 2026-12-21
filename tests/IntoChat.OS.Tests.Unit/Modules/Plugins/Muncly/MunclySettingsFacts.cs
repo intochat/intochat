@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
@@ -11,6 +12,7 @@ using IntoChat.OS.Apps.Tests.Unit.Settings;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Components.Muncly;
 
@@ -86,12 +88,7 @@ public sealed class MunclySettingsFacts
     public async Task SettingsDrawsMunclysPageUnderAppsAndHandsItsTogglesBack()
     {
         RecordingMcpConnection.Reset();
-        await using var os = TestOS.Local()
-            .RegisterCatalog()
-            .RegisterSettingsSubScreens()
-            .Register<UserSettingsNeuron>()
-            .Register<RecordingMcpConnection>()
-            .Register<MunclySettings>();
+        await using var os = MunclyOs();
 
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
         var settings = await os.Install<SettingsApp>();
@@ -162,12 +159,19 @@ public sealed class MunclySettingsFacts
         => Assert.Equal(expected, McpAppSettings.ToolLabel(new ToolDescriptor(name, title ?? "", "", """{"type":"object"}""", true)));
 
     // Settings, with Muncly's page over a connection that offers its three recorded tools.
-    private static TestOS MunclyOs() => TestOS.Local()
-        .RegisterCatalog()
-        .RegisterSettingsSubScreens()
-        .Register<UserSettingsNeuron>()
-        .Register<RecordingMcpConnection>()
-        .Register<MunclySettings>();
+    private static TestOS MunclyOs()
+    {
+        RuntimeHelpers.RunModuleConstructor(typeof(MunclyApp).Assembly.ManifestModule.ModuleHandle);
+        var services = new ServiceCollection()
+            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(MunclyApp).Assembly]))
+            .BuildServiceProvider();
+        return TestOS.Local(o => o.Services = services)
+            .RegisterCatalog()
+            .RegisterSettingsSubScreens()
+            .Register<UserSettingsNeuron>()
+            .Register<RecordingMcpConnection>()
+            .Register<MunclySettings>();
+    }
 
     private static async Task<InstalledApp<SettingsApp>> OpenMunclyPageAsync(TestOS os)
     {

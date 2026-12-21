@@ -55,14 +55,23 @@ internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provid
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        if (integrations is not null && (await integrations.Get("clickhouse").ReadAsync(cancellationToken).ConfigureAwait(false)).Status != IntegrationStatus.Ready)
+        if (integrations is not null)
         {
-            return HealthCheckResult.Healthy("ClickHouse integration is not configured.");
+            var snapshot = await integrations.Get("clickhouse").ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (snapshot.Status == IntegrationStatus.Unconfigured) { return HealthCheckResult.Healthy("ClickHouse integration is not configured."); }
+            if (snapshot.Status != IntegrationStatus.Ready) { return HealthCheckResult.Degraded("ClickHouse integration is partially configured."); }
         }
-        var connection = await provider.PingAsync(cancellationToken).ConfigureAwait(false);
-        return connection.Connected
-            ? HealthCheckResult.Healthy($"Connected to ClickHouse database '{connection.Database}'.")
-            : HealthCheckResult.Unhealthy($"ClickHouse connection failed for database '{connection.Database}'.");
+        try
+        {
+            var connection = await provider.PingAsync(cancellationToken).ConfigureAwait(false);
+            return connection.Connected
+                ? HealthCheckResult.Healthy($"Connected to ClickHouse database '{connection.Database}'.")
+                : HealthCheckResult.Unhealthy($"ClickHouse connection failed for database '{connection.Database}'.");
+        }
+        catch (Exception error) when (error is ClickHouseUnavailableException or InvalidOperationException)
+        {
+            return HealthCheckResult.Degraded("ClickHouse is unreachable.");
+        }
     }
 }
 

@@ -19,12 +19,10 @@ internal static class SimdCoarseIndex
             ApplyWalshHadamard(work);
             PackSignBits(work, dstWords);
         }
-        finally
-        {
-            if (rented is not null) { ArrayPool<float>.Shared.Return(rented); }
-        }
+        finally { if (rented is not null) { ArrayPool<float>.Shared.Return(rented); } }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void ApplyWalshHadamard(Span<float> work)
     {
         var len = work.Length;
@@ -45,6 +43,7 @@ internal static class SimdCoarseIndex
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void PackSignBits(Span<float> work, Span<ulong> dstWords)
     {
         var bitCapacity = dstWords.Length * 64;
@@ -54,10 +53,7 @@ internal static class SimdCoarseIndex
         {
             var word = 0UL;
             var bitLimit = Math.Min(64, effectiveLen - idx);
-            for (var b = 0; b < bitLimit; b++)
-            {
-                if (work[idx + b] >= 0f) { word |= 1UL << b; }
-            }
+            for (var b = 0; b < bitLimit; b++) { if (work[idx + b] >= 0f) { word |= 1UL << b; } }
             dstWords[w] = word;
         }
     }
@@ -80,14 +76,37 @@ internal static class SimdCoarseIndex
             CollectHammingCandidates(qBits, count, signWordsPerRow, signBits, candIdx, candScore);
             return RerankCandidates(queryArr.AsSpan(0, d), d, k, candIdx, vectors, actions, outcomes);
         }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(candIdxArr);
-            ArrayPool<int>.Shared.Return(candHamArr);
-        }
+        finally { ArrayPool<int>.Shared.Return(candIdxArr); ArrayPool<int>.Shared.Return(candHamArr); }
     }
 
     private static void CollectHammingCandidates(
+        Span<ulong> qBits, int count, int wpr, ulong[] signBits, Span<int> candIdx, Span<int> candScore)
+    {
+        if (wpr == 4) { CollectHamming4(qBits, count, signBits, candIdx, candScore); return; }
+        CollectHammingGeneric(qBits, count, wpr, signBits, candIdx, candScore);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void CollectHamming4(
+        Span<ulong> qBits, int count, ulong[] signBits, Span<int> candIdx, Span<int> candScore)
+    {
+        ref var bBase = ref MemoryMarshal.GetArrayDataReference(signBits);
+        ulong q0 = qBits[0], q1 = qBits[1], q2 = qBits[2], q3 = qBits[3];
+        var minAccept = int.MinValue;
+        var candCount = candIdx.Length;
+        for (var i = 0; i < count; i++)
+        {
+            ref var r = ref Unsafe.Add(ref bBase, i * 4);
+            var neg = -(BitOperations.PopCount(q0 ^ r)
+                + BitOperations.PopCount(q1 ^ Unsafe.Add(ref r, 1))
+                + BitOperations.PopCount(q2 ^ Unsafe.Add(ref r, 2))
+                + BitOperations.PopCount(q3 ^ Unsafe.Add(ref r, 3)));
+            if (neg > minAccept) { InsertTopKInt(candIdx, candScore, candCount, i, neg); minAccept = candScore[candCount - 1]; }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void CollectHammingGeneric(
         Span<ulong> qBits, int count, int wpr, ulong[] signBits, Span<int> candIdx, Span<int> candScore)
     {
         ref var bBase = ref MemoryMarshal.GetArrayDataReference(signBits);
@@ -97,28 +116,10 @@ internal static class SimdCoarseIndex
         for (var i = 0; i < count; i++)
         {
             ref var r = ref Unsafe.Add(ref bBase, i * wpr);
-            var neg = -ComputeHamming(ref qBase, ref r, wpr);
-            if (neg > minAccept)
-            {
-                InsertTopKInt(candIdx, candScore, candCount, i, neg);
-                minAccept = candScore[candCount - 1];
-            }
+            var hamming = 0;
+            for (var j = 0; j < wpr; j++) { hamming += BitOperations.PopCount(Unsafe.Add(ref qBase, j) ^ Unsafe.Add(ref r, j)); }
+            if (-hamming > minAccept) { InsertTopKInt(candIdx, candScore, candCount, i, -hamming); minAccept = candScore[candCount - 1]; }
         }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ComputeHamming(ref ulong qBase, ref ulong r, int wpr)
-    {
-        if (wpr == 4)
-        {
-            return BitOperations.PopCount(qBase ^ r)
-                + BitOperations.PopCount(Unsafe.Add(ref qBase, 1) ^ Unsafe.Add(ref r, 1))
-                + BitOperations.PopCount(Unsafe.Add(ref qBase, 2) ^ Unsafe.Add(ref r, 2))
-                + BitOperations.PopCount(Unsafe.Add(ref qBase, 3) ^ Unsafe.Add(ref r, 3));
-        }
-        var hamming = 0;
-        for (var j = 0; j < wpr; j++) { hamming += BitOperations.PopCount(Unsafe.Add(ref qBase, j) ^ Unsafe.Add(ref r, j)); }
-        return hamming;
     }
 
     private static SimdSlabHit[] RerankCandidates(
@@ -183,10 +184,7 @@ internal static class SimdCoarseIndex
         var finalScr = new float[k];
         Array.Fill(finalIdx, -1);
         Array.Fill(finalScr, float.NegativeInfinity);
-        for (var i = 0; i < workerIdx.Length; i++)
-        {
-            if (workerIdx[i] >= 0) { InsertTopK(finalIdx, finalScr, k, workerIdx[i], workerScr[i]); }
-        }
+        for (var i = 0; i < workerIdx.Length; i++) { if (workerIdx[i] >= 0) { InsertTopK(finalIdx, finalScr, k, workerIdx[i], workerScr[i]); } }
         return MaterializeHits(finalIdx, finalScr, actions, outcomes);
     }
 
@@ -234,11 +232,7 @@ internal static class SimdCoarseIndex
         var valid = 0;
         while (valid < topIndices.Length && topIndices[valid] >= 0) { valid++; }
         var hits = new SimdSlabHit[valid];
-        for (var i = 0; i < valid; i++)
-        {
-            var idx = topIndices[i];
-            hits[i] = new SimdSlabHit(idx, actions[idx], outcomes[idx], topScores[i]);
-        }
+        for (var i = 0; i < valid; i++) { var idx = topIndices[i]; hits[i] = new SimdSlabHit(idx, actions[idx], outcomes[idx], topScores[i]); }
         return hits;
     }
 }

@@ -13,10 +13,10 @@ public sealed class AspireDiscoveryFacts
         var aspire = Assert.Single(OperatingSystemModules.Modules, module => module.Id.ToString() == "aspire");
 
         Assert.Equal(typeof(AspireModule), aspire.Type);
-        Assert.Equal("IntoChat.Aspire", aspire.Type.Assembly.GetName().Name);
+        Assert.Equal("IntoChat.Components.Aspire", aspire.Type.Assembly.GetName().Name);
         Assert.True(OperatingSystemModules.DeclaresModule(aspire.Type.Assembly));
         Assert.Same(typeof(IAspire).Assembly, aspire.Contracts);
-        Assert.Equal("IntoChat.Aspire", aspire.Contracts!.GetName().Name);
+        Assert.Equal("IntoChat.Aspire.Contracts", aspire.Contracts!.GetName().Name);
         Assert.True(aspire.LoadsUnder("local"));
         Assert.False(aspire.RequiresContainer);
         Assert.Contains(OperatingSystemModules.InProcessModules, module => module.Type == typeof(AspireModule));

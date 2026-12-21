@@ -23,6 +23,20 @@ internal static class ConversationRoutingPolicy
             : null;
     }
 
+    public static ConversationRouteDecision? TryMatchStandingOwnerRule(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return null; }
+        var trimmed = text.TrimStart();
+        if (trimmed.StartsWith("Remember rule:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Preference:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Always ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Never ", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ConversationRouteDecision("StandingOwnerRule", TargetAgent: null, Confidence: 0.95, Model: "deterministic-rule");
+        }
+        return null;
+    }
+
     public static Dictionary<string, string?> BuildCriteria(string[]? availableAgents)
     {
         var criteria = new Dictionary<string, string?>(StringComparer.Ordinal)

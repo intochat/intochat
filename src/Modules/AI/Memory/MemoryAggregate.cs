@@ -151,7 +151,11 @@ internal sealed class MemoryAggregate
     }
 
     public bool MergeLegacy(string legacyKey, MemoryAggregateState legacy, MemoryScope scope)
-        => MemoryAggregateHelpers.MergeLegacy(legacyKey, legacy, scope, _legacyMigratedKeys, _notes, _facts, _episodes, _edges);
+    {
+        var changed = MemoryAggregateHelpers.MergeLegacy(legacyKey, legacy, scope, _legacyMigratedKeys, _notes, _facts, _episodes, _edges);
+        if (changed) { Revision = Math.Max(Revision + 1, legacy.Revision); }
+        return changed;
+    }
 
     public bool IsLegacyMigrated(string key) => _legacyMigratedKeys.Contains(key.Trim());
     public void MarkLegacyMigrated(string key) => _legacyMigratedKeys.Add(key.Trim());

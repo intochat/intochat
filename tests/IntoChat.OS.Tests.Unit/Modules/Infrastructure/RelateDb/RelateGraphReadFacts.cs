@@ -90,11 +90,12 @@ public sealed class RelateGraphReadFacts
         var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct)).Select(static type => type.FullName!).ToArray();
         Assert.Contains(typeof(IRelateGraphRead).FullName!, agentContracts);
 
-        // PersonaTemplate documents unified autobiographical archive, executable expertise field, and RelateDB layers.
-        Assert.Contains("ai_brain_memory_search_memory", ino.Instructions, StringComparison.Ordinal);
-        Assert.Contains("ai_resonance_start_project_x_ray", ino.Instructions, StringComparison.Ordinal);
-        Assert.Contains("relate_graph_read_query_read", ino.Instructions, StringComparison.Ordinal);
-        Assert.Contains("relate_graph_read_snapshot", ino.Instructions, StringComparison.Ordinal);
+        var toolNames = (await AgentSurfaceProbe.OwnerAgentToolSchemasAsync(Ct)).Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("ai_brain_memory_search_memory", toolNames);
+        Assert.Contains("ai_resonance_start_project_x_ray", toolNames);
+        Assert.Contains("relate_graph_read_query_read", toolNames);
+        Assert.Contains("relate_graph_read_snapshot", toolNames);
+        Assert.Contains("Ino", ino.Instructions, StringComparison.Ordinal);
     }
 
     [Theory]

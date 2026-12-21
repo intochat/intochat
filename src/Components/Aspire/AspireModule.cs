@@ -1,5 +1,8 @@
+using System.Runtime.CompilerServices;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.Aspire.Screens;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +13,10 @@ namespace IntoChat.Aspire;
 [DigitalBrain.Modules.Module(ManifestName)]
 public sealed class AspireModule : DigitalBrain.Modules.Module
 {
+#pragma warning disable CA2255
+    [ModuleInitializer]
+    internal static void RegisterBundles() => CompiledAppBundles.Register(typeof(AspireApp), static () => AspireApp.Bundle);
+#pragma warning restore CA2255
     internal const string ManifestName = "aspire";
 
     public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
@@ -47,5 +54,10 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         services.TryAddSingleton(AspireInstance.FromEnvironment());
         services.TryAddSingleton(sp => new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
         _ = services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
+        if (!services.Any(static d => d.ServiceType == typeof(CompiledAppsRegistration)
+            && d.ImplementationInstance is CompiledAppsRegistration reg && reg.Assembly == typeof(AspireModule).Assembly))
+        {
+            _ = services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
+        }
     }
 }

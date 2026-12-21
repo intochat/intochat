@@ -35,14 +35,14 @@ public sealed class MarkdrawComponentFacts : IAsyncDisposable
     }
 
     [Fact]
-    public async Task MarkdrawModule_defers_compiled_apps_to_canonical_AppsModule_and_resolves_in_FeatureCatalog()
+    public async Task MarkdrawModule_registers_its_compiled_apps_and_resolves_in_FeatureCatalog()
     {
         var services = new ServiceCollection();
         MarkdrawModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var sp = services.BuildServiceProvider();
 
         var registrations = sp.GetServices<CompiledAppsRegistration>().ToArray();
-        Assert.Empty(registrations);
+        Assert.Contains(registrations, static r => r.Assembly == typeof(MarkdrawApp).Assembly);
 
         var catalog = FeatureCatalog.From(sp);
         Assert.NotNull(await catalog.Find(ShippedApps.Publisher, MarkdrawApp.AppName));

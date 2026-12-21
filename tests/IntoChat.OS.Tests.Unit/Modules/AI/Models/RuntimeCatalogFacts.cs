@@ -224,12 +224,16 @@ public sealed class RuntimeCatalogFacts
         runtime.InstalledCards.Add(KnownModels.EmbeddingGemma);
 
         var embedder = new HybridMemoryEmbedder([runtime]);
-        var vector = await embedder.EmbedAsync("remember this", Ct);
+        var compasses = await embedder.EmbedParallelCompassesAsync("remember this", Ct);
 
         Assert.Equal(KnownModels.EmbeddingGemma.Id, runtime.LastEmbed);
-        Assert.Equal(2, vector.Length);
-        Assert.Equal(0.6f, vector[0], precision: 4);
-        Assert.Equal(0.8f, vector[1], precision: 4);
+        var ollamaCompass = Assert.Single(compasses, c => c.ModelId == $"{RuntimeId.Ollama}:{KnownModels.EmbeddingGemma.Id.Value}");
+        Assert.Equal(2, ollamaCompass.Vector.Length);
+        Assert.Equal(0.6f, ollamaCompass.Vector[0], precision: 4);
+        Assert.Equal(0.8f, ollamaCompass.Vector[1], precision: 4);
+
+        var vector = await embedder.EmbedAsync("remember this", Ct);
+        Assert.Equal(HybridMemoryEmbedder.LocalDimension, vector.Length);
     }
 
     private sealed class BarrierRuntime(

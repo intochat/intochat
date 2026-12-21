@@ -1,10 +1,19 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Apps.Skills;
 
 public static class ShippedSkillCatalog
 {
+#pragma warning disable CA2255
+    [ModuleInitializer]
+    internal static void RegisterSkillCliResolver()
+#pragma warning restore CA2255
+    {
+        SkillCliBootstrap.ShippedSkillResolver ??= static id =>
+            FindById(id) ?? All.FirstOrDefault(b => b.Manifest.SkillId.EndsWith("/" + id.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
     private static readonly Lazy<IReadOnlyList<SkillBundle>> MicroModelsCached = new(static () => LoadSafe(
         static () => CodebaseGuardianSkill.Bundle,
         static () => SeniorCSharpDddArchitectSkill.Bundle,

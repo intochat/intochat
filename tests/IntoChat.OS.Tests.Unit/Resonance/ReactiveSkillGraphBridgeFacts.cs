@@ -11,6 +11,7 @@ using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Behaviors;
@@ -149,11 +150,15 @@ public sealed class ReactiveSkillGraphBridgeFacts
         Assert.Contains("github/pr-reviewer", gate.ResonantTopologyBlock, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("workspace_skill_read", gate.ResonantTopologyBlock, StringComparison.Ordinal);
 
-        var coordinator = os.Services.GetRequiredService<BrainResonanceCoordinator>();
-        var arena = coordinator.ArenaFor(OwnerBrain);
-        Assert.True(arena.TryGetNodeSlot("skill:github/pr-reviewer", out _));
-        Assert.True(arena.TryGetNodeSlot("feature:github/pr-reviewer", out _));
-        Assert.True(arena.TryGetNodeSlot("signal:github.pr.opened", out _));
+        WeightedKnowledgeSynapse[] synapses;
+        using (os.Edge.Enter(os.Edge.Kernel(OwnerBrain)))
+        {
+            var mind = os.Get<IBrainMind>(new NeuronId(OwnerBrain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey));
+            synapses = await mind.SnapshotSynapses(4096);
+        }
+        Assert.Contains(synapses, static s => s.FromKnotId == "skill:github/pr-reviewer" || s.ToKnotId == "skill:github/pr-reviewer");
+        Assert.Contains(synapses, static s => s.FromKnotId == "feature:github/pr-reviewer" || s.ToKnotId == "feature:github/pr-reviewer");
+        Assert.Contains(synapses, static s => s.FromKnotId == "signal:github.pr.opened" || s.ToKnotId == "signal:github.pr.opened");
     }
 
     [Fact]
@@ -186,8 +191,6 @@ public sealed class ReactiveSkillGraphBridgeFacts
             .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChatOSNames.HomeKey, ":memory:")])
             .Build();
         var services = new ServiceCollection();
-        services.AddSingleton<IRoslynSandboxBridge>(
-            static _ => new SandboxRoslynHost(scriptCompiler: SandboxScriptCompiler.Shared));
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
         GitHubModule.ConfigureServices(services, config);

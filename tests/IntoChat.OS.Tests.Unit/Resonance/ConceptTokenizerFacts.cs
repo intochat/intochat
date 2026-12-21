@@ -83,8 +83,9 @@ public sealed class ConceptTokenizerFacts
             await File.WriteAllTextAsync(legacyRs, "pub fn old_global_lock() { /* deprecated */ }", ct);
 
             var brainId = new BrainId("rust-test");
-            var home = new SovereignHome(SovereignPersistenceMode.PortableStateful, stateRoot, IsInMemory: false, MasterKeyCustodyKind.EphemeralRam);
-            var vectors = new SlabBrainVectorStore(home);
+            var home = new SovereignHome(SovereignPersistenceMode.PortableStateful, stateRoot, IsInMemory: false, MasterKeyCustodyKind.Configured);
+            var custody = new ConfiguredMasterKeyCustody(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            var vectors = new SlabBrainVectorStore(home, custody);
             var coordinator = new BrainResonanceCoordinator(vectorStore: vectors);
 
             var status = await coordinator.IngestSourceAsync(

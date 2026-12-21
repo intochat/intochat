@@ -32,7 +32,7 @@ internal static class AttachmentMagicBytes
 
     internal static bool Matches(string mediaType, ReadOnlySpan<byte> bytes) => mediaType switch
     {
-        "image/png" => bytes.Length >= 8 && bytes[..8].SequenceEqual("\x89PNG\r\n\x1A\n"u8),
+        "image/png" => bytes.Length >= 8 && bytes[..8].SequenceEqual((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
         "image/jpeg" => bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF,
         "image/gif" => bytes.Length >= 6 && bytes[..3].SequenceEqual("GIF"u8) && bytes[3] == (byte)'8' && (bytes[4] == (byte)'7' || bytes[4] == (byte)'9') && bytes[5] == (byte)'a',
         "image/webp" => bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8),

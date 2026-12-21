@@ -48,16 +48,19 @@ public sealed class IntoChatClientFacts
     [Fact]
     public void AppLoadContextRefusesComponentAssemblies()
     {
-        var components = Directory.EnumerateFiles(AppContext.BaseDirectory, "IntoChat.Aspire*.dll")
+        var components = Directory.EnumerateFiles(AppContext.BaseDirectory, "IntoChat.Components.*.dll")
             .Select(path => Path.GetFileNameWithoutExtension(path)!)
             .Order(StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(["IntoChat.Aspire"], components);
+        Assert.Contains("IntoChat.Components.Aspire", components);
 
         foreach (var name in components)
         {
             Assert.False(AppLoadContext.IsAssemblyAllowed(name), $"{name} is admitted to the sandbox");
         }
+        Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.Aspire.Contracts"));
+        Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Aspire"));
+        Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Aspire.Contracts.Extra"));
         Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.Mesh.Contracts"));
         Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Mesh"));
         Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Mesh.Contracts.Extra"));
@@ -74,7 +77,7 @@ public sealed class IntoChatClientFacts
         var alc = new AppLoadContext("test-sandbox-alc");
         try
         {
-            var osAssembly = alc.LoadFromAssemblyName(new AssemblyName("IntoChat.OS"));
+            var osAssembly = alc.LoadFromAssemblyName(new AssemblyName("IntoChat.OS.Contracts"));
             Assert.Same(typeof(IntoChat.OS.Code).Assembly, osAssembly);
 
             Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.OS"));

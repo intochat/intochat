@@ -557,7 +557,7 @@ public sealed class IntoChatCloudVfsAndMeshEdgeFacts
         Assert.Contains("settings:cloud-vfs:policy:lru", devicesJson, StringComparison.Ordinal);
 
         var filesJson = JsonSerializer.Serialize(new DataSection().Render("files", ctx), RuntimeProtocol.OptionsFor(typeof(Node)));
-        Assert.Contains("IntoChat Cloud Virtual Filesystem", filesJson, StringComparison.Ordinal);
+        Assert.Contains("Advanced storage", filesJson, StringComparison.Ordinal);
         Assert.Contains("files:cloud-vfs:mode:private-mesh", filesJson, StringComparison.Ordinal);
         Assert.Contains("files:cloud-vfs:mode:provisioned-cloud", filesJson, StringComparison.Ordinal);
         Assert.Contains("files:cloud-vfs:policy:stream", filesJson, StringComparison.Ordinal);

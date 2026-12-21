@@ -52,7 +52,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         Assert.Contains("zettel:arch-", pack.ExpertiseInstructionsBlock!, StringComparison.Ordinal);
         Assert.Contains(
             pack.PreferredTools,
-            static t => t is "ui_screens_list" or "ui_screens_read" or "ui_screens_act" or "apps_app2_replace" or "neurons_call");
+            static t => t is "screen_compose" or "screen_read" or "screen_act");
     }
 
     [Fact]
@@ -197,11 +197,13 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         Assert.Equal("memory/bots/legacy", legacyDef.MemoryScopeKey);
         Assert.Null(typeof(IntoChat.OS.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
 
-        // AgentTools.Meta exposes direct neurons_call:
         await using var os = TestOS.Local(o => o.DefaultBrain = new BrainId("meta-check"));
         var dummySurface = new NeuronSurface(os.Proxies, os, callers: os.Callers);
         var metaNames = AgentTools.Meta(null, dummySurface, "conversations/main").Select(static f => f.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains(NeuronSurfaceTools.CallName, metaNames);
+        Assert.Contains(NeuronSurfaceTools.SearchName, metaNames);
+        Assert.Contains(NeuronSurfaceTools.ListName, metaNames);
+        Assert.Contains(NeuronSurfaceTools.ContextName, metaNames);
+        Assert.DoesNotContain(NeuronSurfaceTools.CallName, metaNames);
 
         // Declarative C#-projected composerSubmitLabel:
         var defaultSettings = new UserSettingsState();

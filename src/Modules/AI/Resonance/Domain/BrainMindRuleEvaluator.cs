@@ -55,7 +55,7 @@ internal static class BrainMindRuleEvaluator
         var candidates = EvaluateRuleCandidates(mind, wave, utteranceConceptSet, conceptSeeds);
         if (candidates.Count == 0)
         {
-            var (topoBlock, topoTools) = KnotTopologyProjector.ProjectSettledWave(mind.Arena, mind.ZettelsById, wave);
+            var (topoBlock, topoTools) = KnotTopologyProjector.ProjectSettledWave(mind.Arena, mind.ZettelsById, wave, queryConcepts: utteranceConceptSet);
             sw.Stop();
             return new SystemOneGateDecision(false, null, null, 0f, 0f, 0f, null, [], sw.Elapsed.TotalMilliseconds, wave, topoBlock, topoTools);
         }
@@ -66,7 +66,7 @@ internal static class BrainMindRuleEvaluator
             return winner;
         }
 
-        var (fallbackBlock, fallbackTools) = KnotTopologyProjector.ProjectSettledWave(mind.Arena, mind.ZettelsById, wave);
+        var (fallbackBlock, fallbackTools) = KnotTopologyProjector.ProjectSettledWave(mind.Arena, mind.ZettelsById, wave, queryConcepts: utteranceConceptSet);
         sw.Stop();
         var topFallback = ordered[0];
         return new SystemOneGateDecision(

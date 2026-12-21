@@ -44,6 +44,8 @@ public sealed class ActReachesEveryHostFacts
                 "GET /brains/{brainId}/compute",
                 "POST /brains/{brainId}/act",
                 "POST /brains/{brainId}/apps/connect",
+                "POST /brains/{brainId}/companion/enabled",
+                "POST /brains/{brainId}/companion/mascot",
                 "POST /brains/{brainId}/workspace/command",
             ],
             routes);

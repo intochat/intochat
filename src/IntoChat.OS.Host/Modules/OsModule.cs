@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Options;
@@ -13,7 +14,14 @@ public sealed class OsModule
 {
     static OsModule() => InitializeConfigurationRoot();
 
-    public static void InitializeConfigurationRoot() => DigitalBrain.Modules.Configuration.ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
+#pragma warning disable CA2255
+    [ModuleInitializer]
+    public static void InitializeConfigurationRoot()
+    {
+        DigitalBrain.Modules.Configuration.ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
+        Configuration.IntoChatOSHostConventions.EnsureRegistered();
+    }
+#pragma warning restore CA2255
 
     private OsModule([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] Type type, ModuleId id, bool requiresContainer, int order, string? licenseProduct,
         Assembly? contracts, Type? neurons, IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> topologyProfiles,

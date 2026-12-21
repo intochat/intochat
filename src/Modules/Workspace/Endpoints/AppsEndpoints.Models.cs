@@ -1,9 +1,13 @@
+using System.Text.Json.Serialization;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 
 namespace IntoChat.OS.Modules.Apps;
 
-internal sealed record PackageCompileResponse(bool Succeeded, IReadOnlyList<string> Errors, AppPackage? Package);
+internal sealed record PackageCompileResponse(
+    bool Succeeded,
+    IReadOnlyList<string> Errors,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] AppPackage? Package);
 
 internal sealed record AppCatalogOriginResponse(string Publisher, string Name, string Version);
 

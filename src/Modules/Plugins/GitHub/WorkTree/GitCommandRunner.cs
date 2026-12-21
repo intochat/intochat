@@ -175,9 +175,7 @@ internal sealed partial class GitCommandRunner
         IReadOnlyDictionary<string, string>? extraEnvironment = null)
     {
         var effectivePath = BuildEffectivePath();
-        var resolvedExecutable = string.IsNullOrWhiteSpace(_options.ToolPath)
-            ? fileName
-            : ExecutableLocator.Resolve(fileName, _options.ToolPath) ?? fileName;
+        var resolvedExecutable = ResolveToolExecutable(fileName);
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["GIT_TERMINAL_PROMPT"] = "0",
@@ -194,6 +192,16 @@ internal sealed partial class GitCommandRunner
             OutputEncoding = Encoding.UTF8,
             Timeout = _options.CommandTimeout,
         }, ct);
+    }
+
+    private string ResolveToolExecutable(string fileName)
+    {
+        if (Path.IsPathRooted(fileName) || string.IsNullOrWhiteSpace(_options.ToolPath)) { return fileName; }
+        foreach (var rawDir in _options.ToolPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (ExecutableLocator.TryResolve(Path.Combine(rawDir.Trim('"'), fileName), out var resolved)) { return resolved; }
+        }
+        return ExecutableLocator.Resolve(fileName) ?? fileName;
     }
 
     private string? BuildEffectivePath()

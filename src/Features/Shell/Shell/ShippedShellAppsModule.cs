@@ -26,6 +26,11 @@ public sealed class ShippedShellAppsModule : Module
         ArgumentNullException.ThrowIfNull(services);
         ShippedSkillCatalog.Register(services);
         services.TryAddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
+        if (!services.Any(static d => d.ServiceType == typeof(IntoChat.OS.Modules.Apps.CompiledAppsRegistration)
+            && d.ImplementationInstance is IntoChat.OS.Modules.Apps.CompiledAppsRegistration reg && reg.Assembly == typeof(ShippedShellAppsModule).Assembly))
+        {
+            services.AddSingleton(new IntoChat.OS.Modules.Apps.CompiledAppsRegistration(typeof(ShippedShellAppsModule).Assembly));
+        }
     }
 
     private sealed class ShippedInoBehaviorSeeder(

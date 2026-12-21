@@ -14,12 +14,45 @@ public readonly record struct PackageSettingValidationResult(
 
 public static class AppSettingsSchemaValidator
 {
+    private static readonly string[] ReservedAuthorityPrefixes =
+    [
+        "settings.consent.",
+        "authority.",
+        "custody.",
+        "capability.",
+        "sandbox.",
+        "permission.",
+        "secret.",
+    ];
+
+    public static bool IsReservedAuthorityKey(string key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < ReservedAuthorityPrefixes.Length; i++)
+        {
+            if (key.StartsWith(ReservedAuthorityPrefixes[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static PackageSettingValidationResult ValidateEntryDefinition(PackageSettingEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (string.IsNullOrWhiteSpace(entry.Key))
         {
             return PackageSettingValidationResult.Fail("Setting key must be non-empty.");
+        }
+        if (IsReservedAuthorityKey(entry.Key))
+        {
+            return PackageSettingValidationResult.Fail($"Setting key '{entry.Key}' uses a reserved authority or capability namespace.");
         }
         if (string.IsNullOrWhiteSpace(entry.Label))
         {
@@ -50,6 +83,10 @@ public static class AppSettingsSchemaValidator
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (IsReservedAuthorityKey(key))
+        {
+            return PackageSettingValidationResult.Fail($"Setting key '{key}' uses a reserved authority or capability namespace.");
+        }
         var entry = schema.Entries.FirstOrDefault(e => string.Equals(e.Key, key, StringComparison.Ordinal));
         if (entry is null)
         {

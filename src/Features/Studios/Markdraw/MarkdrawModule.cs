@@ -1,4 +1,5 @@
 using DigitalBrain.Modules;
+using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,5 +23,10 @@ public sealed class MarkdrawModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        if (!services.Any(static d => d.ServiceType == typeof(CompiledAppsRegistration)
+            && d.ImplementationInstance is CompiledAppsRegistration reg && reg.Assembly == typeof(MarkdrawModule).Assembly))
+        {
+            _ = services.AddSingleton(new CompiledAppsRegistration(typeof(MarkdrawModule).Assembly));
+        }
     }
 }

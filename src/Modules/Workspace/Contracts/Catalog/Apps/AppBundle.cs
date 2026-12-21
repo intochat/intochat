@@ -1,6 +1,47 @@
+using System.Collections.Concurrent;
 using DigitalBrain.Components;
 
 namespace IntoChat.OS.Modules.Apps;
+
+public static class CompiledAppBundles
+{
+    private static readonly ConcurrentDictionary<Type, Func<AppBundle>> ByType = new();
+    private static readonly ConcurrentDictionary<string, Type> ByName = new(StringComparer.Ordinal);
+
+    public static void Register(Type appType, Func<AppBundle> factory)
+    {
+        ArgumentNullException.ThrowIfNull(appType);
+        ArgumentNullException.ThrowIfNull(factory);
+        ByType[appType] = factory;
+        if (appType.AssemblyQualifiedName is { Length: > 0 } aqn) { ByName[aqn] = appType; }
+        if (appType.FullName is { Length: > 0 } fn) { ByName[fn] = appType; }
+    }
+
+    public static bool TryGet(Type appType, out AppBundle? bundle)
+    {
+        if (ByType.TryGetValue(appType, out var factory))
+        {
+            bundle = factory();
+            return true;
+        }
+        bundle = null;
+        return false;
+    }
+
+    public static bool IsRegisteredType(string typeName) => ByName.ContainsKey(typeName);
+
+    public static IEnumerable<(Type AppType, AppBundle Bundle)> ForAssembly(System.Reflection.Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        foreach (var (appType, factory) in ByType)
+        {
+            if (appType.Assembly == assembly)
+            {
+                yield return (appType, factory());
+            }
+        }
+    }
+}
 
 public sealed record AppBundle(
     string Name,

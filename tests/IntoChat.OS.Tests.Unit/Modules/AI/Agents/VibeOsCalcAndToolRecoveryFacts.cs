@@ -71,9 +71,8 @@ public sealed class VibeOsCalcAndToolRecoveryFacts
             16_384,
             hw);
 
-        var idx = Array.IndexOf(args, "--chat-template");
-        Assert.True(idx >= 0 && idx + 1 < args.Length);
-        Assert.Equal("chatml", args[idx + 1]);
+        Assert.Contains("--jinja", args);
+        Assert.DoesNotContain("--chat-template", args);
     }
 
     [Fact]

@@ -1,7 +1,12 @@
+using System.Security.Cryptography;
 using DigitalBrain;
 using DigitalBrain.Contracts;
+using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Neurons;
+using DigitalBrain.State;
 using DigitalBrain.Testing;
+using IntoChat.OS.Host.Storage;
+using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
@@ -24,7 +29,9 @@ public sealed class PersonalMemoryFacts
         var tempDir = Path.Combine(Path.GetTempPath(), "intochat-vec-test-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var writer = new LocalHybridVectorMemoryIndex(tempDir);
+            var home = new SovereignHome(SovereignPersistenceMode.InstalledMainOs, tempDir, IsInMemory: false, MasterKeyCustodyKind.Configured);
+            var custody = new ConfiguredMasterKeyCustody(RandomNumberGenerator.GetBytes(32));
+            var writer = new LocalHybridVectorMemoryIndex(tempDir, embedder: null, vectorStore: new SlabBrainVectorStore(home, custody));
             await writer.UpsertAsync(OwnerBrain.Value, IVectorMemoryIndex.EpisodicSummariesCollection, new VectorMemoryDocument(
                 Id: "rec-ru-1",
                 Kind: "recording",
@@ -36,7 +43,7 @@ public sealed class PersonalMemoryFacts
                 Language: "ru"), Ct);
 
             // Simulate OS restart: brand-new index instance pointing to the same disk root.
-            var reader = new LocalHybridVectorMemoryIndex(tempDir);
+            var reader = new LocalHybridVectorMemoryIndex(tempDir, embedder: null, vectorStore: new SlabBrainVectorStore(home, custody));
             var hits = await reader.SearchAsync(OwnerBrain.Value, new PersonalMemorySearchRequest(
                 Query: "архитектуру DigitalBrain",
                 Limit: 5), Ct);
@@ -68,6 +75,7 @@ public sealed class PersonalMemoryFacts
 
             var services = new ServiceCollection()
                 .AddSingleton<IVectorMemoryIndex>(index)
+                .AddSingleton<IBrainGraphStore>(new FakeBrainGraphStore())
                 .BuildServiceProvider();
 
             await using var os = TestOS.Local(o =>
@@ -76,7 +84,6 @@ public sealed class PersonalMemoryFacts
                 o.Services = services;
             });
             os.Register<PersonalMemoryNeuron>();
-            os.Register<FakeRelateGraphNeuron>();
 
             using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
@@ -215,5 +222,52 @@ public sealed class PersonalMemoryFacts
 
         public Task<RelateGraphSnapshot> SnapshotAsync(int maxNodes = 250, int maxRelationships = 500, CancellationToken ct = default)
             => Task.FromResult(new RelateGraphSnapshot([], [], new Dictionary<string, int>(), true));
+    }
+
+    private sealed class FakeBrainGraphStore : IBrainGraphStore
+    {
+        public ValueTask UpsertGraphBatchAsync(
+            BrainId brain,
+            IReadOnlyList<GraphNodeRecord> nodes,
+            IReadOnlyList<GraphEdgeRecord> edges,
+            CancellationToken ct = default)
+            => ValueTask.CompletedTask;
+
+        public ValueTask<GraphQueryRows> QueryAsync(
+            BrainId brain,
+            string query,
+            IReadOnlyDictionary<string, object?>? parameters,
+            GraphQueryLimits limits,
+            CancellationToken ct = default)
+        {
+            if (query.Contains("MATCH (p:Person)", StringComparison.Ordinal))
+            {
+                var row = new Dictionary<string, object?>
+                {
+                    ["name"] = "Elena Rostova",
+                    ["email"] = "elena@acme.io",
+                    ["org"] = "Acme Labs",
+                    ["commitments"] = new object?[] { "Ship Qdrant integration" },
+                };
+                return ValueTask.FromResult(new GraphQueryRows(["name", "email", "org", "commitments"], [row], 1.0));
+            }
+
+            if (query.Contains("MATCH (r:Recording", StringComparison.Ordinal))
+            {
+                var row = new Dictionary<string, object?>
+                {
+                    ["title"] = "Q1 Architecture Sync",
+                    ["summary"] = "Reviewed Qdrant and RelateDB integration.",
+                    ["decisions"] = new object?[] { "Adopt Cypher 25" },
+                    ["actions"] = new object?[] { "Wire PersonalMemoryNeuron" },
+                };
+                return ValueTask.FromResult(new GraphQueryRows(["title", "summary", "decisions", "actions"], [row], 1.0));
+            }
+
+            return ValueTask.FromResult(new GraphQueryRows([], [], 0.5));
+        }
+
+        public ValueTask<IReadOnlyList<GraphEdgeRecord>> LoadWorkingEdgesAsync(BrainId brain, int maxEdges, CancellationToken ct = default)
+            => ValueTask.FromResult<IReadOnlyList<GraphEdgeRecord>>([]);
     }
 }

@@ -55,8 +55,8 @@ public sealed partial class SettingsApp
     [On] public Task CompleteDeviceFlow(SettingsCompleteDeviceFlow r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Connections.CompleteDeviceFlowAsync(Turn, State, r)); }
     [On] public Task ProbeConnection(SettingsProbeConnection r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Connections.ProbeConnectionAsync(Turn, State, r)); }
     [On] public Task DisconnectConnection(SettingsDisconnectConnection r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Connections.DisconnectConnectionAsync(Turn, State, r)); }
-    [On] public Task McpAdd(SettingsMcpAdd r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(ConnectionsConnectHelper.McpAddAsync(Router.Connections, Turn, State, r, _connectionCommands, _secretBinder)); }
-    [On] public Task McpRemove(SettingsMcpRemove r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(ConnectionsConnectHelper.McpRemoveAsync(Router.Connections, Turn, State, r, _connectionCommands)); }
+    [On] public Task McpAdd(SettingsMcpAdd r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(ConnectionsConnectHelper.McpAddAsync(Router.Connections, Turn, State, r, Router.Connections.Commands, Router.Connections.SecretBinder)); }
+    [On] public Task McpRemove(SettingsMcpRemove r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(ConnectionsConnectHelper.McpRemoveAsync(Router.Connections, Turn, State, r, Router.Connections.Commands)); }
     [On] public Task OnSetConflictPolicy(SettingsSetConflictPolicy r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
     [On] public Task SetBudget(SettingsSetBudget r) { ArgumentNullException.ThrowIfNull(r); return RunAsync(Router.Models.SetBudgetAsync(Turn, State, r)); }
     [On] public async Task OnInstallChanged(InstallChanged? c) { if (c is not null) { await Show(await Router.Models.HandleInstallChangedAsync(Turn, State)); } }
@@ -110,7 +110,7 @@ public sealed partial class SettingsApp
         var f = SignalChild;
         if (f is SettingsControls.GitHubPat or SettingsControls.MunclyConnect or SettingsControls.McpAddForm)
         {
-            await RunAsync(ConnectionsConnectHelper.HandleSubmittedAsync(Router.Connections, Turn, State, f, s, _connectionCommands, _secretBinder));
+            await RunAsync(ConnectionsConnectHelper.HandleSubmittedAsync(Router.Connections, Turn, State, f, s, Router.Connections.Commands, Router.Connections.SecretBinder));
         }
         else if (f == SettingsControls.InferenceNodeAddForm)
         {

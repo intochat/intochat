@@ -73,6 +73,8 @@ public sealed class MarketplaceSkillUiFacts
         await os.Idle();
         await session.Send(new MarketplaceSelectSkill(CodebaseGuardianSkill.SkillId), Ct);
         await os.Idle();
+        await session.Send(new MarketplaceToggleVerificationDrawer(), Ct);
+        await os.Idle();
 
         var view = await session.Refresh(Ct);
         var wire = view.View.GetRawText();
@@ -81,10 +83,10 @@ public sealed class MarketplaceSkillUiFacts
         Assert.Contains("intochat/senior-csharp-ddd-architect", wire, StringComparison.Ordinal);
         Assert.Contains("Pass@1", wire, StringComparison.Ordinal);
         Assert.Contains("ECE", wire, StringComparison.Ordinal);
-        Assert.Contains("Offload", wire, StringComparison.Ordinal);
+        Assert.Contains("Quality Checks", wire, StringComparison.Ordinal);
         Assert.Contains("entity.docs.official", wire, StringComparison.Ordinal);
         Assert.Contains("entity.vcs", wire, StringComparison.Ordinal);
-        Assert.Contains("Missing", wire, StringComparison.Ordinal);
+        Assert.Contains("Needs access", wire, StringComparison.Ordinal);
 
         // Select meeting-zettelkasten (0 external contracts required) and 1-click install.
         await session.Send(new MarketplaceSelectSkill(MeetingZettelkastenSkill.SkillId), Ct);
@@ -95,7 +97,7 @@ public sealed class MarketplaceSkillUiFacts
         await os.Idle();
 
         var afterInstallWire = (await session.Refresh(Ct)).View.GetRawText();
-        Assert.Contains("Mastered", afterInstallWire, StringComparison.Ordinal);
+        Assert.Contains("Installed", afterInstallWire, StringComparison.Ordinal);
 
         // 1-click Mesh Share emits MeshSharedSkillCard via IMesh.
         await session.Send(new MarketplaceShareSkill(meetingBundle.Manifest.SkillId, "peer-alice"), Ct);
@@ -112,14 +114,14 @@ public sealed class MarketplaceSkillUiFacts
         await os.Idle();
 
         var afterInhibitWire = (await session.Refresh(Ct)).View.GetRawText();
-        Assert.Contains("Inhibited", afterInhibitWire, StringComparison.Ordinal);
+        Assert.Contains("Paused", afterInhibitWire, StringComparison.Ordinal);
 
         // 1-click Uninstall removes clean without leaving installed marker.
         await session.Send(new MarketplaceUninstallSkill(meetingBundle.Manifest.SkillId), Ct);
         await os.Idle();
 
         var afterUninstallWire = (await session.Refresh(Ct)).View.GetRawText();
-        Assert.DoesNotContain("Inhibited", afterUninstallWire, StringComparison.Ordinal);
+        Assert.DoesNotContain("Paused", afterUninstallWire, StringComparison.Ordinal);
     }
 
     private sealed class PartialSatisfaction(string[] boundContracts) : ICapabilitySatisfaction
