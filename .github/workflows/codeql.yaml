@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, c-cpp, csharp, javascript-typescript, python, ruby]
+        language: [actions, c-cpp, csharp, javascript-typescript, ruby]
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4

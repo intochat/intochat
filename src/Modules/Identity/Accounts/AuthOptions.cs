@@ -121,9 +121,10 @@ internal sealed class NetworkSignInGuard(
 
     private void Inspect(string[] addresses)
     {
-        var bound = addresses.Where(address => !OpenPostureLoopback.IsLoopbackUrl(address)).ToArray();
+        var configuration = Configuration(services);
+        var bound = addresses.Where(address => !OpenPostureLoopback.IsLoopbackUrl(address) && !OpenPostureLoopback.IsDedicatedMtlsMeshUrl(address, configuration)).ToArray();
         if (bound.Length == 0) { return; }
-        var verdict = Decide(services, bound, Configuration(services));
+        var verdict = Decide(services, bound, configuration);
         if (!verdict.Starts) { logger.LogError("{Refusal}", verdict.Refusal); }
         else if (Configured(services).OpenRegistration)
         {

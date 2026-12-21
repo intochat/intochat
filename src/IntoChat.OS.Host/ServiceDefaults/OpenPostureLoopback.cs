@@ -68,6 +68,17 @@ public static class OpenPostureLoopback
         return IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
     }
 
+    public static bool IsDedicatedMtlsMeshUrl(string url, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (!configuration.GetValue("IntoChatOS:Modules:mesh:Options:Enabled", false)) { return false; }
+        var meshPort = configuration.GetValue("IntoChatOS:Modules:mesh:Options:MeshPort", 7443);
+        return meshPort > 0
+            && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && uri.Port == meshPort;
+    }
+
     public static IServiceCollection AddOpenPostureBackstop(this IServiceCollection services)
     {
         services.TryAddSingleton<OpenPostureExit>();
@@ -104,7 +115,7 @@ public static class OpenPostureLoopback
 
         private void Inspect(string[] addresses)
         {
-            var exposed = addresses.Where(static address => !IsLoopbackUrl(address)).ToArray();
+            var exposed = addresses.Where(address => !IsLoopbackUrl(address) && !IsDedicatedMtlsMeshUrl(address, configuration)).ToArray();
             if (exposed.Length > 0 && !configuration.GetValue(AllowOpenOnNetworkKey, false))
             {
                 logger.LogError("Open posture serves every anonymous caller as the owner and may listen on loopback only on a local topology; bound {Urls}. Bind loopback or set {Key}=true.",
