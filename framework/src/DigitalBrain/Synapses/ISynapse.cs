@@ -1,17 +1,18 @@
-using System.Text.Json;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using DigitalBrain.Plasticity;
+using DigitalBrain.Serialization;
 using DigitalBrain.Specifications;
 using DigitalBrain.Synapses;
 
 namespace DigitalBrain;
 
-[JsonConverter(typeof(SynapseIdJsonConverter))]
-public readonly record struct SynapseId
+[JsonConverter(typeof(ParsableStringJsonConverter<SynapseId>))]
+public readonly record struct SynapseId : IParsable<SynapseId>
 {
     public SynapseId(string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        if (value.Length > 160 || value.Any(char.IsControl))
+        if (!IsValid(value))
         {
             throw new ArgumentException("SynapseId must be 1-160 printable characters.", nameof(value));
         }
@@ -21,21 +22,21 @@ public readonly record struct SynapseId
 
     public string Value { get; }
 
-    public static SynapseId Parse(string text) => new(text);
+    public static SynapseId Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid SynapseId.");
+
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out SynapseId result)
+    {
+        result = default;
+        if (!IsValid(s)) { return false; }
+        result = new SynapseId(s);
+        return true;
+    }
+
+    public static bool IsValid([NotNullWhen(true)] string? value)
+        => !string.IsNullOrWhiteSpace(value) && value.Length <= 160 && !value.Any(char.IsControl);
 
     public override string ToString() => Value ?? string.Empty;
-}
-
-public sealed class SynapseIdJsonConverter : JsonConverter<SynapseId>
-{
-    public override SynapseId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetString() ?? throw new JsonException("SynapseId cannot be null."));
-
-    public override void Write(Utf8JsonWriter writer, SynapseId value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
 }
 
 public readonly record struct SynapseWeight
@@ -77,71 +78,6 @@ public readonly record struct SynapseConduction(
         => new(false, true, -1f, reason);
 }
 
-[JsonConverter(typeof(LearningRateJsonConverter))]
-public readonly record struct LearningRate
-{
-    public static LearningRate Default { get; } = new(0.18f);
-
-    public LearningRate(float value)
-    {
-        if (float.IsNaN(value) || value <= 0f || value > 1.0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), "LearningRate must be in the range (0, 1.0].");
-        }
-
-        Value = value;
-    }
-
-    public float Value { get; }
-}
-
-public sealed class LearningRateJsonConverter : JsonConverter<LearningRate>
-{
-    public override LearningRate Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetSingle());
-
-    public override void Write(Utf8JsonWriter writer, LearningRate value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue(value.Value);
-    }
-}
-
-[JsonConverter(typeof(DecayFactorJsonConverter))]
-public readonly record struct DecayFactor
-{
-    public static DecayFactor DefaultMembrane { get; } = new(0.60f);
-    public static DecayFactor DefaultEligibilityHop { get; } = new(0.85f);
-
-    public DecayFactor(float value)
-    {
-        if (float.IsNaN(value) || value < 0f || value >= 1.0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), "DecayFactor must be in the half-open range [0, 1.0).");
-        }
-
-        Value = value;
-    }
-
-    public float Value { get; }
-
-    public float ApplyTo(float magnitude) => magnitude * Value;
-
-    public float AtHopDepth(int hopDepth) => MathF.Pow(Value, Math.Max(0, hopDepth));
-}
-
-public sealed class DecayFactorJsonConverter : JsonConverter<DecayFactor>
-{
-    public override DecayFactor Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetSingle());
-
-    public override void Write(Utf8JsonWriter writer, DecayFactor value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue(value.Value);
-    }
-}
-
 public interface ISynapse
 {
     SynapseId Id { get; }
@@ -157,6 +93,8 @@ public interface ISynapse
     bool IsPlastic { get; }
 
     bool IsExcitatory { get; }
+
+    bool CanSnapshot { get; }
 
     ValueTask<SynapseConduction> ConductAsync(
         SignalEnvelope stimulus,

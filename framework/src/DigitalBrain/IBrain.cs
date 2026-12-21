@@ -1,5 +1,7 @@
+using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
+using DigitalBrain.Synapses;
 
 namespace DigitalBrain;
 
@@ -14,15 +16,9 @@ public interface IBrain : IAsyncDisposable
 {
     BrainId Id { get; }
 
-    IReadOnlyList<INeuron> Neurons { get; }
+    IReadOnlyList<NeuronDescriptor> GetNeurons();
 
-    IReadOnlyCollection<ISynapse> Synapses { get; }
-
-    TContract Get<TContract>() where TContract : class;
-
-    TContract Get<TContract>(NeuronKey key) where TContract : class;
-
-    TContract Get<TContract>(NeuronId id) where TContract : class;
+    IReadOnlyList<SynapseSnapshot> GetSynapses();
 
     ValueTask MountAsync(INeuron neuron, CancellationToken ct = default);
 
@@ -33,6 +29,11 @@ public interface IBrain : IAsyncDisposable
     ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
 
     ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;
+
+    ValueTask<TReply> AskAsync<TReply>(
+        Signal request,
+        StimulusOptions? options = null,
+        CancellationToken ct = default) where TReply : Signal;
 
     IAsyncEnumerable<SignalEnvelope> StimulateAsync(
         Signal stimulus,

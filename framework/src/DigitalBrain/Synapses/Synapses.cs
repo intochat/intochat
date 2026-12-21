@@ -1,10 +1,13 @@
-using System.Text.Json.Serialization;
+using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 
 namespace DigitalBrain.Synapses;
 
 public sealed class ExcitatorySynapse : ISynapse
 {
+    private readonly Lock _weightLock = new();
+    private SynapseWeight _weight;
+
     public ExcitatorySynapse(
         SynapseId id,
         INeuronSpecification source,
@@ -24,16 +27,21 @@ public sealed class ExcitatorySynapse : ISynapse
         Target = target;
         SignalFilter = signalFilter ?? SignalSpecifications.Any();
         IsPlastic = isPlastic;
-        Weight = new SynapseWeight(Math.Clamp(baseWeight, 0.001f, 1f), initialLearnedDelta);
+        _weight = new SynapseWeight(Math.Clamp(baseWeight, 0.001f, 1f), initialLearnedDelta);
     }
 
     public SynapseId Id { get; }
     public INeuronSpecification Source { get; }
     public INeuronSpecification Target { get; }
     public ISignalSpecification SignalFilter { get; }
-    public SynapseWeight Weight { get; private set; }
     public bool IsPlastic { get; }
     public bool IsExcitatory => true;
+    public bool CanSnapshot => SignalFilter.IsSerializable;
+
+    public SynapseWeight Weight
+    {
+        get { lock (_weightLock) { return _weight; } }
+    }
 
     public ValueTask<SynapseConduction> ConductAsync(
         SignalEnvelope stimulus,
@@ -41,26 +49,41 @@ public sealed class ExcitatorySynapse : ISynapse
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        var effective = Weight.EffectiveWeight;
         return ValueTask.FromResult(
             SignalFilter.IsSatisfiedBy(stimulus)
-                ? SynapseConduction.Conduct(preSynapticActivation * MathF.Max(0f, Weight.EffectiveWeight))
+                ? SynapseConduction.Conduct(preSynapticActivation * MathF.Max(0f, effective))
                 : SynapseConduction.Silent);
     }
 
     public SynapseWeight ApplyPlasticity(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate)
     {
-        if (!IsPlastic) { return Weight; }
-        var step = learningRate.Value * outcome.Value * eligibilityStrength;
-        Weight = Weight.WithAddedDelta(step, minEffective: 0f, maxEffective: 1f);
-        return Weight;
+        lock (_weightLock)
+        {
+            if (!IsPlastic) { return _weight; }
+            var step = learningRate.Value * outcome.Value * eligibilityStrength;
+            _weight = _weight.WithAddedDelta(step, minEffective: 0f, maxEffective: 1f);
+            return _weight;
+        }
     }
 
     public SynapseSnapshot ToSnapshot()
-        => new ExcitatorySynapseSnapshot(Id, Source, Target, SignalFilter, Weight.BaseWeight, Weight.LearnedDelta, IsPlastic);
+    {
+        if (!SignalFilter.IsSerializable)
+        {
+            throw new InvalidOperationException($"Synapse '{Id}' uses a runtime delegate SignalFilter and cannot be serialized to a SynapseSnapshot.");
+        }
+
+        var w = Weight;
+        return new ExcitatorySynapseSnapshot(Id, Source, Target, SignalFilter, w.BaseWeight, w.LearnedDelta, IsPlastic);
+    }
 }
 
 public sealed class InhibitorySynapse : ISynapse
 {
+    private readonly Lock _weightLock = new();
+    private SynapseWeight _weight;
+
     public InhibitorySynapse(
         SynapseId id,
         INeuronSpecification source,
@@ -73,26 +96,28 @@ public sealed class InhibitorySynapse : ISynapse
         if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("InhibitorySynapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-
-        var clampedNegative = negativeBaseWeight > 0f
-            ? -Math.Clamp(negativeBaseWeight, 0.001f, 1f)
-            : -MathF.Abs(Math.Clamp(negativeBaseWeight, -1f, -0.001f));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(negativeBaseWeight, 0f);
 
         Id = id;
         Source = source;
         Target = target;
         SignalFilter = signalFilter ?? SignalSpecifications.Any();
         IsPlastic = isPlastic;
-        Weight = new SynapseWeight(clampedNegative, initialLearnedDelta);
+        _weight = new SynapseWeight(Math.Clamp(negativeBaseWeight, -1f, -0.001f), initialLearnedDelta);
     }
 
     public SynapseId Id { get; }
     public INeuronSpecification Source { get; }
     public INeuronSpecification Target { get; }
     public ISignalSpecification SignalFilter { get; }
-    public SynapseWeight Weight { get; private set; }
     public bool IsPlastic { get; }
     public bool IsExcitatory => false;
+    public bool CanSnapshot => SignalFilter.IsSerializable;
+
+    public SynapseWeight Weight
+    {
+        get { lock (_weightLock) { return _weight; } }
+    }
 
     public ValueTask<SynapseConduction> ConductAsync(
         SignalEnvelope stimulus,
@@ -100,22 +125,34 @@ public sealed class InhibitorySynapse : ISynapse
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        var effective = Weight.EffectiveWeight;
         return ValueTask.FromResult(
             SignalFilter.IsSatisfiedBy(stimulus)
-                ? SynapseConduction.Conduct(preSynapticActivation * MathF.Min(0f, Weight.EffectiveWeight))
+                ? SynapseConduction.Conduct(preSynapticActivation * MathF.Min(0f, effective))
                 : SynapseConduction.Silent);
     }
 
     public SynapseWeight ApplyPlasticity(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate)
     {
-        if (!IsPlastic) { return Weight; }
-        var step = -learningRate.Value * outcome.Value * eligibilityStrength;
-        Weight = Weight.WithAddedDelta(step, minEffective: -1f, maxEffective: -0.001f);
-        return Weight;
+        lock (_weightLock)
+        {
+            if (!IsPlastic) { return _weight; }
+            var step = -learningRate.Value * outcome.Value * eligibilityStrength;
+            _weight = _weight.WithAddedDelta(step, minEffective: -1f, maxEffective: 0f);
+            return _weight;
+        }
     }
 
     public SynapseSnapshot ToSnapshot()
-        => new InhibitorySynapseSnapshot(Id, Source, Target, SignalFilter, Weight.BaseWeight, Weight.LearnedDelta, IsPlastic);
+    {
+        if (!SignalFilter.IsSerializable)
+        {
+            throw new InvalidOperationException($"Synapse '{Id}' uses a runtime delegate SignalFilter and cannot be serialized to a SynapseSnapshot.");
+        }
+
+        var w = Weight;
+        return new InhibitorySynapseSnapshot(Id, Source, Target, SignalFilter, w.BaseWeight, w.LearnedDelta, IsPlastic);
+    }
 }
 
 public sealed class VetoSynapse : ISynapse
@@ -124,19 +161,19 @@ public sealed class VetoSynapse : ISynapse
         SynapseId id,
         INeuronSpecification source,
         INeuronSpecification target,
-        ISignalSpecification violationCondition,
+        ISignalSpecification signalFilter,
         string vetoReason)
     {
         if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("VetoSynapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(violationCondition);
+        ArgumentNullException.ThrowIfNull(signalFilter);
         ArgumentException.ThrowIfNullOrWhiteSpace(vetoReason);
 
         Id = id;
         Source = source;
         Target = target;
-        SignalFilter = violationCondition;
+        SignalFilter = signalFilter;
         VetoReason = vetoReason;
         Weight = new SynapseWeight(-1f, 0f);
     }
@@ -149,6 +186,7 @@ public sealed class VetoSynapse : ISynapse
     public SynapseWeight Weight { get; }
     public bool IsPlastic => false;
     public bool IsExcitatory => false;
+    public bool CanSnapshot => SignalFilter.IsSerializable;
 
     public ValueTask<SynapseConduction> ConductAsync(
         SignalEnvelope stimulus,
@@ -166,58 +204,12 @@ public sealed class VetoSynapse : ISynapse
         => Weight;
 
     public SynapseSnapshot ToSnapshot()
-        => new VetoSynapseSnapshot(Id, Source, Target, SignalFilter, VetoReason);
-}
+    {
+        if (!SignalFilter.IsSerializable)
+        {
+            throw new InvalidOperationException($"VetoSynapse '{Id}' uses a runtime delegate SignalFilter and cannot be serialized to a SynapseSnapshot.");
+        }
 
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$synapse")]
-[JsonDerivedType(typeof(ExcitatorySynapseSnapshot), "excitatory")]
-[JsonDerivedType(typeof(InhibitorySynapseSnapshot), "inhibitory")]
-[JsonDerivedType(typeof(VetoSynapseSnapshot), "veto")]
-public abstract record SynapseSnapshot(
-    SynapseId Id,
-    INeuronSpecification Source,
-    INeuronSpecification Target,
-    ISignalSpecification SignalFilter)
-{
-    public abstract ISynapse Materialize();
-}
-
-public sealed record ExcitatorySynapseSnapshot(
-    SynapseId Id,
-    INeuronSpecification Source,
-    INeuronSpecification Target,
-    ISignalSpecification SignalFilter,
-    float BaseWeight,
-    float LearnedDelta = 0f,
-    bool IsPlastic = true)
-    : SynapseSnapshot(Id, Source, Target, SignalFilter)
-{
-    public override ISynapse Materialize()
-        => new ExcitatorySynapse(Id, Source, Target, BaseWeight, SignalFilter, IsPlastic, LearnedDelta);
-}
-
-public sealed record InhibitorySynapseSnapshot(
-    SynapseId Id,
-    INeuronSpecification Source,
-    INeuronSpecification Target,
-    ISignalSpecification SignalFilter,
-    float NegativeBaseWeight,
-    float LearnedDelta = 0f,
-    bool IsPlastic = true)
-    : SynapseSnapshot(Id, Source, Target, SignalFilter)
-{
-    public override ISynapse Materialize()
-        => new InhibitorySynapse(Id, Source, Target, NegativeBaseWeight, SignalFilter, IsPlastic, LearnedDelta);
-}
-
-public sealed record VetoSynapseSnapshot(
-    SynapseId Id,
-    INeuronSpecification Source,
-    INeuronSpecification Target,
-    ISignalSpecification ViolationCondition,
-    string VetoReason)
-    : SynapseSnapshot(Id, Source, Target, ViolationCondition)
-{
-    public override ISynapse Materialize()
-        => new VetoSynapse(Id, Source, Target, ViolationCondition, VetoReason);
+        return new VetoSynapseSnapshot(Id, Source, Target, SignalFilter, VetoReason);
+    }
 }

@@ -9,6 +9,8 @@ namespace DigitalBrain.Specifications;
 [JsonDerivedType(typeof(SemanticProximitySignalSpecification), "semantic")]
 public interface ISignalSpecification
 {
+    bool IsSerializable { get; }
+
     bool IsSatisfiedBy(SignalEnvelope envelope);
 }
 
@@ -34,6 +36,9 @@ public sealed record AnySignalSpecification : ISignalSpecification
 {
     public static AnySignalSpecification Instance { get; } = new();
 
+    [JsonIgnore]
+    public bool IsSerializable => true;
+
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -43,6 +48,9 @@ public sealed record AnySignalSpecification : ISignalSpecification
 
 public sealed record SignalContractSpecification(SignalTypeId ExpectedSignalType) : ISignalSpecification
 {
+    [JsonIgnore]
+    public bool IsSerializable => true;
+
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -63,6 +71,9 @@ public sealed record SemanticProximitySignalSpecification : ISignalSpecification
     public EmbeddingVector TargetMeaning { get; }
 
     public float MinimumSimilarity { get; }
+
+    [JsonIgnore]
+    public bool IsSerializable => true;
 
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
@@ -92,6 +103,8 @@ public sealed class PredicateSignalSpecification<TSignal> : ISignalSpecification
     }
 
     public string Description { get; }
+
+    public bool IsSerializable => false;
 
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {

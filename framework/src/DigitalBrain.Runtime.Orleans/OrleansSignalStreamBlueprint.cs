@@ -1,3 +1,4 @@
+using DigitalBrain.Plasticity;
 using DigitalBrain.Streams;
 using DigitalBrain.Synapses;
 

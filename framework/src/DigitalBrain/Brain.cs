@@ -1,87 +1,89 @@
 using System.Runtime.CompilerServices;
+using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
+using DigitalBrain.Synapses;
 using DigitalBrain.Topology;
 
 namespace DigitalBrain;
 
 public sealed class Brain : IBrain
 {
-    private readonly MemoizedCsrSynapseTopology _topology = new();
-    private readonly ResonanceWavePropagator _propagator;
-    private readonly ISynapsePlasticityEngine _plasticity;
-    private readonly ISignalStreamFabric _streamFabric;
+    private readonly INeuronRuntime _neuronRuntime;
+    private readonly ISynapseGraph _synapseGraph;
+    private readonly ISignalPropagator _propagator;
+    private readonly ISynapsePlasticity _plasticity;
+    private readonly ISignalStream _signalStream;
     private readonly TimeProvider _timeProvider;
-    private long _signalSequence;
 
     internal Brain(
         BrainId id,
-        ISignalStreamFabric streamFabric,
-        ISynapsePlasticityEngine plasticity,
-        ResonanceWavePropagator propagator,
+        INeuronRuntime neuronRuntime,
+        ISynapseGraph synapseGraph,
+        ISignalPropagator propagator,
+        ISynapsePlasticity plasticity,
+        ISignalStream signalStream,
         TimeProvider timeProvider)
     {
         Id = id;
-        _streamFabric = streamFabric;
-        _plasticity = plasticity;
+        _neuronRuntime = neuronRuntime;
+        _synapseGraph = synapseGraph;
         _propagator = propagator;
+        _plasticity = plasticity;
+        _signalStream = signalStream;
         _timeProvider = timeProvider;
     }
 
     public BrainId Id { get; }
 
-    public IReadOnlyList<INeuron> Neurons => _topology.Neurons;
+    public IReadOnlyList<NeuronDescriptor> GetNeurons() => _neuronRuntime.GetNeurons();
 
-    public IReadOnlyCollection<ISynapse> Synapses => _topology.Synapses;
+    public IReadOnlyList<SynapseSnapshot> GetSynapses() => _synapseGraph.ExportSnapshots();
 
-    public TContract Get<TContract>() where TContract : class
-        => FindNeuronContract<TContract>(static neuron => neuron is TContract)
-           ?? throw new KeyNotFoundException($"No mounted neuron implements contract '{typeof(TContract).Name}'.");
-
-    public TContract Get<TContract>(NeuronKey key) where TContract : class
-        => FindNeuronContract<TContract>(neuron => neuron is TContract && neuron.Id.Key == key)
-           ?? throw new KeyNotFoundException($"No mounted neuron with key '{key}' implements contract '{typeof(TContract).Name}'.");
-
-    public TContract Get<TContract>(NeuronId id) where TContract : class
-        => FindNeuronContract<TContract>(neuron => neuron.Id == id && neuron is TContract)
-           ?? throw new KeyNotFoundException($"Neuron '{id}' is not mounted or does not implement '{typeof(TContract).Name}'.");
-
-    public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(neuron);
-        _topology.RegisterOrReplaceNeuron(neuron);
-        await neuron.OnActivatedAsync(new NeuronTurnContext(this, neuron.Id), ct);
-    }
+    public ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
+        => _neuronRuntime.MountAsync(neuron, ct);
 
     public async ValueTask UnmountAsync(NeuronId id, CancellationToken ct = default)
     {
-        if (_topology.TryGetNeuronIndex(id, out var index))
-        {
-            await _topology.Neurons[index].OnDeactivatedAsync(ct);
-        }
-
-        _ = _topology.UnregisterNeuron(id);
+        _ = await _neuronRuntime.UnmountAsync(id, ct);
     }
 
     public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _topology.AddSynapse(synapse);
+        _synapseGraph.Connect(synapse);
         return ValueTask.CompletedTask;
     }
 
     public ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _ = _topology.RemoveSynapse(synapseId);
+        _ = _synapseGraph.Disconnect(synapseId);
         return ValueTask.CompletedTask;
     }
 
     public async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
     {
         await foreach (var _ in StimulateAsync(signal, ct: ct)) { }
+    }
+
+    public async ValueTask<TReply> AskAsync<TReply>(
+        Signal request,
+        StimulusOptions? options = null,
+        CancellationToken ct = default) where TReply : Signal
+    {
+        await foreach (var envelope in StimulateAsync(request, options, ct))
+        {
+            if (envelope.Payload is TReply reply)
+            {
+                return reply;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Stimulus '{request.GetType().Name}' completed without producing a '{typeof(TReply).Name}' reply.");
     }
 
     public async IAsyncEnumerable<SignalEnvelope> StimulateAsync(
@@ -94,28 +96,28 @@ public sealed class Brain : IBrain
         var traceId = opts.TraceId ?? CausalTraceId.NewUnique();
         var rootEnvelope = CreateEnvelope(stimulus, traceId, opts.ParentId, opts.Publisher);
 
-        var queue = new Queue<(SignalEnvelope Envelope, int HopDepth)>();
-        queue.Enqueue((rootEnvelope, 0));
+        var waveQueue = new Queue<(SignalEnvelope Envelope, int HopDepth, float PreSynapticActivation)>();
+        waveQueue.Enqueue((rootEnvelope, 0, 1.0f));
 
-        while (queue.Count > 0)
+        while (waveQueue.Count > 0)
         {
-            var (current, hopDepth) = queue.Dequeue();
-            _ = await _streamFabric.AppendAsync(new SignalStreamTopic(Id, current.SignalType), current, ct);
+            var (current, hopDepth, preActivation) = waveQueue.Dequeue();
+            _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, current.SignalType), current, ct);
             yield return current;
 
             if (hopDepth >= opts.MaxPropagationHops) { continue; }
 
-            var stepResult = await _propagator.ExecuteSingleHopAsync(
-                _topology, _plasticity, current, hopDepth, opts.MaxFrontierWidth, ct);
+            var step = await _propagator.StepAsync(
+                _neuronRuntime, _synapseGraph, _plasticity, current, preActivation, hopDepth, opts.MaxFrontierWidth, ct);
 
-            foreach (var veto in stepResult.Vetoes)
+            foreach (var veto in step.Vetoes)
             {
                 var vetoEnvelope = CreateEnvelope(veto, current.TraceId, current.Id, publisher: null);
-                _ = await _streamFabric.AppendAsync(new SignalStreamTopic(Id, vetoEnvelope.SignalType), vetoEnvelope, ct);
+                _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, vetoEnvelope.SignalType), vetoEnvelope, ct);
                 yield return vetoEnvelope;
             }
 
-            await DispatchActivatedFrontierAsync(stepResult.ActivatedFrontier, current, hopDepth, queue, ct);
+            await DispatchFrontierAsync(step.ActivatedFrontier, current, hopDepth, waveQueue, ct);
         }
     }
 
@@ -126,13 +128,22 @@ public sealed class Brain : IBrain
         [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
         var signalType = SignalTypeId.Of<TSignal>();
-        var resolvedId = subscriptionId ?? SubscriptionId.NewEphemeral(signalType);
         var topic = new SignalStreamTopic(Id, signalType);
+        var subscriberDesc = BuildSubscriberDescriptor(subscriptionId, signalType);
 
-        await foreach (var item in _streamFabric.ReadFromCursorAsync(topic, resolvedId, resumeAfterCursor, ct))
+        await foreach (var item in _signalStream.ReadAsync(topic, subscriptionId, resumeAfterCursor, ct))
         {
             if (item.Envelope.Payload is not TSignal typed) { continue; }
-            if (sourceFilter is not null && !MatchesSourcePublisher(sourceFilter, item.Envelope.Publisher)) { continue; }
+            if (sourceFilter is not null && !MatchesPublisher(sourceFilter, item.Envelope.Publisher)) { continue; }
+
+            var veto = await _propagator.CheckSubscriberVetoAsync(_neuronRuntime, _synapseGraph, item.Envelope, subscriberDesc, ct);
+            if (veto is not null)
+            {
+                var vetoEnv = CreateEnvelope(veto, item.Envelope.TraceId, item.Envelope.Id, publisher: null);
+                _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, vetoEnv.SignalType), vetoEnv, ct);
+                continue;
+            }
+
             yield return new BrainEvent<TSignal>(
                 item.Cursor,
                 item.Envelope.Publisher,
@@ -148,25 +159,36 @@ public sealed class Brain : IBrain
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _ = _plasticity.ApplyOutcomeFeedback(traceId, outcome, _topology);
+        _ = _plasticity.ApplyOutcomeFeedback(traceId, outcome, _synapseGraph);
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public async ValueTask DisposeAsync()
+    {
+        await _neuronRuntime.DisposeAsync();
+        if (_signalStream is IAsyncDisposable asyncDisposable)
+        {
+            await asyncDisposable.DisposeAsync();
+        }
+        else if (_signalStream is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+    }
 
-    private async ValueTask DispatchActivatedFrontierAsync(
-        IReadOnlyList<ActivatedNeuron> activatedFrontier,
+    private async ValueTask DispatchFrontierAsync(
+        IReadOnlyList<ActivatedNeuron> frontier,
         SignalEnvelope cause,
         int hopDepth,
-        Queue<(SignalEnvelope Envelope, int HopDepth)> queue,
+        Queue<(SignalEnvelope Envelope, int HopDepth, float PreSynapticActivation)> waveQueue,
         CancellationToken ct)
     {
-        foreach (var activated in activatedFrontier)
+        foreach (var activated in frontier)
         {
-            var turnContext = new NeuronTurnContext(this, activated.Neuron.Id);
-            await foreach (var emitted in activated.Neuron.ReactAsync(cause, turnContext, ct))
+            await foreach (var emitted in _neuronRuntime.DispatchTurnAsync(activated.NeuronId, cause, ct))
             {
-                queue.Enqueue((CreateEnvelope(emitted, cause.TraceId, cause.Id, activated.Neuron.Id), hopDepth + 1));
+                var child = CreateEnvelope(emitted, cause.TraceId, cause.Id, activated.NeuronId);
+                waveQueue.Enqueue((child, hopDepth + 1, activated.ActivationScore));
             }
         }
     }
@@ -177,45 +199,27 @@ public sealed class Brain : IBrain
         SignalId? parentId,
         NeuronId? publisher)
         => new(
-            Id: SignalId.Sequential(Interlocked.Increment(ref _signalSequence)),
+            Id: SignalId.NewUnique(),
             TraceId: traceId,
             ParentId: parentId,
             OccurredAt: _timeProvider.GetUtcNow(),
             Publisher: publisher,
             Payload: payload);
 
-    private TContract? FindNeuronContract<TContract>(Func<INeuron, bool> predicate) where TContract : class
-        => _topology.Neurons.FirstOrDefault(predicate) as TContract;
-
-    private bool MatchesSourcePublisher(INeuronSpecification sourceFilter, NeuronId? publisherId)
+    private bool MatchesPublisher(INeuronSpecification sourceFilter, NeuronId? publisherId)
     {
         if (publisherId is null) { return sourceFilter.MatchesExternalStimulus; }
-        return _topology.TryGetNeuronIndex(publisherId.Value, out var index)
-            ? sourceFilter.IsSatisfiedBy(_topology.Neurons[index])
-            : sourceFilter.IsSatisfiedBy(new ExternalPublisherLookupStub(publisherId.Value));
+        var descriptor = _neuronRuntime.TryGetDescriptor(publisherId.Value, out var mounted)
+            ? mounted
+            : NeuronDescriptor.Unmounted(publisherId.Value);
+        return sourceFilter.IsSatisfiedBy(descriptor);
     }
 
-    private sealed class ExternalPublisherLookupStub(NeuronId id) : INeuron
+    private NeuronDescriptor BuildSubscriberDescriptor(SubscriptionId? subscriptionId, SignalTypeId signalType)
     {
-        public NeuronId Id { get; } = id;
-
-        public async IAsyncEnumerable<Signal> ReactAsync(
-            SignalEnvelope stimulus,
-            INeuronContext context,
-            [EnumeratorCancellation] CancellationToken ct = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-    }
-
-    private sealed class NeuronTurnContext(Brain brain, NeuronId self) : INeuronContext
-    {
-        public BrainId BrainId => brain.Id;
-        public NeuronId Self => self;
-        public TimeProvider Time => brain._timeProvider;
-        public TContract Get<TContract>() where TContract : class => brain.Get<TContract>();
-        public TContract Get<TContract>(NeuronKey key) where TContract : class => brain.Get<TContract>(key);
-        public TContract Get<TContract>(NeuronId id) where TContract : class => brain.Get<TContract>(id);
+        var keyText = subscriptionId?.Value ?? $"ephemeral-{signalType.Value}";
+        var safeKey = keyText.Replace('/', '_');
+        var id = new NeuronId(Id, new NeuronType("reactive.subscriber"), new NeuronKey(safeKey));
+        return NeuronDescriptor.Unmounted(id);
     }
 }
