@@ -12,10 +12,7 @@ public interface ISynapsePlasticityEngine
 {
     void RecordCausalTraversal(CausalTraceId traceId, SynapseId synapseId, float preSynapticActivation, int propagationHopDepth);
 
-    IReadOnlyList<SynapseWeightRefined> ApplyVerificationOutcome(
-        CausalTraceId traceId,
-        OutcomeValence outcome,
-        MemoizedCsrSynapseTopology topology);
+    int ApplyOutcomeFeedback(CausalTraceId traceId, OutcomeValence outcome, MemoizedCsrSynapseTopology topology);
 }
 
 public sealed class EligibilityTracePlasticityEngine : ISynapsePlasticityEngine
@@ -58,19 +55,19 @@ public sealed class EligibilityTracePlasticityEngine : ISynapsePlasticityEngine
         EvictOldestTracesBeyondCapacity();
     }
 
-    public IReadOnlyList<SynapseWeightRefined> ApplyVerificationOutcome(
+    public int ApplyOutcomeFeedback(
         CausalTraceId traceId,
         OutcomeValence outcome,
         MemoizedCsrSynapseTopology topology)
     {
         ArgumentNullException.ThrowIfNull(topology);
-        if (string.IsNullOrEmpty(traceId.Value) || !outcome.HasVerificationFeedback) { return []; }
-        if (!_tracesByCorrelationId.TryRemove(traceId, out var traceList)) { return []; }
+        if (string.IsNullOrEmpty(traceId.Value) || !outcome.IsNonZero) { return 0; }
+        if (!_tracesByCorrelationId.TryRemove(traceId, out var traceList)) { return 0; }
 
         CausalEligibilityTraceEntry[] snapshot;
         lock (traceList) { snapshot = [.. traceList]; }
 
-        var refinements = new List<SynapseWeightRefined>();
+        var modifiedCount = 0;
         foreach (var entry in snapshot)
         {
             if (!topology.TryGetSynapse(entry.SynapseId, out var synapse) || synapse is null || !synapse.IsPlastic)
@@ -78,22 +75,21 @@ public sealed class EligibilityTracePlasticityEngine : ISynapsePlasticityEngine
                 continue;
             }
 
-            var previous = synapse.Weight;
             var eligibility = Math.Clamp(
                 MathF.Abs(entry.PreSynapticActivation) * _hopDepthDecayFactor.AtHopDepth(entry.PropagationHopDepth),
                 0.05f,
                 1f);
 
-            var updated = synapse.ApplyPlasticityOutcome(outcome, eligibility, _learningRate);
-            refinements.Add(new SynapseWeightRefined(synapse.Id, traceId, previous, updated));
+            _ = synapse.ApplyPlasticity(outcome, eligibility, _learningRate);
+            modifiedCount++;
         }
 
-        if (refinements.Count > 0)
+        if (modifiedCount > 0)
         {
             topology.InvalidateMemoizedAdjacency();
         }
 
-        return refinements;
+        return modifiedCount;
     }
 
     private void EvictOldestTracesBeyondCapacity()

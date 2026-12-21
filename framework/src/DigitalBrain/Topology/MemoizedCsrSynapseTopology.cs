@@ -18,6 +18,7 @@ public sealed class MemoizedCsrSynapseTopology
 
     private int[] _memoizedRowOffsets = [0];
     private CompiledAdjacencyEdge[] _memoizedOutgoingEdges = [];
+    private CompiledAdjacencyEdge[] _memoizedExternalStimulusEdges = [];
     private bool _isMemoizedAdjacencyValid;
 
     public IReadOnlyList<INeuron> Neurons => _registeredNeurons;
@@ -56,30 +57,24 @@ public sealed class MemoizedCsrSynapseTopology
         return true;
     }
 
-    public void UpsertSynapse(ISynapse synapse)
+    public void AddSynapse(ISynapse synapse)
     {
         ArgumentNullException.ThrowIfNull(synapse);
-        if (_synapsesById.TryGetValue(synapse.Id, out var existing) && !synapse.Ring.CanOverwrite(existing.Ring))
+        if (_synapsesById.ContainsKey(synapse.Id))
         {
             throw new InvalidOperationException(
-                $"AuthorityRing violation: ring '{synapse.Ring}' cannot overwrite synapse '{existing.Id}' owned by ring '{existing.Ring}'.");
+                $"Synapse '{synapse.Id}' is already connected. Disconnect it explicitly before replacing.");
         }
 
-        _synapsesById[synapse.Id] = synapse;
+        _synapsesById.Add(synapse.Id, synapse);
         InvalidateMemoizedAdjacency();
     }
 
-    public int RemoveKnowledgePack(KnowledgePackId packId)
+    public bool RemoveSynapse(SynapseId synapseId)
     {
-        if (string.IsNullOrEmpty(packId.Value)) { throw new ArgumentException("RemoveKnowledgePack requires a valid KnowledgePackId.", nameof(packId)); }
-        var matchingIds = _synapsesById.Values
-            .Where(s => s.PackId == packId)
-            .Select(static s => s.Id)
-            .ToArray();
-
-        foreach (var id in matchingIds) { _ = _synapsesById.Remove(id); }
-        if (matchingIds.Length > 0) { InvalidateMemoizedAdjacency(); }
-        return matchingIds.Length;
+        var removed = _synapsesById.Remove(synapseId);
+        if (removed) { InvalidateMemoizedAdjacency(); }
+        return removed;
     }
 
     public void InvalidateMemoizedAdjacency() => _isMemoizedAdjacencyValid = false;
@@ -88,30 +83,30 @@ public sealed class MemoizedCsrSynapseTopology
 
     public bool TryGetSynapse(SynapseId synapseId, out ISynapse? synapse) => _synapsesById.TryGetValue(synapseId, out synapse);
 
-    public ReadOnlySpan<CompiledAdjacencyEdge> GetOrCompileMemoizedOutgoingEdges(NeuronId publisherId)
-    {
-        return _neuronIndices.TryGetValue(publisherId, out var sourceIndex)
-            ? GetOrCompileMemoizedOutgoingEdges(sourceIndex)
-            : CompileAdHocEdgesForExternalPublisher(publisherId);
-    }
-
-    public ReadOnlySpan<CompiledAdjacencyEdge> GetOrCompileMemoizedOutgoingEdges(int sourceNeuronIndex)
+    public ReadOnlySpan<CompiledAdjacencyEdge> GetOrCompileMemoizedOutgoingEdges(NeuronId? publisherId)
     {
         EnsureMemoizedAdjacencyCompiled();
-        if ((uint)sourceNeuronIndex >= (uint)_registeredNeurons.Count)
+        if (publisherId is null)
         {
-            return [];
+            return _memoizedExternalStimulusEdges;
         }
 
+        return _neuronIndices.TryGetValue(publisherId.Value, out var sourceIndex)
+            ? GetMemoizedRowSlice(sourceIndex)
+            : CompileAdHocEdgesForUnmountedPublisher(publisherId.Value);
+    }
+
+    private ReadOnlySpan<CompiledAdjacencyEdge> GetMemoizedRowSlice(int sourceNeuronIndex)
+    {
         var rowStart = _memoizedRowOffsets[sourceNeuronIndex];
         var rowLength = _memoizedRowOffsets[sourceNeuronIndex + 1] - rowStart;
         return _memoizedOutgoingEdges.AsSpan(rowStart, rowLength);
     }
 
-    private ReadOnlySpan<CompiledAdjacencyEdge> CompileAdHocEdgesForExternalPublisher(NeuronId externalPublisherId)
+    private ReadOnlySpan<CompiledAdjacencyEdge> CompileAdHocEdgesForUnmountedPublisher(NeuronId publisherId)
     {
-        var stub = new ExternalPublisherNeuronProxy(externalPublisherId);
-        var matching = _synapsesById.Values.Where(s => s.Source.IsSatisfiedBy(stub)).ToList();
+        var proxy = new UnmountedPublisherProxy(publisherId);
+        var matching = _synapsesById.Values.Where(s => s.Source.IsSatisfiedBy(proxy)).ToList();
         var destination = new List<CompiledAdjacencyEdge>();
         CompileSingleRow(sourceIndex: -1, matching, destination);
         CompiledAdjacencyEdge[] edges = [.. destination];
@@ -125,28 +120,29 @@ public sealed class MemoizedCsrSynapseTopology
         var neuronCount = _registeredNeurons.Count;
         var outgoingBuckets = new List<ISynapse>[neuronCount];
         for (var i = 0; i < neuronCount; i++) { outgoingBuckets[i] = []; }
+        var externalBucket = new List<ISynapse>();
 
         foreach (var synapse in _synapsesById.Values)
         {
-            MatchSources(synapse, outgoingBuckets);
+            if (synapse.Source.MatchesExternalStimulus)
+            {
+                externalBucket.Add(synapse);
+            }
+
+            for (var src = 0; src < neuronCount; src++)
+            {
+                if (synapse.Source.IsSatisfiedBy(_registeredNeurons[src]))
+                {
+                    outgoingBuckets[src].Add(synapse);
+                }
+            }
         }
 
-        CompileCsrTables(outgoingBuckets);
+        CompileCsrTables(outgoingBuckets, externalBucket);
         _isMemoizedAdjacencyValid = true;
     }
 
-    private void MatchSources(ISynapse synapse, List<ISynapse>[] outgoingBuckets)
-    {
-        for (var src = 0; src < _registeredNeurons.Count; src++)
-        {
-            if (synapse.Source.IsSatisfiedBy(_registeredNeurons[src]))
-            {
-                outgoingBuckets[src].Add(synapse);
-            }
-        }
-    }
-
-    private void CompileCsrTables(List<ISynapse>[] outgoingBuckets)
+    private void CompileCsrTables(List<ISynapse>[] outgoingBuckets, List<ISynapse> externalBucket)
     {
         var offsets = new int[_registeredNeurons.Count + 1];
         var edges = new List<CompiledAdjacencyEdge>();
@@ -159,6 +155,10 @@ public sealed class MemoizedCsrSynapseTopology
         offsets[_registeredNeurons.Count] = edges.Count;
         _memoizedRowOffsets = offsets;
         _memoizedOutgoingEdges = [.. edges];
+
+        var externalEdges = new List<CompiledAdjacencyEdge>();
+        CompileSingleRow(sourceIndex: -1, externalBucket, externalEdges);
+        _memoizedExternalStimulusEdges = [.. externalEdges];
     }
 
     private void CompileSingleRow(int sourceIndex, List<ISynapse> rowSynapses, List<CompiledAdjacencyEdge> destination)
@@ -189,14 +189,13 @@ public sealed class MemoizedCsrSynapseTopology
         }
     }
 
-    private sealed class ExternalPublisherNeuronProxy(NeuronId id) : INeuron
+    private sealed class UnmountedPublisherProxy(NeuronId id) : INeuron
     {
         public NeuronId Id { get; } = id;
-        public IReadOnlyList<CapabilityId> Capabilities => [];
 
         public async IAsyncEnumerable<Signal> ReactAsync(
             SignalEnvelope stimulus,
-            INeuronTurnContext context,
+            INeuronContext context,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
             await Task.CompletedTask;

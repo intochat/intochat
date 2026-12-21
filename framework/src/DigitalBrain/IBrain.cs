@@ -1,27 +1,43 @@
-using DigitalBrain.Information;
 using DigitalBrain.Specifications;
-using DigitalBrain.Synapses;
+using DigitalBrain.Streams;
 
 namespace DigitalBrain;
 
 public sealed record BrainEvent<TSignal>(
     StreamCursor Cursor,
-    NeuronId Publisher,
+    NeuronId? Publisher,
     CausalTraceId TraceId,
-    HybridLogicalTimestamp Timestamp,
+    DateTimeOffset OccurredAt,
     TSignal Signal) where TSignal : Signal;
 
 public interface IBrain : IAsyncDisposable
 {
     BrainId Id { get; }
 
-    IContentAddressedStore ContentStore { get; }
+    IReadOnlyList<INeuron> Neurons { get; }
+
+    IReadOnlyCollection<ISynapse> Synapses { get; }
 
     TContract Get<TContract>() where TContract : class;
 
     TContract Get<TContract>(NeuronKey key) where TContract : class;
 
     TContract Get<TContract>(NeuronId id) where TContract : class;
+
+    ValueTask MountAsync(INeuron neuron, CancellationToken ct = default);
+
+    ValueTask UnmountAsync(NeuronId id, CancellationToken ct = default);
+
+    ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
+
+    ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
+
+    ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;
+
+    IAsyncEnumerable<SignalEnvelope> StimulateAsync(
+        Signal stimulus,
+        StimulusOptions? options = null,
+        CancellationToken ct = default);
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
         INeuronSpecification? sourceFilter = null,
@@ -36,36 +52,8 @@ public interface IBrain : IAsyncDisposable
         CancellationToken ct = default) where TSignal : Signal
         => On<TSignal>(NeuronSpecifications.ForNeuron(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
 
-    ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;
-
-    IAsyncEnumerable<SignalEnvelope> StimulateAsync(
-        Signal stimulus,
-        StimulusContext? context = null,
-        CancellationToken ct = default);
-
-    ValueTask RecordVerificationOutcomeAsync(
+    ValueTask FeedbackAsync(
         CausalTraceId traceId,
         OutcomeValence outcome,
-        CancellationToken ct = default);
-
-    ValueTask MountNeuronAsync(INeuron neuron, CancellationToken ct = default);
-
-    ValueTask UnmountNeuronAsync(NeuronId id, CancellationToken ct = default);
-
-    ValueTask MountSynapseAsync(ISynapse synapse, CancellationToken ct = default);
-
-    ValueTask MountKnowledgePackAsync(
-        KnowledgePack pack,
-        AuthorityRing ring = AuthorityRing.Imported,
-        CancellationToken ct = default);
-
-    ValueTask UnmountKnowledgePackAsync(KnowledgePackId packId, CancellationToken ct = default);
-
-    ValueTask<KnowledgePack> ExportKnowledgePackAsync(
-        KnowledgeExportQuery? query = null,
-        CancellationToken ct = default);
-
-    ValueTask<KnowledgePackDelta> ExportLearnedDeltaPatchAsync(
-        KnowledgePackId packId,
         CancellationToken ct = default);
 }

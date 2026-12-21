@@ -1,27 +1,62 @@
-using DigitalBrain.Information;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Topology;
 
 namespace DigitalBrain.Propagation;
 
-public sealed record ActivatedNeuronDispatch(
-    INeuron Neuron,
-    float ActivationScore,
-    Signal DeliveredSignal,
-    ContentSlice? AttachedEvidence);
+public sealed class DecayingMembranePotentialTracker(DecayFactor? exponentialDecayFactor = null)
+{
+    private readonly Lock _gate = new();
+    private readonly Dictionary<NeuronId, float> _subthresholdPotentials = [];
+    private readonly DecayFactor _exponentialDecayFactor = exponentialDecayFactor ?? DecayFactor.DefaultMembrane;
+
+    public float[] PullExponentiallyDecayedPotentials(IReadOnlyList<INeuron> neurons)
+    {
+        ArgumentNullException.ThrowIfNull(neurons);
+        var potentials = new float[neurons.Count];
+        lock (_gate)
+        {
+            for (var i = 0; i < neurons.Count; i++)
+            {
+                if (_subthresholdPotentials.TryGetValue(neurons[i].Id, out var residual))
+                {
+                    potentials[i] = _exponentialDecayFactor.ApplyTo(residual);
+                }
+            }
+        }
+
+        return potentials;
+    }
+
+    public void CommitPostStepPotentials(
+        IReadOnlyList<INeuron> neurons,
+        ReadOnlySpan<float> integratedPotentials,
+        IReadOnlySet<int> vetoedNeuronIndices)
+    {
+        ArgumentNullException.ThrowIfNull(neurons);
+        ArgumentNullException.ThrowIfNull(vetoedNeuronIndices);
+        lock (_gate)
+        {
+            for (var i = 0; i < neurons.Count; i++)
+            {
+                var isVetoed = vetoedNeuronIndices.Contains(i);
+                var crossedThreshold = !isVetoed && neurons[i].Threshold.IsReachedBy(MathF.Tanh(integratedPotentials[i]));
+                _subthresholdPotentials[neurons[i].Id] = isVetoed || crossedThreshold
+                    ? 0f
+                    : MathF.Max(0f, integratedPotentials[i]);
+            }
+        }
+    }
+}
+
+public sealed record ActivatedNeuron(INeuron Neuron, float ActivationScore);
 
 public sealed record WavePropagationStepResult(
-    IReadOnlyList<ActivatedNeuronDispatch> ActivatedFrontier,
-    IReadOnlyList<SynapseVetoTriggered> TriggeredVetoEvents);
+    IReadOnlyList<ActivatedNeuron> ActivatedFrontier,
+    IReadOnlyList<SynapseVetoed> Vetoes);
 
-public sealed class ResonanceWavePropagator
+public sealed class ResonanceWavePropagator(DecayingMembranePotentialTracker? membranePotentials = null)
 {
-    private readonly DecayingMembranePotentialTracker _membranePotentials;
-
-    public ResonanceWavePropagator(DecayingMembranePotentialTracker? membranePotentials = null)
-    {
-        _membranePotentials = membranePotentials ?? new DecayingMembranePotentialTracker();
-    }
+    private readonly DecayingMembranePotentialTracker _membranePotentials = membranePotentials ?? new DecayingMembranePotentialTracker();
 
     public async ValueTask<WavePropagationStepResult> ExecuteSingleHopAsync(
         MemoizedCsrSynapseTopology topology,
@@ -36,22 +71,17 @@ public sealed class ResonanceWavePropagator
         ArgumentNullException.ThrowIfNull(stimulus);
 
         var neurons = topology.Neurons;
-        if (neurons.Count == 0)
-        {
-            return new WavePropagationStepResult([], []);
-        }
+        if (neurons.Count == 0) { return new WavePropagationStepResult([], []); }
 
         var potentials = _membranePotentials.PullExponentiallyDecayedPotentials(neurons);
         var vetoedTargets = new HashSet<int>();
-        var vetoEvents = new List<SynapseVetoTriggered>();
-        var deliveryOverrides = new Dictionary<int, (Signal? AdaptedSignal, ContentSlice? Evidence)>();
+        var vetoes = new List<SynapseVetoed>();
 
-        await ConductOutgoingEdgesAsync(
-            topology, plasticity, stimulus, hopDepth, potentials, vetoedTargets, vetoEvents, deliveryOverrides, ct);
+        await ConductOutgoingEdgesAsync(topology, plasticity, stimulus, hopDepth, potentials, vetoedTargets, vetoes, ct);
 
-        var frontier = SelectActivatedFrontier(neurons, stimulus, potentials, vetoedTargets, deliveryOverrides, maxFrontierWidth);
+        var frontier = SelectActivatedFrontier(neurons, potentials, vetoedTargets, maxFrontierWidth);
         _membranePotentials.CommitPostStepPotentials(neurons, potentials, vetoedTargets);
-        return new WavePropagationStepResult(frontier, vetoEvents);
+        return new WavePropagationStepResult(frontier, vetoes);
     }
 
     private static async ValueTask ConductOutgoingEdgesAsync(
@@ -61,65 +91,45 @@ public sealed class ResonanceWavePropagator
         int hopDepth,
         float[] potentials,
         HashSet<int> vetoedTargets,
-        List<SynapseVetoTriggered> vetoEvents,
-        Dictionary<int, (Signal? AdaptedSignal, ContentSlice? Evidence)> deliveryOverrides,
+        List<SynapseVetoed> vetoes,
         CancellationToken ct)
     {
         var outgoingEdges = topology.GetOrCompileMemoizedOutgoingEdges(stimulus.Publisher).ToArray();
         foreach (var edge in outgoingEdges)
         {
             var conduction = await edge.Synapse.ConductAsync(stimulus, preSynapticActivation: 1.0f, ct);
-            if (conduction.IsHardVeto && edge.Synapse.Ring.CanVetoStimulusFrom(stimulus.Ring))
+            if (conduction.IsVeto)
             {
                 _ = vetoedTargets.Add(edge.TargetNeuronIndex);
-                vetoEvents.Add(new SynapseVetoTriggered(
+                vetoes.Add(new SynapseVetoed(
                     edge.Synapse.Id,
-                    edge.Synapse.Ring,
                     topology.Neurons[edge.TargetNeuronIndex].Id,
                     stimulus.TraceId,
-                    conduction.VetoReason ?? "HardVeto"));
+                    conduction.VetoReason ?? "Vetoed"));
                 continue;
             }
 
             if (!conduction.DidConduct) { continue; }
-            var targetNeuron = topology.Neurons[edge.TargetNeuronIndex];
-            if (!edge.Synapse.IsExcitatory && !edge.Synapse.Ring.CanInhibitNeuronIn(targetNeuron.Id.Brain))
-            {
-                continue;
-            }
-
             potentials[edge.TargetNeuronIndex] += conduction.PostSynapticCurrent * edge.ExcitatoryRowNormalizationScale;
-            if (conduction.AdaptedPayload is not null || conduction.AttachedEvidence is not null)
-            {
-                deliveryOverrides[edge.TargetNeuronIndex] = (conduction.AdaptedPayload, conduction.AttachedEvidence);
-            }
-
             plasticity.RecordCausalTraversal(stimulus.TraceId, edge.Synapse.Id, 1.0f, hopDepth);
         }
     }
 
-    private static List<ActivatedNeuronDispatch> SelectActivatedFrontier(
+    private static List<ActivatedNeuron> SelectActivatedFrontier(
         IReadOnlyList<INeuron> neurons,
-        SignalEnvelope stimulus,
         float[] potentials,
         HashSet<int> vetoedTargets,
-        Dictionary<int, (Signal? AdaptedSignal, ContentSlice? Evidence)> deliveryOverrides,
         int maxFrontierWidth)
     {
-        var activated = new List<ActivatedNeuronDispatch>();
+        var activated = new List<ActivatedNeuron>();
         for (var i = 0; i < neurons.Count; i++)
         {
             if (vetoedTargets.Contains(i)) { continue; }
-            var neuron = neurons[i];
             var activation = MathF.Tanh(potentials[i]);
-            if (!neuron.Threshold.IsReachedBy(activation)) { continue; }
-
-            _ = deliveryOverrides.TryGetValue(i, out var custom);
-            activated.Add(new ActivatedNeuronDispatch(
-                neuron,
-                activation,
-                custom.AdaptedSignal ?? stimulus.Payload,
-                custom.Evidence ?? stimulus.AttachedContent));
+            if (neurons[i].Threshold.IsReachedBy(activation))
+            {
+                activated.Add(new ActivatedNeuron(neurons[i], activation));
+            }
         }
 
         return [.. activated
