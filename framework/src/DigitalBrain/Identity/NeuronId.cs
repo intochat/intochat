@@ -7,21 +7,26 @@ namespace DigitalBrain;
 [JsonConverter(typeof(NeuronIdJsonConverter))]
 public readonly record struct NeuronId
 {
-    public NeuronId(BrainId brain, string type, string key)
+    public NeuronId(BrainId brain, NeuronType type, NeuronKey key)
     {
         if (string.IsNullOrEmpty(brain.Value)) { throw new ArgumentException("NeuronId requires a valid BrainId.", nameof(brain)); }
-        if (!IsValidTypeSegment(type)) { throw new ArgumentException("Neuron type must be non-empty and contain no '/' or control characters.", nameof(type)); }
-        if (!IsValidKeySegment(key)) { throw new ArgumentException("Neuron key must be non-empty and contain no control characters.", nameof(key)); }
+        if (string.IsNullOrEmpty(type.Value)) { throw new ArgumentException("NeuronId requires a valid NeuronType.", nameof(type)); }
+        if (string.IsNullOrEmpty(key.Value)) { throw new ArgumentException("NeuronId requires a valid NeuronKey.", nameof(key)); }
         Brain = brain;
         Type = type;
         Key = key;
     }
 
+    public NeuronId(BrainId brain, string type, string key)
+        : this(brain, new NeuronType(type), new NeuronKey(key))
+    {
+    }
+
     public BrainId Brain { get; }
 
-    public string Type { get; }
+    public NeuronType Type { get; }
 
-    public string Key { get; }
+    public NeuronKey Key { get; }
 
     public static NeuronId Parse(string text)
         => TryParse(text, out var id)
@@ -37,29 +42,18 @@ public readonly record struct NeuronId
         var secondSlash = text.IndexOf('/', firstSlash + 1);
         if (secondSlash <= firstSlash + 1 || secondSlash >= text.Length - 1) { return false; }
 
-        var brainText = text[..firstSlash];
-        var typeText = text[(firstSlash + 1)..secondSlash];
-        var keyText = text[(secondSlash + 1)..];
-        if (!BrainId.TryParse(brainText, out var brain) || !IsValidTypeSegment(typeText) || !IsValidKeySegment(keyText))
+        if (!BrainId.TryParse(text[..firstSlash], out var brain)
+            || !NeuronType.TryParse(text[(firstSlash + 1)..secondSlash], out var type)
+            || !NeuronKey.TryParse(text[(secondSlash + 1)..], out var key))
         {
             return false;
         }
 
-        id = new NeuronId(brain, typeText, keyText);
+        id = new NeuronId(brain, type, key);
         return true;
     }
 
-    public override string ToString() => Type is null ? string.Empty : $"{Brain.Value}/{Type}/{Key}";
-
-    private static bool IsValidTypeSegment([NotNullWhen(true)] string? value)
-        => !string.IsNullOrWhiteSpace(value) && !value.Any(static c => char.IsControl(c) || c == '/');
-
-    private static bool IsValidKeySegment([NotNullWhen(true)] string? value)
-        => !string.IsNullOrWhiteSpace(value)
-           && !value.StartsWith('/')
-           && !value.EndsWith('/')
-           && !value.Contains("//", StringComparison.Ordinal)
-           && !value.Any(char.IsControl);
+    public override string ToString() => Type.Value is null ? string.Empty : $"{Brain.Value}/{Type.Value}/{Key.Value}";
 }
 
 public sealed class NeuronIdJsonConverter : JsonConverter<NeuronId>

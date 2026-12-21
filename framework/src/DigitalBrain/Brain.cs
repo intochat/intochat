@@ -19,7 +19,6 @@ public sealed partial class Brain : IBrain
     private readonly HybridLogicalClock _clock;
     private readonly TimeProvider _timeProvider;
     private readonly NeuronId _sensoryEntryNeuronId;
-    private readonly List<WaveStepDiagnostics> _lastWaveDiagnostics = [];
     private long _signalCounter;
 
     internal Brain(
@@ -39,7 +38,7 @@ public sealed partial class Brain : IBrain
         _timeProvider = timeProvider;
         _persistenceStore = persistenceStore;
         _clock = new HybridLogicalClock(timeProvider);
-        _sensoryEntryNeuronId = new NeuronId(id, "brain.sensory", "entry");
+        _sensoryEntryNeuronId = new NeuronId(id, new NeuronType("brain.sensory"), new NeuronKey("entry"));
         _topology.RegisterOrReplaceNeuron(new SensoryEntryNeuron(_sensoryEntryNeuronId));
     }
 
@@ -49,14 +48,12 @@ public sealed partial class Brain : IBrain
 
     public NeuronId SensoryEntryNeuronId => _sensoryEntryNeuronId;
 
-    public IReadOnlyList<WaveStepDiagnostics> LastWaveDiagnostics => _lastWaveDiagnostics;
-
     public TContract Get<TContract>() where TContract : class
         => FindNeuronContract<TContract>(static neuron => neuron is TContract)
            ?? throw new KeyNotFoundException($"No mounted neuron implements contract '{typeof(TContract).Name}'.");
 
-    public TContract Get<TContract>(string key) where TContract : class
-        => FindNeuronContract<TContract>(neuron => neuron is TContract && string.Equals(neuron.Id.Key, key, StringComparison.Ordinal))
+    public TContract Get<TContract>(NeuronKey key) where TContract : class
+        => FindNeuronContract<TContract>(neuron => neuron is TContract && neuron.Id.Key == key)
            ?? throw new KeyNotFoundException($"No mounted neuron with key '{key}' implements contract '{typeof(TContract).Name}'.");
 
     public TContract Get<TContract>(NeuronId id) where TContract : class
@@ -65,27 +62,28 @@ public sealed partial class Brain : IBrain
 
     public async IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
         INeuronSpecification? sourceFilter = null,
-        string? durableSubscriptionId = null,
-        long? resumeAfterSequence = null,
+        SubscriptionId? subscriptionId = null,
+        StreamCursor? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        var subscriptionId = durableSubscriptionId ?? $"reactive.subscription:{typeof(TSignal).Name}:{Guid.NewGuid():N}";
-        var subscriberNeuronId = new NeuronId(Id, "reactive.cursor", subscriptionId);
+        var signalType = SignalTypeId.FromSignalType<TSignal>();
+        var resolvedSubscriptionId = subscriptionId ?? SubscriptionId.NewEphemeral(signalType);
+        var subscriberNeuronId = new NeuronId(Id, new NeuronType("reactive.cursor"), new NeuronKey(resolvedSubscriptionId.Value));
         _topology.UpsertSynapse(new ReactiveSubscriptionSynapse(
-            subscriptionId: subscriptionId,
+            subscriptionId: resolvedSubscriptionId,
             source: sourceFilter ?? NeuronSpecifications.Any(),
             cursorNeuronId: subscriberNeuronId,
-            signalFilter: SignalSpecifications.OfType<TSignal>()));
+            signalFilter: SignalSpecifications.OfContract(signalType)));
 
-        var topic = new SignalStreamTopic(Id, typeof(TSignal).Name);
-        await foreach (var item in _streamFabric.SubscribeFromCursorAsync(topic, subscriptionId, resumeAfterSequence, ct))
+        var topic = new SignalStreamTopic(Id, signalType);
+        await foreach (var item in _streamFabric.SubscribeFromCursorAsync(topic, resolvedSubscriptionId, resumeAfterCursor, ct))
         {
             if (item.Envelope.Payload is not TSignal typed) { continue; }
             if (sourceFilter is not null && !MatchesSourcePublisher(sourceFilter, item.Envelope.Publisher)) { continue; }
             yield return new BrainEvent<TSignal>(
-                item.Sequence,
+                item.Cursor,
                 item.Envelope.Publisher,
-                item.Envelope.CorrelationTraceId,
+                item.Envelope.TraceId,
                 item.Envelope.Timestamp,
                 typed);
         }
@@ -101,6 +99,7 @@ public sealed partial class Brain : IBrain
         ArgumentNullException.ThrowIfNull(neuron);
         _topology.RegisterOrReplaceNeuron(neuron);
         await neuron.OnActivatedAsync(new TurnExecutionContext(this, neuron.Id), ct);
+        await EmitKernelDomainEventAsync(new NeuronMounted(neuron.Id, neuron.Capabilities), CausalTraceId.NewUnique(), ct);
     }
 
     public async ValueTask UnmountNeuronAsync(NeuronId id, CancellationToken ct = default)
@@ -110,7 +109,10 @@ public sealed partial class Brain : IBrain
             await _topology.Neurons[index].OnDeactivatedAsync(ct);
         }
 
-        _ = _topology.UnregisterNeuron(id);
+        if (_topology.UnregisterNeuron(id))
+        {
+            await EmitKernelDomainEventAsync(new NeuronUnmounted(id), CausalTraceId.NewUnique(), ct);
+        }
     }
 
     public ValueTask MountSynapseAsync(ISynapse synapse, CancellationToken ct = default)
@@ -120,29 +122,35 @@ public sealed partial class Brain : IBrain
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask MountKnowledgeGraphAsync(
-        KnowledgeGraphPackage package,
+    public async ValueTask MountKnowledgePackAsync(
+        KnowledgePack pack,
         AuthorityRing ring = AuthorityRing.Imported,
         CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(pack);
         ct.ThrowIfCancellationRequested();
-        foreach (var descriptor in package.Synapses)
+        foreach (var descriptor in pack.Synapses)
         {
-            _topology.UpsertSynapse(descriptor.Materialize(package.KnowledgePackId, ring));
+            _topology.UpsertSynapse(descriptor.Materialize(pack.PackId, ring));
         }
 
-        return ValueTask.CompletedTask;
+        await EmitKernelDomainEventAsync(
+            new KnowledgePackMounted(pack.PackId, ring, pack.Synapses.Count),
+            CausalTraceId.NewUnique(),
+            ct);
     }
 
-    public ValueTask UnmountKnowledgeGraphAsync(string knowledgePackId, CancellationToken ct = default)
+    public async ValueTask UnmountKnowledgePackAsync(KnowledgePackId packId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _ = _topology.RemoveKnowledgePack(knowledgePackId);
-        return ValueTask.CompletedTask;
+        var removed = _topology.RemoveKnowledgePack(packId);
+        if (removed > 0)
+        {
+            await EmitKernelDomainEventAsync(new KnowledgePackUnmounted(packId, removed), CausalTraceId.NewUnique(), ct);
+        }
     }
 
-    public ValueTask<KnowledgeGraphPackage> ExportKnowledgeGraphAsync(
+    public ValueTask<KnowledgePack> ExportKnowledgePackAsync(
         KnowledgeExportQuery? query = null,
         CancellationToken ct = default)
     {
@@ -150,7 +158,7 @@ public sealed partial class Brain : IBrain
         var q = query ?? new KnowledgeExportQuery();
         var descriptors = _topology.Synapses
             .Where(static s => s.IsExportable)
-            .Where(s => q.KnowledgePackId is null || string.Equals(s.KnowledgePackId, q.KnowledgePackId, StringComparison.Ordinal))
+            .Where(s => q.PackId is null || s.PackId == q.PackId)
             .Where(s => !q.OnlyModifiedLearnedDeltas || s.Weight.HasLearnedModification)
             .Where(s => MathF.Abs(s.Weight.EffectiveWeight) >= q.MinimumAbsoluteWeight || s is VetoGuardSynapse)
             .Select(static s => s.ToDescriptor())
@@ -162,25 +170,21 @@ public sealed partial class Brain : IBrain
             .Distinct()
             .ToArray();
 
-        var pkg = new KnowledgeGraphPackage(
-            q.KnowledgePackId ?? $"{Id.Value}.knowledge",
-            "1.0.0",
-            descriptors,
-            referencedAddresses);
-        return ValueTask.FromResult(pkg);
+        var resolvedPackId = q.PackId ?? new KnowledgePackId($"{Id.Value}.knowledge");
+        return ValueTask.FromResult(new KnowledgePack(resolvedPackId, "1.0.0", descriptors, referencedAddresses));
     }
 
-    public ValueTask<KnowledgeGraphDeltaPatch> ExportLearnedDeltaPatchAsync(
-        string knowledgePackId,
+    public ValueTask<KnowledgePackDelta> ExportLearnedDeltaPatchAsync(
+        KnowledgePackId packId,
         CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(knowledgePackId);
+        if (string.IsNullOrEmpty(packId.Value)) { throw new ArgumentException("ExportLearnedDeltaPatchAsync requires a valid KnowledgePackId.", nameof(packId)); }
         ct.ThrowIfCancellationRequested();
         var deltas = _topology.Synapses
             .Where(static s => s.IsExportable)
-            .Where(s => string.Equals(s.KnowledgePackId, knowledgePackId, StringComparison.Ordinal) && s.Weight.HasLearnedModification)
-            .ToDictionary(static s => s.Id, static s => s.Weight.LearnedDelta, StringComparer.Ordinal);
-        return ValueTask.FromResult(new KnowledgeGraphDeltaPatch(knowledgePackId, deltas, []));
+            .Where(s => s.PackId == packId && s.Weight.HasLearnedModification)
+            .ToDictionary(static s => s.Id, static s => s.Weight.LearnedDelta);
+        return ValueTask.FromResult(new KnowledgePackDelta(packId, deltas, []));
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

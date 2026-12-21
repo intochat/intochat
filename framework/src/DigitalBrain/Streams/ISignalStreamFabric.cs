@@ -5,47 +5,53 @@ using DigitalBrain.Synapses;
 
 namespace DigitalBrain.Streams;
 
-public readonly record struct SignalStreamTopic(BrainId Brain, string SignalTypeName)
+public readonly record struct SignalStreamTopic(BrainId Brain, SignalTypeId SignalType)
 {
-    public override string ToString() => $"{Brain.Value}:{SignalTypeName}";
+    public override string ToString() => $"{Brain.Value}:{SignalType.Value}";
 }
 
-public sealed record SequencedSignalEnvelope(long Sequence, SignalEnvelope Envelope);
+public sealed record SequencedSignalEnvelope(StreamCursor Cursor, SignalEnvelope Envelope);
 
 public interface ISignalStreamFabric
 {
-    ValueTask<long> AppendToTopicAsync(SignalStreamTopic topic, SignalEnvelope envelope, CancellationToken ct = default);
+    ValueTask<StreamCursor> AppendToTopicAsync(SignalStreamTopic topic, SignalEnvelope envelope, CancellationToken ct = default);
 
     IAsyncEnumerable<SequencedSignalEnvelope> SubscribeFromCursorAsync(
         SignalStreamTopic topic,
-        string durableSubscriptionId,
-        long? resumeAfterSequence = null,
+        SubscriptionId subscriptionId,
+        StreamCursor? resumeAfterCursor = null,
         CancellationToken ct = default);
 
-    ValueTask CommitCursorAsync(string durableSubscriptionId, long sequence, CancellationToken ct = default);
+    ValueTask CommitCursorAsync(SubscriptionId subscriptionId, StreamCursor cursor, CancellationToken ct = default);
 
-    ValueTask<long?> GetCommittedCursorAsync(string durableSubscriptionId, CancellationToken ct = default);
+    ValueTask<StreamCursor?> GetCommittedCursorAsync(SubscriptionId subscriptionId, CancellationToken ct = default);
 }
 
 public interface IBrainPersistenceStore
 {
-    ValueTask AppendSignalWalAsync(BrainId brain, long sequence, SignalEnvelope envelope, CancellationToken ct = default);
+    ValueTask AppendSignalWalAsync(BrainId brain, StreamCursor cursor, SignalEnvelope envelope, CancellationToken ct = default);
 
-    ValueTask SaveKnowledgeTopologyAsync(BrainId brain, KnowledgeGraphPackage snapshot, CancellationToken ct = default);
+    ValueTask SaveKnowledgeTopologyAsync(BrainId brain, KnowledgePack snapshot, CancellationToken ct = default);
 
-    ValueTask<KnowledgeGraphPackage?> LoadKnowledgeTopologyAsync(BrainId brain, CancellationToken ct = default);
+    ValueTask<KnowledgePack?> LoadKnowledgeTopologyAsync(BrainId brain, CancellationToken ct = default);
 
-    ValueTask SaveNeuronStateAsync<TState>(NeuronId neuron, TState state, string? etag = null, CancellationToken ct = default);
+    ValueTask SaveNeuronStateAsync<TState>(
+        NeuronId neuron,
+        TState state,
+        ConcurrencyToken concurrencyToken,
+        CancellationToken ct = default);
 
-    ValueTask<(TState? State, string? Etag)> LoadNeuronStateAsync<TState>(NeuronId neuron, CancellationToken ct = default);
+    ValueTask<(TState? State, ConcurrencyToken? Token)> LoadNeuronStateAsync<TState>(
+        NeuronId neuron,
+        CancellationToken ct = default);
 }
 
 public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
 {
     private readonly ConcurrentDictionary<SignalStreamTopic, TopicPartitionLog> _partitions = new();
-    private readonly ConcurrentDictionary<string, long> _committedCursors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<SubscriptionId, StreamCursor> _committedCursors = new();
 
-    public ValueTask<long> AppendToTopicAsync(
+    public ValueTask<StreamCursor> AppendToTopicAsync(
         SignalStreamTopic topic,
         SignalEnvelope envelope,
         CancellationToken ct = default)
@@ -57,34 +63,38 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
 
     public async IAsyncEnumerable<SequencedSignalEnvelope> SubscribeFromCursorAsync(
         SignalStreamTopic topic,
-        string durableSubscriptionId,
-        long? resumeAfterSequence = null,
+        SubscriptionId subscriptionId,
+        StreamCursor? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(durableSubscriptionId);
+        if (string.IsNullOrEmpty(subscriptionId.Value))
+        {
+            throw new ArgumentException("SubscribeFromCursorAsync requires a valid SubscriptionId.", nameof(subscriptionId));
+        }
+
         var log = _partitions.GetOrAdd(topic, static _ => new TopicPartitionLog());
-        var startAfter = resumeAfterSequence
-                         ?? (_committedCursors.TryGetValue(durableSubscriptionId, out var committed) ? committed : 0L);
+        var startAfter = resumeAfterCursor
+                         ?? (_committedCursors.TryGetValue(subscriptionId, out var committed) ? committed : StreamCursor.Start);
 
         await foreach (var item in log.ReadFromAsync(startAfter, ct))
         {
-            _committedCursors[durableSubscriptionId] = item.Sequence;
+            _committedCursors[subscriptionId] = item.Cursor;
             yield return item;
         }
     }
 
-    public ValueTask CommitCursorAsync(string durableSubscriptionId, long sequence, CancellationToken ct = default)
+    public ValueTask CommitCursorAsync(SubscriptionId subscriptionId, StreamCursor cursor, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _committedCursors[durableSubscriptionId] = sequence;
+        _committedCursors[subscriptionId] = cursor;
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<long?> GetCommittedCursorAsync(string durableSubscriptionId, CancellationToken ct = default)
+    public ValueTask<StreamCursor?> GetCommittedCursorAsync(SubscriptionId subscriptionId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<long?>(
-            _committedCursors.TryGetValue(durableSubscriptionId, out var seq) ? seq : null);
+        return ValueTask.FromResult<StreamCursor?>(
+            _committedCursors.TryGetValue(subscriptionId, out var cursor) ? cursor : null);
     }
 
     private sealed class TopicPartitionLog
@@ -94,46 +104,47 @@ public sealed class InMemoryCursorSignalStreamFabric : ISignalStreamFabric
         private readonly List<ChannelWriter<SequencedSignalEnvelope>> _liveSubscribers = [];
         private long _sequence;
 
-        public long Append(SignalEnvelope envelope)
+        public StreamCursor Append(SignalEnvelope envelope)
         {
             SequencedSignalEnvelope record;
             ChannelWriter<SequencedSignalEnvelope>[] subscribers;
             lock (_gate)
             {
-                record = new SequencedSignalEnvelope(++_sequence, envelope);
+                var cursor = new StreamCursor(++_sequence);
+                record = new SequencedSignalEnvelope(cursor, envelope);
                 _records.Add(record);
                 subscribers = [.. _liveSubscribers];
             }
 
             foreach (var writer in subscribers) { _ = writer.TryWrite(record); }
-            return record.Sequence;
+            return record.Cursor;
         }
 
         public async IAsyncEnumerable<SequencedSignalEnvelope> ReadFromAsync(
-            long afterSequence,
+            StreamCursor afterCursor,
             [EnumeratorCancellation] CancellationToken ct)
         {
             var liveChannel = Channel.CreateUnbounded<SequencedSignalEnvelope>();
             SequencedSignalEnvelope[] replaySlice;
             lock (_gate)
             {
-                replaySlice = [.. _records.Where(r => r.Sequence > afterSequence)];
+                replaySlice = [.. _records.Where(r => r.Cursor.IsAfter(afterCursor))];
                 _liveSubscribers.Add(liveChannel.Writer);
             }
 
             try
             {
-                var watermark = afterSequence;
+                var watermark = afterCursor;
                 foreach (var historical in replaySlice)
                 {
-                    watermark = historical.Sequence;
+                    watermark = historical.Cursor;
                     yield return historical;
                 }
 
                 await foreach (var live in liveChannel.Reader.ReadAllAsync(ct))
                 {
-                    if (live.Sequence <= watermark) { continue; }
-                    watermark = live.Sequence;
+                    if (!live.Cursor.IsAfter(watermark)) { continue; }
+                    watermark = live.Cursor;
                     yield return live;
                 }
             }

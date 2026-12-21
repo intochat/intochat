@@ -8,7 +8,7 @@ public sealed class ExcitatorySynapse : ISynapse
     private readonly ISignalAdapter? _adapter;
 
     public ExcitatorySynapse(
-        string id,
+        SynapseId id,
         INeuronSpecification source,
         INeuronSpecification target,
         float baseWeight,
@@ -16,11 +16,11 @@ public sealed class ExcitatorySynapse : ISynapse
         AuthorityRing ring = AuthorityRing.Owner,
         bool isPlastic = true,
         float initialLearnedDelta = 0f,
-        string? knowledgePackId = null,
+        KnowledgePackId? packId = null,
         ContentSlice? supportingEvidence = null,
         ISignalAdapter? adapter = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("ExcitatorySynapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(baseWeight);
@@ -31,14 +31,14 @@ public sealed class ExcitatorySynapse : ISynapse
         SignalFilter = signalFilter ?? SignalSpecifications.Any();
         Ring = ring;
         IsPlastic = isPlastic;
-        KnowledgePackId = knowledgePackId;
+        PackId = packId;
         SupportingEvidence = supportingEvidence;
         Weight = new SynapseWeight(Math.Clamp(baseWeight, 0.001f, 1f), initialLearnedDelta);
         _adapter = adapter;
     }
 
-    public string Id { get; }
-    public string? KnowledgePackId { get; }
+    public SynapseId Id { get; }
+    public KnowledgePackId? PackId { get; }
     public AuthorityRing Ring { get; }
     public INeuronSpecification Source { get; }
     public INeuronSpecification Target { get; }
@@ -65,11 +65,12 @@ public sealed class ExcitatorySynapse : ISynapse
         return ValueTask.FromResult(SynapseConductionResult.Conduct(current, adapted, SupportingEvidence));
     }
 
-    public void ApplyPlasticityOutcome(float outcomeValence, float eligibilityStrength, float learningRate)
+    public SynapseWeight ApplyPlasticityOutcome(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate)
     {
-        if (!IsPlastic) { return; }
-        var step = learningRate * outcomeValence * eligibilityStrength;
+        if (!IsPlastic) { return Weight; }
+        var step = learningRate.Value * outcome.Value * eligibilityStrength;
         Weight = Weight.WithAddedDelta(step, minEffective: 0f, maxEffective: 1f);
+        return Weight;
     }
 
     public SynapseDescriptor ToDescriptor()
@@ -80,7 +81,7 @@ public sealed class ExcitatorySynapse : ISynapse
 public sealed class InhibitorySynapse : ISynapse
 {
     public InhibitorySynapse(
-        string id,
+        SynapseId id,
         INeuronSpecification source,
         INeuronSpecification target,
         float negativeBaseWeight,
@@ -88,10 +89,10 @@ public sealed class InhibitorySynapse : ISynapse
         AuthorityRing ring = AuthorityRing.Owner,
         bool isPlastic = true,
         float initialLearnedDelta = 0f,
-        string? knowledgePackId = null,
+        KnowledgePackId? packId = null,
         ContentSlice? supportingEvidence = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("InhibitorySynapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
 
@@ -105,13 +106,13 @@ public sealed class InhibitorySynapse : ISynapse
         SignalFilter = signalFilter ?? SignalSpecifications.Any();
         Ring = ring;
         IsPlastic = isPlastic;
-        KnowledgePackId = knowledgePackId;
+        PackId = packId;
         SupportingEvidence = supportingEvidence;
         Weight = new SynapseWeight(clampedNegative, initialLearnedDelta);
     }
 
-    public string Id { get; }
-    public string? KnowledgePackId { get; }
+    public SynapseId Id { get; }
+    public KnowledgePackId? PackId { get; }
     public AuthorityRing Ring { get; }
     public INeuronSpecification Source { get; }
     public INeuronSpecification Target { get; }
@@ -137,11 +138,12 @@ public sealed class InhibitorySynapse : ISynapse
         return ValueTask.FromResult(SynapseConductionResult.Conduct(current, attachedEvidence: SupportingEvidence));
     }
 
-    public void ApplyPlasticityOutcome(float outcomeValence, float eligibilityStrength, float learningRate)
+    public SynapseWeight ApplyPlasticityOutcome(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate)
     {
-        if (!IsPlastic) { return; }
-        var step = -learningRate * outcomeValence * eligibilityStrength;
+        if (!IsPlastic) { return Weight; }
+        var step = -learningRate.Value * outcome.Value * eligibilityStrength;
         Weight = Weight.WithAddedDelta(step, minEffective: -1f, maxEffective: -0.001f);
+        return Weight;
     }
 
     public SynapseDescriptor ToDescriptor()
@@ -152,15 +154,15 @@ public sealed class InhibitorySynapse : ISynapse
 public sealed class VetoGuardSynapse : ISynapse
 {
     public VetoGuardSynapse(
-        string id,
+        SynapseId id,
         INeuronSpecification source,
         INeuronSpecification target,
         ISignalSpecification violationCondition,
         string vetoReason,
         AuthorityRing ring = AuthorityRing.Kernel,
-        string? knowledgePackId = null)
+        KnowledgePackId? packId = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("VetoGuardSynapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(violationCondition);
@@ -172,12 +174,12 @@ public sealed class VetoGuardSynapse : ISynapse
         SignalFilter = violationCondition;
         VetoReason = vetoReason;
         Ring = ring;
-        KnowledgePackId = knowledgePackId;
+        PackId = packId;
         Weight = new SynapseWeight(-1f, 0f);
     }
 
-    public string Id { get; }
-    public string? KnowledgePackId { get; }
+    public SynapseId Id { get; }
+    public KnowledgePackId? PackId { get; }
     public AuthorityRing Ring { get; }
     public INeuronSpecification Source { get; }
     public INeuronSpecification Target { get; }
@@ -201,22 +203,21 @@ public sealed class VetoGuardSynapse : ISynapse
                 : SynapseConductionResult.Silent);
     }
 
-    public void ApplyPlasticityOutcome(float outcomeValence, float eligibilityStrength, float learningRate)
-    {
-    }
+    public SynapseWeight ApplyPlasticityOutcome(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate)
+        => Weight;
 
     public SynapseDescriptor ToDescriptor()
         => new VetoGuardSynapseDescriptor(Id, Source, Target, SignalFilter, VetoReason);
 }
 
 public sealed class ReactiveSubscriptionSynapse(
-    string subscriptionId,
+    SubscriptionId subscriptionId,
     INeuronSpecification source,
     NeuronId cursorNeuronId,
     ISignalSpecification signalFilter) : ISynapse
 {
-    public string Id { get; } = subscriptionId;
-    public string? KnowledgePackId => null;
+    public SynapseId Id { get; } = new(subscriptionId.Value);
+    public KnowledgePackId? PackId => null;
     public AuthorityRing Ring => AuthorityRing.Owner;
     public INeuronSpecification Source { get; } = source;
     public INeuronSpecification Target { get; } = NeuronSpecifications.ForNeuron(cursorNeuronId);
@@ -239,9 +240,8 @@ public sealed class ReactiveSubscriptionSynapse(
                 : SynapseConductionResult.Silent);
     }
 
-    public void ApplyPlasticityOutcome(float outcomeValence, float eligibilityStrength, float learningRate)
-    {
-    }
+    public SynapseWeight ApplyPlasticityOutcome(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate)
+        => Weight;
 
     public SynapseDescriptor ToDescriptor()
         => throw new InvalidOperationException($"Runtime ReactiveSubscriptionSynapse '{Id}' is non-exportable.");

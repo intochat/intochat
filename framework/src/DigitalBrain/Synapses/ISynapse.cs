@@ -62,9 +62,9 @@ public sealed class DelegateSignalAdapter(Func<SignalEnvelope, Signal?> transfor
 
 public interface ISynapse
 {
-    string Id { get; }
+    SynapseId Id { get; }
 
-    string? KnowledgePackId { get; }
+    KnowledgePackId? PackId { get; }
 
     AuthorityRing Ring { get; }
 
@@ -89,7 +89,7 @@ public interface ISynapse
         float preSynapticActivation,
         CancellationToken ct = default);
 
-    void ApplyPlasticityOutcome(float outcomeValence, float eligibilityStrength, float learningRate);
+    SynapseWeight ApplyPlasticityOutcome(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate);
 
     SynapseDescriptor ToDescriptor();
 }
