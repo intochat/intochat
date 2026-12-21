@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
 using DigitalBrain.Plasticity;
+using DigitalBrain.Propagation;
 using DigitalBrain.Serialization;
 using DigitalBrain.Specifications;
-using DigitalBrain.Synapses;
 
 namespace DigitalBrain;
 
@@ -44,9 +44,9 @@ public readonly record struct SynapseWeight
     [JsonConstructor]
     public SynapseWeight(float baseWeight, float learnedDelta = 0f)
     {
-        if (float.IsNaN(baseWeight) || float.IsNaN(learnedDelta))
+        if (!float.IsFinite(baseWeight) || !float.IsFinite(learnedDelta))
         {
-            throw new ArgumentOutOfRangeException(nameof(baseWeight), "Synapse weights cannot be NaN.");
+            throw new ArgumentOutOfRangeException(nameof(baseWeight), "Synapse weights must be finite numbers.");
         }
 
         BaseWeight = Math.Clamp(baseWeight, -1f, 1f);
@@ -65,37 +65,16 @@ public readonly record struct SynapseWeight
 
     public SynapseWeight WithAddedDelta(float step)
     {
+        if (!float.IsFinite(step))
+        {
+            throw new ArgumentOutOfRangeException(nameof(step), "Plasticity delta step must be finite.");
+        }
+
         var clampedEffective = Math.Clamp(EffectiveWeight + step, -1f, 1f);
         return new SynapseWeight(BaseWeight, clampedEffective - BaseWeight);
     }
 }
 
-public enum ConductionOutcome : byte
-{
-    Silent = 0,
-    Conducted = 1,
-    Vetoed = 2,
-}
-
-public readonly record struct SynapseConduction(
-    ConductionOutcome Outcome,
-    float Current = 0f,
-    string? VetoReason = null)
-{
-    public static SynapseConduction Silent => new(ConductionOutcome.Silent);
-
-    public static SynapseConduction Conduct(float current)
-        => MathF.Abs(current) > 1e-6f
-            ? new SynapseConduction(ConductionOutcome.Conducted, current)
-            : Silent;
-
-    public static SynapseConduction Veto(string reason)
-        => new(ConductionOutcome.Vetoed, -1f, reason);
-}
-
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$synapse")]
-[JsonDerivedType(typeof(WeightedSynapse), "weighted")]
-[JsonDerivedType(typeof(VetoSynapse), "veto")]
 public interface ISynapse
 {
     SynapseId Id { get; }
@@ -106,13 +85,15 @@ public interface ISynapse
 
     ISignalSpecification SignalFilter { get; }
 
+    void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target);
+}
+
+public interface IWeightedSynapse : ISynapse
+{
     SynapseWeight Weight { get; }
+}
 
-    bool IsPlastic { get; }
-
-    SynapseConduction Conduct(SignalEnvelope stimulus, float sourceActivation);
-
-    bool TryApplyPlasticity(OutcomeValence outcome, float eligibility, float learningRate);
-
-    ISynapse CloneSnapshot();
+public interface IPlasticSynapse : IWeightedSynapse
+{
+    IPlasticSynapse Reinforce(OutcomeValence outcome, float eligibility, float learningRate);
 }

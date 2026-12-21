@@ -4,6 +4,11 @@ namespace DigitalBrain;
 
 public abstract record Signal;
 
+public interface ITextSignal
+{
+    string Text { get; }
+}
+
 public sealed record SignalEnvelope
 {
     private readonly SignalTypeMetadata _metadata;
@@ -59,4 +64,6 @@ public sealed record SynapseVetoed(
     SynapseId SynapseId,
     NeuronId BlockedNeuronId,
     CausalTraceId TraceId,
+    SignalId TriggeringSignalId,
+    NeuronId? TriggeringPublisher,
     string Reason) : Signal;

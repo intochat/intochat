@@ -7,7 +7,6 @@ public enum StreamBackpressureMode
 {
     DropOldest = 0,
     DropNewest = 1,
-    Wait = 2,
 }
 
 public sealed class BrainOptions
@@ -25,6 +24,29 @@ public sealed class BrainOptions
     [Required]
     [ValidateObjectMembers]
     public BrainStreamOptions Streams { get; set; } = new();
+
+    public BrainOptions Clone()
+        => new()
+        {
+            Propagation = new BrainPropagationOptions
+            {
+                DefaultActivationThreshold = Propagation.DefaultActivationThreshold,
+                DefaultMaxPropagationHops = Propagation.DefaultMaxPropagationHops,
+                DefaultMaxFrontierWidth = Propagation.DefaultMaxFrontierWidth,
+            },
+            Plasticity = new BrainPlasticityOptions
+            {
+                LearningRate = Plasticity.LearningRate,
+                HopDecayFactor = Plasticity.HopDecayFactor,
+                MaxRetainedTraces = Plasticity.MaxRetainedTraces,
+            },
+            Streams = new BrainStreamOptions
+            {
+                MaxRetainedSignalsPerTopic = Streams.MaxRetainedSignalsPerTopic,
+                SubscriberBufferCapacity = Streams.SubscriberBufferCapacity,
+                BackpressureMode = Streams.BackpressureMode,
+            },
+        };
 
     public void EnsureValid(string? name = null)
     {

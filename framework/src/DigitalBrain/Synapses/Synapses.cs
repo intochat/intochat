@@ -1,38 +1,27 @@
 using System.Text.Json.Serialization;
 using DigitalBrain.Plasticity;
+using DigitalBrain.Propagation;
 using DigitalBrain.Specifications;
 
 namespace DigitalBrain.Synapses;
 
-public sealed class WeightedSynapse : ISynapse
+public sealed record WeightedSynapse : IWeightedSynapse
 {
-    private readonly Lock _weightLock = new();
-    private SynapseWeight _weight;
-
     [JsonConstructor]
     public WeightedSynapse(
         SynapseId id,
         INeuronSpecification source,
         INeuronSpecification target,
         ISignalSpecification signalFilter,
-        SynapseWeight weight,
-        bool isPlastic = true)
+        SynapseWeight weight)
     {
-        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("WeightedSynapse requires a valid SynapseId.", nameof(id)); }
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(signalFilter);
-        if (MathF.Abs(weight.BaseWeight) < 1e-6f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(weight), "WeightedSynapse BaseWeight must be non-zero in [-1, 1].");
-        }
-
+        SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(WeightedSynapse));
+        SynapseGuard.EnsureNonZeroBaseWeight(weight);
         Id = id;
         Source = source;
         Target = target;
         SignalFilter = signalFilter;
-        IsPlastic = isPlastic;
-        _weight = weight;
+        Weight = weight;
     }
 
     public WeightedSynapse(
@@ -41,51 +30,81 @@ public sealed class WeightedSynapse : ISynapse
         INeuronSpecification target,
         float baseWeight,
         ISignalSpecification? signalFilter = null,
-        bool isPlastic = true,
         float initialLearnedDelta = 0f)
-        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta), isPlastic)
+        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta))
     {
     }
 
     public SynapseId Id { get; }
-
     public INeuronSpecification Source { get; }
-
     public INeuronSpecification Target { get; }
-
     public ISignalSpecification SignalFilter { get; }
+    public SynapseWeight Weight { get; }
 
-    public bool IsPlastic { get; }
-
-    public SynapseWeight Weight
+    public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
     {
-        get { lock (_weightLock) { return _weight; } }
+        ArgumentNullException.ThrowIfNull(target);
+        if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
+        target.AddCurrent(context.SourceActivation * Weight.EffectiveWeight);
     }
-
-    public SynapseConduction Conduct(SignalEnvelope stimulus, float sourceActivation)
-    {
-        return SignalFilter.IsSatisfiedBy(stimulus)
-            ? SynapseConduction.Conduct(sourceActivation * Weight.EffectiveWeight)
-            : SynapseConduction.Silent;
-    }
-
-    public bool TryApplyPlasticity(OutcomeValence outcome, float eligibility, float learningRate)
-    {
-        lock (_weightLock)
-        {
-            if (!IsPlastic) { return false; }
-            var next = _weight.WithAddedDelta(learningRate * outcome.Value * eligibility);
-            if (MathF.Abs(next.LearnedDelta - _weight.LearnedDelta) <= 1e-7f) { return false; }
-            _weight = next;
-            return true;
-        }
-    }
-
-    public ISynapse CloneSnapshot()
-        => new WeightedSynapse(Id, Source, Target, SignalFilter, Weight, IsPlastic);
 }
 
-public sealed class VetoSynapse : ISynapse
+public sealed record PlasticWeightedSynapse : IPlasticSynapse
+{
+    [JsonConstructor]
+    public PlasticWeightedSynapse(
+        SynapseId id,
+        INeuronSpecification source,
+        INeuronSpecification target,
+        ISignalSpecification signalFilter,
+        SynapseWeight weight)
+    {
+        SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(PlasticWeightedSynapse));
+        SynapseGuard.EnsureNonZeroBaseWeight(weight);
+        Id = id;
+        Source = source;
+        Target = target;
+        SignalFilter = signalFilter;
+        Weight = weight;
+    }
+
+    public PlasticWeightedSynapse(
+        SynapseId id,
+        INeuronSpecification source,
+        INeuronSpecification target,
+        float baseWeight,
+        ISignalSpecification? signalFilter = null,
+        float initialLearnedDelta = 0f)
+        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta))
+    {
+    }
+
+    public SynapseId Id { get; }
+    public INeuronSpecification Source { get; }
+    public INeuronSpecification Target { get; }
+    public ISignalSpecification SignalFilter { get; }
+    public SynapseWeight Weight { get; }
+
+    public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
+        var current = context.SourceActivation * Weight.EffectiveWeight;
+        if (MathF.Abs(current) <= 1e-6f) { return; }
+        target.AddCurrent(current);
+        target.RecordPlasticTraversal(Id);
+    }
+
+    public IPlasticSynapse Reinforce(OutcomeValence outcome, float eligibility, float learningRate)
+    {
+        var nextWeight = Weight.WithAddedDelta(learningRate * outcome.Value * eligibility);
+        return MathF.Abs(nextWeight.LearnedDelta - Weight.LearnedDelta) <= 1e-7f
+            ? this
+            : new PlasticWeightedSynapse(Id, Source, Target, SignalFilter, nextWeight);
+    }
+}
+
+public sealed record VetoSynapse : ISynapse
 {
     [JsonConstructor]
     public VetoSynapse(
@@ -95,12 +114,8 @@ public sealed class VetoSynapse : ISynapse
         ISignalSpecification signalFilter,
         string vetoReason)
     {
-        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("VetoSynapse requires a valid SynapseId.", nameof(id)); }
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(signalFilter);
+        SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(VetoSynapse));
         ArgumentException.ThrowIfNullOrWhiteSpace(vetoReason);
-
         Id = id;
         Source = source;
         Target = target;
@@ -109,28 +124,126 @@ public sealed class VetoSynapse : ISynapse
     }
 
     public SynapseId Id { get; }
-
     public INeuronSpecification Source { get; }
-
     public INeuronSpecification Target { get; }
-
     public ISignalSpecification SignalFilter { get; }
-
     public string VetoReason { get; }
 
-    [JsonIgnore]
-    public SynapseWeight Weight => new(-1f, 0f);
+    public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
+        target.Veto();
+        target.EmitDiagnostic(new SynapseVetoed(
+            Id, context.Target.Id, context.Stimulus.TraceId, context.Stimulus.Id, context.Stimulus.Publisher, VetoReason));
+    }
+}
 
-    [JsonIgnore]
-    public bool IsPlastic => false;
+public sealed record RelaySynapse : ISynapse
+{
+    [JsonConstructor]
+    public RelaySynapse(
+        SynapseId id,
+        INeuronSpecification source,
+        INeuronSpecification target,
+        ISignalSpecification signalFilter,
+        float activationScore = 1.0f)
+    {
+        SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(RelaySynapse));
+        if (!float.IsFinite(activationScore) || activationScore <= 0f || activationScore > 1.0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(activationScore), "RelaySynapse activationScore must lie in (0, 1].");
+        }
 
-    public SynapseConduction Conduct(SignalEnvelope stimulus, float sourceActivation)
-        => SignalFilter.IsSatisfiedBy(stimulus)
-            ? SynapseConduction.Veto(VetoReason)
-            : SynapseConduction.Silent;
+        Id = id;
+        Source = source;
+        Target = target;
+        SignalFilter = signalFilter;
+        ActivationScore = activationScore;
+    }
 
-    public bool TryApplyPlasticity(OutcomeValence outcome, float eligibility, float learningRate)
-        => false;
+    public RelaySynapse(
+        SynapseId id,
+        INeuronSpecification source,
+        INeuronSpecification target,
+        ISignalSpecification? signalFilter = null)
+        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), 1.0f)
+    {
+    }
 
-    public ISynapse CloneSnapshot() => this;
+    public SynapseId Id { get; }
+    public INeuronSpecification Source { get; }
+    public INeuronSpecification Target { get; }
+    public ISignalSpecification SignalFilter { get; }
+    public float ActivationScore { get; }
+
+    public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
+        target.ForceActivate(ActivationScore);
+    }
+}
+
+public sealed record ModulatorySynapse : ISynapse
+{
+    [JsonConstructor]
+    public ModulatorySynapse(
+        SynapseId id,
+        INeuronSpecification source,
+        INeuronSpecification target,
+        ISignalSpecification signalFilter,
+        float gainMultiplier = 1.0f,
+        float thresholdShift = 0.0f)
+    {
+        SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(ModulatorySynapse));
+        if (!float.IsFinite(gainMultiplier) || gainMultiplier < 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(gainMultiplier), "ModulatorySynapse gainMultiplier must be finite and >= 0.");
+        }
+
+        if (!float.IsFinite(thresholdShift) || thresholdShift < -1f || thresholdShift > 1f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(thresholdShift), "ModulatorySynapse thresholdShift must lie in [-1, 1].");
+        }
+
+        Id = id;
+        Source = source;
+        Target = target;
+        SignalFilter = signalFilter;
+        GainMultiplier = gainMultiplier;
+        ThresholdShift = thresholdShift;
+    }
+
+    public SynapseId Id { get; }
+    public INeuronSpecification Source { get; }
+    public INeuronSpecification Target { get; }
+    public ISignalSpecification SignalFilter { get; }
+    public float GainMultiplier { get; }
+    public float ThresholdShift { get; }
+
+    public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
+        target.ScaleGain(GainMultiplier);
+        target.ShiftThreshold(ThresholdShift);
+    }
+}
+
+internal static class SynapseGuard
+{
+    public static void EnsureValidEndpoint(
+        SynapseId id, INeuronSpecification source, INeuronSpecification target, ISignalSpecification signalFilter, string typeName)
+    {
+        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException($"{typeName} requires a valid SynapseId.", nameof(id)); }
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(signalFilter);
+    }
+
+    public static void EnsureNonZeroBaseWeight(SynapseWeight weight)
+    {
+        if (MathF.Abs(weight.BaseWeight) < 1e-6f) { throw new ArgumentOutOfRangeException(nameof(weight), "Weighted synapse BaseWeight must be non-zero in [-1, 1]."); }
+    }
 }

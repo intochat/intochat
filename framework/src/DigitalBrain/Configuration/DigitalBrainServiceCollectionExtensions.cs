@@ -66,14 +66,14 @@ public static class DigitalBrainServiceCollectionExtensions
 
     private static void RegisterBrainServices(IServiceCollection services, BrainId brainId)
     {
-        _ = services.AddKeyedSingleton<IBrain>(brainId, (sp, _) => CreateBrainFromServices(sp, brainId));
+        services.TryAddKeyedSingleton<IBrain>(brainId, (sp, _) => CreateBrainFromServices(sp, brainId));
         services.TryAddSingleton<IBrain>(sp => sp.GetRequiredKeyedService<IBrain>(brainId));
     }
 
     private static IBrain CreateBrainFromServices(IServiceProvider sp, BrainId brainId)
     {
-        var monitor = sp.GetRequiredService<IOptionsMonitor<BrainOptions>>();
-        var namedOptions = Options.Create(monitor.Get(brainId.Value));
+        var optionsFactory = sp.GetRequiredService<IOptionsFactory<BrainOptions>>();
+        var namedOptions = Options.Create(optionsFactory.Create(brainId.Value));
         var clock = sp.GetService<TimeProvider>() ?? TimeProvider.System;
 
         var builder = new BrainBuilder(brainId, namedOptions)

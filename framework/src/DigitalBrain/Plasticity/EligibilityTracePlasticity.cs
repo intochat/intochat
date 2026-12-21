@@ -12,7 +12,7 @@ public readonly record struct OutcomeValence
 
     public OutcomeValence(float value)
     {
-        if (float.IsNaN(value)) { throw new ArgumentOutOfRangeException(nameof(value)); }
+        if (!float.IsFinite(value)) { throw new ArgumentOutOfRangeException(nameof(value)); }
         Value = Math.Clamp(value, -1f, 1f);
     }
 
@@ -82,30 +82,38 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         ArgumentNullException.ThrowIfNull(synapseGraph);
         if (string.IsNullOrEmpty(traceId.Value) || !outcome.IsNonZero) { return 0; }
 
-        CausalEligibilityTraceEntry[] snapshot;
-        lock (_gate)
-        {
-            if (!_traces.Remove(traceId, out var entries)) { return 0; }
-            snapshot = [.. entries];
-        }
-
+        var snapshot = DetachTraceEntries(traceId);
         var modifiedCount = 0;
         foreach (var entry in snapshot)
         {
-            if (!synapseGraph.TryGetSynapse(entry.SynapseId, out var synapse) || !synapse.IsPlastic)
-            {
-                continue;
-            }
-
-            var eligibility = MathF.Abs(entry.PreSynapticActivation) * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth));
-            if (eligibility <= 1e-6f) { continue; }
-
-            if (synapse.TryApplyPlasticity(outcome, Math.Clamp(eligibility, 0f, 1f), _learningRate))
-            {
-                modifiedCount++;
-            }
+            if (TryReinforceEntry(entry, outcome, synapseGraph)) { modifiedCount++; }
         }
 
         return modifiedCount;
+    }
+
+    private CausalEligibilityTraceEntry[] DetachTraceEntries(CausalTraceId traceId)
+    {
+        lock (_gate)
+        {
+            return _traces.Remove(traceId, out var entries) ? [.. entries] : [];
+        }
+    }
+
+    private bool TryReinforceEntry(
+        CausalEligibilityTraceEntry entry,
+        OutcomeValence outcome,
+        ISynapseGraph synapseGraph)
+    {
+        var eligibility = MathF.Abs(entry.PreSynapticActivation)
+                          * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth));
+        if (eligibility <= 1e-6f) { return false; }
+
+        var clamped = Math.Clamp(eligibility, 0f, 1f);
+        return synapseGraph.TryTransformSynapse(
+            entry.SynapseId,
+            current => current is IPlasticSynapse plastic
+                ? plastic.Reinforce(outcome, clamped, _learningRate)
+                : current);
     }
 }

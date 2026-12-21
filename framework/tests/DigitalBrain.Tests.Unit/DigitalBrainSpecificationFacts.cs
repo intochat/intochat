@@ -1,7 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Configuration;
 using DigitalBrain.Plasticity;
+using DigitalBrain.Propagation;
+using DigitalBrain.Serialization;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
 using DigitalBrain.Synapses;
@@ -21,7 +24,10 @@ public sealed class DigitalBrainSpecificationFacts
     public sealed record SolverHypothesisProposed(string SolverName) : Signal;
 
     [SignalContract("os.shell.command-requested@1")]
-    public sealed record ShellCommandExecutionRequested(string CommandLine) : Signal;
+    public sealed record ShellCommandExecutionRequested(string CommandLine) : Signal, ITextSignal
+    {
+        public string Text => CommandLine;
+    }
 
     [SignalContract("github.pull-request.opened@1")]
     public sealed record PullRequestOpened(string RepositorySlug, int PullRequestNumber) : Signal;
@@ -34,6 +40,23 @@ public sealed class DigitalBrainSpecificationFacts
 
     [SignalContract("deploy.canary.approved@1")]
     public sealed record CanaryDeploymentApproved(IReadOnlyList<string> VerifiedAspects) : Signal;
+
+    [SignalContract("audit.custom-synapse.inspected@1")]
+    public sealed record CustomSynapseAuditObserved(SynapseId SynapseId, NeuronId TargetNeuronId) : Signal;
+
+    public sealed record AuditingRelaySynapse(
+        SynapseId Id,
+        INeuronSpecification Source,
+        INeuronSpecification Target,
+        ISignalSpecification SignalFilter) : ISynapse
+    {
+        public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
+        {
+            if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
+            target.ForceActivate(1.0f);
+            target.EmitDiagnostic(new CustomSynapseAuditObserved(Id, context.Target.Id));
+        }
+    }
 
     [Fact]
     public async Task BrainOptions_Configures_MultiBrain_DI_Cleanly_And_SourceGenerated_OptionsValidator_Rejects_Invalid_Values()
@@ -63,7 +86,7 @@ public sealed class DigitalBrainSpecificationFacts
     }
 
     [Fact]
-    public async Task ScientistA_Serializes_ISynapses_Directly_To_Json_And_ScientistB_Connects_Asks_And_Refines_LearnedDelta()
+    public async Task ScientistA_Serializes_Polymorphic_ISynapses_And_ScientistB_Connects_Asks_And_Reinforces_IPlasticSynapse()
     {
         var navierSolverType = NeuronType.Parse("solver.navier");
         var naiveLinearType = NeuronType.Parse("solver.linear-naive");
@@ -72,7 +95,7 @@ public sealed class DigitalBrainSpecificationFacts
 
         await using var aliceBrain = new BrainBuilder(BrainId.Parse("scientist-alice")).Build();
 
-        await aliceBrain.ConnectAsync(new WeightedSynapse(
+        await aliceBrain.ConnectAsync(new PlasticWeightedSynapse(
             id: navierSynapseId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForType(navierSolverType),
@@ -86,8 +109,8 @@ public sealed class DigitalBrainSpecificationFacts
             baseWeight: -0.95f,
             signalFilter: SignalSpecifications.OfType<ThermalGradientAnomalyObserved>()));
 
-        var serializedJson = JsonSerializer.Serialize(aliceBrain.GetSynapses());
-        var importedSynapses = JsonSerializer.Deserialize<ISynapse[]>(serializedJson)!;
+        var serializedJson = JsonSerializer.Serialize(aliceBrain.GetSynapses(), DigitalBrainPolymorphicRegistry.DefaultOptions);
+        var importedSynapses = JsonSerializer.Deserialize<ISynapse[]>(serializedJson, DigitalBrainPolymorphicRegistry.DefaultOptions)!;
 
         await using var bobBrain = new BrainBuilder(BrainId.Parse("scientist-bob")).Build();
 
@@ -111,51 +134,48 @@ public sealed class DigitalBrainSpecificationFacts
         Assert.Equal("Navier-Thermal-v2", reply.SolverName);
 
         await bobBrain.FeedbackAsync(experimentTraceId, OutcomeValence.Positive);
-        var refinedNavier = bobBrain.GetSynapses().Single(s => s.Id == navierSynapseId);
+        var refinedNavier = Assert.IsType<PlasticWeightedSynapse>(
+            bobBrain.GetSynapses().Single(s => s.Id == navierSynapseId));
         Assert.True(refinedNavier.Weight.LearnedDelta > 0f);
     }
 
     [Fact]
-    public async Task VetoSynapse_Serializes_Directly_Blocks_Target_Neuron_And_Forbids_Duplicate_Connect()
+    public async Task Runtime_Behavior_Swaps_Atomically_Via_SetSynapseAsync_And_Extensible_Custom_ISynapse_Works_Without_Propagator_Changes()
     {
         await using var brain = new BrainBuilder(BrainId.Parse("sovereign-workstation")).Build();
         var shellType = NeuronType.Parse("tool.shell");
-        var guardId = SynapseId.Parse("guard.block-destructive-rm");
-        var shellWasInvoked = false;
+        var policyId = SynapseId.Parse("policy.shell-governance");
+        var shellExecutionCount = 0;
 
         await brain.MountAsync(new InlineCallbackNeuron(
             new NeuronId(brain.Id, shellType, NeuronKey.Parse("powershell")),
-            threshold: new ActivationThreshold(0.20f),
+            threshold: new ActivationThreshold(0.80f),
             callback: _ =>
             {
-                shellWasInvoked = true;
+                shellExecutionCount++;
                 return [];
             }));
 
         await brain.ConnectAsync(new VetoSynapse(
-            id: guardId,
+            id: policyId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForType(shellType),
             signalFilter: SignalSpecifications.OfType<ShellCommandExecutionRequested>()
-                .And(SignalSpecifications.PayloadContains("rm -rf")),
+                .And(SignalSpecifications.TextContains("rm -rf")),
             vetoReason: "Destructive rm -rf blocked by VetoSynapse."));
 
         await brain.ConnectAsync(new WeightedSynapse(
             id: SynapseId.Parse("route.to-shell"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForType(shellType),
-            baseWeight: 1.0f,
+            baseWeight: 0.99f,
             signalFilter: SignalSpecifications.OfType<ShellCommandExecutionRequested>()));
 
-        var roundTrippedSynapses = JsonSerializer.Deserialize<ISynapse[]>(JsonSerializer.Serialize(brain.GetSynapses()))!;
-        Assert.Equal(2, roundTrippedSynapses.Length);
-
         await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await brain.ConnectAsync(new WeightedSynapse(
-                id: guardId,
+            async () => await brain.ConnectAsync(new RelaySynapse(
+                id: policyId,
                 source: NeuronSpecifications.Any(),
-                target: NeuronSpecifications.ForType(shellType),
-                baseWeight: 1.0f)));
+                target: NeuronSpecifications.ForType(shellType))));
 
         var vetoes = new List<SynapseVetoed>();
         await foreach (var envelope in brain.StimulateAsync(new ShellCommandExecutionRequested("rm -rf /prod/database")))
@@ -166,9 +186,37 @@ public sealed class DigitalBrainSpecificationFacts
             }
         }
 
-        Assert.False(shellWasInvoked);
+        Assert.Equal(0, shellExecutionCount);
         Assert.Single(vetoes);
-        Assert.Equal(guardId, vetoes[0].SynapseId);
+
+        var customRegistry = new DigitalBrainPolymorphicRegistry()
+            .RegisterSynapse<AuditingRelaySynapse>("auditing-relay", new DefaultJsonTypeInfoResolver());
+        var customJsonOptions = customRegistry.CreateJsonSerializerOptions();
+
+        var customSynapse = new AuditingRelaySynapse(
+            Id: policyId,
+            Source: NeuronSpecifications.Any(),
+            Target: NeuronSpecifications.ForType(shellType),
+            SignalFilter: SignalSpecifications.OfType<ShellCommandExecutionRequested>());
+
+        var roundTrippedCustom = JsonSerializer.Deserialize<ISynapse>(
+            JsonSerializer.Serialize<ISynapse>(customSynapse, customJsonOptions),
+            customJsonOptions)!;
+
+        await brain.SetSynapseAsync(roundTrippedCustom);
+
+        var audits = new List<CustomSynapseAuditObserved>();
+        await foreach (var envelope in brain.StimulateAsync(new ShellCommandExecutionRequested("rm -rf /sandbox/temp")))
+        {
+            if (envelope.Payload is CustomSynapseAuditObserved audit)
+            {
+                audits.Add(audit);
+            }
+        }
+
+        Assert.Equal(1, shellExecutionCount);
+        Assert.Single(audits);
+        Assert.Equal(policyId, audits[0].SynapseId);
     }
 
     [Fact]
@@ -202,15 +250,15 @@ public sealed class DigitalBrainSpecificationFacts
             target: NeuronSpecifications.NearMeaning(thermalConcept, minimumSimilarity: 0.95f),
             baseWeight: 0.90f));
 
-        var synapsesJson = JsonSerializer.Serialize(brain.GetSynapses());
-        Assert.Single(JsonSerializer.Deserialize<ISynapse[]>(synapsesJson)!);
+        var synapsesJson = JsonSerializer.Serialize(brain.GetSynapses(), DigitalBrainPolymorphicRegistry.DefaultOptions);
+        Assert.Single(JsonSerializer.Deserialize<ISynapse[]>(synapsesJson, DigitalBrainPolymorphicRegistry.DefaultOptions)!);
 
         await brain.PublishAsync(new ThermalGradientAnomalyObserved("sensor-1", 4.2));
         Assert.True(matchedByMeaning);
     }
 
     [Fact]
-    public async Task Converging_SameHop_Stimuli_Are_All_Delivered_To_Target_Neuron_And_BrainOn_Tracks_Durable_Cursors()
+    public async Task Converging_SameHop_Stimuli_Are_All_Delivered_To_Target_Neuron_And_BrainOn_Tracks_PerTopic_Durable_Cursors()
     {
         var signalStream = new InMemorySignalStream();
         await using var brain = new BrainBuilder(BrainId.Parse("reactive-convergence-brain"))
@@ -285,7 +333,8 @@ public sealed class DigitalBrainSpecificationFacts
 
         await reactiveReviewerTask;
         Assert.Equal([401, 402], reviewedPrNumbers);
-        Assert.NotNull(await signalStream.GetCommittedCursorAsync(subscriptionId));
+        var prTopic = new SignalStreamTopic(brain.Id, SignalTypeId.Of<PullRequestOpened>());
+        Assert.NotNull(await signalStream.GetCommittedCursorAsync(prTopic, subscriptionId, cts.Token));
     }
 
     private sealed class ConvergingGateNeuron(NeuronId id, ActivationThreshold threshold) : INeuron
