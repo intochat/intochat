@@ -5,7 +5,6 @@ using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using DigitalBrain.Streams;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans.Runtime;
 using Orleans.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Streams;
