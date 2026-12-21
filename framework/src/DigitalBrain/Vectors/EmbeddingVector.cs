@@ -112,22 +112,30 @@ public sealed class EmbeddingVector : IEquatable<EmbeddingVector>
 
     internal static EmbeddingVector FromOwnedArray(VectorSpaceId space, float[] ownedComponents)
     {
-        if (ownedComponents.Length == 0)
-        {
-            throw new ArgumentException("EmbeddingVector requires at least one dimension.", nameof(ownedComponents));
-        }
-
+        ValidateComponents(ownedComponents);
         return new EmbeddingVector(space, ownedComponents);
     }
 
     private static float[] CopyValidatedComponents(ReadOnlySpan<float> components)
+    {
+        ValidateComponents(components);
+        return components.ToArray();
+    }
+
+    private static void ValidateComponents(ReadOnlySpan<float> components)
     {
         if (components.IsEmpty)
         {
             throw new ArgumentException("EmbeddingVector requires at least one dimension.", nameof(components));
         }
 
-        return components.ToArray();
+        for (var i = 0; i < components.Length; i++)
+        {
+            if (!float.IsFinite(components[i]))
+            {
+                throw new ArgumentOutOfRangeException(nameof(components), $"EmbeddingVector component at index {i} must be finite.");
+            }
+        }
     }
 }
 
@@ -135,42 +143,30 @@ public sealed class EmbeddingVectorJsonConverter : JsonConverter<EmbeddingVector
 {
     public override EmbeddingVector Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        if (reader.TokenType != JsonTokenType.StartObject)
-        {
-            throw new JsonException("Expected StartObject for EmbeddingVector.");
-        }
-
+        if (reader.TokenType != JsonTokenType.StartObject) { throw new JsonException("Expected StartObject for EmbeddingVector."); }
         VectorSpaceId? space = null;
         float[]? components = null;
 
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            if (reader.TokenType != JsonTokenType.PropertyName) { continue; }
-            var prop = reader.GetString();
-            if (!reader.Read())
+            if (reader.TokenType == JsonTokenType.PropertyName)
             {
-                throw new JsonException("Unexpected end of JSON while reading EmbeddingVector property.");
-            }
-            if (string.Equals(prop, "space", StringComparison.OrdinalIgnoreCase))
-            {
-                space = new VectorSpaceId(reader.GetString() ?? string.Empty);
-            }
-            else if (string.Equals(prop, "components", StringComparison.OrdinalIgnoreCase))
-            {
-                components = ReadFloatArray(ref reader);
-            }
-            else
-            {
-                reader.Skip();
+                ReadEmbeddingProperty(ref reader, ref space, ref components);
             }
         }
 
-        if (space is null || components is null || components.Length == 0)
-        {
-            throw new JsonException("EmbeddingVector JSON requires non-empty 'space' and 'components'.");
-        }
+        return space is { } validSpace && components is { Length: > 0 }
+            ? EmbeddingVector.FromOwnedArray(validSpace, components)
+            : throw new JsonException("EmbeddingVector JSON requires non-empty 'space' and 'components'.");
+    }
 
-        return EmbeddingVector.FromOwnedArray(space.Value, components);
+    private static void ReadEmbeddingProperty(ref Utf8JsonReader reader, ref VectorSpaceId? space, ref float[]? components)
+    {
+        var prop = reader.GetString();
+        if (!reader.Read()) { throw new JsonException("Unexpected end of JSON while reading EmbeddingVector property."); }
+        if (string.Equals(prop, "space", StringComparison.OrdinalIgnoreCase)) { space = new VectorSpaceId(reader.GetString() ?? string.Empty); }
+        else if (string.Equals(prop, "components", StringComparison.OrdinalIgnoreCase)) { components = ReadFloatArray(ref reader); }
+        else { reader.Skip(); }
     }
 
     public override void Write(Utf8JsonWriter writer, EmbeddingVector value, JsonSerializerOptions options)

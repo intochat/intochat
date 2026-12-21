@@ -27,7 +27,7 @@ public sealed class BrainBuilder
         }
 
         _brainId = brainId;
-        _options = options?.Value ?? new BrainOptions();
+        _options = options?.Value is { } provided ? provided.Clone() : new BrainOptions();
     }
 
     public BrainBuilder Configure(Action<BrainOptions> configure)
@@ -41,7 +41,7 @@ public sealed class BrainBuilder
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Value);
-        _options = options.Value;
+        _options = options.Value.Clone();
         return this;
     }
 
@@ -89,12 +89,13 @@ public sealed class BrainBuilder
 
     public IBrain Build()
     {
-        _options.EnsureValid(_brainId.Value);
-        var wrappedOptions = Options.Create(_options);
+        var frozenOptions = _options.Clone();
+        frozenOptions.EnsureValid(_brainId.Value);
+        var wrappedOptions = Options.Create(frozenOptions);
 
         return new Brain(
             id: _brainId,
-            options: _options,
+            options: frozenOptions,
             neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(),
             synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(),
             propagator: _propagator ?? new SignalPropagator(),

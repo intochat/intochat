@@ -1,14 +1,9 @@
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 using DigitalBrain.Vectors;
 
 namespace DigitalBrain.Specifications;
 
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$neuronSpec")]
-[JsonDerivedType(typeof(AnyNeuronSpecification), "any")]
-[JsonDerivedType(typeof(NeuronAddressSpecification), "address")]
-[JsonDerivedType(typeof(NeuronTypeSpecification), "type")]
-[JsonDerivedType(typeof(SemanticProximityNeuronSpecification), "semantic")]
-[JsonDerivedType(typeof(CompositeAndNeuronSpecification), "and")]
 public interface INeuronSpecification
 {
     bool MatchesExternalStimulus { get; }
@@ -30,7 +25,11 @@ public static class NeuronSpecifications
         => new SemanticProximityNeuronSpecification(targetMeaning, minimumSimilarity);
 
     public static INeuronSpecification And(this INeuronSpecification left, INeuronSpecification right)
-        => new CompositeAndNeuronSpecification([left, right]);
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return new CompositeAndNeuronSpecification([left, right]);
+    }
 }
 
 public sealed record AnyNeuronSpecification : INeuronSpecification
@@ -67,6 +66,11 @@ public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
     public SemanticProximityNeuronSpecification(EmbeddingVector targetMeaning, float minimumSimilarity)
     {
         ArgumentNullException.ThrowIfNull(targetMeaning);
+        if (!float.IsFinite(minimumSimilarity))
+        {
+            throw new ArgumentOutOfRangeException(nameof(minimumSimilarity), "MinimumSimilarity must be finite.");
+        }
+
         TargetMeaning = targetMeaning;
         MinimumSimilarity = Math.Clamp(minimumSimilarity, -1f, 1f);
     }
@@ -91,12 +95,44 @@ public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
     }
 }
 
-public sealed record CompositeAndNeuronSpecification(IReadOnlyList<INeuronSpecification> Specifications)
-    : INeuronSpecification
+public sealed class CompositeAndNeuronSpecification : INeuronSpecification, IEquatable<CompositeAndNeuronSpecification>
 {
+    private readonly ImmutableArray<INeuronSpecification> _specifications;
+
+    [JsonConstructor]
+    public CompositeAndNeuronSpecification(IReadOnlyList<INeuronSpecification> specifications)
+    {
+        ArgumentNullException.ThrowIfNull(specifications);
+        if (specifications.Count == 0)
+        {
+            throw new ArgumentException("CompositeAndNeuronSpecification requires at least one specification.", nameof(specifications));
+        }
+
+        foreach (var spec in specifications)
+        {
+            ArgumentNullException.ThrowIfNull(spec, nameof(specifications));
+        }
+
+        _specifications = [.. specifications];
+    }
+
+    public IReadOnlyList<INeuronSpecification> Specifications => _specifications;
+
     [JsonIgnore]
-    public bool MatchesExternalStimulus => Specifications.All(static s => s.MatchesExternalStimulus);
+    public bool MatchesExternalStimulus => _specifications.All(static s => s.MatchesExternalStimulus);
 
     public bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null)
-        => Specifications.All(spec => spec.IsSatisfiedBy(neuronId, meaning));
+        => _specifications.All(spec => spec.IsSatisfiedBy(neuronId, meaning));
+
+    public bool Equals(CompositeAndNeuronSpecification? other)
+        => other is not null && _specifications.AsSpan().SequenceEqual(other._specifications.AsSpan());
+
+    public override bool Equals(object? obj) => obj is CompositeAndNeuronSpecification other && Equals(other);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var spec in _specifications) { hash.Add(spec); }
+        return hash.ToHashCode();
+    }
 }

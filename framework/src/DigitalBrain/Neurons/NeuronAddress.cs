@@ -120,14 +120,17 @@ public readonly record struct NeuronId : IParsable<NeuronId>
         return true;
     }
 
-    public override string ToString() => Type.Value is null ? string.Empty : $"{Brain.Value}/{Type.Value}/{Key.Value}";
+    public override string ToString()
+        => Brain.Value is null || Type.Value is null || Key.Value is null
+            ? string.Empty
+            : $"{Brain.Value}/{Type.Value}/{Key.Value}";
 }
 
 public readonly record struct ActivationThreshold
 {
     public ActivationThreshold(float value)
     {
-        if (float.IsNaN(value) || value <= 0f || value >= 1.0f)
+        if (!float.IsFinite(value) || value <= 0f || value >= 1.0f)
         {
             throw new ArgumentOutOfRangeException(nameof(value), "ActivationThreshold must lie strictly inside the tanh interval (0, 1).");
         }

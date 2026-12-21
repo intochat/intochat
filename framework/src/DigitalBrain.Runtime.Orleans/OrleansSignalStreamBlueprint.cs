@@ -7,6 +7,8 @@ public interface IBrainTopologyGrain : IGrainWithStringKey
 {
     Task ConnectSynapsesAsync(IReadOnlyList<ISynapse> synapses);
 
+    Task SetSynapseAsync(ISynapse synapse);
+
     Task DisconnectSynapseAsync(SynapseId synapseId);
 
     Task<IReadOnlyList<ISynapse>> GetSynapsesAsync();
@@ -58,19 +60,18 @@ public static class PostgresBrainPersistenceSchema
         CREATE TABLE IF NOT EXISTS brain_synapse_topology (
             brain_id       TEXT NOT NULL,
             synapse_id     TEXT NOT NULL,
-            base_weight    REAL NOT NULL,
-            learned_delta  REAL NOT NULL,
             synapse_json   JSONB NOT NULL,
             updated_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (brain_id, synapse_id)
         );
 
         CREATE TABLE IF NOT EXISTS brain_stream_cursors (
-            subscription_id TEXT PRIMARY KEY,
             brain_id        TEXT NOT NULL,
             topic_key       TEXT NOT NULL,
+            subscription_id TEXT NOT NULL,
             cursor_sequence BIGINT NOT NULL,
-            updated_at_utc  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            updated_at_utc  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (brain_id, topic_key, subscription_id)
         );
         """;
 }

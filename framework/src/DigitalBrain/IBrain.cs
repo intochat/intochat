@@ -25,6 +25,8 @@ public interface IBrain : IAsyncDisposable
 
     ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
 
+    ValueTask SetSynapseAsync(ISynapse synapse, CancellationToken ct = default);
+
     ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
 
     ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;

@@ -52,6 +52,13 @@ public sealed class Brain : IBrain
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(neuron);
+        if (neuron.Id.Brain != Id)
+        {
+            throw new ArgumentException(
+                $"Neuron '{neuron.Id}' belongs to brain '{neuron.Id.Brain}', not '{Id}'.",
+                nameof(neuron));
+        }
+
         await _neuronRuntime.MountAsync(neuron, ct);
         _synapseGraph.RegisterNeuron(NeuronDescriptor.FromNeuron(neuron, _defaultThreshold));
     }
@@ -66,6 +73,13 @@ public sealed class Brain : IBrain
     {
         ct.ThrowIfCancellationRequested();
         _synapseGraph.Connect(synapse);
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask SetSynapseAsync(ISynapse synapse, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        _synapseGraph.Set(synapse);
         return ValueTask.CompletedTask;
     }
 
@@ -106,34 +120,24 @@ public sealed class Brain : IBrain
         ArgumentNullException.ThrowIfNull(stimuli);
         if (stimuli.Count == 0) { yield break; }
 
-        var maxHops = options?.MaxPropagationHops ?? _defaultMaxHops;
-        var maxFrontier = options?.MaxFrontierWidth ?? _defaultMaxFrontier;
-        var traceId = options?.TraceId ?? CausalTraceId.NewUnique();
-
-        var currentHop = new List<ActiveStimulus>(stimuli.Count);
-        foreach (var stimulus in stimuli)
-        {
-            ArgumentNullException.ThrowIfNull(stimulus);
-            currentHop.Add(new ActiveStimulus(CreateEnvelope(stimulus, traceId, options?.ParentId, options?.Publisher), 1.0f));
-        }
-
+        var (maxHops, maxFrontier, traceId) = ResolveStimulusParameters(options);
+        var currentHop = BuildInitialHop(stimuli, traceId, options);
         var hopDepth = 0;
+
         while (currentHop.Count > 0)
         {
             foreach (var active in currentHop)
             {
-                _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, active.Envelope.SignalType), active.Envelope, ct);
-                yield return active.Envelope;
+                yield return await AppendToStreamAsync(active.Envelope, ct);
             }
 
             if (hopDepth >= maxHops) { break; }
 
             var step = _propagator.StepHop(_synapseGraph, _plasticity, currentHop, hopDepth, maxFrontier);
-            foreach (var veto in step.Vetoes)
+            foreach (var diagnostic in step.Diagnostics)
             {
-                var vetoEnvelope = CreateEnvelope(veto, traceId, parentId: null, publisher: null);
-                _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, vetoEnvelope.SignalType), vetoEnvelope, ct);
-                yield return vetoEnvelope;
+                var env = CreateEnvelope(diagnostic.Signal, diagnostic.TraceId, diagnostic.TriggeringSignalId, diagnostic.TriggeringPublisher);
+                yield return await AppendToStreamAsync(env, ct);
             }
 
             currentHop = await CollectNextHopAsync(step.ActivatedFrontier, ct);
@@ -175,8 +179,34 @@ public sealed class Brain : IBrain
     public async ValueTask DisposeAsync()
     {
         await _neuronRuntime.DisposeAsync();
-        if (_signalStream is IAsyncDisposable asyncDisposable) { await asyncDisposable.DisposeAsync(); }
-        else if (_signalStream is IDisposable disposable) { disposable.Dispose(); }
+        await _signalStream.DisposeAsync();
+    }
+
+    private (int MaxHops, int MaxFrontier, CausalTraceId TraceId) ResolveStimulusParameters(StimulusOptions? options)
+    {
+        var maxHops = options?.MaxPropagationHops ?? _defaultMaxHops;
+        var maxFrontier = options?.MaxFrontierWidth ?? _defaultMaxFrontier;
+        ArgumentOutOfRangeException.ThrowIfNegative(maxHops, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxFrontier, 1, nameof(options));
+        return (maxHops, maxFrontier, options?.TraceId ?? CausalTraceId.NewUnique());
+    }
+
+    private List<ActiveStimulus> BuildInitialHop(IReadOnlyList<Signal> stimuli, CausalTraceId traceId, StimulusOptions? options)
+    {
+        var hop = new List<ActiveStimulus>(stimuli.Count);
+        foreach (var stimulus in stimuli)
+        {
+            ArgumentNullException.ThrowIfNull(stimulus);
+            hop.Add(new ActiveStimulus(CreateEnvelope(stimulus, traceId, options?.ParentId, options?.Publisher), 1.0f));
+        }
+
+        return hop;
+    }
+
+    private async ValueTask<SignalEnvelope> AppendToStreamAsync(SignalEnvelope envelope, CancellationToken ct)
+    {
+        _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, envelope.SignalType), envelope, ct);
+        return envelope;
     }
 
     private async ValueTask<List<ActiveStimulus>> CollectNextHopAsync(
@@ -186,10 +216,10 @@ public sealed class Brain : IBrain
         var nextHop = new List<ActiveStimulus>();
         foreach (var activated in frontier)
         {
-            var parentStimulus = activated.TriggeringStimuli[^1];
+            var parent = activated.PrimaryStimulus;
             await foreach (var emitted in _neuronRuntime.DispatchAsync(activated.NeuronId, activated.TriggeringStimuli, ct))
             {
-                var child = CreateEnvelope(emitted, parentStimulus.TraceId, parentStimulus.Id, activated.NeuronId);
+                var child = CreateEnvelope(emitted, parent.TraceId, parent.Id, activated.NeuronId);
                 nextHop.Add(new ActiveStimulus(child, activated.ActivationScore));
             }
         }

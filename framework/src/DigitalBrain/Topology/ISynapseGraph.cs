@@ -16,6 +16,10 @@ public interface ISynapseGraph
 
     void Connect(ISynapse synapse);
 
+    void Set(ISynapse synapse);
+
+    bool TryTransformSynapse(SynapseId synapseId, Func<ISynapse, ISynapse> transform);
+
     bool Disconnect(SynapseId synapseId);
 
     bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse);
@@ -65,11 +69,42 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             if (_synapsesById.ContainsKey(synapse.Id))
             {
                 throw new InvalidOperationException(
-                    $"Synapse '{synapse.Id}' is already connected. Disconnect it explicitly before replacing.");
+                    $"Synapse '{synapse.Id}' is already connected. Use SetSynapseAsync to replace an active synapse atomically.");
             }
 
-            _synapsesById.Add(synapse.Id, synapse.CloneSnapshot());
+            _synapsesById.Add(synapse.Id, synapse);
             _memoizedTable = null;
+        }
+    }
+
+    public void Set(ISynapse synapse)
+    {
+        ArgumentNullException.ThrowIfNull(synapse);
+        lock (_mutationGate)
+        {
+            _synapsesById[synapse.Id] = synapse;
+            _memoizedTable = null;
+        }
+    }
+
+    public bool TryTransformSynapse(SynapseId synapseId, Func<ISynapse, ISynapse> transform)
+    {
+        ArgumentNullException.ThrowIfNull(transform);
+        lock (_mutationGate)
+        {
+            if (!_synapsesById.TryGetValue(synapseId, out var current)) { return false; }
+            var updated = transform(current);
+            ArgumentNullException.ThrowIfNull(updated);
+            if (updated.Id != synapseId)
+            {
+                throw new InvalidOperationException(
+                    $"Synapse transform cannot change SynapseId from '{synapseId}' to '{updated.Id}'.");
+            }
+
+            if (ReferenceEquals(current, updated) || Equals(current, updated)) { return false; }
+            _synapsesById[synapseId] = updated;
+            _memoizedTable = null;
+            return true;
         }
     }
 
@@ -84,18 +119,10 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
     }
 
     public bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse)
-    {
-        lock (_mutationGate)
-        {
-            return _synapsesById.TryGetValue(synapseId, out synapse);
-        }
-    }
+        => GetOrBuildMemoizedTable().SynapsesById.TryGetValue(synapseId, out synapse);
 
     public IReadOnlyList<ISynapse> GetSynapses()
-    {
-        var table = GetOrBuildMemoizedTable();
-        return [.. table.Synapses.Select(static s => s.CloneSnapshot())];
-    }
+        => GetOrBuildMemoizedTable().Synapses;
 
     public IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(NeuronId? publisherId)
     {
@@ -113,7 +140,9 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         lock (_mutationGate)
         {
             if (_memoizedTable is not null) { return _memoizedTable; }
-            var rebuilt = BuildTable(new Dictionary<NeuronId, NeuronDescriptor>(_neuronsById), [.. _synapsesById.Values]);
+            var neuronsCopy = new Dictionary<NeuronId, NeuronDescriptor>(_neuronsById);
+            var synapsesCopy = new Dictionary<SynapseId, ISynapse>(_synapsesById);
+            var rebuilt = BuildTable(neuronsCopy, synapsesCopy);
             Volatile.Write(ref _memoizedTable, rebuilt);
             return rebuilt;
         }
@@ -121,9 +150,10 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
 
     private static MemoizedRoutingTable BuildTable(
         Dictionary<NeuronId, NeuronDescriptor> neuronsById,
-        ISynapse[] synapses)
+        Dictionary<SynapseId, ISynapse> synapsesById)
     {
         NeuronDescriptor[] neurons = [.. neuronsById.Values];
+        ISynapse[] synapses = [.. synapsesById.Values];
         var byNeuron = new Dictionary<NeuronId, SynapseRoute[]>(neurons.Length);
         foreach (var source in neurons)
         {
@@ -143,7 +173,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             }
         }
 
-        return new MemoizedRoutingTable(neurons, neuronsById, synapses, byNeuron, [.. external]);
+        return new MemoizedRoutingTable(neurons, neuronsById, synapses, synapsesById, byNeuron, [.. external]);
     }
 
     private static SynapseRoute[] BuildRoutesForSource(
@@ -172,6 +202,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         NeuronDescriptor[] Neurons,
         Dictionary<NeuronId, NeuronDescriptor> NeuronsById,
         ISynapse[] Synapses,
+        Dictionary<SynapseId, ISynapse> SynapsesById,
         Dictionary<NeuronId, SynapseRoute[]> RoutesByNeuron,
         SynapseRoute[] ExternalRoutes);
 }
