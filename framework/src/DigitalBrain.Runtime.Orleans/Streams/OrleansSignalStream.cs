@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using DigitalBrain.Runtime.Orleans.Persistence;
@@ -51,13 +52,14 @@ public sealed class OrleansSignalStream(
             {
                 lastYielded = replayed.Cursor;
                 yield return replayed;
+                await AutoCommitAsync(topic, durableSubscriptionId, replayed.Cursor, ct);
             }
             await foreach (var live in channel.Reader.ReadAllAsync(ct))
             {
                 if (live.Sequence <= lastYielded) { continue; }
                 lastYielded = live.Sequence;
-                var envelope = _codec.Deserialize<SignalEnvelope>(live.Utf8Json);
-                yield return new SequencedSignalEnvelope(live.Sequence, envelope);
+                yield return new SequencedSignalEnvelope(live.Sequence, _codec.Deserialize<SignalEnvelope>(live.Utf8Json));
+                await AutoCommitAsync(topic, durableSubscriptionId, live.Sequence, ct);
             }
         }
         finally { await SafeUnsubscribeAsync(handle, channel.Writer); }
@@ -77,6 +79,11 @@ public sealed class OrleansSignalStream(
         => _store.GetStreamCursorAsync(topic, subscriptionId, ct);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private ValueTask AutoCommitAsync(SignalStreamTopic topic, string? subscriptionId, long cursor, CancellationToken ct)
+        => string.IsNullOrWhiteSpace(subscriptionId)
+            ? ValueTask.CompletedTask
+            : CommitCursorAsync(topic, subscriptionId, cursor, ct);
 
     private IAsyncStream<SequencedOrleansPayload> GetPersistentStream(SignalStreamTopic topic)
     {
@@ -131,17 +138,9 @@ public sealed class OrleansSignalStream(
         {
             await handle.UnsubscribeAsync();
         }
-        catch (OrleansException)
+        catch (Exception ex) when (ex is OrleansException or ObjectDisposedException or OperationCanceledException)
         {
-            _ = writer.TryComplete();
-        }
-        catch (ObjectDisposedException)
-        {
-            _ = writer.TryComplete();
-        }
-        catch (OperationCanceledException)
-        {
-            _ = writer.TryComplete();
+            Debug.WriteLine(ex.Message);
         }
     }
 

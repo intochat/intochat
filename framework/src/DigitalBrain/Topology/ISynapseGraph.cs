@@ -18,8 +18,6 @@ public interface ISynapseGraph
 
     ValueTask SetAsync(ISynapse synapse, CancellationToken ct = default);
 
-    ValueTask<bool> TryTransformSynapseAsync(SynapseId synapseId, Func<ISynapse, ISynapse> transform, CancellationToken ct = default);
-
     ValueTask<bool> DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
 
     bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse);

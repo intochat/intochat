@@ -17,57 +17,26 @@ public interface INeuronRuntime : IAsyncDisposable
 
 public sealed class InMemoryNeuronRuntime : INeuronRuntime
 {
-    private readonly ConcurrentDictionary<NeuronId, SemaphoreSlim> _lifecycleGates = new();
-    private readonly ConcurrentDictionary<NeuronId, HostedNeuronSlot> _slots = new();
+    private readonly ConcurrentDictionary<NeuronId, NeuronSlot> _slots = new();
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(neuron);
-        var lifecycleGate = _lifecycleGates.GetOrAdd(neuron.Id, static _ => new SemaphoreSlim(1, 1));
-        await lifecycleGate.WaitAsync(ct);
-        try
+        if (_slots.TryRemove(neuron.Id, out var previous))
         {
-            if (_slots.TryRemove(neuron.Id, out var previousSlot))
-            {
-                await previousSlot.DeactivateAndReleaseAsync(ct);
-            }
+            await previous.DeactivateAsync(ct);
+        }
 
-            var nextSlot = new HostedNeuronSlot(neuron);
-            try
-            {
-                await nextSlot.ActivateAsync(ct);
-                _slots[neuron.Id] = nextSlot;
-            }
-            catch
-            {
-                nextSlot.Dispose();
-                throw;
-            }
-        }
-        finally
-        {
-            _ = lifecycleGate.Release();
-        }
+        var nextSlot = new NeuronSlot(neuron);
+        await nextSlot.ActivateAsync(ct);
+        _slots[neuron.Id] = nextSlot;
     }
 
     public async ValueTask<bool> UnmountAsync(NeuronId id, CancellationToken ct = default)
     {
-        var lifecycleGate = _lifecycleGates.GetOrAdd(id, static _ => new SemaphoreSlim(1, 1));
-        await lifecycleGate.WaitAsync(ct);
-        try
-        {
-            if (!_slots.TryRemove(id, out var removedSlot))
-            {
-                return false;
-            }
-
-            await removedSlot.DeactivateAndReleaseAsync(ct);
-            return true;
-        }
-        finally
-        {
-            _ = lifecycleGate.Release();
-        }
+        if (!_slots.TryRemove(id, out var slot)) { return false; }
+        await slot.DeactivateAsync(ct);
+        return true;
     }
 
     public async IAsyncEnumerable<Signal> DispatchAsync(
@@ -75,112 +44,74 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         IReadOnlyList<SignalEnvelope> stimuli,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        if (!_slots.TryGetValue(targetId, out var slot) || !slot.TryAcquireReference())
-        {
-            yield break;
-        }
-
-        try
-        {
-            await foreach (var emitted in slot.ExecuteSerializedTurnAsync(stimuli, ct))
-            {
-                yield return emitted;
-            }
-        }
-        finally
-        {
-            slot.ReleaseReference();
-        }
+        if (!_slots.TryGetValue(targetId, out var slot)) { yield break; }
+        await foreach (var signal in slot.RunTurnAsync(stimuli, ct)) { yield return signal; }
     }
 
     public async ValueTask DisposeAsync()
     {
-        foreach (var key in _slots.Keys.ToArray())
+        foreach (var id in _slots.Keys.ToArray())
         {
-            _ = await UnmountAsync(key, CancellationToken.None);
-        }
-
-        foreach (var key in _lifecycleGates.Keys.ToArray())
-        {
-            if (_lifecycleGates.TryRemove(key, out var gate))
-            {
-                gate.Dispose();
-            }
+            _ = await UnmountAsync(id, CancellationToken.None);
         }
     }
 
-    private sealed class HostedNeuronSlot(INeuron neuron) : IDisposable
+    private sealed class NeuronSlot(INeuron neuron)
     {
-        private readonly Lock _referenceLock = new();
-        private readonly SemaphoreSlim _mailboxGate = new(1, 1);
-        private int _activeReferences = 1;
-        private bool _closing;
-        private bool _deactivated;
-
-        public bool TryAcquireReference()
-        {
-            lock (_referenceLock)
-            {
-                if (_closing || _activeReferences == 0) { return false; }
-                _activeReferences++;
-                return true;
-            }
-        }
-
-        public void ReleaseReference()
-        {
-            var shouldDispose = false;
-            lock (_referenceLock)
-            {
-                _activeReferences--;
-                if (_activeReferences == 0) { shouldDispose = true; }
-            }
-
-            if (shouldDispose) { Dispose(); }
-        }
+        private readonly Lock _gateLock = new();
+        private Task _tail = Task.CompletedTask;
+        private bool _active;
 
         public async ValueTask ActivateAsync(CancellationToken ct)
         {
-            await _mailboxGate.WaitAsync(ct);
-            try { await neuron.OnActivatedAsync(ct); }
-            finally { _ = _mailboxGate.Release(); }
+            using var lease = await AcquireAsync(ct);
+            await neuron.OnActivatedAsync(ct);
+            _active = true;
         }
 
-        public async IAsyncEnumerable<Signal> ExecuteSerializedTurnAsync(
+        public async IAsyncEnumerable<Signal> RunTurnAsync(
             IReadOnlyList<SignalEnvelope> stimuli,
             [EnumeratorCancellation] CancellationToken ct)
         {
-            await _mailboxGate.WaitAsync(ct);
-            try
-            {
-                if (_deactivated) { yield break; }
-                await foreach (var signal in neuron.ReactAsync(stimuli, ct))
-                {
-                    yield return signal;
-                }
-            }
-            finally { _ = _mailboxGate.Release(); }
+            using var lease = await AcquireAsync(ct);
+            if (!_active) { yield break; }
+            await foreach (var signal in neuron.ReactAsync(stimuli, ct)) { yield return signal; }
         }
 
-        public async ValueTask DeactivateAndReleaseAsync(CancellationToken ct)
+        public async ValueTask DeactivateAsync(CancellationToken ct)
         {
-            lock (_referenceLock) { _closing = true; }
-            await _mailboxGate.WaitAsync(ct);
+            using var lease = await AcquireAsync(ct);
+            if (!_active) { return; }
+            _active = false;
+            await neuron.OnDeactivatedAsync(ct);
+        }
+
+        private async ValueTask<TurnLease> AcquireAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task previous;
+            lock (_gateLock)
+            {
+                previous = _tail;
+                _tail = release.Task;
+            }
+
             try
             {
-                if (!_deactivated)
-                {
-                    _deactivated = true;
-                    await neuron.OnDeactivatedAsync(ct);
-                }
+                await previous.WaitAsync(ct);
+                return new TurnLease(release);
             }
-            finally
+            catch
             {
-                _ = _mailboxGate.Release();
-                ReleaseReference();
+                _ = release.TrySetResult();
+                throw;
             }
         }
 
-        public void Dispose() => _mailboxGate.Dispose();
+        private readonly struct TurnLease(TaskCompletionSource release) : IDisposable
+        {
+            public void Dispose() => _ = release.TrySetResult();
+        }
     }
 }

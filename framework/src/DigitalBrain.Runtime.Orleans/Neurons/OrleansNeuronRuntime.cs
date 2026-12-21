@@ -42,7 +42,7 @@ public sealed class OrleansNeuronRuntime(
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stimuli);
-        if (!_registry.TryGet(targetId, out _))
+        if (!_registry.CanResolve(targetId))
         {
             yield break;
         }

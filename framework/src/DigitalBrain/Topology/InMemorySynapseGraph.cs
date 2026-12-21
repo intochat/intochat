@@ -4,52 +4,45 @@ namespace DigitalBrain.Topology;
 
 public sealed class InMemorySynapseGraph : ISynapseGraph
 {
-    private readonly Lock _mutationGate = new();
-    private readonly Dictionary<NeuronId, NeuronDescriptor> _neuronsById = [];
-    private readonly Dictionary<SynapseId, ISynapse> _synapsesById = [];
-    private TopologyIndex? _index;
-    private int _indexRebuildCount;
-
-    internal int IndexRebuildCount => Volatile.Read(ref _indexRebuildCount);
+    private readonly Lock _gate = new();
+    private readonly Dictionary<NeuronId, NeuronDescriptor> _neurons = [];
+    private readonly Dictionary<SynapseId, ISynapse> _synapses = [];
+    private RoutingSnapshot? _snapshot;
 
     public void RegisterNeuron(NeuronDescriptor neuron)
     {
-        lock (_mutationGate)
-        {
-            _neuronsById[neuron.Id] = neuron;
-            _index = null;
-        }
+        lock (_gate) { _neurons[neuron.Id] = neuron; _snapshot = null; }
     }
 
     public bool UnregisterNeuron(NeuronId neuronId)
     {
-        lock (_mutationGate)
+        lock (_gate)
         {
-            if (!_neuronsById.Remove(neuronId)) { return false; }
-            _index = null;
+            if (!_neurons.Remove(neuronId)) { return false; }
+            _snapshot = null;
             return true;
         }
     }
 
-    public IReadOnlyList<NeuronDescriptor> GetNeurons() => GetOrBuildIndex().Neurons;
+    public IReadOnlyList<NeuronDescriptor> GetNeurons() => GetSnapshot().Neurons;
 
     public bool TryGetNeuron(NeuronId neuronId, out NeuronDescriptor descriptor)
-        => GetOrBuildIndex().NeuronsById.TryGetValue(neuronId, out descriptor);
+        => GetSnapshot().NeuronsById.TryGetValue(neuronId, out descriptor);
 
     public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(synapse);
-        lock (_mutationGate)
+        lock (_gate)
         {
-            if (_synapsesById.ContainsKey(synapse.Id))
+            if (_synapses.ContainsKey(synapse.Id))
             {
                 throw new InvalidOperationException(
                     $"Synapse '{synapse.Id}' is already connected. Use SetSynapseAsync to replace an active synapse atomically.");
             }
 
-            _synapsesById.Add(synapse.Id, synapse);
-            _index = null;
+            _synapses.Add(synapse.Id, synapse);
+            _snapshot = null;
         }
 
         return ValueTask.CompletedTask;
@@ -59,116 +52,146 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(synapse);
-        lock (_mutationGate)
-        {
-            _synapsesById[synapse.Id] = synapse;
-            _index = null;
-        }
-
+        lock (_gate) { _synapses[synapse.Id] = synapse; _snapshot = null; }
         return ValueTask.CompletedTask;
-    }
-
-    public ValueTask<bool> TryTransformSynapseAsync(SynapseId synapseId, Func<ISynapse, ISynapse> transform, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        ArgumentNullException.ThrowIfNull(transform);
-        lock (_mutationGate)
-        {
-            if (!_synapsesById.TryGetValue(synapseId, out var current)) { return ValueTask.FromResult(false); }
-            var updated = transform(current);
-            ArgumentNullException.ThrowIfNull(updated);
-            if (updated.Id != synapseId)
-            {
-                throw new InvalidOperationException($"Synapse transform cannot change SynapseId from '{synapseId}' to '{updated.Id}'.");
-            }
-
-            if (ReferenceEquals(current, updated) || Equals(current, updated)) { return ValueTask.FromResult(false); }
-            _synapsesById[synapseId] = updated;
-            if (!Equals(current.Source, updated.Source) || !Equals(current.Target, updated.Target))
-            {
-                _index = null;
-            }
-            else if (_index is { } index && index.CellsById.TryGetValue(synapseId, out var cell))
-            {
-                cell.Synapse = updated;
-            }
-
-            return ValueTask.FromResult(true);
-        }
     }
 
     public ValueTask<bool> DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        lock (_mutationGate)
+        lock (_gate)
         {
-            if (!_synapsesById.Remove(synapseId)) { return ValueTask.FromResult(false); }
-            _index = null;
+            if (!_synapses.Remove(synapseId)) { return ValueTask.FromResult(false); }
+            _snapshot = null;
             return ValueTask.FromResult(true);
         }
     }
 
     public bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse)
-    {
-        if (GetOrBuildIndex().CellsById.TryGetValue(synapseId, out var cell))
-        {
-            synapse = cell.Synapse;
-            return true;
-        }
+        => GetSnapshot().SynapsesById.TryGetValue(synapseId, out synapse);
 
-        synapse = null;
-        return false;
-    }
-
-    public IReadOnlyList<ISynapse> GetSynapses()
-    {
-        var cells = GetOrBuildIndex().Cells;
-        var result = new ISynapse[cells.Length];
-        for (var i = 0; i < cells.Length; i++) { result[i] = cells[i].Synapse; }
-        return result;
-    }
+    public IReadOnlyList<ISynapse> GetSynapses() => GetSnapshot().Synapses;
 
     public IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(NeuronId? publisherId)
     {
-        var index = GetOrBuildIndex();
-        if (publisherId is null)
-        {
-            var ext = index.ExternalRoutes;
-            var externalRoutes = new SynapseRoute[ext.Length];
-            for (var i = 0; i < ext.Length; i++) { externalRoutes[i] = new SynapseRoute(ext[i].Cell.Synapse, ext[i].Target); }
-            return externalRoutes;
-        }
+        var snapshot = GetSnapshot();
+        if (publisherId is null) { return snapshot.External; }
 
         var sourceId = publisherId.Value;
-        var meaning = index.NeuronsById.TryGetValue(sourceId, out var desc) ? desc.Meaning : null;
+        var meaning = snapshot.NeuronsById.TryGetValue(sourceId, out var desc) ? desc.Meaning : null;
         var routes = new List<SynapseRoute>();
-        if (index.ByExactAddress.TryGetValue((sourceId.Type, sourceId.Key), out var exact))
+        if (snapshot.ByExact.TryGetValue((sourceId.Type, sourceId.Key), out var exact))
         {
-            TopologyIndex.AppendMatchingRoutes(exact, sourceId, meaning, routes);
+            AppendMatching(exact, sourceId, meaning, routes);
         }
 
-        if (index.ByNeuronType.TryGetValue(sourceId.Type, out var byType))
+        if (snapshot.ByType.TryGetValue(sourceId.Type, out var byType))
         {
-            TopologyIndex.AppendMatchingRoutes(byType, sourceId, meaning, routes);
+            AppendMatching(byType, sourceId, meaning, routes);
         }
 
-        TopologyIndex.AppendMatchingRoutes(index.General, sourceId, meaning, routes);
+        AppendMatching(snapshot.General, sourceId, meaning, routes);
         return routes;
     }
 
-    private TopologyIndex GetOrBuildIndex()
+    private RoutingSnapshot GetSnapshot()
     {
-        var current = Volatile.Read(ref _index);
+        var current = Volatile.Read(ref _snapshot);
         if (current is not null) { return current; }
-        lock (_mutationGate)
+        lock (_gate)
         {
-            if (_index is not null) { return _index; }
-            var rebuilt = TopologyIndex.Build(
-                new Dictionary<NeuronId, NeuronDescriptor>(_neuronsById),
-                new Dictionary<SynapseId, ISynapse>(_synapsesById));
-            _indexRebuildCount++;
-            Volatile.Write(ref _index, rebuilt);
-            return rebuilt;
+            return _snapshot ??= RoutingSnapshot.Build(_neurons, _synapses);
+        }
+    }
+
+    private static void AppendMatching(
+        SynapseRoute[] candidates,
+        NeuronId sourceId,
+        Embedding? meaning,
+        List<SynapseRoute> routes)
+    {
+        foreach (var route in candidates)
+        {
+            if (route.Synapse.Source.Matches(sourceId, meaning)) { routes.Add(route); }
+        }
+    }
+
+    private sealed record RoutingSnapshot(
+        Dictionary<NeuronId, NeuronDescriptor> NeuronsById,
+        NeuronDescriptor[] Neurons,
+        Dictionary<SynapseId, ISynapse> SynapsesById,
+        ISynapse[] Synapses,
+        Dictionary<(string Type, string Key), SynapseRoute[]> ByExact,
+        Dictionary<string, SynapseRoute[]> ByType,
+        SynapseRoute[] General,
+        SynapseRoute[] External)
+    {
+        public static RoutingSnapshot Build(
+            Dictionary<NeuronId, NeuronDescriptor> sourceNeurons,
+            Dictionary<SynapseId, ISynapse> sourceSynapses)
+        {
+            var neuronsById = new Dictionary<NeuronId, NeuronDescriptor>(sourceNeurons);
+            var neurons = neuronsById.Values.ToArray();
+            var synapsesById = new Dictionary<SynapseId, ISynapse>(sourceSynapses);
+            var synapses = synapsesById.Values.ToArray();
+            var byExact = new Dictionary<(string, string), List<SynapseRoute>>();
+            var byType = new Dictionary<string, List<SynapseRoute>>(StringComparer.Ordinal);
+            var general = new List<SynapseRoute>();
+            var external = new List<SynapseRoute>();
+
+            foreach (var synapse in synapses)
+            {
+                foreach (var target in neurons)
+                {
+                    if (!synapse.Target.Matches(target.Id, target.Meaning)) { continue; }
+                    AddRoute(new SynapseRoute(synapse, target), byExact, byType, general, external);
+                }
+            }
+
+            return new RoutingSnapshot(
+                neuronsById,
+                neurons,
+                synapsesById,
+                synapses,
+                byExact.ToDictionary(static kv => kv.Key, static kv => kv.Value.ToArray()),
+                byType.ToDictionary(static kv => kv.Key, static kv => kv.Value.ToArray(), StringComparer.Ordinal),
+                [.. general],
+                [.. external]);
+        }
+
+        private static void AddRoute(
+            SynapseRoute route,
+            Dictionary<(string, string), List<SynapseRoute>> byExact,
+            Dictionary<string, List<SynapseRoute>> byType,
+            List<SynapseRoute> general,
+            List<SynapseRoute> external)
+        {
+            var src = route.Synapse.Source;
+            if (src.MatchesExternal) { external.Add(route); }
+            if (src.Type is not null && src.Key is not null)
+            {
+                AddToBucket(byExact, (src.Type, src.Key), route);
+            }
+            else if (src.Type is not null)
+            {
+                AddToBucket(byType, src.Type, route);
+            }
+            else
+            {
+                general.Add(route);
+            }
+        }
+
+        private static void AddToBucket<TKey>(Dictionary<TKey, List<SynapseRoute>> map, TKey key, SynapseRoute route)
+            where TKey : notnull
+        {
+            if (!map.TryGetValue(key, out var list))
+            {
+                list = [];
+                map.Add(key, list);
+            }
+
+            list.Add(route);
         }
     }
 }

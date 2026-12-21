@@ -53,26 +53,18 @@ public sealed class PlasticityAndHomeostasisFacts
     }
 
     [Fact]
-    public async Task PlasticSynapseWeightUpdatesInPlaceWithoutRebuildingTopologyIndex()
+    public async Task PlasticSynapseWeightUpdatesCleanlyThroughSetAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var graph = new InMemorySynapseGraph();
-        var brainId = new BrainId("o1-plasticity-brain");
+        var brainId = new BrainId("plasticity-set-brain");
         var targetId = new NeuronId(brainId, "worker", "t1");
-        var synId = new SynapseId("syn-o1");
+        var synId = new SynapseId("syn-set");
+        var initial = new Synapse(synId, NeuronSelector.Any, NeuronSelector.For(targetId), 0.5f, plastic: true);
 
         graph.RegisterNeuron(new NeuronDescriptor(targetId, 0.25f));
-        await graph.ConnectAsync(new Synapse(synId, NeuronSelector.Any, NeuronSelector.For(targetId), 0.5f, plastic: true), ct);
-
-        _ = graph.ResolveOutgoingRoutes(null);
-        Assert.Equal(1, graph.IndexRebuildCount);
-
-        var changed = await graph.TryTransformSynapseAsync(
-            synId,
-            current => current.Reinforce(1f, 1f, 0.2f),
-            ct);
-        Assert.True(changed);
-        Assert.Equal(1, graph.IndexRebuildCount);
+        await graph.ConnectAsync(initial, ct);
+        await graph.SetAsync(initial.Reinforce(1f, 1f, 0.2f), ct);
 
         Assert.True(graph.TryGetSynapse(synId, out var updated));
         var plastic = Assert.IsType<Synapse>(updated);

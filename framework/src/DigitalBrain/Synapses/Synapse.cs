@@ -78,7 +78,7 @@ public sealed record Synapse : ISynapse
         if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("Synapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        if (!float.IsFinite(baseWeight) || MathF.Abs(baseWeight) <= 1e-6f || baseWeight < -1f || baseWeight > 1f)
+        if (!float.IsFinite(baseWeight) || MathF.Abs(baseWeight) <= DgiMath.Epsilon || baseWeight < -1f || baseWeight > 1f)
         {
             throw new ArgumentOutOfRangeException(nameof(baseWeight), "BaseWeight must be a non-zero finite value in [-1, 1].");
         }
@@ -101,7 +101,7 @@ public sealed record Synapse : ISynapse
 
     public float BaseWeight { get; }
 
-    public float LearnedDelta { get; init; }
+    public float LearnedDelta { get; }
 
     public bool Plastic { get; }
 
@@ -118,7 +118,7 @@ public sealed record Synapse : ISynapse
         }
 
         var current = context.SourceActivation * EffectiveWeight;
-        return MathF.Abs(current) <= 1e-6f ? SynapseEffect.None : SynapseEffect.Conduct(current, Plastic);
+        return MathF.Abs(current) <= DgiMath.Epsilon ? SynapseEffect.None : SynapseEffect.Conduct(current, Plastic);
     }
 
     public ISynapse Reinforce(float outcome, float eligibility, float learningRate)
@@ -127,7 +127,9 @@ public sealed record Synapse : ISynapse
         var step = learningRate * outcome * eligibility * (1f - MathF.Abs(EffectiveWeight));
         var nextEffective = Math.Clamp(EffectiveWeight + step, -1f, 1f);
         var nextDelta = nextEffective - BaseWeight;
-        return MathF.Abs(nextDelta - LearnedDelta) <= 1e-7f ? this : this with { LearnedDelta = nextDelta };
+        return MathF.Abs(nextDelta - LearnedDelta) <= DgiMath.Epsilon
+            ? this
+            : new Synapse(Id, Source, Target, BaseWeight, nextDelta, Plastic, SignalType);
     }
 }
 
