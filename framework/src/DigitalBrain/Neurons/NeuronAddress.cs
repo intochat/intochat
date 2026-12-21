@@ -153,7 +153,4 @@ public readonly record struct NeuronDescriptor(
             neuron.Threshold ?? defaultThreshold,
             (neuron as ISemanticNeuron)?.Meaning);
     }
-
-    public static NeuronDescriptor Unmounted(NeuronId id, ActivationThreshold defaultThreshold)
-        => new(id, defaultThreshold);
 }

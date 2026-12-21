@@ -7,10 +7,10 @@ namespace DigitalBrain.Specifications;
 [JsonDerivedType(typeof(AnySignalSpecification), "any")]
 [JsonDerivedType(typeof(SignalContractSpecification), "contract")]
 [JsonDerivedType(typeof(SemanticProximitySignalSpecification), "semantic")]
+[JsonDerivedType(typeof(PayloadTextContainsSignalSpecification), "payloadContains")]
+[JsonDerivedType(typeof(CompositeAndSignalSpecification), "and")]
 public interface ISignalSpecification
 {
-    bool IsSerializable { get; }
-
     bool IsSatisfiedBy(SignalEnvelope envelope);
 }
 
@@ -27,17 +27,16 @@ public static class SignalSpecifications
     public static ISignalSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity)
         => new SemanticProximitySignalSpecification(targetMeaning, minimumSimilarity);
 
-    public static ISignalSpecification Where<TSignal>(Func<TSignal, bool> predicate, string description)
-        where TSignal : Signal
-        => new PredicateSignalSpecification<TSignal>(predicate, description);
+    public static ISignalSpecification PayloadContains(string requiredSubstring, bool ignoreCase = true)
+        => new PayloadTextContainsSignalSpecification(requiredSubstring, ignoreCase);
+
+    public static ISignalSpecification And(this ISignalSpecification left, ISignalSpecification right)
+        => new CompositeAndSignalSpecification([left, right]);
 }
 
 public sealed record AnySignalSpecification : ISignalSpecification
 {
     public static AnySignalSpecification Instance { get; } = new();
-
-    [JsonIgnore]
-    public bool IsSerializable => true;
 
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
@@ -48,9 +47,6 @@ public sealed record AnySignalSpecification : ISignalSpecification
 
 public sealed record SignalContractSpecification(SignalTypeId ExpectedSignalType) : ISignalSpecification
 {
-    [JsonIgnore]
-    public bool IsSerializable => true;
-
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -72,9 +68,6 @@ public sealed record SemanticProximitySignalSpecification : ISignalSpecification
 
     public float MinimumSimilarity { get; }
 
-    [JsonIgnore]
-    public bool IsSerializable => true;
-
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
@@ -89,26 +82,34 @@ public sealed record SemanticProximitySignalSpecification : ISignalSpecification
     }
 }
 
-public sealed class PredicateSignalSpecification<TSignal> : ISignalSpecification
-    where TSignal : Signal
+public sealed record PayloadTextContainsSignalSpecification : ISignalSpecification
 {
-    private readonly Func<TSignal, bool> _predicate;
-
-    public PredicateSignalSpecification(Func<TSignal, bool> predicate, string description)
+    [JsonConstructor]
+    public PayloadTextContainsSignalSpecification(string requiredSubstring, bool ignoreCase = true)
     {
-        ArgumentNullException.ThrowIfNull(predicate);
-        ArgumentException.ThrowIfNullOrWhiteSpace(description);
-        _predicate = predicate;
-        Description = description;
+        ArgumentException.ThrowIfNullOrWhiteSpace(requiredSubstring);
+        RequiredSubstring = requiredSubstring;
+        IgnoreCase = ignoreCase;
     }
 
-    public string Description { get; }
+    public string RequiredSubstring { get; }
 
-    public bool IsSerializable => false;
+    public bool IgnoreCase { get; }
 
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return envelope.Payload is TSignal typed && _predicate(typed);
+        var comparison = IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return envelope.Payload.ToString().Contains(RequiredSubstring, comparison);
+    }
+}
+
+public sealed record CompositeAndSignalSpecification(IReadOnlyList<ISignalSpecification> Specifications)
+    : ISignalSpecification
+{
+    public bool IsSatisfiedBy(SignalEnvelope envelope)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        return Specifications.All(spec => spec.IsSatisfiedBy(envelope));
     }
 }

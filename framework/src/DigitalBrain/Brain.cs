@@ -5,7 +5,6 @@ using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
-using DigitalBrain.Synapses;
 using DigitalBrain.Topology;
 
 namespace DigitalBrain;
@@ -46,15 +45,20 @@ public sealed class Brain : IBrain
 
     public BrainId Id { get; }
 
-    public IReadOnlyList<NeuronDescriptor> GetNeurons() => _neuronRuntime.GetNeurons();
+    public IReadOnlyList<NeuronDescriptor> GetNeurons() => _synapseGraph.GetNeurons();
 
-    public IReadOnlyList<SynapseSnapshot> GetSynapses() => _synapseGraph.ExportSnapshots();
+    public IReadOnlyList<ISynapse> GetSynapses() => _synapseGraph.GetSynapses();
 
-    public ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
-        => _neuronRuntime.MountAsync(neuron, ct);
+    public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(neuron);
+        await _neuronRuntime.MountAsync(neuron, ct);
+        _synapseGraph.RegisterNeuron(NeuronDescriptor.FromNeuron(neuron, _defaultThreshold));
+    }
 
     public async ValueTask UnmountAsync(NeuronId id, CancellationToken ct = default)
     {
+        _ = _synapseGraph.UnregisterNeuron(id);
         _ = await _neuronRuntime.UnmountAsync(id, ct);
     }
 
@@ -124,9 +128,7 @@ public sealed class Brain : IBrain
 
             if (hopDepth >= maxHops) { break; }
 
-            var step = await _propagator.StepHopAsync(
-                _neuronRuntime, _synapseGraph, _plasticity, currentHop, hopDepth, maxFrontier, ct);
-
+            var step = _propagator.StepHop(_synapseGraph, _plasticity, currentHop, hopDepth, maxFrontier);
             foreach (var veto in step.Vetoes)
             {
                 var vetoEnvelope = CreateEnvelope(veto, traceId, parentId: null, publisher: null);
@@ -145,22 +147,11 @@ public sealed class Brain : IBrain
         StreamCursor? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        var signalType = SignalTypeId.Of<TSignal>();
-        var topic = new SignalStreamTopic(Id, signalType);
-        var subscriberDesc = BuildSubscriberDescriptor(subscriptionId, signalType);
-
+        var topic = new SignalStreamTopic(Id, SignalTypeId.Of<TSignal>());
         await foreach (var item in _signalStream.ReadAsync(topic, subscriptionId, resumeAfterCursor, ct))
         {
             if (item.Envelope.Payload is not TSignal typed) { continue; }
             if (sourceFilter is not null && !MatchesPublisher(sourceFilter, item.Envelope.Publisher)) { continue; }
-
-            var veto = await _propagator.CheckSubscriberVetoAsync(_neuronRuntime, _synapseGraph, item.Envelope, subscriberDesc, ct);
-            if (veto is not null)
-            {
-                var vetoEnv = CreateEnvelope(veto, item.Envelope.TraceId, item.Envelope.Id, publisher: null);
-                _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, vetoEnv.SignalType), vetoEnv, ct);
-                continue;
-            }
 
             yield return new BrainEvent<TSignal>(
                 item.Cursor,
@@ -195,9 +186,10 @@ public sealed class Brain : IBrain
         var nextHop = new List<ActiveStimulus>();
         foreach (var activated in frontier)
         {
-            await foreach (var emitted in _neuronRuntime.DispatchTurnAsync(activated.NeuronId, activated.TriggeringStimulus, ct))
+            var parentStimulus = activated.TriggeringStimuli[^1];
+            await foreach (var emitted in _neuronRuntime.DispatchAsync(activated.NeuronId, activated.TriggeringStimuli, ct))
             {
-                var child = CreateEnvelope(emitted, activated.TriggeringStimulus.TraceId, activated.TriggeringStimulus.Id, activated.NeuronId);
+                var child = CreateEnvelope(emitted, parentStimulus.TraceId, parentStimulus.Id, activated.NeuronId);
                 nextHop.Add(new ActiveStimulus(child, activated.ActivationScore));
             }
         }
@@ -211,26 +203,17 @@ public sealed class Brain : IBrain
         SignalId? parentId,
         NeuronId? publisher)
         => new(
-            Id: SignalId.NewUnique(),
-            TraceId: traceId,
-            ParentId: parentId,
-            OccurredAt: _timeProvider.GetUtcNow(),
-            Publisher: publisher,
-            Payload: payload);
+            id: SignalId.NewUnique(),
+            traceId: traceId,
+            parentId: parentId,
+            occurredAt: _timeProvider.GetUtcNow(),
+            publisher: publisher,
+            payload: payload);
 
     private bool MatchesPublisher(INeuronSpecification sourceFilter, NeuronId? publisherId)
     {
         if (publisherId is null) { return sourceFilter.MatchesExternalStimulus; }
-        var descriptor = _neuronRuntime.TryGetDescriptor(publisherId.Value, out var mounted)
-            ? mounted
-            : NeuronDescriptor.Unmounted(publisherId.Value, _defaultThreshold);
-        return sourceFilter.IsSatisfiedBy(descriptor);
-    }
-
-    private NeuronDescriptor BuildSubscriberDescriptor(SubscriptionId? subscriptionId, SignalTypeId signalType)
-    {
-        var keyText = (subscriptionId?.Value ?? $"ephemeral-{signalType.Value}").Replace('/', '_');
-        var id = new NeuronId(Id, new NeuronType("reactive.subscriber"), new NeuronKey(keyText));
-        return NeuronDescriptor.Unmounted(id, _defaultThreshold);
+        var meaning = _synapseGraph.TryGetNeuron(publisherId.Value, out var mounted) ? mounted.Meaning : null;
+        return sourceFilter.IsSatisfiedBy(publisherId.Value, meaning);
     }
 }

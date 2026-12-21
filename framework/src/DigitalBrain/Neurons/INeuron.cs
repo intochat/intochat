@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace DigitalBrain;
 
 public interface INeuron
@@ -10,7 +12,7 @@ public interface INeuron
 
     ValueTask OnDeactivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
-    IAsyncEnumerable<Signal> ReactAsync(SignalEnvelope stimulus, CancellationToken ct = default);
+    IAsyncEnumerable<Signal> ReactAsync(IReadOnlyList<SignalEnvelope> stimuli, CancellationToken ct = default);
 }
 
 public abstract class NeuronBase(NeuronId id, ActivationThreshold? threshold = null) : INeuron
@@ -19,5 +21,19 @@ public abstract class NeuronBase(NeuronId id, ActivationThreshold? threshold = n
 
     public ActivationThreshold? Threshold { get; } = threshold;
 
-    public abstract IAsyncEnumerable<Signal> ReactAsync(SignalEnvelope stimulus, CancellationToken ct = default);
+    public virtual async IAsyncEnumerable<Signal> ReactAsync(
+        IReadOnlyList<SignalEnvelope> stimuli,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(stimuli);
+        foreach (var stimulus in stimuli)
+        {
+            await foreach (var emitted in ReactAsync(stimulus, ct))
+            {
+                yield return emitted;
+            }
+        }
+    }
+
+    protected abstract IAsyncEnumerable<Signal> ReactAsync(SignalEnvelope stimulus, CancellationToken ct = default);
 }

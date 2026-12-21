@@ -95,8 +95,8 @@ public sealed class BrainBuilder
         return new Brain(
             id: _brainId,
             options: _options,
-            neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(wrappedOptions),
-            synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(wrappedOptions),
+            neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(),
+            synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(),
             propagator: _propagator ?? new SignalPropagator(),
             plasticity: _plasticity ?? new EligibilityTracePlasticity(wrappedOptions),
             signalStream: _signalStream ?? new InMemorySignalStream(wrappedOptions),

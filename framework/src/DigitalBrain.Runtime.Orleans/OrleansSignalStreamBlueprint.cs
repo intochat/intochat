@@ -1,16 +1,15 @@
 using DigitalBrain.Plasticity;
 using DigitalBrain.Streams;
-using DigitalBrain.Synapses;
 
 namespace DigitalBrain.Runtime.Orleans;
 
 public interface IBrainTopologyGrain : IGrainWithStringKey
 {
-    Task ConnectSynapsesAsync(IReadOnlyList<SynapseSnapshot> synapses);
+    Task ConnectSynapsesAsync(IReadOnlyList<ISynapse> synapses);
 
     Task DisconnectSynapseAsync(SynapseId synapseId);
 
-    Task<IReadOnlyList<SynapseSnapshot>> ExportSynapsesAsync();
+    Task<IReadOnlyList<ISynapse>> GetSynapsesAsync();
 
     Task FeedbackAsync(CausalTraceId traceId, OutcomeValence outcome);
 }
@@ -61,7 +60,7 @@ public static class PostgresBrainPersistenceSchema
             synapse_id     TEXT NOT NULL,
             base_weight    REAL NOT NULL,
             learned_delta  REAL NOT NULL,
-            snapshot_json  JSONB NOT NULL,
+            synapse_json   JSONB NOT NULL,
             updated_at_utc TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             PRIMARY KEY (brain_id, synapse_id)
         );

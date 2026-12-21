@@ -13,7 +13,7 @@ public interface INeuronSpecification
 {
     bool MatchesExternalStimulus { get; }
 
-    bool IsSatisfiedBy(NeuronDescriptor candidate);
+    bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null);
 }
 
 public static class NeuronSpecifications
@@ -37,24 +37,28 @@ public sealed record AnyNeuronSpecification : INeuronSpecification
 {
     public static AnyNeuronSpecification Instance { get; } = new();
 
+    [JsonIgnore]
     public bool MatchesExternalStimulus => true;
 
-    public bool IsSatisfiedBy(NeuronDescriptor candidate) => true;
+    public bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null) => true;
 }
 
 public sealed record NeuronAddressSpecification(NeuronType NeuronType, NeuronKey Key) : INeuronSpecification
 {
+    [JsonIgnore]
     public bool MatchesExternalStimulus => false;
 
-    public bool IsSatisfiedBy(NeuronDescriptor candidate)
-        => candidate.Id.Type == NeuronType && candidate.Id.Key == Key;
+    public bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null)
+        => neuronId.Type == NeuronType && neuronId.Key == Key;
 }
 
 public sealed record NeuronTypeSpecification(NeuronType NeuronType) : INeuronSpecification
 {
+    [JsonIgnore]
     public bool MatchesExternalStimulus => false;
 
-    public bool IsSatisfiedBy(NeuronDescriptor candidate) => candidate.Id.Type == NeuronType;
+    public bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null)
+        => neuronId.Type == NeuronType;
 }
 
 public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
@@ -71,11 +75,12 @@ public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
 
     public float MinimumSimilarity { get; }
 
+    [JsonIgnore]
     public bool MatchesExternalStimulus => false;
 
-    public bool IsSatisfiedBy(NeuronDescriptor candidate)
+    public bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null)
     {
-        if (candidate.Meaning is not { } meaning
+        if (meaning is null
             || meaning.Space != TargetMeaning.Space
             || meaning.Dimensions != TargetMeaning.Dimensions)
         {
@@ -89,8 +94,9 @@ public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
 public sealed record CompositeAndNeuronSpecification(IReadOnlyList<INeuronSpecification> Specifications)
     : INeuronSpecification
 {
+    [JsonIgnore]
     public bool MatchesExternalStimulus => Specifications.All(static s => s.MatchesExternalStimulus);
 
-    public bool IsSatisfiedBy(NeuronDescriptor candidate)
-        => Specifications.All(spec => spec.IsSatisfiedBy(candidate));
+    public bool IsSatisfiedBy(NeuronId neuronId, EmbeddingVector? meaning = null)
+        => Specifications.All(spec => spec.IsSatisfiedBy(neuronId, meaning));
 }

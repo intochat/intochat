@@ -1,56 +1,35 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using DigitalBrain.Configuration;
-using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Neurons;
 
 public interface INeuronRuntime : IAsyncDisposable
 {
-    long TopologyVersion { get; }
-
     ValueTask MountAsync(INeuron neuron, CancellationToken ct = default);
 
     ValueTask<bool> UnmountAsync(NeuronId id, CancellationToken ct = default);
 
-    IReadOnlyList<NeuronDescriptor> GetNeurons();
-
-    bool TryGetDescriptor(NeuronId id, out NeuronDescriptor descriptor);
-
-    IAsyncEnumerable<Signal> DispatchTurnAsync(
+    IAsyncEnumerable<Signal> DispatchAsync(
         NeuronId targetId,
-        SignalEnvelope stimulus,
+        IReadOnlyList<SignalEnvelope> stimuli,
         CancellationToken ct = default);
 }
 
 public sealed class InMemoryNeuronRuntime : INeuronRuntime
 {
     private readonly ConcurrentDictionary<NeuronId, HostedNeuronSlot> _slots = new();
-    private readonly ActivationThreshold _defaultThreshold;
-    private long _version;
-
-    public InMemoryNeuronRuntime(IOptions<BrainOptions>? options = null)
-    {
-        var opts = options?.Value ?? new BrainOptions();
-        opts.EnsureValid();
-        _defaultThreshold = new ActivationThreshold(opts.Propagation.DefaultActivationThreshold);
-    }
-
-    public long TopologyVersion => Volatile.Read(ref _version);
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(neuron);
-        var nextSlot = new HostedNeuronSlot(neuron, _defaultThreshold);
+        var nextSlot = new HostedNeuronSlot(neuron);
         if (_slots.TryRemove(neuron.Id, out var previousSlot))
         {
-            _ = Interlocked.Increment(ref _version);
             await previousSlot.DeactivateAndDisposeAsync(ct);
         }
 
         _slots[neuron.Id] = nextSlot;
         await nextSlot.ActivateAsync(ct);
-        _ = Interlocked.Increment(ref _version);
     }
 
     public async ValueTask<bool> UnmountAsync(NeuronId id, CancellationToken ct = default)
@@ -60,29 +39,13 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
             return false;
         }
 
-        _ = Interlocked.Increment(ref _version);
         await removedSlot.DeactivateAndDisposeAsync(ct);
         return true;
     }
 
-    public IReadOnlyList<NeuronDescriptor> GetNeurons()
-        => [.. _slots.Values.Select(static s => s.Descriptor)];
-
-    public bool TryGetDescriptor(NeuronId id, out NeuronDescriptor descriptor)
-    {
-        if (_slots.TryGetValue(id, out var slot))
-        {
-            descriptor = slot.Descriptor;
-            return true;
-        }
-
-        descriptor = default;
-        return false;
-    }
-
-    public async IAsyncEnumerable<Signal> DispatchTurnAsync(
+    public async IAsyncEnumerable<Signal> DispatchAsync(
         NeuronId targetId,
-        SignalEnvelope stimulus,
+        IReadOnlyList<SignalEnvelope> stimuli,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         if (!_slots.TryGetValue(targetId, out var slot))
@@ -90,7 +53,7 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
             yield break;
         }
 
-        await foreach (var emitted in slot.ExecuteSerializedTurnAsync(stimulus, ct))
+        await foreach (var emitted in slot.ExecuteSerializedTurnAsync(stimuli, ct))
         {
             yield return emitted;
         }
@@ -107,11 +70,9 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         }
     }
 
-    private sealed class HostedNeuronSlot(INeuron neuron, ActivationThreshold defaultThreshold) : IDisposable
+    private sealed class HostedNeuronSlot(INeuron neuron) : IDisposable
     {
         private readonly SemaphoreSlim _mailboxGate = new(1, 1);
-
-        public NeuronDescriptor Descriptor { get; } = NeuronDescriptor.FromNeuron(neuron, defaultThreshold);
 
         public async ValueTask ActivateAsync(CancellationToken ct)
         {
@@ -121,13 +82,13 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         }
 
         public async IAsyncEnumerable<Signal> ExecuteSerializedTurnAsync(
-            SignalEnvelope stimulus,
+            IReadOnlyList<SignalEnvelope> stimuli,
             [EnumeratorCancellation] CancellationToken ct)
         {
             await _mailboxGate.WaitAsync(ct);
             try
             {
-                await foreach (var signal in neuron.ReactAsync(stimulus, ct))
+                await foreach (var signal in neuron.ReactAsync(stimuli, ct))
                 {
                     yield return signal;
                 }

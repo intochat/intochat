@@ -1,7 +1,6 @@
 using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
-using DigitalBrain.Synapses;
 
 namespace DigitalBrain;
 
@@ -18,7 +17,7 @@ public interface IBrain : IAsyncDisposable
 
     IReadOnlyList<NeuronDescriptor> GetNeurons();
 
-    IReadOnlyList<SynapseSnapshot> GetSynapses();
+    IReadOnlyList<ISynapse> GetSynapses();
 
     ValueTask MountAsync(INeuron neuron, CancellationToken ct = default);
 

@@ -18,17 +18,13 @@ public static class DigitalBrainServiceCollectionExtensions
         Action<BrainOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (string.IsNullOrEmpty(brainId.Value))
-        {
-            throw new ArgumentException("AddDigitalBrain requires a valid BrainId.", nameof(brainId));
-        }
+        EnsureValidBrainId(brainId);
 
         RegisterSharedValidatorsAndDefaults(services);
         var optionsBuilder = services.AddOptions<BrainOptions>(brainId.Value);
         if (configure is not null)
         {
             _ = optionsBuilder.Configure(configure);
-            _ = services.Configure(configure);
         }
 
         _ = optionsBuilder.ValidateOnStart();
@@ -43,21 +39,23 @@ public static class DigitalBrainServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configurationSection);
-        if (string.IsNullOrEmpty(brainId.Value))
-        {
-            throw new ArgumentException("AddDigitalBrain requires a valid BrainId.", nameof(brainId));
-        }
+        EnsureValidBrainId(brainId);
 
         RegisterSharedValidatorsAndDefaults(services);
         _ = services.AddOptions<BrainOptions>(brainId.Value)
             .Bind(configurationSection)
             .ValidateOnStart();
-        _ = services.AddOptions<BrainOptions>()
-            .Bind(configurationSection)
-            .ValidateOnStart();
 
         RegisterBrainServices(services, brainId);
         return services;
+    }
+
+    private static void EnsureValidBrainId(BrainId brainId)
+    {
+        if (string.IsNullOrEmpty(brainId.Value))
+        {
+            throw new ArgumentException("AddDigitalBrain requires a valid BrainId.", nameof(brainId));
+        }
     }
 
     private static void RegisterSharedValidatorsAndDefaults(IServiceCollection services)
@@ -81,11 +79,11 @@ public static class DigitalBrainServiceCollectionExtensions
         var builder = new BrainBuilder(brainId, namedOptions)
             .WithTimeProvider(clock);
 
-        if (sp.GetService<INeuronRuntime>() is { } runtime) { _ = builder.WithNeuronRuntime(runtime); }
-        if (sp.GetService<ISynapseGraph>() is { } graph) { _ = builder.WithSynapseGraph(graph); }
-        if (sp.GetService<ISignalPropagator>() is { } propagator) { _ = builder.WithSignalPropagator(propagator); }
-        if (sp.GetService<ISynapsePlasticity>() is { } plasticity) { _ = builder.WithPlasticity(plasticity); }
-        if (sp.GetService<ISignalStream>() is { } stream) { _ = builder.WithSignalStream(stream); }
+        if (sp.GetKeyedService<INeuronRuntime>(brainId) is { } runtime) { _ = builder.WithNeuronRuntime(runtime); }
+        if (sp.GetKeyedService<ISynapseGraph>(brainId) is { } graph) { _ = builder.WithSynapseGraph(graph); }
+        if (sp.GetKeyedService<ISignalPropagator>(brainId) is { } propagator) { _ = builder.WithSignalPropagator(propagator); }
+        if (sp.GetKeyedService<ISynapsePlasticity>(brainId) is { } plasticity) { _ = builder.WithPlasticity(plasticity); }
+        if (sp.GetKeyedService<ISignalStream>(brainId) is { } stream) { _ = builder.WithSignalStream(stream); }
 
         return builder.Build();
     }
