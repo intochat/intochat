@@ -38,6 +38,12 @@ public interface IBrain : IAsyncDisposable
     IAsyncEnumerable<SignalEnvelope> StimulateAsync(
         Signal stimulus,
         StimulusOptions? options = null,
+        CancellationToken ct = default)
+        => StimulateAsync([stimulus], options, ct);
+
+    IAsyncEnumerable<SignalEnvelope> StimulateAsync(
+        IReadOnlyList<Signal> stimuli,
+        StimulusOptions? options = null,
         CancellationToken ct = default);
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(

@@ -89,18 +89,17 @@ public sealed class BrainBuilder
 
     public IBrain Build()
     {
-        var validated = BrainDomainOptionsValidator.FreezeOrThrow(_options, _brainId.Value);
+        _options.EnsureValid(_brainId.Value);
         var wrappedOptions = Options.Create(_options);
-        var clock = _timeProvider ?? TimeProvider.System;
 
         return new Brain(
             id: _brainId,
-            settings: validated,
+            options: _options,
             neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(wrappedOptions),
             synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(wrappedOptions),
-            propagator: _propagator ?? new SignalPropagator(wrappedOptions, clock),
+            propagator: _propagator ?? new SignalPropagator(),
             plasticity: _plasticity ?? new EligibilityTracePlasticity(wrappedOptions),
             signalStream: _signalStream ?? new InMemorySignalStream(wrappedOptions),
-            timeProvider: clock);
+            timeProvider: _timeProvider ?? TimeProvider.System);
     }
 }

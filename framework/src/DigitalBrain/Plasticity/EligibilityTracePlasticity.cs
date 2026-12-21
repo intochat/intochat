@@ -1,13 +1,10 @@
-using System.Text.Json.Serialization;
 using DigitalBrain.Configuration;
-using DigitalBrain.Serialization;
 using DigitalBrain.Topology;
 using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Plasticity;
 
-[JsonConverter(typeof(SingleScalarJsonConverter<OutcomeValence>))]
-public readonly record struct OutcomeValence : IScalarValue<OutcomeValence, float>
+public readonly record struct OutcomeValence
 {
     public static OutcomeValence Neutral { get; } = new(0f);
     public static OutcomeValence Positive { get; } = new(1f);
@@ -22,46 +19,6 @@ public readonly record struct OutcomeValence : IScalarValue<OutcomeValence, floa
     public float Value { get; }
 
     public bool IsNonZero => MathF.Abs(Value) > 1e-5f;
-
-    public static OutcomeValence CreateChecked(float value) => new(value);
-}
-
-[JsonConverter(typeof(SingleScalarJsonConverter<LearningRate>))]
-public readonly record struct LearningRate : IScalarValue<LearningRate, float>
-{
-    public LearningRate(float value)
-    {
-        if (float.IsNaN(value) || value <= 0f || value > 1.0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), "LearningRate must lie in (0, 1.0].");
-        }
-
-        Value = value;
-    }
-
-    public float Value { get; }
-
-    public static LearningRate CreateChecked(float value) => new(value);
-}
-
-[JsonConverter(typeof(SingleScalarJsonConverter<DecayFactor>))]
-public readonly record struct DecayFactor : IScalarValue<DecayFactor, float>
-{
-    public DecayFactor(float value)
-    {
-        if (float.IsNaN(value) || value < 0f || value >= 1.0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), "DecayFactor must lie in [0, 1.0).");
-        }
-
-        Value = value;
-    }
-
-    public float Value { get; }
-
-    public static DecayFactor CreateChecked(float value) => new(value);
-
-    public float AtHopDepth(int hopDepth) => MathF.Pow(Value, Math.Max(0, hopDepth));
 }
 
 public readonly record struct CausalEligibilityTraceEntry(
@@ -80,18 +37,17 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
 {
     private readonly Lock _gate = new();
     private readonly OrderedDictionary<CausalTraceId, List<CausalEligibilityTraceEntry>> _traces = new();
-    private readonly LearningRate _learningRate;
-    private readonly DecayFactor _hopDecay;
-    private readonly float _minimumEligibilityFloor;
+    private readonly float _learningRate;
+    private readonly float _hopDecayFactor;
     private readonly int _maxRetainedTraces;
 
     public EligibilityTracePlasticity(IOptions<BrainOptions>? options = null)
     {
-        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
-        _learningRate = validated.PlasticityLearningRate;
-        _hopDecay = validated.PlasticityHopDecay;
-        _minimumEligibilityFloor = validated.MinimumEligibilityFloor;
-        _maxRetainedTraces = validated.MaxRetainedTraces;
+        var opts = options?.Value ?? new BrainOptions();
+        opts.EnsureValid();
+        _learningRate = opts.Plasticity.LearningRate;
+        _hopDecayFactor = opts.Plasticity.HopDecayFactor;
+        _maxRetainedTraces = opts.Plasticity.MaxRetainedTraces;
     }
 
     public void RecordCausalTraversal(
@@ -141,18 +97,11 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
                 continue;
             }
 
-            var eligibility = Math.Clamp(
-                MathF.Abs(entry.PreSynapticActivation) * _hopDecay.AtHopDepth(entry.PropagationHopDepth),
-                _minimumEligibilityFloor,
-                1f);
+            var eligibility = MathF.Abs(entry.PreSynapticActivation) * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth));
+            if (eligibility <= 1e-6f) { continue; }
 
-            _ = synapse.ApplyPlasticity(outcome, eligibility, _learningRate);
+            _ = synapse.ApplyPlasticity(outcome, Math.Clamp(eligibility, 0f, 1f), _learningRate);
             modifiedCount++;
-        }
-
-        if (modifiedCount > 0)
-        {
-            synapseGraph.NotifyWeightsModified();
         }
 
         return modifiedCount;

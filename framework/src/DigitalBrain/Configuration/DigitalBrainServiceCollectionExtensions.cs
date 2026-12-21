@@ -63,7 +63,7 @@ public static class DigitalBrainServiceCollectionExtensions
     private static void RegisterSharedValidatorsAndDefaults(IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BrainOptions>, BrainDomainOptionsValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BrainOptions>, BrainOptionsValidator>());
     }
 
     private static void RegisterBrainServices(IServiceCollection services, BrainId brainId)

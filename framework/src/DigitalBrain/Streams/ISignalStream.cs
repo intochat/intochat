@@ -42,8 +42,7 @@ public readonly record struct SubscriptionId : IParsable<SubscriptionId>
     public override string ToString() => Value ?? string.Empty;
 }
 
-[JsonConverter(typeof(Int64ScalarJsonConverter<StreamCursor>))]
-public readonly record struct StreamCursor : IComparable<StreamCursor>, IScalarValue<StreamCursor, long>
+public readonly record struct StreamCursor : IComparable<StreamCursor>
 {
     public static StreamCursor Start { get; } = new(0L);
 
@@ -55,14 +54,10 @@ public readonly record struct StreamCursor : IComparable<StreamCursor>, IScalarV
 
     public long Sequence { get; }
 
-    long IScalarValue<StreamCursor, long>.Value => Sequence;
-
     public static bool operator <(StreamCursor left, StreamCursor right) => left.Sequence < right.Sequence;
     public static bool operator <=(StreamCursor left, StreamCursor right) => left.Sequence <= right.Sequence;
     public static bool operator >(StreamCursor left, StreamCursor right) => left.Sequence > right.Sequence;
     public static bool operator >=(StreamCursor left, StreamCursor right) => left.Sequence >= right.Sequence;
-
-    public static StreamCursor CreateChecked(long value) => new(value);
 
     public int CompareTo(StreamCursor other) => Sequence.CompareTo(other.Sequence);
 
@@ -99,10 +94,11 @@ public sealed class InMemorySignalStream : ISignalStream
 
     public InMemorySignalStream(IOptions<BrainOptions>? options = null)
     {
-        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
-        _maxRetainedPerTopic = validated.MaxRetainedSignalsPerTopic;
-        _subscriberBufferCapacity = validated.SubscriberBufferCapacity;
-        _fullMode = validated.BackpressureMode switch
+        var opts = options?.Value ?? new BrainOptions();
+        opts.EnsureValid();
+        _maxRetainedPerTopic = opts.Streams.MaxRetainedSignalsPerTopic;
+        _subscriberBufferCapacity = opts.Streams.SubscriberBufferCapacity;
+        _fullMode = opts.Streams.BackpressureMode switch
         {
             StreamBackpressureMode.DropNewest => BoundedChannelFullMode.DropNewest,
             StreamBackpressureMode.Wait => BoundedChannelFullMode.Wait,

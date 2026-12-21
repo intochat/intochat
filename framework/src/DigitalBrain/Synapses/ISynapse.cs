@@ -43,8 +43,13 @@ public readonly record struct SynapseWeight
 {
     public SynapseWeight(float baseWeight, float learnedDelta = 0f)
     {
+        if (float.IsNaN(baseWeight) || float.IsNaN(learnedDelta))
+        {
+            throw new ArgumentOutOfRangeException(nameof(baseWeight), "Synapse weights cannot be NaN.");
+        }
+
         BaseWeight = Math.Clamp(baseWeight, -1f, 1f);
-        LearnedDelta = Math.Clamp(learnedDelta, -1f, 1f);
+        LearnedDelta = Math.Clamp(learnedDelta, -2f, 2f);
     }
 
     public float BaseWeight { get; }
@@ -55,10 +60,9 @@ public readonly record struct SynapseWeight
 
     public bool HasLearnedDelta => MathF.Abs(LearnedDelta) > 1e-5f;
 
-    public SynapseWeight WithAddedDelta(float additionalDelta, float minEffective, float maxEffective)
+    public SynapseWeight WithAddedDelta(float step)
     {
-        var nextDelta = Math.Clamp(LearnedDelta + additionalDelta, -1f, 1f);
-        var clampedEffective = Math.Clamp(BaseWeight + nextDelta, minEffective, maxEffective);
+        var clampedEffective = Math.Clamp(EffectiveWeight + step, -1f, 1f);
         return new SynapseWeight(BaseWeight, clampedEffective - BaseWeight);
     }
 }
@@ -92,8 +96,6 @@ public interface ISynapse
 
     bool IsPlastic { get; }
 
-    bool IsExcitatory { get; }
-
     bool CanSnapshot { get; }
 
     ValueTask<SynapseConduction> ConductAsync(
@@ -101,7 +103,7 @@ public interface ISynapse
         float preSynapticActivation,
         CancellationToken ct = default);
 
-    SynapseWeight ApplyPlasticity(OutcomeValence outcome, float eligibilityStrength, LearningRate learningRate);
+    SynapseWeight ApplyPlasticity(OutcomeValence outcome, float eligibility, float learningRate);
 
     SynapseSnapshot ToSnapshot();
 }

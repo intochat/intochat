@@ -48,7 +48,6 @@ public sealed class DigitalBrainSpecificationFacts
         services.AddDigitalBrain(brainId, opts =>
         {
             opts.Propagation.DefaultActivationThreshold = 0.70f;
-            opts.Propagation.MembraneHalfLife = TimeSpan.FromSeconds(20);
             opts.Plasticity.LearningRate = 0.25f;
         });
 
@@ -61,7 +60,7 @@ public sealed class DigitalBrainSpecificationFacts
     }
 
     [Fact]
-    public async Task ScientistA_Exports_Synapses_To_Json_And_ScientistB_Asks_And_Refines_LearnedDelta()
+    public async Task ScientistA_Exports_Signed_WeightedSynapses_To_Json_And_ScientistB_Asks_And_Refines_LearnedDelta()
     {
         var navierSolverType = NeuronType.Parse("solver.navier");
         var naiveLinearType = NeuronType.Parse("solver.linear-naive");
@@ -70,18 +69,18 @@ public sealed class DigitalBrainSpecificationFacts
 
         await using var aliceBrain = new BrainBuilder(BrainId.Parse("scientist-alice")).Build();
 
-        await aliceBrain.ConnectAsync(new ExcitatorySynapse(
+        await aliceBrain.ConnectAsync(new WeightedSynapse(
             id: navierSynapseId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForType(navierSolverType),
-            baseWeight: 0.84f,
+            baseWeight: +0.84f,
             signalFilter: SignalSpecifications.OfType<ThermalGradientAnomalyObserved>()));
 
-        await aliceBrain.ConnectAsync(new InhibitorySynapse(
+        await aliceBrain.ConnectAsync(new WeightedSynapse(
             id: deadEndSynapseId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForType(naiveLinearType),
-            negativeBaseWeight: -0.95f,
+            baseWeight: -0.95f,
             signalFilter: SignalSpecifications.OfType<ThermalGradientAnomalyObserved>()));
 
         var exportedSnapshots = aliceBrain.GetSynapses();
@@ -110,7 +109,7 @@ public sealed class DigitalBrainSpecificationFacts
         Assert.Equal("Navier-Thermal-v2", reply.SolverName);
 
         await bobBrain.FeedbackAsync(experimentTraceId, OutcomeValence.Positive);
-        var refinedNavier = bobBrain.GetSynapses().OfType<ExcitatorySynapseSnapshot>().Single(s => s.Id == navierSynapseId);
+        var refinedNavier = bobBrain.GetSynapses().OfType<WeightedSynapseSnapshot>().Single(s => s.Id == navierSynapseId);
         Assert.True(refinedNavier.LearnedDelta > 0f);
     }
 
@@ -140,7 +139,7 @@ public sealed class DigitalBrainSpecificationFacts
                 "Blocks recursive force deletion commands."),
             vetoReason: "Destructive rm -rf blocked by VetoSynapse."));
 
-        await brain.ConnectAsync(new ExcitatorySynapse(
+        await brain.ConnectAsync(new WeightedSynapse(
             id: SynapseId.Parse("route.to-shell"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForType(shellType),
@@ -148,7 +147,7 @@ public sealed class DigitalBrainSpecificationFacts
             signalFilter: SignalSpecifications.OfType<ShellCommandExecutionRequested>()));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await brain.ConnectAsync(new ExcitatorySynapse(
+            async () => await brain.ConnectAsync(new WeightedSynapse(
                 id: guardId,
                 source: NeuronSpecifications.Any(),
                 target: NeuronSpecifications.ForType(shellType),
@@ -193,7 +192,7 @@ public sealed class DigitalBrainSpecificationFacts
             closeConcept,
             () => matchedByMeaning = true));
 
-        await brain.ConnectAsync(new ExcitatorySynapse(
+        await brain.ConnectAsync(new WeightedSynapse(
             id: SynapseId.Parse("synapse.meaning-addressed"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.NearMeaning(thermalConcept, minimumSimilarity: 0.95f),
@@ -207,11 +206,10 @@ public sealed class DigitalBrainSpecificationFacts
     }
 
     [Fact]
-    public async Task TimeBased_MembranePotentials_And_BrainOn_Support_MultiInput_Convergence_And_Durable_Cursors()
+    public async Task Deterministic_SameHop_Summation_And_BrainOn_Support_MultiInput_Convergence_And_Durable_Cursors()
     {
         var signalStream = new InMemorySignalStream();
         await using var brain = new BrainBuilder(BrainId.Parse("reactive-convergence-brain"))
-            .Configure(opts => opts.Propagation.MembraneHalfLife = TimeSpan.FromSeconds(30))
             .WithSignalStream(signalStream)
             .Build();
 
@@ -226,20 +224,24 @@ public sealed class DigitalBrainSpecificationFacts
                 return [new CanaryDeploymentApproved("production-eu")];
             }));
 
-        await brain.ConnectAsync(new ExcitatorySynapse(
+        await brain.ConnectAsync(new WeightedSynapse(
             id: SynapseId.Parse("synapse.converging-evidence"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForNeuron(canaryNeuronId),
-            baseWeight: 0.35f,
+            baseWeight: 0.45f,
             signalFilter: SignalSpecifications.OfType<ConvergingEvidenceObserved>()));
 
         await brain.PublishAsync(new ConvergingEvidenceObserved("StaticAnalysisClean"));
         Assert.Equal(0, canaryApprovedCount);
 
-        await brain.PublishAsync(new ConvergingEvidenceObserved("IntegrationSuiteGreen"));
-        Assert.Equal(0, canaryApprovedCount);
+        await foreach (var _ in brain.StimulateAsync(
+        [
+            new ConvergingEvidenceObserved("StaticAnalysisClean"),
+            new ConvergingEvidenceObserved("IntegrationSuiteGreen"),
+        ]))
+        {
+        }
 
-        await brain.PublishAsync(new ConvergingEvidenceObserved("LatencyBudgetVerified"));
         Assert.Equal(1, canaryApprovedCount);
 
         var targetRepoId = new NeuronId(brain.Id, NeuronType.Parse("github.repository"), NeuronKey.Parse("intochat-core"));
