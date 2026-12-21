@@ -1,48 +1,63 @@
+using System.Collections.Immutable;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 
 namespace DigitalBrain;
 
 public sealed class Embedding : IEquatable<Embedding>
 {
-    private readonly float[] _values;
+    public Embedding(string space, ReadOnlySpan<float> values)
+        : this(space, ImmutableCollectionsMarshal.AsImmutableArray(values.ToArray()))
+    {
+    }
 
     [JsonConstructor]
-    public Embedding(string space, float[] values)
+    [OverloadResolutionPriority(1)]
+    public Embedding(string space, ImmutableArray<float> values)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(space);
-        ArgumentNullException.ThrowIfNull(values);
-        if (values.Length == 0) { throw new ArgumentException("Embedding values cannot be empty.", nameof(values)); }
-
-        var copy = new float[values.Length];
-        for (var i = 0; i < values.Length; i++)
+        if (values.IsDefaultOrEmpty)
         {
-            if (!float.IsFinite(values[i])) { throw new ArgumentOutOfRangeException(nameof(values), "Embedding values must be finite."); }
-            copy[i] = values[i];
+            throw new ArgumentException("Embedding values cannot be empty.", nameof(values));
+        }
+
+        var span = values.AsSpan();
+        for (var i = 0; i < span.Length; i++)
+        {
+            if (!float.IsFinite(span[i]))
+            {
+                throw new ArgumentOutOfRangeException(nameof(values), "Embedding values must be finite.");
+            }
         }
 
         Space = space;
-        _values = copy;
+        Values = values;
     }
 
     public string Space { get; }
 
-    public float[] Values => [.. _values];
+    public ImmutableArray<float> Values { get; }
 
     [JsonIgnore]
-    public int Dimensions => _values.Length;
+    public int Dimensions => Values.Length;
 
     [JsonIgnore]
-    public ReadOnlySpan<float> Span => _values;
+    public ReadOnlySpan<float> Span => Values.AsSpan();
 
     public Embedding ToUnit()
     {
-        var norm = TensorPrimitives.Norm(_values);
-        if (norm <= DgiMath.Epsilon) { throw new InvalidOperationException("Cannot normalize a zero-magnitude embedding."); }
+        var span = Values.AsSpan();
+        var norm = TensorPrimitives.Norm(span);
+        if (norm <= 1e-6f)
+        {
+            throw new InvalidOperationException("Cannot normalize a zero-magnitude embedding.");
+        }
 
-        var normalized = new float[_values.Length];
-        TensorPrimitives.Divide(_values, norm, normalized);
-        return new Embedding(Space, normalized);
+        var normalized = new float[span.Length];
+        TensorPrimitives.Divide(span, norm, normalized);
+        return new Embedding(Space, ImmutableCollectionsMarshal.AsImmutableArray(normalized));
     }
 
     public float CosineSimilarityTo(Embedding other)
@@ -54,7 +69,7 @@ public sealed class Embedding : IEquatable<Embedding>
                 $"Cannot compare embeddings from space '{Space}' ({Dimensions}d) and '{other.Space}' ({other.Dimensions}d).");
         }
 
-        var similarity = TensorPrimitives.CosineSimilarity(_values, other._values);
+        var similarity = TensorPrimitives.CosineSimilarity(Values.AsSpan(), other.Values.AsSpan());
         return float.IsFinite(similarity) ? Math.Clamp(similarity, -1f, 1f) : 0f;
     }
 
@@ -71,7 +86,7 @@ public sealed class Embedding : IEquatable<Embedding>
     public bool Equals(Embedding? other)
         => other is not null
             && string.Equals(Space, other.Space, StringComparison.Ordinal)
-            && _values.AsSpan().SequenceEqual(other._values);
+            && Values.AsSpan().SequenceEqual(other.Values.AsSpan());
 
     public override bool Equals(object? obj) => obj is Embedding other && Equals(other);
 
@@ -79,7 +94,8 @@ public sealed class Embedding : IEquatable<Embedding>
     {
         var hash = new HashCode();
         hash.Add(Space, StringComparer.Ordinal);
-        for (var i = 0; i < _values.Length; i++) { hash.Add(_values[i]); }
+        var span = Values.AsSpan();
+        for (var i = 0; i < span.Length; i++) { hash.Add(span[i]); }
         return hash.ToHashCode();
     }
 }

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Configuration;
 using DigitalBrain.Serialization;
+using DigitalBrain.Streams;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit;
@@ -14,36 +14,66 @@ public sealed partial class CustomTestSignalJsonContext : JsonSerializerContext;
 public sealed class ConfigAndSerializationFacts
 {
     [Fact]
-    public void DefaultBrainConfigIsValid()
+    public void DefaultBrainOptionsIsValid()
     {
-        BrainConfig.Default.EnsureValid();
-        Assert.InRange(BrainConfig.Default.DefaultThreshold, 0.01f, 0.99f);
+        _ = BrainOptions.Default.Validate();
+        Assert.InRange(BrainOptions.Default.DefaultThreshold, 0.01f, 0.99f);
     }
 
     [Theory]
     [InlineData(0f)]
     [InlineData(1f)]
     [InlineData(float.NaN)]
-    public void BrainConfigRejectsOutOfRangeThreshold(float threshold)
+    public void BrainOptionsRejectsOutOfRangeThreshold(float threshold)
     {
-        var config = BrainConfig.Default with { DefaultThreshold = threshold };
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => config.EnsureValid());
+        var options = BrainOptions.Default with { DefaultThreshold = threshold };
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.Validate());
     }
 
     [Theory]
     [InlineData(0f)]
     [InlineData(1.5f)]
-    public void BrainConfigRejectsInvalidLearningRate(float learningRate)
+    public void LearningOptionsRejectsInvalidRate(float rate)
     {
-        var config = BrainConfig.Default with { LearningRate = learningRate };
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => config.EnsureValid());
+        var options = BrainOptions.Default with { Learning = new LearningOptions { Rate = rate } };
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.Validate());
     }
 
     [Fact]
-    public void BrainConfigRejectsInvalidBufferCapacity()
+    public void InMemorySignalStreamOptionsRejectsInvalidBufferCapacity()
     {
-        var config = BrainConfig.Default with { SubscriberBufferCapacity = 0 };
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => config.EnsureValid());
+        var options = InMemorySignalStreamOptions.Default with { SubscriberBufferCapacity = 0 };
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => options.Validate());
+    }
+
+    [Fact]
+    public void NeuronTargetRejectsInvalidStates()
+    {
+        _ = Assert.Throws<ArgumentException>(() => NeuronTarget.OfAddress("bad/type", "k1"));
+        _ = Assert.Throws<ArgumentException>(() => NeuronTarget.OfAddress("worker", "/bad"));
+        _ = Assert.Throws<ArgumentException>(() => NeuronTarget.OfType(" "));
+        _ = Assert.Throws<ArgumentNullException>(() => NeuronTarget.SimilarTo(null!, 0.5f));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => NeuronTarget.SimilarTo(new Embedding("default", [1f, 0f]), float.NaN));
+    }
+
+    [Fact]
+    public void JsonRegistryRoundTripsAllNeuronTargets()
+    {
+        var embedding = new Embedding("default", [1f, 0f, 0f]);
+        NeuronTarget[] targets =
+        [
+            NeuronTarget.All,
+            NeuronTarget.OfAddress("worker", "n1"),
+            NeuronTarget.OfType("worker"),
+            NeuronTarget.SimilarTo(embedding, 0.8f),
+        ];
+
+        foreach (var target in targets)
+        {
+            var json = JsonSerializer.Serialize(target, DigitalBrainJsonRegistry.DefaultOptions);
+            var restored = JsonSerializer.Deserialize<NeuronTarget>(json, DigitalBrainJsonRegistry.DefaultOptions);
+            Assert.Equal(target, restored);
+        }
     }
 
     [Fact]
@@ -63,24 +93,25 @@ public sealed class ConfigAndSerializationFacts
     }
 
     [Fact]
-    public void JsonRegistryRoundTripsPlasticSynapseWithSemanticSelector()
+    public void JsonRegistryRoundTripsLearningSynapseWithNearTarget()
     {
         var embedding = new Embedding("default", [1f, 0f, 0f]);
         ISynapse synapse = new Synapse(
             new SynapseId("syn:1"),
-            NeuronSelector.Any,
-            NeuronSelector.Near(embedding, 0.8f),
+            NeuronTarget.All,
+            NeuronTarget.SimilarTo(embedding, 0.8f),
             0.75f,
-            plastic: true,
-            signalType: SignalTypes.Of<CustomTestSignal>());
+            canLearn: true,
+            signalType: SignalTypes.Of<PingSignal>());
 
         var json = JsonSerializer.Serialize(synapse, DigitalBrainJsonRegistry.DefaultOptions);
         var restored = JsonSerializer.Deserialize<ISynapse>(json, DigitalBrainJsonRegistry.DefaultOptions);
 
-        var plastic = Assert.IsType<Synapse>(restored);
-        Assert.Equal(new SynapseId("syn:1"), plastic.Id);
-        Assert.Equal(0.75f, plastic.BaseWeight);
-        Assert.True(plastic.Plastic);
-        Assert.Equal(embedding, plastic.Target.NearMeaning);
+        var learning = Assert.IsType<Synapse>(restored);
+        Assert.Equal(new SynapseId("syn:1"), learning.Id);
+        Assert.Equal(0.75f, learning.BaseWeight);
+        Assert.True(learning.CanLearn);
+        var near = Assert.IsType<NeuronTarget.Near>(learning.Target);
+        Assert.Equal(embedding, near.Meaning);
     }
 }

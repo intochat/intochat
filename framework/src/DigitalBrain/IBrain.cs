@@ -47,7 +47,7 @@ public interface IBrain : IAsyncDisposable
         CancellationToken ct = default);
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
-        NeuronSelector? sourceFilter = null,
+        NeuronTarget? sourceFilter = null,
         string? subscriptionId = null,
         long? resumeAfterCursor = null,
         CancellationToken ct = default) where TSignal : Signal;
@@ -57,10 +57,10 @@ public interface IBrain : IAsyncDisposable
         string? subscriptionId = null,
         long? resumeAfterCursor = null,
         CancellationToken ct = default) where TSignal : Signal
-        => On<TSignal>(NeuronSelector.For(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
+        => On<TSignal>(NeuronTarget.Of(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
 
-    ValueTask FeedbackAsync(
+    ValueTask LearnAsync(
         string traceId,
-        float outcome,
+        float reward,
         CancellationToken ct = default);
 }

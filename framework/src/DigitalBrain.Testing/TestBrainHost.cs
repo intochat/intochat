@@ -1,4 +1,3 @@
-using DigitalBrain.Configuration;
 using DigitalBrain.Streams;
 using DigitalBrain.Topology;
 using Microsoft.Extensions.Time.Testing;
@@ -44,13 +43,13 @@ public sealed class TestBrainHost : IAsyncDisposable
 
     public static TestBrainHost Create(
         string brainId = "test-brain",
-        BrainConfig? config = null,
+        BrainOptions? options = null,
         DateTimeOffset? startTime = null,
         ISignalStream? signalStream = null)
     {
         var time = new FakeTimeProvider(startTime ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var graph = new InMemorySynapseGraph();
-        var brain = new Brain(new BrainId(brainId), config, synapseGraph: graph, signalStream: signalStream, timeProvider: time);
+        var brain = new Brain(new BrainId(brainId), options, synapseGraph: graph, signalStream: signalStream, timeProvider: time);
         return new TestBrainHost(brain, graph, time, new SignalRecorder());
     }
 

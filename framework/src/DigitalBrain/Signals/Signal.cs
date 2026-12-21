@@ -12,7 +12,13 @@ public static class SignalTypes
     public static void Register<TSignal>(string alias) where TSignal : Signal
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
-        Cache[typeof(TSignal)] = alias;
+        var type = typeof(TSignal);
+        var existing = Cache.GetOrAdd(type, alias);
+        if (!string.Equals(existing, alias, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Signal type '{type.Name}' is already registered as '{existing}' and cannot be re-registered as '{alias}'.");
+        }
     }
 
     public static string Of<TSignal>() where TSignal : Signal => Resolve(typeof(TSignal));

@@ -1,14 +1,12 @@
-using DigitalBrain.Configuration;
-
 namespace DigitalBrain.Testing.Silo;
 
 public sealed class SiloConformanceFixture : IAsyncDisposable
 {
     private readonly List<TestBrainHost> _hosts = [];
 
-    public TestBrainHost CreateHost(string brainId = "silo-conformance", BrainConfig? config = null)
+    public TestBrainHost CreateHost(string brainId = "silo-conformance", BrainOptions? options = null)
     {
-        var host = TestBrainHost.Create(brainId, config);
+        var host = TestBrainHost.Create(brainId, options);
         _hosts.Add(host);
         return host;
     }

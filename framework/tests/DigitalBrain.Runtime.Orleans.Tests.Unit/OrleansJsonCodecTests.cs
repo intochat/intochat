@@ -52,9 +52,9 @@ public sealed class OrleansJsonCodecTests
         var target = new NeuronId(brain, "motor", "m1");
         ISynapse[] synapses =
         [
-            new Synapse(new SynapseId("s-w"), NeuronSelector.Any, NeuronSelector.For(target), 0.75f),
-            new Synapse(new SynapseId("s-p"), NeuronSelector.Any, NeuronSelector.For(target), 0.5f, 0.12f, plastic: true),
-            new VetoSynapse(new SynapseId("s-v"), NeuronSelector.Any, NeuronSelector.For(target)),
+            new Synapse(new SynapseId("s-w"), NeuronTarget.All, NeuronTarget.Of(target), 0.75f),
+            new Synapse(new SynapseId("s-p"), NeuronTarget.All, NeuronTarget.Of(target), 0.5f, 0.12f, canLearn: true),
+            new VetoSynapse(new SynapseId("s-v"), NeuronTarget.All, NeuronTarget.Of(target)),
         ];
 
         var payload = codec.Encode(synapses);
@@ -62,9 +62,9 @@ public sealed class OrleansJsonCodecTests
 
         Assert.Equal(3, decoded.Length);
         _ = Assert.IsType<Synapse>(decoded[0]);
-        var plastic = Assert.IsType<Synapse>(decoded[1]);
-        Assert.True(plastic.Plastic);
-        Assert.Equal(0.12f, plastic.LearnedDelta);
+        var learning = Assert.IsType<Synapse>(decoded[1]);
+        Assert.True(learning.CanLearn);
+        Assert.Equal(0.12f, learning.LearnedDelta);
         _ = Assert.IsType<VetoSynapse>(decoded[2]);
     }
 }

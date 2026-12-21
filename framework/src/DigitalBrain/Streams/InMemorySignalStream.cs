@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using DigitalBrain.Configuration;
 
 namespace DigitalBrain.Streams;
 
@@ -13,13 +12,12 @@ public sealed class InMemorySignalStream : ISignalStream
     private readonly ConcurrentDictionary<SignalStreamTopic, BoundedTopicPartitionLog> _partitions = new();
     private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _committedCursors = new();
 
-    public InMemorySignalStream(BrainConfig? config = null)
+    public InMemorySignalStream(InMemorySignalStreamOptions? options = null)
     {
-        var cfg = config ?? BrainConfig.Default;
-        cfg.EnsureValid();
-        _maxRetainedPerTopic = cfg.MaxRetainedSignalsPerTopic;
-        _subscriberBufferCapacity = cfg.SubscriberBufferCapacity;
-        _fullMode = cfg.BackpressureMode switch
+        var opts = (options ?? InMemorySignalStreamOptions.Default).Validate();
+        _maxRetainedPerTopic = opts.MaxRetainedPerTopic;
+        _subscriberBufferCapacity = opts.SubscriberBufferCapacity;
+        _fullMode = opts.BackpressureMode switch
         {
             StreamBackpressureMode.DropOldest => BoundedChannelFullMode.DropOldest,
             StreamBackpressureMode.DropNewest => BoundedChannelFullMode.DropNewest,

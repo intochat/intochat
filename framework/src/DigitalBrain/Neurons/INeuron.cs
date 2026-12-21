@@ -17,7 +17,7 @@ public interface INeuron
 
 public abstract class NeuronBase(NeuronId id, float? threshold = null, Embedding? meaning = null) : INeuron
 {
-    public NeuronId Id { get; } = string.IsNullOrEmpty(id.Brain.Value)
+    public NeuronId Id { get; } = id.IsEmpty
         ? throw new ArgumentException("NeuronBase requires a valid NeuronId.", nameof(id))
         : id;
 
@@ -36,7 +36,7 @@ public readonly record struct NeuronDescriptor
 {
     public NeuronDescriptor(NeuronId id, float effectiveThreshold, Embedding? meaning = null)
     {
-        if (string.IsNullOrEmpty(id.Brain.Value)) { throw new ArgumentException("NeuronDescriptor requires a valid NeuronId.", nameof(id)); }
+        if (id.IsEmpty) { throw new ArgumentException("NeuronDescriptor requires a valid NeuronId.", nameof(id)); }
         if (!float.IsFinite(effectiveThreshold) || effectiveThreshold <= 0f || effectiveThreshold >= 1f)
         {
             throw new ArgumentOutOfRangeException(nameof(effectiveThreshold), "EffectiveThreshold must be in (0, 1).");

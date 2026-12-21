@@ -16,8 +16,8 @@ public sealed record CalculationCompleted(double Result) : Signal;
 
 public sealed record DivideByZeroVetoSynapse(
     SynapseId Id,
-    NeuronSelector Source,
-    NeuronSelector Target) : ISynapse
+    NeuronTarget Source,
+    NeuronTarget Target) : ISynapse
 {
     public SynapseEffect Evaluate(in SynapseContext context)
         => context.Stimulus.Payload is CalculateRequested { Operation: CalculatorOp.Divide, Right: 0d }
@@ -62,8 +62,8 @@ public static class CalculatorBrainWiring
         await brain.ConnectAsync(
             new Synapse(
                 new SynapseId("calc:route"),
-                NeuronSelector.Any,
-                NeuronSelector.For(neuronId),
+                NeuronTarget.All,
+                NeuronTarget.Of(neuronId),
                 0.9f,
                 signalType: SignalTypes.Of<CalculateRequested>()),
             ct);
@@ -71,8 +71,8 @@ public static class CalculatorBrainWiring
         await brain.ConnectAsync(
             new DivideByZeroVetoSynapse(
                 new SynapseId("calc:divisor-not-zero"),
-                NeuronSelector.Any,
-                NeuronSelector.For(neuronId)),
+                NeuronTarget.All,
+                NeuronTarget.Of(neuronId)),
             ct);
 
         return neuronId;

@@ -1,4 +1,4 @@
-using DigitalBrain.Plasticity;
+using DigitalBrain.Learning;
 using DigitalBrain.Topology;
 
 namespace DigitalBrain.Propagation;
@@ -15,7 +15,7 @@ internal static class SignalPropagator
 {
     public static IReadOnlyList<ActivatedNeuron> StepHop(
         ISynapseGraph synapseGraph,
-        PlasticityTracker plasticity,
+        SynapseLearning learning,
         IReadOnlyList<ActiveStimulus> hopStimuli,
         int hopDepth,
         int maxFrontierWidth)
@@ -25,7 +25,7 @@ internal static class SignalPropagator
         var accumulators = new Dictionary<NeuronId, TargetAccumulator>();
         foreach (var active in hopStimuli)
         {
-            EvaluateStimulusRoutes(synapseGraph, plasticity, active, hopDepth, accumulators);
+            EvaluateStimulusRoutes(synapseGraph, learning, active, hopDepth, accumulators);
         }
 
         return SelectFrontier(accumulators, maxFrontierWidth);
@@ -33,7 +33,7 @@ internal static class SignalPropagator
 
     private static void EvaluateStimulusRoutes(
         ISynapseGraph synapseGraph,
-        PlasticityTracker plasticity,
+        SynapseLearning learning,
         ActiveStimulus active,
         int hopDepth,
         Dictionary<NeuronId, TargetAccumulator> accumulators)
@@ -42,7 +42,7 @@ internal static class SignalPropagator
         {
             if (!accumulators.TryGetValue(route.Target.Id, out var acc))
             {
-                acc = new TargetAccumulator(route.Target, plasticity);
+                acc = new TargetAccumulator(route.Target, learning);
                 accumulators.Add(route.Target.Id, acc);
             }
 
@@ -62,14 +62,20 @@ internal static class SignalPropagator
             if (acc.TryActivate(out var neuron)) { activated.Add(neuron); }
         }
 
-        return [.. activated.OrderByDescending(static item => item.ActivationScore).Take(maxFrontierWidth)];
+        activated.Sort(static (a, b) => b.ActivationScore.CompareTo(a.ActivationScore));
+        if (activated.Count > maxFrontierWidth)
+        {
+            activated.RemoveRange(maxFrontierWidth, activated.Count - maxFrontierWidth);
+        }
+
+        return activated;
     }
 
-    private sealed class TargetAccumulator(NeuronDescriptor target, PlasticityTracker plasticity)
+    private sealed class TargetAccumulator(NeuronDescriptor target, SynapseLearning learning)
     {
         private readonly List<SignalEnvelope> _stimuli = [];
         private readonly HashSet<string> _seenIds = new(StringComparer.Ordinal);
-        private readonly List<(string TraceId, SynapseId Id, float PreActivation, int HopDepth)> _plastic = [];
+        private readonly List<(string TraceId, SynapseId Id, float PreActivation, int HopDepth)> _tracked = [];
         private SignalEnvelope? _primary;
         private float _primaryWeight;
         private float _totalCurrent;
@@ -78,7 +84,7 @@ internal static class SignalPropagator
         public void Apply(SynapseId synapseId, in SynapseContext context, in SynapseEffect effect)
         {
             if (effect.Veto) { _vetoed = true; return; }
-            if (!float.IsFinite(effect.Current) || MathF.Abs(effect.Current) <= DgiMath.Epsilon) { return; }
+            if (!float.IsFinite(effect.Current) || MathF.Abs(effect.Current) <= 1e-6f) { return; }
 
             _totalCurrent += effect.Current;
             if (_seenIds.Add(context.Stimulus.Id)) { _stimuli.Add(context.Stimulus); }
@@ -88,9 +94,9 @@ internal static class SignalPropagator
                 _primaryWeight = effect.Current;
             }
 
-            if (effect.RecordPlasticity)
+            if (effect.TrackLearning)
             {
-                _plastic.Add((context.Stimulus.TraceId, synapseId, context.SourceActivation, context.HopDepth));
+                _tracked.Add((context.Stimulus.TraceId, synapseId, context.SourceActivation, context.HopDepth));
             }
         }
 
@@ -102,9 +108,9 @@ internal static class SignalPropagator
             var squashed = MathF.Tanh(_totalCurrent);
             if (squashed < target.EffectiveThreshold || squashed <= 0f) { return false; }
 
-            foreach (var (traceId, id, preActivation, hopDepth) in _plastic)
+            foreach (var (traceId, id, preActivation, hopDepth) in _tracked)
             {
-                plasticity.Record(traceId, id, preActivation, squashed, hopDepth);
+                learning.Record(traceId, id, preActivation, squashed, hopDepth);
             }
 
             activated = new ActivatedNeuron(target.Id, squashed, _primary, _stimuli);

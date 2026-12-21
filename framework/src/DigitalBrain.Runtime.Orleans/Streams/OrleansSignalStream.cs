@@ -16,10 +16,6 @@ public sealed class OrleansSignalStream(
 {
     public const string PersistentStreamProviderName = "DigitalBrainPersistentStreams";
 
-    private readonly IServiceProvider _services = services ?? throw new ArgumentNullException(nameof(services));
-    private readonly IBrainPersistenceStore _store = store ?? throw new ArgumentNullException(nameof(store));
-    private readonly OrleansJsonCodec _codec = codec ?? throw new ArgumentNullException(nameof(codec));
-
     public async ValueTask<long> AppendAsync(
         SignalStreamTopic topic,
         SignalEnvelope envelope,
@@ -27,8 +23,8 @@ public sealed class OrleansSignalStream(
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ct.ThrowIfCancellationRequested();
-        var utf8 = _codec.Serialize(envelope);
-        var sequence = await _store.AppendSignalWalAsync(topic, utf8, envelope.OccurredAt, ct);
+        var utf8 = codec.Serialize(envelope);
+        var sequence = await store.AppendSignalWalAsync(topic, utf8, envelope.OccurredAt, ct);
         var stream = GetPersistentStream(topic);
         await stream.OnNextAsync(new SequencedOrleansPayload(sequence, utf8));
         return sequence;
@@ -57,7 +53,7 @@ public sealed class OrleansSignalStream(
             {
                 if (live.Sequence <= lastYielded) { continue; }
                 lastYielded = live.Sequence;
-                yield return new SequencedSignalEnvelope(live.Sequence, _codec.Deserialize<SignalEnvelope>(live.Utf8Json));
+                yield return new SequencedSignalEnvelope(live.Sequence, codec.Deserialize<SignalEnvelope>(live.Utf8Json));
                 await AutoCommitAsync(topic, durableSubscriptionId, live.Sequence, ct);
             }
         }
@@ -69,13 +65,13 @@ public sealed class OrleansSignalStream(
         string subscriptionId,
         long cursor,
         CancellationToken ct = default)
-        => _store.CommitStreamCursorAsync(topic, subscriptionId, cursor, ct);
+        => store.CommitStreamCursorAsync(topic, subscriptionId, cursor, ct);
 
     public ValueTask<long?> GetCommittedCursorAsync(
         SignalStreamTopic topic,
         string subscriptionId,
         CancellationToken ct = default)
-        => _store.GetStreamCursorAsync(topic, subscriptionId, ct);
+        => store.GetStreamCursorAsync(topic, subscriptionId, ct);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -86,7 +82,7 @@ public sealed class OrleansSignalStream(
 
     private IAsyncStream<SequencedOrleansPayload> GetPersistentStream(SignalStreamTopic topic)
     {
-        var provider = _services.GetRequiredKeyedService<IStreamProvider>(PersistentStreamProviderName);
+        var provider = services.GetRequiredKeyedService<IStreamProvider>(PersistentStreamProviderName);
         var streamId = StreamId.Create($"digitalbrain.signals.{topic.SignalType}", topic.Brain.Value);
         return provider.GetStream<SequencedOrleansPayload>(streamId);
     }
@@ -100,7 +96,7 @@ public sealed class OrleansSignalStream(
         if (resumeAfterCursor is not null) { return resumeAfterCursor.Value; }
         if (!string.IsNullOrWhiteSpace(durableSubscriptionId))
         {
-            var committed = await _store.GetStreamCursorAsync(topic, durableSubscriptionId, ct);
+            var committed = await store.GetStreamCursorAsync(topic, durableSubscriptionId, ct);
             if (committed is not null) { return committed.Value; }
         }
 
@@ -115,11 +111,11 @@ public sealed class OrleansSignalStream(
         var cursor = startAfter;
         while (true)
         {
-            var batch = await _store.ReadSignalWalAsync(topic, cursor, 256, ct);
+            var batch = await store.ReadSignalWalAsync(topic, cursor, 256, ct);
             if (batch.Count == 0) { yield break; }
             foreach (var entry in batch)
             {
-                var envelope = _codec.Deserialize<SignalEnvelope>(entry.EnvelopeUtf8);
+                var envelope = codec.Deserialize<SignalEnvelope>(entry.EnvelopeUtf8);
                 cursor = entry.Sequence;
                 yield return new SequencedSignalEnvelope(entry.Sequence, envelope);
             }

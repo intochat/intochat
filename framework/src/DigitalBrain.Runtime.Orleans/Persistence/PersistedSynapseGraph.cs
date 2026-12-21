@@ -8,12 +8,10 @@ public sealed class PersistedSynapseGraph(
     BrainId brainId,
     IBrainPersistenceStore store,
     OrleansJsonCodec codec,
-    TimeProvider? timeProvider = null) : ISynapseGraph, IDisposable
+    TimeProvider? timeProvider = null) : ISynapseGraph
 {
     private readonly SemaphoreSlim _persistenceGate = new(1, 1);
     private readonly InMemorySynapseGraph _inner = new();
-    private readonly IBrainPersistenceStore _store = store ?? throw new ArgumentNullException(nameof(store));
-    private readonly OrleansJsonCodec _codec = codec ?? throw new ArgumentNullException(nameof(codec));
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public async ValueTask HydrateAsync(CancellationToken ct = default)
@@ -21,10 +19,10 @@ public sealed class PersistedSynapseGraph(
         await _persistenceGate.WaitAsync(ct);
         try
         {
-            var persisted = await _store.LoadSynapsesAsync(brainId, ct);
+            var persisted = await store.LoadSynapsesAsync(brainId, ct);
             foreach (var record in persisted)
             {
-                var synapse = _codec.Deserialize<ISynapse>(record.SynapseUtf8);
+                var synapse = codec.Deserialize<ISynapse>(record.SynapseUtf8);
                 await _inner.SetAsync(synapse, ct);
             }
         }
@@ -76,7 +74,7 @@ public sealed class PersistedSynapseGraph(
         try
         {
             if (!_inner.TryGetSynapse(synapseId, out _)) { return false; }
-            _ = await _store.DeleteSynapseAsync(brainId, synapseId, ct);
+            _ = await store.DeleteSynapseAsync(brainId, synapseId, ct);
             return await _inner.DisconnectAsync(synapseId, ct);
         }
         finally { _ = _persistenceGate.Release(); }
@@ -90,12 +88,16 @@ public sealed class PersistedSynapseGraph(
     public IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(NeuronId? publisherId)
         => _inner.ResolveOutgoingRoutes(publisherId);
 
-    public void Dispose() => _persistenceGate.Dispose();
+    public ValueTask DisposeAsync()
+    {
+        _persistenceGate.Dispose();
+        return ValueTask.CompletedTask;
+    }
 
     private ValueTask PersistUpsertCoreAsync(ISynapse synapse, CancellationToken ct)
     {
-        var utf8 = _codec.Serialize(synapse);
+        var utf8 = codec.Serialize(synapse);
         var record = new PersistedSynapseRecord(synapse.Id, utf8, _timeProvider.GetUtcNow());
-        return _store.UpsertSynapseAsync(brainId, record, ct);
+        return store.UpsertSynapseAsync(brainId, record, ct);
     }
 }
