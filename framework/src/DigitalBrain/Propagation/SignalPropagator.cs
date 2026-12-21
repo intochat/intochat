@@ -9,7 +9,8 @@ public readonly record struct SynapsePropagationContext(
     SignalEnvelope Stimulus,
     float SourceActivation,
     NeuronDescriptor Target,
-    int HopDepth);
+    int HopDepth,
+    float? LiveEffectiveWeight = null);
 
 public interface ISynapseTargetAccumulator
 {
@@ -68,12 +69,10 @@ public sealed class SignalPropagator : ISignalPropagator
         ArgumentNullException.ThrowIfNull(hopStimuli);
         ArgumentOutOfRangeException.ThrowIfNegative(hopDepth);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxFrontierWidth, 1);
-
         if (hopStimuli.Count == 0) { return new PropagationStepResult([], []); }
 
         var accumulators = new Dictionary<NeuronId, TargetNeuronState>();
         var diagnostics = new List<HopDiagnostic>();
-
         foreach (var active in hopStimuli)
         {
             EvaluateStimulusRoutes(synapseGraph, plasticity, active, hopDepth, accumulators, diagnostics);
@@ -99,8 +98,9 @@ public sealed class SignalPropagator : ISignalPropagator
                 accumulators.Add(route.Target.Id, state);
             }
 
-            var context = new SynapsePropagationContext(active.Envelope, active.SourceActivation, route.Target, hopDepth);
-            state.BeginRoute(in context);
+            var context = new SynapsePropagationContext(
+                active.Envelope, active.SourceActivation, route.Target, hopDepth, route.LiveEffectiveWeight);
+            state.BeginRoute(in context, route.Synapse.Ring);
             route.Synapse.Propagate(in context, state);
         }
     }
@@ -112,16 +112,14 @@ public sealed class SignalPropagator : ISignalPropagator
         var activated = new List<ActivatedNeuron>();
         foreach (var (_, state) in accumulators)
         {
-            if (state.TryResolveActivation(out var neuron))
-            {
-                activated.Add(neuron);
-            }
+            if (state.TryResolveActivation(out var neuron)) { activated.Add(neuron); }
         }
 
-        return [.. activated
-            .OrderByDescending(static item => item.ActivationScore)
-            .Take(maxFrontierWidth)];
+        return [.. activated.OrderByDescending(static item => item.ActivationScore).Take(maxFrontierWidth)];
     }
+
+    private readonly record struct BufferedPlasticTraversal(
+        CausalTraceId TraceId, SynapseId SynapseId, float PreActivation, int HopDepth);
 
     private sealed class TargetNeuronState(
         NeuronDescriptor target,
@@ -130,7 +128,9 @@ public sealed class SignalPropagator : ISignalPropagator
     {
         private readonly List<SignalEnvelope> _stimuli = [];
         private readonly HashSet<SignalId> _seenStimulusIds = [];
+        private readonly List<BufferedPlasticTraversal> _bufferedPlastic = [];
         private SynapsePropagationContext _currentContext;
+        private AuthorityRing _currentSynapseRing;
         private SignalEnvelope? _primaryStimulus;
         private float _primaryContribution = float.NegativeInfinity;
         private float _totalCurrent;
@@ -139,7 +139,13 @@ public sealed class SignalPropagator : ISignalPropagator
         private float? _forcedScore;
         private bool _isVetoed;
 
-        public void BeginRoute(in SynapsePropagationContext context) => _currentContext = context;
+        private bool IsRingBlocked => _currentSynapseRing > target.Ring;
+
+        public void BeginRoute(in SynapsePropagationContext context, AuthorityRing synapseRing)
+        {
+            _currentContext = context;
+            _currentSynapseRing = synapseRing;
+        }
 
         public void AddCurrent(float current)
         {
@@ -150,42 +156,40 @@ public sealed class SignalPropagator : ISignalPropagator
 
         public void ScaleGain(float multiplier)
         {
-            if (!float.IsFinite(multiplier) || multiplier < 0f) { return; }
+            if (IsRingBlocked || !float.IsFinite(multiplier) || multiplier < 0f) { return; }
             _gainMultiplier *= multiplier;
         }
 
         public void ShiftThreshold(float delta)
         {
-            if (!float.IsFinite(delta)) { return; }
+            if (IsRingBlocked || !float.IsFinite(delta)) { return; }
             _thresholdShift += delta;
         }
 
         public void ForceActivate(float activationScore = 1.0f)
         {
-            if (!float.IsFinite(activationScore) || activationScore <= 0f) { return; }
+            if (IsRingBlocked || !float.IsFinite(activationScore) || activationScore <= 0f) { return; }
             var clamped = Math.Clamp(activationScore, 1e-4f, 1.0f);
             _forcedScore = _forcedScore is { } existing ? MathF.Max(existing, clamped) : clamped;
             RecordContributingStimulus(clamped);
         }
 
-        public void Veto() => _isVetoed = true;
+        public void Veto()
+        {
+            if (IsRingBlocked) { return; }
+            _isVetoed = true;
+        }
 
         public void EmitDiagnostic(Signal diagnostic)
         {
             ArgumentNullException.ThrowIfNull(diagnostic);
             diagnostics.Add(new HopDiagnostic(
-                diagnostic,
-                _currentContext.Stimulus.TraceId,
-                _currentContext.Stimulus.Id,
-                _currentContext.Stimulus.Publisher));
+                diagnostic, _currentContext.Stimulus.TraceId, _currentContext.Stimulus.Id, _currentContext.Stimulus.Publisher));
         }
 
         public void RecordPlasticTraversal(SynapseId synapseId)
-            => plasticity.RecordCausalTraversal(
-                _currentContext.Stimulus.TraceId,
-                synapseId,
-                _currentContext.SourceActivation,
-                _currentContext.HopDepth);
+            => _bufferedPlastic.Add(new BufferedPlasticTraversal(
+                _currentContext.Stimulus.TraceId, synapseId, _currentContext.SourceActivation, _currentContext.HopDepth));
 
         public bool TryResolveActivation(out ActivatedNeuron activated)
         {
@@ -194,10 +198,16 @@ public sealed class SignalPropagator : ISignalPropagator
 
             var squashed = MathF.Tanh(_totalCurrent * _gainMultiplier);
             var effectiveThreshold = Math.Clamp(target.EffectiveThreshold.Value + _thresholdShift, 1e-4f, 0.9999f);
-            var meetsThreshold = squashed >= effectiveThreshold;
-            if (_forcedScore is null && !meetsThreshold) { return false; }
+            if (_forcedScore is null && squashed < effectiveThreshold) { return false; }
 
             var finalScore = _forcedScore is { } forced ? MathF.Max(forced, squashed) : squashed;
+            if (finalScore <= 0f) { return false; }
+
+            foreach (var entry in _bufferedPlastic)
+            {
+                plasticity.RecordCausalTraversal(entry.TraceId, entry.SynapseId, entry.PreActivation, finalScore, entry.HopDepth);
+            }
+
             activated = new ActivatedNeuron(target.Id, finalScore, _primaryStimulus, _stimuli);
             return true;
         }
@@ -205,11 +215,7 @@ public sealed class SignalPropagator : ISignalPropagator
         private void RecordContributingStimulus(float contribution)
         {
             var stimulus = _currentContext.Stimulus;
-            if (_seenStimulusIds.Add(stimulus.Id))
-            {
-                _stimuli.Add(stimulus);
-            }
-
+            if (_seenStimulusIds.Add(stimulus.Id)) { _stimuli.Add(stimulus); }
             if (contribution > _primaryContribution || _primaryStimulus is null)
             {
                 _primaryContribution = contribution;

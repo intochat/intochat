@@ -1,25 +1,26 @@
 using DigitalBrain.Configuration;
+using DigitalBrain.Information;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
 using DigitalBrain.Streams;
 using DigitalBrain.Topology;
-using Microsoft.Extensions.Options;
 
 namespace DigitalBrain;
 
 public sealed class BrainBuilder
 {
     private readonly BrainId _brainId;
-    private BrainOptions _options;
+    private BrainConfig _config;
     private INeuronRuntime? _neuronRuntime;
     private ISynapseGraph? _synapseGraph;
     private ISignalPropagator? _propagator;
     private ISynapsePlasticity? _plasticity;
     private ISignalStream? _signalStream;
+    private IInformationStore? _informationStore;
     private TimeProvider? _timeProvider;
 
-    public BrainBuilder(BrainId brainId, IOptions<BrainOptions>? options = null)
+    public BrainBuilder(BrainId brainId, BrainConfig? config = null)
     {
         if (string.IsNullOrEmpty(brainId.Value))
         {
@@ -27,21 +28,20 @@ public sealed class BrainBuilder
         }
 
         _brainId = brainId;
-        _options = options?.Value is { } provided ? provided.Clone() : new BrainOptions();
+        _config = config ?? BrainConfig.Default;
     }
 
-    public BrainBuilder Configure(Action<BrainOptions> configure)
+    public BrainBuilder Configure(Func<BrainConfig, BrainConfig> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
-        configure(_options);
+        _config = configure(_config) ?? throw new InvalidOperationException("BrainConfig transform cannot return null.");
         return this;
     }
 
-    public BrainBuilder WithOptions(IOptions<BrainOptions> options)
+    public BrainBuilder WithConfig(BrainConfig config)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(options.Value);
-        _options = options.Value.Clone();
+        ArgumentNullException.ThrowIfNull(config);
+        _config = config;
         return this;
     }
 
@@ -80,6 +80,13 @@ public sealed class BrainBuilder
         return this;
     }
 
+    public BrainBuilder WithInformationStore(IInformationStore informationStore)
+    {
+        ArgumentNullException.ThrowIfNull(informationStore);
+        _informationStore = informationStore;
+        return this;
+    }
+
     public BrainBuilder WithTimeProvider(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -89,18 +96,16 @@ public sealed class BrainBuilder
 
     public IBrain Build()
     {
-        var frozenOptions = _options.Clone();
-        frozenOptions.EnsureValid(_brainId.Value);
-        var wrappedOptions = Options.Create(frozenOptions);
-
+        _config.EnsureValid();
         return new Brain(
             id: _brainId,
-            options: frozenOptions,
+            config: _config,
             neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(),
             synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(),
             propagator: _propagator ?? new SignalPropagator(),
-            plasticity: _plasticity ?? new EligibilityTracePlasticity(wrappedOptions),
-            signalStream: _signalStream ?? new InMemorySignalStream(wrappedOptions),
+            plasticity: _plasticity ?? new EligibilityTracePlasticity(_config.Plasticity),
+            signalStream: _signalStream ?? new InMemorySignalStream(_config.Streams),
+            informationStore: _informationStore ?? new InMemoryInformationStore(),
             timeProvider: _timeProvider ?? TimeProvider.System);
     }
 }

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Text.Json.Serialization;
 using DigitalBrain.Serialization;
 
@@ -15,12 +14,10 @@ public sealed class SignalContractAttribute(string contractId) : Attribute
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EphemeralSignalAttribute : Attribute;
 
-internal readonly record struct SignalTypeMetadata(SignalTypeId TypeId, bool IsEphemeral);
-
 [JsonConverter(typeof(ParsableStringJsonConverter<SignalTypeId>))]
 public readonly record struct SignalTypeId : IParsable<SignalTypeId>
 {
-    private static readonly ConcurrentDictionary<Type, SignalTypeMetadata> MemoizedMetadataByClrType = new();
+    private static readonly ConcurrentDictionary<Type, SignalTypeId> RegisteredByClrType = new();
 
     public SignalTypeId(string value)
     {
@@ -34,25 +31,17 @@ public readonly record struct SignalTypeId : IParsable<SignalTypeId>
 
     public string Value { get; }
 
-    public static SignalTypeId Of<TSignal>() where TSignal : Signal => InspectClrType(typeof(TSignal)).TypeId;
+    public static SignalTypeId Of<TSignal>() where TSignal : Signal => ForType(typeof(TSignal));
 
-    internal static SignalTypeMetadata InspectClrType(Type signalClrType)
+    public static void Register<TSignal>(SignalTypeId typeId) where TSignal : Signal
+        => RegisteredByClrType[typeof(TSignal)] = typeId;
+
+    internal static SignalTypeId ForType(Type clrType)
     {
-        ArgumentNullException.ThrowIfNull(signalClrType);
-        if (!typeof(Signal).IsAssignableFrom(signalClrType))
-        {
-            throw new ArgumentException($"Type '{signalClrType.FullName}' must derive from Signal.", nameof(signalClrType));
-        }
-
-        return MemoizedMetadataByClrType.GetOrAdd(signalClrType, static clrType =>
-        {
-            var contractAttr = clrType.GetCustomAttribute<SignalContractAttribute>(inherit: false);
-            var isEphemeral = clrType.IsDefined(typeof(EphemeralSignalAttribute), inherit: false);
-            var typeId = contractAttr is not null
-                ? contractAttr.ContractId
-                : new SignalTypeId((clrType.FullName ?? clrType.Name).Replace('+', '.'));
-            return new SignalTypeMetadata(typeId, isEphemeral);
-        });
+        ArgumentNullException.ThrowIfNull(clrType);
+        return RegisteredByClrType.GetOrAdd(
+            clrType,
+            static t => new SignalTypeId((t.FullName ?? t.Name).Replace('+', '.')));
     }
 
     public static SignalTypeId Parse(string s, IFormatProvider? provider = null)
@@ -66,10 +55,7 @@ public readonly record struct SignalTypeId : IParsable<SignalTypeId>
         return true;
     }
 
-    public static bool IsValid([NotNullWhen(true)] string? value)
-        => !string.IsNullOrWhiteSpace(value)
-           && value.Length <= 160
-           && !value.Any(static c => char.IsControl(c) || char.IsWhiteSpace(c));
+    public static bool IsValid([NotNullWhen(true)] string? value) => IdGuard.IsNoWhitespace(value, 160);
 
     public override string ToString() => Value ?? string.Empty;
 }
@@ -102,8 +88,7 @@ public readonly record struct SignalId : IParsable<SignalId>
         return true;
     }
 
-    public static bool IsValid([NotNullWhen(true)] string? value)
-        => !string.IsNullOrWhiteSpace(value) && value.Length <= 128 && !value.Any(char.IsControl);
+    public static bool IsValid([NotNullWhen(true)] string? value) => IdGuard.IsPrintable(value, 128);
 
     public override string ToString() => Value ?? string.Empty;
 }
@@ -136,8 +121,7 @@ public readonly record struct CausalTraceId : IParsable<CausalTraceId>
         return true;
     }
 
-    public static bool IsValid([NotNullWhen(true)] string? value)
-        => !string.IsNullOrWhiteSpace(value) && value.Length <= 128 && !value.Any(char.IsControl);
+    public static bool IsValid([NotNullWhen(true)] string? value) => IdGuard.IsPrintable(value, 128);
 
     public override string ToString() => Value ?? string.Empty;
 }

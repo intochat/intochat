@@ -33,8 +33,7 @@ public readonly record struct SynapseId : IParsable<SynapseId>
         return true;
     }
 
-    public static bool IsValid([NotNullWhen(true)] string? value)
-        => !string.IsNullOrWhiteSpace(value) && value.Length <= 160 && !value.Any(char.IsControl);
+    public static bool IsValid([NotNullWhen(true)] string? value) => IdGuard.IsPrintable(value, 160);
 
     public override string ToString() => Value ?? string.Empty;
 }
@@ -84,6 +83,12 @@ public interface ISynapse
     INeuronSpecification Target { get; }
 
     ISignalSpecification SignalFilter { get; }
+
+    AuthorityRing Ring => AuthorityRing.Owner;
+
+    PackId? PackId => null;
+
+    ISynapse WithProvenance(AuthorityRing ring, PackId? packId);
 
     void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target);
 }

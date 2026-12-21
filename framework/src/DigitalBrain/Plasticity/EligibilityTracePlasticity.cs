@@ -1,6 +1,5 @@
 using DigitalBrain.Configuration;
 using DigitalBrain.Topology;
-using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Plasticity;
 
@@ -24,11 +23,17 @@ public readonly record struct OutcomeValence
 public readonly record struct CausalEligibilityTraceEntry(
     SynapseId SynapseId,
     float PreSynapticActivation,
+    float PostSynapticActivation,
     int PropagationHopDepth);
 
 public interface ISynapsePlasticity
 {
-    void RecordCausalTraversal(CausalTraceId traceId, SynapseId synapseId, float preSynapticActivation, int propagationHopDepth);
+    void RecordCausalTraversal(
+        CausalTraceId traceId,
+        SynapseId synapseId,
+        float preSynapticActivation,
+        float postSynapticActivation,
+        int propagationHopDepth);
 
     int ApplyOutcomeFeedback(CausalTraceId traceId, OutcomeValence outcome, ISynapseGraph synapseGraph);
 }
@@ -40,23 +45,29 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
     private readonly float _learningRate;
     private readonly float _hopDecayFactor;
     private readonly int _maxRetainedTraces;
+    private readonly float _rowExcitatoryBudget;
 
-    public EligibilityTracePlasticity(IOptions<BrainOptions>? options = null)
+    public EligibilityTracePlasticity(BrainPlasticityConfig? config = null)
     {
-        var opts = options?.Value ?? new BrainOptions();
-        if (options is not null) { opts.EnsureValid(); }
-        _learningRate = opts.Plasticity.LearningRate;
-        _hopDecayFactor = opts.Plasticity.HopDecayFactor;
-        _maxRetainedTraces = opts.Plasticity.MaxRetainedTraces;
+        var cfg = config ?? new BrainPlasticityConfig();
+        cfg.EnsureValid();
+        _learningRate = cfg.LearningRate;
+        _hopDecayFactor = cfg.HopDecayFactor;
+        _maxRetainedTraces = cfg.MaxRetainedTraces;
+        _rowExcitatoryBudget = cfg.RowExcitatoryBudget;
     }
 
     public void RecordCausalTraversal(
         CausalTraceId traceId,
         SynapseId synapseId,
         float preSynapticActivation,
+        float postSynapticActivation,
         int propagationHopDepth)
     {
-        if (string.IsNullOrEmpty(traceId.Value) || string.IsNullOrEmpty(synapseId.Value)) { return; }
+        if (string.IsNullOrEmpty(traceId.Value) || string.IsNullOrEmpty(synapseId.Value) || postSynapticActivation <= 0f)
+        {
+            return;
+        }
 
         lock (_gate)
         {
@@ -66,7 +77,7 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
                 _traces.Add(traceId, entries);
             }
 
-            entries.Add(new CausalEligibilityTraceEntry(synapseId, preSynapticActivation, propagationHopDepth));
+            entries.Add(new CausalEligibilityTraceEntry(synapseId, preSynapticActivation, postSynapticActivation, propagationHopDepth));
             while (_traces.Count > _maxRetainedTraces)
             {
                 _traces.RemoveAt(0);
@@ -74,10 +85,7 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         }
     }
 
-    public int ApplyOutcomeFeedback(
-        CausalTraceId traceId,
-        OutcomeValence outcome,
-        ISynapseGraph synapseGraph)
+    public int ApplyOutcomeFeedback(CausalTraceId traceId, OutcomeValence outcome, ISynapseGraph synapseGraph)
     {
         ArgumentNullException.ThrowIfNull(synapseGraph);
         if (string.IsNullOrEmpty(traceId.Value) || !outcome.IsNonZero) { return 0; }
@@ -100,20 +108,18 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         }
     }
 
-    private bool TryReinforceEntry(
-        CausalEligibilityTraceEntry entry,
-        OutcomeValence outcome,
-        ISynapseGraph synapseGraph)
+    private bool TryReinforceEntry(CausalEligibilityTraceEntry entry, OutcomeValence outcome, ISynapseGraph synapseGraph)
     {
-        var eligibility = MathF.Abs(entry.PreSynapticActivation)
-                          * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth));
+        var eligibility = Math.Clamp(
+            MathF.Abs(entry.PreSynapticActivation)
+            * entry.PostSynapticActivation
+            * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth)),
+            0f,
+            1f);
         if (eligibility <= 1e-6f) { return false; }
 
-        var clamped = Math.Clamp(eligibility, 0f, 1f);
-        return synapseGraph.TryTransformSynapse(
-            entry.SynapseId,
-            current => current is IPlasticSynapse plastic
-                ? plastic.Reinforce(outcome, clamped, _learningRate)
-                : current);
+        var effectiveWeight = synapseGraph.GetEffectiveWeight(entry.SynapseId, 0f);
+        var deltaStep = _learningRate * outcome.Value * eligibility * (1f - MathF.Abs(effectiveWeight));
+        return synapseGraph.ReinforceSynapse(entry.SynapseId, deltaStep, _rowExcitatoryBudget);
     }
 }

@@ -75,14 +75,15 @@ public sealed record SemanticProximitySignalSpecification : ISignalSpecification
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        if (envelope.Payload is not ISemanticSignal semantic
-            || semantic.Meaning.Space != TargetMeaning.Space
-            || semantic.Meaning.Dimensions != TargetMeaning.Dimensions)
+        var meaning = envelope.Meaning ?? (envelope.Payload as ISemanticSignal)?.Meaning;
+        if (meaning is null
+            || meaning.Space != TargetMeaning.Space
+            || meaning.Dimensions != TargetMeaning.Dimensions)
         {
             return false;
         }
 
-        return TargetMeaning.CosineSimilarityTo(semantic.Meaning) >= MinimumSimilarity;
+        return TargetMeaning.CosineSimilarityTo(meaning) >= MinimumSimilarity;
     }
 }
 

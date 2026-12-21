@@ -8,6 +8,10 @@ public interface INeuron
 
     ActivationThreshold? Threshold => null;
 
+    AuthorityRing Ring => AuthorityRing.Owner;
+
+    PackId? PackId => null;
+
     ValueTask OnActivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
     ValueTask OnDeactivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;

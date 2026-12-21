@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using DigitalBrain.Decisions;
 using DigitalBrain.Specifications;
 using DigitalBrain.Synapses;
 
@@ -15,6 +16,8 @@ namespace DigitalBrain.Serialization;
 [JsonSerializable(typeof(VetoSynapse))]
 [JsonSerializable(typeof(RelaySynapse))]
 [JsonSerializable(typeof(ModulatorySynapse))]
+[JsonSerializable(typeof(DecisionHeadSynapse))]
+[JsonSerializable(typeof(CalibratedDecisionHead))]
 [JsonSerializable(typeof(INeuronSpecification))]
 [JsonSerializable(typeof(AnyNeuronSpecification))]
 [JsonSerializable(typeof(NeuronAddressSpecification))]
@@ -27,6 +30,11 @@ namespace DigitalBrain.Serialization;
 [JsonSerializable(typeof(SemanticProximitySignalSpecification))]
 [JsonSerializable(typeof(TextContainsSignalSpecification))]
 [JsonSerializable(typeof(CompositeAndSignalSpecification))]
+[JsonSerializable(typeof(Signal))]
+[JsonSerializable(typeof(Signal[]))]
+[JsonSerializable(typeof(SignalEnvelope))]
+[JsonSerializable(typeof(SignalEnvelope[]))]
+[JsonSerializable(typeof(SynapseVetoed))]
 public sealed partial class DigitalBrainJsonContext : JsonSerializerContext;
 
 public sealed class DigitalBrainPolymorphicRegistry
@@ -34,6 +42,7 @@ public sealed class DigitalBrainPolymorphicRegistry
     private readonly List<JsonDerivedType> _synapseTypes = [];
     private readonly List<JsonDerivedType> _neuronSpecifications = [];
     private readonly List<JsonDerivedType> _signalSpecifications = [];
+    private readonly List<JsonDerivedType> _signalTypes = [];
     private readonly List<IJsonTypeInfoResolver> _additionalResolvers = [];
 
     public DigitalBrainPolymorphicRegistry()
@@ -43,6 +52,7 @@ public sealed class DigitalBrainPolymorphicRegistry
             .RegisterSynapse<VetoSynapse>("veto")
             .RegisterSynapse<RelaySynapse>("relay")
             .RegisterSynapse<ModulatorySynapse>("modulatory")
+            .RegisterSynapse<DecisionHeadSynapse>("decision-head")
             .RegisterNeuronSpecification<AnyNeuronSpecification>("any")
             .RegisterNeuronSpecification<NeuronAddressSpecification>("address")
             .RegisterNeuronSpecification<NeuronTypeSpecification>("type")
@@ -52,7 +62,8 @@ public sealed class DigitalBrainPolymorphicRegistry
             .RegisterSignalSpecification<SignalContractSpecification>("contract")
             .RegisterSignalSpecification<SemanticProximitySignalSpecification>("semantic")
             .RegisterSignalSpecification<TextContainsSignalSpecification>("text-contains")
-            .RegisterSignalSpecification<CompositeAndSignalSpecification>("and");
+            .RegisterSignalSpecification<CompositeAndSignalSpecification>("and")
+            .RegisterSignal<SynapseVetoed>(SynapseVetoed.ContractId.Value);
     }
 
     public static JsonSerializerOptions DefaultOptions { get; } = new DigitalBrainPolymorphicRegistry().CreateJsonSerializerOptions();
@@ -78,6 +89,15 @@ public sealed class DigitalBrainPolymorphicRegistry
         IJsonTypeInfoResolver? typeInfoResolver = null) where TSpec : class, ISignalSpecification
     {
         RegisterDerivedType(_signalSpecifications, typeof(TSpec), discriminator, typeInfoResolver);
+        return this;
+    }
+
+    public DigitalBrainPolymorphicRegistry RegisterSignal<TSignal>(
+        string discriminator,
+        IJsonTypeInfoResolver? typeInfoResolver = null) where TSignal : Signal
+    {
+        SignalTypeId.Register<TSignal>(new SignalTypeId(discriminator));
+        RegisterDerivedType(_signalTypes, typeof(TSignal), discriminator, typeInfoResolver);
         return this;
     }
 
@@ -123,6 +143,10 @@ public sealed class DigitalBrainPolymorphicRegistry
         else if (typeInfo.Type == typeof(ISignalSpecification))
         {
             typeInfo.PolymorphismOptions = BuildPolymorphismOptions("$signalSpec", _signalSpecifications);
+        }
+        else if (typeInfo.Type == typeof(Signal))
+        {
+            typeInfo.PolymorphismOptions = BuildPolymorphismOptions("$signal", _signalTypes);
         }
     }
 
