@@ -66,8 +66,7 @@ public static class CalculatorBrainWiring
                 NeuronSpecifications.Any(),
                 NeuronSpecifications.ForNeuron(neuronId),
                 new DivisionByZeroSpecification(),
-                "Division by zero is forbidden.",
-                AuthorityRing.Kernel),
+                "Division by zero is forbidden."),
             ct);
 
         return neuronId;

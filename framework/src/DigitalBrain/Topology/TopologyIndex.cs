@@ -3,38 +3,48 @@ using DigitalBrain.Vectors;
 
 namespace DigitalBrain.Topology;
 
-internal readonly record struct IndexedSynapse(ISynapse Synapse, SynapseWeightSlot? WeightSlot, NeuronDescriptor[] Targets);
+internal sealed class SynapseCell(ISynapse synapse)
+{
+    public volatile ISynapse Synapse = synapse;
+}
+
+internal readonly record struct IndexedSynapse(SynapseCell Cell, NeuronDescriptor[] Targets);
+
+internal readonly record struct ExternalRouteEntry(SynapseCell Cell, NeuronDescriptor Target);
 
 internal sealed record TopologyIndex(
     NeuronDescriptor[] Neurons,
     Dictionary<NeuronId, NeuronDescriptor> NeuronsById,
-    ISynapse[] Synapses,
-    Dictionary<SynapseId, ISynapse> SynapsesById,
+    SynapseCell[] Cells,
+    Dictionary<SynapseId, SynapseCell> CellsById,
     Dictionary<(NeuronType, NeuronKey), List<IndexedSynapse>> ByExactAddress,
     Dictionary<NeuronType, List<IndexedSynapse>> ByNeuronType,
     IndexedSynapse[] General,
-    SynapseRoute[] ExternalRoutes)
+    ExternalRouteEntry[] ExternalRoutes)
 {
     public static TopologyIndex Build(
         Dictionary<NeuronId, NeuronDescriptor> neuronsById,
-        Dictionary<SynapseId, ISynapse> synapsesById,
-        Dictionary<SynapseId, SynapseWeightSlot> weightSlots)
+        Dictionary<SynapseId, ISynapse> synapsesById)
     {
         NeuronDescriptor[] neurons = [.. neuronsById.Values];
-        ISynapse[] synapses = [.. synapsesById.Values];
+        var cells = new SynapseCell[synapsesById.Count];
+        var cellsById = new Dictionary<SynapseId, SynapseCell>(synapsesById.Count);
         var byExact = new Dictionary<(NeuronType, NeuronKey), List<IndexedSynapse>>();
         var byType = new Dictionary<NeuronType, List<IndexedSynapse>>();
         var general = new List<IndexedSynapse>();
-        var external = new List<SynapseRoute>();
+        var external = new List<ExternalRouteEntry>();
 
-        foreach (var synapse in synapses)
+        var idx = 0;
+        foreach (var synapse in synapsesById.Values)
         {
-            _ = weightSlots.TryGetValue(synapse.Id, out var slot);
-            var entry = new IndexedSynapse(synapse, slot, ResolveTargets(synapse, neurons));
+            var cell = new SynapseCell(synapse);
+            cells[idx++] = cell;
+            cellsById.Add(synapse.Id, cell);
+            var entry = new IndexedSynapse(cell, ResolveTargets(synapse, neurons));
             BucketSynapse(entry, byExact, byType, general, external);
         }
 
-        return new TopologyIndex(neurons, neuronsById, synapses, synapsesById, byExact, byType, [.. general], [.. external]);
+        return new TopologyIndex(neurons, neuronsById, cells, cellsById, byExact, byType, [.. general], [.. external]);
     }
 
     public static void AppendMatchingRoutes(
@@ -46,10 +56,11 @@ internal sealed record TopologyIndex(
         for (var i = 0; i < candidates.Count; i++)
         {
             var item = candidates[i];
-            if (!item.Synapse.Source.IsSatisfiedBy(sourceId, meaning)) { continue; }
+            var synapse = item.Cell.Synapse;
+            if (!synapse.Source.IsSatisfiedBy(sourceId, meaning)) { continue; }
             foreach (var target in item.Targets)
             {
-                if (target.Id != sourceId) { destination.Add(new SynapseRoute(item.Synapse, target, item.WeightSlot)); }
+                if (target.Id != sourceId) { destination.Add(new SynapseRoute(synapse, target)); }
             }
         }
     }
@@ -70,18 +81,19 @@ internal sealed record TopologyIndex(
         Dictionary<(NeuronType, NeuronKey), List<IndexedSynapse>> byExact,
         Dictionary<NeuronType, List<IndexedSynapse>> byType,
         List<IndexedSynapse> general,
-        List<SynapseRoute> external)
+        List<ExternalRouteEntry> external)
     {
-        if (entry.Synapse.Source.MatchesExternalStimulus)
+        var source = entry.Cell.Synapse.Source;
+        if (source.MatchesExternalStimulus)
         {
-            foreach (var target in entry.Targets) { external.Add(new SynapseRoute(entry.Synapse, target, entry.WeightSlot)); }
+            foreach (var target in entry.Targets) { external.Add(new ExternalRouteEntry(entry.Cell, target)); }
         }
 
-        if (entry.Synapse.Source is NeuronAddressSpecification addr)
+        if (source is NeuronAddressSpecification addr)
         {
             AddToBucket(byExact, (addr.NeuronType, addr.Key), entry);
         }
-        else if (entry.Synapse.Source is NeuronTypeSpecification typeSpec)
+        else if (source is NeuronTypeSpecification typeSpec)
         {
             AddToBucket(byType, typeSpec.NeuronType, entry);
         }

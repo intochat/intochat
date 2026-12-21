@@ -34,8 +34,7 @@ public sealed record BrainPropagationConfig(
 public sealed record BrainPlasticityConfig(
     float LearningRate = 0.18f,
     float HopDecayFactor = 0.85f,
-    int MaxRetainedTraces = 1024,
-    float RowExcitatoryBudget = 0f)
+    int MaxRetainedTraces = 1024)
 {
     public void EnsureValid()
     {
@@ -52,11 +51,6 @@ public sealed record BrainPlasticityConfig(
         if (MaxRetainedTraces is < 16 or > 1_000_000)
         {
             throw new ArgumentOutOfRangeException(nameof(MaxRetainedTraces), "MaxRetainedTraces must lie in [16, 1000000].");
-        }
-
-        if (!float.IsFinite(RowExcitatoryBudget) || RowExcitatoryBudget < 0f)
-        {
-            throw new ArgumentOutOfRangeException(nameof(RowExcitatoryBudget), "RowExcitatoryBudget must be finite and >= 0.");
         }
     }
 }

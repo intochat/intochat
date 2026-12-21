@@ -28,17 +28,17 @@ public static class WaveAssertions
         Assert.Equal(0, neuron.ActivationCount);
     }
 
-    public static void AssertDeltaStrengthened(IBrain brain, SynapseId synapseId, PackId? packId = null)
+    public static void AssertDeltaStrengthened(IBrain brain, SynapseId synapseId)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var deltas = brain.GetLearnedDeltas(packId);
-        Assert.True(deltas.TryGetValue(synapseId, out var delta) && delta > 0f, $"Expected positive learned delta for '{synapseId}'.");
+        var synapse = brain.GetSynapses().OfType<IWeightedSynapse>().FirstOrDefault(s => s.Id == synapseId);
+        Assert.True(synapse is not null && synapse.Weight.LearnedDelta > 0f, $"Expected positive learned delta for '{synapseId}'.");
     }
 
-    public static void AssertDeltaInhibited(IBrain brain, SynapseId synapseId, PackId? packId = null)
+    public static void AssertDeltaInhibited(IBrain brain, SynapseId synapseId)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var deltas = brain.GetLearnedDeltas(packId);
-        Assert.True(deltas.TryGetValue(synapseId, out var delta) && delta < 0f, $"Expected negative learned delta for '{synapseId}'.");
+        var synapse = brain.GetSynapses().OfType<IWeightedSynapse>().FirstOrDefault(s => s.Id == synapseId);
+        Assert.True(synapse is not null && synapse.Weight.LearnedDelta < 0f, $"Expected negative learned delta for '{synapseId}'.");
     }
 }

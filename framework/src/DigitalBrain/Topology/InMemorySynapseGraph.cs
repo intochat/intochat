@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using DigitalBrain.Specifications;
 
 namespace DigitalBrain.Topology;
 
@@ -8,8 +7,10 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
     private readonly Lock _mutationGate = new();
     private readonly Dictionary<NeuronId, NeuronDescriptor> _neuronsById = [];
     private readonly Dictionary<SynapseId, ISynapse> _synapsesById = [];
-    private readonly Dictionary<SynapseId, SynapseWeightSlot> _weightSlots = [];
     private TopologyIndex? _index;
+    private int _indexRebuildCount;
+
+    internal int IndexRebuildCount => Volatile.Read(ref _indexRebuildCount);
 
     public void RegisterNeuron(NeuronDescriptor neuron)
     {
@@ -47,7 +48,6 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             }
 
             _synapsesById.Add(synapse.Id, synapse);
-            UpsertWeightSlot(synapse);
             _index = null;
         }
     }
@@ -58,7 +58,6 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         lock (_mutationGate)
         {
             _synapsesById[synapse.Id] = synapse;
-            UpsertWeightSlot(synapse);
             _index = null;
         }
     }
@@ -78,69 +77,16 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
 
             if (ReferenceEquals(current, updated) || Equals(current, updated)) { return false; }
             _synapsesById[synapseId] = updated;
-            UpsertWeightSlot(updated);
-            _index = null;
-            return true;
-        }
-    }
-
-    public bool ReinforceSynapse(SynapseId synapseId, float deltaStep, float rowExcitatoryBudget = 0f)
-    {
-        lock (_mutationGate)
-        {
-            if (!_weightSlots.TryGetValue(synapseId, out var slot)) { return false; }
-            if (!slot.TryAddDelta(deltaStep)) { return false; }
-            if (rowExcitatoryBudget > 0f && _synapsesById.TryGetValue(synapseId, out var synapse))
+            if (!Equals(current.Source, updated.Source) || !Equals(current.Target, updated.Target))
             {
-                EnforceExcitatoryBudgetLocked(synapse.Source, rowExcitatoryBudget);
+                _index = null;
+            }
+            else if (_index is { } index && index.CellsById.TryGetValue(synapseId, out var cell))
+            {
+                cell.Synapse = updated;
             }
 
             return true;
-        }
-    }
-
-    public float GetEffectiveWeight(SynapseId synapseId, float fallbackWeight = 0f)
-    {
-        lock (_mutationGate)
-        {
-            return _weightSlots.TryGetValue(synapseId, out var slot) ? slot.EffectiveWeight : fallbackWeight;
-        }
-    }
-
-    public IReadOnlyDictionary<SynapseId, float> GetLearnedDeltas(PackId? packId = null)
-    {
-        lock (_mutationGate)
-        {
-            var result = new Dictionary<SynapseId, float>();
-            foreach (var (id, slot) in _weightSlots)
-            {
-                if (MathF.Abs(slot.LearnedDelta) <= 1e-5f) { continue; }
-                if (packId is not null && (!_synapsesById.TryGetValue(id, out var s) || s.PackId != packId)) { continue; }
-                result[id] = slot.LearnedDelta;
-            }
-
-            return result;
-        }
-    }
-
-    public int DisconnectPack(PackId packId)
-    {
-        lock (_mutationGate)
-        {
-            var toRemove = new List<SynapseId>();
-            foreach (var (id, synapse) in _synapsesById)
-            {
-                if (synapse.PackId == packId) { toRemove.Add(id); }
-            }
-
-            foreach (var id in toRemove)
-            {
-                _ = _synapsesById.Remove(id);
-                _ = _weightSlots.Remove(id);
-            }
-
-            if (toRemove.Count > 0) { _index = null; }
-            return toRemove.Count;
         }
     }
 
@@ -149,21 +95,41 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         lock (_mutationGate)
         {
             if (!_synapsesById.Remove(synapseId)) { return false; }
-            _ = _weightSlots.Remove(synapseId);
             _index = null;
             return true;
         }
     }
 
     public bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse)
-        => GetOrBuildIndex().SynapsesById.TryGetValue(synapseId, out synapse);
+    {
+        if (GetOrBuildIndex().CellsById.TryGetValue(synapseId, out var cell))
+        {
+            synapse = cell.Synapse;
+            return true;
+        }
 
-    public IReadOnlyList<ISynapse> GetSynapses() => GetOrBuildIndex().Synapses;
+        synapse = null;
+        return false;
+    }
+
+    public IReadOnlyList<ISynapse> GetSynapses()
+    {
+        var cells = GetOrBuildIndex().Cells;
+        var result = new ISynapse[cells.Length];
+        for (var i = 0; i < cells.Length; i++) { result[i] = cells[i].Synapse; }
+        return result;
+    }
 
     public IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(NeuronId? publisherId)
     {
         var index = GetOrBuildIndex();
-        if (publisherId is null) { return index.ExternalRoutes; }
+        if (publisherId is null)
+        {
+            var ext = index.ExternalRoutes;
+            var externalRoutes = new SynapseRoute[ext.Length];
+            for (var i = 0; i < ext.Length; i++) { externalRoutes[i] = new SynapseRoute(ext[i].Cell.Synapse, ext[i].Target); }
+            return externalRoutes;
+        }
 
         var sourceId = publisherId.Value;
         var meaning = index.NeuronsById.TryGetValue(sourceId, out var desc) ? desc.Meaning : null;
@@ -182,34 +148,6 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         return routes;
     }
 
-    private void UpsertWeightSlot(ISynapse synapse)
-    {
-        if (synapse is IWeightedSynapse weighted)
-        {
-            _weightSlots[synapse.Id] = new SynapseWeightSlot(weighted.Weight.BaseWeight, weighted.Weight.LearnedDelta);
-        }
-        else
-        {
-            _ = _weightSlots.Remove(synapse.Id);
-        }
-    }
-
-    private void EnforceExcitatoryBudgetLocked(INeuronSpecification sourceSpec, float budget)
-    {
-        var positiveSum = 0f;
-        var slots = new List<SynapseWeightSlot>();
-        foreach (var (id, s) in _synapsesById)
-        {
-            if (!Equals(s.Source, sourceSpec) || !_weightSlots.TryGetValue(id, out var slot)) { continue; }
-            var w = slot.EffectiveWeight;
-            if (w > 0f) { positiveSum += w; slots.Add(slot); }
-        }
-
-        if (positiveSum <= budget) { return; }
-        var scale = budget / positiveSum;
-        for (var i = 0; i < slots.Count; i++) { slots[i].ScalePositiveEffective(scale); }
-    }
-
     private TopologyIndex GetOrBuildIndex()
     {
         var current = Volatile.Read(ref _index);
@@ -219,8 +157,8 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             if (_index is not null) { return _index; }
             var rebuilt = TopologyIndex.Build(
                 new Dictionary<NeuronId, NeuronDescriptor>(_neuronsById),
-                new Dictionary<SynapseId, ISynapse>(_synapsesById),
-                _weightSlots);
+                new Dictionary<SynapseId, ISynapse>(_synapsesById));
+            _indexRebuildCount++;
             Volatile.Write(ref _index, rebuilt);
             return rebuilt;
         }

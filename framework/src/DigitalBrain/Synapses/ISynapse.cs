@@ -84,12 +84,6 @@ public interface ISynapse
 
     ISignalSpecification SignalFilter { get; }
 
-    AuthorityRing Ring => AuthorityRing.Owner;
-
-    PackId? PackId => null;
-
-    ISynapse WithProvenance(AuthorityRing ring, PackId? packId);
-
     void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target);
 }
 

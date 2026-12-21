@@ -146,9 +146,7 @@ public readonly record struct ActivationThreshold
 public readonly record struct NeuronDescriptor(
     NeuronId Id,
     ActivationThreshold EffectiveThreshold,
-    EmbeddingVector? Meaning = null,
-    AuthorityRing Ring = AuthorityRing.Owner,
-    PackId? PackId = null)
+    EmbeddingVector? Meaning = null)
 {
     public static NeuronDescriptor FromNeuron(INeuron neuron, ActivationThreshold defaultThreshold)
     {
@@ -156,8 +154,6 @@ public readonly record struct NeuronDescriptor(
         return new NeuronDescriptor(
             neuron.Id,
             neuron.Threshold ?? defaultThreshold,
-            (neuron as ISemanticNeuron)?.Meaning,
-            neuron.Ring,
-            neuron.PackId);
+            (neuron as ISemanticNeuron)?.Meaning);
     }
 }

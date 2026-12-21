@@ -42,7 +42,6 @@ public static class OrleansDigitalBrainExtensions
         _ = siloBuilder.AddPlacementDirector<BrainAffinePlacementStrategy, BrainAffinePlacementDirector>();
         _ = siloBuilder.AddMemoryGrainStorage("PubSubStore");
         _ = siloBuilder.AddMemoryStreams(OrleansSignalStream.PersistentStreamProviderName);
-        _ = siloBuilder.AddBroadcastChannel(OrleansSignalStream.EphemeralBroadcastProviderName);
 
         _ = siloBuilder.ConfigureServices(services => RegisterCoreServices(services, configureRegistry));
         return siloBuilder;

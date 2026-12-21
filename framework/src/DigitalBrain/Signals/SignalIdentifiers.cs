@@ -11,9 +11,6 @@ public sealed class SignalContractAttribute(string contractId) : Attribute
     public SignalTypeId ContractId { get; } = new(contractId);
 }
 
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class EphemeralSignalAttribute : Attribute;
-
 [JsonConverter(typeof(ParsableStringJsonConverter<SignalTypeId>))]
 public readonly record struct SignalTypeId : IParsable<SignalTypeId>
 {
@@ -32,6 +29,12 @@ public readonly record struct SignalTypeId : IParsable<SignalTypeId>
     public string Value { get; }
 
     public static SignalTypeId Of<TSignal>() where TSignal : Signal => ForType(typeof(TSignal));
+
+    public static SignalTypeId Of(Signal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        return ForType(signal.GetType());
+    }
 
     public static void Register<TSignal>(SignalTypeId typeId) where TSignal : Signal
         => RegisteredByClrType[typeof(TSignal)] = typeId;

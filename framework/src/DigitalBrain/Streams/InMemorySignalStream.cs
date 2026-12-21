@@ -106,11 +106,8 @@ public sealed class InMemorySignalStream : ISignalStream
             lock (_gate)
             {
                 record = new SequencedSignalEnvelope(new StreamCursor(++_sequence), envelope);
-                if (!envelope.IsEphemeral)
-                {
-                    _retained.Enqueue(record);
-                    while (_retained.Count > maxRetained) { _ = _retained.Dequeue(); }
-                }
+                _retained.Enqueue(record);
+                while (_retained.Count > maxRetained) { _ = _retained.Dequeue(); }
 
                 writers = _subscribers.Count == 0 ? [] : [.. _subscribers];
             }

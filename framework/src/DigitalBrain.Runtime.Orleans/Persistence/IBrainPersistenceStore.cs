@@ -8,9 +8,7 @@ public readonly record struct SignalWalEntry(long Sequence, byte[] EnvelopeUtf8,
 
 public sealed record PersistedSynapseRecord(
     SynapseId SynapseId,
-    PackId? PackId,
     byte[] SynapseUtf8,
-    float LearnedDelta,
     DateTimeOffset UpdatedAt);
 
 public interface IBrainPersistenceStore
@@ -38,8 +36,6 @@ public interface IBrainPersistenceStore
     ValueTask UpsertSynapseAsync(BrainId brainId, PersistedSynapseRecord record, CancellationToken ct = default);
 
     ValueTask<bool> DeleteSynapseAsync(BrainId brainId, SynapseId synapseId, CancellationToken ct = default);
-
-    ValueTask<int> DeletePackSynapsesAsync(BrainId brainId, PackId packId, CancellationToken ct = default);
 
     ValueTask<IReadOnlyList<PersistedSynapseRecord>> LoadSynapsesAsync(BrainId brainId, CancellationToken ct = default);
 

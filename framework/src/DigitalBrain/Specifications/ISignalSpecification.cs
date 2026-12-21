@@ -75,7 +75,7 @@ public sealed record SemanticProximitySignalSpecification : ISignalSpecification
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        var meaning = envelope.Meaning ?? (envelope.Payload as ISemanticSignal)?.Meaning;
+        var meaning = (envelope.Payload as ISemanticSignal)?.Meaning;
         if (meaning is null
             || meaning.Space != TargetMeaning.Space
             || meaning.Dimensions != TargetMeaning.Dimensions)

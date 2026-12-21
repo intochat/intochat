@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Decisions;
 using DigitalBrain.Specifications;
 using DigitalBrain.Synapses;
 
@@ -16,8 +15,6 @@ namespace DigitalBrain.Serialization;
 [JsonSerializable(typeof(VetoSynapse))]
 [JsonSerializable(typeof(RelaySynapse))]
 [JsonSerializable(typeof(ModulatorySynapse))]
-[JsonSerializable(typeof(DecisionHeadSynapse))]
-[JsonSerializable(typeof(CalibratedDecisionHead))]
 [JsonSerializable(typeof(INeuronSpecification))]
 [JsonSerializable(typeof(AnyNeuronSpecification))]
 [JsonSerializable(typeof(NeuronAddressSpecification))]
@@ -52,7 +49,6 @@ public sealed class DigitalBrainPolymorphicRegistry
             .RegisterSynapse<VetoSynapse>("veto")
             .RegisterSynapse<RelaySynapse>("relay")
             .RegisterSynapse<ModulatorySynapse>("modulatory")
-            .RegisterSynapse<DecisionHeadSynapse>("decision-head")
             .RegisterNeuronSpecification<AnyNeuronSpecification>("any")
             .RegisterNeuronSpecification<NeuronAddressSpecification>("address")
             .RegisterNeuronSpecification<NeuronTypeSpecification>("type")

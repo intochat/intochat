@@ -11,30 +11,20 @@ public class DelegateNeuron : NeuronBase
     public DelegateNeuron(
         NeuronId id,
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler,
-        ActivationThreshold? threshold = null,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
-        : this(id, WrapSync(syncHandler), threshold, ring, packId)
+        ActivationThreshold? threshold = null)
+        : this(id, WrapSync(syncHandler), threshold)
     {
     }
 
     public DelegateNeuron(
         NeuronId id,
         Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> asyncHandler,
-        ActivationThreshold? threshold = null,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
+        ActivationThreshold? threshold = null)
         : base(id, threshold)
     {
         ArgumentNullException.ThrowIfNull(asyncHandler);
         _handler = asyncHandler;
-        Ring = ring;
-        PackId = packId;
     }
-
-    public AuthorityRing Ring { get; }
-
-    public PackId? PackId { get; }
 
     public int ActivationCount => Volatile.Read(ref _activationCount);
 
@@ -83,10 +73,8 @@ public sealed class SemanticDelegateNeuron : DelegateNeuron, ISemanticNeuron
         NeuronId id,
         EmbeddingVector meaning,
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler,
-        ActivationThreshold? threshold = null,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
-        : base(id, syncHandler, threshold, ring, packId)
+        ActivationThreshold? threshold = null)
+        : base(id, syncHandler, threshold)
     {
         ArgumentNullException.ThrowIfNull(meaning);
         Meaning = meaning;
@@ -96,10 +84,8 @@ public sealed class SemanticDelegateNeuron : DelegateNeuron, ISemanticNeuron
         NeuronId id,
         EmbeddingVector meaning,
         Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> asyncHandler,
-        ActivationThreshold? threshold = null,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
-        : base(id, asyncHandler, threshold, ring, packId)
+        ActivationThreshold? threshold = null)
+        : base(id, asyncHandler, threshold)
     {
         ArgumentNullException.ThrowIfNull(meaning);
         Meaning = meaning;

@@ -35,14 +35,14 @@ public sealed class SignalStreamFacts
     }
 
     [Fact]
-    public async Task EphemeralSignalsAreNotRetainedForReplay()
+    public async Task AllSignalsIncludingDiagnosticsAreUniformlyRetainedForReplay()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var stream = new InMemorySignalStream();
-        var topic = new SignalStreamTopic(new BrainId("ephemeral-brain"), SynapseVetoed.ContractId);
+        var topic = new SignalStreamTopic(new BrainId("uniform-brain"), SynapseVetoed.ContractId);
         var veto = new SynapseVetoed(
             new SynapseId("v1"),
-            new NeuronId(new BrainId("ephemeral-brain"), new NeuronType("t"), new NeuronKey("k")),
+            new NeuronId(new BrainId("uniform-brain"), new NeuronType("t"), new NeuronKey("k")),
             CausalTraceId.NewUnique(),
             SignalId.NewUnique(),
             null,
@@ -51,13 +51,16 @@ public sealed class SignalStreamFacts
         _ = await stream.AppendAsync(topic, new SignalEnvelope(SignalId.NewUnique(), veto.TraceId, null, DateTimeOffset.UtcNow, null, veto), ct);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromMilliseconds(150));
-        var count = 0;
-        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        cts.CancelAfter(TimeSpan.FromSeconds(5));
+        var replayed = new List<SynapseVetoed>();
+        await foreach (var item in stream.ReadAsync(topic, ct: cts.Token))
         {
-            await foreach (var _ in stream.ReadAsync(topic, ct: cts.Token)) { count++; }
-        });
-        Assert.Equal(0, count);
+            replayed.Add((SynapseVetoed)item.Envelope.Payload);
+            break;
+        }
+
+        var single = Assert.Single(replayed);
+        Assert.Equal("blocked", single.Reason);
     }
 
     private static SignalEnvelope CreateEnvelope(string label)

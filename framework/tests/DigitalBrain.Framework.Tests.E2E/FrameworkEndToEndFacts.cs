@@ -1,4 +1,3 @@
-using System.Text;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 using DigitalBrain.Synapses;
@@ -15,7 +14,7 @@ public sealed record TaskCompleted(string Summary) : Signal;
 public sealed class FrameworkEndToEndFacts
 {
     [Fact]
-    public async Task EndToEndWaveWithInformationStorePlasticityAndVetoGuard()
+    public async Task EndToEndWaveWithPlasticityAndVetoGuard()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var fixture = new SiloConformanceFixture();
@@ -27,10 +26,9 @@ public sealed class FrameworkEndToEndFacts
 
         await host.Brain.MountAsync(worker, ct);
         await host.Brain.ConnectAsync(new PlasticWeightedSynapse(plasticId, NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(workerId), 0.6f, SignalSpecifications.OfType<TaskSubmitted>()), ct);
-        await host.Brain.ConnectAsync(new VetoSynapse(new SynapseId("e2e:veto"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(workerId), SignalSpecifications.TextContains("forbidden"), "forbidden-input", AuthorityRing.Kernel), ct);
+        await host.Brain.ConnectAsync(new VetoSynapse(new SynapseId("e2e:veto"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(workerId), SignalSpecifications.TextContains("forbidden"), "forbidden-input"), ct);
 
-        var blobCid = await host.Brain.Information.PutAsync(Encoding.UTF8.GetBytes("e2e-blob"), ct);
-        var okWave = await host.StimulateAndRecordAsync(new TaskSubmitted("build"), new StimulusOptions(Information: new(blobCid, 0, 8)), ct);
+        var okWave = await host.StimulateAndRecordAsync(new TaskSubmitted("build"), ct: ct);
         var done = WaveAssertions.AssertFired<TaskCompleted>(okWave);
         Assert.Equal("done:build", done.Summary);
 

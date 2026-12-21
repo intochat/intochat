@@ -45,7 +45,6 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
     private readonly float _learningRate;
     private readonly float _hopDecayFactor;
     private readonly int _maxRetainedTraces;
-    private readonly float _rowExcitatoryBudget;
 
     public EligibilityTracePlasticity(BrainPlasticityConfig? config = null)
     {
@@ -54,7 +53,6 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         _learningRate = cfg.LearningRate;
         _hopDecayFactor = cfg.HopDecayFactor;
         _maxRetainedTraces = cfg.MaxRetainedTraces;
-        _rowExcitatoryBudget = cfg.RowExcitatoryBudget;
     }
 
     public void RecordCausalTraversal(
@@ -118,8 +116,8 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
             1f);
         if (eligibility <= 1e-6f) { return false; }
 
-        var effectiveWeight = synapseGraph.GetEffectiveWeight(entry.SynapseId, 0f);
-        var deltaStep = _learningRate * outcome.Value * eligibility * (1f - MathF.Abs(effectiveWeight));
-        return synapseGraph.ReinforceSynapse(entry.SynapseId, deltaStep, _rowExcitatoryBudget);
+        return synapseGraph.TryTransformSynapse(
+            entry.SynapseId,
+            current => current is IPlasticSynapse plastic ? plastic.Reinforce(outcome, eligibility, _learningRate) : current);
     }
 }

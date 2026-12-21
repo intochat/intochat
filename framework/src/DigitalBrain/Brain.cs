@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain.Configuration;
-using DigitalBrain.Information;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
@@ -25,10 +24,9 @@ public sealed class Brain : IBrain
     internal Brain(
         BrainId id, BrainConfig config, INeuronRuntime neuronRuntime, ISynapseGraph synapseGraph,
         ISignalPropagator propagator, ISynapsePlasticity plasticity, ISignalStream signalStream,
-        IInformationStore informationStore, TimeProvider timeProvider)
+        TimeProvider timeProvider)
     {
         Id = id;
-        Information = informationStore;
         _defaultThreshold = new ActivationThreshold(config.Propagation.DefaultActivationThreshold);
         _defaultMaxHops = config.Propagation.DefaultMaxPropagationHops;
         _defaultMaxFrontier = config.Propagation.DefaultMaxFrontierWidth;
@@ -41,7 +39,6 @@ public sealed class Brain : IBrain
     }
 
     public BrainId Id { get; }
-    public IInformationStore Information { get; }
 
     public IReadOnlyList<NeuronDescriptor> GetNeurons() => _synapseGraph.GetNeurons();
     public IReadOnlyList<ISynapse> GetSynapses() => _synapseGraph.GetSynapses();
@@ -72,25 +69,6 @@ public sealed class Brain : IBrain
 
     public ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
     { ct.ThrowIfCancellationRequested(); _ = _synapseGraph.Disconnect(synapseId); return ValueTask.CompletedTask; }
-
-    public ValueTask MountPackAsync(PackId packId, IEnumerable<ISynapse> synapses, AuthorityRing maxRing = AuthorityRing.Imported, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(synapses);
-        foreach (var synapse in synapses)
-        {
-            ct.ThrowIfCancellationRequested();
-            ArgumentNullException.ThrowIfNull(synapse);
-            var clampedRing = synapse.Ring < maxRing ? maxRing : synapse.Ring;
-            _synapseGraph.Set(synapse.WithProvenance(clampedRing, packId));
-        }
-        return ValueTask.CompletedTask;
-    }
-
-    public ValueTask UnmountPackAsync(PackId packId, CancellationToken ct = default)
-    { ct.ThrowIfCancellationRequested(); _ = _synapseGraph.DisconnectPack(packId); return ValueTask.CompletedTask; }
-
-    public IReadOnlyDictionary<SynapseId, float> GetLearnedDeltas(PackId? packId = null)
-        => _synapseGraph.GetLearnedDeltas(packId);
 
     public async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
     {
@@ -180,7 +158,7 @@ public sealed class Brain : IBrain
         foreach (var stimulus in stimuli)
         {
             ArgumentNullException.ThrowIfNull(stimulus);
-            var env = CreateEnvelope(stimulus, traceId, options?.ParentId, options?.Publisher, options?.Information, options?.Meaning);
+            var env = CreateEnvelope(stimulus, traceId, options?.ParentId, options?.Publisher);
             hop.Add(new ActiveStimulus(env, 1.0f));
         }
 
@@ -220,9 +198,8 @@ public sealed class Brain : IBrain
     }
 
     private SignalEnvelope CreateEnvelope(
-        Signal payload, CausalTraceId traceId, SignalId? parentId, NeuronId? publisher,
-        InformationSpan? information = null, Vectors.EmbeddingVector? meaning = null)
-        => new(SignalId.NewUnique(), traceId, parentId, _timeProvider.GetUtcNow(), publisher, payload, information, meaning);
+        Signal payload, CausalTraceId traceId, SignalId? parentId, NeuronId? publisher)
+        => new(SignalId.NewUnique(), traceId, parentId, _timeProvider.GetUtcNow(), publisher, payload);
 
     private bool MatchesPublisher(INeuronSpecification sourceFilter, NeuronId? publisherId)
     {
