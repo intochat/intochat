@@ -115,6 +115,8 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
         if (Interlocked.CompareExchange(ref _defaultBehaviorsMountState, 1, 0) != 0) { return; }
 
         var brainId = Id.Brain;
+        var capturedPerson = Context.Caller is { Actor: Actor.Person } pc ? pc : null;
+        var ownerFor = Context.Caller?.For;
         var proxies = services.GetService<INeuronProxies>();
         var authority = services.GetService<EdgeAuthority>();
         var hasSkills = Context.ClassOf("workspace.skill") is not null;
@@ -124,7 +126,11 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
         {
             try
             {
-                using var kernelScope = authority.EnterKernel(brainId);
+                var seedCaller = capturedPerson
+                    ?? (ownerFor is { } person && !DigitalBrain.Capabilities.AppPrincipal.IsApp(person.Principal)
+                        ? authority.Person(person.Principal, person.Account, brainId)
+                        : authority.Kernel(brainId));
+                using var callerScope = authority.Enter(seedCaller);
                 var host = proxies.Get<IBehaviorHost>(new NeuronId(brainId, "behavior.host", IBehaviorHost.DefaultKey));
                 Func<string, Modules.Behaviors.ISkill?>? skillResolver = hasSkills
                     ? skillId => proxies.Get<Modules.Behaviors.ISkill>(new NeuronId(brainId, "workspace.skill", IScriptCursor.Name(skillId)))

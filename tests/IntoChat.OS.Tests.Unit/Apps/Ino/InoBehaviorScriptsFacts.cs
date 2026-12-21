@@ -68,6 +68,7 @@ public sealed class InoBehaviorScriptsFacts
         os.Register<MemoryConsolidationNeuron>();
         os.Register<IntoChat.OS.Modules.AI.Venn.VennSystemOneNeuron>();
         os.Register<ScriptedSystemOneNeuron>();
+        os.Register<IntoChat.OS.Modules.AI.Agents.AgentRuntimeNeuron>();
         os.Register<AgentTurnEngineNeuron>();
         os.Register<BehaviorHostNeuron>();
         os.Register<ScriptedRouterLlmNeuron>();

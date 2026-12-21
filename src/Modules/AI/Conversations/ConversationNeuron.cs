@@ -25,7 +25,7 @@ internal sealed class ConversationNeuron(
     ISecretRedactor? redactor = null,
     TimeProvider? clock = null,
     ILogger<ConversationNeuron>? logger = null)
-    : AiNeuron<ConversationState>, IConversation
+    : Neuron<ConversationState>, IConversation
 {
     internal const int CurrentStateSchemaVersion = 1;
 

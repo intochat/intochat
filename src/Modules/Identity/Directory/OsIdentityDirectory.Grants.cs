@@ -96,14 +96,18 @@ public sealed partial class OsIdentityDirectory
             throw new UnauthorizedAccessException("A brain owner grants access only to neurons in that brain.");
         }
 
+        var caller = _callers?.Current ?? _edge?.Current;
         await EnsureOpenOwnerProvisionedIfNeededAsync(brainScopeId).ConfigureAwait(false);
-        return await Directory.GrantAsOwner(brainScopeId, normalized).ConfigureAwait(false)
-            ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
+        using (_edge is not null && caller is not null && (_callers?.Current ?? _edge.Current) is null ? _edge.Enter(caller) : null)
+        {
+            return await Directory.GrantAsOwner(brainScopeId, normalized).ConfigureAwait(false)
+                ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
+        }
     }
 
     private async Task EnsureOpenOwnerProvisionedIfNeededAsync(string brainScopeId)
     {
-        if (_auth?.Value.Posture != IdentityPosture.Open
+        if ((_auth?.Value.Posture ?? IdentityPosture.Open) != IdentityPosture.Open
             || !string.Equals(brainScopeId, AccountSession.DefaultLogin, StringComparison.Ordinal)
             || await OwnerOfBrain(brainScopeId, CancellationToken.None).ConfigureAwait(false) is not null)
         {

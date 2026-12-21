@@ -85,6 +85,168 @@ public sealed class OrchestrationAndCompactionRefactorFacts
     }
 
     [Fact]
+    public async Task MissionOrchestrator_RejectsOverlappingConcurrentOwnedPaths_AllowsOrderedOwnedPaths_AndRecoversStalledStages()
+    {
+        var brain = new BrainId("mission-durability-owner");
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = brain;
+            o.Start = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
+        });
+        os.Register<WorkNeuron>();
+        os.Register<MissionOrchestratorNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var orch = os.Brain.Get<IMissionOrchestrator>(IMissionOrchestrator.DefaultKey);
+
+        // 1. Concurrent sibling stages with overlapping OwnedPaths MUST be rejected.
+        var overlappingPlan = new MissionPlanSpec(
+            Owner: "mission.planner",
+            Key: "overlap-test",
+            Title: "Overlapping Concurrent Stages",
+            ConversationKey: "conversations/main",
+            Stages:
+            [
+                new MissionStageSpec("s1", "Edit AI", "disciplined-executor", "Edit AI module", [], OwnedPaths: ["src/Modules/AI"]),
+                new MissionStageSpec("s2", "Edit AI Agents", "disciplined-executor", "Edit Agents", [], OwnedPaths: ["src/Modules/AI/Agents"]),
+            ]);
+        await Assert.ThrowsAsync<ArgumentException>(() => orch.PlanMission(overlappingPlan, Ct));
+
+        // 2. Ordered stages (s2 DependsOn s1) MAY touch overlapping OwnedPaths, and stalled stages auto-retry with UpstreamSummaries.
+        var validPlan = new MissionPlanSpec(
+            Owner: "mission.planner",
+            Key: "recovery-test",
+            Title: "Ordered & Stalled Recovery",
+            ConversationKey: "conversations/main",
+            Stages:
+            [
+                new MissionStageSpec("s1:prep", "Prep Contracts", "disciplined-executor", "Define contract", [], OwnedPaths: ["src/Modules/AI"]),
+                new MissionStageSpec("s2:impl", "Implement", "disciplined-executor", "Implement neuron", ["s1:prep"], OwnedPaths: ["src/Modules/AI/Orchestration"], MaxRetries: 1, StageTimeoutSeconds: 30),
+            ]);
+
+        var mission = await orch.PlanMission(validPlan, Ct);
+        _ = await orch.StartStage(mission.MissionId, "s1:prep", Ct);
+        _ = await orch.CompleteStage(mission.MissionId, "s1:prep", new MissionStageOutcome("Contract ready v1"), Ct);
+
+        // Start s2 (Attempt 1), then simulate stall beyond StageTimeoutSeconds (30s).
+        // Advancing TestOS clock fires MissionOrchestratorNeuron's 15s stall-watchdog reminder automatically!
+        var startedS2 = await orch.StartStage(mission.MissionId, "s2:impl", Ct);
+        Assert.Equal(1, Assert.Single(startedS2.Stages, static s => s.StageId == "s2:impl").AttemptCount);
+
+        os.Clock.Advance(TimeSpan.FromSeconds(45));
+        _ = await orch.SweepStalledMissions(Ct);
+
+        var afterRetry = await orch.InspectMission(mission.MissionId, Ct);
+        Assert.NotNull(afterRetry);
+        var s2Retry = Assert.Single(afterRetry!.Stages, static s => s.StageId == "s2:impl");
+        Assert.Equal(MissionStageStatus.Ready, s2Retry.Status);
+        Assert.Equal(1, s2Retry.AttemptCount);
+
+        // Verify re-emitted MissionStageReady carries Attempt = 2 and UpstreamSummaries from s1!
+        var journalPage = await os.Journal(brain).Read(0, 500, Ct);
+        var retryReady = journalPage.Signals.Select(static s => s.Signal).OfType<MissionStageReady>()
+            .Last(static r => r.StageId == "s2:impl");
+        Assert.Equal(2, retryReady.Attempt);
+        Assert.Contains(retryReady.UpstreamSummaries ?? [], static u => u.Contains("Contract ready v1", StringComparison.Ordinal));
+
+        // Start s2 again (Attempt 2 > MaxRetries=1) and stall again -> fails terminally.
+        _ = await orch.StartStage(mission.MissionId, "s2:impl", Ct);
+        os.Clock.Advance(TimeSpan.FromSeconds(45));
+        _ = await orch.SweepStalledMissions(Ct);
+
+        var failedSnap = await orch.InspectMission(mission.MissionId, Ct);
+        Assert.NotNull(failedSnap);
+        Assert.Equal(MissionStatus.Failed, failedSnap!.Status);
+    }
+
+    [Fact]
+    public async Task InoWorkbench_PersistsCommandWorkReceiptsInState_AndSupportsCancelCommandWork()
+    {
+        var brain = new BrainId("wb-receipt-owner");
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<IntoChat.OS.Host.Execution.IProcessRunner>(new DelayedEchoProcessRunner())
+            .AddSingleton<IntoChat.OS.Modules.Apps.DevBox.ILocalDevBoxExecutor>(new NoOpLocalDevBoxExecutor())
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = brain;
+            o.Services = services;
+        });
+        os.Register<WorkNeuron>();
+        os.Register<IntoChat.OS.Modules.Workspace.DevBox.InoWorkbenchNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var wb = os.Brain.Get<IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench>(IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench.DefaultKey);
+
+        // 1. Completed background command persists receipt in grain state.
+        var fastWork = await wb.StartCommandWork("echo", ["fast-ok"], timeoutSeconds: 10, ct: Ct);
+        IntoChat.OS.Modules.Apps.DevBox.DevBoxCommandResult? receipt = null;
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            receipt = await wb.ReadCommandWorkResult(fastWork.WorkId, Ct);
+            if (receipt is not null) { break; }
+            await Task.Delay(25, Ct);
+        }
+
+        Assert.NotNull(receipt);
+        Assert.Equal(0, receipt!.ExitCode);
+        Assert.Contains("fast-ok", receipt.Stdout, StringComparison.Ordinal);
+
+        // 2. Active slow background command can be cancelled cleanly via CancelCommandWork.
+        var slowWork = await wb.StartCommandWork("sleep", ["slow-job"], timeoutSeconds: 30, ct: Ct);
+        var cancelled = await wb.CancelCommandWork(slowWork.WorkId, Ct);
+        Assert.True(cancelled);
+
+        var workSnap = await os.Brain.Get<IWork>(IWork.DefaultKey).Inspect(slowWork.WorkId, Ct);
+        Assert.NotNull(workSnap);
+        Assert.Equal("cancelled", workSnap!.Phase);
+    }
+
+    private sealed class DelayedEchoProcessRunner : IntoChat.OS.Host.Execution.IProcessRunner
+    {
+        public async Task<IntoChat.OS.Host.Execution.HostProcessResult> RunAsync(
+            string file,
+            string[] args,
+            string workingDirectory,
+            IReadOnlyDictionary<string, string>? environment,
+            CancellationToken ct)
+        {
+            if (string.Equals(file, "sleep", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(20), ct);
+            }
+
+            return new IntoChat.OS.Host.Execution.HostProcessResult(0, string.Join(' ', args), string.Empty);
+        }
+
+        public int Detach(string file, string[] args, string workingDirectory) => 0;
+    }
+
+    private sealed class NoOpLocalDevBoxExecutor : IntoChat.OS.Modules.Apps.DevBox.ILocalDevBoxExecutor
+    {
+        public async Task<IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse> ExecuteAsync(
+            IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest request,
+            CancellationToken ct = default)
+        {
+            if (string.Equals(request.Executable, "sleep", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(20), ct);
+            }
+
+            var output = request.Args is { Length: > 0 } ? string.Join(' ', request.Args) : string.Empty;
+            return new IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse(
+                Ok: true,
+                WorkspaceRoot: request.WorkspaceRoot,
+                CommandResult: new IntoChat.OS.Modules.Apps.DevBox.DevBoxCommandResult(0, output, string.Empty, 1));
+        }
+    }
+
+    [Fact]
     public async Task ConversationGrainHistoryProvider_CheckpointsExactLastExcludedEntryId_PreservingRecentTurns()
     {
         var entries = Enumerable.Range(1, 10)

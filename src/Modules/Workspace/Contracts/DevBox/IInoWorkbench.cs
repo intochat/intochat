@@ -131,6 +131,14 @@ public interface IInoWorkbench
     Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
         => Task.FromResult<DevBoxCommandResult?>(null);
 
+    [Description("Cancel an active StartCommandWork background execution by workId and mark its IWork item cancelled.")]
+    Task<bool> CancelCommandWork(string workId, CancellationToken ct = default)
+        => Task.FromResult(false);
+
+    [Interleaves]
+    Task RecordCommandWorkResult(string workId, DevBoxCommandResult result, CancellationToken ct = default)
+        => Task.CompletedTask;
+
     [Description("Stage changes in an isolated 'ino/...' worktree, create a verified git commit, and optionally push the feature branch to the 'origin' remote.")]
     Task<InoWorktreeCommitResult> CommitAndPushWorktree(string worktreeId, string commitMessage, bool pushToRemote = true, CancellationToken ct = default);
 

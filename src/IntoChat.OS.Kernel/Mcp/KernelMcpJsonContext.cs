@@ -16,6 +16,7 @@ using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Orchestration;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
@@ -120,8 +121,15 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionRequest))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionResponse))]
 [JsonSerializable(typeof(McpWorkAwaitResult))]
+[JsonSerializable(typeof(McpMissionAwaitResult))]
 [JsonSerializable(typeof(McpChatTurnAwaitResult))]
 [JsonSerializable(typeof(WorkSnapshot))]
+[JsonSerializable(typeof(MissionSnapshot))]
+[JsonSerializable(typeof(MissionStageSnapshot))]
+[JsonSerializable(typeof(MissionStageSnapshot[]))]
+[JsonSerializable(typeof(WorkspaceLease))]
+[JsonSerializable(typeof(WorkspaceLease[]))]
+[JsonSerializable(typeof(VerificationReceipt))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSelection))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseTaskItem[]))]

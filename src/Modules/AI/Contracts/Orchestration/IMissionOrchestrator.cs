@@ -62,7 +62,10 @@ public sealed record MissionStageSpec(
     [property: Id(3)] string Objective,
     [property: Id(4)] string[] DependsOn,
     [property: Id(5)] WorkspaceIsolation Isolation = WorkspaceIsolation.None,
-    [property: Id(6)] VerificationPolicy Verification = VerificationPolicy.None);
+    [property: Id(6)] VerificationPolicy Verification = VerificationPolicy.None,
+    [property: Id(7)] string[]? OwnedPaths = null,
+    [property: Id(8)] int MaxRetries = 2,
+    [property: Id(9)] int StageTimeoutSeconds = 300);
 
 [GenerateSerializer, Alias("ai.orchestration.plan-spec")]
 public sealed record MissionPlanSpec(
@@ -76,7 +79,8 @@ public sealed record MissionPlanSpec(
 public sealed record MissionStageOutcome(
     [property: Id(0)] string Summary,
     [property: Id(1)] VerificationReceipt? Receipt = null,
-    [property: Id(2)] WorkspaceLease? Lease = null);
+    [property: Id(2)] WorkspaceLease? Lease = null,
+    [property: Id(3)] string[]? Artifacts = null);
 
 [GenerateSerializer, Alias("ai.orchestration.stage-snapshot")]
 public sealed record MissionStageSnapshot(
@@ -93,7 +97,13 @@ public sealed record MissionStageSnapshot(
     [property: Id(10)] VerificationReceipt? Receipt = null,
     [property: Id(11)] WorkspaceLease? Lease = null,
     [property: Id(12)] DateTimeOffset? StartedAt = null,
-    [property: Id(13)] DateTimeOffset? FinishedAt = null);
+    [property: Id(13)] DateTimeOffset? FinishedAt = null,
+    [property: Id(14)] string[]? OwnedPaths = null,
+    [property: Id(15)] int AttemptCount = 0,
+    [property: Id(16)] int MaxRetries = 2,
+    [property: Id(17)] int StageTimeoutSeconds = 300,
+    [property: Id(18)] DateTimeOffset? LastHeartbeatAt = null,
+    [property: Id(19)] string[]? Artifacts = null);
 
 [GenerateSerializer, Alias("ai.orchestration.mission-snapshot")]
 public sealed record MissionSnapshot(
@@ -116,7 +126,10 @@ public sealed record MissionStageReady(
     string SpecialistId,
     string Title,
     string Objective,
-    string ConversationKey) : Signal;
+    string ConversationKey,
+    string[]? OwnedPaths = null,
+    string[]? UpstreamSummaries = null,
+    int Attempt = 1) : Signal;
 
 [Signal("mission.changed")]
 public sealed record MissionChanged(
@@ -137,9 +150,11 @@ public interface IMissionOrchestrator
     Task<MissionSnapshot> PlanMission(MissionPlanSpec spec, CancellationToken ct = default);
     Task<MissionSnapshot> AttachWorkspaceLease(string missionId, string stageId, WorkspaceLease lease, CancellationToken ct = default);
     Task<MissionSnapshot> StartStage(string missionId, string stageId, CancellationToken ct = default);
+    Task<MissionSnapshot> RenewStageHeartbeat(string missionId, string stageId, string? progressNote = null, CancellationToken ct = default);
     Task<MissionSnapshot> CompleteStage(string missionId, string stageId, MissionStageOutcome outcome, CancellationToken ct = default);
     Task<MissionSnapshot> FailStage(string missionId, string stageId, string error, CancellationToken ct = default);
     Task<MissionSnapshot> CancelMission(string missionId, string? reason = null, CancellationToken ct = default);
+    Task<int> SweepStalledMissions(CancellationToken ct = default);
     [ReadOnlyCall, Interleaves] Task<MissionSnapshot?> InspectMission(string missionId, CancellationToken ct = default);
     [ReadOnlyCall, Interleaves] Task<MissionSnapshot[]> ListMissions(bool activeOnly = false, CancellationToken ct = default);
 }

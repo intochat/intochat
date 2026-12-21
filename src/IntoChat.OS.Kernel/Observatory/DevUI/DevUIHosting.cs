@@ -48,10 +48,6 @@ public static class DevUIHosting
             return;
         }
 
-        _ = builder.Services.AddSingleton(new IntoChat.OS.Modules.AI.Workflows.WorkflowDefinition(
-            ApprovalDemoWorkflow.Name,
-            "Shouts its input and waits for a person to approve before it finishes.",
-            ApprovalDemoWorkflow.Build));
         _ = builder.AddWorkflow(ApprovalDemoWorkflow.Name, static (_, _) => ApprovalDemoWorkflow.Build());
         _ = builder.AddOpenAIResponses();
         _ = builder.AddOpenAIConversations();

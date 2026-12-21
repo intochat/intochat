@@ -1,6 +1,5 @@
 using DigitalBrain.State;
 using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Modules.AI.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -24,7 +23,7 @@ public static class OrleansHostHostingExtensions
         IEnumerable<IOrleansHostModule>? modules = null)
     {
         ArgumentNullException.ThrowIfNull(silo);
-        _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(WorkItemGrain).Assembly));
+        _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(OrleansHostHostingExtensions).Assembly));
         if (modules is not null)
         {
             foreach (var module in modules)

@@ -37,7 +37,6 @@ using IntoChat.OS.Modules.AI.Pricing;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.AI.SystemOne;
-using IntoChat.OS.Modules.AI.Workflows;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
@@ -159,7 +158,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<LocalModelReadinessProbe>(static sp => new LocalModelReadinessProbe(sp));
         services.TryAddSingleton<EntityPerceptionService>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
-        services.TryAddSingleton<IOfferedWorkflows, OfferedWorkflows>();
         services.TryAddSingleton<NeuronSurface>();
         services.AddSingleton<ICapabilitySource, AiModelCapabilities>();
         AIClients.AddImageGeneration(services, options, configuration[IntoChatOSNames.TopologyKey]);

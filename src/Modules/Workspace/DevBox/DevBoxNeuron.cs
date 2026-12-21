@@ -22,7 +22,7 @@ internal sealed record DevBoxNeuronState
         key, Lifecycle, Placement, RepoSlugOrUrl, ActiveBranch, HeadSha, Worktrees, UpdatedAt, Detail);
 }
 
-[Neuron("devbox.devbox")]
+[Neuron("devbox")]
 internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNeuronState>, IDevBox
 {
     private const int MaxGrainExecSeconds = 100;

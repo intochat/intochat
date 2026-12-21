@@ -15,7 +15,10 @@ public static class ShippedSkillCatalog
     private static readonly Lazy<IReadOnlyList<SkillBundle>> CapabilityPacksCached = new(static () => LoadSafe(
         static () => SwarmOrchestratorSkill.Bundle,
         static () => SelfHostingFactorySkill.Bundle,
-        static () => LottieCreatorSkill.Bundle));
+        static () => LottieCreatorSkill.Bundle,
+        static () => MissionPlannerSkill.Bundle,
+        static () => DisciplinedExecutorSkill.Bundle,
+        static () => RuntimeSentinelSkill.Bundle));
 
     private static IReadOnlyList<SkillBundle> LoadSafe(params Func<SkillBundle>[] factories)
     {

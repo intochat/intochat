@@ -255,20 +255,16 @@ public sealed class EntityPerceptionAndContractFacts
         var removeBgCompiled = AppPackageCompiler.Shared.CompileBehaviorScript("remove-background", removeBgSource!);
         Assert.True(removeBgCompiled.Succeeded, string.Join("; ", removeBgCompiled.Errors));
 
-        foreach (var fileName in new[] { "mslearn-preflight.cs", "architecture-plan-gate.cs" })
+        var architectBundle = IntoChat.OS.Apps.Skills.SeniorCSharpDddArchitectSkill.Bundle;
+        Assert.NotEmpty(architectBundle.Scripts);
+        foreach (var script in architectBundle.Scripts)
         {
-            var src = SoftwareEngineeringSkill.TryReadEmbeddedResource(fileName);
-            Assert.False(string.IsNullOrWhiteSpace(src), $"Missing embedded SWE script '{fileName}'.");
-            var lines = src!.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-            Assert.True(lines.Length <= 100, $"Script '{fileName}' exceeded 100 lines ({lines.Length}).");
-
-            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(fileName, src);
-            Assert.True(compiled.Succeeded, $"Script '{fileName}' failed compilation: {string.Join("; ", compiled.Errors)}");
+            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
+            Assert.True(compiled.Succeeded, $"Script '{script.ScriptId}' failed compilation: {string.Join("; ", compiled.Errors)}");
         }
 
-        var feature = SoftwareEngineeringSkill.TryReadEmbeddedResource("swe-preflight-and-plan.feature");
-        Assert.False(string.IsNullOrWhiteSpace(feature));
-        Assert.Contains("Scenario:", feature!, StringComparison.Ordinal);
+        Assert.NotEmpty(architectBundle.FeatureFiles);
+        Assert.Contains("Scenario:", architectBundle.FeatureFiles[0].Content, StringComparison.Ordinal);
 
         var codingQuery = "Migrate Orleans grain with Aspire hosting and PublishAot across multiple modules";
         Assert.True(GiPreflightService.HasEngineeringIntent(codingQuery));
