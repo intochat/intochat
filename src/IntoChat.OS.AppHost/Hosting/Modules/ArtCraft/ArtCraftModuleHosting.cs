@@ -18,8 +18,11 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
     public override void Configure(IntoChatOSBuilder brain)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var options = brain.GetModuleConfiguration(ModuleName).GetModuleOptions<ArtCraftModuleOptions>(ModuleName);
-        if (!options.Host)
+        var moduleConfig = brain.GetModuleConfiguration(ModuleName);
+        var options = moduleConfig.GetModuleOptions<ArtCraftModuleOptions>(ModuleName);
+        if (!options.Host
+            || !string.IsNullOrWhiteSpace(options.BaseUrl)
+            || string.Equals(moduleConfig["UseContainer"], "false", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }

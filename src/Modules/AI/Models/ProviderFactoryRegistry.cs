@@ -20,7 +20,9 @@ internal static class ProviderFactoryRegistry
             or AiProvider.XAI
             or AiProvider.OpenRouter
             or AiProvider.AzureFoundry
-            or AiProvider.Antigravity;
+            or AiProvider.Antigravity
+            or AiProvider.ClaudeCli
+            or AiProvider.CodexCli;
 
     internal static Task<bool> IsConfiguredAsync(
         AiProvider provider,
@@ -33,14 +35,28 @@ internal static class ProviderFactoryRegistry
             return Foundry.IsConfigured(configuration, credentials, ct);
         }
 
-        if (provider == AiProvider.Antigravity)
+        if (provider is AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli)
         {
-            return Task.FromResult(File.Exists(ExecutableLocator.Resolve("agy")));
+            return IsCliProviderConfiguredAsync(provider, credentials, ct);
         }
 
         return Supports(provider)
             ? credentials.IsReady(AiIntegrations.IdOf(provider), ct)
             : Task.FromResult(false);
+    }
+
+    private static async Task<bool> IsCliProviderConfiguredAsync(AiProvider provider, IAiCredentials credentials, CancellationToken ct)
+    {
+        var (binary, integrationId) = provider switch
+        {
+            AiProvider.Antigravity => ("agy", "antigravity"),
+            AiProvider.ClaudeCli => ("claude", "claude-cli"),
+            _ => ("codex", "codex-cli"),
+        };
+        if (!File.Exists(ExecutableLocator.Resolve(binary))) { return false; }
+
+        var root = credentials is BrainAwareCredentials aware ? aware.Deployment : credentials;
+        return root is RegistrationCredentials || await credentials.IsReady(integrationId, ct).ConfigureAwait(false);
     }
 
     internal static async Task<IChatClient> CreateChatClientAsync(

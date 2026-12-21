@@ -1,4 +1,5 @@
 using DigitalBrain.Access;
+using DigitalBrain.Graph;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps.Installations;
@@ -36,6 +37,9 @@ internal sealed class MarketplaceNeuron(
     public Task<SkillManifest[]> ListSkills() => _core.ListSkills();
     public Task<SkillBundle?> ReadSkill(string skillId) => _core.ReadSkill(skillId);
     public Task UpsertSkill(SkillBundle bundle) => _core.UpsertSkill(bundle);
+    public Task<KnowledgePackManifest[]> ListKnowledgePacks() => MarketplaceGrain.ListKnowledgePacksCore(store);
+    public Task<KnowledgePackManifest?> ReadKnowledgePack(string packCid) => MarketplaceGrain.ReadKnowledgePackCore(store, packCid);
+    public Task UpsertKnowledgePack(KnowledgePackManifest manifest) => MarketplaceGrain.UpsertKnowledgePackCoreAsync(store, callerAmbient, manifest);
     public Task<CapabilityArtifact?> Resolve(string publisher, string slug, string? version, string? digest, CancellationToken ct = default)
         => _core.Resolve(publisher, slug, version, digest, ct);
     public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)

@@ -113,16 +113,17 @@ internal sealed class AiSection : ISettingsSection
         var state = context.App.Models;
         var capped = state.MonthlyBudgetMicros > 0;
         var ratio = capped && state.MonthlyBudgetMicros > 0 ? Math.Clamp(ParseUsd(state.ComputeSpendUsd) / (state.MonthlyBudgetMicros / 1_000_000d), 0d, 1d) : 0d;
-        var summary = new SettingsCustomField(_ => VStack(Space.Sm)[
-            Grid(3, Space.Sm)[
-                MetricTile("billing-spend", "settings", "Spent This Month", state.ComputeSpendUsd, delta: state.ComputeRowsSummary, deltaTone: "neutral", statusLabel: state.ComputeBudgetExceeded ? "Cap reached" : "Active", statusTone: state.ComputeBudgetExceeded ? "error" : "done"),
-                MetricTile("billing-cap", "settings", "Monthly Limit", state.ComputeBudgetUsd, delta: capped ? "Hard stop enabled" : "Deployment cap", deltaTone: capped ? "accent" : "neutral", statusLabel: capped ? "Capped" : "Uncapped", statusTone: capped ? "accent" : "neutral"),
-                MetricTile("billing-status", "settings", "Headroom", capped ? $"{1d - ratio:P0} left" : "Unlimited", delta: state.ComputeBudgetExceeded ? "Requests paused" : "Normal routing", deltaTone: state.ComputeBudgetExceeded ? "error" : "done", statusLabel: state.ComputeBudgetExceeded ? "Exceeded" : "Healthy", statusTone: state.ComputeBudgetExceeded ? "error" : "done")
-            ],
-            capped ? new Progress("Monthly spend utilization", ratio, $"{state.ComputeSpendUsd} / {state.ComputeBudgetUsd}", ShowError: state.ComputeBudgetExceeded) : null
-        ]);
+        var cloud = CloudSubscriptionSyncView.FromState(state);
+        var summary = BillingSummaryField(state, capped, ratio);
 
-        return new SettingsPageModel("billing", "Billing", "Credits and the monthly spend limit.", [
+        return new SettingsPageModel("billing", "Billing", "Credits, cloud entitlement, and the monthly spend limit.", [
+            new SettingsGroupModel("cloud-entitlement", "IntoChat Cloud Entitlement", [
+                new("bill-cloud-tier", "Subscription tier", cloud.TierLabel, Control: _ => Text(cloud.StatusLabel).Tabular()),
+                new("bill-cloud-quota", "Cloud usage ledger", cloud.QuotaSummary, Control: _ => HStack(Space.Sm)[
+                    Text(cloud.UsagePercentLabel).Tabular(),
+                    SoftButton("Sync ledger", "refresh-cw").Key("billing-cloud-sync").Small().Sends(new SettingsOpen("billing")).ToNode()
+                ]),
+            ]),
             new SettingsGroupModel("spending", "Spending", [
                 new("bill-credits", "Spent this month", state.ComputeRowsSummary, Control: _ => Text(state.ComputeSpendUsd).Tabular()),
                 new("bill-limit", "Monthly spend limit", state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap", Control: _ => Text(state.ComputeBudgetUsd).Tabular()),
@@ -135,6 +136,15 @@ internal sealed class AiSection : ISettingsSection
         ], Leading: [summary]);
     }
 
+    private static SettingsCustomField BillingSummaryField(ModelsBillingSettingsState state, bool capped, double ratio) => new(_ => VStack(Space.Sm)[
+        Grid(3, Space.Sm)[
+            MetricTile("billing-spend", "settings", "Spent This Month", state.ComputeSpendUsd, delta: state.ComputeRowsSummary, deltaTone: "neutral", statusLabel: state.ComputeBudgetExceeded ? "Cap reached" : "Active", statusTone: state.ComputeBudgetExceeded ? "error" : "done"),
+            MetricTile("billing-cap", "settings", "Monthly Limit", state.ComputeBudgetUsd, delta: capped ? "Hard stop enabled" : "Deployment cap", deltaTone: capped ? "accent" : "neutral", statusLabel: capped ? "Capped" : "Uncapped", statusTone: capped ? "accent" : "neutral"),
+            MetricTile("billing-status", "settings", "Headroom", capped ? $"{1d - ratio:P0} left" : "Unlimited", delta: state.ComputeBudgetExceeded ? "Requests paused" : "Normal routing", deltaTone: state.ComputeBudgetExceeded ? "error" : "done", statusLabel: state.ComputeBudgetExceeded ? "Exceeded" : "Healthy", statusTone: state.ComputeBudgetExceeded ? "error" : "done")
+        ],
+        capped ? new Progress("Monthly spend utilization", ratio, $"{state.ComputeSpendUsd} / {state.ComputeBudgetUsd}", ShowError: state.ComputeBudgetExceeded) : null
+    ]);
+
     private static double ParseUsd(string? formatted)
         => !string.IsNullOrWhiteSpace(formatted) && double.TryParse(formatted.Trim().TrimStart('$'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
             ? Math.Max(0d, parsed) : 0d;
@@ -144,5 +154,20 @@ internal sealed class AiSection : ISettingsSection
         var selected = state.MonthlyBudgetMicros == micros;
         return (selected ? PrimaryButton($"Set {label} cap", "gauge") : Button($"Set {label} cap", "gauge"))
             .Key($"billing-cap-{label.TrimStart('$')}").Small().Style(OsMixStyles.FilterPill(selected)).Guard(SettingsRules.ValidateBudget(micros)).Sends(new SettingsSetBudget(micros));
+    }
+
+    internal sealed record CloudSubscriptionSyncView(string TierLabel, string StatusLabel, string QuotaSummary, string UsagePercentLabel)
+    {
+        public static CloudSubscriptionSyncView FromState(ModelsBillingSettingsState state)
+        {
+            var vars = state.Variables ?? [];
+            var tier = vars.FirstOrDefault(static v => v.Key == "cloud.billing.tier")?.Value ?? "Free";
+            var remainingRaw = vars.FirstOrDefault(static v => v.Key == "cloud.billing.quota_remaining_micros")?.Value;
+            var ratioRaw = vars.FirstOrDefault(static v => v.Key == "cloud.billing.usage_ratio")?.Value;
+            var ratio = double.TryParse(ratioRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) ? Math.Clamp(r, 0d, 1d) : 0d;
+            var remaining = long.TryParse(remainingRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) ? SettingsRules.FormatUsd(m) : "$0.00";
+            var status = ratio >= 1.0d ? "Hard stop (BYO fallback)" : (ratio >= 0.8d ? "Soft warning (80%+)" : "Entitled");
+            return new CloudSubscriptionSyncView($"Tier: {tier}", status, $"Remaining quota: {remaining}", $"{ratio:P0} used");
+        }
     }
 }

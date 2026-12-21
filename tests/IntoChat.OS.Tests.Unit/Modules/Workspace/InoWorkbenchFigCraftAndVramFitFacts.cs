@@ -34,10 +34,11 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         }
 
         var tempDir = Path.Combine(Path.GetTempPath(), "ic-figcraft-native-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
+        var workspacesDir = Path.Combine(tempDir, "workspaces");
+        Directory.CreateDirectory(workspacesDir);
         try
         {
-            var copyPath = Path.Combine(tempDir, "settings-redesign.figcraft");
+            var copyPath = Path.Combine(workspacesDir, "settings-redesign.figcraft");
             File.Copy(realUiKit, copyPath, overwrite: true);
 
             await using var os = TestOS.Local(o =>

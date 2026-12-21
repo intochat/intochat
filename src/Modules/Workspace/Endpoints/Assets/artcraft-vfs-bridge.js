@@ -160,12 +160,65 @@
           return res.ok ? { path: found.path, name: found.name } : null;
         },
         runCommand: (cmd, cmdParams) => {
-          window.dispatchEvent(new CustomEvent('artcraft:command', { detail: { appId, cmd, params: cmdParams, activeDocument } }));
-          return { ok: true, appId, cmd, activeDocument };
+          const detail = { appId, cmd, params: cmdParams || {}, activeDocument, result: null };
+          if (typeof window.artcraftCommandHandler === 'function') {
+            detail.result = window.artcraftCommandHandler(cmd, cmdParams || {}, activeDocument);
+          }
+          window.dispatchEvent(new CustomEvent('artcraft:command', { detail }));
+          return { ok: true, appId, cmd, params: detail.params, activeDocument, result: detail.result };
         }
+      };
+      const studioWindowId = params.get('windowId') || ('win-' + Math.random().toString(36).slice(2, 10));
+      const invokeStudioRpc = async (msg) => {
+        const api = window[appId] || bridge;
+        const tool = msg && msg.tool ? msg.tool : 'request';
+        const target = msg && msg.target ? msg.target : '';
+        const p = (msg && msg.params) || {};
+        if (tool === 'commands') {
+          if (typeof api.request === 'function') return await api.request('engine.commands', p);
+          return { appId, commands: typeof api.listCommands === 'function' ? api.listCommands() : ['openDocument', 'saveArtifactBytes', 'runCommand', 'getState'] };
+        }
+        if (tool === 'execute') {
+          if (typeof api.execute === 'function') return await api.execute(target, p);
+          return bridge.runCommand(target, p);
+        }
+        if (typeof api.request === 'function') return await api.request(target, p);
+        if (target === 'document.open' || target === 'openDocument') return { ok: await bridge.openDocument(p.path || p.doc || activeDocument), activeDocument };
+        return bridge.getState();
+      };
+      const notifyBridgeReady = () => {
+        if (!brain) return;
+        fetch('/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/bridge-ready', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ windowId: studioWindowId, documentPath: activeDocument })
+        }).catch(() => {});
+      };
+      const connectLoopbackRpc = () => {
+        if (!brain || typeof WebSocket !== 'function' || window.location.protocol === 'about:') return;
+        try {
+          const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const wsUrl = proto + '//' + window.location.host + '/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/rpc?windowId=' + encodeURIComponent(studioWindowId) + '&doc=' + encodeURIComponent(activeDocument || '');
+          const ws = new WebSocket(wsUrl);
+          ws.addEventListener('open', notifyBridgeReady);
+          ws.addEventListener('message', async (ev) => {
+            let req;
+            try { req = JSON.parse(ev.data || '{}'); } catch (_) { return; }
+            if (!req || !req.requestId) return;
+            try {
+              const res = await invokeStudioRpc(req);
+              ws.send(JSON.stringify({ requestId: req.requestId, ok: true, resultJson: JSON.stringify(res ?? { ok: true }) }));
+            } catch (err) {
+              ws.send(JSON.stringify({ requestId: req.requestId, ok: false, error: String(err && err.message ? err.message : err) }));
+            }
+          });
+          bridge.rpcSocket = ws;
+        } catch (_) {}
       };
       window[appId] = bridge;
       window.artcraftStudio = bridge;
+      notifyBridgeReady();
+      connectLoopbackRpc();
       window.addEventListener('message', (event) => {
         const data = event && event.data;
         if (!data || typeof data !== 'object') return;
@@ -222,8 +275,9 @@
                 activeDocument = nextDoc.trim();
               }
               const bytes = await bridge.loadArtifactBytes(activeDocument);
+              const dropped = bytes && window.__artcraftHandlesReload !== true ? dispatchSyntheticDrop(bytes, activeDocument) : false;
               window.dispatchEvent(new CustomEvent('artcraft:document-reloaded', {
-                detail: { appId, activeDocument, revision: payload.revision, byteLength: bytes ? bytes.byteLength : 0 }
+                detail: { appId, activeDocument, revision: payload.revision, byteLength: bytes ? bytes.byteLength : 0, dropped }
               }));
             } catch (_) {}
           });

@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -17,7 +19,8 @@ internal sealed partial class TalkToolDispatcher(
     ILogger? logger,
     int maxBrainTurnCalls = TalkToolDispatcher.MaxBrainTurnCallsPerSession,
     IReadOnlyDictionary<string, AIFunction>? curatedTools = null,
-    Func<string?, bool>? allowPrivateOwnerTools = null)
+    Func<string?, bool>? allowPrivateOwnerTools = null,
+    Func<string, bool, CancellationToken, Task<(bool Allowed, string? DenialReason)>>? authorizeLocalTool = null)
 {
     internal const string BrainTurnToolName = "run_brain_turn";
     internal const int MaxBrainTurnCallsPerSession = 24;
@@ -31,7 +34,8 @@ internal sealed partial class TalkToolDispatcher(
 
     internal static TalkToolDispatcher ForSession(
         TalkWebSocketTransport transport, IRealtimeClientSession session, IConversation conversation, IIntoChatOSBrains brains,
-        string brainId, ILogger logger, IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null)
+        string brainId, ILogger logger, IReadOnlyList<AITool>? curatedTools = null, ILoggerFactory? loggerFactory = null,
+        IBrainCapabilityPolicy? capabilityPolicy = null, Caller? caller = null)
         => new(
             transport.SendEventAsync,
             session,
@@ -39,7 +43,11 @@ internal sealed partial class TalkToolDispatcher(
             logger,
             curatedTools: curatedTools?.OfType<AIFunction>()
                 .Where(static f => !string.Equals(f.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
-                .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase));
+                .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
+            authorizeLocalTool: (capabilityPolicy is not null || caller is not null)
+                ? new Func<string, bool, CancellationToken, Task<(bool Allowed, string? DenialReason)>>((toolName, requiresPersonWrite, callCt) => TalkSessionBridge.EnforceLocalToolPolicyAsync(
+                    capabilityPolicy, caller?.Brain ?? new BrainId(brainId), caller, toolName, requiresPersonWrite, callCt))
+                : null);
 
     internal static AITool CreateBrainTurnTool()
         => AIFunctionFactory.Create(
@@ -159,6 +167,11 @@ internal sealed partial class TalkToolDispatcher(
         {
             return "Private owner memory and brain tools are disabled while multiple people or guests are in the call.";
         }
+        if (authorizeLocalTool is not null)
+        {
+            var (allowed, denialReason) = await authorizeLocalTool(call.Name, RequiresPersonApproval(call), ct).ConfigureAwait(false);
+            if (!allowed) { return denialReason ?? "Denied locally by brain capability policy."; }
+        }
         if (!string.Equals(call.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
             return await ExecuteCuratedCallAsync(call, markDelegated, ct).ConfigureAwait(false);
@@ -192,6 +205,12 @@ internal sealed partial class TalkToolDispatcher(
         catch (OperationCanceledException) { throw; }
         catch (Exception error) { if (logger is not null) { LogCuratedVoiceToolFailed(logger, error, call.Name); } return $"Tool '{call.Name}' failed: {error.Message}"; }
     }
+
+    private static bool RequiresPersonApproval(FunctionCallContent call)
+        => !call.Name.StartsWith("get_", StringComparison.OrdinalIgnoreCase)
+            && !call.Name.StartsWith("list_", StringComparison.OrdinalIgnoreCase)
+            && !call.Name.StartsWith("read_", StringComparison.OrdinalIgnoreCase)
+            && !call.Name.StartsWith("search_", StringComparison.OrdinalIgnoreCase);
 
     private bool TryReserveBrainTurn()
     {

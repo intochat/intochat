@@ -18,16 +18,19 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
     private readonly SovereignHome _home;
     private readonly IMasterKeyCustody? _custody;
     private readonly ProcrustesCompassAligner? _aligner;
+    private readonly int _warmTierThreshold;
     private readonly ConcurrentDictionary<string, BrainSlabArena> _arenas = new(StringComparer.Ordinal);
 
     public SlabBrainVectorStore(
         SovereignHome home,
         IMasterKeyCustody? custody = null,
-        ProcrustesCompassAligner? aligner = null)
+        ProcrustesCompassAligner? aligner = null,
+        int warmTierThreshold = BrainSlabArena.DefaultWarmTierThreshold)
     {
         _home = home ?? throw new ArgumentNullException(nameof(home));
         _custody = custody;
         _aligner = aligner;
+        _warmTierThreshold = Math.Max(1, warmTierThreshold);
     }
 
     public SovereignHome Home => _home;
@@ -86,7 +89,7 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
             : queryVector;
         var arena = GetArena(brain);
         await arena.Gate.WaitAsync(ct).ConfigureAwait(false);
-        try { arena.EnsureLoaded(_home, _custody); return arena.Search(collection, alignedQuery.Span, lexicalQuery, filter, topK); }
+        try { arena.EnsureLoaded(_home, _custody); return arena.Search(_home, collection, alignedQuery.Span, lexicalQuery, filter, topK); }
         finally { _ = arena.Gate.Release(); }
     }
 
@@ -170,6 +173,12 @@ public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVector
             null,
             e.Metadata is null ? null : new Dictionary<string, string>(e.Metadata, StringComparer.Ordinal)))];
 
+    internal int GetQuantizedEntryCount(BrainId brain) => GetArena(brain).QuantizedEntryCount;
+
+    internal int GetWalFramesSinceRotation(BrainId brain) => GetArena(brain).WalFramesSinceRotation;
+
     private BrainSlabArena GetArena(BrainId brain)
-        => _arenas.GetOrAdd(string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value, static id => new BrainSlabArena(id));
+        => _arenas.GetOrAdd(
+            string.IsNullOrWhiteSpace(brain.Value) ? "owner" : brain.Value,
+            id => new BrainSlabArena(id, _warmTierThreshold));
 }

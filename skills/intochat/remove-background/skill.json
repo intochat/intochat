@@ -1,0 +1,55 @@
+{
+  "skillId": "intochat/remove-background",
+  "publisher": "intochat",
+  "version": "1.0.0",
+  "title": "Remove Background",
+  "summary": "One-click AI subject cutout and background removal powered by image-spectral-64 Venn head, IRasterCanvasEntity, and PhotoCraft MCP.",
+  "icon": "artcraft:photocraft",
+  "category": "Creative",
+  "requiredEntityContracts": [
+    "ai.perception",
+    "ai.decision-gate",
+    "conversation",
+    "artcraft.studio",
+    "entity.canvas.raster"
+  ],
+  "ownerRules": [
+    {
+      "subject": "Remove Background Skill",
+      "ruleText": "Route image background removal requests to @remove-background powered by PhotoCraft MCP.",
+      "importance": 8
+    }
+  ],
+  "zettels": [
+    {
+      "knotId": "zettel:rmbg-white-backdrop-fastpath",
+      "summary": "When image-spectral-64 reports high border uniformity (>=0.85) and bright neutral luminance (>=0.85), route directly to fast-white-mask with 0 LLM tokens.",
+      "modality": 0,
+      "environmentAnchor": "skill:intochat/remove-background",
+      "tiedKnotIds": [
+        "knot:image-spectral-64",
+        "knot:fast-white-mask",
+        "entity:canvas.raster",
+        "head:photocraft.remove-bg.strategy"
+      ],
+      "qualityScore": 1.24
+    },
+    {
+      "knotId": "zettel:rmbg-chroma-and-neural-matting",
+      "summary": "Route green-screen studio borders to chroma-key-fast and complex textured or low-contrast hair/shadow borders to neural-matting via IRasterCanvasEntity.",
+      "modality": 0,
+      "environmentAnchor": "skill:intochat/remove-background",
+      "tiedKnotIds": [
+        "knot:chroma-key-fast",
+        "knot:neural-matting",
+        "entity:canvas.raster",
+        "knot:laplacian"
+      ],
+      "qualityScore": 1.22
+    }
+  ],
+  "epoch": 5,
+  "heldOutPassAt1": 0.95,
+  "baselinePassAt1": 0.45,
+  "offloadRatio": 0.94
+}

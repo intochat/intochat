@@ -1,3 +1,4 @@
+using DigitalBrain;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
 
@@ -5,6 +6,20 @@ namespace IntoChat.OS.Apps.Marketplace;
 
 public sealed partial class MarketplaceApp
 {
+    [On]
+    public Task SetSkillFilter(MarketplaceSetSkillFilter request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var filter = request.Filter?.Trim().ToLowerInvariant() switch
+        {
+            "reactive" => "reactive",
+            "micro-model" or "micromodel" => "micro-model",
+            "playbook" => "playbook",
+            _ => "all",
+        };
+        return Show(State with { Tab = "skills", SkillFilter = filter, Error = null });
+    }
+
     private async Task<MarketplaceAppState> SelectNavTargetAsync(MarketplaceAppState next, MarketplaceNavArgs args)
     {
         if (!string.IsNullOrWhiteSpace(args.SkillId))
@@ -27,46 +42,58 @@ public sealed partial class MarketplaceApp
 
     private async Task<MarketplaceAppState> OpenTokenAsync(MarketplaceAppState next, string token)
     {
-        if (string.Equals(token, "apps", StringComparison.OrdinalIgnoreCase))
-        {
-            return await LoadCatalogAsync(next with { Tab = "apps" });
-        }
+        if (TryMapTabToken(token, out var tab)) { return await LoadCatalogAsync(next with { Tab = tab }); }
+        if (token.Contains(':', StringComparison.Ordinal)) { return await OpenPrefixedTokenAsync(next, token); }
+        if (token.Contains('/', StringComparison.Ordinal)) { return await SelectSkillOrExperienceAsync(await LoadCatalogAsync(next), token); }
+        return await LoadCatalogAsync(next);
+    }
 
+    private static bool TryMapTabToken(string token, out string tab)
+    {
+        tab = token.Trim().ToLowerInvariant() switch
+        {
+            "apps" => "apps",
+            "skills" or "experiences" or "micro-models" => "skills",
+            "knowledge packs" or "knowledge-packs" or "knowledgepacks" or "packs" => "knowledge packs",
+            _ => string.Empty,
+        };
+        return tab.Length > 0;
+    }
+
+    private async Task<MarketplaceAppState> OpenPrefixedTokenAsync(MarketplaceAppState next, string token)
+    {
         if (token.StartsWith("installed:", StringComparison.OrdinalIgnoreCase))
         {
-            var appName = token["installed:".Length..].Trim();
-            next = await LoadCatalogAsync(next with { Tab = "apps" });
-            var match = (next.Apps ?? []).FirstOrDefault(a => string.Equals(a.InstalledName, appName, StringComparison.OrdinalIgnoreCase) || string.Equals(a.Name, appName, StringComparison.OrdinalIgnoreCase));
-            return match is not null ? await SelectAppCoreAsync(next, match.Publisher, match.Name) : next;
+            return await OpenInstalledAppTokenAsync(next, token["installed:".Length..].Trim());
         }
-
         if (token.StartsWith("app:", StringComparison.OrdinalIgnoreCase))
         {
             var parts = token["app:".Length..].Split('@', 2)[0].Split('/', 2);
             next = await LoadCatalogAsync(next with { Tab = "apps" });
             return parts.Length == 2 ? await SelectAppCoreAsync(next, parts[0].Trim(), parts[1].Trim()) : next;
         }
-
         if (token.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
         {
-            next = await LoadCatalogAsync(next with { Tab = "skills" });
-            return await SelectSkillCoreAsync(next, SkillIdentityMigration.NormalizeId(token["skill:".Length..].Trim()));
+            return await SelectSkillCoreAsync(await LoadCatalogAsync(next with { Tab = "skills" }), SkillIdentityMigration.NormalizeId(token["skill:".Length..].Trim()));
         }
-
         if (token.StartsWith("experience:", StringComparison.OrdinalIgnoreCase))
         {
-            var expId = SkillIdentityMigration.NormalizeId(token["experience:".Length..].Trim());
-            next = await LoadCatalogAsync(next with { Tab = "experiences" });
-            return await SelectSkillOrExperienceAsync(next, expId);
+            return await SelectSkillOrExperienceAsync(await LoadCatalogAsync(next with { Tab = "skills" }), SkillIdentityMigration.NormalizeId(token["experience:".Length..].Trim()));
         }
-
-        if (token.Contains('/', StringComparison.Ordinal))
+        if (token.StartsWith("pack:", StringComparison.OrdinalIgnoreCase))
         {
-            next = await LoadCatalogAsync(next);
-            return await SelectSkillOrExperienceAsync(next, token);
+            return await SelectKnowledgePackCoreAsync(await LoadCatalogAsync(next with { Tab = "knowledge packs" }), token["pack:".Length..].Trim());
         }
-
         return await LoadCatalogAsync(next);
+    }
+
+    private async Task<MarketplaceAppState> OpenInstalledAppTokenAsync(MarketplaceAppState next, string appName)
+    {
+        next = await LoadCatalogAsync(next with { Tab = "apps" });
+        var match = (next.Apps ?? []).FirstOrDefault(a =>
+            string.Equals(a.InstalledName, appName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a.Name, appName, StringComparison.OrdinalIgnoreCase));
+        return match is not null ? await SelectAppCoreAsync(next, match.Publisher, match.Name) : next;
     }
 
     private async Task<MarketplaceAppState> SelectCompositeItemAsync(MarketplaceAppState basis, string id)
@@ -79,6 +106,11 @@ public sealed partial class MarketplaceApp
         if (id.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase))
         {
             return await SelectSkillOrExperienceAsync(basis with { SelectedFile = null }, SkillIdentityMigration.NormalizeId(id["marketplace:exp:".Length..]));
+        }
+
+        if (id.StartsWith("marketplace:pack:", StringComparison.OrdinalIgnoreCase))
+        {
+            return await SelectKnowledgePackCoreAsync(basis, id["marketplace:pack:".Length..].Trim());
         }
 
         if (id.StartsWith("marketplace:app:", StringComparison.OrdinalIgnoreCase))
@@ -184,11 +216,24 @@ public sealed partial class MarketplaceApp
         return basis with { SelectedKind = "app", SelectedId = $"{publisher}/{name}", SelectedApp = detail, SelectedExperience = null };
     }
 
+    private async Task<MarketplaceAppState> SelectKnowledgePackCoreAsync(MarketplaceAppState basis, string cid)
+    {
+        var pack = (basis.KnowledgePacks ?? []).FirstOrDefault(p => string.Equals(p.PackCid.Value, cid, StringComparison.OrdinalIgnoreCase));
+        if (pack is null && MarketplaceDirectory is { } dir)
+        {
+            try { pack = await dir.ReadKnowledgePack(cid); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ReadKnowledgePack skipped."); }
+        }
+
+        return pack is null
+            ? basis with { SelectedKind = "knowledge-pack", SelectedId = cid, SelectedKnowledgePack = null, Error = $"Knowledge pack '{cid}' was not found." }
+            : basis with { SelectedKind = "knowledge-pack", SelectedId = pack.PackCid.Value, SelectedKnowledgePack = pack, SelectedSkill = null, SelectedExperience = null, SelectedApp = null };
+    }
+
     private static string NormalizeTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
     {
-        "skills" or "micro-models" => "skills",
-        "experiences" => "experiences",
-        "apps" => "apps",
-        _ => "all",
+        "knowledge packs" or "knowledge-packs" or "knowledgepacks" or "packs" => "knowledge packs",
+        "skills" or "micro-models" or "experiences" => "skills",
+        _ => "apps",
     };
 }

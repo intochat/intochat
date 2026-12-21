@@ -46,6 +46,19 @@ class ChatWorkspaceWindow extends StatefulWidget {
     this.initialThreadId,
     this.initialFriendsTab,
     this.navigationNonce = 0,
+    this.spacesV2Enabled = const bool.fromEnvironment(
+      'INTOCHATOS_SPACES_V2',
+      defaultValue: false,
+    ),
+    this.isGuest = false,
+    this.onOpenSettings,
+    this.onOpenApiKeys,
+    this.onOpenPalette,
+    this.onOpenProfile,
+    this.onDownloadApps,
+    this.onSaveBrain,
+    this.onSignOut,
+    this.onSelectBrain,
   }) : assert(
          session != null || client != null || controller != null,
          'Provide session, client, or controller.',
@@ -63,6 +76,16 @@ class ChatWorkspaceWindow extends StatefulWidget {
   final String? initialThreadId;
   final FriendsTab? initialFriendsTab;
   final int navigationNonce;
+  final bool spacesV2Enabled;
+  final bool isGuest;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenApiKeys;
+  final VoidCallback? onOpenPalette;
+  final VoidCallback? onOpenProfile;
+  final VoidCallback? onDownloadApps;
+  final VoidCallback? onSaveBrain;
+  final VoidCallback? onSignOut;
+  final Future<void> Function(String brainId)? onSelectBrain;
 
   @override
   State<ChatWorkspaceWindow> createState() => _ChatWorkspaceWindowState();
@@ -82,64 +105,76 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   @override
   void initState() {
     super.initState();
+    _initChatController();
+    _initSpacesController();
+    _initCallCoordinator();
+  }
+
+  void _initChatController() {
     if (widget.controller != null) {
       _controller = widget.controller!;
       _ownsController = false;
       if (_controller.activeThreadId == null && !_controller.loadingShelf) {
         unawaited(_controller.initialize());
       }
-    } else {
-      final chatClient =
-          widget.client ?? BrainChatWorkspaceClient(session: widget.session!);
-      final fClient =
-          widget.friendsClient ??
-          (widget.session != null
-              ? BrainFriendsClient(session: widget.session!)
-              : null);
-      _controller = ChatWorkspaceController(
-        client: chatClient,
-        friendsClient: fClient,
-        initialMode: widget.initialMode,
-        initialThreadId: widget.initialThreadId,
-      );
-      _ownsController = true;
-      if (widget.initialFriendsTab != null) {
-        _controller.friends.setTab(widget.initialFriendsTab!);
-      }
-      unawaited(_controller.initialize());
+      return;
     }
+    final chatClient =
+        widget.client ?? BrainChatWorkspaceClient(session: widget.session!);
+    final fClient =
+        widget.friendsClient ??
+        (widget.session != null
+            ? BrainFriendsClient(session: widget.session!)
+            : null);
+    _controller = ChatWorkspaceController(
+      client: chatClient,
+      friendsClient: fClient,
+      initialMode: widget.initialMode,
+      initialThreadId: widget.initialThreadId,
+    );
+    _ownsController = true;
+    if (widget.initialFriendsTab != null) {
+      _controller.friends.setTab(widget.initialFriendsTab!);
+    }
+    unawaited(_controller.initialize());
+  }
 
+  void _initSpacesController() {
     if (widget.spacesController != null) {
       _spacesController = widget.spacesController!;
       _ownsSpacesController = false;
       if (_spacesController.spaces.isEmpty) {
         unawaited(_spacesController.initialize());
       }
-    } else {
-      final sClient =
-          widget.spacesClient ??
-          (widget.session != null
-              ? BrainSpacesClient(session: widget.session!)
-              : const NoopSpacesClient());
-      _spacesController = SpacesController(
-        client: sClient,
-        onSelectConversationThread: (threadId) =>
-            _controller.selectThread(threadId),
-      );
-      _ownsSpacesController = true;
+      return;
+    }
+    final sClient =
+        widget.spacesClient ??
+        (widget.session != null
+            ? BrainSpacesClient(session: widget.session!)
+            : const NoopSpacesClient());
+    _spacesController = SpacesController(
+      client: sClient,
+      onSelectConversationThread: (threadId) =>
+          _controller.selectThread(threadId),
+    );
+    _ownsSpacesController = true;
+    if (widget.spacesV2Enabled) {
       unawaited(_spacesController.initialize());
     }
+  }
 
+  void _initCallCoordinator() {
     if (widget.callCoordinator != null) {
       _callCoordinator = widget.callCoordinator!;
       _ownsCallCoordinator = false;
-    } else {
-      _callCoordinator = ChatCallCoordinator(
-        session: widget.session,
-        callApi: widget.callApi,
-      );
-      _ownsCallCoordinator = true;
+      return;
     }
+    _callCoordinator = ChatCallCoordinator(
+      session: widget.session,
+      callApi: widget.callApi,
+    );
+    _ownsCallCoordinator = true;
   }
 
   @override

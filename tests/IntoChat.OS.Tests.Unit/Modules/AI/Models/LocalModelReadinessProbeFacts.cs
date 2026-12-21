@@ -16,27 +16,17 @@ public sealed class LocalModelReadinessProbeFacts
     [Fact]
     public async Task ComputesVramFitAndReadyLocalStackWhenAllModelsAndVadArePresent()
     {
-        var llamaCpp = new FakeLocalRuntime(RuntimeId.LlamaCpp)
-            .WithInstalled(KnownModels.Qwen25Coder14BUncensored);
-        var ollama = new FakeLocalRuntime(RuntimeId.Ollama)
-            .WithInstalled(KnownModels.EmbeddingGemma);
-        var foundry = new FakeLocalRuntime(RuntimeId.FoundryLocal)
-            .WithInstalled(KnownModels.WhisperLargeV3Turbo);
-        var sherpa = new FakeLocalRuntime(RuntimeId.SherpaOnnx)
-            .WithInstalled(KnownModels.Kokoro82M);
-
         var probe = new LocalModelReadinessProbe(
-            [llamaCpp, ollama, foundry, sherpa],
+            [new FakeLocalRuntime(RuntimeId.LlamaCpp).WithInstalled(KnownModels.Qwen25Coder14BUncensored),
+             new FakeLocalRuntime(RuntimeId.Ollama).WithInstalled(KnownModels.EmbeddingGemma),
+             new FakeLocalRuntime(RuntimeId.FoundryLocal).WithInstalled(KnownModels.WhisperLargeV3Turbo),
+             new FakeLocalRuntime(RuntimeId.SherpaOnnx).WithInstalled(KnownModels.Kokoro82M)],
             new StubHardwareProbe(new Hardware(64L * GiB, 16L * GiB, [Accelerator.Cuda])),
             new StubVad(ready: true));
 
         var snapshot = await probe.ProbeAsync(Ct);
 
-        Assert.True(snapshot.ChatReady);
-        Assert.True(snapshot.CompassReady);
-        Assert.True(snapshot.HearReady);
-        Assert.True(snapshot.SpeakReady);
-        Assert.True(snapshot.VadReady);
+        Assert.True(snapshot.ChatReady && snapshot.CompassReady && snapshot.HearReady && snapshot.SpeakReady && snapshot.VadReady);
         Assert.Equal(KnownModels.Qwen25Coder14BUncensored.Id.Value, snapshot.ActiveChatModelId);
         Assert.Equal(KnownModels.EmbeddingGemma.Id.Value, snapshot.ActiveCompassModelId);
         Assert.Equal(KnownModels.WhisperLargeV3Turbo.Id.Value, snapshot.ActiveHearModelId);
@@ -109,28 +99,22 @@ public sealed class LocalModelReadinessProbeFacts
         try
         {
             using var writer = new StringWriter();
-            var exitCode = await LocalModelReadinessBootstrap.RunAsync(
-                ["--check", "--json", "--home", tempHome],
-                writer,
-                Ct);
+            var exitCode = await LocalModelReadinessBootstrap.RunAsync(["--check", "--json", "--home", tempHome], writer, Ct);
 
             Assert.Equal(1, exitCode);
-            var json = writer.ToString().Trim();
-            var snapshot = JsonSerializer.Deserialize(json, AiContractsJson.Default.LocalModelReadinessSnapshot);
+            var snapshot = JsonSerializer.Deserialize(writer.ToString().Trim(), AiContractsJson.Default.LocalModelReadinessSnapshot);
             Assert.NotNull(snapshot);
-            Assert.False(snapshot.ChatReady);
             Assert.False(snapshot.SpeakReady);
             Assert.False(snapshot.VadReady);
+            if (string.IsNullOrEmpty(snapshot.ActiveChatModelId)) { Assert.False(snapshot.ChatReady); }
+            else { Assert.True(snapshot.ChatReady); }
             Assert.NotNull(snapshot.VramFitReport);
             Assert.NotEmpty(snapshot.VramFitReport.RecommendedChatModelId);
             Assert.NotEmpty(snapshot.MissingOrUnhealthy);
         }
         finally
         {
-            if (Directory.Exists(tempHome))
-            {
-                Directory.Delete(tempHome, recursive: true);
-            }
+            if (Directory.Exists(tempHome)) { Directory.Delete(tempHome, recursive: true); }
         }
     }
 

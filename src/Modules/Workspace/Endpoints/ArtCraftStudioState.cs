@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using IntoChat.OS.Modules.ArtCraft;
 
@@ -94,3 +96,68 @@ internal sealed class StudioDocumentEventHub
         foreach (var ch in group.Values) { ch.Writer.TryWrite(jsonPayload); }
     }
 }
+
+internal sealed record StudioBridgeReadyRequest(string? WindowId = null, string? DocumentPath = null);
+
+internal sealed record StudioBridgeReadyResponse(
+    bool Ready,
+    string Brain,
+    string StudioId,
+    string? WindowId,
+    string? DocumentPath,
+    DateTimeOffset? ReadyAt);
+
+internal sealed class StudioMountHandshake
+{
+    private readonly ConcurrentDictionary<string, StudioBridgeReadyResponse> _ready = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, TaskCompletionSource<bool>>> _waiters = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string Key(string brain, string studioId) => $"{brain.Trim()}:{ArtCraftCatalog.NormalizeAppId(studioId)}";
+
+    public StudioBridgeReadyResponse MarkBridgeReady(string brain, string studioId, string? windowId, string? documentPath, DateTimeOffset now)
+    {
+        var normStudio = ArtCraftCatalog.NormalizeAppId(studioId);
+        var status = new StudioBridgeReadyResponse(true, brain.Trim(), normStudio, windowId?.Trim(), documentPath?.Trim(), now);
+        var key = Key(brain, normStudio);
+        _ready[key] = status;
+        if (_waiters.TryGetValue(key, out var group))
+        {
+            foreach (var entry in group)
+            {
+                if (group.TryRemove(entry.Key, out var tcs)) { tcs.TrySetResult(true); }
+            }
+        }
+        return status;
+    }
+
+    public StudioBridgeReadyResponse? TryGetStatus(string brain, string studioId)
+        => string.IsNullOrWhiteSpace(brain) || string.IsNullOrWhiteSpace(studioId)
+            ? null
+            : _ready.GetValueOrDefault(Key(brain, studioId));
+
+    public async Task<bool> WaitForBridgeReadyAsync(
+        string brain, string studioId, TimeSpan timeout, TimeProvider timeProvider, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(brain) || string.IsNullOrWhiteSpace(studioId)) { return false; }
+        var key = Key(brain, studioId);
+        if (_ready.ContainsKey(key)) { return true; }
+        if (timeout <= TimeSpan.Zero) { return false; }
+
+        var id = Guid.NewGuid();
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var group = _waiters.GetOrAdd(key, static _ => new());
+        group[id] = tcs;
+        if (_ready.ContainsKey(key)) { group.TryRemove(id, out _); return true; }
+
+        using var timeoutCts = new CancellationTokenSource(timeout, timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        using var reg = linked.Token.Register(static state => ((TaskCompletionSource<bool>)state!).TrySetResult(false), tcs);
+        try { return await tcs.Task.ConfigureAwait(false); }
+        finally { group.TryRemove(id, out _); }
+    }
+}
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(StudioBridgeReadyRequest))]
+[JsonSerializable(typeof(StudioBridgeReadyResponse))]
+internal sealed partial class StudioBridgeJsonContext : JsonSerializerContext;

@@ -1,233 +1,265 @@
 part of 'command_palette.dart';
 
 extension _CommandPaletteEntries on _CommandPaletteState {
-  List<CommandPaletteEntry> _quickCommands() => [
-    CommandPaletteEntry(
-      id: 'cmd:record',
-      label: 'Record Meeting',
-      kind: 'Command',
-      section: 'Commands',
-      detail: 'Start live voice transcription',
-      icon: LucideIcons.mic,
-      onRun: () {
-        widget.onClose();
-        widget.onStartVoiceRecord?.call();
-      },
-    ),
-    for (final m in const [
-      ('sizzy', 'Sizzy'),
-      ('yasya', 'Yasya'),
-      ('ino', 'Ino'),
-    ])
-      CommandPaletteEntry(
+  static const _mascotSpecs = [
+    ('sizzy', 'Sizzy'),
+    ('yasya', 'Yasya'),
+    ('ino', 'Ino'),
+  ];
+
+  static const _sectionOrder = {
+    'Pinned': 0,
+    'Commands': 1,
+    'Studios': 2,
+    'System': 3,
+  };
+
+  List<CommandPaletteEntry> _quickCommands() {
+    if (_cachedQuickCommands case final cached?) return cached;
+    final built = <CommandPaletteEntry>[
+      _quickEntry(
+        id: 'cmd:record',
+        label: 'Record Meeting',
+        kind: 'Command',
+        detail: 'Start live voice transcription',
+        icon: LucideIcons.mic,
+        action: () => widget.onStartVoiceRecord?.call(),
+      ),
+      ..._mascotQuickCommands(),
+      ..._systemQuickCommands(),
+    ];
+    _cachedQuickCommands = built;
+    _cachedQuickSearchKeys = [for (final e in built) _entrySearchKey(e)];
+    return built;
+  }
+
+  List<CommandPaletteEntry> _mascotQuickCommands() => [
+    for (final m in _mascotSpecs)
+      _quickEntry(
         id: 'cmd:mascot:${m.$1}',
         label: 'Switch Mascot: ${m.$2}',
         kind: 'Companion',
-        section: 'Commands',
         detail: 'Switch active desktop companion',
         icon: LucideIcons.sparkles,
-        onRun: () {
-          widget.onClose();
-          widget.onSwitchMascot?.call(m.$1);
-        },
+        action: () => widget.onSwitchMascot?.call(m.$1),
       ),
-    CommandPaletteEntry(
+    _quickEntry(
       id: 'cmd:toggle-companion',
       label: 'Toggle Floating Companion',
       kind: 'Companion',
-      section: 'Commands',
       detail: 'Show or hide the floating mascot orb',
       icon: LucideIcons.eye,
-      onRun: () {
-        widget.onClose();
-        widget.onToggleCompanion?.call();
-      },
+      action: () => widget.onToggleCompanion?.call(),
     ),
-    CommandPaletteEntry(
+  ];
+
+  List<CommandPaletteEntry> _systemQuickCommands() => [
+    _quickEntry(
       id: 'cmd:updates',
       label: 'Check for Updates',
       kind: 'System',
-      section: 'Commands',
       detail: 'Check for newer IntoChat OS releases',
       icon: LucideIcons.refreshCw,
-      onRun: () {
-        widget.onClose();
-        widget.onCheckForUpdates?.call();
-      },
+      action: () => widget.onCheckForUpdates?.call(),
     ),
-    CommandPaletteEntry(
+    _quickEntry(
       id: 'cmd:settings',
       label: 'Settings',
       kind: 'System',
-      section: 'Commands',
       detail: 'Open IntoChat OS Settings',
       shortcut: '⌘,',
       icon: LucideIcons.settings,
       appId: 'settings',
-      onRun: () {
-        widget.onClose();
-        widget.onLaunchApp?.call('settings');
-      },
+      action: () => widget.onLaunchApp?.call('settings'),
     ),
   ];
 
-  List<CommandPaletteEntry> _buildEntries() {
-    final raw = _text.text.trim();
-    if (raw.startsWith('=')) {
-      final expr = raw.substring(1).trim();
-      final result = evaluateConsoleExpression(expr);
-      if (result != null) {
-        final formatted = formatConsoleNumber(result);
-        return [
-          CommandPaletteEntry(
-            id: 'calc:result',
-            label: '= $formatted',
-            kind: 'Calculator',
-            section: 'Calculator',
-            detail: 'Press Enter to copy $formatted',
-            shortcut: '↵',
-            icon: LucideIcons.calculator,
-            onRun: () {
-              Clipboard.setData(ClipboardData(text: formatted)).ignore();
-              widget.onClose();
-            },
-          ),
-        ];
-      }
-      return [
-        CommandPaletteEntry(
-          id: 'calc:hint',
-          label: expr.isEmpty
-              ? 'Type an expression, e.g. = 125 * 4.5'
-              : 'Invalid expression',
-          kind: 'Calculator',
-          section: 'Calculator',
-          detail: 'Supports +, -, *, /, %, and ( )',
-          icon: LucideIcons.calculator,
-          onRun: () {},
-        ),
-      ];
-    }
+  CommandPaletteEntry _quickEntry({
+    required String id,
+    required String label,
+    required String kind,
+    required String detail,
+    required IconData icon,
+    required VoidCallback action,
+    String? shortcut,
+    String? appId,
+  }) => CommandPaletteEntry(
+    id: id,
+    label: label,
+    kind: kind,
+    section: 'Commands',
+    detail: detail,
+    shortcut: shortcut,
+    icon: icon,
+    appId: appId,
+    onRun: () {
+      widget.onClose();
+      action();
+    },
+  );
 
-    if (raw.startsWith('>')) {
-      final q = raw.substring(1).trim().toLowerCase();
-      final cmds = _quickCommands();
-      if (q.isEmpty) return cmds;
-      return cmds
-          .where(
-            (e) =>
-                e.label.toLowerCase().contains(q) ||
-                (e.detail?.toLowerCase().contains(q) ?? false),
-          )
-          .toList();
-    }
+  static String _entrySearchKey(CommandPaletteEntry e) =>
+      '${e.label}\n${e.kind}\n${e.detail ?? ''}\n${e.appId ?? ''}'
+          .toLowerCase();
 
-    final q = raw.toLowerCase();
-    final apps = List<SmartAppTileSpec>.of(widget.apps);
-    const sectionOrder = {
-      'Pinned': 0,
-      'Commands': 1,
-      'Studios': 2,
-      'System': 3,
-    };
-    apps.sort((a, b) {
-      final sa = sectionOrder[_CommandPaletteState._sectionForApp(a.id)] ?? 9;
-      final sb = sectionOrder[_CommandPaletteState._sectionForApp(b.id)] ?? 9;
-      if (sa != sb) return sa.compareTo(sb);
-      final pa = _CommandPaletteState._pinnedIds.indexOf(a.id.toLowerCase());
-      final pb = _CommandPaletteState._pinnedIds.indexOf(b.id.toLowerCase());
-      if (pa != -1 && pb != -1) return pa.compareTo(pb);
-      return 0;
-    });
-
-    final all = <CommandPaletteEntry>[
-      for (final spec in apps)
-        CommandPaletteEntry(
-          id: 'app:${spec.id}',
-          label: _CommandPaletteState._plainName(spec),
-          kind: _CommandPaletteState._sectionForApp(spec.id),
-          section: _CommandPaletteState._sectionForApp(spec.id),
-          detail: _CommandPaletteState._plainDetail(spec),
-          icon: spec.icon,
-          appId: spec.id,
-          accentHex: spec.accentHex,
-          shortcut: spec.id == 'settings' ? '⌘,' : null,
-          onRun: () {
-            widget.onClose();
-            widget.onLaunchApp?.call(spec.id);
-          },
-        ),
-      CommandPaletteEntry(
+  List<CommandPaletteEntry> _baseEntries() {
+    if (_cachedBaseEntries case final cached?) return cached;
+    final apps = List<SmartAppTileSpec>.of(widget.apps)..sort(_compareApps);
+    final built = <CommandPaletteEntry>[
+      for (final spec in apps) _entryForApp(spec),
+      _quickEntry(
         id: 'call:join',
         label: 'Join a call',
         kind: 'Calls',
-        section: 'Commands',
         detail: 'Paste a call link or an invite code',
         icon: LucideIcons.phoneCall,
-        onRun: () {
-          widget.onClose();
-          widget.onJoinCall?.call();
-        },
+        action: () => widget.onJoinCall?.call(),
       ),
-      if (widget.onCycleBarLayout != null)
-        CommandPaletteEntry(
-          id: 'bar:cycle',
-          label: 'Cycle OS Bar Layout',
-          kind: 'Desktop & Dock',
-          section: 'System',
-          detail: 'Floating Glass / Split Top / Classic Bottom / Compact Pill',
-          icon: LucideIcons.panelBottom,
-          onRun: () {
-            widget.onCycleBarLayout?.call();
-            widget.onClose();
-          },
-        ),
+      if (widget.onCycleBarLayout != null) _barLayoutEntry(),
       if (widget.onSelectDensity != null)
-        for (final d in UiDensity.values)
-          CommandPaletteEntry(
-            id: 'density:${d.id}',
-            label:
-                'OS Density: ${d.label}${widget.activeDensity == d ? ' (Active)' : ''}',
-            kind: 'Appearance',
-            section: 'System',
-            icon: LucideIcons.slidersHorizontal,
-            onRun: () {
-              widget.onSelectDensity!(d);
-              widget.onClose();
-            },
-          ),
+        for (final d in UiDensity.values) _densityEntry(d),
     ];
+    _cachedBaseEntries = built;
+    _cachedBaseSearchKeys = [for (final e in built) _entrySearchKey(e)];
+    return built;
+  }
 
-    final filtered = q.isEmpty
-        ? all
-        : all
-              .where(
-                (e) =>
-                    e.label.toLowerCase().contains(q) ||
-                    e.kind.toLowerCase().contains(q) ||
-                    (e.detail?.toLowerCase().contains(q) ?? false) ||
-                    (e.appId?.toLowerCase().contains(q) ?? false),
-              )
-              .toList();
+  static int _compareApps(SmartAppTileSpec a, SmartAppTileSpec b) {
+    final sa = _sectionOrder[_CommandPaletteState._sectionForApp(a.id)] ?? 9;
+    final sb = _sectionOrder[_CommandPaletteState._sectionForApp(b.id)] ?? 9;
+    if (sa != sb) return sa.compareTo(sb);
+    final pa = _CommandPaletteState._pinnedIds.indexOf(a.id.toLowerCase());
+    final pb = _CommandPaletteState._pinnedIds.indexOf(b.id.toLowerCase());
+    if (pa != -1 && pb != -1) return pa.compareTo(pb);
+    return 0;
+  }
 
-    if (q.isNotEmpty) {
-      filtered.insert(
-        0,
-        CommandPaletteEntry(
-          id: 'ask-ino',
-          label: 'Ask Ino: "$raw"',
-          kind: 'Ino Assistant',
-          section: 'Commands',
-          detail: 'Send directly to your active Chat session',
-          icon: LucideIcons.sparkles,
-          appId: 'ino',
-          onRun: () {
-            widget.onClose();
-            widget.onAskIno?.call(raw);
-          },
-        ),
+  CommandPaletteEntry _entryForApp(SmartAppTileSpec spec) {
+    final section = _CommandPaletteState._sectionForApp(spec.id);
+    return CommandPaletteEntry(
+      id: 'app:${spec.id}',
+      label: _CommandPaletteState._plainName(spec),
+      kind: section,
+      section: section,
+      detail: _CommandPaletteState._plainDetail(spec),
+      icon: spec.icon,
+      appId: spec.id,
+      accentHex: spec.accentHex,
+      shortcut: spec.id == 'settings' ? '⌘,' : null,
+      onRun: () {
+        widget.onClose();
+        widget.onLaunchApp?.call(spec.id);
+      },
+    );
+  }
+
+  CommandPaletteEntry _barLayoutEntry() => CommandPaletteEntry(
+    id: 'bar:cycle',
+    label: 'Cycle OS Bar Layout',
+    kind: 'Desktop & Dock',
+    section: 'System',
+    detail: 'Floating Glass / Split Top / Classic Bottom / Compact Pill',
+    icon: LucideIcons.panelBottom,
+    onRun: () {
+      widget.onCycleBarLayout?.call();
+      widget.onClose();
+    },
+  );
+
+  CommandPaletteEntry _densityEntry(UiDensity d) {
+    final activeSuffix = widget.activeDensity == d ? ' (Active)' : '';
+    return CommandPaletteEntry(
+      id: 'density:${d.id}',
+      label: 'OS Density: ${d.label}$activeSuffix',
+      kind: 'Appearance',
+      section: 'System',
+      icon: LucideIcons.slidersHorizontal,
+      onRun: () {
+        widget.onSelectDensity!(d);
+        widget.onClose();
+      },
+    );
+  }
+
+  List<CommandPaletteEntry> _buildEntries() {
+    final raw = _text.text.trim();
+    if (raw.startsWith('=')) return _buildCalcEntries(raw.substring(1).trim());
+    if (raw.startsWith('>')) {
+      return _filterEntries(
+        _quickCommands(),
+        _cachedQuickSearchKeys,
+        raw.substring(1).trim().toLowerCase(),
       );
     }
+    final base = _baseEntries();
+    final q = raw.toLowerCase();
+    if (q.isEmpty) return base;
+    final filtered = _filterEntries(base, _cachedBaseSearchKeys, q);
+    filtered.insert(0, _askInoEntry(raw));
     return filtered;
   }
+
+  List<CommandPaletteEntry> _filterEntries(
+    List<CommandPaletteEntry> entries,
+    List<String>? searchKeys,
+    String query,
+  ) {
+    if (query.isEmpty) return entries;
+    final keys = searchKeys;
+    final out = <CommandPaletteEntry>[];
+    for (var i = 0; i < entries.length; i++) {
+      final key = keys != null && i < keys.length
+          ? keys[i]
+          : _entrySearchKey(entries[i]);
+      if (key.contains(query)) out.add(entries[i]);
+    }
+    return out;
+  }
+
+  List<CommandPaletteEntry> _buildCalcEntries(String expr) {
+    final result = evaluateConsoleExpression(expr);
+    if (result == null) return [_calcHintEntry(expr)];
+    final formatted = formatConsoleNumber(result);
+    return [
+      CommandPaletteEntry(
+        id: 'calc:result',
+        label: '= $formatted',
+        kind: 'Calculator',
+        section: 'Calculator',
+        detail: 'Press Enter to copy $formatted',
+        shortcut: '↵',
+        icon: LucideIcons.calculator,
+        onRun: () {
+          Clipboard.setData(ClipboardData(text: formatted)).ignore();
+          widget.onClose();
+        },
+      ),
+    ];
+  }
+
+  CommandPaletteEntry _calcHintEntry(String expr) => CommandPaletteEntry(
+    id: 'calc:hint',
+    label: expr.isEmpty
+        ? 'Type an expression, e.g. = 125 * 4.5'
+        : 'Invalid expression',
+    kind: 'Calculator',
+    section: 'Calculator',
+    detail: 'Supports +, -, *, /, %, and ( )',
+    icon: LucideIcons.calculator,
+    onRun: () {},
+  );
+
+  CommandPaletteEntry _askInoEntry(String raw) => CommandPaletteEntry(
+    id: 'ask-ino',
+    label: 'Ask Ino: "$raw"',
+    kind: 'Ino Assistant',
+    section: 'Commands',
+    detail: 'Send directly to your active Chat session',
+    icon: LucideIcons.sparkles,
+    appId: 'ino',
+    onRun: () {
+      widget.onClose();
+      widget.onAskIno?.call(raw);
+    },
+  );
 }

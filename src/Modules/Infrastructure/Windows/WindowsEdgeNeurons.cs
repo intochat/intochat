@@ -4,16 +4,13 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Errors;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.Infrastructure.HostEdge;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
 [Neuron("windows.console")]
 internal sealed class ConsoleNeuron(MachineId thisMachine) : Neuron, IConsole
 {
-    private const int MaxOutputChars = 20_000;
-    private const int MaxTimeoutSeconds = 270;
-
     public async Task<CommandResult> Run(string command, string? workingDirectory = null, int timeoutSeconds = 60, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
@@ -22,24 +19,17 @@ internal sealed class ConsoleNeuron(MachineId thisMachine) : Neuron, IConsole
         {
             throw new ServiceUnavailableException("This Windows machine is not this silo's machine.");
         }
+
         var roots = await Brain.Get<IWindows>(PlainNeuronContracts.IdOf(typeof(IWindows), connection)).Roots().ConfigureAwait(true);
         var directory = PathConfinement.Resolve(roots, string.IsNullOrWhiteSpace(workingDirectory) ? (roots.Length > 0 ? roots[0] : ".") : workingDirectory);
-        var seconds = Math.Clamp(timeoutSeconds, 1, MaxTimeoutSeconds);
-        HostProcessResult result;
-        try
+        var shellResult = await HostEdgeShellRunner.RunAsync(command, "cmd", directory, environment: null, timeoutSeconds, cancellationToken).ConfigureAwait(true);
+        if (shellResult.TimedOut)
         {
-            result = await HostProcess.RunAsync(new HostProcessRequest("cmd.exe")
-            {
-                RawArguments = "/c " + command,
-                WorkingDirectory = directory,
-                Timeout = TimeSpan.FromSeconds(seconds),
-            }, cancellationToken).ConfigureAwait(true);
+            throw new TimeoutException(shellResult.StandardError);
         }
-        catch (TimeoutException) { throw new TimeoutException($"The command ran longer than {seconds} seconds."); }
-        return new CommandResult(result.ExitCode, Clip(result.Output), Clip(result.Error));
-    }
 
-    private static string Clip(string text) => text.Length <= MaxOutputChars ? text : text[..MaxOutputChars];
+        return new CommandResult(shellResult.ExitCode, shellResult.StandardOutput, shellResult.StandardError);
+    }
 }
 
 [Neuron("windows.files")]

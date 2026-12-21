@@ -107,6 +107,7 @@ internal sealed partial class ProviderClientBuilder
         var configured = ImmutableHashSet.CreateBuilder<AiProvider>();
         foreach (var provider in LocalRuntimeInventory.CloudChatProviders)
         {
+            if (HasHostChatClient && provider is AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli) { continue; }
             if (await ProviderFactoryRegistry.IsConfiguredAsync(provider, configuration, credentials, ct).ConfigureAwait(false))
             {
                 configured.Add(provider);

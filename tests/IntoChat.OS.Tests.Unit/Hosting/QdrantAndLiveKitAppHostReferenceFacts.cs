@@ -60,6 +60,41 @@ public sealed class QdrantAndLiveKitAppHostReferenceFacts
         Assert.False(env.ContainsKey("LiveKit__InternalUrl"));
     }
 
+    [Fact]
+    public void UseProfile_DefaultsArtCraftToLocalContainer_WhenUnconfigured()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
+        _ = IntoChat.OS.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.OS.Modules.AI.Models.AIProfile.Local);
+
+        Assert.Contains(builder.Resources.OfType<ContainerResource>(), static r => r.Name.EndsWith("artcraft-mcp", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void UseProfile_WithExplicitArtCraftOptOut_OmitsArtCraftContainer()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
+        builder.Configuration["IntoChatOS:Modules:artcraft:Enabled"] = "false";
+        _ = IntoChat.OS.AppHost.AppHostProfiles.AddIntoChatOS(builder, "os", IntoChat.OS.Modules.AI.Models.AIProfile.Local);
+
+        Assert.Empty(builder.Resources.OfType<ContainerResource>());
+    }
+
+    [Fact]
+    public void InfrastructureBackingBuilder_SupportsEmbeddedAndContainerOnlyProcessGuard()
+    {
+        var infra = new InfrastructureBackingBuilder()
+            .Postgres(ResourceBacking.LocalProcess)
+            .ClickHouse(ResourceBacking.Embedded)
+            .ArtCraft(ResourceBacking.Embedded);
+
+        Assert.Equal(ResourceBacking.LocalProcess, infra.Policies["postgres"].Backing);
+        Assert.Equal(ResourceBacking.Embedded, infra.Policies["clickhouse"].Backing);
+        Assert.Equal(ResourceBacking.Embedded, infra.Policies["artcraft"].Backing);
+        _ = Assert.Throws<ArgumentException>(() => infra.Sandbox(ResourceBacking.LocalProcess));
+        _ = Assert.Throws<ArgumentException>(() => infra.Playwright(ResourceBacking.LocalProcess));
+        _ = Assert.Throws<ArgumentException>(() => infra.Azurite(ResourceBacking.LocalProcess));
+    }
+
     private static async Task<Dictionary<string, object>> EvaluateEnvironmentAsync(IResource resource)
     {
         var env = new Dictionary<string, object>(StringComparer.Ordinal);

@@ -28,15 +28,23 @@ internal static class AppHostProfiles
     public static IResourceBuilder<IntoChatOSResource> UseHybridProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Hybrid);
     public static IResourceBuilder<IntoChatOSResource> UseSovereignJarvisProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.SovereignJarvis);
 
-    public static IResourceBuilder<IntoChatOSResource> UseProfile(this IResourceBuilder<IntoChatOSResource> os, AIProfile profile) => os
-        .WithAI(ai => ai
-            .Profile(profile)
-            .Web(w => w.MicrosoftLearn().Brave().SearXng()))
-        .WithInfrastructure(infra => infra
-            .Postgres(ResourceBacking.Off)
-            .ClickHouse(ResourceBacking.Off)
-            .Playwright(ResourceBacking.Off)
-            .Azurite(ResourceBacking.Off)
-            .ArtCraft(ResourceBacking.LocalContainer)
-            .Sandbox(ResourceBacking.Off));
+    public static IResourceBuilder<IntoChatOSResource> UseProfile(this IResourceBuilder<IntoChatOSResource> os, AIProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        var artcraftBacking = IsArtCraftOptedOut(os) ? ResourceBacking.Off : ResourceBacking.LocalContainer;
+        return os
+            .WithAI(ai => ai
+                .Profile(profile)
+                .Web(w => w.MicrosoftLearn().Brave().SearXng()))
+            .WithInfrastructure(infra => infra
+                .Postgres(ResourceBacking.Off)
+                .ClickHouse(ResourceBacking.Off)
+                .Playwright(ResourceBacking.Off)
+                .Azurite(ResourceBacking.Off)
+                .ArtCraft(artcraftBacking)
+                .Sandbox(ResourceBacking.Off));
+    }
+
+    private static bool IsArtCraftOptedOut(IResourceBuilder<IntoChatOSResource> os)
+        => string.Equals(os.ApplicationBuilder.Configuration["IntoChatOS:Modules:artcraft:Enabled"], "false", StringComparison.OrdinalIgnoreCase);
 }

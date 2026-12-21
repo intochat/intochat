@@ -11,7 +11,7 @@ internal sealed record VerifiedAssetRequest(
     Uri Url,
     string FileName,
     long? ExpectedBytes,
-    string ExpectedSha256,
+    string? ExpectedSha256,
     bool AllowResume = true,
     int BufferSize = 262_144,
     long ProgressReportStrideCap = 4_194_304L);
@@ -26,31 +26,31 @@ internal static class VerifiedAssetDownloader
             MaxRetryAttempts = 2,
             Delay = TimeSpan.FromSeconds(1),
             BackoffType = DelayBackoffType.Exponential,
-            ShouldHandle = new PredicateBuilder()
-                .Handle<HttpRequestException>()
-                .Handle<IOException>(),
-        })
-        .Build();
+            ShouldHandle = new PredicateBuilder().Handle<HttpRequestException>().Handle<IOException>(),
+        }).Build();
 
     public static async Task<long> DownloadAndVerifyAsync(
-        HttpClient client,
-        VerifiedAssetRequest asset,
-        string destinationPath,
-        long baseBytes,
-        long totalBytes,
-        Action<long> reportBytes,
-        Action reportVerifying,
-        CancellationToken ct)
+        HttpClient client, VerifiedAssetRequest asset, string destinationPath, long baseBytes, long totalBytes,
+        Action<long> reportBytes, Action reportVerifying, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(asset);
 
-        var written = await RetryPipeline.ExecuteAsync(
+        var (written, remoteSha) = await RetryPipeline.ExecuteAsync(
             async token => await DownloadCoreAsync(client, asset, destinationPath, baseBytes, totalBytes, reportBytes, token).ConfigureAwait(false),
             ct).ConfigureAwait(false);
 
         reportVerifying();
-        await VerifySha256OrThrowAsync(destinationPath, asset.FileName, asset.ExpectedSha256, ct).ConfigureAwait(false);
+        var effectiveSha = string.IsNullOrWhiteSpace(asset.ExpectedSha256) ? remoteSha : asset.ExpectedSha256;
+        if (!string.IsNullOrWhiteSpace(effectiveSha))
+        {
+            await VerifySha256OrThrowAsync(destinationPath, asset.FileName, effectiveSha, ct).ConfigureAwait(false);
+        }
+        else if (asset.ExpectedBytes is { } expected && written != expected)
+        {
+            TryDeleteFile(destinationPath);
+            throw new InvalidOperationException($"Size mismatch for '{asset.FileName}' (expected {expected}, got {written}).");
+        }
         return baseBytes + (asset.ExpectedBytes ?? written);
     }
 
@@ -71,20 +71,14 @@ internal static class VerifiedAssetDownloader
         }
     }
 
-    private static async Task<long> DownloadCoreAsync(
-        HttpClient client,
-        VerifiedAssetRequest asset,
-        string destinationPath,
-        long baseBytes,
-        long totalBytes,
-        Action<long> reportBytes,
-        CancellationToken ct)
+    private static async Task<(long Written, string? RemoteSha256)> DownloadCoreAsync(
+        HttpClient client, VerifiedAssetRequest asset, string destinationPath, long baseBytes, long totalBytes, Action<long> reportBytes, CancellationToken ct)
     {
         var existingOffset = ResolveExistingOffset(destinationPath, asset);
         if (asset.ExpectedBytes is { } expected && existingOffset == expected)
         {
             reportBytes(baseBytes + expected);
-            return expected;
+            return (expected, null);
         }
 
         using var response = await SendWithRedirectsAsync(client, asset.Url, existingOffset, ct).ConfigureAwait(false);
@@ -92,7 +86,15 @@ internal static class VerifiedAssetDownloader
         await using var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var mode = existingOffset > 0 ? FileMode.Append : FileMode.Create;
         await using var target = new FileStream(destinationPath, mode, FileAccess.Write, FileShare.None, asset.BufferSize, useAsync: true);
-        return await CopyStreamAsync(source, target, asset, existingOffset, baseBytes, totalBytes, reportBytes, ct).ConfigureAwait(false);
+        var written = await CopyStreamAsync(source, target, asset, existingOffset, baseBytes, totalBytes, reportBytes, ct).ConfigureAwait(false);
+        return (written, ExtractHexSha256(response));
+    }
+
+    private static string? ExtractHexSha256(HttpResponseMessage response)
+    {
+        var candidate = response.Headers.TryGetValues("X-Linked-Etag", out var linked) ? linked.FirstOrDefault() : response.Headers.ETag?.Tag;
+        var clean = candidate?.Trim().Trim('"');
+        return clean is { Length: 64 } && clean.All(Uri.IsHexDigit) ? clean : null;
     }
 
     private static long ResolveExistingOffset(string destinationPath, VerifiedAssetRequest asset)
@@ -128,32 +130,18 @@ internal static class VerifiedAssetDownloader
     }
 
     private static async Task<long> CopyStreamAsync(
-        Stream source,
-        FileStream target,
-        VerifiedAssetRequest asset,
-        long existingOffset,
-        long baseBytes,
-        long totalBytes,
-        Action<long> reportBytes,
-        CancellationToken ct)
+        Stream source, FileStream target, VerifiedAssetRequest asset, long existingOffset, long baseBytes, long totalBytes, Action<long> reportBytes, CancellationToken ct)
     {
         var buffer = new byte[asset.BufferSize];
         var reportStride = Math.Min(asset.ProgressReportStrideCap, Math.Max(1L, totalBytes / 50));
         long written = existingOffset;
         long lastReported = existingOffset;
-        if (written > 0)
-        {
-            reportBytes(baseBytes + written);
-        }
+        if (written > 0) { reportBytes(baseBytes + written); }
 
         while (true)
         {
             var read = await source.ReadAsync(buffer, ct).ConfigureAwait(false);
-            if (read == 0)
-            {
-                break;
-            }
-
+            if (read == 0) { break; }
             await target.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             written += read;
             if (written - lastReported >= reportStride || (totalBytes > 0 && baseBytes + written == totalBytes))
@@ -163,11 +151,7 @@ internal static class VerifiedAssetDownloader
             }
         }
 
-        if (written > lastReported)
-        {
-            reportBytes(baseBytes + written);
-        }
-
+        if (written > lastReported) { reportBytes(baseBytes + written); }
         return written;
     }
 
@@ -229,13 +213,7 @@ internal static class VerifiedAssetDownloader
                 File.Delete(path);
             }
         }
-        catch (IOException error)
-        {
-            System.Diagnostics.Debug.WriteLine(error);
-        }
-        catch (UnauthorizedAccessException error)
-        {
-            System.Diagnostics.Debug.WriteLine(error);
-        }
+        catch (IOException error) { System.Diagnostics.Debug.WriteLine(error); }
+        catch (UnauthorizedAccessException error) { System.Diagnostics.Debug.WriteLine(error); }
     }
 }

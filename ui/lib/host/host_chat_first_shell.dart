@@ -30,6 +30,12 @@ class HostChatFirstShell extends StatefulWidget {
     this.initialGlobalHotkey,
     this.updateReadyPill,
     this.restorePreviousWindowsOnStartup = false,
+    this.isGuest = false,
+    this.onOpenProfile,
+    this.onDownloadApps,
+    this.onSaveBrain,
+    this.onSignOut,
+    this.onSelectBrain,
   });
 
   final ShellActivationRouter activationRouter;
@@ -42,6 +48,12 @@ class HostChatFirstShell extends StatefulWidget {
   final String? initialGlobalHotkey;
   final Widget? updateReadyPill;
   final bool restorePreviousWindowsOnStartup;
+  final bool isGuest;
+  final VoidCallback? onOpenProfile;
+  final VoidCallback? onDownloadApps;
+  final VoidCallback? onSaveBrain;
+  final VoidCallback? onSignOut;
+  final Future<void> Function(String brainId)? onSelectBrain;
 
   @override
   State<HostChatFirstShell> createState() => HostChatFirstShellState();
@@ -67,6 +79,12 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
   @override
   void initState() {
     super.initState();
+    _initWindowAndTrayControllers();
+    _initActivationDelegate();
+    widget.activationRouter.attachDesktop(_delegate);
+  }
+
+  void _initWindowAndTrayControllers() {
     _ownsWindowManager = widget.windowManager == null;
     _windowManager =
         widget.windowManager ??
@@ -75,24 +93,7 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
               widget.restorePreviousWindowsOnStartup,
         );
     _ownsTrayController = widget.trayController == null;
-    _trayController =
-        widget.trayController ??
-        HostTrayAndOrbController(
-          onStartVoiceRecord: () =>
-              unawaited(_voiceBridge.toggleVoiceSession()),
-          onOpenChat: _focusPrimaryChat,
-          onOpenConsole: widget.onTogglePalette,
-          onOpenSettings: () => unawaited(
-            _windowManager.openOrFocusApp(
-              appId: 'settings',
-              forceNativeWindow: true,
-            ),
-          ),
-          onCompanionOrbToggled: (on) =>
-              unawaited(_session.setCompanionEnabled(on)),
-          onSwitchMascot: (id) => unawaited(_session.setCompanionMascot(id)),
-          onDeepLink: (uri) => unawaited(handleDeepLink(uri)),
-        );
+    _trayController = widget.trayController ?? _createDefaultTrayController();
     _ownsVoiceBridge = widget.voiceBridge == null;
     _voiceBridge =
         widget.voiceBridge ??
@@ -105,64 +106,99 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
       unawaited(_trayController.setGlobalHotkey(hotkey));
     }
     unawaited(_trayController.hydrateFromCache());
+  }
 
+  HostTrayAndOrbController _createDefaultTrayController() =>
+      HostTrayAndOrbController(
+        onStartVoiceRecord: () => unawaited(_voiceBridge.toggleVoiceSession()),
+        onOpenChat: _focusPrimaryChat,
+        onOpenConsole: widget.onTogglePalette,
+        onOpenSettings: _openNativeSettings,
+        onCompanionOrbToggled: (on) =>
+            unawaited(_session.setCompanionEnabled(on)),
+        onSwitchMascot: (id) => unawaited(_session.setCompanionMascot(id)),
+        onDeepLink: (uri) => unawaited(handleDeepLink(uri)),
+        onWebBridgeReady: _handleWebBridgeReady,
+      );
+
+  void _initActivationDelegate() {
     _delegate = DesktopActivationDelegate(
-      findOpenWindow: (appId) {
-        final spec = _windowManager.findOpenWindow(appId);
-        if (spec == null) return null;
-        return DesktopWindowProjection(
-          id: spec.windowId,
-          appId: spec.appId,
-          title: spec.title,
-          viewportUri: spec.viewportUri,
-          activeTabId: spec.windowId,
-        );
-      },
-      focusWindow: (win) {
-        if (HostWindowManager.isPrimaryChatApp(win.appId)) return;
-        unawaited(
-          _windowManager.openOrFocusApp(
-            appId: win.appId,
-            title: win.title,
-            viewportUri: win.viewportUri,
-          ),
-        );
-      },
-      openApp: (appId) async {
-        if (HostWindowManager.isPrimaryChatApp(appId)) return;
-        final width = mounted ? MediaQuery.sizeOf(context).width : 1440.0;
-        final preferSplit =
-            width >= _windowManager.splitPaneMinWidth &&
-            HostWindowManager.isLightweightSplitApp(appId);
-        await _windowManager.openOrFocusApp(
-          appId: appId,
-          preferSplitPane: preferSplit,
-        );
-      },
+      findOpenWindow: _findOpenProjection,
+      focusWindow: _focusWindowFromDelegate,
+      openApp: _openAppFromDelegate,
       onShowDesktopCleared: () {},
       onWindowNavigated: ({windowId, appId}) {},
       requestShellOperation: (app, operation, input) async {
         await _session.requestApp(app, operation, input);
       },
-      onChatNavigate: ({required mode, threadId, section}) {
-        if (!mounted) return;
-        setState(() {
-          _chatMode = switch (mode) {
-            'people' => ChatWorkspaceMode.people,
-            'history' => ChatWorkspaceMode.history,
-            _ => ChatWorkspaceMode.thread,
-          };
-          _chatThreadId = threadId;
-          _chatFriendsTab = section == 'requests'
-              ? FriendsTab.requests
-              : section == 'codes'
-              ? FriendsTab.codes
-              : FriendsTab.connected;
-          _chatNavigationNonce++;
-        });
-      },
+      onChatNavigate: _handleChatNavigate,
     );
-    widget.activationRouter.attachDesktop(_delegate);
+  }
+
+  DesktopWindowProjection? _findOpenProjection(String appId) {
+    final spec = _windowManager.findOpenWindow(appId);
+    if (spec == null) return null;
+    return DesktopWindowProjection(
+      id: spec.windowId,
+      appId: spec.appId,
+      title: spec.title,
+      viewportUri: spec.viewportUri,
+      activeTabId: spec.windowId,
+    );
+  }
+
+  void _focusWindowFromDelegate(DesktopWindowProjection win) {
+    if (HostWindowManager.isPrimaryChatApp(win.appId)) return;
+    unawaited(
+      _windowManager.openOrFocusApp(
+        appId: win.appId,
+        title: win.title,
+        viewportUri: win.viewportUri,
+      ),
+    );
+  }
+
+  Future<void> _openAppFromDelegate(String appId) async {
+    if (appId.toLowerCase().startsWith('os://window/open')) {
+      final width = mounted ? MediaQuery.sizeOf(context).width : 1440.0;
+      await _windowManager.openWindowOpenUri(
+        appId,
+        preferSplitPane: width >= _windowManager.splitPaneMinWidth,
+        onFocusPrimaryChat: _focusPrimaryChat,
+      );
+      return;
+    }
+    if (HostWindowManager.isPrimaryChatApp(appId)) return;
+    final width = mounted ? MediaQuery.sizeOf(context).width : 1440.0;
+    final preferSplit =
+        width >= _windowManager.splitPaneMinWidth &&
+        HostWindowManager.isLightweightSplitApp(appId);
+    await _windowManager.openOrFocusApp(
+      appId: appId,
+      preferSplitPane: preferSplit,
+    );
+  }
+
+  void _handleChatNavigate({
+    required String mode,
+    String? threadId,
+    String? section,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      _chatMode = switch (mode) {
+        'people' => ChatWorkspaceMode.people,
+        'history' => ChatWorkspaceMode.history,
+        _ => ChatWorkspaceMode.thread,
+      };
+      _chatThreadId = threadId;
+      _chatFriendsTab = section == 'requests'
+          ? FriendsTab.requests
+          : section == 'codes'
+          ? FriendsTab.codes
+          : FriendsTab.connected;
+      _chatNavigationNonce++;
+    });
   }
 
   @override
@@ -180,9 +216,7 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
 
   BrainSessionController? _sessionOrNull;
 
-  void _onSessionChanged() {
-    _syncProjection();
-  }
+  void _onSessionChanged() => _syncProjection();
 
   void _syncProjection() {
     final projection = _session.projection;
@@ -214,7 +248,17 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
   }
 
   Future<void> handleDeepLink(Uri uri) async {
-    if (uri.scheme.toLowerCase() != 'intochat') return;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'os') {
+      final width = mounted ? MediaQuery.sizeOf(context).width : 1440.0;
+      await _windowManager.openWindowOpenUri(
+        uri.toString(),
+        preferSplitPane: width >= _windowManager.splitPaneMinWidth,
+        onFocusPrimaryChat: _focusPrimaryChat,
+      );
+      return;
+    }
+    if (scheme != 'intochat') return;
     final persona = uri.queryParameters['persona'];
     if (persona != null && persona.trim().isNotEmpty) {
       await _trayController.setMascot(persona);
@@ -225,6 +269,28 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
       case 'chat':
         _focusPrimaryChat();
     }
+  }
+
+  void _openNativeSettings() => unawaited(
+    _windowManager.openOrFocusApp(appId: 'settings', forceNativeWindow: true),
+  );
+
+  void _openNativeApiKeys() {
+    final brain = _session.brainId.isNotEmpty
+        ? _session.brainId
+        : _windowManager.brainId;
+    unawaited(
+      _windowManager.openOrFocusApp(
+        appId: 'settings',
+        viewportUri: '$brain/apps/settings?section=keys',
+        forceNativeWindow: true,
+      ),
+    );
+  }
+
+  void _handleWebBridgeReady(String windowId) {
+    _windowManager.markWebBridgeReady(windowId);
+    _windowManager.consumePendingDocument(windowId);
   }
 
   void _rebuild(VoidCallback fn) => setState(fn);
@@ -241,61 +307,7 @@ class HostChatFirstShellState extends State<HostChatFirstShell> {
           color: c.surface,
           child: ListenableBuilder(
             listenable: _windowManager,
-            builder: (context, _) {
-              final split = _windowManager.splitPaneWindow;
-              final content = Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: split == null ? 1 : 3,
-                    child: ChatWorkspaceWindow(
-                      key: const ValueKey('host-primary-chat'),
-                      session: widget.chatController == null ? _session : null,
-                      controller: widget.chatController,
-                      initialMode: _chatMode,
-                      initialThreadId: _chatThreadId,
-                      initialFriendsTab: _chatFriendsTab,
-                      navigationNonce: _chatNavigationNonce,
-                    ),
-                  ),
-                  if (split != null) ...[
-                    Container(width: 1, color: c.borderHairline),
-                    Expanded(
-                      flex: 2,
-                      child: _HostSplitPane(
-                        spec: split,
-                        session: _session,
-                        router: widget.activationRouter,
-                        onLaunchApp: (appId, {openInput}) => unawaited(
-                          widget.activationRouter.launchOrFocusApp(
-                            appId,
-                            openInput: openInput,
-                          ),
-                        ),
-                        onPopOut: () =>
-                            unawaited(_windowManager.popOutSplitPane()),
-                        onClose: _windowManager.closeSplitPane,
-                      ),
-                    ),
-                  ],
-                ],
-              );
-              final updatePill = widget.updateReadyPill;
-              if (updatePill == null) return content;
-              return Stack(
-                children: [
-                  content,
-                  Positioned(
-                    top: 12,
-                    right: 16,
-                    child: KeyedSubtree(
-                      key: const ValueKey('host-update-ready-pill-slot'),
-                      child: updatePill,
-                    ),
-                  ),
-                ],
-              );
-            },
+            builder: (context, _) => _buildShellBody(c),
           ),
         ),
       ),

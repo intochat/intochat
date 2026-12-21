@@ -45,12 +45,22 @@ public sealed partial class ModelsSettingsDomain(
             next = next with { AllowClientCodeSandbox = false };
         }
 
-        if (section == "billing") { return await ReadComputeSummaryAsync(turn, next); }
+        if (section == "billing")
+        {
+            var summary = await ReadComputeSummaryAsync(turn, next);
+            return await CloudBillingSyncClient.TrySyncIfConfiguredAsync(configuration, summary, CancellationToken.None);
+        }
         if (section is "keys" or VaultSection.SectionId)
         {
             return next with { SecretStatuses = await InspectSecretStatusesAsync(turn), ExternalVaults = await InspectExternalCredentialVaultsAsync(turn) };
         }
 
+        return await HydrateCatalogAndNodesAsync(turn, next, subPage, user, resolveAutomaticModel);
+    }
+
+    private async Task<ModelsBillingSettingsState> HydrateCatalogAndNodesAsync(
+        SettingsTurn turn, ModelsBillingSettingsState next, string? subPage, UserSettingsState? user, bool resolveAutomaticModel)
+    {
         var info = await TryReadModelCatalogAsync(turn, next, next.DefaultModel);
         var applyAuto = resolveAutomaticModel && string.IsNullOrWhiteSpace(user?.DefaultModel) && !string.IsNullOrWhiteSpace(info.AutomaticModel);
         next = next with
@@ -63,13 +73,9 @@ public sealed partial class ModelsSettingsDomain(
             InferenceNodes = await ReadInferenceNodesAsync(turn),
             SecretStatuses = await InspectSecretStatusesAsync(turn),
         };
-        if (string.Equals(subPage, "web-tools", StringComparison.OrdinalIgnoreCase))
-        {
-            var (webProvider, searxngUrl) = ResolveWebSearchSettings(next, next.Variables ?? []);
-            next = next with { WebSearchProvider = webProvider, WebSearxngUrl = searxngUrl };
-        }
-
-        return next;
+        if (!string.Equals(subPage, "web-tools", StringComparison.OrdinalIgnoreCase)) { return next; }
+        var (webProvider, searxngUrl) = ResolveWebSearchSettings(next, next.Variables ?? []);
+        return next with { WebSearchProvider = webProvider, WebSearxngUrl = searxngUrl };
     }
 
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> SetBudgetAsync(SettingsTurn turn, SettingsAppState state, SettingsSetBudget request)
@@ -107,18 +113,36 @@ public sealed partial class ModelsSettingsDomain(
         };
     }
 
-    public async Task<SettingsAppState?> InstallModelAsync(SettingsTurn turn, SettingsAppState state, string? model)
+    public Task<SettingsAppState?> InstallModelAsync(SettingsTurn turn, SettingsAppState state, string? model)
+        => InvokeDeviceQueueActionAsync(turn, state, model, static (device, id) => device.Install(id), "IDevice.Install failed.");
+
+    public Task<SettingsAppState?> PauseModelAsync(SettingsTurn turn, SettingsAppState state, string? model)
+        => InvokeDeviceQueueActionAsync(turn, state, model, static (device, id) => device.Pause(id), "IDevice.Pause failed.");
+
+    public Task<SettingsAppState?> ResumeModelAsync(SettingsTurn turn, SettingsAppState state, string? model)
+        => InvokeDeviceQueueActionAsync(turn, state, model, static (device, id) => device.Resume(id), "IDevice.Resume failed.");
+
+    public Task<SettingsAppState?> CancelModelAsync(SettingsTurn turn, SettingsAppState state, string? model)
+        => InvokeDeviceQueueActionAsync(turn, state, model, static (device, id) => device.Cancel(id), "IDevice.Cancel failed.");
+
+    public Task<(SettingsAppState? Next, Rejected? Rejection)> BindModelRoleAsync(SettingsTurn turn, SettingsAppState state, string roleName, string? modelId)
+        => Enum.TryParse<ModelRole>(roleName, ignoreCase: true, out var role)
+            ? SetRoleAsync(turn, state, role, modelId)
+            : Task.FromResult<(SettingsAppState?, Rejected?)>((null, null));
+
+    private async Task<SettingsAppState?> InvokeDeviceQueueActionAsync(
+        SettingsTurn turn, SettingsAppState state, string? model, Func<IDevice, ModelId, Task> action, string errorLog)
     {
         if (string.IsNullOrWhiteSpace(model) || turn.BrainId is not { Value.Length: > 0 } brain || machineId is not { Value.Length: > 0 } machine) { return null; }
         var modelId = KnownModels.Find(model.Trim())?.Id ?? new ModelId(model.Trim());
         try
         {
             var device = turn.Brain.Get<IDevice>(new NeuronId(brain, "devices.device", $"devices/{machine.Value}"));
-            await device.Install(modelId);
+            await action(device, modelId);
             var snapshot = await device.Read();
             return state with { Models = state.Models.WithCatalog(await TryReadModelCatalogAsync(turn, state.Models, state.Models.DefaultModel), deviceOverride: snapshot) };
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IDevice.Install failed."); return null; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, errorLog); return null; }
     }
 
     public Task<(SettingsAppState? Next, Rejected? Rejection)> SetSearxngUrlAsync(SettingsTurn turn, SettingsAppState state, string rawUrl)

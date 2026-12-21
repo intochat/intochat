@@ -1,3 +1,4 @@
+#if INTOCHAT_OS_AZURE_STORAGE
 using DigitalBrain.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -172,3 +173,48 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
 
     private static string EnvironmentName(string key) => key.Replace(":", "__", StringComparison.Ordinal);
 }
+#else
+using DigitalBrain.Modules;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Orleans.Hosting;
+
+namespace DigitalBrain.Runtime.Orleans.Azure;
+
+public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
+{
+    private readonly RuntimeOptions _options;
+
+    public CloudProfile() : this(RuntimeOptions.Default, null) { }
+
+    public CloudProfile(Action<IConfigurationBuilder, Uri>? keyVaultSource) : this(RuntimeOptions.Default, keyVaultSource) { }
+
+    public CloudProfile(RuntimeOptions options, Action<IConfigurationBuilder, Uri>? keyVaultSource)
+    {
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _ = keyVaultSource;
+        Services = new([], []);
+    }
+
+    public RuntimeOptions Options => _options;
+    public Topology Topology => Topology.Cloud;
+    public Bindings Bindings => new(
+        ClusteringBinding.AzureTable, GrainStoreBinding.AzureBlob, RemindersBinding.AzureTable, SecretsBinding.KeyVault,
+        HttpBinding.Direct, SandboxBinding.HostedContainer, ModelBinding.ConfiguredEndpoint, UiBinding.HostedWeb)
+    { ClusterStore = ClusterStoreBinding.HostBound };
+    public Services Services { get; }
+    public IReadOnlyDictionary<string, string?> Defaults { get; } = new Dictionary<string, string?>();
+
+    public IEnumerable<TopologyIssue> Validate(IConfiguration configuration, IReadOnlyList<ModuleManifest> modules)
+        => [new TopologyIssue(_options.TopologyKey, "Cloud topology requires IntoChatOSBundleAzureStorage=true.")];
+
+    public void ConfigureConfiguration(IConfigurationBuilder builder, TopologyContext context)
+        => throw new PlatformNotSupportedException("Azure cloud storage is excluded from this build (IntoChatOSBundleAzureStorage=false).");
+
+    public void ConfigureSilo(ISiloBuilder silo, TopologyContext context)
+        => throw new PlatformNotSupportedException("Azure cloud storage is excluded from this build (IntoChatOSBundleAzureStorage=false).");
+
+    public void ConfigureServices(IServiceCollection services, TopologyContext context)
+        => throw new PlatformNotSupportedException("Azure cloud storage is excluded from this build (IntoChatOSBundleAzureStorage=false).");
+}
+#endif

@@ -2,7 +2,7 @@ namespace DigitalBrain.Capabilities.Storage.Confinement;
 
 public static class HardDenyList
 {
-    private static readonly string[] DefaultSegments = [".ssh", ".aws", ".gnupg"];
+    private static readonly string[] DefaultSegments = [".ssh", ".aws", ".gnupg", ".digitalbrain"];
     private static string[] _segments = LoadInitialSegments();
 
     public static string[] Segments => Volatile.Read(ref _segments);
@@ -44,7 +44,25 @@ public static class HardDenyList
 
         if (!string.IsNullOrWhiteSpace(osStateDir)) { list.Add(osStateDir); }
         if (!string.IsNullOrWhiteSpace(secretsDir)) { list.Add(secretsDir); }
+        AddDefaultStateHomeDirectories(list, flavor);
         return list;
+    }
+
+    private static void AddDefaultStateHomeDirectories(List<string> list, PathFlavor flavor)
+    {
+        if (flavor != PathConfinement.Current)
+        {
+            return;
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(userProfile))
+        {
+            return;
+        }
+
+        list.Add(Path.Combine(userProfile, ".digitalbrain"));
+        list.Add(Path.Combine(userProfile, ".digitalbrain", "secrets"));
     }
 
     private static string[] LoadInitialSegments()

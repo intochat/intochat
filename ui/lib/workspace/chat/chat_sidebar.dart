@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import '../../desktop/bar/account_profile_button.dart';
+import '../../intochat_os_flutter.dart' hide Focus;
+import '../../src/composition/brain_session_controller.dart';
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
 import '../../src/primitives/primitives.dart';
@@ -27,6 +30,15 @@ class ChatSidebar extends StatefulWidget {
     required this.onAddFriend,
     required this.onCreateRoom,
     this.activeCallThreadId,
+    this.isGuest = false,
+    this.onOpenSettings,
+    this.onOpenApiKeys,
+    this.onOpenPalette,
+    this.onOpenProfile,
+    this.onDownloadApps,
+    this.onSaveBrain,
+    this.onSignOut,
+    this.onSelectBrain,
   });
 
   final ChatWorkspaceController controller;
@@ -34,6 +46,15 @@ class ChatSidebar extends StatefulWidget {
   final VoidCallback onAddFriend;
   final VoidCallback onCreateRoom;
   final String? activeCallThreadId;
+  final bool isGuest;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenApiKeys;
+  final VoidCallback? onOpenPalette;
+  final VoidCallback? onOpenProfile;
+  final VoidCallback? onDownloadApps;
+  final VoidCallback? onSaveBrain;
+  final VoidCallback? onSignOut;
+  final Future<void> Function(String brainId)? onSelectBrain;
 
   @override
   State<ChatSidebar> createState() => _ChatSidebarState();
@@ -77,17 +98,8 @@ class _ChatSidebarState extends State<ChatSidebar> {
     ];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final ctrl = widget.controller;
-    final shelf = ctrl.shelf;
-
-    final favourites = _filter(shelf.favourites);
-    final pinned = _filter(shelf.pinnedInoThreads);
-    final friendsAndRooms = _filter(shelf.friendsAndRooms);
-    final today = List<ChatShelfThreadDto>.of(_filter(shelf.todayInoSessions))
-      ..sort((a, b) {
+  List<ChatShelfThreadDto> _sortToday(List<ChatShelfThreadDto> items) =>
+      List<ChatShelfThreadDto>.of(_filter(items))..sort((a, b) {
         final aTime = a.updatedAt;
         final bTime = b.updatedAt;
         if (aTime == null && bTime == null) return 0;
@@ -95,25 +107,21 @@ class _ChatSidebarState extends State<ChatSidebar> {
         if (bTime == null) return -1;
         return bTime.compareTo(aTime);
       });
-    final pendingReqCount = ctrl.pendingFriendRequestsCount;
-    final friendsCount = ctrl.connectedFriendsCount;
-    final archivedCount = shelf.archivedCount > 0
-        ? shelf.archivedCount
-        : shelf.archivedThreads.length;
 
+  List<FriendEntryDto> _filterUnrepresentedFriends(
+    List<ChatShelfThreadDto> friendsAndRooms,
+    List<ChatShelfThreadDto> pinned,
+  ) {
     final representedAccounts = <String>{
-      for (final t in friendsAndRooms)
-        if (t.peerAccount != null && t.peerAccount!.isNotEmpty) t.peerAccount!,
-      for (final t in pinned)
+      for (final t in [...friendsAndRooms, ...pinned])
         if (t.peerAccount != null && t.peerAccount!.isNotEmpty) t.peerAccount!,
     };
     final representedThreadIds = <String>{
-      for (final t in friendsAndRooms) t.threadId,
-      for (final t in pinned) t.threadId,
+      for (final t in [...friendsAndRooms, ...pinned]) t.threadId,
     };
-    final q = ctrl.searchQuery.trim().toLowerCase();
-    final directFriendContacts = [
-      for (final f in ctrl.friends.friends)
+    final q = widget.controller.searchQuery.trim().toLowerCase();
+    return [
+      for (final f in widget.controller.friends.friends)
         if (!representedAccounts.contains(f.account) &&
             (f.directThreadId == null ||
                 !representedThreadIds.contains(f.directThreadId)) &&
@@ -122,7 +130,11 @@ class _ChatSidebarState extends State<ChatSidebar> {
                 f.handle.toLowerCase().contains(q)))
           f,
     ];
+  }
 
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
     return Container(
       key: const ValueKey('chat-sidebar'),
       width: 264,
@@ -134,122 +146,185 @@ class _ChatSidebarState extends State<ChatSidebar> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildTopRail(context, c),
-          if (_searchOpen)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-              child: UiMixField(
-                key: const ValueKey('chat-sidebar-search-field'),
-                label: '',
-                controller: _searchCtrl,
-                leadingIcon: 'search',
-                placeholder: 'Filter chats & people',
-                clearable: true,
-                onChanged: ctrl.setSearchQuery,
-              ),
-            ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
-                  child: UiSessionRow(
-                    key: const ValueKey('sidebar-new-session-btn'),
-                    icon: LucideIcons.plus,
-                    title: 'New Session',
-                    trailing: Text(
-                      '⌘N',
-                      style: UiType.textStyle(11, color: c.textMuted),
-                    ),
-                    onTap: () => unawaited(ctrl.createNewInoChat()),
-                  ),
-                ),
-                if (favourites.isNotEmpty) ...[
-                  const UiSidebarHeading('Favourites'),
-                  _buildFavouritesStrip(c, favourites),
-                ],
-                if (pinned.isNotEmpty) ...[
-                  const UiSidebarHeading('Pinned'),
-                  for (final thread in pinned) _buildThreadRow(c, thread),
-                ],
-                if (today.isNotEmpty) ...[
-                  UiSidebarHeading(
-                    'Today',
-                    action: _SidebarLinkAction(
-                      key: const ValueKey('sidebar-clear-today-btn'),
-                      label: 'Clear',
-                      onTap: () => unawaited(ctrl.clearTodaySessions()),
-                    ),
-                  ),
-                  for (final thread in today) _buildThreadRow(c, thread),
-                ],
-                UiSidebarHeading(
-                  'Direct & Rooms',
-                  action: UiMixIconButton(
-                    key: const ValueKey('sidebar-add-friend-btn'),
-                    icon: LucideIcons.plus,
-                    tooltip: 'Add friend',
-                    size: 24,
-                    iconSize: 14,
-                    onPressed: widget.onAddFriend,
-                  ),
-                ),
-                for (final thread in friendsAndRooms)
-                  _buildThreadRow(c, thread),
-                for (final friend in directFriendContacts)
-                  _buildFriendContactRow(c, friend),
-                if (friendsAndRooms.isEmpty && directFriendContacts.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: widget.onAddFriend,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Text(
-                            'Add a friend or create a room…',
-                            style: UiType.textStyle(12, color: c.textMuted),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          if (_searchOpen) _buildSearchBox(),
+          Expanded(child: _buildSidebarScrollView(c)),
           Container(height: 1, color: c.borderHairline),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                UiSessionRow(
-                  key: const ValueKey('sidebar-footer-people'),
-                  icon: LucideIcons.users,
-                  title: 'People & Friends',
-                  active: ctrl.mode == ChatWorkspaceMode.people,
-                  trailing: _buildFooterTrailing(
-                    c,
-                    count: friendsCount,
-                    highlightCount: pendingReqCount,
-                  ),
-                  onTap: () => ctrl.openPeople(),
-                ),
-                const SizedBox(height: 2),
-                UiSessionRow(
-                  key: const ValueKey('sidebar-footer-history'),
-                  icon: LucideIcons.history,
-                  title: 'History',
-                  active: ctrl.mode == ChatWorkspaceMode.history,
-                  trailing: _buildFooterTrailing(c, count: archivedCount),
-                  onTap: () => unawaited(ctrl.openHistory()),
-                ),
-              ],
-            ),
-          ),
+          _buildFooterSection(context, c),
         ],
       ),
+    );
+  }
+
+  Widget _buildSearchBox() => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+    child: UiMixField(
+      key: const ValueKey('chat-sidebar-search-field'),
+      label: '',
+      controller: _searchCtrl,
+      leadingIcon: 'search',
+      placeholder: 'Filter chats & people',
+      clearable: true,
+      onChanged: widget.controller.setSearchQuery,
+    ),
+  );
+
+  Widget _buildSidebarScrollView(UiColors c) {
+    final ctrl = widget.controller;
+    final shelf = ctrl.shelf;
+    final favourites = _filter(shelf.favourites);
+    final pinned = _filter(shelf.pinnedInoThreads);
+    final friendsAndRooms = _filter(shelf.friendsAndRooms);
+    final today = _sortToday(shelf.todayInoSessions);
+    final directContacts = _filterUnrepresentedFriends(friendsAndRooms, pinned);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+      children: [
+        _buildNewSessionButton(c, ctrl),
+        if (favourites.isNotEmpty) ...[
+          const UiSidebarHeading('Favourites'),
+          _buildFavouritesStrip(c, favourites),
+        ],
+        if (pinned.isNotEmpty) ...[
+          const UiSidebarHeading('Pinned'),
+          for (final thread in pinned) _buildThreadRow(c, thread),
+        ],
+        if (today.isNotEmpty) ..._buildTodaySection(c, ctrl, today),
+        _buildDirectHeading(),
+        for (final thread in friendsAndRooms) _buildThreadRow(c, thread),
+        for (final friend in directContacts) _buildFriendContactRow(c, friend),
+        if (friendsAndRooms.isEmpty && directContacts.isEmpty)
+          _buildEmptyFriendsHint(c),
+      ],
+    );
+  }
+
+  Widget _buildNewSessionButton(UiColors c, ChatWorkspaceController ctrl) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+        child: UiSessionRow(
+          key: const ValueKey('sidebar-new-session-btn'),
+          icon: LucideIcons.plus,
+          title: 'New Session',
+          trailing: Text('⌘N', style: UiType.textStyle(11, color: c.textMuted)),
+          onTap: () => unawaited(ctrl.createNewInoChat()),
+        ),
+      );
+
+  List<Widget> _buildTodaySection(
+    UiColors c,
+    ChatWorkspaceController ctrl,
+    List<ChatShelfThreadDto> today,
+  ) => [
+    UiSidebarHeading(
+      'Today',
+      action: _SidebarLinkAction(
+        key: const ValueKey('sidebar-clear-today-btn'),
+        label: 'Clear',
+        onTap: () => unawaited(ctrl.clearTodaySessions()),
+      ),
+    ),
+    for (final thread in today) _buildThreadRow(c, thread),
+  ];
+
+  Widget _buildDirectHeading() => UiSidebarHeading(
+    'Direct & Rooms',
+    action: UiMixIconButton(
+      key: const ValueKey('sidebar-add-friend-btn'),
+      icon: LucideIcons.plus,
+      tooltip: 'Add friend',
+      size: 24,
+      iconSize: 14,
+      onPressed: widget.onAddFriend,
+    ),
+  );
+
+  Widget _buildEmptyFriendsHint(UiColors c) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: widget.onAddFriend,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            'Add a friend or create a room…',
+            style: UiType.textStyle(12, color: c.textMuted),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildFooterSection(BuildContext context, UiColors c) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildPeopleFooterRow(c),
+        const SizedBox(height: 2),
+        _buildHistoryFooterRow(c),
+        const SizedBox(height: 6),
+        Container(
+          key: const ValueKey('sidebar-footer-account'),
+          alignment: Alignment.centerLeft,
+          child: _buildAccountProfileButton(context),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildPeopleFooterRow(UiColors c) {
+    final ctrl = widget.controller;
+    return UiSessionRow(
+      key: const ValueKey('sidebar-footer-people'),
+      icon: LucideIcons.users,
+      title: 'People & Friends',
+      active: ctrl.mode == ChatWorkspaceMode.people,
+      trailing: _buildFooterTrailing(
+        c,
+        count: ctrl.connectedFriendsCount,
+        highlightCount: ctrl.pendingFriendRequestsCount,
+      ),
+      onTap: () => ctrl.openPeople(),
+    );
+  }
+
+  Widget _buildHistoryFooterRow(UiColors c) {
+    final ctrl = widget.controller;
+    final archivedCount = ctrl.shelf.archivedCount > 0
+        ? ctrl.shelf.archivedCount
+        : ctrl.shelf.archivedThreads.length;
+    return UiSessionRow(
+      key: const ValueKey('sidebar-footer-history'),
+      icon: LucideIcons.history,
+      title: 'History',
+      active: ctrl.mode == ChatWorkspaceMode.history,
+      trailing: _buildFooterTrailing(c, count: archivedCount),
+      onTap: () => unawaited(ctrl.openHistory()),
+    );
+  }
+
+  Widget _buildAccountProfileButton(BuildContext context) {
+    final session = BrainSessionScope.maybeOf(context);
+    final client = session?.client;
+    final openSettings = widget.onOpenSettings ?? () {};
+    return AccountProfileButton(
+      displayName: session?.profileDisplayName ?? client?.displayName,
+      email: client?.email,
+      avatarUrl: session?.profileAvatarUrl ?? client?.avatarUrl,
+      principalId: client?.principalId,
+      activeBrainId: session?.brainId ?? client?.defaultBrainId,
+      isGuest: widget.isGuest || (client?.isGuestSession ?? false),
+      loadBrains: client?.listBrains,
+      onSelectBrain: widget.onSelectBrain,
+      onOpenProfile: widget.onOpenProfile,
+      onOpenSettings: openSettings,
+      onOpenApiKeys: widget.onOpenApiKeys ?? openSettings,
+      onOpenPalette: widget.onOpenPalette ?? () {},
+      onDownloadApps: widget.onDownloadApps,
+      onSaveBrain: widget.onSaveBrain,
+      onSignOut: widget.onSignOut,
     );
   }
 }

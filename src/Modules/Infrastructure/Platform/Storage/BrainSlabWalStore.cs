@@ -12,17 +12,21 @@ internal sealed partial class BrainSlabArena
         SovereignHome home, IMasterKeyCustody? custody, IReadOnlyList<PersistedVectorWalDelta> deltas, CancellationToken ct)
     {
         if (home.IsInMemory || deltas.Count == 0) { return; }
-        if (!File.Exists(home.BrainVectorSlabPath(brainId)) || (_walFramesSinceCompact + deltas.Count) >= WalCompactionThreshold)
-        {
-            await CompactAndPersistFullSlabAsync(home, custody, ct).ConfigureAwait(false);
-            return;
-        }
+        SyncFtsUpsert(home, deltas);
         var walPath = home.BrainVectorWalPath(brainId);
         if (Path.GetDirectoryName(walPath) is { Length: > 0 } dir) { _ = Directory.CreateDirectory(dir); }
         var bytes = SerializeWalFrames(custody, deltas);
-        await using var fs = new FileStream(walPath, FileMode.Append, FileAccess.Write, FileShare.Read, 8192, useAsync: true);
-        await fs.WriteAsync(bytes, ct).ConfigureAwait(false);
-        await fs.FlushAsync(ct).ConfigureAwait(false);
+        await using (var fs = new FileStream(walPath, FileMode.Append, FileAccess.Write, FileShare.Read, 8192, useAsync: true))
+        {
+            await fs.WriteAsync(bytes, ct).ConfigureAwait(false);
+            await fs.FlushAsync(ct).ConfigureAwait(false);
+        }
+
+        if (_walFramesSinceCompact < WalRotationThreshold) { return; }
+        if (RotateActiveWalFile(home, walPath) >= MaxRotatedWalSegmentsBeforeCompact)
+        {
+            await CompactAndPersistFullSlabAsync(home, custody, ct).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask CompactAndPersistFullSlabAsync(SovereignHome home, IMasterKeyCustody? custody, CancellationToken ct)
@@ -34,7 +38,28 @@ internal sealed partial class BrainSlabArena
         await CustodySealedFileStore.WriteAtomicAsync(home.BrainVectorSlabPath(brainId), onDisk, ct).ConfigureAwait(false);
         var walPath = home.BrainVectorWalPath(brainId);
         if (File.Exists(walPath)) { File.Delete(walPath); }
+        foreach (var rotated in EnumerateRotatedWalPaths(home)) { File.Delete(rotated); }
         _walFramesSinceCompact = 0;
+    }
+
+    private string[] EnumerateRotatedWalPaths(SovereignHome home)
+    {
+        var walPath = home.BrainVectorWalPath(brainId);
+        var dir = Path.GetDirectoryName(walPath);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { return []; }
+        var prefix = Path.GetFileName(walPath) + ".";
+        return [.. Directory.EnumerateFiles(dir)
+            .Where(p => Path.GetFileName(p).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && !p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static p => p, StringComparer.Ordinal)];
+    }
+
+    private int RotateActiveWalFile(SovereignHome home, string walPath)
+    {
+        var nextIndex = EnumerateRotatedWalPaths(home).Length + 1;
+        File.Move(walPath, $"{walPath}.{nextIndex:D6}", overwrite: true);
+        _walFramesSinceCompact = 0;
+        return nextIndex;
     }
 
     private byte[] SerializeWalFrames(IMasterKeyCustody? custody, IReadOnlyList<PersistedVectorWalDelta> deltas)
@@ -50,11 +75,13 @@ internal sealed partial class BrainSlabArena
             frameStream.Write(framed);
             _walFramesSinceCompact++;
         }
+
         return frameStream.ToArray();
     }
 
     private void DefragmentSlab()
     {
+        PromoteWarmEntriesToFloatBeforeCompaction();
         var activeFloats = _entries.Sum(static e => e.VectorLength);
         var compactedSlab = new float[Math.Max(1024, activeFloats)];
         var cursor = 0;
@@ -63,10 +90,26 @@ internal sealed partial class BrainSlabArena
             var e = _entries[i];
             if (e.VectorLength > 0) { _slab.AsSpan(e.VectorOffset, e.VectorLength).CopyTo(compactedSlab.AsSpan(cursor, e.VectorLength)); }
             _entries[i] = e with { VectorOffset = cursor };
+            _warmSlots[i] = default;
             cursor += e.VectorLength;
         }
+
         _slab = compactedSlab;
         _slabUsed = cursor;
+        _warmQuantSlab = [];
+        _warmQuantUsed = 0;
+    }
+
+    private void PromoteWarmEntriesToFloatBeforeCompaction()
+    {
+        for (var i = 0; i < _entries.Count; i++)
+        {
+            var slot = _warmSlots[i];
+            if (!slot.IsQuantized || slot.Length <= 0) { continue; }
+            var restored = new float[slot.Length];
+            for (var j = 0; j < slot.Length; j++) { restored[j] = _warmQuantSlab[slot.Offset + j] * slot.Scale; }
+            _entries[i] = _entries[i] with { VectorOffset = AppendVectorToSlab(restored) };
+        }
     }
 
     private byte[] SerializeBaseSlab()
@@ -101,16 +144,18 @@ internal sealed partial class BrainSlabArena
         var meta = JsonSerializer.Deserialize(metaJson, SlabVectorJsonContext.Default.ListPersistedSlabMetadataEntry);
         if (meta is null) { return; }
         _entries.Clear();
+        _warmSlots.Clear();
         _indexByKey.Clear();
         for (var i = 0; i < meta.Count; i++)
         {
             var e = meta[i];
             _entries.Add(e);
+            _warmSlots.Add(default);
             _indexByKey[ComposeKey(e.Collection, e.EntryId)] = i;
         }
     }
 
-    private void ReplayWalFile(string walPath, IMasterKeyCustody? custody)
+    private void ReplayWalFile(string walPath, IMasterKeyCustody? custody, bool countActiveWalFrames)
     {
         var bytes = File.ReadAllBytes(walPath);
         var pos = 0;
@@ -119,12 +164,12 @@ internal sealed partial class BrainSlabArena
             var frameLen = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(pos, 4));
             pos += 4;
             if (frameLen <= 1 || pos + frameLen > bytes.Length) { break; }
-            ApplyWalFrame(bytes.AsSpan(pos, frameLen).ToArray(), custody);
+            ApplyWalFrame(bytes.AsSpan(pos, frameLen).ToArray(), custody, countActiveWalFrames);
             pos += frameLen;
         }
     }
 
-    private void ApplyWalFrame(byte[] frame, IMasterKeyCustody? custody)
+    private void ApplyWalFrame(byte[] frame, IMasterKeyCustody? custody, bool countActiveWalFrames)
     {
         var jsonBytes = UnwrapWalFrame(frame, custody);
         if (jsonBytes is null) { return; }
@@ -132,7 +177,7 @@ internal sealed partial class BrainSlabArena
         if (delta is null) { return; }
         if (delta.IsInhibition) { _ = Inhibit(delta.EntryId, delta.InhibitedAtUnixMs ?? 1L, string.IsNullOrWhiteSpace(delta.Collection) ? null : delta.Collection); }
         else { UpsertBatch(delta.Collection, [new VectorCompassEntry(delta.EntryId, delta.Kind, delta.Title, delta.Text, delta.Vector ?? [], delta.OccurredAtUnixMs, delta.Metadata)]); }
-        _walFramesSinceCompact++;
+        if (countActiveWalFrames) { _walFramesSinceCompact++; }
     }
 
     private byte[]? UnwrapWalFrame(byte[] frame, IMasterKeyCustody? custody) => frame[0] switch

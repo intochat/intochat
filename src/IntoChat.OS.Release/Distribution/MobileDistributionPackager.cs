@@ -30,18 +30,48 @@ public static class MobileDistributionPackager
         string outputDir,
         CancellationToken ct)
     {
-        var builtApk = options.SkipFlutter
-            ? RequireFile(Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", "app-release.apk"), "Android release APK")
-            : await toolchain.BuildAndroidApkAsync(release: true, uiBase: options.MobileUiBase, ct).ConfigureAwait(false);
-
+        var hasReleaseKeystore = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PATH"));
+        var builtApk = await ResolveAndroidApkAsync(options, toolchain, uiDir, hasReleaseKeystore, ct).ConfigureAwait(false);
         var version = options.Stamp.Version;
-        var results = CopyDualArtifact(builtApk, outputDir, "intochat-android.apk", $"intochat-{version}-android.apk");
+        var isUnsigned = builtApk.EndsWith("-unsigned.apk", StringComparison.OrdinalIgnoreCase);
+        var suffix = isUnsigned ? "android-unsigned.apk" : "android.apk";
+        var results = CopyDualArtifact(builtApk, outputDir, $"intochat-{suffix}", $"intochat-{version}-{suffix}");
         if (options.AndroidBuildAppBundle)
         {
             await AppendAndroidAppBundleIfPresentAsync(options, toolchain, uiDir, outputDir, version, results, ct).ConfigureAwait(false);
         }
 
         return results;
+    }
+
+    private static async Task<string> ResolveAndroidApkAsync(
+        DistributionOptions options,
+        FlutterToolchain toolchain,
+        string uiDir,
+        bool hasReleaseKeystore,
+        CancellationToken ct)
+    {
+        if (options.SkipFlutter)
+        {
+            var signed = Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", "app-release.apk");
+            var unsigned = Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", "app-release-unsigned.apk");
+            return File.Exists(signed) ? signed : RequireFile(unsigned, "Android release APK");
+        }
+
+        if (hasReleaseKeystore)
+        {
+            return await toolchain.BuildAndroidApkAsync(release: true, uiBase: options.MobileUiBase, ct).ConfigureAwait(false);
+        }
+
+        var unsignedPath = Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", "app-release-unsigned.apk");
+        try
+        {
+            return await toolchain.BuildAndroidApkAsync(release: true, uiBase: options.MobileUiBase, ct).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException) when (File.Exists(unsignedPath))
+        {
+            return unsignedPath;
+        }
     }
 
     private static async Task AppendAndroidAppBundleIfPresentAsync(

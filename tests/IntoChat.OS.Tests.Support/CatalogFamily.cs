@@ -1,5 +1,6 @@
 using System.Reflection;
 using DigitalBrain.Access;
+using DigitalBrain.Graph;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
 using DigitalBrain.Testing;
@@ -9,7 +10,6 @@ using Orleans.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The catalog and the modules cut out of it whose neurons the catalog and the shell apps call.
 public static class CatalogFamily
 {
     public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(DiagnosticsModule), typeof(IntoChat.OS.Modules.UI.UiModule)];
@@ -27,7 +27,6 @@ public static class CatalogFamily
         return os;
     }
 
-    // Adapts the native Orleans MarketplaceGrain for in-memory TestOS unit tests.
     [Neuron("apps.marketplace")]
     private sealed class TestMarketplaceNeuron : Neuron, IMarketplace
     {
@@ -60,6 +59,9 @@ public static class CatalogFamily
         public Task<SkillManifest[]> ListSkills() => WithCaller().ListSkills();
         public Task<SkillBundle?> ReadSkill(string skillId) => WithCaller().ReadSkill(skillId);
         public Task UpsertSkill(SkillBundle bundle) => WithCaller().UpsertSkill(bundle);
+        public Task<KnowledgePackManifest[]> ListKnowledgePacks() => WithCaller().ListKnowledgePacks();
+        public Task<KnowledgePackManifest?> ReadKnowledgePack(string packCid) => WithCaller().ReadKnowledgePack(packCid);
+        public Task UpsertKnowledgePack(KnowledgePackManifest manifest) => WithCaller().UpsertKnowledgePack(manifest);
         public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => WithCaller().ReadPublicProfile(handle);
         public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => WithCaller().SearchPublicProfiles(prefix, take);
         public Task UpsertPublicProfile(PublicProfileMetadata profile) => WithCaller().UpsertPublicProfile(profile);

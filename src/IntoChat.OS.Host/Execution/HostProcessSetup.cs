@@ -64,29 +64,36 @@ public static partial class HostProcess
 
     private static void ConfigureEnvironment(ProcessStartInfo info, HostProcessRequest request)
     {
+        LivePathEnvironmentRefresher.RefreshChildPath(info.Environment);
         ChildEnvironmentPolicy.Scrub(info);
         foreach (var name in request.RemoveVariables)
         {
-            info.Environment.Remove(name);
+            _ = info.Environment.Remove(name);
         }
 
-        if (request.Forward.Count > 0)
-        {
-            foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables())
-            {
-                if (entry.Key is string name
-                    && entry.Value is string value
-                    && !ChildEnvironmentPolicy.IsNeverForwarded(name)
-                    && Matches(request.Forward, name))
-                {
-                    info.Environment[name] = value;
-                }
-            }
-        }
-
+        ForwardAllowedVariables(info, request);
         foreach (var (name, value) in request.Environment ?? new Dictionary<string, string>())
         {
             info.Environment[name] = value;
+        }
+    }
+
+    private static void ForwardAllowedVariables(ProcessStartInfo info, HostProcessRequest request)
+    {
+        if (request.Forward.Count == 0)
+        {
+            return;
+        }
+
+        foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string name
+                && entry.Value is string value
+                && !ChildEnvironmentPolicy.IsNeverForwarded(name)
+                && Matches(request.Forward, name))
+            {
+                info.Environment[name] = value;
+            }
         }
     }
 

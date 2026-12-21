@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain.Capabilities.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,6 +16,7 @@ internal sealed class PlaywrightSessionProvider : IBrowserSessionProvider, IAsyn
     private readonly MicrosoftSdk.Extensions.Options.IOptions<PlaywrightModuleOptions> _options;
     private readonly IEgress _egress;
     private readonly IHttpClientFactory? _clients;
+    private readonly IConfiguration? _configuration;
     private readonly ILogger _logger;
     private readonly ManagedBrowserSessions _managed;
     private readonly ConcurrentDictionary<(int Port, string SessionId), string> _targets = new();
@@ -28,11 +30,13 @@ internal sealed class PlaywrightSessionProvider : IBrowserSessionProvider, IAsyn
         IEgress? egress = null,
         IHttpClientFactory? clients = null,
         TimeProvider? clock = null,
-        ILogger<PlaywrightSessionProvider>? logger = null)
+        ILogger<PlaywrightSessionProvider>? logger = null,
+        IConfiguration? configuration = null)
     {
         _options = options;
         _egress = egress ?? Egress.PublicOnly;
         _clients = clients;
+        _configuration = configuration;
         _logger = (ILogger?)logger ?? NullLogger<PlaywrightSessionProvider>.Instance;
         _managed = new ManagedBrowserSessions(options.Value, CreatePublicHttpClient, clock ?? TimeProvider.System, _logger);
     }
@@ -40,7 +44,29 @@ internal sealed class PlaywrightSessionProvider : IBrowserSessionProvider, IAsyn
     public bool IsAppPage(string url) => _options.Value.IsAppPage(url);
 
     public Task<IBrowserPageSession> StartAsync(string accountId, string sessionId, CancellationToken ct)
-        => _managed.StartAsync(accountId, sessionId, ct);
+    {
+        if (_options.Value.PreferCloudSkyDive && TryResolveSkyDiveEndpoint(_configuration, out var wsUri, out var token))
+        {
+            return StartCloudSessionAsync(wsUri, token, ct);
+        }
+
+        return _managed.StartAsync(accountId, sessionId, ct);
+    }
+
+    public Task<IBrowserPageSession> StartCloudSessionAsync(Uri skyDiveWsUri, string computeEntitlementToken, CancellationToken ct)
+        => PlaywrightPageSession.CreateCloudSessionAsync(skyDiveWsUri, computeEntitlementToken, _options.Value, ct);
+
+    internal static bool TryResolveSkyDiveEndpoint(IConfiguration? config, out Uri wsUri, out string entitlementToken)
+    {
+        wsUri = null!;
+        entitlementToken = config?["IntoChatOS:Cloud:ComputeEntitlementToken"]?.Trim() ?? string.Empty;
+        var raw = config?["IntoChatOS:Cloud:SkyDiveWebSocketUrl"] ?? config?["IntoChatOS:Cloud:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(raw) || string.IsNullOrWhiteSpace(entitlementToken) || !Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var parsed)) { return false; }
+        var scheme = parsed.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) || parsed.Scheme.Equals("wss", StringComparison.OrdinalIgnoreCase) ? "wss" : "ws";
+        var path = parsed.AbsolutePath.Contains("/compute/v1/skydive/session", StringComparison.OrdinalIgnoreCase) ? parsed.AbsolutePath : "/compute/v1/skydive/session";
+        wsUri = new UriBuilder(parsed) { Scheme = scheme, Path = path }.Uri;
+        return true;
+    }
 
     public ValueTask DisposeAsync() => _managed.DisposeAsync();
 

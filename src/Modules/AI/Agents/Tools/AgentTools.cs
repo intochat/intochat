@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.ComponentModel;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
@@ -13,6 +14,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.Modules.Infrastructure.Workspace;
 using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -48,7 +50,17 @@ internal static class AgentTools
         new(typeof(IFocus).FullName!, nameof(IFocus.Point)),
         new(typeof(ITasks).FullName!, nameof(ITasks.List)),
         new(typeof(ITasks).FullName!, nameof(ITasks.Create)),
+        new(typeof(IFiles).FullName!, nameof(IFiles.Find)),
+        new(typeof(IFiles).FullName!, nameof(IFiles.Open)),
+        new(typeof(IFiles).FullName!, nameof(IFiles.Write)),
         new(typeof(IInoWorkbench).FullName!, nameof(IInoWorkbench.DelegateMission)),
+        new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Read)),
+        new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Write)),
+        new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Edit)),
+        new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Glob)),
+        new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Grep)),
+        new(typeof(IShell).FullName!, nameof(IShell.Run)),
+        new(typeof(IShell).FullName!, nameof(IShell.Which)),
     }.ToFrozenSet();
 
     public static IReadOnlyList<AIFunction> Meta(EdgeAuthority? edge, NeuronSurface surface, string conversation) =>
@@ -118,19 +130,11 @@ internal static class AgentTools
                 ? schema with { DefaultKey = memoryScopeKey }
                 : schema;
 
-    public static IReadOnlyList<OperationTool> AllInstalledOperations(
-        EdgeAuthority? edge,
-        INeuronProxies proxies,
-        string conversation,
-        ILogger? logger = null)
+    public static IReadOnlyList<OperationTool> AllInstalledOperations(EdgeAuthority? edge, INeuronProxies proxies, string conversation, ILogger? logger = null)
         => AllInstalledOperations(edge, proxies, conversation, ComponentManifests.All, logger);
 
     internal static IReadOnlyList<OperationTool> AllInstalledOperations(
-        EdgeAuthority? edge,
-        INeuronProxies proxies,
-        string conversation,
-        IEnumerable<ComponentManifest> manifests,
-        ILogger? logger = null)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<ComponentManifest> manifests, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(proxies);
         ArgumentNullException.ThrowIfNull(manifests);
@@ -138,24 +142,13 @@ internal static class AgentTools
     }
 
     public static IReadOnlyList<OperationTool> Operations(
-        EdgeAuthority? edge,
-        INeuronProxies proxies,
-        string conversation,
-        IReadOnlyList<string> appIds,
-        ILogger? logger = null)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, ILogger? logger = null)
         => Operations(edge, proxies, conversation, appIds, ComponentManifests.All, logger);
 
     internal static IReadOnlyList<OperationTool> Operations(
-        EdgeAuthority? edge,
-        INeuronProxies proxies,
-        string conversation,
-        IReadOnlyList<string> appIds,
-        IEnumerable<ComponentManifest> manifests,
-        ILogger? logger = null)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, IEnumerable<ComponentManifest> manifests, ILogger? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(proxies);
-        ArgumentNullException.ThrowIfNull(appIds);
-        ArgumentNullException.ThrowIfNull(manifests);
+        ArgumentNullException.ThrowIfNull(proxies); ArgumentNullException.ThrowIfNull(appIds); ArgumentNullException.ThrowIfNull(manifests);
         var allowed = BuildAllowedAppSet(appIds);
         return allowed.Count == 0 ? [] : CollectOperationTools(edge, proxies, conversation, manifests, allowed, logger);
     }
@@ -165,14 +158,10 @@ internal static class AgentTools
         var caller = edge?.Current ?? throw new UnauthorizedAccessException("An agent tool call needs the stamped caller of its turn.");
         var person = caller.For ?? throw new UnauthorizedAccessException("An agent acts only for a person.");
         using var asAgent = edge.Enter(edge.Agent(person, caller.Brain, conversation));
-        try
-        {
-            return await action().ConfigureAwait(false);
-        }
+        try { return await action().ConfigureAwait(false); }
+        catch (ConfinementDenied) { throw; }
         catch (Exception error) when (error is ArgumentException or KeyNotFoundException or UnauthorizedAccessException or InvalidOperationException or RuleViolationException)
-        {
-            return new { isError = true, message = error.Message };
-        }
+        { return new { isError = true, message = error.Message }; }
     }
 
     private static bool IsCoreTool(string contract, string methodName)
@@ -184,47 +173,26 @@ internal static class AgentTools
         foreach (var raw in appIds)
         {
             var normalized = ToolPolicy.NormalizeAppId(raw);
-            if (normalized.Length > 0)
-            {
-                allowed.Add(normalized);
-            }
+            if (normalized.Length > 0) { allowed.Add(normalized); }
         }
-
         return allowed;
     }
 
     private static IReadOnlyList<OperationTool> CollectOperationTools(
-        EdgeAuthority? edge,
-        INeuronProxies proxies,
-        string conversation,
-        IEnumerable<ComponentManifest> manifests,
-        HashSet<string>? allowedApps,
-        ILogger? logger)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<ComponentManifest> manifests, HashSet<string>? allowedApps, ILogger? logger)
     {
         var tools = new List<OperationTool>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var manifest in manifests.OrderBy(static m => m.Id.Value, StringComparer.Ordinal))
         {
-            if (!manifest.Id.Value.StartsWith("app.", StringComparison.Ordinal) || manifest.Operations.Length == 0)
-            {
-                continue;
-            }
-
-            if (allowedApps is not null && !allowedApps.Contains(manifest.Id.Value["app.".Length..]))
-            {
-                continue;
-            }
-
+            if (!manifest.Id.Value.StartsWith("app.", StringComparison.Ordinal) || manifest.Operations.Length == 0) { continue; }
+            if (allowedApps is not null && !allowedApps.Contains(manifest.Id.Value["app.".Length..])) { continue; }
             foreach (var op in manifest.Operations)
             {
                 var tool = new OperationTool(manifest.Id, op, manifest.Face?.Title, edge, proxies, conversation, logger);
-                if (seenNames.Add(tool.Name))
-                {
-                    tools.Add(tool);
-                }
+                if (seenNames.Add(tool.Name)) { tools.Add(tool); }
             }
         }
-
         return tools;
     }
 

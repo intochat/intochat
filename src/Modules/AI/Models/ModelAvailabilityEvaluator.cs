@@ -53,8 +53,8 @@ internal static class ModelAvailabilityEvaluator
                 => readiness.IsCloudConfigured(card.Provider) ? (true, null) : (false, ModelDecisionPolicy.NoKeyReason),
             AiProvider.AzureFoundry
                 => readiness.IsCloudConfigured(AiProvider.AzureFoundry) ? (true, null) : (false, ModelDecisionPolicy.NotConfiguredReason),
-            AiProvider.Antigravity
-                => readiness.IsCloudConfigured(AiProvider.Antigravity) ? (true, null) : (false, ModelDecisionPolicy.NotConfiguredReason),
+            AiProvider.Antigravity or AiProvider.ClaudeCli or AiProvider.CodexCli
+                => readiness.IsCloudConfigured(card.Provider) ? (true, null) : (false, ModelDecisionPolicy.NotConfiguredReason),
             AiProvider.TypeSafe => readiness.TypeSafeReady ? (true, null) : (false, ModelDecisionPolicy.NoKeyReason),
             AiProvider.Host => readiness.HasHostChatClient ? (true, null) : (false, ModelDecisionPolicy.NotConfiguredReason),
             AiProvider.Device => (true, null),

@@ -10,6 +10,7 @@ public sealed class PlaywrightModuleOptions : IModuleOptions
     public int MaxManagedAccounts { get; set; } = 8;
     public int MaxManagedSessionsPerAccount { get; set; } = 4;
     public TimeSpan ManagedSessionIdleTimeout { get; set; } = TimeSpan.FromMinutes(5);
+    public bool PreferCloudSkyDive { get; set; }
 
     public void Validate()
     {

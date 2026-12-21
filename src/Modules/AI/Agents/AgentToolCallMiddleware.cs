@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
@@ -13,49 +14,35 @@ namespace IntoChat.OS.Modules.AI.Agents;
 internal static class AgentToolCallMiddleware
 {
     public static async ValueTask<object?> InvokeToolWithConcurrencyPolicyAsync(
-        FunctionInvocationContext context,
-        SemaphoreSlim writeToolGate,
-        TurnPlan effectivePlan,
-        ResolvedModel activeResolved,
-        ModelDescriptor activeDescriptor,
-        ChatOptions initialOptions,
-        IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface,
-        List<AITool> additionalTools,
-        EdgeAuthority? edge,
-        bool sensitiveTelemetry,
-        Func<TurnCompactionBudget> getBudget,
-        Action<TurnCompactionBudget> setBudget,
-        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync,
-        Action<AgentTurnEvent> tryEmit,
-        ILogger logger,
-        CancellationToken invCt)
+        FunctionInvocationContext context, SemaphoreSlim writeToolGate, TurnPlan effectivePlan, ResolvedModel activeResolved,
+        ModelDescriptor activeDescriptor, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
+        ActiveToolSurface toolSurface, List<AITool> additionalTools, EdgeAuthority? edge, bool sensitiveTelemetry,
+        Func<TurnCompactionBudget> getBudget, Action<TurnCompactionBudget> setBudget,
+        Func<AgentTurnEvent, CancellationToken, Task> emitAckAsync, Action<AgentTurnEvent> tryEmit,
+        ILogger logger, CancellationToken invCt, IServiceProvider? services = null)
     {
         if (IsConcurrentReadOnlyTool(context.Function))
         {
             return await AgentTurnToolInvoker.InvokeToolAsync(
                 context, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, sensitiveTelemetry,
-                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt).ConfigureAwait(false);
+                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt, services).ConfigureAwait(false);
         }
-
         await writeToolGate.WaitAsync(invCt).ConfigureAwait(false);
         try
         {
             return await AgentTurnToolInvoker.InvokeToolAsync(
                 context, effectivePlan, activeResolved, activeDescriptor, initialOptions, knowledgeMessages, toolSurface, additionalTools, edge, sensitiveTelemetry,
-                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt).ConfigureAwait(false);
+                getBudget, setBudget, emitAckAsync, tryEmit, logger, invCt, services).ConfigureAwait(false);
         }
-        finally
-        {
-            writeToolGate.Release();
-        }
+        finally { writeToolGate.Release(); }
     }
 
     internal static bool IsConcurrentReadOnlyTool(AIFunction function)
     {
         if (function is ContractTool ct && ct.Schema.ReadOnly) { return true; }
         var name = function.Name;
-        return name.EndsWith("_read_file", StringComparison.OrdinalIgnoreCase)
+        return name is "fs_read" or "fs_glob" or "fs_grep" or "os_shell_which" or "files_find" or "files_open"
+            || name.EndsWith("_read_file", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith("_read", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith("_list", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith("_list_worktrees", StringComparison.OrdinalIgnoreCase)
@@ -96,6 +83,13 @@ internal static class AgentToolCallMiddleware
         CancellationToken invCt)
     {
         var src = fault.SourceException;
+        if (src is ConfinementDenied)
+        {
+            var denied = new Dictionary<string, object?> { ["isError"] = true, ["code"] = "confinement_denied", ["tool"] = call.Name, ["message"] = ConfinementDenied.FixedMessage };
+            await emitAckAsync(new AgentTurnEvent.ToolCompleted(call.CallId, call.Name, ToolJson.Serialize(denied)), invCt).ConfigureAwait(false);
+            return denied;
+        }
+
         var cancelled = src is OperationCanceledException && invCt.IsCancellationRequested;
         var recoverable = src is FileNotFoundException or DirectoryNotFoundException or IOException or KeyNotFoundException or HttpRequestException or System.Net.Sockets.SocketException or TimeoutException or OperationCanceledException or ArgumentException or JsonException or InvalidOperationException;
         if (cancelled || src is UnauthorizedAccessException || src.Message.Contains("stamped caller", StringComparison.OrdinalIgnoreCase) || !recoverable)
@@ -111,20 +105,9 @@ internal static class AgentToolCallMiddleware
     }
 
     public static void WidenAfterToolCall(
-        FunctionInvocationContext context,
-        FunctionCallContent call,
-        object? result,
-        string serialized,
-        TurnPlan effectivePlan,
-        ResolvedModel activeResolved,
-        ModelDescriptor activeDescriptor,
-        ChatOptions initialOptions,
-        IReadOnlyList<ChatMessage> knowledgeMessages,
-        ActiveToolSurface toolSurface,
-        List<AITool> additionalTools,
-        EdgeAuthority? edge,
-        Action<TurnCompactionBudget> setBudget,
-        ILogger logger)
+        FunctionInvocationContext context, FunctionCallContent call, object? result, string serialized, TurnPlan effectivePlan,
+        ResolvedModel activeResolved, ModelDescriptor activeDescriptor, ChatOptions initialOptions, IReadOnlyList<ChatMessage> knowledgeMessages,
+        ActiveToolSurface toolSurface, List<AITool> additionalTools, EdgeAuthority? edge, Action<TurnCompactionBudget> setBudget, ILogger logger)
     {
         var shouldRecompute = false;
         if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
@@ -137,16 +120,9 @@ internal static class AgentToolCallMiddleware
             AgentToolSet.WidenOperationsForLaunchedApp(appId, edge, toolSurface.OperationProxies, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, initialOptions, context.Options, logger);
             shouldRecompute = true;
         }
-        else if (string.Equals(context.Function.Name, AgentToolSet.ToolsSearchName, StringComparison.Ordinal)
-            || string.Equals(context.Function.Name, AgentToolSet.ActivateArtCraftStudioName, StringComparison.Ordinal))
-        {
-            shouldRecompute = true;
-        }
-
-        if (shouldRecompute)
-        {
-            setBudget(TurnCompactionFactory.CalculateBudget(activeResolved, activeDescriptor, context.Options?.Instructions ?? initialOptions.Instructions, toolSurface.ActiveTools, knowledgeMessages));
-        }
+        else if (string.Equals(context.Function.Name, AgentToolSet.ToolsSearchName, StringComparison.Ordinal) || string.Equals(context.Function.Name, AgentToolSet.ActivateArtCraftStudioName, StringComparison.Ordinal))
+        { shouldRecompute = true; }
+        if (shouldRecompute) { setBudget(TurnCompactionFactory.CalculateBudget(activeResolved, activeDescriptor, context.Options?.Instructions ?? initialOptions.Instructions, toolSurface.ActiveTools, knowledgeMessages)); }
     }
 }
 

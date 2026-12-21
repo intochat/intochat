@@ -173,6 +173,17 @@ internal sealed partial class PlaywrightPageSession(
         }
     }
 
+    internal static async Task<IBrowserPageSession> CreateCloudSessionAsync(
+        Uri skyDiveWsUri,
+        string computeEntitlementToken,
+        PlaywrightModuleOptions options,
+        CancellationToken ct)
+    {
+        var transport = new CloudSkyDiveBrowserTransport(skyDiveWsUri, computeEntitlementToken, options);
+        await transport.ConnectAsync(ct).ConfigureAwait(false);
+        return transport;
+    }
+
     private static void ValidateSelector(string selector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selector);

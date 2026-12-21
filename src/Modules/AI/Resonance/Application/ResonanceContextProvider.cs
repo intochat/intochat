@@ -29,7 +29,7 @@ internal sealed record ResonanceTurnContext(
     bool IsSharedRoom = false,
     IReadOnlyList<string>? PreHashedAttachmentCasRefs = null);
 
-internal sealed record PendingSystemOneFastPath(
+public sealed record PendingSystemOneFastPath(
     string WinningRuleId,
     PlannedRuleCapabilityWire[] PlannedCalls,
     string? GroundedReplyText,
@@ -40,12 +40,12 @@ internal sealed class ResonanceContextProvider : AIContextProvider
     private readonly ResonanceTurnContext? _turn;
     private readonly string? _staticInstructions;
     private readonly EntityPerceptionService _localPerception = new();
+    private readonly PreflightMemoization _preflightMemoization = new();
 
     private List<AIFunction>? _routableTools;
     private List<AITool>? _activeTools;
     private List<AITool>? _additionalTools;
     private bool _requireApprovalForWrites;
-    private PreparedCognitiveTurn? _memoizedPreflight;
     private string _resolvedQuery = string.Empty;
     private string _modality = "chat";
     private string _decisionGateMode = "Abstain";
@@ -79,9 +79,12 @@ internal sealed class ResonanceContextProvider : AIContextProvider
     public string? ResonantPlaybookInstructions { get; private set; }
     public GiTurnReceipt? CurrentReceipt { get; private set; }
     public PendingSystemOneFastPath? PendingFastPath => _pendingFastPath;
+    public CapabilityInstallProposal? PendingCapabilityProposal { get; private set; }
     public string? FastPathModelId { get; private set; }
-    public int PreflightExecutionCount { get; private set; }
+    public int PreflightExecutionCount => _preflightMemoization.ExecutionCount;
     internal ResonanceTurnContext? TurnContext => _turn;
+
+    internal void InvalidatePreflight() => _preflightMemoization.Invalidate();
 
     public void AttachToolSurface(List<AIFunction> routableTools, List<AITool> activeTools, List<AITool>? additionalTools = null, bool requireApprovalForWrites = false)
     {
@@ -124,20 +127,20 @@ internal sealed class ResonanceContextProvider : AIContextProvider
             return new AIContext { Instructions = _staticInstructions };
         }
 
-        // Strict once-per-user-turn memoization: tool-invocation continuation steps reuse the preflight projection in 0 ms.
-        if (_memoizedPreflight is not null)
-        {
-            return new AIContext { Instructions = ResonantPlaybookInstructions };
-        }
-
         var query = !string.IsNullOrWhiteSpace(_turn.RecallQuery)
             ? _turn.RecallQuery.Trim()
             : ResonanceContextReceiptHelper.ExtractUserQuery(context.AIContext?.Messages);
-        var modality = _turn.CurrentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
+        var key = new PreflightMemoizationKey(_turn.ConversationKey, query);
+        if (_preflightMemoization.TryGetMemoizedTurn(key, out var cached))
+        {
+            ApplyPreparedTurn(cached);
+            return new AIContext { Instructions = ResonantPlaybookInstructions };
+        }
 
+        var modality = _turn.CurrentSaid?.Attachments is { Length: > 0 } ? "multimodal" : "chat";
         using var callerScope = _turn.Edge is not null && _turn.CapturedCaller is not null ? _turn.Edge.Enter(_turn.CapturedCaller) : null;
-        PreflightExecutionCount++;
-        var prepared = await CognitiveTurnPreflight.PrepareAsync(_turn, _localPerception, query, modality, cancellationToken).ConfigureAwait(false);
+        var prepared = await CognitiveTurnPreflight.PrepareWithMemoizationAsync(
+            _preflightMemoization, _turn, _localPerception, query, modality, cancellationToken).ConfigureAwait(false);
         ApplyPreparedTurn(prepared);
         return new AIContext { Instructions = ResonantPlaybookInstructions };
     }
@@ -154,6 +157,13 @@ internal sealed class ResonanceContextProvider : AIContextProvider
         }
 
         using var callerScope = _turn.Edge is not null && _turn.CapturedCaller is not null ? _turn.Edge.Enter(_turn.CapturedCaller) : null;
+        var outcomeStatus = await RecordTurnTelemetryAsync(context, cancellationToken).ConfigureAwait(false);
+        CurrentReceipt = BuildReceipt(turnId, clock, _usedSystemOneFastPath, _usedSystemOneFastPath ? _estimatedTokensOffloaded : 0, outcomeStatus);
+        await base.InvokedCoreAsync(context, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string> RecordTurnTelemetryAsync(InvokedContext context, CancellationToken cancellationToken)
+    {
         var toolTraces = _usedSystemOneFastPath && _fastPathTraces is not null ? _fastPathTraces : ResonanceContextReceiptHelper.ExtractToolTraces(context.ResponseMessages);
         foreach (var t in toolTraces.Where(static t => !string.IsNullOrWhiteSpace(t.ToolName)))
         {
@@ -161,32 +171,25 @@ internal sealed class ResonanceContextProvider : AIContextProvider
         }
 
         var fullReplyText = _usedSystemOneFastPath && _fastPathReplyText is not null ? _fastPathReplyText : ResonanceContextReceiptHelper.ExtractReplyText(context.ResponseMessages);
-        string outcomeStatus;
         if (context.InvokeException is not null)
         {
-            var failure = await ResonanceContextTelemetryHelper.RecordFailureOutcomeAsync(_turn, _resolvedQuery, _decisionGateDomain, _activeVennHeadId, _selectedRoute, _perceptionVector, _perceptionRepresentation, cancellationToken).ConfigureAwait(false);
+            var failure = await ResonanceContextTelemetryHelper.RecordFailureOutcomeAsync(_turn!, _resolvedQuery, _decisionGateDomain, _activeVennHeadId, _selectedRoute, _perceptionVector, _perceptionRepresentation, cancellationToken).ConfigureAwait(false);
             _triggeredRecompile = failure.TriggeredRecompile;
             _autoCompileVersion = Math.Max(_autoCompileVersion, failure.AutoCompileVersion);
-            outcomeStatus = "Negative";
+            return "Negative";
         }
-        else
+
+        if (!_usedSystemOneFastPath)
         {
-            if (!_usedSystemOneFastPath)
-            {
-                var ver = await ResonanceContextTelemetryHelper.RecordSuccessOutcomeAsync(_turn, _resolvedQuery, fullReplyText, _modality, _decisionGateDomain, _activeVennHeadId, toolTraces, cancellationToken).ConfigureAwait(false);
-                _autoCompileVersion = Math.Max(_autoCompileVersion, ver);
-            }
-
-            outcomeStatus = "Pending";
+            var ver = await ResonanceContextTelemetryHelper.RecordSuccessOutcomeAsync(_turn!, _resolvedQuery, fullReplyText, _modality, _decisionGateDomain, _activeVennHeadId, toolTraces, cancellationToken).ConfigureAwait(false);
+            _autoCompileVersion = Math.Max(_autoCompileVersion, ver);
         }
 
-        CurrentReceipt = BuildReceipt(turnId, clock, _usedSystemOneFastPath, _usedSystemOneFastPath ? _estimatedTokensOffloaded : 0, outcomeStatus);
-        await base.InvokedCoreAsync(context, cancellationToken).ConfigureAwait(false);
+        return "Pending";
     }
 
     private void ApplyPreparedTurn(PreparedCognitiveTurn prepared)
     {
-        _memoizedPreflight = prepared;
         _resolvedQuery = prepared.Query;
         _modality = prepared.Modality;
         _decisionGateMode = prepared.DecisionGateMode;
@@ -203,6 +206,7 @@ internal sealed class ResonanceContextProvider : AIContextProvider
         _perceptionRepresentation = prepared.PerceptionRepresentation;
         _pendingFastPath = prepared.PendingFastPath;
         _estimatedTokensOffloaded = prepared.EstimatedTokensOffloaded;
+        PendingCapabilityProposal = prepared.CapabilityProposal;
         ResonantPlaybookInstructions = prepared.ResonantPlaybookInstructions;
 
         if (prepared.PendingFastPath is null && prepared.PreferredTools.Length > 0)

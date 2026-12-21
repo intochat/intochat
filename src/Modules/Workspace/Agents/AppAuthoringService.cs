@@ -81,4 +81,23 @@ public static class AppAuthoringService
             string.Empty, digest);
         return new(AuthoredCapabilityKind.Skill, id, null, manifest.Title, manifest, bundle, skill);
     }
+
+    public static async Task<AuthoredCapability> AuthorFromDirectoryAsync(
+        string directoryPath, string? publisherOverride = null, string? versionOverride = null,
+        ISkillPackager? verifier = null, CancellationToken ct = default)
+    {
+        var skill = await SkillDirectoryPackager.PackDirectoryAsync(directoryPath, publisherOverride, versionOverride, ct).ConfigureAwait(false);
+        if (verifier is not null && await verifier.VerifyAsync(skill, ct).ConfigureAwait(false) is { Passed: false } scan)
+        {
+            throw new InvalidDataException($"Skill directory '{directoryPath}' failed verification: {string.Join("; ", scan.Findings)}");
+        }
+
+        var id = skill.Manifest.SkillId.Contains('/', StringComparison.Ordinal)
+            ? skill.Manifest.SkillId[(skill.Manifest.SkillId.LastIndexOf('/') + 1)..]
+            : skill.Manifest.SkillId;
+        var manifest = new AppManifest(skill.Manifest.Title, skill.Manifest.Summary, [], [], [], skill.Manifest.Icon,
+            Category: skill.Manifest.Category, Agent: new AppAgent(skill.Manifest.Summary));
+        var bundle = new AppBundle(id, skill.Manifest.Version, manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
+        return new(AuthoredCapabilityKind.Skill, id, null, skill.Manifest.Title, manifest, bundle, skill);
+    }
 }

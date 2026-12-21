@@ -1,5 +1,6 @@
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 
 namespace IntoChat.OS.Modules.Devices;
 
@@ -42,14 +43,14 @@ internal static class DeviceNeuronHelpers
             var state = activeByModel.TryGetValue(card.Id.Value, out var queued)
                 ? queued.State
                 : snapshot.Loaded.Contains(card.Id) ? InstallState.Loaded : InstallState.Ready;
-            models.Add(new DeviceModel(card, snapshot.Runtime.Id, state, FitRule.Of(card, hw)));
+            models.Add(new DeviceModel(card, snapshot.Runtime.Id, state, HardwareReadinessTierEvaluator.EvaluateModelFit(card, hw)));
         }
 
         foreach (var card in snapshot.Catalog)
         {
             if (!seen.Add(card.Id.Value)) { continue; }
             var state = activeByModel.TryGetValue(card.Id.Value, out var queued) ? queued.State : InstallState.Available;
-            models.Add(new DeviceModel(card, snapshot.Runtime.Id, state, FitRule.Of(card, hw)));
+            models.Add(new DeviceModel(card, snapshot.Runtime.Id, state, HardwareReadinessTierEvaluator.EvaluateModelFit(card, hw)));
         }
     }
 
@@ -60,7 +61,7 @@ internal static class DeviceNeuronHelpers
             if (!DeviceNeuron.IsActiveState(entry.State) || !seen.Add(entry.Model.Value)) { continue; }
             var card = KnownModels.Find(entry.Model.Value)
                 ?? new ModelCard(entry.Model, AiProvider.Ollama, entry.Runtime.Value, entry.Model.Value, Where.Device, Abilities.Text, Tier.Balanced, Bytes: entry.TotalBytes > 0 ? entry.TotalBytes : null);
-            models.Add(new DeviceModel(card, entry.Runtime, entry.State, FitRule.Of(card, hw)));
+            models.Add(new DeviceModel(card, entry.Runtime, entry.State, HardwareReadinessTierEvaluator.EvaluateModelFit(card, hw)));
         }
     }
 

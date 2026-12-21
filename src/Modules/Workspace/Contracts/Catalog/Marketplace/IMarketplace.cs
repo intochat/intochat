@@ -1,4 +1,5 @@
 using DigitalBrain.Access;
+using DigitalBrain.Graph;
 using Orleans;
 using Orleans.Concurrency;
 using Orleans.Metadata;
@@ -29,6 +30,14 @@ public interface IMarketplace : IGrainWithStringKey
     Task<SkillBundle?> ReadSkill(string skillId) => Task.FromResult<SkillBundle?>(null);
 
     Task UpsertSkill(SkillBundle bundle) => Task.CompletedTask;
+
+    [ReadOnly, AlwaysInterleave]
+    Task<KnowledgePackManifest[]> ListKnowledgePacks() => Task.FromResult<KnowledgePackManifest[]>([]);
+
+    [ReadOnly, AlwaysInterleave]
+    Task<KnowledgePackManifest?> ReadKnowledgePack(string packCid) => Task.FromResult<KnowledgePackManifest?>(null);
+
+    Task UpsertKnowledgePack(KnowledgePackManifest manifest) => Task.CompletedTask;
 
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
 

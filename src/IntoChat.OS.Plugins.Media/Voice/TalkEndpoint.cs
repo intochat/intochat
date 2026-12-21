@@ -17,6 +17,7 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -41,23 +42,15 @@ internal static partial class TalkEndpoint
         ArgumentNullException.ThrowIfNull(tickets);
         http.Response.Headers.CacheControl = "no-store";
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
-        {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
-
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
         var (conversationId, error) = await ReadTicketConversationAsync(http, ct).ConfigureAwait(false);
         if (error is not null) { return error; }
-
         try
         {
             var (ticket, expiresInSeconds) = tickets.Issue(caller, conversationId);
             return Results.Json(new TalkTicketResponse(ticket, expiresInSeconds), PluginsMediaJsonContext.Default.TalkTicketResponse);
         }
-        catch (InvalidOperationException ex)
-        {
-            return Results.Problem(ex.Message, statusCode: StatusCodes.Status429TooManyRequests);
-        }
+        catch (InvalidOperationException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status429TooManyRequests); }
     }
 
     private static async Task<(ConversationId Id, IResult? Error)> ReadTicketConversationAsync(HttpContext http, CancellationToken ct)
@@ -91,7 +84,7 @@ internal static partial class TalkEndpoint
         using var _ = ticketCallerScope;
         var logger = loggerFactory?.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint");
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
-        if (!talk.IsReady)
+        if (!talk.IsReady && !TryResolveCloudTalkUri(http.RequestServices.GetService<IConfiguration>()))
         {
             await SendUnavailableAndCloseAsync(http, caller, talk.Unavailable, logger, ct).ConfigureAwait(false);
             return;
@@ -134,6 +127,11 @@ internal static partial class TalkEndpoint
         try
         {
             if (talk.Cascaded is { } cascaded) { await RunCascadedSessionAsync(http, cascaded, conversation, caller, conversationId, voicePersona, clock, logger, recorder, locale, limitCts.Token).ConfigureAwait(false); return; }
+            if (!talk.IsReady && TryResolveCloudTalkUri(http.RequestServices.GetService<IConfiguration>(), out var cloudWsUri, out var entitlementToken))
+            {
+                await RunCloudOffloadSessionAsync(http, brain, brains, caller, conversationId, convKey, conversation, cloudWsUri, entitlementToken, locale, clock, recorder, loggerFactory, logger, limitCts.Token, ct).ConfigureAwait(false);
+                return;
+            }
             await RunRealtimeSessionAsync(http, brain, brains, caller, conversationId, convKey, conversation, talk, voicePersona, locale, clock, recorder, loggerFactory, logger, limitCts.Token, ct).ConfigureAwait(false);
         }
         finally { await limitCts.CancelAsync().ConfigureAwait(false); try { await heartbeat.ConfigureAwait(false); } catch (OperationCanceledException ex) { _ = ex; } }
@@ -173,11 +171,42 @@ internal static partial class TalkEndpoint
             return;
         }
 
-        await using (session.ConfigureAwait(false))
-        {
-            await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder)
-                .RunAsync(limitCt).ConfigureAwait(false);
-        }
+        var capabilityPolicy = http.RequestServices.GetService<IBrainCapabilityPolicy>();
+        await using (session.ConfigureAwait(false)) { await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder, capabilityPolicy, caller).RunAsync(limitCt).ConfigureAwait(false); }
+    }
+
+    internal static bool TryResolveCloudTalkUri(IConfiguration? config)
+        => TryResolveCloudTalkUri(config, out _, out _);
+
+    internal static bool TryResolveCloudTalkUri(IConfiguration? config, out Uri wsUri, out string entitlementToken)
+    {
+        wsUri = null!;
+        entitlementToken = config?["IntoChatOS:Cloud:ComputeEntitlementToken"]?.Trim() ?? string.Empty;
+        var raw = config?["IntoChatOS:Cloud:TalkWebSocketUrl"] ?? config?["IntoChatOS:Cloud:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(raw) || string.IsNullOrWhiteSpace(entitlementToken) || !Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var parsed)) { return false; }
+        var scheme = parsed.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) || parsed.Scheme.Equals("wss", StringComparison.OrdinalIgnoreCase) ? "wss" : "ws";
+        var path = parsed.AbsolutePath.Contains("/compute/v1/talk/ws", StringComparison.OrdinalIgnoreCase) ? parsed.AbsolutePath : "/compute/v1/talk/ws";
+        wsUri = new UriBuilder(parsed) { Scheme = scheme, Path = path }.Uri;
+        return true;
+    }
+
+    private static async Task RunCloudOffloadSessionAsync(
+        HttpContext http, INeuronProxies brain, IIntoChatOSBrains brains, Caller caller, ConversationId conversationId,
+        string convKey, IConversation conversation, Uri cloudWsUri, string entitlementToken, VoiceLocalePolicy locale,
+        TimeProvider clock, CallRecordRecorder? recorder, ILoggerFactory? loggerFactory, ILogger? logger, CancellationToken limitCt, CancellationToken ct)
+    {
+        var surface = http.RequestServices.GetService<NeuronSurface>();
+        var edge = http.RequestServices.GetService<EdgeAuthority>();
+        var instructions = await VoiceContextAssembler.BuildInstructionsAsync(brain, caller.Brain, conversation, "Assistant", true, logger!, ct, locale, edge).ConfigureAwait(false);
+        var curatedTools = await VoiceContextAssembler.BuildVoiceToolsAsync(brain, caller.Brain, convKey, surface, edge, logger, ct).ConfigureAwait(false);
+        var setupJson = TalkSessionBridge.BuildCloudSetupFrameJson(instructions, curatedTools);
+        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), limitCt, logger);
+        await using var session = new TalkSessionBridge.CloudTalkWebSocketSession();
+        await session.ConnectAndSetupAsync(cloudWsUri, entitlementToken, setupJson, limitCt).ConfigureAwait(false);
+        var cloudTalk = new TalkVoice(null, null, false, ClientInputRate, null);
+        var capabilityPolicy = http.RequestServices.GetService<IBrainCapabilityPolicy>();
+        await new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, cloudTalk, clock, logger!, curatedTools, loggerFactory, conversationId.Value, recorder, capabilityPolicy, caller)
+            .RunAsync(limitCt).ConfigureAwait(false);
     }
 
     private static async Task RunHeartbeatAsync(PeriodicTimer timer, IOwnerVoicePreemptionHook hook, string leaseId, CancellationToken ct)
@@ -188,17 +217,14 @@ internal static partial class TalkEndpoint
 
     internal static RealtimeSessionOptions BuildSessionOptions(
         TalkVoice talk, string? voicePersona, string? instructions, IReadOnlyList<AITool>? curatedTools,
-        bool enableInputTranscription = false, string? speechLanguage = null)
-        => new()
+        bool enableInputTranscription = false, string? speechLanguage = null) => new()
         {
             Model = talk.Model is { Value.Length: > 0 } m ? AzureFoundryProviderFactory.DeploymentNameOf(m.Value) : null,
             Voice = voicePersona,
             InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
             OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
             VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
-            TranscriptionOptions = enableInputTranscription
-                ? new TranscriptionOptions { ModelId = "gpt-4o-mini-transcribe", SpeechLanguage = string.IsNullOrWhiteSpace(speechLanguage) ? VoiceLocalePolicy.DefaultEnglish.IsoCode : speechLanguage }
-                : null,
+            TranscriptionOptions = enableInputTranscription ? new TranscriptionOptions { ModelId = "gpt-4o-mini-transcribe", SpeechLanguage = string.IsNullOrWhiteSpace(speechLanguage) ? VoiceLocalePolicy.DefaultEnglish.IsoCode : speechLanguage } : null,
             Instructions = instructions,
             Tools = curatedTools is null ? null : [.. curatedTools],
             ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,

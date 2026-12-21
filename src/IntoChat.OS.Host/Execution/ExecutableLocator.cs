@@ -99,50 +99,6 @@ public static class ExecutableLocator
         return parsed.Length > 0 ? parsed : DefaultWindowsExtensions;
     }
 
-    private static List<string> CollectSearchDirectories(ReadOnlySpan<string?> extraSearchDirectories)
-    {
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var seen = new HashSet<string>(comparer);
-        var dirs = new List<string>();
-        AddPathList(Environment.GetEnvironmentVariable("PATH"), seen, dirs);
-        if (OperatingSystem.IsWindows())
-        {
-            AddPathList(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User), seen, dirs);
-            AddPathList(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine), seen, dirs);
-        }
-
-        foreach (var extra in extraSearchDirectories)
-        {
-            AddDirectory(extra, seen, dirs);
-        }
-
-        return dirs;
-    }
-
-    private static void AddPathList(string? pathList, HashSet<string> seen, List<string> dirs)
-    {
-        if (string.IsNullOrWhiteSpace(pathList))
-        {
-            return;
-        }
-
-        foreach (var segment in pathList.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            AddDirectory(segment, seen, dirs);
-        }
-    }
-
-    private static void AddDirectory(string? raw, HashSet<string> seen, List<string> dirs)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return;
-        }
-
-        var dir = raw.Trim().Trim('"');
-        if (dir.Length > 0 && seen.Add(dir) && Directory.Exists(dir))
-        {
-            dirs.Add(dir);
-        }
-    }
+    private static IReadOnlyList<string> CollectSearchDirectories(ReadOnlySpan<string?> extraSearchDirectories)
+        => LivePathEnvironmentRefresher.CollectLiveSearchDirectories(extraSearchDirectories);
 }

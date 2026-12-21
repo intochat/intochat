@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
@@ -19,32 +20,52 @@ internal static class AgentTurnOptionsBuilder
         InferenceOptions? settings,
         ResolvedModel resolved,
         List<AITool> activeTools,
-        IReadOnlyList<string>? openApps = null)
+        IReadOnlyList<string>? openApps = null,
+        ToolEnvironmentSnapshot? environment = null)
     {
-        ModelDescriptor descriptor;
-        var effectivePlan = plan;
-        if (resolved.Provider == AiProvider.Host)
-        {
-            descriptor = new ModelDescriptor(
-                resolved.Provider.ToString(), resolved.Model, null, resolved.Revision,
-                CapabilitySupport.Supported, CapabilitySupport.Supported, CapabilitySupport.Supported,
-                Temperature: CapabilitySupport.Supported, TopP: CapabilitySupport.Supported);
-        }
-        else
-        {
-            descriptor = catalog.Describe(resolved);
-            effectivePlan = AgentTurnHelpers.AdaptPlanToModelCapabilities(plan, descriptor);
-            InferenceMapping.ValidateRequest(new InferenceRequest([.. effectivePlan.Transcript, effectivePlan.Input], selection, effectivePlan.Options), descriptor);
-        }
-
+        var (descriptor, effectivePlan) = ResolveDescriptorAndPlan(catalog, plan, selection, resolved);
         var options = InferenceMapping.CreateOptions(resolved, settings, descriptor);
-        var card = KnownModels.Find(resolved.Model);
-        var modelLabel = card is not null ? $"{card.Name} (`{resolved.Model}`)" : $"`{resolved.Model}`";
-        var runtimeBlock = $"[Live OS Runtime]\n- Active model: {modelLabel} (provider: {resolved.Provider}, reasoning: {resolved.Reasoning ?? "default"})\n- Conversation: `{effectivePlan.Conversation}`\n- Open workspace apps: {(openApps is { Count: > 0 } ? string.Join(", ", openApps) : "chat")}";
+        var runtimeBlock = BuildRuntimeBlock(resolved, effectivePlan, openApps, environment);
         options.Instructions = string.IsNullOrWhiteSpace(effectivePlan.Instructions) ? runtimeBlock : effectivePlan.Instructions.Trim() + "\n\n" + runtimeBlock;
         options.Tools = [.. activeTools];
         options.ToolMode = activeTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
         return (options, descriptor, effectivePlan);
+    }
+
+    private static (ModelDescriptor Descriptor, TurnPlan EffectivePlan) ResolveDescriptorAndPlan(
+        ModelCatalog catalog, TurnPlan plan, ModelSelection? selection, ResolvedModel resolved)
+    {
+        if (resolved.Provider == AiProvider.Host)
+        {
+            var hostDescriptor = new ModelDescriptor(
+                resolved.Provider.ToString(), resolved.Model, null, resolved.Revision,
+                CapabilitySupport.Supported, CapabilitySupport.Supported, CapabilitySupport.Supported,
+                Temperature: CapabilitySupport.Supported, TopP: CapabilitySupport.Supported);
+            return (hostDescriptor, plan);
+        }
+
+        var descriptor = catalog.Describe(resolved);
+        var effectivePlan = AgentTurnHelpers.AdaptPlanToModelCapabilities(plan, descriptor);
+        InferenceMapping.ValidateRequest(new InferenceRequest([.. effectivePlan.Transcript, effectivePlan.Input], selection, effectivePlan.Options), descriptor);
+        return (descriptor, effectivePlan);
+    }
+
+    private static string BuildRuntimeBlock(
+        ResolvedModel resolved, TurnPlan effectivePlan, IReadOnlyList<string>? openApps, ToolEnvironmentSnapshot? environment)
+    {
+        var card = KnownModels.Find(resolved.Model);
+        var modelLabel = card is not null ? $"{card.Name} (`{resolved.Model}`)" : $"`{resolved.Model}`";
+        var apps = openApps is { Count: > 0 } ? string.Join(", ", openApps) : "chat";
+        var baseBlock = $"[Live OS Runtime]\n- Active model: {modelLabel} (provider: {resolved.Provider}, reasoning: {resolved.Reasoning ?? "default"})\n- Conversation: `{effectivePlan.Conversation}`\n- Open workspace apps: {apps}";
+        if (environment is null) { return baseBlock; }
+
+        var roots = environment.ConsentedRoots.Length > 0
+            ? string.Join(", ", environment.ConsentedRoots)
+            : "(none — prompt owner for folder consent when needed)";
+        var tools = environment.DetectedTools.Length > 0
+            ? string.Join(", ", environment.DetectedTools.Select(static t => $"{t.Name} ({t.ExecutablePath})"))
+            : "(none detected)";
+        return $"{baseBlock}\n<environment>\nOS: {environment.OsDescription} ({environment.Architecture})\nPreferred Shell: {environment.PreferredShell}\nConsented Roots: {roots}\nDetected CLI Tools: {tools}\n</environment>";
     }
 
     public static void CopyChatOptions(ChatOptions src, ChatOptions? dst)
@@ -71,36 +92,15 @@ internal static class AgentTurnOptionsBuilder
         EdgeAuthority? edge,
         ILogger logger)
     {
-        var isLocal = resolved.Provider is AiProvider.LlamaCpp or AiProvider.Ollama or AiProvider.Device;
+        var isLocal = IsLocalProvider(resolved.Provider);
         var inputText = string.Join(" ", effectivePlan.Input.Content.OfType<AiText>().Select(static part => part.Text));
-        var hasEngIntent = !isLocal && Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
+        var hasEngIntent = Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
         var cap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : (hasEngIntent ? ToolBelt.CloudEngineeringMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
         var preferred = hasEngIntent
             ? [.. (effectivePlan.PreferredToolNames ?? []).Concat(ToolBelt.EngineeringBaselineTools).Distinct(StringComparer.Ordinal)]
             : effectivePlan.PreferredToolNames;
-        var addedDynamic = false;
-        if (toolSurface.RoutableTools.Count > toolSurface.ActiveTools.OfType<AIFunction>().Count()
-            && (toolSurface.Meta.Count > 0 || toolSurface.DeferredAppOperationTools.Count > 0 || toolSurface.RoutableTools.Count > cap))
-        {
-            var searchFn = AgentToolSet.CreateToolsSearchFunction(toolSurface.RoutableTools, toolSurface.ActiveTools, options);
-            toolSurface.AllTools.Add(searchFn);
-            toolSurface.ActiveTools.Add(searchFn);
-            additionalTools.Add(searchFn);
-            addedDynamic = true;
-        }
-
-        if (toolSurface.Restricted is not null
-            && Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IArtCraftStudio))
-            && Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
-        {
-            var activateStudioFn = AgentToolSet.CreateActivateArtCraftStudioFunction(
-                toolSurface.Restricted, edge, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, options, logger);
-            toolSurface.AllTools.Add(activateStudioFn);
-            toolSurface.ActiveTools.Add(activateStudioFn);
-            additionalTools.Add(activateStudioFn);
-            addedDynamic = true;
-        }
-
+        var addedDynamic = TryMountToolsSearch(toolSurface, options, additionalTools, cap)
+            | TryMountArtCraftActivation(toolSurface, effectivePlan, options, additionalTools, edge, logger);
         if (addedDynamic && toolSurface.ActiveTools.Count > cap)
         {
             ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
@@ -108,6 +108,39 @@ internal static class AgentTurnOptionsBuilder
 
         options.Tools = [.. toolSurface.ActiveTools];
         options.ToolMode = toolSurface.ActiveTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
+    }
+
+    private static bool TryMountToolsSearch(ActiveToolSurface toolSurface, ChatOptions options, List<AITool> additionalTools, int cap)
+    {
+        if (toolSurface.RoutableTools.Count <= toolSurface.ActiveTools.OfType<AIFunction>().Count()
+            || (toolSurface.Meta.Count == 0 && toolSurface.DeferredAppOperationTools.Count == 0 && toolSurface.RoutableTools.Count <= cap))
+        {
+            return false;
+        }
+
+        var searchFn = AgentToolSet.CreateToolsSearchFunction(toolSurface.RoutableTools, toolSurface.ActiveTools, options);
+        toolSurface.AllTools.Add(searchFn);
+        toolSurface.ActiveTools.Add(searchFn);
+        additionalTools.Add(searchFn);
+        return true;
+    }
+
+    private static bool TryMountArtCraftActivation(
+        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, EdgeAuthority? edge, ILogger logger)
+    {
+        if (toolSurface.Restricted is null
+            || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IArtCraftStudio))
+            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        var activateStudioFn = AgentToolSet.CreateActivateArtCraftStudioFunction(
+            toolSurface.Restricted, edge, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, options, logger);
+        toolSurface.AllTools.Add(activateStudioFn);
+        toolSurface.ActiveTools.Add(activateStudioFn);
+        additionalTools.Add(activateStudioFn);
+        return true;
     }
 
     public static async Task<ResolvedRoleClient?> TryResolveSummarizerAsync(
@@ -141,6 +174,6 @@ internal static class AgentTurnOptionsBuilder
         }
     }
 
-    private static bool IsLocalProvider(AiProvider provider) =>
+    internal static bool IsLocalProvider(AiProvider provider) =>
         provider is AiProvider.Device or AiProvider.Ollama or AiProvider.LlamaCpp or AiProvider.FoundryLocal;
 }

@@ -19,10 +19,24 @@ public sealed class ContinuousMeshBackupCoordinator(
     Func<bool>? isMeteredCellularNetwork = null)
 {
     public const int BlockAlignmentBytes = 4096;
+    public const string MeshApiPrefix = "/mesh/v1";
 
     private readonly MeshBrainReplicator _replicator = replicator ?? throw new ArgumentNullException(nameof(replicator));
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private long _lastSequence;
+
+    public static Uri NormalizeMeshEndpointUri(Uri endpointUri)
+    {
+        ArgumentNullException.ThrowIfNull(endpointUri);
+        var builder = new UriBuilder(endpointUri);
+        var path = builder.Path.TrimEnd('/');
+        if (!path.EndsWith(MeshApiPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Path = string.IsNullOrEmpty(path) ? MeshApiPrefix : path + MeshApiPrefix;
+        }
+
+        return builder.Uri;
+    }
 
     public static byte[] PadTo4KiBBlockBoundary(ReadOnlySpan<byte> rawPlaintext)
     {
@@ -48,6 +62,32 @@ public sealed class ContinuousMeshBackupCoordinator(
         }
 
         return paddedPlaintext.Slice(4, exactLen).ToArray();
+    }
+
+    public async Task<ContinuousBackupTickResult> ReplicateToCloudMeshAsync(
+        BrainId brainId,
+        string snapshotFilePath,
+        ReadOnlyMemory<byte> ownerMasterKey,
+        ECDsa ownerSigningKey,
+        MeshPeerTarget cloudPeer,
+        Func<long, Task>? onSequenceReplicated = null,
+        bool allowOnMeteredCellular = false,
+        long revocationEpoch = 0,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(snapshotFilePath);
+        ArgumentNullException.ThrowIfNull(cloudPeer);
+        if (!File.Exists(snapshotFilePath))
+        {
+            return new ContinuousBackupTickResult(0, Interlocked.Read(ref _lastSequence), 0, 0, 0, false);
+        }
+
+        var normalizedEndpoint = NormalizeMeshEndpointUri(new Uri(cloudPeer.EndpointUri, UriKind.Absolute));
+        var normalizedPeer = cloudPeer with { EndpointUri = normalizedEndpoint.ToString() };
+        var snapshotBytes = await ReadSnapshotFileAsync(snapshotFilePath, ct).ConfigureAwait(false);
+        return await RunIncrementalCheckpointAsync(
+            brainId, snapshotBytes, ownerMasterKey, ownerSigningKey, [normalizedPeer],
+            onSequenceReplicated, allowOnMeteredCellular, revocationEpoch, ct).ConfigureAwait(false);
     }
 
     public async Task<ContinuousBackupTickResult> RunIncrementalCheckpointAsync(
@@ -101,5 +141,13 @@ public sealed class ContinuousMeshBackupCoordinator(
             Convert.FromBase64String(peer.PeerSigningSpkiBase64), [MeshScopes.ShardReadWrite, MeshScopes.ShardRead],
             peer.MaxStorageBytes, Math.Max(60, peer.MaxRequestsPerMinute), now.AddMinutes(-1), now.AddMinutes(15), Math.Max(0, revocationEpoch));
         return _replicator.ReplicateAsync(brainId, nextSeq, padded, ownerMasterKey, ownerSigningKey, peer.PeerId, peerUri, grant, ct);
+    }
+
+    private static async Task<byte[]> ReadSnapshotFileAsync(string path, CancellationToken ct)
+    {
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 8192, useAsync: true);
+        using var ms = new MemoryStream();
+        await fs.CopyToAsync(ms, ct).ConfigureAwait(false);
+        return ms.ToArray();
     }
 }

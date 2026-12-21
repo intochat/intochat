@@ -32,6 +32,7 @@ internal sealed partial class OperationTool : AIFunction
     private readonly string _name;
     private readonly string _description;
     private readonly JsonElement _jsonSchema;
+    private readonly ILogger _logger;
 
     internal OperationTool(
         ComponentId componentId,
@@ -49,9 +50,10 @@ internal sealed partial class OperationTool : AIFunction
         _edge = edge;
         _proxies = proxies;
         _conversation = conversation;
+        _logger = logger ?? NullLogger.Instance;
         _name = BuildToolName(componentId.Value, operation.Name);
         _description = string.IsNullOrWhiteSpace(operation.Description) ? $"Run {operation.Name} on {componentTitle ?? componentId.Value}." : operation.Description.Trim();
-        _jsonSchema = ParseSchema(operation.ParametersJson, logger);
+        _jsonSchema = ParseSchema(operation.ParametersJson, _logger);
     }
 
     public ComponentId ComponentId => _componentId;
@@ -63,23 +65,21 @@ internal sealed partial class OperationTool : AIFunction
     protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
-        if (arguments is not null)
-        {
-            foreach (var entry in arguments)
-            {
-                payload[entry.Key] = entry.Value;
-            }
-        }
-
+        if (arguments is not null) { foreach (var entry in arguments) { payload[entry.Key] = entry.Value; } }
         var argsJson = ContractTool.SerializeArguments(payload);
         return await AgentTools.Marked(_edge, _conversation, async () =>
         {
-            var signalAlias = ResolveSignalAlias(_operation);
-            var signalPayload = BuildSignalPayload(_operation, argsJson);
-            var screen = _proxies.Get<IScreen>(new NeuronId(_edge!.Current!.Brain, _componentId.Value, "default"));
-            await screen.Dispatch(new Command(".", signalAlias, signalPayload)).ConfigureAwait(false);
+            var brain = _edge!.Current!.Brain;
+            var windowOpenUri = await TryPrepareStudioWindowAsync(brain, payload, cancellationToken).ConfigureAwait(false);
+            var screen = _proxies.Get<IScreen>(new NeuronId(brain, _componentId.Value, "default"));
+            await screen.Dispatch(new Command(".", ResolveSignalAlias(_operation), BuildSignalPayload(_operation, argsJson))).ConfigureAwait(false);
             var summary = SummarizeView(await screen.Read().ConfigureAwait(false));
-            return string.IsNullOrWhiteSpace(summary) ? new { ok = true } : new { ok = true, message = summary };
+            if (string.IsNullOrWhiteSpace(summary))
+            {
+                return windowOpenUri is null ? new { ok = true } : new { ok = true, windowOpenUri };
+            }
+
+            return windowOpenUri is null ? new { ok = true, message = summary } : new { ok = true, message = summary, windowOpenUri };
         }).ConfigureAwait(false);
     }
 

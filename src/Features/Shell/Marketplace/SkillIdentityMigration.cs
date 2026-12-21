@@ -16,7 +16,7 @@ internal static class SkillIdentityMigration
         var mapped = trimmed.ToLowerInvariant() switch
         {
             "creativestudio" or "creative-studio" or "into-chat/creative-studio" or "intochat/creative-studio" => CreativeStudioSkillId,
-            "removebackground" or "remove-background" or "into-chat/remove-background" or "intochat/remove-background" => RemoveBackgroundSkillId,
+            "removebackground" or "remove-background" or "smart-remove-background" or "into-chat/remove-background" or "intochat/remove-background" or "intochat/smart-remove-background" => RemoveBackgroundSkillId,
             "softwareengineering" or "software-engineering" or "into-chat/software-engineering" or "intochat/software-engineering" => SoftwareEngineeringSkillId,
             _ => null,
         };

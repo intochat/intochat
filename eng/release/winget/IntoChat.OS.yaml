@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.9.0.schema.json
 # Template manifest: version, channel, and SHA-256 digests are populated during release packaging (IntoChat.OS.AppHost).
+# Installs intochat_os_flutter.exe and IntoChat.OS.Kernel.exe via signed Inno Setup installer.
 PackageIdentifier: IntoChat.OS
 PackageVersion: PENDING_RELEASE_VERSION
 PackageLocale: en-US
@@ -24,20 +25,20 @@ Commands:
   - intochat
 Installers:
   - Architecture: x64
-    InstallerType: zip
-    NestedInstallerType: portable
-    NestedInstallerFiles:
-      - RelativeFilePath: intochat_os_flutter.exe
-        PortableCommandAlias: intochat
-    InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/intochat-PENDING_RELEASE_VERSION-win-x64.zip
+    InstallerType: inno
+    Scope: user
+    InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/IntoChat-Setup-PENDING_RELEASE_VERSION-win-x64.exe
     InstallerSha256: PENDING_RELEASE_SHA256_WIN_X64
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
   - Architecture: arm64
-    InstallerType: zip
-    NestedInstallerType: portable
-    NestedInstallerFiles:
-      - RelativeFilePath: intochat_os_flutter.exe
-        PortableCommandAlias: intochat
-    InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/intochat-PENDING_RELEASE_VERSION-win-arm64.zip
+    InstallerType: inno
+    Scope: user
+    InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/IntoChat-Setup-PENDING_RELEASE_VERSION-win-arm64.exe
     InstallerSha256: PENDING_RELEASE_SHA256_WIN_ARM64
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
 ManifestType: singleton
 ManifestVersion: 1.9.0

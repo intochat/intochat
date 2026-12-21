@@ -26,6 +26,7 @@ param(
     [switch]$NoShortcut,
     [switch]$DesktopShortcut,
     [switch]$RegisterIdentity,
+    [switch]$UseSetupExe,
     [switch]$Uninstall,
     [switch]$DryRun
 )
@@ -40,6 +41,7 @@ if ([string]::IsNullOrWhiteSpace($PublicDomain)) {
 }
 $skipPathUpdate = $NoPath -or ($env:INTOCHAT_NO_PATH -eq '1')
 $skipShortcuts = $NoShortcut -or ($env:INTOCHAT_NO_SHORTCUT -eq '1')
+$useSetupInstaller = [bool]$UseSetupExe -or ($env:INTOCHAT_INSTALLER_TYPE -eq 'exe')
 
 function Write-Step {
     param([string]$Message)
@@ -451,7 +453,8 @@ if ($DryRun) {
     $previewTag = if ($Version) { $Version } else { 'latest' }
     $shortcutNote = if ($skipShortcuts) { 'skip shortcuts' } elseif ($DesktopShortcut) { 'create Start Menu and Desktop shortcuts' } else { 'create Start Menu shortcut' }
     $identityNote = if ($RegisterIdentity) { ', and register local package identity via winapp' } else { '' }
-    Write-Step "[DryRun] Would download https://releases.$PublicDomain/$Channel/$previewTag/intochat-$previewTag-$rid.zip, verify SHA-256, stage and unblock into $binDir, register User PATH, $shortcutNote$identityNote."
+    $pkgExt = if ($useSetupInstaller) { "IntoChat-Setup-$previewTag-$rid.exe" } else { "intochat-$previewTag-$rid.zip" }
+    Write-Step "[DryRun] Would download https://releases.$PublicDomain/$Channel/$previewTag/$pkgExt, verify SHA-256, stage and unblock into $binDir, register User PATH, $shortcutNote$identityNote."
     exit 0
 }
 
@@ -485,9 +488,13 @@ try {
                 throw "Release manifest '$manifestUrl' did not specify a version."
             }
 
-            $expectedFile = "intochat-$Version-$rid.zip"
+            $expectedFile = if ($useSetupInstaller) { "IntoChat-Setup-$Version-$rid.exe" } else { "intochat-$Version-$rid.zip" }
             $manifestSha = $null
-            if ($manifest.assets -and $manifest.assets.$rid) {
+            $setupKey = "$rid-setup"
+            if ($useSetupInstaller -and $manifest.assets -and $manifest.assets.$setupKey) {
+                $assetUrl = [string]$manifest.assets.$setupKey.url
+                $manifestSha = [string]$manifest.assets.$setupKey.sha256
+            } elseif ((-not $useSetupInstaller) -and $manifest.assets -and $manifest.assets.$rid) {
                 $assetUrl = [string]$manifest.assets.$rid.url
                 $manifestSha = [string]$manifest.assets.$rid.sha256
             }
@@ -512,7 +519,7 @@ try {
                 }
             }
         } else {
-            $expectedFile = "intochat-$Version-$rid.zip"
+            $expectedFile = if ($useSetupInstaller) { "IntoChat-Setup-$Version-$rid.exe" } else { "intochat-$Version-$rid.zip" }
             $assetUrl = "$baseUrl/$Version/$expectedFile"
             if ($null -ne $callerSha) {
                 $sha256ToVerify = $callerSha
@@ -528,7 +535,8 @@ try {
         }
         $sha256ToVerify = Resolve-ValidatedSha256 -Value $sha256ToVerify -SourceDescription 'release manifest / SHA256SUMS'
 
-        $archivePath = Join-Path $stagingRoot "intochat-$rid.zip"
+        $stagedName = if ($useSetupInstaller) { "IntoChat-Setup-$rid.exe" } else { "intochat-$rid.zip" }
+        $archivePath = Join-Path $stagingRoot $stagedName
         Write-Step "Downloading $assetUrl"
         Invoke-WebRequest -Uri $assetUrl -OutFile $archivePath -UseBasicParsing
     }
@@ -549,22 +557,40 @@ try {
     Set-OwnerOnlyDirectoryAcl -Path $secretsDir
     Set-OwnerOnlyDirectoryAcl -Path $runDir
 
-    $extractDir = Join-Path $stagingRoot 'extracted'
-    Expand-Archive -LiteralPath $archivePath -DestinationPath $extractDir -Force
-
-    # Stop any running IntoChat OS instance cleanly before swapping binaries.
+    $isExeInstaller = $useSetupInstaller -or $archivePath.EndsWith('.exe', [System.StringComparison]::OrdinalIgnoreCase)
     Stop-RunningIntoChat -BinDirectory $binDir -Reason 'upgrade'
 
-    $backupDir = "$binDir.prev"
-    if (Test-Path -LiteralPath $backupDir) {
-        Remove-Item -LiteralPath $backupDir -Recurse -Force
-    }
-    if (Test-Path -LiteralPath $binDir) {
-        Move-Item -LiteralPath $binDir -Destination $backupDir
-    }
-    Move-Item -LiteralPath $extractDir -Destination $binDir
-    if (Test-Path -LiteralPath $backupDir) {
-        Remove-Item -LiteralPath $backupDir -Recurse -Force
+    if ($isExeInstaller) {
+        if (Test-IsWindowsHost) {
+            Unblock-File -LiteralPath $archivePath -ErrorAction SilentlyContinue
+        }
+        Write-Step "Running IntoChat Setup installer ($archivePath)"
+        $innoArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$binDir`"")
+        $mergedTasks = @()
+        if ($DesktopShortcut) { $mergedTasks += 'desktopicon' }
+        if ($skipPathUpdate) { $mergedTasks += '!addtopath' }
+        if ($mergedTasks.Count -gt 0) {
+            $innoArgs += "/MERGETASKS=$($mergedTasks -join ',')"
+        }
+        $setupProc = Start-Process -FilePath $archivePath -ArgumentList $innoArgs -Wait -PassThru
+        if ($setupProc.ExitCode -ne 0) {
+            throw "IntoChat Setup installer exited with code $($setupProc.ExitCode)."
+        }
+    } else {
+        $extractDir = Join-Path $stagingRoot 'extracted'
+        Expand-Archive -LiteralPath $archivePath -DestinationPath $extractDir -Force
+
+        $backupDir = "$binDir.prev"
+        if (Test-Path -LiteralPath $backupDir) {
+            Remove-Item -LiteralPath $backupDir -Recurse -Force
+        }
+        if (Test-Path -LiteralPath $binDir) {
+            Move-Item -LiteralPath $binDir -Destination $backupDir
+        }
+        Move-Item -LiteralPath $extractDir -Destination $binDir
+        if (Test-Path -LiteralPath $backupDir) {
+            Remove-Item -LiteralPath $backupDir -Recurse -Force
+        }
     }
 
     # Clear Mark-of-the-Web (Zone.Identifier ADS) so browser-downloaded or -LocalArchive files

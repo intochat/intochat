@@ -1,41 +1,33 @@
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using IntoChat.Aspire.Hosting;
 using IntoChat.CiRunners.Hosting;
 using IntoChat.OS.AppHost;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
+using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
 
-var qdrant = builder.AddQdrant("qdrant");
-if (string.Equals(builder.Configuration["IntoChatOS:Qdrant:ExplicitStart"], "true", StringComparison.OrdinalIgnoreCase))
+var qdrant = TryAddQdrant(builder);
+var livekit = TryAddLiveKit(builder);
+
+if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:devcontainers:Enabled", "IntoChatOS:DevContainers:Enabled"))
 {
-    qdrant.WithExplicitStart();
+    _ = builder.AddDevContainerOrchestrator();
 }
 
-var livekit = builder.AddLiveKit("livekit");
-if (string.Equals(builder.Configuration["IntoChatOS:LiveKit:ExplicitStart"], "true", StringComparison.OrdinalIgnoreCase))
+if (IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:ci-runners:Enabled", "IntoChatOS:CiRunners:Enabled"))
 {
-    livekit.WithExplicitStart();
+    _ = builder.AddSelfHostedCiRunners();
 }
-var orchestrator = builder.AddDevContainerOrchestrator();
-var ciRunners = builder.AddSelfHostedCiRunners();
 
 var brain = builder.AddDigitalBrain("os", AIProfile.SovereignJarvis);
-
-var isCluster = string.Equals(builder.Configuration["IntoChatOS:Cluster"], "true", StringComparison.OrdinalIgnoreCase);
-var hasExplicitReplicas = !string.IsNullOrWhiteSpace(builder.Configuration[AspireModuleHosting.KernelReplicasKey])
-    || builder.Configuration.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
-
-var replicas = hasExplicitReplicas
-    ? AspireModuleHosting.ResolveKernelInstances(builder.Configuration)
-    : isCluster
-        ? AspireModuleHosting.SovereignClusterInstances
-        : ["a"];
-
+var replicas = ResolveReplicas(builder.Configuration, out var isCluster);
 var kernels = builder.AddIntoChatKernelCluster(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj", replicas)
-    .Select(k => k.WithSovereignDeveloperCommands().WithReference(qdrant).WithReference(livekit))
+    .Select(k => AttachOptionalReferences(k.WithSovereignDeveloperCommands(), qdrant, livekit))
     .ToArray();
 
 if (isCluster || kernels.Length > 1)
@@ -54,9 +46,71 @@ if (string.Equals(builder.Configuration["IntoChatOS:Dev:PeerLab"], "true", Strin
 
 if (CandidateHosting.ShouldStartCandidate(builder))
 {
-    builder.AddIntoChatKernelCandidate(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
-        .WithReference(qdrant)
-        .WithReference(livekit);
+    _ = AttachOptionalReferences(
+        builder.AddIntoChatKernelCandidate(brain.Os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj"),
+        qdrant,
+        livekit);
 }
 
 builder.Build().Run();
+
+static IResourceBuilder<QdrantResource>? TryAddQdrant(IDistributedApplicationBuilder builder)
+{
+    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:qdrant:Enabled", "IntoChatOS:Qdrant:Enabled"))
+    {
+        return null;
+    }
+
+    var qdrant = builder.AddQdrant("qdrant");
+    if (string.Equals(builder.Configuration["IntoChatOS:Qdrant:ExplicitStart"], "true", StringComparison.OrdinalIgnoreCase))
+    {
+        qdrant.WithExplicitStart();
+    }
+
+    return qdrant;
+}
+
+static IResourceBuilder<LiveKitResource>? TryAddLiveKit(IDistributedApplicationBuilder builder)
+{
+    if (!IsFeatureEnabled(builder.Configuration, "IntoChatOS:Modules:livekit:Enabled", "IntoChatOS:LiveKit:Enabled"))
+    {
+        return null;
+    }
+
+    var livekit = builder.AddLiveKit("livekit");
+    if (string.Equals(builder.Configuration["IntoChatOS:LiveKit:ExplicitStart"], "true", StringComparison.OrdinalIgnoreCase))
+    {
+        livekit.WithExplicitStart();
+    }
+
+    return livekit;
+}
+
+static bool IsFeatureEnabled(IConfiguration config, string primaryKey, string secondaryKey)
+{
+    var raw = config[primaryKey] ?? config[secondaryKey];
+    return !string.Equals(raw?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+}
+
+static string[] ResolveReplicas(IConfiguration config, out bool isCluster)
+{
+    isCluster = string.Equals(config["IntoChatOS:Cluster"], "true", StringComparison.OrdinalIgnoreCase);
+    var hasExplicit = !string.IsNullOrWhiteSpace(config[AspireModuleHosting.KernelReplicasKey])
+        || config.GetSection(AspireModuleHosting.KernelReplicasKey).GetChildren().Any();
+    return hasExplicit
+        ? AspireModuleHosting.ResolveKernelInstances(config)
+        : isCluster
+            ? AspireModuleHosting.SovereignClusterInstances
+            : ["a"];
+}
+
+static IResourceBuilder<TResource> AttachOptionalReferences<TResource>(
+    IResourceBuilder<TResource> resource,
+    IResourceBuilder<QdrantResource>? qdrant,
+    IResourceBuilder<LiveKitResource>? livekit)
+    where TResource : IResourceWithEnvironment
+{
+    if (qdrant is not null) { resource = resource.WithReference(qdrant); }
+    if (livekit is not null) { resource = resource.WithReference(livekit); }
+    return resource;
+}
