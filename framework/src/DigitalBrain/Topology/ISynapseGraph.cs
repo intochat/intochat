@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
 using DigitalBrain.Synapses;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Topology;
 
@@ -21,12 +23,19 @@ public interface ISynapseGraph
 
 public sealed class InMemorySynapseGraph : ISynapseGraph
 {
-    public const float MaxExcitatoryRowBudget = 4.0f;
-
     private readonly Lock _mutationGate = new();
     private readonly Dictionary<SynapseId, ISynapse> _synapsesById = [];
+    private readonly ActivationThreshold _defaultThreshold;
+    private readonly float _maxExcitatoryRowBudget;
     private long _synapseVersion;
     private CompiledAdjacencySnapshot? _compiledSnapshot;
+
+    public InMemorySynapseGraph(IOptions<BrainOptions>? options = null)
+    {
+        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
+        _defaultThreshold = validated.DefaultActivationThreshold;
+        _maxExcitatoryRowBudget = validated.MaxExcitatoryRowBudget;
+    }
 
     public void Connect(ISynapse synapse)
     {
@@ -106,7 +115,13 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
                 return _compiledSnapshot;
             }
 
-            var rebuilt = BuildSnapshot(neuronRuntime.GetNeurons(), currentNeuronVersion, [.. _synapsesById.Values], _synapseVersion);
+            var rebuilt = BuildSnapshot(
+                neuronRuntime.GetNeurons(),
+                currentNeuronVersion,
+                [.. _synapsesById.Values],
+                _synapseVersion,
+                _defaultThreshold,
+                _maxExcitatoryRowBudget);
             Volatile.Write(ref _compiledSnapshot, rebuilt);
             return rebuilt;
         }
@@ -116,6 +131,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         int sourceIndex,
         IReadOnlyList<NeuronDescriptor> neurons,
         IReadOnlyList<ISynapse> rowSynapses,
+        float maxExcitatoryRowBudget,
         List<CompiledAdjacencyEdge> destination)
     {
         var positiveSum = 0f;
@@ -134,7 +150,7 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             }
         }
 
-        var scale = positiveSum > MaxExcitatoryRowBudget ? MaxExcitatoryRowBudget / positiveSum : 1f;
+        var scale = positiveSum > maxExcitatoryRowBudget ? maxExcitatoryRowBudget / positiveSum : 1f;
         foreach (var (dst, synapse) in pairs)
         {
             destination.Add(new CompiledAdjacencyEdge(dst, synapse, synapse.IsExcitatory ? scale : 1f));
@@ -145,7 +161,9 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         IReadOnlyList<NeuronDescriptor> neuronList,
         long neuronVersion,
         ISynapse[] synapses,
-        long synapseVersion)
+        long synapseVersion,
+        ActivationThreshold defaultThreshold,
+        float maxExcitatoryRowBudget)
     {
         NeuronDescriptor[] neurons = [.. neuronList];
         var indices = new Dictionary<NeuronId, int>(neurons.Length);
@@ -171,15 +189,15 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         for (var src = 0; src < neurons.Length; src++)
         {
             offsets[src] = outgoing.Count;
-            CompileRow(src, neurons, buckets[src], outgoing);
+            CompileRow(src, neurons, buckets[src], maxExcitatoryRowBudget, outgoing);
         }
 
         offsets[neurons.Length] = outgoing.Count;
         var externalEdges = new List<CompiledAdjacencyEdge>();
-        CompileRow(sourceIndex: -1, neurons, externalBucket, externalEdges);
+        CompileRow(sourceIndex: -1, neurons, externalBucket, maxExcitatoryRowBudget, externalEdges);
 
         return new CompiledAdjacencySnapshot(
             neuronVersion, synapseVersion, neurons, indices, synapses,
-            offsets, [.. outgoing], [.. externalEdges]);
+            offsets, [.. outgoing], [.. externalEdges], defaultThreshold, maxExcitatoryRowBudget);
     }
 }

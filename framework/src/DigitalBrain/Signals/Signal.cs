@@ -21,8 +21,8 @@ public sealed record StimulusOptions(
     CausalTraceId? TraceId = null,
     SignalId? ParentId = null,
     NeuronId? Publisher = null,
-    int MaxPropagationHops = 6,
-    int MaxFrontierWidth = 12);
+    int? MaxPropagationHops = null,
+    int? MaxFrontierWidth = null);
 
 [EphemeralSignal]
 [SignalContract("digitalbrain.synapse-vetoed@1")]

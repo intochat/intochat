@@ -26,7 +26,7 @@ public static class NeuronSpecifications
 
     public static INeuronSpecification ForType(NeuronType neuronType) => new NeuronTypeSpecification(neuronType);
 
-    public static INeuronSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
+    public static INeuronSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity)
         => new SemanticProximityNeuronSpecification(targetMeaning, minimumSimilarity);
 
     public static INeuronSpecification And(this INeuronSpecification left, INeuronSpecification right)
@@ -60,7 +60,7 @@ public sealed record NeuronTypeSpecification(NeuronType NeuronType) : INeuronSpe
 public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
 {
     [JsonConstructor]
-    public SemanticProximityNeuronSpecification(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
+    public SemanticProximityNeuronSpecification(EmbeddingVector targetMeaning, float minimumSimilarity)
     {
         ArgumentNullException.ThrowIfNull(targetMeaning);
         TargetMeaning = targetMeaning;

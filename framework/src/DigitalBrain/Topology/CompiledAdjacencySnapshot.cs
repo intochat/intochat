@@ -15,6 +15,8 @@ public sealed class CompiledAdjacencySnapshot
     private readonly int[] _rowOffsets;
     private readonly CompiledAdjacencyEdge[] _outgoingEdges;
     private readonly CompiledAdjacencyEdge[] _externalStimulusEdges;
+    private readonly ActivationThreshold _defaultThreshold;
+    private readonly float _maxExcitatoryRowBudget;
 
     internal CompiledAdjacencySnapshot(
         long neuronVersion,
@@ -24,7 +26,9 @@ public sealed class CompiledAdjacencySnapshot
         ISynapse[] allSynapses,
         int[] rowOffsets,
         CompiledAdjacencyEdge[] outgoingEdges,
-        CompiledAdjacencyEdge[] externalStimulusEdges)
+        CompiledAdjacencyEdge[] externalStimulusEdges,
+        ActivationThreshold defaultThreshold,
+        float maxExcitatoryRowBudget)
     {
         NeuronVersion = neuronVersion;
         SynapseVersion = synapseVersion;
@@ -34,6 +38,8 @@ public sealed class CompiledAdjacencySnapshot
         _rowOffsets = rowOffsets;
         _outgoingEdges = outgoingEdges;
         _externalStimulusEdges = externalStimulusEdges;
+        _defaultThreshold = defaultThreshold;
+        _maxExcitatoryRowBudget = maxExcitatoryRowBudget;
     }
 
     public long NeuronVersion { get; }
@@ -61,7 +67,7 @@ public sealed class CompiledAdjacencySnapshot
     public IReadOnlyList<ISynapse> FindVetoSynapsesMatching(NeuronId? publisherId, NeuronDescriptor subscriber)
     {
         var publisherDesc = publisherId is { } id
-            ? (_neuronIndices.TryGetValue(id, out var idx) ? _neurons[idx] : NeuronDescriptor.Unmounted(id))
+            ? (_neuronIndices.TryGetValue(id, out var idx) ? _neurons[idx] : NeuronDescriptor.Unmounted(id, _defaultThreshold))
             : (NeuronDescriptor?)null;
 
         var matches = new List<ISynapse>();
@@ -82,10 +88,10 @@ public sealed class CompiledAdjacencySnapshot
 
     private ReadOnlyMemory<CompiledAdjacencyEdge> CompileAdHocEdgesForUnmountedPublisher(NeuronId unmountedPublisher)
     {
-        var descriptor = NeuronDescriptor.Unmounted(unmountedPublisher);
+        var descriptor = NeuronDescriptor.Unmounted(unmountedPublisher, _defaultThreshold);
         var matching = _allSynapses.Where(s => s.Source.IsSatisfiedBy(descriptor)).ToList();
         var edges = new List<CompiledAdjacencyEdge>();
-        InMemorySynapseGraph.CompileRow(sourceIndex: -1, _neurons, matching, edges);
+        InMemorySynapseGraph.CompileRow(sourceIndex: -1, _neurons, matching, _maxExcitatoryRowBudget, edges);
         return edges.ToArray();
     }
 }

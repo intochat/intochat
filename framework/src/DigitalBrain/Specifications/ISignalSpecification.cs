@@ -24,7 +24,7 @@ public static class SignalSpecifications
     public static ISignalSpecification OfContract(SignalTypeId contractId)
         => new SignalContractSpecification(contractId);
 
-    public static ISignalSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
+    public static ISignalSpecification NearMeaning(EmbeddingVector targetMeaning, float minimumSimilarity)
         => new SemanticProximitySignalSpecification(targetMeaning, minimumSimilarity);
 
     public static ISignalSpecification Where<TSignal>(Func<TSignal, bool> predicate, string description)
@@ -61,7 +61,7 @@ public sealed record SignalContractSpecification(SignalTypeId ExpectedSignalType
 public sealed record SemanticProximitySignalSpecification : ISignalSpecification
 {
     [JsonConstructor]
-    public SemanticProximitySignalSpecification(EmbeddingVector targetMeaning, float minimumSimilarity = 0.75f)
+    public SemanticProximitySignalSpecification(EmbeddingVector targetMeaning, float minimumSimilarity)
     {
         ArgumentNullException.ThrowIfNull(targetMeaning);
         TargetMeaning = targetMeaning;

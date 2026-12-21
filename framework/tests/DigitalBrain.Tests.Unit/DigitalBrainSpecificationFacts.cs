@@ -1,10 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using DigitalBrain.Configuration;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 using DigitalBrain.Streams;
 using DigitalBrain.Synapses;
 using DigitalBrain.Vectors;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit;
@@ -33,6 +36,31 @@ public sealed class DigitalBrainSpecificationFacts
     public sealed record CanaryDeploymentApproved(string TargetEnvironment) : Signal;
 
     [Fact]
+    public async Task BrainOptions_Configures_DefaultActivationThreshold_Via_DI_And_SourceGenerated_OptionsValidator_Rejects_Invalid_Values()
+    {
+        Assert.Throws<OptionsValidationException>(() =>
+            new BrainBuilder(BrainId.Parse("invalid-brain"))
+                .Configure(opts => opts.Propagation.DefaultActivationThreshold = 1.5f)
+                .Build());
+
+        var services = new ServiceCollection();
+        var brainId = BrainId.Parse("di-configured-brain");
+        services.AddDigitalBrain(brainId, opts =>
+        {
+            opts.Propagation.DefaultActivationThreshold = 0.70f;
+            opts.Propagation.MembraneHalfLife = TimeSpan.FromSeconds(20);
+            opts.Plasticity.LearningRate = 0.25f;
+        });
+
+        await using var provider = services.BuildServiceProvider();
+        var brain = provider.GetRequiredService<IBrain>();
+        var solverId = new NeuronId(brain.Id, NeuronType.Parse("solver"), NeuronKey.Parse("high-threshold-default"));
+
+        await brain.MountAsync(new InlineSolverNeuron(solverId, "ConfiguredThresholdSolver"));
+        Assert.Equal(0.70f, brain.GetNeurons().Single().EffectiveThreshold.Value);
+    }
+
+    [Fact]
     public async Task ScientistA_Exports_Synapses_To_Json_And_ScientistB_Asks_And_Refines_LearnedDelta()
     {
         var navierSolverType = NeuronType.Parse("solver.navier");
@@ -57,7 +85,7 @@ public sealed class DigitalBrainSpecificationFacts
             signalFilter: SignalSpecifications.OfType<ThermalGradientAnomalyObserved>()));
 
         var exportedSnapshots = aliceBrain.GetSynapses();
-        var serializedJson = JsonSerializer.Serialize<IReadOnlyList<SynapseSnapshot>>(exportedSnapshots);
+        var serializedJson = JsonSerializer.Serialize(exportedSnapshots);
         var importedSnapshots = JsonSerializer.Deserialize<SynapseSnapshot[]>(serializedJson)!;
 
         await using var bobBrain = new BrainBuilder(BrainId.Parse("scientist-bob")).Build();
@@ -171,7 +199,7 @@ public sealed class DigitalBrainSpecificationFacts
             target: NeuronSpecifications.NearMeaning(thermalConcept, minimumSimilarity: 0.95f),
             baseWeight: 0.90f));
 
-        var snapshotJson = JsonSerializer.Serialize<IReadOnlyList<SynapseSnapshot>>(brain.GetSynapses());
+        var snapshotJson = JsonSerializer.Serialize(brain.GetSynapses());
         Assert.Single(JsonSerializer.Deserialize<SynapseSnapshot[]>(snapshotJson)!);
 
         await brain.PublishAsync(new ThermalGradientAnomalyObserved("sensor-1", 4.2));
@@ -183,8 +211,8 @@ public sealed class DigitalBrainSpecificationFacts
     {
         var signalStream = new InMemorySignalStream();
         await using var brain = new BrainBuilder(BrainId.Parse("reactive-convergence-brain"))
+            .Configure(opts => opts.Propagation.MembraneHalfLife = TimeSpan.FromSeconds(30))
             .WithSignalStream(signalStream)
-            .WithMembraneHalfLife(TimeSpan.FromSeconds(30))
             .Build();
 
         var canaryNeuronId = new NeuronId(brain.Id, NeuronType.Parse("deployment"), NeuronKey.Parse("canary-gate"));

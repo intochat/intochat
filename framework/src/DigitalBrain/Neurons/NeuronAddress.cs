@@ -126,8 +126,6 @@ public readonly record struct NeuronId : IParsable<NeuronId>
 [JsonConverter(typeof(SingleScalarJsonConverter<ActivationThreshold>))]
 public readonly record struct ActivationThreshold : IScalarValue<ActivationThreshold, float>
 {
-    public static ActivationThreshold Default { get; } = new(0.25f);
-
     public ActivationThreshold(float value)
     {
         if (float.IsNaN(value) || value <= 0f || value >= 1.0f)
@@ -147,17 +145,18 @@ public readonly record struct ActivationThreshold : IScalarValue<ActivationThres
 
 public readonly record struct NeuronDescriptor(
     NeuronId Id,
-    ActivationThreshold Threshold,
+    ActivationThreshold EffectiveThreshold,
     EmbeddingVector? Meaning = null)
 {
-    public static NeuronDescriptor FromNeuron(INeuron neuron)
+    public static NeuronDescriptor FromNeuron(INeuron neuron, ActivationThreshold defaultThreshold)
     {
         ArgumentNullException.ThrowIfNull(neuron);
         return new NeuronDescriptor(
             neuron.Id,
-            neuron.Threshold,
+            neuron.Threshold ?? defaultThreshold,
             (neuron as ISemanticNeuron)?.Meaning);
     }
 
-    public static NeuronDescriptor Unmounted(NeuronId id) => new(id, ActivationThreshold.Default);
+    public static NeuronDescriptor Unmounted(NeuronId id, ActivationThreshold defaultThreshold)
+        => new(id, defaultThreshold);
 }

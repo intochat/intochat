@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
@@ -17,9 +18,11 @@ public sealed class Brain : IBrain
     private readonly ISynapsePlasticity _plasticity;
     private readonly ISignalStream _signalStream;
     private readonly TimeProvider _timeProvider;
+    private readonly ValidatedBrainSettings _settings;
 
     internal Brain(
         BrainId id,
+        ValidatedBrainSettings settings,
         INeuronRuntime neuronRuntime,
         ISynapseGraph synapseGraph,
         ISignalPropagator propagator,
@@ -28,6 +31,7 @@ public sealed class Brain : IBrain
         TimeProvider timeProvider)
     {
         Id = id;
+        _settings = settings;
         _neuronRuntime = neuronRuntime;
         _synapseGraph = synapseGraph;
         _propagator = propagator;
@@ -92,9 +96,10 @@ public sealed class Brain : IBrain
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stimulus);
-        var opts = options ?? new StimulusOptions();
-        var traceId = opts.TraceId ?? CausalTraceId.NewUnique();
-        var rootEnvelope = CreateEnvelope(stimulus, traceId, opts.ParentId, opts.Publisher);
+        var maxHops = options?.MaxPropagationHops ?? _settings.DefaultMaxPropagationHops;
+        var maxFrontier = options?.MaxFrontierWidth ?? _settings.DefaultMaxFrontierWidth;
+        var traceId = options?.TraceId ?? CausalTraceId.NewUnique();
+        var rootEnvelope = CreateEnvelope(stimulus, traceId, options?.ParentId, options?.Publisher);
 
         var waveQueue = new Queue<(SignalEnvelope Envelope, int HopDepth, float PreSynapticActivation)>();
         waveQueue.Enqueue((rootEnvelope, 0, 1.0f));
@@ -105,10 +110,10 @@ public sealed class Brain : IBrain
             _ = await _signalStream.AppendAsync(new SignalStreamTopic(Id, current.SignalType), current, ct);
             yield return current;
 
-            if (hopDepth >= opts.MaxPropagationHops) { continue; }
+            if (hopDepth >= maxHops) { continue; }
 
             var step = await _propagator.StepAsync(
-                _neuronRuntime, _synapseGraph, _plasticity, current, preActivation, hopDepth, opts.MaxFrontierWidth, ct);
+                _neuronRuntime, _synapseGraph, _plasticity, current, preActivation, hopDepth, maxFrontier, ct);
 
             foreach (var veto in step.Vetoes)
             {
@@ -211,7 +216,7 @@ public sealed class Brain : IBrain
         if (publisherId is null) { return sourceFilter.MatchesExternalStimulus; }
         var descriptor = _neuronRuntime.TryGetDescriptor(publisherId.Value, out var mounted)
             ? mounted
-            : NeuronDescriptor.Unmounted(publisherId.Value);
+            : NeuronDescriptor.Unmounted(publisherId.Value, _settings.DefaultActivationThreshold);
         return sourceFilter.IsSatisfiedBy(descriptor);
     }
 
@@ -220,6 +225,6 @@ public sealed class Brain : IBrain
         var keyText = subscriptionId?.Value ?? $"ephemeral-{signalType.Value}";
         var safeKey = keyText.Replace('/', '_');
         var id = new NeuronId(Id, new NeuronType("reactive.subscriber"), new NeuronKey(safeKey));
-        return NeuronDescriptor.Unmounted(id);
+        return NeuronDescriptor.Unmounted(id, _settings.DefaultActivationThreshold);
     }
 }

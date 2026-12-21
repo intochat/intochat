@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
+using DigitalBrain.Configuration;
 using DigitalBrain.Serialization;
 using DigitalBrain.Topology;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Plasticity;
 
@@ -27,8 +29,6 @@ public readonly record struct OutcomeValence : IScalarValue<OutcomeValence, floa
 [JsonConverter(typeof(SingleScalarJsonConverter<LearningRate>))]
 public readonly record struct LearningRate : IScalarValue<LearningRate, float>
 {
-    public static LearningRate Default { get; } = new(0.18f);
-
     public LearningRate(float value)
     {
         if (float.IsNaN(value) || value <= 0f || value > 1.0f)
@@ -47,8 +47,6 @@ public readonly record struct LearningRate : IScalarValue<LearningRate, float>
 [JsonConverter(typeof(SingleScalarJsonConverter<DecayFactor>))]
 public readonly record struct DecayFactor : IScalarValue<DecayFactor, float>
 {
-    public static DecayFactor DefaultEligibilityHop { get; } = new(0.85f);
-
     public DecayFactor(float value)
     {
         if (float.IsNaN(value) || value < 0f || value >= 1.0f)
@@ -84,16 +82,16 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
     private readonly OrderedDictionary<CausalTraceId, List<CausalEligibilityTraceEntry>> _traces = new();
     private readonly LearningRate _learningRate;
     private readonly DecayFactor _hopDecay;
+    private readonly float _minimumEligibilityFloor;
     private readonly int _maxRetainedTraces;
 
-    public EligibilityTracePlasticity(
-        LearningRate? learningRate = null,
-        DecayFactor? hopDecay = null,
-        int maxRetainedTraces = 1024)
+    public EligibilityTracePlasticity(IOptions<BrainOptions>? options = null)
     {
-        _learningRate = learningRate ?? LearningRate.Default;
-        _hopDecay = hopDecay ?? DecayFactor.DefaultEligibilityHop;
-        _maxRetainedTraces = Math.Max(16, maxRetainedTraces);
+        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
+        _learningRate = validated.PlasticityLearningRate;
+        _hopDecay = validated.PlasticityHopDecay;
+        _minimumEligibilityFloor = validated.MinimumEligibilityFloor;
+        _maxRetainedTraces = validated.MaxRetainedTraces;
     }
 
     public void RecordCausalTraversal(
@@ -145,7 +143,7 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
 
             var eligibility = Math.Clamp(
                 MathF.Abs(entry.PreSynapticActivation) * _hopDecay.AtHopDepth(entry.PropagationHopDepth),
-                0.05f,
+                _minimumEligibilityFloor,
                 1f);
 
             _ = synapse.ApplyPlasticity(outcome, eligibility, _learningRate);
