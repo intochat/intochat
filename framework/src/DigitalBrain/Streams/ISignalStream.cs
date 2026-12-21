@@ -95,7 +95,7 @@ public sealed class InMemorySignalStream : ISignalStream
     public InMemorySignalStream(IOptions<BrainOptions>? options = null)
     {
         var opts = options?.Value ?? new BrainOptions();
-        opts.EnsureValid();
+        if (options is not null) { opts.EnsureValid(); }
         _maxRetainedPerTopic = opts.Streams.MaxRetainedSignalsPerTopic;
         _subscriberBufferCapacity = opts.Streams.SubscriberBufferCapacity;
         _fullMode = opts.Streams.BackpressureMode switch

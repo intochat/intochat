@@ -41,6 +41,7 @@ public readonly record struct SynapseId : IParsable<SynapseId>
 
 public readonly record struct SynapseWeight
 {
+    [JsonConstructor]
     public SynapseWeight(float baseWeight, float learnedDelta = 0f)
     {
         if (float.IsNaN(baseWeight) || float.IsNaN(learnedDelta))
@@ -56,8 +57,10 @@ public readonly record struct SynapseWeight
 
     public float LearnedDelta { get; }
 
+    [JsonIgnore]
     public float EffectiveWeight => Math.Clamp(BaseWeight + LearnedDelta, -1f, 1f);
 
+    [JsonIgnore]
     public bool HasLearnedDelta => MathF.Abs(LearnedDelta) > 1e-5f;
 
     public SynapseWeight WithAddedDelta(float step)
@@ -67,21 +70,32 @@ public readonly record struct SynapseWeight
     }
 }
 
-public readonly record struct SynapseConduction(
-    bool DidConduct,
-    bool IsVeto,
-    float PostSynapticCurrent,
-    string? VetoReason = null)
+public enum ConductionOutcome : byte
 {
-    public static SynapseConduction Silent => new(false, false, 0f);
-
-    public static SynapseConduction Conduct(float postSynapticCurrent)
-        => new(MathF.Abs(postSynapticCurrent) > 1e-6f, false, postSynapticCurrent);
-
-    public static SynapseConduction Veto(string reason)
-        => new(false, true, -1f, reason);
+    Silent = 0,
+    Conducted = 1,
+    Vetoed = 2,
 }
 
+public readonly record struct SynapseConduction(
+    ConductionOutcome Outcome,
+    float Current = 0f,
+    string? VetoReason = null)
+{
+    public static SynapseConduction Silent => new(ConductionOutcome.Silent);
+
+    public static SynapseConduction Conduct(float current)
+        => MathF.Abs(current) > 1e-6f
+            ? new SynapseConduction(ConductionOutcome.Conducted, current)
+            : Silent;
+
+    public static SynapseConduction Veto(string reason)
+        => new(ConductionOutcome.Vetoed, -1f, reason);
+}
+
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "$synapse")]
+[JsonDerivedType(typeof(WeightedSynapse), "weighted")]
+[JsonDerivedType(typeof(VetoSynapse), "veto")]
 public interface ISynapse
 {
     SynapseId Id { get; }
@@ -96,14 +110,9 @@ public interface ISynapse
 
     bool IsPlastic { get; }
 
-    bool CanSnapshot { get; }
+    SynapseConduction Conduct(SignalEnvelope stimulus, float sourceActivation);
 
-    ValueTask<SynapseConduction> ConductAsync(
-        SignalEnvelope stimulus,
-        float preSynapticActivation,
-        CancellationToken ct = default);
+    bool TryApplyPlasticity(OutcomeValence outcome, float eligibility, float learningRate);
 
-    SynapseWeight ApplyPlasticity(OutcomeValence outcome, float eligibility, float learningRate);
-
-    SynapseSnapshot ToSnapshot();
+    ISynapse CloneSnapshot();
 }

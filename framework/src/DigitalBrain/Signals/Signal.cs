@@ -1,19 +1,48 @@
+using System.Text.Json.Serialization;
+
 namespace DigitalBrain;
 
 public abstract record Signal;
 
-public sealed record SignalEnvelope(
-    SignalId Id,
-    CausalTraceId TraceId,
-    SignalId? ParentId,
-    DateTimeOffset OccurredAt,
-    NeuronId? Publisher,
-    Signal Payload)
+public sealed record SignalEnvelope
 {
-    private readonly SignalTypeMetadata _metadata = SignalTypeId.InspectClrType(Payload.GetType());
+    private readonly SignalTypeMetadata _metadata;
 
+    [JsonConstructor]
+    public SignalEnvelope(
+        SignalId id,
+        CausalTraceId traceId,
+        SignalId? parentId,
+        DateTimeOffset occurredAt,
+        NeuronId? publisher,
+        Signal payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        Id = id;
+        TraceId = traceId;
+        ParentId = parentId;
+        OccurredAt = occurredAt;
+        Publisher = publisher;
+        Payload = payload;
+        _metadata = SignalTypeId.InspectClrType(payload.GetType());
+    }
+
+    public SignalId Id { get; }
+
+    public CausalTraceId TraceId { get; }
+
+    public SignalId? ParentId { get; }
+
+    public DateTimeOffset OccurredAt { get; }
+
+    public NeuronId? Publisher { get; }
+
+    public Signal Payload { get; }
+
+    [JsonIgnore]
     public SignalTypeId SignalType => _metadata.TypeId;
 
+    [JsonIgnore]
     public bool IsEphemeral => _metadata.IsEphemeral;
 }
 

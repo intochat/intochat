@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain.Serialization;
@@ -102,7 +103,12 @@ public sealed class EmbeddingVector : IEquatable<EmbeddingVector>
     public override bool Equals(object? obj) => obj is EmbeddingVector other && Equals(other);
 
     public override int GetHashCode()
-        => HashCode.Combine(Space, Dimensions, _components[0], _components[^1]);
+    {
+        var hash = new HashCode();
+        hash.Add(Space);
+        hash.AddBytes(MemoryMarshal.AsBytes(_components.AsSpan()));
+        return hash.ToHashCode();
+    }
 
     internal static EmbeddingVector FromOwnedArray(VectorSpaceId space, float[] ownedComponents)
     {
@@ -141,7 +147,10 @@ public sealed class EmbeddingVectorJsonConverter : JsonConverter<EmbeddingVector
         {
             if (reader.TokenType != JsonTokenType.PropertyName) { continue; }
             var prop = reader.GetString();
-            _ = reader.Read();
+            if (!reader.Read())
+            {
+                throw new JsonException("Unexpected end of JSON while reading EmbeddingVector property.");
+            }
             if (string.Equals(prop, "space", StringComparison.OrdinalIgnoreCase))
             {
                 space = new VectorSpaceId(reader.GetString() ?? string.Empty);

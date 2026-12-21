@@ -44,7 +44,7 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
     public EligibilityTracePlasticity(IOptions<BrainOptions>? options = null)
     {
         var opts = options?.Value ?? new BrainOptions();
-        opts.EnsureValid();
+        if (options is not null) { opts.EnsureValid(); }
         _learningRate = opts.Plasticity.LearningRate;
         _hopDecayFactor = opts.Plasticity.HopDecayFactor;
         _maxRetainedTraces = opts.Plasticity.MaxRetainedTraces;
@@ -92,7 +92,7 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
         var modifiedCount = 0;
         foreach (var entry in snapshot)
         {
-            if (!synapseGraph.TryGet(entry.SynapseId, out var synapse) || !synapse.IsPlastic)
+            if (!synapseGraph.TryGetSynapse(entry.SynapseId, out var synapse) || !synapse.IsPlastic)
             {
                 continue;
             }
@@ -100,8 +100,10 @@ public sealed class EligibilityTracePlasticity : ISynapsePlasticity
             var eligibility = MathF.Abs(entry.PreSynapticActivation) * MathF.Pow(_hopDecayFactor, Math.Max(0, entry.PropagationHopDepth));
             if (eligibility <= 1e-6f) { continue; }
 
-            _ = synapse.ApplyPlasticity(outcome, Math.Clamp(eligibility, 0f, 1f), _learningRate);
-            modifiedCount++;
+            if (synapse.TryApplyPlasticity(outcome, Math.Clamp(eligibility, 0f, 1f), _learningRate))
+            {
+                modifiedCount++;
+            }
         }
 
         return modifiedCount;

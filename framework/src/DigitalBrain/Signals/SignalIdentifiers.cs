@@ -15,7 +15,7 @@ public sealed class SignalContractAttribute(string contractId) : Attribute
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EphemeralSignalAttribute : Attribute;
 
-public readonly record struct SignalTypeMetadata(SignalTypeId TypeId, bool IsEphemeral);
+internal readonly record struct SignalTypeMetadata(SignalTypeId TypeId, bool IsEphemeral);
 
 [JsonConverter(typeof(ParsableStringJsonConverter<SignalTypeId>))]
 public readonly record struct SignalTypeId : IParsable<SignalTypeId>
@@ -36,7 +36,7 @@ public readonly record struct SignalTypeId : IParsable<SignalTypeId>
 
     public static SignalTypeId Of<TSignal>() where TSignal : Signal => InspectClrType(typeof(TSignal)).TypeId;
 
-    public static SignalTypeMetadata InspectClrType(Type signalClrType)
+    internal static SignalTypeMetadata InspectClrType(Type signalClrType)
     {
         ArgumentNullException.ThrowIfNull(signalClrType);
         if (!typeof(Signal).IsAssignableFrom(signalClrType))
