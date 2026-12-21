@@ -1,23 +1,25 @@
+using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
 using DigitalBrain.Streams;
 using DigitalBrain.Topology;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain;
 
 public sealed class BrainBuilder
 {
     private readonly BrainId _brainId;
+    private BrainOptions _options;
     private INeuronRuntime? _neuronRuntime;
     private ISynapseGraph? _synapseGraph;
     private ISignalPropagator? _propagator;
     private ISynapsePlasticity? _plasticity;
     private ISignalStream? _signalStream;
     private TimeProvider? _timeProvider;
-    private TimeSpan? _membraneHalfLife;
 
-    public BrainBuilder(BrainId brainId)
+    public BrainBuilder(BrainId brainId, IOptions<BrainOptions>? options = null)
     {
         if (string.IsNullOrEmpty(brainId.Value))
         {
@@ -25,6 +27,22 @@ public sealed class BrainBuilder
         }
 
         _brainId = brainId;
+        _options = options?.Value ?? new BrainOptions();
+    }
+
+    public BrainBuilder Configure(Action<BrainOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(_options);
+        return this;
+    }
+
+    public BrainBuilder WithOptions(IOptions<BrainOptions> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.Value);
+        _options = options.Value;
+        return this;
     }
 
     public BrainBuilder WithNeuronRuntime(INeuronRuntime neuronRuntime)
@@ -69,24 +87,20 @@ public sealed class BrainBuilder
         return this;
     }
 
-    public BrainBuilder WithMembraneHalfLife(TimeSpan halfLife)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(halfLife, TimeSpan.Zero);
-        _membraneHalfLife = halfLife;
-        return this;
-    }
-
     public IBrain Build()
     {
+        var validated = BrainDomainOptionsValidator.FreezeOrThrow(_options, _brainId.Value);
+        var wrappedOptions = Options.Create(_options);
         var clock = _timeProvider ?? TimeProvider.System;
-        var potentials = new MembranePotentials(clock, _membraneHalfLife);
+
         return new Brain(
             id: _brainId,
-            neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(),
-            synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(),
-            propagator: _propagator ?? new SignalPropagator(potentials),
-            plasticity: _plasticity ?? new EligibilityTracePlasticity(),
-            signalStream: _signalStream ?? new InMemorySignalStream(),
+            settings: validated,
+            neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(wrappedOptions),
+            synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(wrappedOptions),
+            propagator: _propagator ?? new SignalPropagator(wrappedOptions, clock),
+            plasticity: _plasticity ?? new EligibilityTracePlasticity(wrappedOptions),
+            signalStream: _signalStream ?? new InMemorySignalStream(wrappedOptions),
             timeProvider: clock);
     }
 }

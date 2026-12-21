@@ -4,7 +4,9 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
+using DigitalBrain.Configuration;
 using DigitalBrain.Serialization;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Streams;
 
@@ -91,13 +93,21 @@ public sealed class InMemorySignalStream : ISignalStream
 {
     private readonly int _maxRetainedPerTopic;
     private readonly int _subscriberBufferCapacity;
+    private readonly BoundedChannelFullMode _fullMode;
     private readonly ConcurrentDictionary<SignalStreamTopic, BoundedTopicPartitionLog> _partitions = new();
     private readonly ConcurrentDictionary<SubscriptionId, StreamCursor> _committedCursors = new();
 
-    public InMemorySignalStream(int maxRetainedPerTopic = 4096, int subscriberBufferCapacity = 1024)
+    public InMemorySignalStream(IOptions<BrainOptions>? options = null)
     {
-        _maxRetainedPerTopic = Math.Max(16, maxRetainedPerTopic);
-        _subscriberBufferCapacity = Math.Max(16, subscriberBufferCapacity);
+        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
+        _maxRetainedPerTopic = validated.MaxRetainedSignalsPerTopic;
+        _subscriberBufferCapacity = validated.SubscriberBufferCapacity;
+        _fullMode = validated.BackpressureMode switch
+        {
+            StreamBackpressureMode.DropNewest => BoundedChannelFullMode.DropNewest,
+            StreamBackpressureMode.Wait => BoundedChannelFullMode.Wait,
+            _ => BoundedChannelFullMode.DropOldest,
+        };
     }
 
     public ValueTask<StreamCursor> AppendAsync(
@@ -106,7 +116,7 @@ public sealed class InMemorySignalStream : ISignalStream
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var log = _partitions.GetOrAdd(topic, _ => new BoundedTopicPartitionLog(_maxRetainedPerTopic, _subscriberBufferCapacity));
+        var log = _partitions.GetOrAdd(topic, _ => new BoundedTopicPartitionLog(_maxRetainedPerTopic, _subscriberBufferCapacity, _fullMode));
         return ValueTask.FromResult(log.Append(envelope));
     }
 
@@ -116,7 +126,7 @@ public sealed class InMemorySignalStream : ISignalStream
         StreamCursor? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var log = _partitions.GetOrAdd(topic, _ => new BoundedTopicPartitionLog(_maxRetainedPerTopic, _subscriberBufferCapacity));
+        var log = _partitions.GetOrAdd(topic, _ => new BoundedTopicPartitionLog(_maxRetainedPerTopic, _subscriberBufferCapacity, _fullMode));
         var startAfter = ResolveStartCursor(durableSubscriptionId, resumeAfterCursor);
 
         await foreach (var item in log.SubscribeFromAsync(startAfter, ct))
@@ -143,7 +153,7 @@ public sealed class InMemorySignalStream : ISignalStream
         return StreamCursor.Start;
     }
 
-    private sealed class BoundedTopicPartitionLog(int maxRetained, int subscriberCapacity)
+    private sealed class BoundedTopicPartitionLog(int maxRetained, int subscriberCapacity, BoundedChannelFullMode fullMode)
     {
         private readonly Lock _gate = new();
         private readonly Queue<SequencedSignalEnvelope> _retained = new();
@@ -176,7 +186,7 @@ public sealed class InMemorySignalStream : ISignalStream
         {
             var channel = Channel.CreateBounded<SequencedSignalEnvelope>(new BoundedChannelOptions(subscriberCapacity)
             {
-                FullMode = BoundedChannelFullMode.DropOldest,
+                FullMode = fullMode,
                 SingleReader = true,
                 SingleWriter = false,
             });

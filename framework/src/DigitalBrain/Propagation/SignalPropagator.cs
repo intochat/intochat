@@ -1,24 +1,24 @@
+using DigitalBrain.Configuration;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Topology;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Propagation;
 
 public sealed class MembranePotentials
 {
-    public static TimeSpan DefaultHalfLife { get; } = TimeSpan.FromSeconds(5);
-
     private readonly Lock _gate = new();
     private readonly Dictionary<NeuronId, (float Potential, DateTimeOffset UpdatedAt)> _entries = [];
     private readonly TimeProvider _timeProvider;
     private readonly double _halfLifeSeconds;
 
-    public MembranePotentials(TimeProvider? timeProvider = null, TimeSpan? halfLife = null)
+    public MembranePotentials(TimeProvider timeProvider, TimeSpan halfLife)
     {
-        _timeProvider = timeProvider ?? TimeProvider.System;
-        var resolvedHalfLife = halfLife ?? DefaultHalfLife;
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolvedHalfLife, TimeSpan.Zero);
-        _halfLifeSeconds = resolvedHalfLife.TotalSeconds;
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(halfLife, TimeSpan.Zero);
+        _timeProvider = timeProvider;
+        _halfLifeSeconds = halfLife.TotalSeconds;
     }
 
     public IReadOnlyList<ActivatedNeuron> IntegrateAndSelectFrontier(
@@ -55,7 +55,7 @@ public sealed class MembranePotentials
 
             var integrated = (hasExisting ? DecayToNow(existing.Potential, existing.UpdatedAt, now) : 0f) + delta;
             var activation = MathF.Tanh(integrated);
-            if (neuron.Threshold.IsReachedBy(activation)) { candidates.Add((i, neuron, integrated, activation)); }
+            if (neuron.EffectiveThreshold.IsReachedBy(activation)) { candidates.Add((i, neuron, integrated, activation)); }
             else if (integrated > 1e-5f) { _entries[neuron.Id] = (integrated, now); }
             else { _ = _entries.Remove(neuron.Id); }
         }
@@ -118,9 +118,21 @@ public interface ISignalPropagator
         CancellationToken ct = default);
 }
 
-public sealed class SignalPropagator(MembranePotentials? membranePotentials = null) : ISignalPropagator
+public sealed class SignalPropagator : ISignalPropagator
 {
-    private readonly MembranePotentials _membranePotentials = membranePotentials ?? new MembranePotentials();
+    private readonly MembranePotentials _membranePotentials;
+
+    public SignalPropagator(IOptions<BrainOptions>? options = null, TimeProvider? timeProvider = null)
+    {
+        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
+        _membranePotentials = new MembranePotentials(timeProvider ?? TimeProvider.System, validated.MembraneHalfLife);
+    }
+
+    public SignalPropagator(MembranePotentials membranePotentials)
+    {
+        ArgumentNullException.ThrowIfNull(membranePotentials);
+        _membranePotentials = membranePotentials;
+    }
 
     public async ValueTask<PropagationStepResult> StepAsync(
         INeuronRuntime neuronRuntime,

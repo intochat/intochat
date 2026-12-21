@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using DigitalBrain.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Neurons;
 
@@ -24,14 +26,21 @@ public interface INeuronRuntime : IAsyncDisposable
 public sealed class InMemoryNeuronRuntime : INeuronRuntime
 {
     private readonly ConcurrentDictionary<NeuronId, HostedNeuronSlot> _slots = new();
+    private readonly ActivationThreshold _defaultThreshold;
     private long _version;
+
+    public InMemoryNeuronRuntime(IOptions<BrainOptions>? options = null)
+    {
+        var validated = BrainDomainOptionsValidator.FreezeOrThrow(options?.Value ?? new BrainOptions());
+        _defaultThreshold = validated.DefaultActivationThreshold;
+    }
 
     public long TopologyVersion => Volatile.Read(ref _version);
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(neuron);
-        var nextSlot = new HostedNeuronSlot(neuron);
+        var nextSlot = new HostedNeuronSlot(neuron, _defaultThreshold);
         if (_slots.TryRemove(neuron.Id, out var previousSlot))
         {
             _ = Interlocked.Increment(ref _version);
@@ -98,11 +107,11 @@ public sealed class InMemoryNeuronRuntime : INeuronRuntime
         }
     }
 
-    private sealed class HostedNeuronSlot(INeuron neuron) : IDisposable
+    private sealed class HostedNeuronSlot(INeuron neuron, ActivationThreshold defaultThreshold) : IDisposable
     {
         private readonly SemaphoreSlim _mailboxGate = new(1, 1);
 
-        public NeuronDescriptor Descriptor { get; } = NeuronDescriptor.FromNeuron(neuron);
+        public NeuronDescriptor Descriptor { get; } = NeuronDescriptor.FromNeuron(neuron, defaultThreshold);
 
         public async ValueTask ActivateAsync(CancellationToken ct)
         {
