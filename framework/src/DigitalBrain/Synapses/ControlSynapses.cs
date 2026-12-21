@@ -12,9 +12,7 @@ public sealed record VetoSynapse : ISynapse
         INeuronSpecification source,
         INeuronSpecification target,
         ISignalSpecification signalFilter,
-        string vetoReason,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
+        string vetoReason)
     {
         SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(VetoSynapse));
         ArgumentException.ThrowIfNullOrWhiteSpace(vetoReason);
@@ -23,8 +21,6 @@ public sealed record VetoSynapse : ISynapse
         Target = target;
         SignalFilter = signalFilter;
         VetoReason = vetoReason;
-        Ring = ring;
-        PackId = packId;
     }
 
     public SynapseId Id { get; }
@@ -32,11 +28,6 @@ public sealed record VetoSynapse : ISynapse
     public INeuronSpecification Target { get; }
     public ISignalSpecification SignalFilter { get; }
     public string VetoReason { get; }
-    public AuthorityRing Ring { get; }
-    public PackId? PackId { get; }
-
-    public ISynapse WithProvenance(AuthorityRing ring, PackId? packId)
-        => new VetoSynapse(Id, Source, Target, SignalFilter, VetoReason, ring, packId);
 
     public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
     {
@@ -56,9 +47,7 @@ public sealed record RelaySynapse : ISynapse
         INeuronSpecification source,
         INeuronSpecification target,
         ISignalSpecification signalFilter,
-        float activationScore = 1.0f,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
+        float activationScore = 1.0f)
     {
         SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(RelaySynapse));
         if (!float.IsFinite(activationScore) || activationScore <= 0f || activationScore > 1.0f)
@@ -71,18 +60,14 @@ public sealed record RelaySynapse : ISynapse
         Target = target;
         SignalFilter = signalFilter;
         ActivationScore = activationScore;
-        Ring = ring;
-        PackId = packId;
     }
 
     public RelaySynapse(
         SynapseId id,
         INeuronSpecification source,
         INeuronSpecification target,
-        ISignalSpecification? signalFilter = null,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
-        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), 1.0f, ring, packId)
+        ISignalSpecification? signalFilter = null)
+        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), 1.0f)
     {
     }
 
@@ -91,11 +76,6 @@ public sealed record RelaySynapse : ISynapse
     public INeuronSpecification Target { get; }
     public ISignalSpecification SignalFilter { get; }
     public float ActivationScore { get; }
-    public AuthorityRing Ring { get; }
-    public PackId? PackId { get; }
-
-    public ISynapse WithProvenance(AuthorityRing ring, PackId? packId)
-        => new RelaySynapse(Id, Source, Target, SignalFilter, ActivationScore, ring, packId);
 
     public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
     {
@@ -114,9 +94,7 @@ public sealed record ModulatorySynapse : ISynapse
         INeuronSpecification target,
         ISignalSpecification signalFilter,
         float gainMultiplier = 1.0f,
-        float thresholdShift = 0.0f,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
+        float thresholdShift = 0.0f)
     {
         SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(ModulatorySynapse));
         if (!float.IsFinite(gainMultiplier) || gainMultiplier < 0f)
@@ -135,8 +113,6 @@ public sealed record ModulatorySynapse : ISynapse
         SignalFilter = signalFilter;
         GainMultiplier = gainMultiplier;
         ThresholdShift = thresholdShift;
-        Ring = ring;
-        PackId = packId;
     }
 
     public SynapseId Id { get; }
@@ -145,11 +121,6 @@ public sealed record ModulatorySynapse : ISynapse
     public ISignalSpecification SignalFilter { get; }
     public float GainMultiplier { get; }
     public float ThresholdShift { get; }
-    public AuthorityRing Ring { get; }
-    public PackId? PackId { get; }
-
-    public ISynapse WithProvenance(AuthorityRing ring, PackId? packId)
-        => new ModulatorySynapse(Id, Source, Target, SignalFilter, GainMultiplier, ThresholdShift, ring, packId);
 
     public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
     {

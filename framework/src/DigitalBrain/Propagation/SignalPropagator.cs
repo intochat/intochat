@@ -9,8 +9,7 @@ public readonly record struct SynapsePropagationContext(
     SignalEnvelope Stimulus,
     float SourceActivation,
     NeuronDescriptor Target,
-    int HopDepth,
-    float? LiveEffectiveWeight = null);
+    int HopDepth);
 
 public interface ISynapseTargetAccumulator
 {
@@ -98,9 +97,8 @@ public sealed class SignalPropagator : ISignalPropagator
                 accumulators.Add(route.Target.Id, state);
             }
 
-            var context = new SynapsePropagationContext(
-                active.Envelope, active.SourceActivation, route.Target, hopDepth, route.LiveEffectiveWeight);
-            state.BeginRoute(in context, route.Synapse.Ring);
+            var context = new SynapsePropagationContext(active.Envelope, active.SourceActivation, route.Target, hopDepth);
+            state.BeginRoute(in context);
             route.Synapse.Propagate(in context, state);
         }
     }
@@ -130,7 +128,6 @@ public sealed class SignalPropagator : ISignalPropagator
         private readonly HashSet<SignalId> _seenStimulusIds = [];
         private readonly List<BufferedPlasticTraversal> _bufferedPlastic = [];
         private SynapsePropagationContext _currentContext;
-        private AuthorityRing _currentSynapseRing;
         private SignalEnvelope? _primaryStimulus;
         private float _primaryContribution = float.NegativeInfinity;
         private float _totalCurrent;
@@ -139,13 +136,7 @@ public sealed class SignalPropagator : ISignalPropagator
         private float? _forcedScore;
         private bool _isVetoed;
 
-        private bool IsRingBlocked => _currentSynapseRing > target.Ring;
-
-        public void BeginRoute(in SynapsePropagationContext context, AuthorityRing synapseRing)
-        {
-            _currentContext = context;
-            _currentSynapseRing = synapseRing;
-        }
+        public void BeginRoute(in SynapsePropagationContext context) => _currentContext = context;
 
         public void AddCurrent(float current)
         {
@@ -156,29 +147,25 @@ public sealed class SignalPropagator : ISignalPropagator
 
         public void ScaleGain(float multiplier)
         {
-            if (IsRingBlocked || !float.IsFinite(multiplier) || multiplier < 0f) { return; }
+            if (!float.IsFinite(multiplier) || multiplier < 0f) { return; }
             _gainMultiplier *= multiplier;
         }
 
         public void ShiftThreshold(float delta)
         {
-            if (IsRingBlocked || !float.IsFinite(delta)) { return; }
+            if (!float.IsFinite(delta)) { return; }
             _thresholdShift += delta;
         }
 
         public void ForceActivate(float activationScore = 1.0f)
         {
-            if (IsRingBlocked || !float.IsFinite(activationScore) || activationScore <= 0f) { return; }
+            if (!float.IsFinite(activationScore) || activationScore <= 0f) { return; }
             var clamped = Math.Clamp(activationScore, 1e-4f, 1.0f);
             _forcedScore = _forcedScore is { } existing ? MathF.Max(existing, clamped) : clamped;
             RecordContributingStimulus(clamped);
         }
 
-        public void Veto()
-        {
-            if (IsRingBlocked) { return; }
-            _isVetoed = true;
-        }
+        public void Veto() => _isVetoed = true;
 
         public void EmitDiagnostic(Signal diagnostic)
         {

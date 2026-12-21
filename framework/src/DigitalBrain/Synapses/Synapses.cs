@@ -13,9 +13,7 @@ public sealed record WeightedSynapse : IWeightedSynapse
         INeuronSpecification source,
         INeuronSpecification target,
         ISignalSpecification signalFilter,
-        SynapseWeight weight,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
+        SynapseWeight weight)
     {
         SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(WeightedSynapse));
         SynapseGuard.EnsureNonZeroBaseWeight(weight);
@@ -24,8 +22,6 @@ public sealed record WeightedSynapse : IWeightedSynapse
         Target = target;
         SignalFilter = signalFilter;
         Weight = weight;
-        Ring = ring;
-        PackId = packId;
     }
 
     public WeightedSynapse(
@@ -34,10 +30,8 @@ public sealed record WeightedSynapse : IWeightedSynapse
         INeuronSpecification target,
         float baseWeight,
         ISignalSpecification? signalFilter = null,
-        float initialLearnedDelta = 0f,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
-        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta), ring, packId)
+        float initialLearnedDelta = 0f)
+        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta))
     {
     }
 
@@ -46,18 +40,12 @@ public sealed record WeightedSynapse : IWeightedSynapse
     public INeuronSpecification Target { get; }
     public ISignalSpecification SignalFilter { get; }
     public SynapseWeight Weight { get; }
-    public AuthorityRing Ring { get; }
-    public PackId? PackId { get; }
-
-    public ISynapse WithProvenance(AuthorityRing ring, PackId? packId)
-        => new WeightedSynapse(Id, Source, Target, SignalFilter, Weight, ring, packId);
 
     public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
-        var effective = context.LiveEffectiveWeight ?? Weight.EffectiveWeight;
-        target.AddCurrent(context.SourceActivation * effective);
+        target.AddCurrent(context.SourceActivation * Weight.EffectiveWeight);
     }
 }
 
@@ -69,9 +57,7 @@ public sealed record PlasticWeightedSynapse : IPlasticSynapse
         INeuronSpecification source,
         INeuronSpecification target,
         ISignalSpecification signalFilter,
-        SynapseWeight weight,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
+        SynapseWeight weight)
     {
         SynapseGuard.EnsureValidEndpoint(id, source, target, signalFilter, nameof(PlasticWeightedSynapse));
         SynapseGuard.EnsureNonZeroBaseWeight(weight);
@@ -80,8 +66,6 @@ public sealed record PlasticWeightedSynapse : IPlasticSynapse
         Target = target;
         SignalFilter = signalFilter;
         Weight = weight;
-        Ring = ring;
-        PackId = packId;
     }
 
     public PlasticWeightedSynapse(
@@ -90,10 +74,8 @@ public sealed record PlasticWeightedSynapse : IPlasticSynapse
         INeuronSpecification target,
         float baseWeight,
         ISignalSpecification? signalFilter = null,
-        float initialLearnedDelta = 0f,
-        AuthorityRing ring = AuthorityRing.Owner,
-        PackId? packId = null)
-        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta), ring, packId)
+        float initialLearnedDelta = 0f)
+        : this(id, source, target, signalFilter ?? SignalSpecifications.Any(), new SynapseWeight(baseWeight, initialLearnedDelta))
     {
     }
 
@@ -102,18 +84,12 @@ public sealed record PlasticWeightedSynapse : IPlasticSynapse
     public INeuronSpecification Target { get; }
     public ISignalSpecification SignalFilter { get; }
     public SynapseWeight Weight { get; }
-    public AuthorityRing Ring { get; }
-    public PackId? PackId { get; }
-
-    public ISynapse WithProvenance(AuthorityRing ring, PackId? packId)
-        => new PlasticWeightedSynapse(Id, Source, Target, SignalFilter, Weight, ring, packId);
 
     public void Propagate(in SynapsePropagationContext context, ISynapseTargetAccumulator target)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (!SignalFilter.IsSatisfiedBy(context.Stimulus)) { return; }
-        var effective = context.LiveEffectiveWeight ?? Weight.EffectiveWeight;
-        var current = context.SourceActivation * effective;
+        var current = context.SourceActivation * Weight.EffectiveWeight;
         if (MathF.Abs(current) <= 1e-6f) { return; }
         target.AddCurrent(current);
         target.RecordPlasticTraversal(Id);
@@ -125,7 +101,7 @@ public sealed record PlasticWeightedSynapse : IPlasticSynapse
         var nextWeight = Weight.WithAddedDelta(learningRate * outcome.Value * eligibility * damping);
         return MathF.Abs(nextWeight.LearnedDelta - Weight.LearnedDelta) <= 1e-7f
             ? this
-            : new PlasticWeightedSynapse(Id, Source, Target, SignalFilter, nextWeight, Ring, PackId);
+            : new PlasticWeightedSynapse(Id, Source, Target, SignalFilter, nextWeight);
     }
 }
 

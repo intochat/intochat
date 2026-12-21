@@ -4,14 +4,13 @@
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>DigitalBrain.Runtime.Orleans</PackageId>
-    <Description>Orleans runtime for DigitalBrain: brain-affine placement, neuron grains, persistent streams, broadcast channels, and pluggable persistence.</Description>
+    <Description>Orleans runtime for DigitalBrain: brain-affine placement, neuron grains, persistent streams, and pluggable persistence.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
     <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="Microsoft.Orleans.Sdk" />
     <PackageReference Include="Microsoft.Orleans.Streaming" />
-    <PackageReference Include="Microsoft.Orleans.BroadcastChannel" />
     <PackageReference Include="Microsoft.Orleans.Reminders" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>

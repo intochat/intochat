@@ -12,12 +12,9 @@ public interface IBrainFieldGrain : IGrainWithStringKey
     [Alias("DeleteSynapseAsync")]
     Task<bool> DeleteSynapseAsync(string synapseId);
 
-    [Alias("DeletePackSynapsesAsync")]
-    Task<int> DeletePackSynapsesAsync(string packId);
-
     [Alias("LoadSynapsesAsync")]
     Task<OrleansUtf8Payload> LoadSynapsesAsync();
 
     [Alias("ReinforceSynapseAsync")]
-    Task<bool> ReinforceSynapseAsync(string synapseId, float deltaStep, float rowExcitatoryBudget);
+    Task<bool> ReinforceSynapseAsync(string synapseId, float outcomeValence, float eligibility, float learningRate);
 }

@@ -18,32 +18,24 @@ namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 public sealed record IntegrationAskSignal(string Text) : Signal, ITextSignal
 {
     public static SignalTypeId ContractId { get; } = new("test.int.ask@1");
-
-    public override SignalTypeId TypeId => ContractId;
 }
 
 [SignalContract("test.int.mid@1")]
 public sealed record IntegrationMidSignal(string Text) : Signal, ITextSignal
 {
     public static SignalTypeId ContractId { get; } = new("test.int.mid@1");
-
-    public override SignalTypeId TypeId => ContractId;
 }
 
 [SignalContract("test.int.reply@1")]
 public sealed record IntegrationReplySignal(string Text) : Signal, ITextSignal
 {
     public static SignalTypeId ContractId { get; } = new("test.int.reply@1");
-
-    public override SignalTypeId TypeId => ContractId;
 }
 
 [SignalContract("test.int.note@1")]
 public sealed record IntegrationNoteSignal(string Text) : Signal, ITextSignal
 {
     public static SignalTypeId ContractId { get; } = new("test.int.note@1");
-
-    public override SignalTypeId TypeId => ContractId;
 }
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
@@ -119,7 +111,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task VetoSynapse_BlocksLowerAuthorityRing_AndEphemeralDoesNotPolluteWal()
+    public async Task VetoSynapse_BlocksTargetNeuron_AndEmitsDiagnosticToWal()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-veto-{Guid.NewGuid():N}");
@@ -128,8 +120,8 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         var fired = false;
 
         await brain.MountAsync(new ImportedNeuron(importedId, () => fired = true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("ext-imp"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(importedId), new SignalContractSpecification(IntegrationAskSignal.ContractId), new SynapseWeight(0.9f), AuthorityRing.Imported), ct);
-        await brain.ConnectAsync(new VetoSynapse(new SynapseId("owner-veto"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(importedId), new SignalContractSpecification(IntegrationAskSignal.ContractId), "policy-block", AuthorityRing.Owner), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("ext-imp"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(importedId), new SignalContractSpecification(IntegrationAskSignal.ContractId), new SynapseWeight(0.9f)), ct);
+        await brain.ConnectAsync(new VetoSynapse(new SynapseId("owner-veto"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(importedId), new SignalContractSpecification(IntegrationAskSignal.ContractId), "policy-block"), ct);
 
         var results = new List<SignalEnvelope>();
         await foreach (var env in brain.StimulateAsync(new IntegrationAskSignal("blocked"), ct: ct))
@@ -140,7 +132,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         Assert.False(fired);
         Assert.Contains(results, static e => e.Payload is SynapseVetoed);
         var vetoWal = await Store.ReadSignalWalAsync(new SignalStreamTopic(brainId, SynapseVetoed.ContractId), 0L, ct: ct);
-        Assert.Empty(vetoWal);
+        _ = Assert.Single(vetoWal);
     }
 
     [Fact]
@@ -180,8 +172,8 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         await foreach (var _ in brain.StimulateAsync(new IntegrationAskSignal("go"), new StimulusOptions(TraceId: traceId), ct)) { }
 
         await brain.FeedbackAsync(traceId, new OutcomeValence(0.8f), ct);
-        var deltas = brain.GetLearnedDeltas();
-        Assert.True(deltas.TryGetValue(synapseId, out var delta) && delta > 0f);
+        var plastic = Assert.IsType<PlasticWeightedSynapse>(Assert.Single(brain.GetSynapses(), s => s.Id == synapseId));
+        Assert.True(plastic.Weight.LearnedDelta > 0f);
     }
 
     private static async Task<List<BrainEvent<TSignal>>> ReadCountAsync<TSignal>(
@@ -213,8 +205,6 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     private sealed class ImportedNeuron(NeuronId id, Action onFire) : INeuron
     {
         public NeuronId Id { get; } = id;
-
-        public AuthorityRing Ring => AuthorityRing.Imported;
 
         public async IAsyncEnumerable<Signal> ReactAsync(
             IReadOnlyList<SignalEnvelope> stimuli,

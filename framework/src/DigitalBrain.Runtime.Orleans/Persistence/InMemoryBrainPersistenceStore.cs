@@ -93,12 +93,6 @@ public sealed class InMemoryBrainPersistenceStore(TimeProvider? timeProvider = n
         return ValueTask.FromResult(_synapses.TryGetValue(brainId, out var table) && table.Delete(synapseId));
     }
 
-    public ValueTask<int> DeletePackSynapsesAsync(BrainId brainId, PackId packId, CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(_synapses.TryGetValue(brainId, out var table) ? table.DeletePack(packId) : 0);
-    }
-
     public ValueTask<IReadOnlyList<PersistedSynapseRecord>> LoadSynapsesAsync(BrainId brainId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -172,21 +166,6 @@ public sealed class InMemoryBrainPersistenceStore(TimeProvider? timeProvider = n
         public bool Delete(SynapseId synapseId)
         {
             lock (_gate) { return _rows.Remove(synapseId); }
-        }
-
-        public int DeletePack(PackId packId)
-        {
-            lock (_gate)
-            {
-                var toRemove = new List<SynapseId>();
-                foreach (var (id, row) in _rows)
-                {
-                    if (row.PackId == packId) { toRemove.Add(id); }
-                }
-
-                foreach (var id in toRemove) { _ = _rows.Remove(id); }
-                return toRemove.Count;
-            }
         }
 
         public IReadOnlyList<PersistedSynapseRecord> LoadAll()

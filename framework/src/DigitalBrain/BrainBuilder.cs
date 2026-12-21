@@ -1,5 +1,4 @@
 using DigitalBrain.Configuration;
-using DigitalBrain.Information;
 using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
@@ -17,7 +16,6 @@ public sealed class BrainBuilder
     private ISignalPropagator? _propagator;
     private ISynapsePlasticity? _plasticity;
     private ISignalStream? _signalStream;
-    private IInformationStore? _informationStore;
     private TimeProvider? _timeProvider;
 
     public BrainBuilder(BrainId brainId, BrainConfig? config = null)
@@ -80,13 +78,6 @@ public sealed class BrainBuilder
         return this;
     }
 
-    public BrainBuilder WithInformationStore(IInformationStore informationStore)
-    {
-        ArgumentNullException.ThrowIfNull(informationStore);
-        _informationStore = informationStore;
-        return this;
-    }
-
     public BrainBuilder WithTimeProvider(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -105,7 +96,6 @@ public sealed class BrainBuilder
             propagator: _propagator ?? new SignalPropagator(),
             plasticity: _plasticity ?? new EligibilityTracePlasticity(_config.Plasticity),
             signalStream: _signalStream ?? new InMemorySignalStream(_config.Streams),
-            informationStore: _informationStore ?? new InMemoryInformationStore(),
             timeProvider: _timeProvider ?? TimeProvider.System);
     }
 }

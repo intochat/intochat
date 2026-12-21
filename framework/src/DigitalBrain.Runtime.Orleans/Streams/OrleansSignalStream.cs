@@ -4,7 +4,6 @@ using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using DigitalBrain.Streams;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans.BroadcastChannel;
 using Orleans.Runtime;
 using Orleans.Streams;
 
@@ -16,7 +15,6 @@ public sealed class OrleansSignalStream(
     OrleansJsonCodec codec) : ISignalStream
 {
     public const string PersistentStreamProviderName = "DigitalBrainPersistentStreams";
-    public const string EphemeralBroadcastProviderName = "DigitalBrainEphemeralBroadcast";
 
     private readonly IServiceProvider _services = services ?? throw new ArgumentNullException(nameof(services));
     private readonly IBrainPersistenceStore _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -30,12 +28,6 @@ public sealed class OrleansSignalStream(
         ArgumentNullException.ThrowIfNull(envelope);
         ct.ThrowIfCancellationRequested();
         var utf8 = _codec.Serialize(envelope);
-        if (envelope.IsEphemeral)
-        {
-            await PublishEphemeralAsync(topic, new OrleansUtf8Payload(utf8));
-            return StreamCursor.Start;
-        }
-
         var sequence = await _store.AppendSignalWalAsync(topic, utf8, envelope.OccurredAt, ct);
         var stream = GetPersistentStream(topic);
         await stream.OnNextAsync(new SequencedOrleansPayload(sequence, utf8));
@@ -83,14 +75,6 @@ public sealed class OrleansSignalStream(
         => _store.GetStreamCursorAsync(topic, subscriptionId, ct);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-    private async Task PublishEphemeralAsync(SignalStreamTopic topic, OrleansUtf8Payload payload)
-    {
-        var provider = _services.GetRequiredKeyedService<IBroadcastChannelProvider>(EphemeralBroadcastProviderName);
-        var channelId = ChannelId.Create($"digitalbrain.ephemeral.{topic.SignalType.Value}", topic.Brain.Value);
-        var writer = provider.GetChannelWriter<OrleansUtf8Payload>(channelId);
-        await writer.Publish(payload);
-    }
 
     private IAsyncStream<SequencedOrleansPayload> GetPersistentStream(SignalStreamTopic topic)
     {

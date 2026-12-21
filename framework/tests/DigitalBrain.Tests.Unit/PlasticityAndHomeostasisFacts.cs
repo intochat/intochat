@@ -1,8 +1,8 @@
-using DigitalBrain.Configuration;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Specifications;
 using DigitalBrain.Synapses;
 using DigitalBrain.Testing;
+using DigitalBrain.Topology;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit;
@@ -28,7 +28,7 @@ public sealed class PlasticityAndHomeostasisFacts
         var wave = await host.StimulateAndRecordAsync(new PingSignal("probe"), ct: ct);
         await host.Brain.FeedbackAsync(wave[0].TraceId, OutcomeValence.Positive, ct);
 
-        Assert.Empty(host.Brain.GetLearnedDeltas());
+        Assert.All(host.Brain.GetSynapses().OfType<IWeightedSynapse>(), s => Assert.False(s.Weight.HasLearnedDelta));
         host.AssertSynapseEffectiveWeight(vetoSyn, 0.7f);
         host.AssertSynapseEffectiveWeight(subSyn, 0.2f);
     }
@@ -56,30 +56,36 @@ public sealed class PlasticityAndHomeostasisFacts
     }
 
     [Fact]
-    public async Task RowExcitatoryBudgetNormalizesPositiveWeightsWithoutWeakeningInhibitory()
+    public void PlasticSynapseWeightUpdatesInPlaceWithoutRebuildingTopologyIndex()
     {
-        var ct = TestContext.Current.CancellationToken;
-        var config = new BrainConfig(plasticity: new BrainPlasticityConfig(LearningRate: 0.5f, RowExcitatoryBudget: 1.0f));
-        await using var host = TestBrainHost.Create("homeostasis-brain", config);
-        var srcId = new NeuronId(host.Brain.Id, new NeuronType("src"), new NeuronKey("s1"));
-        var t1Id = new NeuronId(host.Brain.Id, new NeuronType("dst"), new NeuronKey("d1"));
-        var t2Id = new NeuronId(host.Brain.Id, new NeuronType("dst"), new NeuronKey("d2"));
-        var inhId = new NeuronId(host.Brain.Id, new NeuronType("dst"), new NeuronKey("inh"));
-        await host.Brain.MountAsync(new DelegateNeuron(srcId, _ => [new PongSignal("from-src")]), ct);
-        await host.Brain.MountAsync(new DelegateNeuron(t1Id, _ => []), ct);
-        await host.Brain.MountAsync(new DelegateNeuron(t2Id, _ => []), ct);
-        await host.Brain.MountAsync(new DelegateNeuron(inhId, _ => []), ct);
-        var (s1, s2, sInh) = (new SynapseId("exc-1"), new SynapseId("exc-2"), new SynapseId("inh-1"));
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("in"), NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(srcId), 0.9f), ct);
-        await host.Brain.ConnectAsync(new PlasticWeightedSynapse(s1, NeuronSpecifications.ForNeuron(srcId), NeuronSpecifications.ForNeuron(t1Id), 0.7f), ct);
-        await host.Brain.ConnectAsync(new PlasticWeightedSynapse(s2, NeuronSpecifications.ForNeuron(srcId), NeuronSpecifications.ForNeuron(t2Id), 0.7f), ct);
-        await host.Brain.ConnectAsync(new PlasticWeightedSynapse(sInh, NeuronSpecifications.ForNeuron(srcId), NeuronSpecifications.ForNeuron(inhId), -0.6f), ct);
+        var graph = new InMemorySynapseGraph();
+        var brainId = new BrainId("o1-plasticity-brain");
+        var targetId = new NeuronId(brainId, new NeuronType("worker"), new NeuronKey("t1"));
+        var synId = new SynapseId("syn-o1");
 
-        var wave = await host.StimulateAndRecordAsync(new PingSignal("fire"), ct: ct);
-        await host.Brain.FeedbackAsync(wave[0].TraceId, OutcomeValence.Positive, ct);
+        graph.RegisterNeuron(new NeuronDescriptor(targetId, new ActivationThreshold(0.25f)));
+        graph.Connect(new PlasticWeightedSynapse(synId, NeuronSpecifications.Any(), NeuronSpecifications.ForNeuron(targetId), 0.5f));
 
-        var positiveSum = host.GetSynapseEffectiveWeight(s1) + host.GetSynapseEffectiveWeight(s2);
-        Assert.InRange(positiveSum, 0.99f, 1.01f);
-        host.AssertSynapseEffectiveWeight(sInh, -0.6f);
+        _ = graph.ResolveOutgoingRoutes(null);
+        Assert.Equal(1, graph.IndexRebuildCount);
+
+        var changed = graph.TryTransformSynapse(
+            synId,
+            current => ((IPlasticSynapse)current).Reinforce(OutcomeValence.Positive, 1.0f, 0.2f));
+        Assert.True(changed);
+        Assert.Equal(1, graph.IndexRebuildCount);
+
+        Assert.True(graph.TryGetSynapse(synId, out var updated));
+        var plastic = Assert.IsType<PlasticWeightedSynapse>(updated);
+        Assert.True(plastic.Weight.EffectiveWeight > 0.5f);
+        Assert.True(plastic.Weight.HasLearnedDelta);
+    }
+
+    [Fact]
+    public void SignalBaseRecordHasZeroDeclaredProperties()
+    {
+        var declaredProps = typeof(Signal).GetProperties(
+            System.Reflection.BindingFlags.DeclaredOnly | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+        Assert.Empty(declaredProps);
     }
 }

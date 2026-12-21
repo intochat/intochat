@@ -1,5 +1,4 @@
 using DigitalBrain.Configuration;
-using DigitalBrain.Information;
 using DigitalBrain.Streams;
 using DigitalBrain.Topology;
 using Microsoft.Extensions.Time.Testing;
@@ -47,8 +46,7 @@ public sealed class TestBrainHost : IAsyncDisposable
         string brainId = "test-brain",
         BrainConfig? config = null,
         DateTimeOffset? startTime = null,
-        ISignalStream? signalStream = null,
-        IInformationStore? informationStore = null)
+        ISignalStream? signalStream = null)
     {
         var time = new FakeTimeProvider(startTime ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var graph = new InMemorySynapseGraph();
@@ -56,7 +54,6 @@ public sealed class TestBrainHost : IAsyncDisposable
             .WithSynapseGraph(graph)
             .WithTimeProvider(time);
         if (signalStream is not null) { _ = builder.WithSignalStream(signalStream); }
-        if (informationStore is not null) { _ = builder.WithInformationStore(informationStore); }
         return new TestBrainHost(builder.Build(), graph, time, new SignalRecorder());
     }
 
@@ -83,11 +80,14 @@ public sealed class TestBrainHost : IAsyncDisposable
         return wave;
     }
 
-    public float GetSynapseEffectiveWeight(SynapseId synapseId) => _graph.GetEffectiveWeight(synapseId);
+    public float GetSynapseEffectiveWeight(SynapseId synapseId)
+        => _graph.TryGetSynapse(synapseId, out var synapse) && synapse is IWeightedSynapse weighted
+            ? weighted.Weight.EffectiveWeight
+            : 0f;
 
     public void AssertSynapseEffectiveWeight(SynapseId synapseId, float expected, float tolerance = 1e-4f)
     {
-        var actual = _graph.GetEffectiveWeight(synapseId);
+        var actual = GetSynapseEffectiveWeight(synapseId);
         Assert.InRange(actual, expected - tolerance, expected + tolerance);
     }
 

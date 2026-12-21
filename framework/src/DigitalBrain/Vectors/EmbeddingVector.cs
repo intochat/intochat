@@ -10,8 +10,6 @@ namespace DigitalBrain.Vectors;
 [JsonConverter(typeof(ParsableStringJsonConverter<VectorSpaceId>))]
 public readonly record struct VectorSpaceId : IParsable<VectorSpaceId>
 {
-    public static VectorSpaceId Canonical384 { get; } = new("procrustes-universal-384-v1");
-
     public VectorSpaceId(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
