@@ -122,6 +122,8 @@ internal static partial class WorkbenchTextAndGitHelpers
         {
             "" or "intochat/software-engineering" or "into-chat/software-engineering" => "software-engineering",
             "intochat/creative-studio" or "into-chat/creative-studio" => "creative-studio",
+            "intochat/mission-planner" or "into-chat/mission-planner" or "planner" or "plan" => "mission-planner",
+            "intochat/self-hosting-factory" or "into-chat/self-hosting-factory" => "self-hosting",
             var t => t,
         };
     }

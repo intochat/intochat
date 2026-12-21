@@ -8,7 +8,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'flutter_driver.dart';
 
-
 PageViews _galleryPage({
   required String heading,
   required String childKey,

@@ -85,7 +85,10 @@ void main() {
         await Future<void>.delayed(Duration.zero);
         await Future<void>.delayed(Duration.zero);
 
-        expect(controller.preferences.value.stylePreset, IcStylePreset.warmPaper);
+        expect(
+          controller.preferences.value.stylePreset,
+          IcStylePreset.warmPaper,
+        );
       },
     );
 

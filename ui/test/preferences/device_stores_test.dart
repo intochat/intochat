@@ -182,22 +182,25 @@ void main() {
       SharedPreferencesAsyncPlatform.instance = fakePlatform;
     });
 
-    test('persists and hydrates LocalPreferences via SharedPreferencesAsync', () async {
-      final prefs = SharedPreferencesAsyncLocalPreferences(
-        prefs: SharedPreferencesAsync(),
-      );
-      await prefs.write(PreferenceStore.localDensity, 'compact');
-      await prefs.write(PreferenceStore.localReducedMotion, 'on');
+    test(
+      'persists and hydrates LocalPreferences via SharedPreferencesAsync',
+      () async {
+        final prefs = SharedPreferencesAsyncLocalPreferences(
+          prefs: SharedPreferencesAsync(),
+        );
+        await prefs.write(PreferenceStore.localDensity, 'compact');
+        await prefs.write(PreferenceStore.localReducedMotion, 'on');
 
-      expect(prefs.read(PreferenceStore.localDensity), 'compact');
+        expect(prefs.read(PreferenceStore.localDensity), 'compact');
 
-      final reloaded = SharedPreferencesAsyncLocalPreferences(
-        prefs: SharedPreferencesAsync(),
-      );
-      await reloaded.load();
-      expect(reloaded.read(PreferenceStore.localDensity), 'compact');
-      expect(reloaded.read(PreferenceStore.localReducedMotion), 'on');
-    });
+        final reloaded = SharedPreferencesAsyncLocalPreferences(
+          prefs: SharedPreferencesAsync(),
+        );
+        await reloaded.load();
+        expect(reloaded.read(PreferenceStore.localDensity), 'compact');
+        expect(reloaded.read(PreferenceStore.localReducedMotion), 'on');
+      },
+    );
 
     test('UserPreferencesStore persists and hydrates Plane 3 fields', () async {
       final store = UserPreferencesStore(prefs: SharedPreferencesAsync());
@@ -227,7 +230,9 @@ void main() {
     late Directory legacyTempDir;
 
     setUp(() async {
-      sandboxRoot = await Directory.systemTemp.createTemp('intochat_prefs_test_');
+      sandboxRoot = await Directory.systemTemp.createTemp(
+        'intochat_prefs_test_',
+      );
       appSupportDir = Directory('${sandboxRoot.path}/app_support');
       legacyTempDir = Directory('${sandboxRoot.path}/legacy_temp');
       await appSupportDir.create(recursive: true);
@@ -256,21 +261,28 @@ void main() {
       expect(await readPreferences('workspace.state'), '{"density":"compact"}');
     });
 
-    test('migrates legacy systemTemp file once non-destructively on macOS/Linux', () async {
-      final legacyPrefsDir = Directory('${legacyTempDir.path}/IntoChat.OS/preferences');
-      await legacyPrefsDir.create(recursive: true);
-      debugOverridePreferencesDirectoryProvider = () async => legacyTempDir;
-      await writePreferences('legacy.key', '{"tone":"sand"}');
-      debugOverridePreferencesDirectoryProvider = () async => appSupportDir;
+    test(
+      'migrates legacy systemTemp file once non-destructively on macOS/Linux',
+      () async {
+        final legacyPrefsDir = Directory(
+          '${legacyTempDir.path}/IntoChat.OS/preferences',
+        );
+        await legacyPrefsDir.create(recursive: true);
+        debugOverridePreferencesDirectoryProvider = () async => legacyTempDir;
+        await writePreferences('legacy.key', '{"tone":"sand"}');
+        debugOverridePreferencesDirectoryProvider = () async => appSupportDir;
 
-      final migrated = await readPreferences('legacy.key');
-      expect(migrated, '{"tone":"sand"}');
+        final migrated = await readPreferences('legacy.key');
+        expect(migrated, '{"tone":"sand"}');
 
-      final primaryFiles = await (await resolvePreferencesDirectory()).list().toList();
-      expect(primaryFiles, isNotEmpty);
-      final legacyFiles = await legacyPrefsDir.list().toList();
-      expect(legacyFiles, isNotEmpty);
-    });
+        final primaryFiles = await (await resolvePreferencesDirectory())
+            .list()
+            .toList();
+        expect(primaryFiles, isNotEmpty);
+        final legacyFiles = await legacyPrefsDir.list().toList();
+        expect(legacyFiles, isNotEmpty);
+      },
+    );
   });
 
   group('SecretStore topology guard', () {
@@ -314,19 +326,22 @@ void main() {
       expect(secureStorageConstructed, isFalse);
     });
 
-    test('uses FlutterSecureStorage on standard desktop/mobile topology', () async {
-      final fakeStorage = _FakeFlutterSecureStorage();
-      final store = SecretStore(
-        topology: SecretStoreTopology.standard,
-        secureStorageFactory: () => fakeStorage,
-      );
+    test(
+      'uses FlutterSecureStorage on standard desktop/mobile topology',
+      () async {
+        final fakeStorage = _FakeFlutterSecureStorage();
+        final store = SecretStore(
+          topology: SecretStoreTopology.standard,
+          secureStorageFactory: () => fakeStorage,
+        );
 
-      expect(store.usesKernelCustody, isFalse);
-      await store.write('oauth.refresh', 'tok-123');
-      expect(await store.read('oauth.refresh'), 'tok-123');
-      await store.delete('oauth.refresh');
-      expect(await store.read('oauth.refresh'), isNull);
-    });
+        expect(store.usesKernelCustody, isFalse);
+        await store.write('oauth.refresh', 'tok-123');
+        expect(await store.read('oauth.refresh'), 'tok-123');
+        await store.delete('oauth.refresh');
+        expect(await store.read('oauth.refresh'), isNull);
+      },
+    );
 
     test('detectSecretStoreTopology recognizes DRM and Halium env vars', () {
       expect(
@@ -334,7 +349,9 @@ void main() {
         SecretStoreTopology.sovereignDrm,
       );
       expect(
-        detectSecretStoreTopology(environment: {'INTOCHAT_UI_TOPOLOGY': 'halium'}),
+        detectSecretStoreTopology(
+          environment: {'INTOCHAT_UI_TOPOLOGY': 'halium'},
+        ),
         SecretStoreTopology.halium,
       );
       expect(

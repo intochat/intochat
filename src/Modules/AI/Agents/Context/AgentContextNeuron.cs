@@ -21,9 +21,10 @@ internal sealed record AgentContextState
 
 [Neuron("agent-context", State = "agent-context")]
 internal sealed class AgentContextNeuron(IServiceProvider services, ILogger<AgentContextNeuron>? logger = null)
-    : AiNeuron<AgentContextState>, IAgentContext
+    : Neuron<AgentContextState>, IAgentContext
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AgentContextNeuron>.Instance;
+    private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
 
     public async Task Set(ContextEntry entry)
     {
@@ -34,24 +35,24 @@ internal sealed class AgentContextNeuron(IServiceProvider services, ILogger<Agen
         var provenance = new EntryProvenance(CallerRules.IsApp(caller, out var app) ? app : CallerRules.ActsFor(caller) ?? "", Context.Time.GetUtcNow(), trust);
         var kept = entry with { Contracts = entry.Contracts.ToArray(), Tags = entry.Tags?.ToArray(), Provenance = provenance };
         var ignored = kept.EffectiveTags.Contains(ContextTags.Interrupt) && trust is not (ContextTrust.User or ContextTrust.Platform);
-        var index = Array.FindIndex(Snapshot.Entries, item => item.Name == entry.Name);
-        ContextEntry[] entries = index < 0 ? [.. Snapshot.Entries, kept] : [.. Snapshot.Entries[..index], kept, .. Snapshot.Entries[(index + 1)..]];
-        var revision = Snapshot.Revision + 1;
-        await Save(Snapshot with { Revision = revision, Entries = entries }, new ContextUpdated(FullKey, revision, entry.Name, ignored));
+        var index = Array.FindIndex(State.Entries, item => item.Name == entry.Name);
+        ContextEntry[] entries = index < 0 ? [.. State.Entries, kept] : [.. State.Entries[..index], kept, .. State.Entries[(index + 1)..]];
+        var revision = State.Revision + 1;
+        await Save(State with { Revision = revision, Entries = entries }, new ContextUpdated(FullKey, revision, entry.Name, ignored));
     }
 
     public async Task Remove(string name)
     {
-        var index = Array.FindIndex(Snapshot.Entries, item => item.Name == name);
+        var index = Array.FindIndex(State.Entries, item => item.Name == name);
         if (index < 0)
         {
             return;
         }
 
-        await Check("Remove", HeldInterrupt(name, Context.Caller), await ByOwner(InterruptByOwner.Holds(Snapshot.Entries[index]), Context.Caller));
-        var revision = Snapshot.Revision + 1;
-        ContextEntry[] entries = [.. Snapshot.Entries[..index], .. Snapshot.Entries[(index + 1)..]];
-        await Save(Snapshot with { Revision = revision, Entries = entries }, new ContextRemoved(FullKey, revision, name));
+        await Check("Remove", HeldInterrupt(name, Context.Caller), await ByOwner(InterruptByOwner.Holds(State.Entries[index]), Context.Caller));
+        var revision = State.Revision + 1;
+        ContextEntry[] entries = [.. State.Entries[..index], .. State.Entries[(index + 1)..]];
+        await Save(State with { Revision = revision, Entries = entries }, new ContextRemoved(FullKey, revision, name));
     }
 
     public async Task<bool> Upsert(ContextEntry entry)
@@ -78,7 +79,7 @@ internal sealed class AgentContextNeuron(IServiceProvider services, ILogger<Agen
     }
 
     public Task<ContextSnapshot> Read()
-        => Task.FromResult(new ContextSnapshot(Snapshot.Revision, Snapshot.Entries.ToArray()));
+        => Task.FromResult(new ContextSnapshot(State.Revision, State.Entries.ToArray()));
 
     private static void ValidateEntry(ContextEntry entry)
     {
@@ -106,7 +107,7 @@ internal sealed class AgentContextNeuron(IServiceProvider services, ILogger<Agen
     }
 
     private ContextEntry? HeldEntry(string name)
-        => Snapshot.Entries.FirstOrDefault(item => item.Name == name);
+        => State.Entries.FirstOrDefault(item => item.Name == name);
 
     private InterruptClearedByTrust HeldInterrupt(string name, Caller? caller)
         => new(HeldEntry(name), ContextTrust.Of(caller));

@@ -1,7 +1,7 @@
+using System.Collections.Concurrent;
 using System.Security;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Caching;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
@@ -14,12 +14,19 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
+[GenerateSerializer, Alias("ino.workbench.cmd-receipt")]
+internal sealed record PersistedCommandWorkReceipt(
+    [property: Id(0)] string WorkId,
+    [property: Id(1)] DevBoxCommandResult Result,
+    [property: Id(2)] DateTimeOffset CompletedAt);
+
 [GenerateSerializer, Alias("ino.workbench.state")]
 [ExportableState]
 internal sealed record InoWorkbenchState
 {
     [Id(0)] public InoWorktreeSession[] Worktrees { get; init; } = [];
     [Id(1)] public string? DefaultRepositoryPath { get; init; }
+    [Id(2)] public PersistedCommandWorkReceipt[] CommandReceipts { get; init; } = [];
 }
 
 [Neuron("ino.workbench")]
@@ -37,7 +44,7 @@ internal sealed class InoWorkbenchNeuron(
     IServiceProvider? services = null) : Neuron<InoWorkbenchState>, IInoWorkbench
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly BoundedCache<string, DevBoxCommandResult> _commandWorkResults = new(64);
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _runningCommands = new(StringComparer.Ordinal);
     private readonly WorkbenchSlotService _slots = new(slotPool, idleTracker, slotOps, proxyBridge, configuration, clock ?? TimeProvider.System, logger);
     private readonly WorkbenchCommandService _cmd = new(processes, configuration, clock ?? TimeProvider.System, logger);
 
@@ -181,14 +188,46 @@ internal sealed class InoWorkbenchNeuron(
         WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); ArgumentException.ThrowIfNullOrWhiteSpace(executable); ArgumentNullException.ThrowIfNull(args);
         if (Context.ClassOf("ai.work") is null) { throw new InvalidOperationException("ai.work is not registered in this brain."); }
         var workProxy = Brain.Get<IWork>(IWork.DefaultKey);
+        var selfProxy = Brain.Get<IInoWorkbench>(Id.Key);
         var snap = await workProxy.Begin("ino.workbench", $"async-cmd:{Guid.NewGuid():N}", WorkbenchTextAndGitHelpers.FormatCommandTitle(executable, args), 1, "system/ino-workbench", ct).ConfigureAwait(true);
-        _ = WorkbenchBackgroundRunner.Launch(localExecutor, edge, Context.Caller, workProxy, _commandWorkResults, logger, snap.WorkId, Id.Brain.Value, _cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, false), executable, args, workingSubdir, Math.Clamp(timeoutSeconds, 5, 900));
+        _ = WorkbenchBackgroundRunner.Launch(localExecutor, edge, Context.Caller, workProxy, selfProxy, _runningCommands, logger, snap.WorkId, Id.Brain.Value, _cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, false), executable, args, workingSubdir, Math.Clamp(timeoutSeconds, 5, 900));
         return snap;
     }
 
     [ReadOnlyCall, Interleaves]
     public Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
-    { ct.ThrowIfCancellationRequested(); WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); return Task.FromResult(string.IsNullOrWhiteSpace(workId) ? null : (_commandWorkResults.TryGet(workId.Trim(), out var res) ? res : null)); }
+    {
+        ct.ThrowIfCancellationRequested();
+        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
+        if (string.IsNullOrWhiteSpace(workId)) { return Task.FromResult<DevBoxCommandResult?>(null); }
+        var hit = Array.Find(State.CommandReceipts, r => string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal));
+        return Task.FromResult(hit?.Result);
+    }
+
+    public async Task<bool> CancelCommandWork(string workId, CancellationToken ct = default)
+    {
+        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
+        if (string.IsNullOrWhiteSpace(workId)) { return false; }
+        var clean = workId.Trim();
+        var cancelledLocal = _runningCommands.TryRemove(clean, out var cts);
+        if (cts is not null) { await cts.CancelAsync(); cts.Dispose(); }
+        if (Context.ClassOf("ai.work") is not null) { _ = await Brain.Get<IWork>(IWork.DefaultKey).Cancel(clean, "Cancelled by caller.", ct); }
+        return cancelledLocal;
+    }
+
+    [Interleaves]
+    public async Task RecordCommandWorkResult(string workId, DevBoxCommandResult result, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
+        if (string.IsNullOrWhiteSpace(workId) || result is null) { return; }
+        var updated = State.CommandReceipts
+            .Where(r => !string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal))
+            .TakeLast(63)
+            .Append(new PersistedCommandWorkReceipt(workId.Trim(), result, _clock.GetUtcNow()))
+            .ToArray();
+        await Store(State with { CommandReceipts = updated });
+    }
 
     private async Task<DevBoxAgentResponse> ExecuteRoslynAsync(string op, string? worktreeId, bool mutating, Func<DevBoxAgentRequest, DevBoxAgentRequest> map, string err, CancellationToken ct)
     {

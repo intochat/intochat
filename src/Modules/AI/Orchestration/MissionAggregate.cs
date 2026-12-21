@@ -18,7 +18,7 @@ internal static partial class MissionAggregate
             throw new ArgumentException("A mission plan requires at least one stage.", nameof(spec));
         }
 
-        ValidateAcyclicDag(spec.Stages);
+        ValidateAcyclicDagAndDisjointPaths(spec.Stages);
         var missionId = WorkId.From(spec.Owner, spec.Key).Value;
         var stages = new MissionStageSnapshot[spec.Stages.Length];
         var ready = new List<MissionStageReady>(spec.Stages.Length);
@@ -27,6 +27,7 @@ internal static partial class MissionAggregate
         {
             var s = spec.Stages[i];
             var deps = NormalizeDeps(s.DependsOn);
+            var owned = NormalizePaths(s.OwnedPaths);
             var isReady = deps.Length == 0;
             stages[i] = new MissionStageSnapshot(
                 s.StageId.Trim(),
@@ -37,11 +38,16 @@ internal static partial class MissionAggregate
                 isReady ? MissionStageStatus.Ready : MissionStageStatus.Pending,
                 s.Isolation,
                 s.Verification,
-                StartedAt: isReady ? now : null);
+                StartedAt: isReady ? now : null,
+                OwnedPaths: owned,
+                AttemptCount: 0,
+                MaxRetries: Math.Clamp(s.MaxRetries, 0, 5),
+                StageTimeoutSeconds: Math.Clamp(s.StageTimeoutSeconds <= 0 ? 300 : s.StageTimeoutSeconds, 10, 3_600),
+                LastHeartbeatAt: isReady ? now : null);
 
             if (isReady)
             {
-                ready.Add(ToReadySignal(missionId, stages[i], spec.ConversationKey.Trim()));
+                ready.Add(ToReadySignal(missionId, stages[i], stages, spec.ConversationKey.Trim(), attempt: 1));
             }
         }
 
@@ -82,8 +88,33 @@ internal static partial class MissionAggregate
         }
 
         var stages = (MissionStageSnapshot[])mission.Stages.Clone();
-        stages[idx] = current with { Status = MissionStageStatus.Running, StartedAt = current.StartedAt ?? now };
+        stages[idx] = current with
+        {
+            Status = MissionStageStatus.Running,
+            AttemptCount = Math.Max(1, current.AttemptCount + (current.Status == MissionStageStatus.Ready ? 1 : 0)),
+            StartedAt = current.StartedAt ?? now,
+            LastHeartbeatAt = now,
+        };
         return mission with { Status = MissionStatus.Running, Stages = stages };
+    }
+
+    public static MissionSnapshot RenewHeartbeat(MissionSnapshot mission, string stageId, string? progressNote, DateTimeOffset now)
+    {
+        EnsureMutable(mission);
+        var idx = RequireStageIndex(mission, stageId);
+        var current = mission.Stages[idx];
+        if (current.Status is not (MissionStageStatus.Running or MissionStageStatus.Ready))
+        {
+            return mission;
+        }
+
+        var stages = (MissionStageSnapshot[])mission.Stages.Clone();
+        stages[idx] = current with
+        {
+            LastHeartbeatAt = now,
+            Summary = !string.IsNullOrWhiteSpace(progressNote) ? progressNote.Trim() : current.Summary,
+        };
+        return mission with { Stages = stages };
     }
 
     public static (MissionSnapshot Next, MissionStageReady[] NewlyReady, WorkspaceLease[] LeasesToFinalize) CompleteStage(
@@ -110,7 +141,10 @@ internal static partial class MissionAggregate
             Summary = outcome.Summary,
             Receipt = outcome.Receipt ?? current.Receipt,
             Lease = effectiveLease,
+            Artifacts = outcome.Artifacts ?? current.Artifacts,
+            AttemptCount = Math.Max(1, current.AttemptCount),
             StartedAt = current.StartedAt ?? now,
+            LastHeartbeatAt = now,
             FinishedAt = now,
         };
 
@@ -126,9 +160,9 @@ internal static partial class MissionAggregate
             if (candidate.Status == MissionStageStatus.Pending
                 && candidate.DependsOn.All(dep => byId.TryGetValue(dep, out var parent) && parent.Status == MissionStageStatus.Succeeded))
             {
-                stages[i] = candidate with { Status = MissionStageStatus.Ready, StartedAt = now };
+                stages[i] = candidate with { Status = MissionStageStatus.Ready, StartedAt = now, LastHeartbeatAt = now };
                 byId[candidate.StageId] = stages[i];
-                newlyReady.Add(ToReadySignal(mission.MissionId, stages[i], mission.ConversationKey));
+                newlyReady.Add(ToReadySignal(mission.MissionId, stages[i], stages, mission.ConversationKey, attempt: 1));
             }
         }
 

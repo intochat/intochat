@@ -524,7 +524,9 @@ void main() {
       await tester.pump();
       expect(calls.any((c) => c.method == 'startVoiceRecord'), isTrue);
       expect(
-        tester.widget<LivingMascot>(find.byType(LivingMascot)).effectivePersonaState,
+        tester
+            .widget<LivingMascot>(find.byType(LivingMascot))
+            .effectivePersonaState,
         InoPersonaState.listening,
       );
     },

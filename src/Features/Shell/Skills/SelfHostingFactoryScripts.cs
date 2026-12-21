@@ -77,9 +77,9 @@ internal static class SelfHostingFactoryScripts
             var slot = await wb.PrepareWorktree($"{s.MissionId}-{s.StageId}", null, null, ct);
             var lease = new WorkspaceLease(slot.WorktreeId, slot.BranchName, MergeOnSuccess: true, CleanupOnTerminal: true);
             await orch.AttachWorkspaceLease(s.MissionId, s.StageId, lease, ct);
-            var turn = await Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(new AgentTurnRequest("ino", s.ConversationKey, $"[Self-Hosting Stage 2 Slot '{slot.WorktreeId}' on branch '{slot.BranchName}'] Implement <=250 LOC C# / <=350 LOC Dart, 0 comments: {s.Title}", ModelId: "gemini-4-neon-low"), ct);
-            if (!turn.Succeeded) { await orch.FailStage(s.MissionId, s.StageId, turn.Error ?? "Implementer turn failed.", ct); continue; }
-            await orch.CompleteStage(s.MissionId, s.StageId, new MissionStageOutcome($"Implemented on {slot.BranchName}", Lease: lease), ct);
+            var step = await Brain.Get<IAgentRuntime>().ExecuteBoundedStepAsync(new AgentAskRequest($"[Self-Hosting Stage 2 Slot '{slot.WorktreeId}' on branch '{slot.BranchName}'] Implement <=250 LOC C# / <=350 LOC Dart, 0 comments: {s.Title}", Instructions: $"Execute changes strictly inside worktreeId='{slot.WorktreeId}'.", SpecialistHandle: "swe-implementer", Contracts: ["ino.workbench", "roslyn.codegraph"], Model: "gemini-4-neon-low", MaxSteps: 8), $"{s.MissionId}:{s.StageId}:a{s.Attempt}", ct);
+            if (string.IsNullOrWhiteSpace(step.Answer)) { await orch.FailStage(s.MissionId, s.StageId, "Implementer step returned empty output.", ct); continue; }
+            await orch.CompleteStage(s.MissionId, s.StageId, new MissionStageOutcome($"Implemented on {slot.BranchName}: {(step.Answer.Length <= 240 ? step.Answer : step.Answer[..240])}", Lease: lease), ct);
         }
         """;
 }

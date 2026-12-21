@@ -13,10 +13,11 @@ namespace IntoChat.OS.Modules.AI.Models;
 
 [Neuron("ai.llm")]
 [InterleavesWhen(nameof(Interleaves))]
-internal sealed class LlmNeuron(IServiceProvider? services = null) : StatelessAiNeuron, ILLM
+internal sealed class LlmNeuron(IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, ILLM
 {
     private const string ModelKeyPrefix = "llm/";
     private readonly SemaphoreSlim _publishing = new(1, 1);
+    private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
 
     public static bool Interleaves(RuntimeInvocation request)
         => request.Method is nameof(ILLM.Generate) or nameof(ILLM.Describe) or nameof(ILLM.Ask) or nameof(ILLM.ClassifyJson) or nameof(ILLM.StreamAsync);

@@ -27,8 +27,8 @@ public sealed class ShippedSkillBundlesFacts
     {
         var all = ShippedSkillCatalog.MicroModels;
         Assert.Equal(5, all.Count);
-        Assert.Equal(3, ShippedSkillCatalog.CapabilityPacks.Count);
-        Assert.Equal(8, ShippedSkillCatalog.All.Count);
+        Assert.Equal(6, ShippedSkillCatalog.CapabilityPacks.Count);
+        Assert.Equal(11, ShippedSkillCatalog.All.Count);
 
         string[] expectedIds =
         [
@@ -78,6 +78,37 @@ public sealed class ShippedSkillBundlesFacts
             {
                 var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
                 Assert.True(compiled.Succeeded, $"{bundle.Manifest.SkillId} script '{script.ScriptId}' failed Roslyn compile: {string.Join("; ", compiled.Errors)}");
+                Assert.Empty(PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes));
+            }
+        }
+
+        string[] expectedCapabilityPacks =
+        [
+            SwarmOrchestratorSkill.SkillId,
+            SelfHostingFactorySkill.SkillId,
+            LottieCreatorSkill.SkillId,
+            MissionPlannerSkill.SkillId,
+            DisciplinedExecutorSkill.SkillId,
+            RuntimeSentinelSkill.SkillId,
+        ];
+        foreach (var packId in expectedCapabilityPacks)
+        {
+            Assert.Contains(ShippedSkillCatalog.CapabilityPacks, b => string.Equals(b.Manifest.SkillId, packId, StringComparison.Ordinal));
+        }
+
+        foreach (var pack in ShippedSkillCatalog.CapabilityPacks)
+        {
+            Assert.True(SkillBundleSigning.VerifyBundleSignature(pack, out var packSigErr), $"{pack.Manifest.SkillId}: {packSigErr}");
+            if (!string.Equals(pack.Manifest.SkillId, LottieCreatorSkill.SkillId, StringComparison.Ordinal))
+            {
+                var packScan = BundlePrivacyAndSafetyScanner.Scan(pack, requireSigned: true, requireFeatureFiles: true);
+                Assert.True(packScan.Passed, $"{pack.Manifest.SkillId} failed safety scan: {string.Join("; ", packScan.Findings)}");
+            }
+            Assert.NotEmpty(pack.Scripts);
+            foreach (var script in pack.Scripts)
+            {
+                var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
+                Assert.True(compiled.Succeeded, $"{pack.Manifest.SkillId} script '{script.ScriptId}' failed Roslyn compile: {string.Join("; ", compiled.Errors)}");
                 Assert.Empty(PeMetadataSafetyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes));
             }
         }
@@ -214,10 +245,10 @@ public sealed class ShippedSkillBundlesFacts
         using var sp = services.BuildServiceProvider();
 
         var skills = sp.GetServices<ShippedSkillRegistration>().ToArray();
-        Assert.Equal(10, skills.Length);
-        Assert.Equal(10, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(13, skills.Length);
+        Assert.Equal(13, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length > 0));
-        Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
+        Assert.Equal(8, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
 
         // Digest backward-compatibility: empty/null ScreenAppKeys & OwnerRules produce identical digest for existing micro-models
         var guardian = CodebaseGuardianSkill.Bundle;

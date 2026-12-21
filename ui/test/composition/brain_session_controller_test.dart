@@ -104,7 +104,10 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      expect(controller.preferences.value.stylePreset, IcStylePreset.cyberSynaptic);
+      expect(
+        controller.preferences.value.stylePreset,
+        IcStylePreset.cyberSynaptic,
+      );
       expect(controller.preferences.value.themeMode, ThemeMode.dark);
       expect(controller.preferences.value.barLayout, BarLayout.splitTop);
 

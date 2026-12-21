@@ -103,7 +103,7 @@ public sealed partial class OsIdentityDirectory
 
     private async Task EnsureOpenOwnerProvisionedIfNeededAsync(string brainScopeId)
     {
-        if (_auth?.Value.Posture != IdentityPosture.Open
+        if ((_auth?.Value.Posture ?? IdentityPosture.Open) != IdentityPosture.Open
             || !string.Equals(brainScopeId, AccountSession.DefaultLogin, StringComparison.Ordinal)
             || await OwnerOfBrain(brainScopeId, CancellationToken.None).ConfigureAwait(false) is not null)
         {

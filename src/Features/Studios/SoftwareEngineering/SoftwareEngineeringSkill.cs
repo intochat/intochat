@@ -77,9 +77,9 @@ public static class SoftwareEngineeringSkill
 
     public static IReadOnlyList<string> RequiredContracts { get; } =
     [
-        "conversation", "ai.memory", "ai.llm", "ai.work", "ai.resonance",
+        "conversation", "ai.memory", "ai.llm", "ai.runtime", "ai.orchestration", "ai.work", "ai.resonance",
         "workspace.files", "relate.graph", "linear.team", "linear.project", "linear.issue",
-        "devbox", "devbox.roslyn", "devbox.aspire",
+        "devbox", "devbox.roslyn", "devbox.aspire", "ino.workbench",
     ];
 
     public static IReadOnlyList<ExperienceOwnerRule> OwnerRules { get; } =

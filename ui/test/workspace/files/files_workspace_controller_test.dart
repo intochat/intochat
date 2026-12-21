@@ -260,46 +260,49 @@ void main() {
     expect(ctrl.activeFolderId, 'f-docs');
   });
 
-  test('mutations, clipboard paste, quickview, and live change refresh', () async {
-    final client = FakeFilesBrowserClient();
-    final ctrl = FilesWorkspaceController(client: client);
-    addTearDown(() {
-      ctrl.dispose();
-      client.changesController.close();
-    });
+  test(
+    'mutations, clipboard paste, quickview, and live change refresh',
+    () async {
+      final client = FakeFilesBrowserClient();
+      final ctrl = FilesWorkspaceController(client: client);
+      addTearDown(() {
+        ctrl.dispose();
+        client.changesController.close();
+      });
 
-    await ctrl.initialize();
-    expect(ctrl.canCreateInCurrentFolder, isFalse);
-    await ctrl.createFolder('BlockedAtRoot');
-    expect(client.calls, isNot(contains('CreateFolder:local:BlockedAtRoot')));
+      await ctrl.initialize();
+      expect(ctrl.canCreateInCurrentFolder, isFalse);
+      await ctrl.createFolder('BlockedAtRoot');
+      expect(client.calls, isNot(contains('CreateFolder:local:BlockedAtRoot')));
 
-    await ctrl.browse('local', folderId: 'f-docs');
-    expect(ctrl.canCreateInCurrentFolder, isTrue);
-    await ctrl.createFolder('NewDir');
-    await ctrl.createTextFile('hello.txt', 'hi');
+      await ctrl.browse('local', folderId: 'f-docs');
+      expect(ctrl.canCreateInCurrentFolder, isTrue);
+      await ctrl.createFolder('NewDir');
+      await ctrl.createTextFile('hello.txt', 'hi');
 
-    await ctrl.browse('local');
-    ctrl.selectSingle('readme');
-    await ctrl.openQuickView(ctrl.primarySelectedItem!);
-    expect(ctrl.quickViewOpen, isTrue);
-    expect(ctrl.preview?.textContent, '# Hello IntoChat');
+      await ctrl.browse('local');
+      ctrl.selectSingle('readme');
+      await ctrl.openQuickView(ctrl.primarySelectedItem!);
+      expect(ctrl.quickViewOpen, isTrue);
+      expect(ctrl.preview?.textContent, '# Hello IntoChat');
 
-    await ctrl.savePreviewText('# Updated');
-    ctrl.selectSingle('readme');
-    ctrl.copySelected(isMove: false);
-    await ctrl.paste();
-    ctrl.selectSingle('readme');
-    await ctrl.trashSelected();
+      await ctrl.savePreviewText('# Updated');
+      ctrl.selectSingle('readme');
+      ctrl.copySelected(isMove: false);
+      await ctrl.paste();
+      ctrl.selectSingle('readme');
+      await ctrl.trashSelected();
 
-    expect(client.calls, contains('CreateFolder:local:NewDir'));
-    expect(client.calls, contains('WriteText:local:hello.txt:fail'));
-    expect(client.calls, contains('WriteText:local:README.md:overwrite'));
-    expect(client.calls, contains('Transfer:readme->local:copy'));
-    expect(client.calls, contains('Trash:readme'));
+      expect(client.calls, contains('CreateFolder:local:NewDir'));
+      expect(client.calls, contains('WriteText:local:hello.txt:fail'));
+      expect(client.calls, contains('WriteText:local:README.md:overwrite'));
+      expect(client.calls, contains('Transfer:readme->local:copy'));
+      expect(client.calls, contains('Trash:readme'));
 
-    final before = client.calls.length;
-    client.changesController.add({'kind': 'changed'});
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(client.calls.length, greaterThan(before));
-  });
+      final before = client.calls.length;
+      client.changesController.add({'kind': 'changed'});
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(client.calls.length, greaterThan(before));
+    },
+  );
 }

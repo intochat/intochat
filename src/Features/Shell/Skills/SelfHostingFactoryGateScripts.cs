@@ -65,7 +65,7 @@ internal static class SelfHostingFactoryGateScripts
             if (s.StageId != "stage:4:aspire-verify") { continue; }
             var orch = Brain.Get<IMissionOrchestrator>();
             await orch.StartStage(s.MissionId, s.StageId, ct);
-            var aspire = Brain.Get<IAspire>();
+            var aspire = Brain.Get<IAspire>(IAspire.KeyPattern);
             var res = await aspire.Resources();
             var snap = await aspire.TelemetrySnapshot("os", 100);
             var errCount = snap.ErrorLogCount + snap.ErrorSpanCount + (res.Items.Length == 0 ? 1 : 0);

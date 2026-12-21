@@ -14,7 +14,9 @@ class TailServer extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requested.add(request.url);
-    final next = connections.isEmpty ? <Map<Object?, Object?>>[] : connections.removeAt(0);
+    final next = connections.isEmpty
+        ? <Map<Object?, Object?>>[]
+        : connections.removeAt(0);
     if (next is int) return http.StreamedResponse(const Stream.empty(), next);
     final body = (next as List)
         .map(

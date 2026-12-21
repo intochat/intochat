@@ -262,7 +262,11 @@ void main() {
         'key': 'save',
         'label': 'Save',
         'automationName': 'Save',
-        'command': {'target': '.', 'signal': 'Saved', 'args': <String, Object?>{}},
+        'command': {
+          'target': '.',
+          'signal': 'Saved',
+          'args': <String, Object?>{},
+        },
       });
     });
 

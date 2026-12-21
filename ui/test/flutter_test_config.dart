@@ -46,7 +46,9 @@ String? _packageRoot(String start, String package) {
     final config = File('${dir.path}/.dart_tool/package_config.json');
     if (config.existsSync()) {
       final packages =
-          (jsonDecode(config.readAsStringSync()) as Map<Object?, Object?>)['packages'] as List<Object?>;
+          (jsonDecode(config.readAsStringSync())
+                  as Map<Object?, Object?>)['packages']
+              as List<Object?>;
       for (final entry in packages.cast<Map<Object?, Object?>>()) {
         if (entry['name'] == package) {
           return config.parent.uri

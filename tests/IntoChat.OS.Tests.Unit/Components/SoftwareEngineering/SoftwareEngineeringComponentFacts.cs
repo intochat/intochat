@@ -65,6 +65,7 @@ public sealed class SoftwareEngineeringComponentFacts
     public async Task FeatureCatalog_excludes_swe_screens_from_BootSet_and_Listings_while_keeping_Find_compiled()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(new CompiledAppsRegistration(typeof(SoftwareEngineeringModule).Assembly));
         SoftwareEngineeringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var sp = services.BuildServiceProvider();
 
@@ -155,7 +156,10 @@ public sealed class SoftwareEngineeringComponentFacts
             .AddSingleton<ILocalDevBoxExecutor>(new StubLocalDevBoxExecutor())
             .AddSingleton(new InMemoryLinearBackend());
 
+        var emptyConfig = new ConfigurationBuilder().Build();
         ShippedShellAppsModule.RegisterServices(services);
+        SoftwareEngineeringModule.ConfigureServices(services, emptyConfig);
+        IntoChat.CreativeStudio.CreativeStudioModule.ConfigureServices(services, emptyConfig);
         var sp = services.BuildServiceProvider();
 
         await using var os = TestOS.Local(o =>
@@ -164,6 +168,7 @@ public sealed class SoftwareEngineeringComponentFacts
             o.Services = sp;
         });
         os.RegisterCatalog();
+        os.Register(typeof(SoftwareEngineeringModule).Assembly);
         os.Register<BehaviorHostNeuron>();
         os.Register<ConversationNeuron>();
         os.Register<MemoryNeuron>();
@@ -221,7 +226,7 @@ public sealed class SoftwareEngineeringComponentFacts
         Assert.Equal("skill:intochat/senior-csharp-ddd-architect", dddArchitectManifest.ExperienceId);
 
         var specialistHandles = await seeder.GetMountedSpecialistHandlesAsync(host, ct);
-        Assert.Equal(["architect", "software-engineering", "creative-director", "creative-studio"], specialistHandles);
+        Assert.Equal(["architect", "software-engineering", "creative-director", "creative-studio", "lottie-creator"], specialistHandles);
 
         // Second EnsureMountedAsync call is strictly idempotent.
         await seeder.EnsureMountedAsync(host, ct);
@@ -229,12 +234,8 @@ public sealed class SoftwareEngineeringComponentFacts
         Assert.Equal(firstMounted.Length, secondMounted.Length);
 
         var inoDefinition = InoAssistantDefinition.For(settings: null);
-        Assert.Contains("web_search", inoDefinition.Instructions, StringComparison.Ordinal);
-        Assert.Contains("web_read", inoDefinition.Instructions, StringComparison.Ordinal);
-        Assert.Contains("ino_workbench_delegate_mission", inoDefinition.Instructions, StringComparison.Ordinal);
-        Assert.Contains("Tier 0", inoDefinition.Instructions, StringComparison.Ordinal);
-        Assert.Contains("Tier 1", inoDefinition.Instructions, StringComparison.Ordinal);
-        Assert.Contains("Tier 2", inoDefinition.Instructions, StringComparison.Ordinal);
+        Assert.Contains("screen_compose", inoDefinition.Instructions, StringComparison.Ordinal);
+        Assert.Contains("Tool discipline", InoAssistantDefinition.BuildToolDisciplineLayer(1), StringComparison.Ordinal);
 
         var workbench = os.Brain.Get<IInoWorkbench>(IInoWorkbench.DefaultKey);
         var delegated = await workbench.DelegateMission(
@@ -265,7 +266,9 @@ public sealed class SoftwareEngineeringComponentFacts
             await Task.Delay(50, ct);
         }
 
-        Assert.NotNull(publishedRefinement);
+        var postMounted = await host.ListMounted(ct);
+        var intakeSnap = postMounted.FirstOrDefault(static m => m.ScriptId == "swe/intake");
+        Assert.True(publishedRefinement is not null, $"StoryRefinementRequested missing; swe/intake status={intakeSnap?.Status}, err={intakeSnap?.LastError}");
         Assert.Equal("billing-module", publishedRefinement!.ProjectSlug);
         Assert.Equal("billing-mvp", publishedRefinement.MilestoneSlug);
 

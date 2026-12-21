@@ -485,52 +485,58 @@ void main() {
       );
     });
 
-    test('NavigationCoordinator cancels stale concurrent navigations and clear()', () async {
-      final gate1 = Completer<bool>();
-      final gate2 = Completer<bool>();
-      var guardCount = 0;
-      final arrived = <String>[];
+    test(
+      'NavigationCoordinator cancels stale concurrent navigations and clear()',
+      () async {
+        final gate1 = Completer<bool>();
+        final gate2 = Completer<bool>();
+        var guardCount = 0;
+        final arrived = <String>[];
 
-      final nav = NavigationCoordinator(
-        onNavigate: (entry) async => arrived.add(entry.targetUri),
-        onDepartureGuard: (_, _, {required force}) {
-          guardCount++;
-          return guardCount == 1 ? gate1.future : gate2.future;
-        },
-      );
+        final nav = NavigationCoordinator(
+          onNavigate: (entry) async => arrived.add(entry.targetUri),
+          onDepartureGuard: (_, _, {required force}) {
+            guardCount++;
+            return guardCount == 1 ? gate1.future : gate2.future;
+          },
+        );
 
-      expect(await nav.navigateTo('app://a', triggerCallbacks: false), isTrue);
-      expect(arrived, isEmpty);
-      expect(
-        await nav.navigateTo('app://b', checkDepartureGuard: false),
-        isTrue,
-      );
-      expect(arrived, ['app://b']);
+        expect(
+          await nav.navigateTo('app://a', triggerCallbacks: false),
+          isTrue,
+        );
+        expect(arrived, isEmpty);
+        expect(
+          await nav.navigateTo('app://b', checkDepartureGuard: false),
+          isTrue,
+        );
+        expect(arrived, ['app://b']);
 
-      final back1 = nav.navigateBack();
-      final back2 = nav.navigateBack();
-      gate2.complete(true);
-      gate1.complete(true);
+        final back1 = nav.navigateBack();
+        final back2 = nav.navigateBack();
+        gate2.complete(true);
+        gate1.complete(true);
 
-      final results = await Future.wait([back1, back2]);
-      expect(results, [false, true]);
-      expect(nav.currentIndex, 0);
-      expect(nav.current?.targetUri, 'app://a');
-      expect(arrived, ['app://b', 'app://a']);
+        final results = await Future.wait([back1, back2]);
+        expect(results, [false, true]);
+        expect(nav.currentIndex, 0);
+        expect(nav.current?.targetUri, 'app://a');
+        expect(arrived, ['app://b', 'app://a']);
 
-      final clearGate = Completer<bool>();
-      final nav2 = NavigationCoordinator(
-        onNavigate: (entry) async => arrived.add(entry.targetUri),
-        onDepartureGuard: (_, _, {required force}) => clearGate.future,
-      );
-      await nav2.navigateTo('app://start');
-      final stale = nav2.navigateTo('app://stale');
-      nav2.clear();
-      clearGate.complete(true);
-      expect(await stale, isFalse);
-      expect(nav2.currentIndex, -1);
-      expect(nav2.entries, isEmpty);
-    });
+        final clearGate = Completer<bool>();
+        final nav2 = NavigationCoordinator(
+          onNavigate: (entry) async => arrived.add(entry.targetUri),
+          onDepartureGuard: (_, _, {required force}) => clearGate.future,
+        );
+        await nav2.navigateTo('app://start');
+        final stale = nav2.navigateTo('app://stale');
+        nav2.clear();
+        clearGate.complete(true);
+        expect(await stale, isFalse);
+        expect(nav2.currentIndex, -1);
+        expect(nav2.entries, isEmpty);
+      },
+    );
 
     testWidgets(
       'EmbeddedBrowser blocks file://, javascript:, data:, unix://, and empty-host URIs',

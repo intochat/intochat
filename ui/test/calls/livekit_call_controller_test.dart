@@ -668,8 +668,7 @@ void main() {
       final speakingAgent = _StubRemoteParticipant(
         identity: 'agent-AJ_999',
         name: 'Ino',
-        micEnabled:
-            false,
+        micEnabled: false,
         audioTrackPublications: [
           _StubRemoteAudioPublication(muted: false, subscribed: true),
         ],

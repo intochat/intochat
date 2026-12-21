@@ -103,7 +103,8 @@ class _TestSink implements WebSocketSink {
   @override
   Future<dynamic> addStream(Stream<dynamic> stream) => _inner.addStream(stream);
   @override
-  Future<dynamic> close([int? closeCode, String? closeReason]) => _inner.close();
+  Future<dynamic> close([int? closeCode, String? closeReason]) =>
+      _inner.close();
   @override
   Future<dynamic> get done => _inner.done;
 }

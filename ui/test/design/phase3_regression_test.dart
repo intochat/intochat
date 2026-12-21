@@ -165,7 +165,9 @@ void main() {
           FastChildControlKind.form,
         );
         expect(
-          parseFastChildControlKind('control.form', {'fields': const <Object?>[]}),
+          parseFastChildControlKind('control.form', {
+            'fields': const <Object?>[],
+          }),
           isNull,
         );
         expect(parseFastChildControlKind('control.form', const {}), isNull);
