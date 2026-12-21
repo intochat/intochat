@@ -50,14 +50,14 @@ public sealed class BrainAffinePlacementDirector : IPlacementDirector
     private static SiloAddress SelectTargetSilo(string brain, SiloAddress[] silos)
     {
         var bestSilo = silos[0];
-        ulong highestWeight = 0;
-        foreach (var silo in silos)
+        var highestWeight = ComputeWeight(brain, silos[0].ToParsableString());
+        for (var i = 1; i < silos.Length; i++)
         {
-            var weight = ComputeWeight(brain, silo.ToParsableString());
+            var weight = ComputeWeight(brain, silos[i].ToParsableString());
             if (weight > highestWeight)
             {
                 highestWeight = weight;
-                bestSilo = silo;
+                bestSilo = silos[i];
             }
         }
 

@@ -13,8 +13,6 @@ public readonly record struct SequencedOrleansPayload(
 
 public sealed class OrleansJsonCodec(JsonSerializerOptions options)
 {
-    private readonly JsonSerializerOptions _options = options ?? throw new ArgumentNullException(nameof(options));
-
     public OrleansUtf8Payload Encode<T>(T value)
         => new(Serialize(value));
 
@@ -35,5 +33,5 @@ public sealed class OrleansJsonCodec(JsonSerializerOptions options)
     }
 
     private JsonTypeInfo<T> GetTypeInfo<T>()
-        => (JsonTypeInfo<T>)_options.GetTypeInfo<T>();
+        => (JsonTypeInfo<T>)options.GetTypeInfo<T>();
 }

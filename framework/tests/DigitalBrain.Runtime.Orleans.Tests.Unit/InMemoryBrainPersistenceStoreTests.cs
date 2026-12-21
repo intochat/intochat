@@ -41,12 +41,12 @@ public sealed class InMemoryBrainPersistenceStoreTests
         var target = new NeuronId(brainId, "motor", "m1");
         var synapseId = new SynapseId("s-1");
 
-        using var graph1 = new PersistedSynapseGraph(brainId, store, codec);
-        var initial = new Synapse(synapseId, NeuronSelector.Any, NeuronSelector.For(target), 0.5f, plastic: true);
+        await using var graph1 = new PersistedSynapseGraph(brainId, store, codec);
+        var initial = new Synapse(synapseId, NeuronTarget.All, NeuronTarget.Of(target), 0.5f, canLearn: true);
         await graph1.ConnectAsync(initial, ct);
-        await graph1.SetAsync(initial.Reinforce(0.8f, 1.0f, 0.2f), ct);
+        await graph1.SetAsync(initial.Adapt(0.8f, 1.0f, 0.2f), ct);
 
-        using var graph2 = new PersistedSynapseGraph(brainId, store, codec);
+        await using var graph2 = new PersistedSynapseGraph(brainId, store, codec);
         await graph2.HydrateAsync(ct);
 
         var loaded = Assert.IsType<Synapse>(Assert.Single(graph2.GetSynapses()));

@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace DigitalBrain.Testing;
 
 public sealed class DelegateNeuron : NeuronBase
@@ -29,28 +27,25 @@ public sealed class DelegateNeuron : NeuronBase
 
     public int ActivationCount => Volatile.Read(ref _activationCount);
 
-    public override async IAsyncEnumerable<Signal> ReactAsync(
+    public override IAsyncEnumerable<Signal> ReactAsync(
         IReadOnlyList<SignalEnvelope> stimuli,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        CancellationToken ct = default)
     {
         _ = Interlocked.Increment(ref _activationCount);
-        await foreach (var emitted in _handler(stimuli, ct))
-        {
-            yield return emitted;
-        }
+        return _handler(stimuli, ct);
     }
 
     private static Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> WrapSync(
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler)
     {
         ArgumentNullException.ThrowIfNull(syncHandler);
-        return (stimuli, ct) => EnumerateSyncAsync(stimuli, syncHandler, ct);
+        return (stimuli, ct) => EnumerateSync(stimuli, syncHandler, ct).ToAsyncEnumerable();
     }
 
-    private static async IAsyncEnumerable<Signal> EnumerateSyncAsync(
+    private static IEnumerable<Signal> EnumerateSync(
         IReadOnlyList<SignalEnvelope> stimuli,
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler,
-        [EnumeratorCancellation] CancellationToken ct)
+        CancellationToken ct)
     {
         foreach (var stimulus in stimuli)
         {
@@ -60,7 +55,5 @@ public sealed class DelegateNeuron : NeuronBase
                 yield return signal;
             }
         }
-
-        await Task.CompletedTask;
     }
 }

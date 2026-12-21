@@ -82,17 +82,34 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         var routes = new List<SynapseRoute>();
         if (snapshot.ByExact.TryGetValue((sourceId.Type, sourceId.Key), out var exact))
         {
-            AppendMatching(exact, sourceId, meaning, routes);
+            AppendNonSelf(exact);
         }
 
         if (snapshot.ByType.TryGetValue(sourceId.Type, out var byType))
         {
-            AppendMatching(byType, sourceId, meaning, routes);
+            AppendNonSelf(byType);
         }
 
-        AppendMatching(snapshot.General, sourceId, meaning, routes);
+        foreach (var route in snapshot.General)
+        {
+            if (route.Target.Id != sourceId && route.Synapse.Source.Matches(sourceId, meaning))
+            {
+                routes.Add(route);
+            }
+        }
+
         return routes;
+
+        void AppendNonSelf(SynapseRoute[] bucket)
+        {
+            foreach (var route in bucket)
+            {
+                if (route.Target.Id != sourceId) { routes.Add(route); }
+            }
+        }
     }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private RoutingSnapshot GetSnapshot()
     {
@@ -101,18 +118,6 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
         lock (_gate)
         {
             return _snapshot ??= RoutingSnapshot.Build(_neurons, _synapses);
-        }
-    }
-
-    private static void AppendMatching(
-        SynapseRoute[] candidates,
-        NeuronId sourceId,
-        Embedding? meaning,
-        List<SynapseRoute> routes)
-    {
-        foreach (var route in candidates)
-        {
-            if (route.Synapse.Source.Matches(sourceId, meaning)) { routes.Add(route); }
         }
     }
 
@@ -166,19 +171,24 @@ public sealed class InMemorySynapseGraph : ISynapseGraph
             List<SynapseRoute> general,
             List<SynapseRoute> external)
         {
-            var src = route.Synapse.Source;
-            if (src.MatchesExternal) { external.Add(route); }
-            if (src.Type is not null && src.Key is not null)
+            switch (route.Synapse.Source)
             {
-                AddToBucket(byExact, (src.Type, src.Key), route);
-            }
-            else if (src.Type is not null)
-            {
-                AddToBucket(byType, src.Type, route);
-            }
-            else
-            {
-                general.Add(route);
+                case NeuronTarget.Any:
+                    external.Add(route);
+                    general.Add(route);
+                    break;
+                case NeuronTarget.Exact exact:
+                    AddToBucket(byExact, (exact.Type, exact.Key), route);
+                    break;
+                case NeuronTarget.ByType type:
+                    AddToBucket(byType, type.Type, route);
+                    break;
+                case NeuronTarget.Near:
+                    general.Add(route);
+                    break;
+                default:
+                    general.Add(route);
+                    break;
             }
         }
 

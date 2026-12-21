@@ -48,6 +48,9 @@ public readonly record struct BrainId : IParsable<BrainId>
 
     public string Value { get; }
 
+    [JsonIgnore]
+    public bool IsEmpty => string.IsNullOrEmpty(Value);
+
     public static BrainId Parse(string s, IFormatProvider? provider = null)
         => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid BrainId.");
 
@@ -70,7 +73,7 @@ public readonly record struct NeuronId : IParsable<NeuronId>
 {
     public NeuronId(BrainId brain, string type, string key)
     {
-        if (string.IsNullOrEmpty(brain.Value)) { throw new ArgumentException("NeuronId requires a valid BrainId.", nameof(brain)); }
+        if (brain.IsEmpty) { throw new ArgumentException("NeuronId requires a valid BrainId.", nameof(brain)); }
         if (!IdGuard.IsValidNeuronType(type)) { throw new ArgumentException("NeuronId type must be 1-128 printable characters without '/'.", nameof(type)); }
         if (!IdGuard.IsValidNeuronKey(key)) { throw new ArgumentException("NeuronId key must be 1-256 printable characters without leading/trailing '/' or '//'.", nameof(key)); }
 
@@ -84,6 +87,9 @@ public readonly record struct NeuronId : IParsable<NeuronId>
     public string Type { get; }
 
     public string Key { get; }
+
+    [JsonIgnore]
+    public bool IsEmpty => Brain.IsEmpty;
 
     public static NeuronId Parse(string s, IFormatProvider? provider = null)
         => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid NeuronId (expected 'brain/type/key').");
@@ -113,7 +119,7 @@ public readonly record struct NeuronId : IParsable<NeuronId>
         return true;
     }
 
-    public override string ToString() => string.IsNullOrEmpty(Brain.Value) ? string.Empty : $"{Brain.Value}/{Type}/{Key}";
+    public override string ToString() => IsEmpty ? string.Empty : $"{Brain.Value}/{Type}/{Key}";
 }
 
 [JsonConverter(typeof(ParsableStringJsonConverter<SynapseId>))]
@@ -126,6 +132,9 @@ public readonly record struct SynapseId : IParsable<SynapseId>
     }
 
     public string Value { get; }
+
+    [JsonIgnore]
+    public bool IsEmpty => string.IsNullOrEmpty(Value);
 
     public static SynapseId Parse(string s, IFormatProvider? provider = null)
         => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid SynapseId.");

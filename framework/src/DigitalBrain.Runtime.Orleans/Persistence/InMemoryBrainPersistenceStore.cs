@@ -6,7 +6,7 @@ namespace DigitalBrain.Runtime.Orleans.Persistence;
 public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
 {
     private readonly ConcurrentDictionary<SignalStreamTopic, TopicWal> _signalWals = new();
-    private readonly ConcurrentDictionary<BrainId, BrainSynapseTable> _synapses = new();
+    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<SynapseId, PersistedSynapseRecord>> _synapses = new();
     private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _cursors = new();
 
     public ValueTask<long> AppendSignalWalAsync(
@@ -40,22 +40,22 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(record);
-        var table = _synapses.GetOrAdd(brainId, static _ => new BrainSynapseTable());
-        table.Upsert(record);
+        var table = _synapses.GetOrAdd(brainId, static _ => new ConcurrentDictionary<SynapseId, PersistedSynapseRecord>());
+        table[record.SynapseId] = record;
         return ValueTask.CompletedTask;
     }
 
     public ValueTask<bool> DeleteSynapseAsync(BrainId brainId, SynapseId synapseId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(_synapses.TryGetValue(brainId, out var table) && table.Delete(synapseId));
+        return ValueTask.FromResult(_synapses.TryGetValue(brainId, out var table) && table.TryRemove(synapseId, out _));
     }
 
     public ValueTask<IReadOnlyList<PersistedSynapseRecord>> LoadSynapsesAsync(BrainId brainId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         return ValueTask.FromResult<IReadOnlyList<PersistedSynapseRecord>>(
-            _synapses.TryGetValue(brainId, out var table) ? table.LoadAll() : []);
+            _synapses.TryGetValue(brainId, out var table) ? [.. table.Values] : []);
     }
 
     public ValueTask CommitStreamCursorAsync(
@@ -104,27 +104,6 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
                 var count = Math.Min(maxCount, _entries.Count - start);
                 return count <= 0 ? [] : _entries.GetRange(start, count);
             }
-        }
-    }
-
-    private sealed class BrainSynapseTable
-    {
-        private readonly Lock _gate = new();
-        private readonly Dictionary<SynapseId, PersistedSynapseRecord> _rows = [];
-
-        public void Upsert(PersistedSynapseRecord record)
-        {
-            lock (_gate) { _rows[record.SynapseId] = record; }
-        }
-
-        public bool Delete(SynapseId synapseId)
-        {
-            lock (_gate) { return _rows.Remove(synapseId); }
-        }
-
-        public IReadOnlyList<PersistedSynapseRecord> LoadAll()
-        {
-            lock (_gate) { return [.. _rows.Values]; }
         }
     }
 }

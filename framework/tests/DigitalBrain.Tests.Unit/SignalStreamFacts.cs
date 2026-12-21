@@ -1,4 +1,3 @@
-using DigitalBrain.Configuration;
 using DigitalBrain.Streams;
 using Xunit;
 
@@ -10,8 +9,8 @@ public sealed class SignalStreamFacts
     public async Task DurableCursorResumesWithoutLossAndWaitBackpressureDeliversAll()
     {
         var ct = TestContext.Current.CancellationToken;
-        var config = BrainConfig.Default with { MaxRetainedSignalsPerTopic = 64, SubscriberBufferCapacity = 16, BackpressureMode = StreamBackpressureMode.Wait };
-        await using var stream = new InMemorySignalStream(config);
+        var options = InMemorySignalStreamOptions.Default with { MaxRetainedPerTopic = 64, SubscriberBufferCapacity = 16, BackpressureMode = StreamBackpressureMode.Wait };
+        await using var stream = new InMemorySignalStream(options);
         var topic = new SignalStreamTopic(new BrainId("stream-brain"), SignalTypes.Of<PingSignal>());
         const string subId = "consumer-1";
 

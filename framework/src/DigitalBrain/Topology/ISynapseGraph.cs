@@ -4,7 +4,7 @@ namespace DigitalBrain.Topology;
 
 public readonly record struct SynapseRoute(ISynapse Synapse, NeuronDescriptor Target);
 
-public interface ISynapseGraph
+public interface ISynapseGraph : IAsyncDisposable
 {
     void RegisterNeuron(NeuronDescriptor neuron);
 

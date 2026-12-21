@@ -12,12 +12,13 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
     public void Configure(ISiloBuilder siloBuilder)
     {
         _ = siloBuilder
-            .UseDigitalBrainOrleans(registry =>
-            {
-                _ = registry
-                    .RegisterSignal<IntegrationAskSignal>("test.int.ask@1", IntegrationTestSignalJsonContext.Default)
-                    .RegisterSignal<IntegrationReplySignal>("test.int.reply@1", IntegrationTestSignalJsonContext.Default);
-            })
+            .UseDigitalBrainOrleans(
+                configureRegistry: registry =>
+                {
+                    _ = registry
+                        .RegisterSignal<IntegrationAskSignal>("test.int.ask@1", IntegrationTestSignalJsonContext.Default)
+                        .RegisterSignal<IntegrationReplySignal>("test.int.reply@1", IntegrationTestSignalJsonContext.Default);
+                })
             .AddDigitalBrainNeuron("echo", static (_, id) => new CatalogEchoNeuron(id));
     }
 
@@ -57,7 +58,7 @@ public sealed class MultiSiloOrleansTests
                 var echoId = new NeuronId(brainId, "echo", "e1");
                 await brain.MountAsync(new MultiSiloConfigurator.CatalogEchoNeuron(echoId), ct);
                 await brain.ConnectAsync(
-                    new Synapse(new SynapseId($"s-{i}"), NeuronSelector.Any, NeuronSelector.For(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()),
+                    new Synapse(new SynapseId($"s-{i}"), NeuronTarget.All, NeuronTarget.Of(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()),
                     ct);
 
                 var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal($"msg-{i}"), ct: ct);

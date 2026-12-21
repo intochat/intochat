@@ -2,35 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain;
 
-public sealed record NeuronSelector(
-    string? Type = null,
-    string? Key = null,
-    Embedding? NearMeaning = null,
-    float MinSimilarity = 0f)
-{
-    public static NeuronSelector Any { get; } = new();
-
-    public static NeuronSelector For(NeuronId id) => new(id.Type, id.Key);
-
-    public static NeuronSelector ForAddress(string type, string key) => new(type, key);
-
-    public static NeuronSelector ForType(string type) => new(type);
-
-    public static NeuronSelector Near(Embedding meaning, float minSimilarity)
-    {
-        ArgumentNullException.ThrowIfNull(meaning);
-        return new NeuronSelector(NearMeaning: meaning, MinSimilarity: Math.Clamp(minSimilarity, -1f, 1f));
-    }
-
-    [JsonIgnore]
-    public bool MatchesExternal => Type is null && Key is null && NearMeaning is null;
-
-    public bool Matches(NeuronId id, Embedding? meaning = null)
-        => (Type is null || string.Equals(id.Type, Type, StringComparison.Ordinal))
-            && (Key is null || string.Equals(id.Key, Key, StringComparison.Ordinal))
-            && (NearMeaning is null || NearMeaning.Matches(meaning, MinSimilarity));
-}
-
 public readonly record struct SynapseContext(
     SignalEnvelope Stimulus,
     float SourceActivation,
@@ -40,27 +11,27 @@ public readonly record struct SynapseContext(
 public readonly record struct SynapseEffect(
     float Current = 0f,
     bool Veto = false,
-    bool RecordPlasticity = false)
+    bool TrackLearning = false)
 {
     public static SynapseEffect None => default;
 
     public static SynapseEffect Block => new(Veto: true);
 
-    public static SynapseEffect Conduct(float current, bool plastic = false)
-        => new(current, false, plastic);
+    public static SynapseEffect Conduct(float current, bool trackLearning = false)
+        => new(current, false, trackLearning);
 }
 
 public interface ISynapse
 {
     SynapseId Id { get; }
 
-    NeuronSelector Source { get; }
+    NeuronTarget Source { get; }
 
-    NeuronSelector Target { get; }
+    NeuronTarget Target { get; }
 
     SynapseEffect Evaluate(in SynapseContext context);
 
-    ISynapse Reinforce(float outcome, float eligibility, float learningRate) => this;
+    ISynapse Adapt(float reward, float contribution, float learningRate) => this;
 }
 
 public sealed record Synapse : ISynapse
@@ -68,17 +39,17 @@ public sealed record Synapse : ISynapse
     [JsonConstructor]
     public Synapse(
         SynapseId id,
-        NeuronSelector source,
-        NeuronSelector target,
+        NeuronTarget source,
+        NeuronTarget target,
         float baseWeight,
         float learnedDelta = 0f,
-        bool plastic = false,
+        bool canLearn = false,
         string? signalType = null)
     {
-        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("Synapse requires a valid SynapseId.", nameof(id)); }
+        if (id.IsEmpty) { throw new ArgumentException("Synapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        if (!float.IsFinite(baseWeight) || MathF.Abs(baseWeight) <= DgiMath.Epsilon || baseWeight < -1f || baseWeight > 1f)
+        if (!float.IsFinite(baseWeight) || MathF.Abs(baseWeight) <= 1e-6f || baseWeight is < -1f or > 1f)
         {
             throw new ArgumentOutOfRangeException(nameof(baseWeight), "BaseWeight must be a non-zero finite value in [-1, 1].");
         }
@@ -89,21 +60,21 @@ public sealed record Synapse : ISynapse
         Target = target;
         BaseWeight = baseWeight;
         LearnedDelta = Math.Clamp(learnedDelta, -2f, 2f);
-        Plastic = plastic;
+        CanLearn = canLearn;
         SignalType = signalType;
     }
 
     public SynapseId Id { get; }
 
-    public NeuronSelector Source { get; }
+    public NeuronTarget Source { get; }
 
-    public NeuronSelector Target { get; }
+    public NeuronTarget Target { get; }
 
     public float BaseWeight { get; }
 
     public float LearnedDelta { get; }
 
-    public bool Plastic { get; }
+    public bool CanLearn { get; }
 
     public string? SignalType { get; }
 
@@ -118,27 +89,27 @@ public sealed record Synapse : ISynapse
         }
 
         var current = context.SourceActivation * EffectiveWeight;
-        return MathF.Abs(current) <= DgiMath.Epsilon ? SynapseEffect.None : SynapseEffect.Conduct(current, Plastic);
+        return MathF.Abs(current) <= 1e-6f ? SynapseEffect.None : SynapseEffect.Conduct(current, CanLearn);
     }
 
-    public ISynapse Reinforce(float outcome, float eligibility, float learningRate)
+    public ISynapse Adapt(float reward, float contribution, float learningRate)
     {
-        if (!Plastic) { return this; }
-        var step = learningRate * outcome * eligibility * (1f - MathF.Abs(EffectiveWeight));
+        if (!CanLearn) { return this; }
+        var step = learningRate * reward * contribution * (1f - MathF.Abs(EffectiveWeight));
         var nextEffective = Math.Clamp(EffectiveWeight + step, -1f, 1f);
         var nextDelta = nextEffective - BaseWeight;
-        return MathF.Abs(nextDelta - LearnedDelta) <= DgiMath.Epsilon
+        return MathF.Abs(nextDelta - LearnedDelta) <= 1e-6f
             ? this
-            : new Synapse(Id, Source, Target, BaseWeight, nextDelta, Plastic, SignalType);
+            : new Synapse(Id, Source, Target, BaseWeight, nextDelta, CanLearn, SignalType);
     }
 }
 
 public sealed record VetoSynapse : ISynapse
 {
     [JsonConstructor]
-    public VetoSynapse(SynapseId id, NeuronSelector source, NeuronSelector target, string? signalType = null)
+    public VetoSynapse(SynapseId id, NeuronTarget source, NeuronTarget target, string? signalType = null)
     {
-        if (string.IsNullOrEmpty(id.Value)) { throw new ArgumentException("VetoSynapse requires a valid SynapseId.", nameof(id)); }
+        if (id.IsEmpty) { throw new ArgumentException("VetoSynapse requires a valid SynapseId.", nameof(id)); }
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
         Id = id;
@@ -149,9 +120,9 @@ public sealed record VetoSynapse : ISynapse
 
     public SynapseId Id { get; }
 
-    public NeuronSelector Source { get; }
+    public NeuronTarget Source { get; }
 
-    public NeuronSelector Target { get; }
+    public NeuronTarget Target { get; }
 
     public string? SignalType { get; }
 

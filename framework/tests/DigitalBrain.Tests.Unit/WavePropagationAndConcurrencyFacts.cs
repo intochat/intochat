@@ -23,8 +23,8 @@ public sealed class WavePropagationAndConcurrencyFacts
 
         await host.Brain.MountAsync(n1, ct);
         await host.Brain.MountAsync(n2, ct);
-        await host.Brain.ConnectAsync(new Synapse(new SynapseId("s1"), NeuronSelector.Any, NeuronSelector.For(n1.Id), 0.9f, signalType: SignalTypes.Of<PingSignal>()), ct);
-        await host.Brain.ConnectAsync(new Synapse(new SynapseId("s2"), NeuronSelector.Any, NeuronSelector.For(n2.Id), 0.6f, signalType: SignalTypes.Of<PingSignal>()), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("s1"), NeuronTarget.All, NeuronTarget.Of(n1.Id), 0.9f, signalType: SignalTypes.Of<PingSignal>()), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("s2"), NeuronTarget.All, NeuronTarget.Of(n2.Id), 0.6f, signalType: SignalTypes.Of<PingSignal>()), ct);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(5));
@@ -43,17 +43,46 @@ public sealed class WavePropagationAndConcurrencyFacts
         var target = new DelegateNeuron(targetId, _ => [new PongSignal("fired")], threshold: 0.6f);
 
         await host.Brain.MountAsync(target, ct);
-        await host.Brain.ConnectAsync(new Synapse(new SynapseId("w1"), NeuronSelector.Any, NeuronSelector.For(targetId), 0.4f), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("w1"), NeuronTarget.All, NeuronTarget.Of(targetId), 0.4f), ct);
 
         var singleWave = await host.StimulateAndRecordAsync(new PingSignal("one"), ct: ct);
-        WaveAssertions.AssertNotActivated(target);
+        target.AssertNotActivated();
         Assert.DoesNotContain(singleWave, static e => e.Payload is PongSignal);
 
-        await host.Brain.ConnectAsync(new Synapse(new SynapseId("w2"), NeuronSelector.Any, NeuronSelector.For(targetId), 0.4f), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("w2"), NeuronTarget.All, NeuronTarget.Of(targetId), 0.4f), ct);
         var combinedWave = await host.StimulateAndRecordAsync(new PingSignal("two"), ct: ct);
 
-        var pong = WaveAssertions.AssertFired<PongSignal>(combinedWave);
+        var pong = combinedWave.AssertFired<PongSignal>();
         Assert.Equal("fired", pong.From);
+    }
+
+    [Fact]
+    public async Task SelfLoopRoutesAreExcludedAcrossExactTypeAndGeneralBuckets()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = TestBrainHost.Create("no-self-loop-brain");
+        var concept = new Embedding("space", [1f, 0f]).ToUnit();
+        var emitterId = new NeuronId(host.Brain.Id, "peer", "p1");
+        var peerId = new NeuronId(host.Brain.Id, "peer", "p2");
+        var emitter = new DelegateNeuron(
+            emitterId,
+            env => env.Payload is PingSignal { Label: "start" } ? [new PingSignal("hop")] : [new PongSignal("self-loop")],
+            meaning: concept);
+        var peer = new DelegateNeuron(peerId, _ => [new PongSignal("peer")], meaning: concept);
+
+        var pingType = SignalTypes.Of<PingSignal>();
+        await host.Brain.MountAsync(emitter, ct);
+        await host.Brain.MountAsync(peer, ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("entry"), NeuronTarget.All, NeuronTarget.Of(emitterId), 0.9f, signalType: pingType), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("self-exact"), NeuronTarget.Of(emitterId), NeuronTarget.Of(emitterId), 0.9f, signalType: pingType), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("self-type"), NeuronTarget.OfType("peer"), NeuronTarget.OfType("peer"), 0.9f, signalType: pingType), ct);
+        await host.Brain.ConnectAsync(new Synapse(new SynapseId("self-near"), NeuronTarget.SimilarTo(concept, 0.9f), NeuronTarget.SimilarTo(concept, 0.9f), 0.9f, signalType: pingType), ct);
+
+        var wave = await host.StimulateAndRecordAsync(new PingSignal("start"), ct: ct);
+
+        Assert.Equal(1, emitter.ActivationCount);
+        Assert.Equal(1, peer.ActivationCount);
+        Assert.DoesNotContain(wave.Select(static e => e.Payload).OfType<PongSignal>(), static p => p.From == "self-loop");
     }
 
     private static DelegateNeuron CreateBarrierNeuron(

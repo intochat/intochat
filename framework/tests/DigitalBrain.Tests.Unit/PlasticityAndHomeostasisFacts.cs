@@ -18,12 +18,12 @@ public sealed class PlasticityAndHomeostasisFacts
 
         await host.Brain.MountAsync(new DelegateNeuron(vetoedId, _ => [new PongSignal("v")]), ct);
         await host.Brain.MountAsync(new DelegateNeuron(subId, _ => [new PongSignal("s")], threshold: 0.95f), ct);
-        await host.Brain.ConnectAsync(new Synapse(vetoSyn, NeuronSelector.Any, NeuronSelector.For(vetoedId), 0.7f, plastic: true), ct);
-        await host.Brain.ConnectAsync(new VetoSynapse(new SynapseId("v-guard"), NeuronSelector.Any, NeuronSelector.For(vetoedId)), ct);
-        await host.Brain.ConnectAsync(new Synapse(subSyn, NeuronSelector.Any, NeuronSelector.For(subId), 0.2f, plastic: true), ct);
+        await host.Brain.ConnectAsync(new Synapse(vetoSyn, NeuronTarget.All, NeuronTarget.Of(vetoedId), 0.7f, canLearn: true), ct);
+        await host.Brain.ConnectAsync(new VetoSynapse(new SynapseId("v-guard"), NeuronTarget.All, NeuronTarget.Of(vetoedId)), ct);
+        await host.Brain.ConnectAsync(new Synapse(subSyn, NeuronTarget.All, NeuronTarget.Of(subId), 0.2f, canLearn: true), ct);
 
         var wave = await host.StimulateAndRecordAsync(new PingSignal("probe"), ct: ct);
-        await host.Brain.FeedbackAsync(wave[0].TraceId, 1f, ct);
+        await host.Brain.LearnAsync(wave[0].TraceId, 1f, ct);
 
         Assert.All(host.Brain.GetSynapses().OfType<Synapse>(), s => Assert.Equal(0f, s.LearnedDelta));
         host.AssertSynapseEffectiveWeight(vetoSyn, 0.7f);
@@ -39,15 +39,16 @@ public sealed class PlasticityAndHomeostasisFacts
         var synId = new SynapseId("syn-plastic");
 
         await host.Brain.MountAsync(new DelegateNeuron(targetId, _ => [new PongSignal("ok")]), ct);
-        await host.Brain.ConnectAsync(new Synapse(synId, NeuronSelector.Any, NeuronSelector.For(targetId), 0.5f, plastic: true), ct);
+        await host.Brain.ConnectAsync(new Synapse(synId, NeuronTarget.All, NeuronTarget.Of(targetId), 0.5f, canLearn: true), ct);
 
         var wave1 = await host.StimulateAndRecordAsync(new PingSignal("good"), ct: ct);
-        await host.Brain.FeedbackAsync(wave1[0].TraceId, 1f, ct);
+        await host.Brain.LearnAsync(wave1[0].TraceId, 1f, ct);
+        host.Brain.AssertLearnedDeltaPositive(synId);
         var afterPositive = host.GetSynapseEffectiveWeight(synId);
         Assert.True(afterPositive > 0.5f);
 
         var wave2 = await host.StimulateAndRecordAsync(new PingSignal("bad"), ct: ct);
-        await host.Brain.FeedbackAsync(wave2[0].TraceId, -1f, ct);
+        await host.Brain.LearnAsync(wave2[0].TraceId, -1f, ct);
         var afterNegative = host.GetSynapseEffectiveWeight(synId);
         Assert.True(afterNegative < afterPositive);
     }
@@ -60,11 +61,11 @@ public sealed class PlasticityAndHomeostasisFacts
         var brainId = new BrainId("plasticity-set-brain");
         var targetId = new NeuronId(brainId, "worker", "t1");
         var synId = new SynapseId("syn-set");
-        var initial = new Synapse(synId, NeuronSelector.Any, NeuronSelector.For(targetId), 0.5f, plastic: true);
+        var initial = new Synapse(synId, NeuronTarget.All, NeuronTarget.Of(targetId), 0.5f, canLearn: true);
 
         graph.RegisterNeuron(new NeuronDescriptor(targetId, 0.25f));
         await graph.ConnectAsync(initial, ct);
-        await graph.SetAsync(initial.Reinforce(1f, 1f, 0.2f), ct);
+        await graph.SetAsync(initial.Adapt(1f, 1f, 0.2f), ct);
 
         Assert.True(graph.TryGetSynapse(synId, out var updated));
         var plastic = Assert.IsType<Synapse>(updated);
