@@ -10,9 +10,11 @@ public sealed record SignalEnvelope(
     NeuronId? Publisher,
     Signal Payload)
 {
-    public SignalTypeId SignalType => SignalTypeId.FromClrType(Payload.GetType());
+    private readonly SignalTypeMetadata _metadata = SignalTypeId.InspectClrType(Payload.GetType());
 
-    public bool IsEphemeral => Attribute.IsDefined(Payload.GetType(), typeof(EphemeralSignalAttribute));
+    public SignalTypeId SignalType => _metadata.TypeId;
+
+    public bool IsEphemeral => _metadata.IsEphemeral;
 }
 
 public sealed record StimulusOptions(

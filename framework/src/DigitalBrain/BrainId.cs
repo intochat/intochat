@@ -1,20 +1,23 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using DigitalBrain.Serialization;
 
 namespace DigitalBrain;
 
-[JsonConverter(typeof(BrainIdJsonConverter))]
-public readonly record struct BrainId
+[JsonConverter(typeof(ParsableStringJsonConverter<BrainId>))]
+public readonly record struct BrainId : IParsable<BrainId>
 {
-    private static readonly SearchValues<char> DisallowedChars = SearchValues.Create("!?*<>|\"/\\:");
+    private const string DisallowedCharactersText = "!?*<>|\"/\\:";
+    private static readonly SearchValues<char> DisallowedChars = SearchValues.Create(DisallowedCharactersText);
 
     public BrainId(string value)
     {
         if (!IsValid(value))
         {
-            throw new ArgumentException("BrainId must be 1-200 printable characters without '/', '\\', or ':'.", nameof(value));
+            throw new ArgumentException(
+                $"BrainId must be 1-200 printable characters and exclude '{DisallowedCharactersText}'.",
+                nameof(value));
         }
 
         Value = value;
@@ -22,14 +25,14 @@ public readonly record struct BrainId
 
     public string Value { get; }
 
-    public static BrainId Parse(string text)
-        => TryParse(text, out var id) ? id : throw new FormatException($"'{text}' is not a valid BrainId.");
+    public static BrainId Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid BrainId.");
 
-    public static bool TryParse([NotNullWhen(true)] string? text, out BrainId id)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out BrainId result)
     {
-        id = default;
-        if (!IsValid(text)) { return false; }
-        id = new BrainId(text);
+        result = default;
+        if (!IsValid(s)) { return false; }
+        result = new BrainId(s);
         return true;
     }
 
@@ -40,21 +43,4 @@ public readonly record struct BrainId
            && !value.Any(char.IsControl);
 
     public override string ToString() => Value ?? string.Empty;
-}
-
-public sealed class BrainIdJsonConverter : JsonConverter<BrainId>
-{
-    public override BrainId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        var text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
-        return BrainId.TryParse(text, out var id)
-            ? id
-            : throw new JsonException($"'{text}' is not a valid BrainId.");
-    }
-
-    public override void Write(Utf8JsonWriter writer, BrainId value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
 }

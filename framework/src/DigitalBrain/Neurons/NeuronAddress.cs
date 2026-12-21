@@ -1,11 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using DigitalBrain.Serialization;
+using DigitalBrain.Vectors;
 
 namespace DigitalBrain;
 
-[JsonConverter(typeof(NeuronTypeJsonConverter))]
-public readonly record struct NeuronType
+[JsonConverter(typeof(ParsableStringJsonConverter<NeuronType>))]
+public readonly record struct NeuronType : IParsable<NeuronType>
 {
     public NeuronType(string value)
     {
@@ -19,14 +20,14 @@ public readonly record struct NeuronType
 
     public string Value { get; }
 
-    public static NeuronType Parse(string text)
-        => TryParse(text, out var type) ? type : throw new FormatException($"'{text}' is not a valid NeuronType.");
+    public static NeuronType Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var type) ? type : throw new FormatException($"'{s}' is not a valid NeuronType.");
 
-    public static bool TryParse([NotNullWhen(true)] string? text, out NeuronType type)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out NeuronType result)
     {
-        type = default;
-        if (!IsValid(text)) { return false; }
-        type = new NeuronType(text);
+        result = default;
+        if (!IsValid(s)) { return false; }
+        result = new NeuronType(s);
         return true;
     }
 
@@ -38,22 +39,8 @@ public readonly record struct NeuronType
     public override string ToString() => Value ?? string.Empty;
 }
 
-public sealed class NeuronTypeJsonConverter : JsonConverter<NeuronType>
-{
-    public override NeuronType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => NeuronType.TryParse(reader.GetString(), out var type)
-            ? type
-            : throw new JsonException("Invalid NeuronType JSON value.");
-
-    public override void Write(Utf8JsonWriter writer, NeuronType value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
-}
-
-[JsonConverter(typeof(NeuronKeyJsonConverter))]
-public readonly record struct NeuronKey
+[JsonConverter(typeof(ParsableStringJsonConverter<NeuronKey>))]
+public readonly record struct NeuronKey : IParsable<NeuronKey>
 {
     public NeuronKey(string value)
     {
@@ -67,14 +54,14 @@ public readonly record struct NeuronKey
 
     public string Value { get; }
 
-    public static NeuronKey Parse(string text)
-        => TryParse(text, out var key) ? key : throw new FormatException($"'{text}' is not a valid NeuronKey.");
+    public static NeuronKey Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var key) ? key : throw new FormatException($"'{s}' is not a valid NeuronKey.");
 
-    public static bool TryParse([NotNullWhen(true)] string? text, out NeuronKey key)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out NeuronKey result)
     {
-        key = default;
-        if (!IsValid(text)) { return false; }
-        key = new NeuronKey(text);
+        result = default;
+        if (!IsValid(s)) { return false; }
+        result = new NeuronKey(s);
         return true;
     }
 
@@ -89,22 +76,8 @@ public readonly record struct NeuronKey
     public override string ToString() => Value ?? string.Empty;
 }
 
-public sealed class NeuronKeyJsonConverter : JsonConverter<NeuronKey>
-{
-    public override NeuronKey Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => NeuronKey.TryParse(reader.GetString(), out var key)
-            ? key
-            : throw new JsonException("Invalid NeuronKey JSON value.");
-
-    public override void Write(Utf8JsonWriter writer, NeuronKey value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
-}
-
-[JsonConverter(typeof(NeuronIdJsonConverter))]
-public readonly record struct NeuronId
+[JsonConverter(typeof(ParsableStringJsonConverter<NeuronId>))]
+public readonly record struct NeuronId : IParsable<NeuronId>
 {
     public NeuronId(BrainId brain, NeuronType type, NeuronKey key)
     {
@@ -122,48 +95,36 @@ public readonly record struct NeuronId
 
     public NeuronKey Key { get; }
 
-    public static NeuronId Parse(string text)
-        => TryParse(text, out var id) ? id : throw new FormatException($"'{text}' is not a valid NeuronId (expected 'brain/type/key').");
+    public static NeuronId Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var id)
+            ? id
+            : throw new FormatException($"'{s}' is not a valid NeuronId (expected 'brain/type/key').");
 
-    public static bool TryParse([NotNullWhen(true)] string? text, out NeuronId id)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out NeuronId result)
     {
-        id = default;
-        if (string.IsNullOrWhiteSpace(text)) { return false; }
-        var first = text.IndexOf('/', StringComparison.Ordinal);
+        result = default;
+        if (string.IsNullOrWhiteSpace(s)) { return false; }
+        var first = s.IndexOf('/', StringComparison.Ordinal);
         if (first <= 0) { return false; }
-        var second = text.IndexOf('/', first + 1);
-        if (second <= first + 1 || second >= text.Length - 1) { return false; }
+        var second = s.IndexOf('/', first + 1);
+        if (second <= first + 1 || second >= s.Length - 1) { return false; }
 
-        if (!BrainId.TryParse(text[..first], out var brain)
-            || !NeuronType.TryParse(text[(first + 1)..second], out var type)
-            || !NeuronKey.TryParse(text[(second + 1)..], out var key))
+        if (!BrainId.TryParse(s[..first], provider, out var brain)
+            || !NeuronType.TryParse(s[(first + 1)..second], provider, out var type)
+            || !NeuronKey.TryParse(s[(second + 1)..], provider, out var key))
         {
             return false;
         }
 
-        id = new NeuronId(brain, type, key);
+        result = new NeuronId(brain, type, key);
         return true;
     }
 
     public override string ToString() => Type.Value is null ? string.Empty : $"{Brain.Value}/{Type.Value}/{Key.Value}";
 }
 
-public sealed class NeuronIdJsonConverter : JsonConverter<NeuronId>
-{
-    public override NeuronId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => NeuronId.TryParse(reader.GetString(), out var id)
-            ? id
-            : throw new JsonException("Invalid NeuronId JSON value.");
-
-    public override void Write(Utf8JsonWriter writer, NeuronId value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
-}
-
-[JsonConverter(typeof(ActivationThresholdJsonConverter))]
-public readonly record struct ActivationThreshold
+[JsonConverter(typeof(SingleScalarJsonConverter<ActivationThreshold>))]
+public readonly record struct ActivationThreshold : IScalarValue<ActivationThreshold, float>
 {
     public static ActivationThreshold Default { get; } = new(0.25f);
 
@@ -179,47 +140,24 @@ public readonly record struct ActivationThreshold
 
     public float Value { get; }
 
+    public static ActivationThreshold CreateChecked(float value) => new(value);
+
     public bool IsReachedBy(float squashedActivation) => squashedActivation >= Value;
 }
 
-public sealed class ActivationThresholdJsonConverter : JsonConverter<ActivationThreshold>
+public readonly record struct NeuronDescriptor(
+    NeuronId Id,
+    ActivationThreshold Threshold,
+    EmbeddingVector? Meaning = null)
 {
-    public override ActivationThreshold Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetSingle());
-
-    public override void Write(Utf8JsonWriter writer, ActivationThreshold value, JsonSerializerOptions options)
+    public static NeuronDescriptor FromNeuron(INeuron neuron)
     {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue(value.Value);
-    }
-}
-
-[JsonConverter(typeof(ConcurrencyTokenJsonConverter))]
-public readonly record struct ConcurrencyToken
-{
-    public static ConcurrencyToken Initial { get; } = new("v0");
-
-    public ConcurrencyToken(string value)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        Value = value;
+        ArgumentNullException.ThrowIfNull(neuron);
+        return new NeuronDescriptor(
+            neuron.Id,
+            neuron.Threshold,
+            (neuron as ISemanticNeuron)?.Meaning);
     }
 
-    public string Value { get; }
-
-    public static ConcurrencyToken NextUnique() => new($"etag:{Guid.NewGuid():N}");
-
-    public override string ToString() => Value ?? string.Empty;
-}
-
-public sealed class ConcurrencyTokenJsonConverter : JsonConverter<ConcurrencyToken>
-{
-    public override ConcurrencyToken Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetString() ?? throw new JsonException("ConcurrencyToken cannot be null."));
-
-    public override void Write(Utf8JsonWriter writer, ConcurrencyToken value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
+    public static NeuronDescriptor Unmounted(NeuronId id) => new(id, ActivationThreshold.Default);
 }

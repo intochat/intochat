@@ -1,11 +1,14 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics.Tensors;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using DigitalBrain.Serialization;
 
 namespace DigitalBrain.Vectors;
 
-public readonly record struct VectorSpaceId
+[JsonConverter(typeof(ParsableStringJsonConverter<VectorSpaceId>))]
+public readonly record struct VectorSpaceId : IParsable<VectorSpaceId>
 {
-    [JsonConstructor]
     public VectorSpaceId(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
@@ -14,48 +17,56 @@ public readonly record struct VectorSpaceId
 
     public string Value { get; }
 
+    public static VectorSpaceId Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid VectorSpaceId.");
+
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out VectorSpaceId result)
+    {
+        result = default;
+        if (string.IsNullOrWhiteSpace(s)) { return false; }
+        result = new VectorSpaceId(s);
+        return true;
+    }
+
     public override string ToString() => Value ?? string.Empty;
 }
 
 public sealed class IncompatibleVectorSpaceException(string message) : InvalidOperationException(message);
 
+[JsonConverter(typeof(EmbeddingVectorJsonConverter))]
 public sealed class EmbeddingVector : IEquatable<EmbeddingVector>
 {
     private readonly float[] _components;
 
-    [JsonConstructor]
+    public EmbeddingVector(VectorSpaceId space, ReadOnlySpan<float> components)
+        : this(space, CopyValidatedComponents(components))
+    {
+    }
+
     public EmbeddingVector(VectorSpaceId space, ReadOnlyMemory<float> components)
+        : this(space, CopyValidatedComponents(components.Span))
+    {
+    }
+
+    private EmbeddingVector(VectorSpaceId space, float[] ownedComponents)
     {
         if (string.IsNullOrWhiteSpace(space.Value))
         {
             throw new ArgumentException("EmbeddingVector requires a non-empty VectorSpaceId.", nameof(space));
         }
 
-        if (components.IsEmpty)
-        {
-            throw new ArgumentException("EmbeddingVector requires at least one dimension.", nameof(components));
-        }
-
         Space = space;
-        _components = components.ToArray();
-    }
-
-    public EmbeddingVector(VectorSpaceId space, ReadOnlySpan<float> components)
-        : this(space, components.ToArray().AsMemory())
-    {
+        _components = ownedComponents;
     }
 
     public VectorSpaceId Space { get; }
 
     public ReadOnlyMemory<float> Components => _components;
 
-    [JsonIgnore]
     public int Dimensions => _components.Length;
 
-    [JsonIgnore]
     public ReadOnlySpan<float> Span => _components;
 
-    [JsonIgnore]
     public float EuclideanNorm => TensorPrimitives.Norm(_components);
 
     public EmbeddingVector ToUnitVector()
@@ -68,7 +79,7 @@ public sealed class EmbeddingVector : IEquatable<EmbeddingVector>
 
         var unit = new float[_components.Length];
         TensorPrimitives.Divide(_components, norm, unit);
-        return new EmbeddingVector(Space, unit.AsMemory());
+        return new EmbeddingVector(Space, unit);
     }
 
     public float CosineSimilarityTo(EmbeddingVector other)
@@ -92,6 +103,100 @@ public sealed class EmbeddingVector : IEquatable<EmbeddingVector>
 
     public override int GetHashCode()
         => HashCode.Combine(Space, Dimensions, _components[0], _components[^1]);
+
+    internal static EmbeddingVector FromOwnedArray(VectorSpaceId space, float[] ownedComponents)
+    {
+        if (ownedComponents.Length == 0)
+        {
+            throw new ArgumentException("EmbeddingVector requires at least one dimension.", nameof(ownedComponents));
+        }
+
+        return new EmbeddingVector(space, ownedComponents);
+    }
+
+    private static float[] CopyValidatedComponents(ReadOnlySpan<float> components)
+    {
+        if (components.IsEmpty)
+        {
+            throw new ArgumentException("EmbeddingVector requires at least one dimension.", nameof(components));
+        }
+
+        return components.ToArray();
+    }
+}
+
+public sealed class EmbeddingVectorJsonConverter : JsonConverter<EmbeddingVector>
+{
+    public override EmbeddingVector Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            throw new JsonException("Expected StartObject for EmbeddingVector.");
+        }
+
+        VectorSpaceId? space = null;
+        float[]? components = null;
+
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.TokenType != JsonTokenType.PropertyName) { continue; }
+            var prop = reader.GetString();
+            _ = reader.Read();
+            if (string.Equals(prop, "space", StringComparison.OrdinalIgnoreCase))
+            {
+                space = new VectorSpaceId(reader.GetString() ?? string.Empty);
+            }
+            else if (string.Equals(prop, "components", StringComparison.OrdinalIgnoreCase))
+            {
+                components = ReadFloatArray(ref reader);
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+
+        if (space is null || components is null || components.Length == 0)
+        {
+            throw new JsonException("EmbeddingVector JSON requires non-empty 'space' and 'components'.");
+        }
+
+        return EmbeddingVector.FromOwnedArray(space.Value, components);
+    }
+
+    public override void Write(Utf8JsonWriter writer, EmbeddingVector value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(value);
+        writer.WriteStartObject();
+        writer.WriteString("space", value.Space.Value);
+        writer.WritePropertyName("components");
+        writer.WriteStartArray();
+        var span = value.Span;
+        for (var i = 0; i < span.Length; i++)
+        {
+            writer.WriteNumberValue(span[i]);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private static float[] ReadFloatArray(ref Utf8JsonReader reader)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            throw new JsonException("Expected StartArray for EmbeddingVector components.");
+        }
+
+        var values = new List<float>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            values.Add(reader.GetSingle());
+        }
+
+        return [.. values];
+    }
 }
 
 public interface ISemanticNeuron : INeuron

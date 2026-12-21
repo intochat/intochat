@@ -13,7 +13,7 @@ public interface INeuronSpecification
 {
     bool MatchesExternalStimulus { get; }
 
-    bool IsSatisfiedBy(INeuron candidate);
+    bool IsSatisfiedBy(NeuronDescriptor candidate);
 }
 
 public static class NeuronSpecifications
@@ -39,33 +39,22 @@ public sealed record AnyNeuronSpecification : INeuronSpecification
 
     public bool MatchesExternalStimulus => true;
 
-    public bool IsSatisfiedBy(INeuron candidate)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-        return true;
-    }
+    public bool IsSatisfiedBy(NeuronDescriptor candidate) => true;
 }
 
 public sealed record NeuronAddressSpecification(NeuronType NeuronType, NeuronKey Key) : INeuronSpecification
 {
     public bool MatchesExternalStimulus => false;
 
-    public bool IsSatisfiedBy(INeuron candidate)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-        return candidate.Id.Type == NeuronType && candidate.Id.Key == Key;
-    }
+    public bool IsSatisfiedBy(NeuronDescriptor candidate)
+        => candidate.Id.Type == NeuronType && candidate.Id.Key == Key;
 }
 
 public sealed record NeuronTypeSpecification(NeuronType NeuronType) : INeuronSpecification
 {
     public bool MatchesExternalStimulus => false;
 
-    public bool IsSatisfiedBy(INeuron candidate)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-        return candidate.Id.Type == NeuronType;
-    }
+    public bool IsSatisfiedBy(NeuronDescriptor candidate) => candidate.Id.Type == NeuronType;
 }
 
 public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
@@ -84,17 +73,16 @@ public sealed record SemanticProximityNeuronSpecification : INeuronSpecification
 
     public bool MatchesExternalStimulus => false;
 
-    public bool IsSatisfiedBy(INeuron candidate)
+    public bool IsSatisfiedBy(NeuronDescriptor candidate)
     {
-        ArgumentNullException.ThrowIfNull(candidate);
-        if (candidate is not ISemanticNeuron semantic
-            || semantic.Meaning.Space != TargetMeaning.Space
-            || semantic.Meaning.Dimensions != TargetMeaning.Dimensions)
+        if (candidate.Meaning is not { } meaning
+            || meaning.Space != TargetMeaning.Space
+            || meaning.Dimensions != TargetMeaning.Dimensions)
         {
             return false;
         }
 
-        return TargetMeaning.CosineSimilarityTo(semantic.Meaning) >= MinimumSimilarity;
+        return TargetMeaning.CosineSimilarityTo(meaning) >= MinimumSimilarity;
     }
 }
 
@@ -103,9 +91,6 @@ public sealed record CompositeAndNeuronSpecification(IReadOnlyList<INeuronSpecif
 {
     public bool MatchesExternalStimulus => Specifications.All(static s => s.MatchesExternalStimulus);
 
-    public bool IsSatisfiedBy(INeuron candidate)
-    {
-        ArgumentNullException.ThrowIfNull(candidate);
-        return Specifications.All(spec => spec.IsSatisfiedBy(candidate));
-    }
+    public bool IsSatisfiedBy(NeuronDescriptor candidate)
+        => Specifications.All(spec => spec.IsSatisfiedBy(candidate));
 }

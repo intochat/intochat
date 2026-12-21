@@ -1,16 +1,21 @@
+using DigitalBrain.Neurons;
 using DigitalBrain.Plasticity;
 using DigitalBrain.Propagation;
 using DigitalBrain.Streams;
+using DigitalBrain.Topology;
 
 namespace DigitalBrain;
 
 public sealed class BrainBuilder
 {
     private readonly BrainId _brainId;
-    private ISignalStreamFabric? _streamFabric;
-    private ISynapsePlasticityEngine? _plasticityEngine;
-    private DecayingMembranePotentialTracker? _membranePotentials;
+    private INeuronRuntime? _neuronRuntime;
+    private ISynapseGraph? _synapseGraph;
+    private ISignalPropagator? _propagator;
+    private ISynapsePlasticity? _plasticity;
+    private ISignalStream? _signalStream;
     private TimeProvider? _timeProvider;
+    private TimeSpan? _membraneHalfLife;
 
     public BrainBuilder(BrainId brainId)
     {
@@ -22,23 +27,38 @@ public sealed class BrainBuilder
         _brainId = brainId;
     }
 
-    public BrainBuilder WithSignalStreamFabric(ISignalStreamFabric streamFabric)
+    public BrainBuilder WithNeuronRuntime(INeuronRuntime neuronRuntime)
     {
-        ArgumentNullException.ThrowIfNull(streamFabric);
-        _streamFabric = streamFabric;
+        ArgumentNullException.ThrowIfNull(neuronRuntime);
+        _neuronRuntime = neuronRuntime;
         return this;
     }
 
-    public BrainBuilder WithPlasticityEngine(ISynapsePlasticityEngine plasticityEngine)
+    public BrainBuilder WithSynapseGraph(ISynapseGraph synapseGraph)
     {
-        ArgumentNullException.ThrowIfNull(plasticityEngine);
-        _plasticityEngine = plasticityEngine;
+        ArgumentNullException.ThrowIfNull(synapseGraph);
+        _synapseGraph = synapseGraph;
         return this;
     }
 
-    public BrainBuilder WithMembranePotentialDecay(DecayFactor exponentialDecayFactor)
+    public BrainBuilder WithSignalPropagator(ISignalPropagator propagator)
     {
-        _membranePotentials = new DecayingMembranePotentialTracker(exponentialDecayFactor);
+        ArgumentNullException.ThrowIfNull(propagator);
+        _propagator = propagator;
+        return this;
+    }
+
+    public BrainBuilder WithPlasticity(ISynapsePlasticity plasticity)
+    {
+        ArgumentNullException.ThrowIfNull(plasticity);
+        _plasticity = plasticity;
+        return this;
+    }
+
+    public BrainBuilder WithSignalStream(ISignalStream signalStream)
+    {
+        ArgumentNullException.ThrowIfNull(signalStream);
+        _signalStream = signalStream;
         return this;
     }
 
@@ -49,11 +69,24 @@ public sealed class BrainBuilder
         return this;
     }
 
-    public Brain Build()
-        => new(
+    public BrainBuilder WithMembraneHalfLife(TimeSpan halfLife)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(halfLife, TimeSpan.Zero);
+        _membraneHalfLife = halfLife;
+        return this;
+    }
+
+    public IBrain Build()
+    {
+        var clock = _timeProvider ?? TimeProvider.System;
+        var potentials = new MembranePotentials(clock, _membraneHalfLife);
+        return new Brain(
             id: _brainId,
-            streamFabric: _streamFabric ?? new InMemoryCursorSignalStreamFabric(),
-            plasticity: _plasticityEngine ?? new EligibilityTracePlasticityEngine(),
-            propagator: new ResonanceWavePropagator(_membranePotentials ?? new DecayingMembranePotentialTracker()),
-            timeProvider: _timeProvider ?? TimeProvider.System);
+            neuronRuntime: _neuronRuntime ?? new InMemoryNeuronRuntime(),
+            synapseGraph: _synapseGraph ?? new InMemorySynapseGraph(),
+            propagator: _propagator ?? new SignalPropagator(potentials),
+            plasticity: _plasticity ?? new EligibilityTracePlasticity(),
+            signalStream: _signalStream ?? new InMemorySignalStream(),
+            timeProvider: clock);
+    }
 }
