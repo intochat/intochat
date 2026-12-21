@@ -2,35 +2,18 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <PackageId>DigitalBrain</PackageId>
-    <Description>Neurons, signals, synapses, brains, apps, modules, renderer-neutral UI view model, brain graph, and capability contracts.</Description>
+    <Description>Pure Decentralized General Intelligence (DGI) kernel: IBrain, INeuron, ISynapse, Signal, content-addressed information, SIMD semantic vectors, memoized CSR synapse topology, and reactive signal streams.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
-    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="System.Numerics.Tensors" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DigitalBrain.Tests.Unit" />
-    <InternalsVisibleTo Include="DigitalBrain.Identity.Local" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans" />
     <InternalsVisibleTo Include="DigitalBrain.Testing" />
-    <InternalsVisibleTo Include="DigitalBrain.Runtime.Http" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Integration" />
-    <InternalsVisibleTo Include="DigitalBrain.Testing.Silo" />
-    <InternalsVisibleTo Include="DigitalBrain.Framework.Tests.E2E" />
   </ItemGroup>
-  <ItemGroup>
-    <!-- Analyzer-only (03-04): no assembly reference. NuGet drops ReferenceOutputAssembly=false references from the
-         dependency list (pack-and-consume probe), so the analyzer dll is bundled under analyzers/dotnet/cs below;
-         DigitalBrain.Analyzers still ships as its own package. -->
-    <ProjectReference Include="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" GlobalPropertiesToRemove="PublishAot;RuntimeIdentifier;SelfContained" />
-  </ItemGroup>
-  <Target Name="DigitalBrainBundleAnalyzers" BeforeTargets="_GetPackageFiles">
-    <MSBuild Projects="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
-      <Output TaskParameter="TargetOutputs" ItemName="_DigitalBrainAnalyzerDll" />
-    </MSBuild>
-    <ItemGroup>
-      <None Include="@(_DigitalBrainAnalyzerDll)" Pack="true" PackagePath="analyzers/dotnet/cs" />
-    </ItemGroup>
-  </Target>
 </Project>

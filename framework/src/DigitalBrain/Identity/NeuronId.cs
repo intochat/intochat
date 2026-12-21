@@ -7,13 +7,11 @@ namespace DigitalBrain;
 [JsonConverter(typeof(NeuronIdJsonConverter))]
 public readonly record struct NeuronId
 {
-    private const string Shape = "A neuron id has the shape brain/type/key with a valid brain id, a type without '/' and a non-empty key.";
-
     public NeuronId(BrainId brain, string type, string key)
     {
-        if (brain.Value is null) { throw new ArgumentException("A neuron id needs a brain.", nameof(brain)); }
-        if (!IsType(type)) { throw new ArgumentException("A neuron type is non-empty and has no '/' or control characters.", nameof(type)); }
-        if (string.IsNullOrEmpty(key) || key.Any(char.IsControl)) { throw new ArgumentException("A neuron key is non-empty and has no control characters.", nameof(key)); }
+        if (string.IsNullOrEmpty(brain.Value)) { throw new ArgumentException("NeuronId requires a valid BrainId.", nameof(brain)); }
+        if (!IsValidTypeSegment(type)) { throw new ArgumentException("Neuron type must be non-empty and contain no '/' or control characters.", nameof(type)); }
+        if (!IsValidKeySegment(key)) { throw new ArgumentException("Neuron key must be non-empty and contain no control characters.", nameof(key)); }
         Brain = brain;
         Type = type;
         Key = key;
@@ -25,43 +23,58 @@ public readonly record struct NeuronId
 
     public string Key { get; }
 
-    public void Deconstruct(out BrainId brain, out string type, out string key)
-    {
-        brain = Brain;
-        type = Type;
-        key = Key;
-    }
-
-    public Identity.CompoundGrainKey ToCompoundGrainKey() => Identity.CompoundGrainKey.FromNeuronId(this);
-
     public static NeuronId Parse(string text)
-        => TryParse(text, out var id) ? id : throw new FormatException(Shape);
+        => TryParse(text, out var id)
+            ? id
+            : throw new FormatException($"'{text}' is not a valid NeuronId. Expected 'brain/type/key'.");
 
     public static bool TryParse([NotNullWhen(true)] string? text, out NeuronId id)
     {
         id = default;
-        if (Identity.CompoundGrainKey.TryParse(text, out var compound) && !compound.Brain.IsSystem && IsType(compound.Type))
+        if (string.IsNullOrWhiteSpace(text)) { return false; }
+        var firstSlash = text.IndexOf('/', StringComparison.Ordinal);
+        if (firstSlash <= 0) { return false; }
+        var secondSlash = text.IndexOf('/', firstSlash + 1);
+        if (secondSlash <= firstSlash + 1 || secondSlash >= text.Length - 1) { return false; }
+
+        var brainText = text[..firstSlash];
+        var typeText = text[(firstSlash + 1)..secondSlash];
+        var keyText = text[(secondSlash + 1)..];
+        if (!BrainId.TryParse(brainText, out var brain) || !IsValidTypeSegment(typeText) || !IsValidKeySegment(keyText))
         {
-            id = compound.ToNeuronId();
-            return true;
+            return false;
         }
-        return false;
+
+        id = new NeuronId(brain, typeText, keyText);
+        return true;
     }
 
     public override string ToString() => Type is null ? string.Empty : $"{Brain.Value}/{Type}/{Key}";
 
-    private static bool IsType([NotNullWhen(true)] string? type)
-        => !string.IsNullOrEmpty(type) && !type.Any(c => char.IsControl(c) || c == '/');
+    private static bool IsValidTypeSegment([NotNullWhen(true)] string? value)
+        => !string.IsNullOrWhiteSpace(value) && !value.Any(static c => char.IsControl(c) || c == '/');
 
-    public sealed class NeuronIdJsonConverter : JsonConverter<NeuronId>
+    private static bool IsValidKeySegment([NotNullWhen(true)] string? value)
+        => !string.IsNullOrWhiteSpace(value)
+           && !value.StartsWith('/')
+           && !value.EndsWith('/')
+           && !value.Contains("//", StringComparison.Ordinal)
+           && !value.Any(char.IsControl);
+}
+
+public sealed class NeuronIdJsonConverter : JsonConverter<NeuronId>
+{
+    public override NeuronId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        public override NeuronId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            if (reader.TokenType != JsonTokenType.String) { throw new JsonException(Shape); }
-            return TryParse(reader.GetString(), out var id) ? id : throw new JsonException(Shape);
-        }
+        var text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+        return NeuronId.TryParse(text, out var id)
+            ? id
+            : throw new JsonException($"'{text}' is not a valid NeuronId.");
+    }
 
-        public override void Write(Utf8JsonWriter writer, NeuronId value, JsonSerializerOptions options)
-            => writer.WriteStringValue(value.ToString());
+    public override void Write(Utf8JsonWriter writer, NeuronId value, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStringValue(value.ToString());
     }
 }
