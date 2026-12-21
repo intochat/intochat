@@ -21,7 +21,9 @@ public static class NeuronSpecifications
 
     public static INeuronSpecification ForNeuron(NeuronId id) => new NeuronAddressSpecification(id.Type, id.Key);
 
-    public static INeuronSpecification ForType(string neuronType) => new NeuronTypeSpecification(neuronType);
+    public static INeuronSpecification ForAddress(NeuronType type, NeuronKey key) => new NeuronAddressSpecification(type, key);
+
+    public static INeuronSpecification ForType(NeuronType neuronType) => new NeuronTypeSpecification(neuronType);
 
     public static INeuronSpecification ForCapability(CapabilityId capability) => new CapabilityNeuronSpecification(capability);
 
@@ -46,22 +48,21 @@ public sealed record AnyNeuronSpecification : INeuronSpecification
     }
 }
 
-public sealed record NeuronAddressSpecification(string NeuronType, string Key) : INeuronSpecification
+public sealed record NeuronAddressSpecification(NeuronType NeuronType, NeuronKey Key) : INeuronSpecification
 {
     public bool IsSatisfiedBy(INeuron candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        return string.Equals(candidate.Id.Type, NeuronType, StringComparison.Ordinal)
-               && string.Equals(candidate.Id.Key, Key, StringComparison.Ordinal);
+        return candidate.Id.Type == NeuronType && candidate.Id.Key == Key;
     }
 }
 
-public sealed record NeuronTypeSpecification(string NeuronType) : INeuronSpecification
+public sealed record NeuronTypeSpecification(NeuronType NeuronType) : INeuronSpecification
 {
     public bool IsSatisfiedBy(INeuron candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        return string.Equals(candidate.Id.Type, NeuronType, StringComparison.Ordinal);
+        return candidate.Id.Type == NeuronType;
     }
 }
 

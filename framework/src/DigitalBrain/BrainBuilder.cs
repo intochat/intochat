@@ -25,11 +25,6 @@ public sealed class BrainBuilder
         _brainId = brainId;
     }
 
-    public BrainBuilder(string brainId)
-        : this(new BrainId(brainId))
-    {
-    }
-
     public BrainBuilder WithContentAddressedStore(IContentAddressedStore contentStore)
     {
         ArgumentNullException.ThrowIfNull(contentStore);
@@ -51,7 +46,7 @@ public sealed class BrainBuilder
         return this;
     }
 
-    public BrainBuilder WithMembranePotentialDecay(float exponentialDecayFactor)
+    public BrainBuilder WithMembranePotentialDecay(DecayFactor exponentialDecayFactor)
     {
         _membranePotentials = new DecayingMembranePotentialTracker(exponentialDecayFactor);
         return this;

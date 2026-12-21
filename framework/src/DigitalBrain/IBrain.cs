@@ -1,14 +1,13 @@
 using DigitalBrain.Information;
-using DigitalBrain.Propagation;
 using DigitalBrain.Specifications;
 using DigitalBrain.Synapses;
 
 namespace DigitalBrain;
 
 public sealed record BrainEvent<TSignal>(
-    long Sequence,
+    StreamCursor Cursor,
     NeuronId Publisher,
-    string CorrelationTraceId,
+    CausalTraceId TraceId,
     HybridLogicalTimestamp Timestamp,
     TSignal Signal) where TSignal : Signal;
 
@@ -18,26 +17,24 @@ public interface IBrain : IAsyncDisposable
 
     IContentAddressedStore ContentStore { get; }
 
-    IReadOnlyList<WaveStepDiagnostics> LastWaveDiagnostics { get; }
-
     TContract Get<TContract>() where TContract : class;
 
-    TContract Get<TContract>(string key) where TContract : class;
+    TContract Get<TContract>(NeuronKey key) where TContract : class;
 
     TContract Get<TContract>(NeuronId id) where TContract : class;
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
         INeuronSpecification? sourceFilter = null,
-        string? durableSubscriptionId = null,
-        long? resumeAfterSequence = null,
+        SubscriptionId? subscriptionId = null,
+        StreamCursor? resumeAfterCursor = null,
         CancellationToken ct = default) where TSignal : Signal;
 
     IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
         NeuronId sourceNeuron,
-        string? durableSubscriptionId = null,
-        long? resumeAfterSequence = null,
+        SubscriptionId? subscriptionId = null,
+        StreamCursor? resumeAfterCursor = null,
         CancellationToken ct = default) where TSignal : Signal
-        => On<TSignal>(NeuronSpecifications.ForNeuron(sourceNeuron), durableSubscriptionId, resumeAfterSequence, ct);
+        => On<TSignal>(NeuronSpecifications.ForNeuron(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
 
     ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal;
 
@@ -47,7 +44,7 @@ public interface IBrain : IAsyncDisposable
         CancellationToken ct = default);
 
     ValueTask RecordVerificationOutcomeAsync(
-        string correlationTraceId,
+        CausalTraceId traceId,
         OutcomeValence outcome,
         CancellationToken ct = default);
 
@@ -57,18 +54,18 @@ public interface IBrain : IAsyncDisposable
 
     ValueTask MountSynapseAsync(ISynapse synapse, CancellationToken ct = default);
 
-    ValueTask MountKnowledgeGraphAsync(
-        KnowledgeGraphPackage package,
+    ValueTask MountKnowledgePackAsync(
+        KnowledgePack pack,
         AuthorityRing ring = AuthorityRing.Imported,
         CancellationToken ct = default);
 
-    ValueTask UnmountKnowledgeGraphAsync(string knowledgePackId, CancellationToken ct = default);
+    ValueTask UnmountKnowledgePackAsync(KnowledgePackId packId, CancellationToken ct = default);
 
-    ValueTask<KnowledgeGraphPackage> ExportKnowledgeGraphAsync(
+    ValueTask<KnowledgePack> ExportKnowledgePackAsync(
         KnowledgeExportQuery? query = null,
         CancellationToken ct = default);
 
-    ValueTask<KnowledgeGraphDeltaPatch> ExportLearnedDeltaPatchAsync(
-        string knowledgePackId,
+    ValueTask<KnowledgePackDelta> ExportLearnedDeltaPatchAsync(
+        KnowledgePackId packId,
         CancellationToken ct = default);
 }

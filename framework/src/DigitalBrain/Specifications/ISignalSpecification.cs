@@ -30,7 +30,7 @@ public interface IConfidenceIntervalEstimator
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$signalSpec")]
 [JsonDerivedType(typeof(AnySignalSpecification), "any")]
-[JsonDerivedType(typeof(SignalTypeSpecification), "type")]
+[JsonDerivedType(typeof(SignalContractSpecification), "contract")]
 [JsonDerivedType(typeof(SemanticProximitySignalSpecification), "semantic")]
 public interface ISignalSpecification
 {
@@ -42,7 +42,10 @@ public static class SignalSpecifications
     public static ISignalSpecification Any() => AnySignalSpecification.Instance;
 
     public static ISignalSpecification OfType<TSignal>() where TSignal : Signal
-        => new SignalTypeSpecification(typeof(TSignal).Name);
+        => new SignalContractSpecification(SignalTypeId.FromSignalType<TSignal>());
+
+    public static ISignalSpecification OfContract(SignalTypeId contractId)
+        => new SignalContractSpecification(contractId);
 
     public static ISignalSpecification NearMeaning(
         SemanticVector targetMeaning,
@@ -72,12 +75,12 @@ public sealed record AnySignalSpecification : ISignalSpecification
     }
 }
 
-public sealed record SignalTypeSpecification(string SignalTypeName) : ISignalSpecification
+public sealed record SignalContractSpecification(SignalTypeId ExpectedSignalType) : ISignalSpecification
 {
     public bool IsSatisfiedBy(SignalEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return string.Equals(envelope.Payload.GetType().Name, SignalTypeName, StringComparison.Ordinal);
+        return envelope.SignalType == ExpectedSignalType;
     }
 }
 

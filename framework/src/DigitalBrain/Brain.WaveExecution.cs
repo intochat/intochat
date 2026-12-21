@@ -16,18 +16,17 @@ public sealed partial class Brain
     {
         ArgumentNullException.ThrowIfNull(stimulus);
         var ctx = context ?? new StimulusContext();
-        var traceId = ctx.CorrelationTraceId ?? $"trace:{Guid.NewGuid():N}";
+        var traceId = ctx.TraceId ?? CausalTraceId.NewUnique();
         var rootEnvelope = CreateEnvelope(
             stimulus,
             traceId,
-            ctx.ParentSignalId,
+            ctx.ParentId,
             ctx.Publisher ?? _sensoryEntryNeuronId,
             ctx.Ring,
             ctx.AttachedContent,
             ctx.MeaningVector,
             ctx.Valence);
 
-        _lastWaveDiagnostics.Clear();
         var queue = new Queue<(SignalEnvelope Envelope, int HopDepth)>();
         queue.Enqueue((rootEnvelope, 0));
 
@@ -37,7 +36,7 @@ public sealed partial class Brain
             await AppendToStreamAndWalAsync(current, ct);
             if (current.Valence.HasVerificationFeedback)
             {
-                _ = _plasticity.ApplyVerificationOutcome(current.CorrelationTraceId, current.Valence, _topology);
+                await ApplyPlasticityAndEmitEventsAsync(current.TraceId, current.Valence, ct);
             }
 
             yield return current;
@@ -45,19 +44,47 @@ public sealed partial class Brain
 
             var stepResult = await _propagator.ExecuteSingleHopAsync(
                 _topology, _plasticity, current, hopDepth, ctx.MaxActiveFrontierWidth, ct);
-            _lastWaveDiagnostics.Add(stepResult.Diagnostics);
+
+            foreach (var vetoEvent in stepResult.TriggeredVetoEvents)
+            {
+                var vetoEnvelope = CreateEnvelope(
+                    vetoEvent, current.TraceId, current.Id, _sensoryEntryNeuronId,
+                    AuthorityRing.Kernel, null, null, OutcomeValence.Neutral);
+                await AppendToStreamAndWalAsync(vetoEnvelope, ct);
+                yield return vetoEnvelope;
+            }
+
             await DispatchActivatedFrontierAsync(stepResult.ActivatedFrontier, current, hopDepth, queue, ct);
         }
     }
 
-    public ValueTask RecordVerificationOutcomeAsync(
-        string correlationTraceId,
+    public async ValueTask RecordVerificationOutcomeAsync(
+        CausalTraceId traceId,
         OutcomeValence outcome,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _ = _plasticity.ApplyVerificationOutcome(correlationTraceId, outcome, _topology);
-        return ValueTask.CompletedTask;
+        await ApplyPlasticityAndEmitEventsAsync(traceId, outcome, ct);
+    }
+
+    private async ValueTask ApplyPlasticityAndEmitEventsAsync(
+        CausalTraceId traceId,
+        OutcomeValence outcome,
+        CancellationToken ct)
+    {
+        var refinements = _plasticity.ApplyVerificationOutcome(traceId, outcome, _topology);
+        foreach (var refinement in refinements)
+        {
+            await EmitKernelDomainEventAsync(refinement, traceId, ct);
+        }
+    }
+
+    private ValueTask EmitKernelDomainEventAsync(Signal domainEvent, CausalTraceId traceId, CancellationToken ct)
+    {
+        var envelope = CreateEnvelope(
+            domainEvent, traceId, null, _sensoryEntryNeuronId,
+            AuthorityRing.Kernel, null, null, OutcomeValence.Neutral);
+        return AppendToStreamAndWalAsync(envelope, ct);
     }
 
     private async ValueTask DispatchActivatedFrontierAsync(
@@ -78,7 +105,7 @@ public sealed partial class Brain
             await foreach (var emitted in dispatch.Neuron.ReactAsync(deliveredEnvelope, turnCtx, ct))
             {
                 var next = CreateEnvelope(
-                    emitted, cause.CorrelationTraceId, cause.SignalId, dispatch.Neuron.Id,
+                    emitted, cause.TraceId, cause.Id, dispatch.Neuron.Id,
                     AuthorityRing.Owner, dispatch.AttachedEvidence, null, OutcomeValence.Neutral);
                 queue.Enqueue((next, hopDepth + 1));
             }
@@ -86,7 +113,7 @@ public sealed partial class Brain
             foreach (var side in turnCtx.SideEmissions)
             {
                 var next = CreateEnvelope(
-                    side.Signal, cause.CorrelationTraceId, cause.SignalId, dispatch.Neuron.Id,
+                    side.Signal, cause.TraceId, cause.Id, dispatch.Neuron.Id,
                     AuthorityRing.Owner, side.Content, side.Meaning, side.Valence);
                 queue.Enqueue((next, hopDepth + 1));
             }
@@ -95,27 +122,27 @@ public sealed partial class Brain
 
     private async ValueTask AppendToStreamAndWalAsync(SignalEnvelope envelope, CancellationToken ct)
     {
-        var topic = new SignalStreamTopic(Id, envelope.Payload.GetType().Name);
-        var sequence = await _streamFabric.AppendToTopicAsync(topic, envelope, ct);
+        var topic = new SignalStreamTopic(Id, envelope.SignalType);
+        var cursor = await _streamFabric.AppendToTopicAsync(topic, envelope, ct);
         if (!envelope.IsEphemeral && _persistenceStore is not null)
         {
-            await _persistenceStore.AppendSignalWalAsync(Id, sequence, envelope, ct);
+            await _persistenceStore.AppendSignalWalAsync(Id, cursor, envelope, ct);
         }
     }
 
     private SignalEnvelope CreateEnvelope(
         Signal payload,
-        string correlationTraceId,
-        string? parentSignalId,
+        CausalTraceId traceId,
+        SignalId? parentId,
         NeuronId publisher,
         AuthorityRing ring,
         ContentSlice? attachedContent,
         SemanticVector? meaningVector,
         OutcomeValence valence)
         => new(
-            SignalId: $"sig:{Interlocked.Increment(ref _signalCounter):D8}",
-            CorrelationTraceId: correlationTraceId,
-            ParentSignalId: parentSignalId,
+            Id: SignalId.Sequential(Interlocked.Increment(ref _signalCounter)),
+            TraceId: traceId,
+            ParentId: parentId,
             Timestamp: _clock.AdvanceLocal(),
             Publisher: publisher,
             Ring: ring,
@@ -129,15 +156,13 @@ public sealed partial class Brain
 
     private bool MatchesSourcePublisher(INeuronSpecification sourceFilter, NeuronId publisherId)
     {
-        if (_topology.TryGetNeuronIndex(publisherId, out var index))
-        {
-            return sourceFilter.IsSatisfiedBy(_topology.Neurons[index]);
-        }
-
-        return sourceFilter.IsSatisfiedBy(new SensoryEntryNeuron(publisherId));
+        return _topology.TryGetNeuronIndex(publisherId, out var index)
+            ? sourceFilter.IsSatisfiedBy(_topology.Neurons[index])
+            : sourceFilter.IsSatisfiedBy(new SensoryEntryNeuron(publisherId));
     }
 
-    private sealed class SensoryEntryNeuron(NeuronId id) : NeuronBase(id, activationThreshold: 2.0f)
+    private sealed class SensoryEntryNeuron(NeuronId id)
+        : NeuronBase(id, threshold: ActivationThreshold.UnreachableSensory)
     {
         public override async IAsyncEnumerable<Signal> ReactAsync(
             SignalEnvelope stimulus,
@@ -155,6 +180,7 @@ public sealed partial class Brain
         public BrainId BrainId => brain.Id;
         public NeuronId Self => self;
         public IContentAddressedStore ContentStore => brain.ContentStore;
+        public IBrainPersistenceStore? PersistenceStore => brain._persistenceStore;
         public TimeProvider Time => brain._timeProvider;
 
         public ValueTask EmitAsync(
@@ -170,7 +196,7 @@ public sealed partial class Brain
         }
 
         public TContract Get<TContract>() where TContract : class => brain.Get<TContract>();
-        public TContract Get<TContract>(string key) where TContract : class => brain.Get<TContract>(key);
+        public TContract Get<TContract>(NeuronKey key) where TContract : class => brain.Get<TContract>(key);
         public TContract Get<TContract>(NeuronId id) where TContract : class => brain.Get<TContract>(id);
     }
 }

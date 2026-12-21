@@ -14,7 +14,7 @@ public sealed class MemoizedCsrSynapseTopology
 
     private readonly List<INeuron> _registeredNeurons = [];
     private readonly Dictionary<NeuronId, int> _neuronIndices = [];
-    private readonly Dictionary<string, ISynapse> _synapsesById = new(StringComparer.Ordinal);
+    private readonly Dictionary<SynapseId, ISynapse> _synapsesById = [];
 
     private int[] _memoizedRowOffsets = [0];
     private CompiledAdjacencyEdge[] _memoizedOutgoingEdges = [];
@@ -69,11 +69,11 @@ public sealed class MemoizedCsrSynapseTopology
         InvalidateMemoizedAdjacency();
     }
 
-    public int RemoveKnowledgePack(string knowledgePackId)
+    public int RemoveKnowledgePack(KnowledgePackId packId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(knowledgePackId);
+        if (string.IsNullOrEmpty(packId.Value)) { throw new ArgumentException("RemoveKnowledgePack requires a valid KnowledgePackId.", nameof(packId)); }
         var matchingIds = _synapsesById.Values
-            .Where(s => string.Equals(s.KnowledgePackId, knowledgePackId, StringComparison.Ordinal))
+            .Where(s => s.PackId == packId)
             .Select(static s => s.Id)
             .ToArray();
 
@@ -86,16 +86,13 @@ public sealed class MemoizedCsrSynapseTopology
 
     public bool TryGetNeuronIndex(NeuronId id, out int index) => _neuronIndices.TryGetValue(id, out index);
 
-    public bool TryGetSynapse(string synapseId, out ISynapse? synapse) => _synapsesById.TryGetValue(synapseId, out synapse);
+    public bool TryGetSynapse(SynapseId synapseId, out ISynapse? synapse) => _synapsesById.TryGetValue(synapseId, out synapse);
 
     public ReadOnlySpan<CompiledAdjacencyEdge> GetOrCompileMemoizedOutgoingEdges(NeuronId publisherId)
     {
-        if (_neuronIndices.TryGetValue(publisherId, out var sourceIndex))
-        {
-            return GetOrCompileMemoizedOutgoingEdges(sourceIndex);
-        }
-
-        return CompileAdHocEdgesForExternalPublisher(publisherId);
+        return _neuronIndices.TryGetValue(publisherId, out var sourceIndex)
+            ? GetOrCompileMemoizedOutgoingEdges(sourceIndex)
+            : CompileAdHocEdgesForExternalPublisher(publisherId);
     }
 
     public ReadOnlySpan<CompiledAdjacencyEdge> GetOrCompileMemoizedOutgoingEdges(int sourceNeuronIndex)

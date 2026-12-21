@@ -1,4 +1,5 @@
 using DigitalBrain.Information;
+using DigitalBrain.Streams;
 using DigitalBrain.Vectors;
 
 namespace DigitalBrain;
@@ -11,6 +12,8 @@ public interface INeuronTurnContext
 
     IContentAddressedStore ContentStore { get; }
 
+    IBrainPersistenceStore? PersistenceStore { get; }
+
     TimeProvider Time { get; }
 
     ValueTask EmitAsync(
@@ -22,7 +25,7 @@ public interface INeuronTurnContext
 
     TContract Get<TContract>() where TContract : class;
 
-    TContract Get<TContract>(string key) where TContract : class;
+    TContract Get<TContract>(NeuronKey key) where TContract : class;
 
     TContract Get<TContract>(NeuronId id) where TContract : class;
 }
@@ -35,7 +38,7 @@ public interface INeuron
 
     SemanticVector? MeaningAnchor => null;
 
-    float ActivationThreshold => 0.25f;
+    ActivationThreshold Threshold => ActivationThreshold.Default;
 
     ValueTask OnActivatedAsync(INeuronTurnContext context, CancellationToken ct = default)
         => ValueTask.CompletedTask;
@@ -52,14 +55,14 @@ public interface INeuron
 public abstract class NeuronBase(
     NeuronId id,
     IReadOnlyList<CapabilityId>? capabilities = null,
-    float activationThreshold = 0.25f,
+    ActivationThreshold? threshold = null,
     SemanticVector? meaningAnchor = null) : INeuron
 {
     public NeuronId Id { get; } = id;
 
     public IReadOnlyList<CapabilityId> Capabilities { get; } = capabilities ?? [];
 
-    public float ActivationThreshold { get; } = activationThreshold;
+    public ActivationThreshold Threshold { get; } = threshold ?? ActivationThreshold.Default;
 
     public SemanticVector? MeaningAnchor { get; } = meaningAnchor;
 
@@ -73,4 +76,57 @@ public abstract class NeuronBase(
         SignalEnvelope stimulus,
         INeuronTurnContext context,
         CancellationToken ct = default);
+}
+
+public abstract class StatefulNeuron<TState>(
+    NeuronId id,
+    IReadOnlyList<CapabilityId>? capabilities = null,
+    ActivationThreshold? threshold = null,
+    SemanticVector? meaningAnchor = null)
+    : NeuronBase(id, capabilities, threshold, meaningAnchor)
+    where TState : class
+{
+    private TState? _currentState;
+    private ConcurrencyToken _concurrencyToken = ConcurrencyToken.Initial;
+
+    protected TState State => _currentState ?? throw new InvalidOperationException($"StatefulNeuron '{Id}' has not been activated yet.");
+
+    protected ConcurrencyToken Version => _concurrencyToken;
+
+    protected abstract TState CreateInitialState();
+
+    public override async ValueTask OnActivatedAsync(INeuronTurnContext context, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.PersistenceStore is not null)
+        {
+            var (loaded, token) = await context.PersistenceStore.LoadNeuronStateAsync<TState>(Id, ct);
+            if (loaded is not null)
+            {
+                _currentState = loaded;
+                _concurrencyToken = token ?? ConcurrencyToken.Initial;
+                return;
+            }
+        }
+
+        _currentState = CreateInitialState();
+        _concurrencyToken = ConcurrencyToken.Initial;
+    }
+
+    protected async ValueTask CommitStateAsync(
+        INeuronTurnContext context,
+        TState nextState,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(nextState);
+        var nextVersion = ConcurrencyToken.NextUnique();
+        if (context.PersistenceStore is not null)
+        {
+            await context.PersistenceStore.SaveNeuronStateAsync(Id, nextState, nextVersion, ct);
+        }
+
+        _currentState = nextState;
+        _concurrencyToken = nextVersion;
+    }
 }

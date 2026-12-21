@@ -4,14 +4,14 @@ public sealed class DecayingMembranePotentialTracker
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<NeuronId, float> _subthresholdPotentials = [];
-    private readonly float _exponentialDecayFactor;
+    private readonly DecayFactor _exponentialDecayFactor;
 
-    public DecayingMembranePotentialTracker(float exponentialDecayFactor = 0.60f)
+    public DecayingMembranePotentialTracker(DecayFactor? exponentialDecayFactor = null)
     {
-        _exponentialDecayFactor = Math.Clamp(exponentialDecayFactor, 0f, 0.99f);
+        _exponentialDecayFactor = exponentialDecayFactor ?? DecayFactor.DefaultMembrane;
     }
 
-    public float ExponentialDecayFactor => _exponentialDecayFactor;
+    public DecayFactor ExponentialDecayFactor => _exponentialDecayFactor;
 
     public float[] PullExponentiallyDecayedPotentials(IReadOnlyList<INeuron> neurons)
     {
@@ -23,7 +23,7 @@ public sealed class DecayingMembranePotentialTracker
             {
                 if (_subthresholdPotentials.TryGetValue(neurons[i].Id, out var residual))
                 {
-                    potentials[i] = residual * _exponentialDecayFactor;
+                    potentials[i] = _exponentialDecayFactor.ApplyTo(residual);
                 }
             }
         }
@@ -43,7 +43,7 @@ public sealed class DecayingMembranePotentialTracker
             for (var i = 0; i < neurons.Count; i++)
             {
                 var isVetoed = vetoedNeuronIndices.Contains(i);
-                var crossedThreshold = !isVetoed && MathF.Tanh(integratedPotentials[i]) >= neurons[i].ActivationThreshold;
+                var crossedThreshold = !isVetoed && neurons[i].Threshold.IsReachedBy(MathF.Tanh(integratedPotentials[i]));
                 _subthresholdPotentials[neurons[i].Id] = isVetoed || crossedThreshold
                     ? 0f
                     : MathF.Max(0f, integratedPotentials[i]);

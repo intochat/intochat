@@ -12,11 +12,8 @@ public readonly record struct HybridLogicalTimestamp(long WallClockUtcTicks, uin
     : IComparable<HybridLogicalTimestamp>
 {
     public static bool operator <(HybridLogicalTimestamp left, HybridLogicalTimestamp right) => left.CompareTo(right) < 0;
-
     public static bool operator <=(HybridLogicalTimestamp left, HybridLogicalTimestamp right) => left.CompareTo(right) <= 0;
-
     public static bool operator >(HybridLogicalTimestamp left, HybridLogicalTimestamp right) => left.CompareTo(right) > 0;
-
     public static bool operator >=(HybridLogicalTimestamp left, HybridLogicalTimestamp right) => left.CompareTo(right) >= 0;
 
     public int CompareTo(HybridLogicalTimestamp other)
@@ -98,9 +95,9 @@ public readonly record struct OutcomeValence
 }
 
 public sealed record SignalEnvelope(
-    string SignalId,
-    string CorrelationTraceId,
-    string? ParentSignalId,
+    SignalId Id,
+    CausalTraceId TraceId,
+    SignalId? ParentId,
     HybridLogicalTimestamp Timestamp,
     NeuronId Publisher,
     AuthorityRing Ring,
@@ -109,12 +106,14 @@ public sealed record SignalEnvelope(
     SemanticVector? MeaningVector = null,
     OutcomeValence Valence = default)
 {
+    public SignalTypeId SignalType => SignalTypeId.FromSignalType(Payload.GetType());
+
     public bool IsEphemeral => Attribute.IsDefined(Payload.GetType(), typeof(EphemeralSignalAttribute));
 }
 
 public sealed record StimulusContext(
-    string? CorrelationTraceId = null,
-    string? ParentSignalId = null,
+    CausalTraceId? TraceId = null,
+    SignalId? ParentId = null,
     NeuronId? Publisher = null,
     AuthorityRing Ring = AuthorityRing.Owner,
     ContentSlice? AttachedContent = null,
@@ -122,3 +121,36 @@ public sealed record StimulusContext(
     OutcomeValence Valence = default,
     int MaxPropagationHops = 6,
     int MaxActiveFrontierWidth = 12);
+
+[EphemeralSignal]
+[SignalContract("digitalbrain.kernel.neuron-mounted@1")]
+public sealed record NeuronMounted(NeuronId NeuronId, IReadOnlyList<CapabilityId> Capabilities) : Signal;
+
+[EphemeralSignal]
+[SignalContract("digitalbrain.kernel.neuron-unmounted@1")]
+public sealed record NeuronUnmounted(NeuronId NeuronId) : Signal;
+
+[EphemeralSignal]
+[SignalContract("digitalbrain.kernel.knowledge-pack-mounted@1")]
+public sealed record KnowledgePackMounted(KnowledgePackId PackId, AuthorityRing Ring, int SynapseCount) : Signal;
+
+[EphemeralSignal]
+[SignalContract("digitalbrain.kernel.knowledge-pack-unmounted@1")]
+public sealed record KnowledgePackUnmounted(KnowledgePackId PackId, int RemovedSynapseCount) : Signal;
+
+[EphemeralSignal]
+[SignalContract("digitalbrain.kernel.synapse-veto-triggered@1")]
+public sealed record SynapseVetoTriggered(
+    SynapseId GuardSynapseId,
+    AuthorityRing GuardRing,
+    NeuronId BlockedNeuronId,
+    CausalTraceId TraceId,
+    string Reason) : Signal;
+
+[EphemeralSignal]
+[SignalContract("digitalbrain.kernel.synapse-weight-refined@1")]
+public sealed record SynapseWeightRefined(
+    SynapseId SynapseId,
+    CausalTraceId TraceId,
+    SynapseWeight PreviousWeight,
+    SynapseWeight UpdatedWeight) : Signal;

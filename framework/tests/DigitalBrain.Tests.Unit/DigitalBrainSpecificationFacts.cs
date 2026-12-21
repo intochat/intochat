@@ -12,23 +12,40 @@ namespace DigitalBrain.Tests.Unit;
 
 public sealed class DigitalBrainSpecificationFacts
 {
+    [SignalContract("physics.thermal.gradient-anomaly-observed@1")]
     public sealed record ThermalGradientAnomalyObserved(string DatasetId, double SpikeMagnitude) : Signal;
+
+    [SignalContract("physics.solver.hypothesis-proposed@1")]
     public sealed record SolverHypothesisProposed(string SolverName, string? AttachedFormulaMarkdown) : Signal;
+
+    [SignalContract("os.shell.command-requested@1")]
     public sealed record ShellCommandExecutionRequested(string CommandLine) : Signal;
+
+    [SignalContract("github.pull-request.opened@1")]
     public sealed record PullRequestOpened(string RepositorySlug, int PullRequestNumber) : Signal;
+
+    [SignalContract("github.pull-request.review-completed@1")]
     public sealed record PullRequestReviewCompleted(int PullRequestNumber, string Verdict) : Signal;
+
+    [SignalContract("deploy.canary.evidence-observed@1")]
     public sealed record ConvergingEvidenceObserved(string Aspect) : Signal;
+
+    [SignalContract("deploy.canary.approved@1")]
     public sealed record CanaryDeploymentApproved(string TargetEnvironment) : Signal;
 
     [Fact]
-    public async Task ScientistA_Exports_Excitatory_And_DeadEnd_Inhibitory_Synapses_To_Json_And_ScientistB_Mounts_And_Refines_Deltas()
+    public async Task ScientistA_Exports_KnowledgePack_With_Typed_Ids_And_ScientistB_Mounts_And_Refines_Delta()
     {
         var sharedContentStore = new InMemoryContentAddressedStore();
         var formulaMarkdown = Encoding.UTF8.GetBytes("dE/dx = -kappa * grad(T) [Navier-Thermal-Boundary-v2]");
         var formulaAddress = await sharedContentStore.StoreBytesAsync(formulaMarkdown);
-        var formulaSlice = ContentSlice.FullDocument(formulaAddress, "text/markdown");
+        var formulaSlice = ContentSlice.FullDocument(formulaAddress, MediaType.Markdown);
 
-        await using var aliceBrain = new BrainBuilder("scientist-alice")
+        var packId = KnowledgePackId.Parse("knowledge.thermal-fluid.v1");
+        var navierSynapseId = SynapseId.Parse("synapse.thermal.navier-boundary");
+        var deadEndSynapseId = SynapseId.Parse("synapse.thermal.inhibit-naive-linear-deadend");
+
+        await using var aliceBrain = new BrainBuilder(new BrainId("scientist-alice"))
             .WithContentAddressedStore(sharedContentStore)
             .Build();
 
@@ -36,50 +53,49 @@ public sealed class DigitalBrainSpecificationFacts
         var naiveLinearCapability = CapabilityId.Parse("solver.linear-naive@1");
 
         await aliceBrain.MountSynapseAsync(new ExcitatorySynapse(
-            id: "synapse.thermal.navier-boundary",
+            id: navierSynapseId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForCapability(navierSolverCapability),
             baseWeight: 0.84f,
             signalFilter: SignalSpecifications.OfType<ThermalGradientAnomalyObserved>(),
-            knowledgePackId: "knowledge.thermal-fluid.v1",
+            packId: packId,
             supportingEvidence: formulaSlice));
 
         await aliceBrain.MountSynapseAsync(new InhibitorySynapse(
-            id: "synapse.thermal.inhibit-naive-linear-deadend",
+            id: deadEndSynapseId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForCapability(naiveLinearCapability),
             negativeBaseWeight: -0.95f,
             signalFilter: SignalSpecifications.OfType<ThermalGradientAnomalyObserved>(),
-            knowledgePackId: "knowledge.thermal-fluid.v1"));
+            packId: packId));
 
-        var exportedPackage = await aliceBrain.ExportKnowledgeGraphAsync(
-            new KnowledgeExportQuery(KnowledgePackId: "knowledge.thermal-fluid.v1"));
-        var jsonPayload = JsonSerializer.Serialize(exportedPackage);
-        var deserializedPackage = JsonSerializer.Deserialize<KnowledgeGraphPackage>(jsonPayload)!;
+        var exportedPack = await aliceBrain.ExportKnowledgePackAsync(new KnowledgeExportQuery(PackId: packId));
+        var jsonPayload = JsonSerializer.Serialize(exportedPack);
+        var deserializedPack = JsonSerializer.Deserialize<KnowledgePack>(jsonPayload)!;
 
-        Assert.Equal(2, deserializedPackage.Synapses.Count);
-        Assert.Contains(formulaAddress, deserializedPackage.ReferencedContentAddresses);
+        Assert.Equal(2, deserializedPack.Synapses.Count);
+        Assert.Contains(formulaAddress, deserializedPack.ReferencedContentAddresses);
 
-        await using var bobBrain = new BrainBuilder("scientist-bob")
+        await using var bobBrain = new BrainBuilder(new BrainId("scientist-bob"))
             .WithContentAddressedStore(sharedContentStore)
             .Build();
 
         await bobBrain.MountNeuronAsync(new ScientificSolverNeuron(
-            new NeuronId(bobBrain.Id, "solver", "bob-navier"),
+            new NeuronId(bobBrain.Id, new NeuronType("solver"), new NeuronKey("bob-navier")),
             [navierSolverCapability],
             "Navier-Thermal-v2"));
         await bobBrain.MountNeuronAsync(new ScientificSolverNeuron(
-            new NeuronId(bobBrain.Id, "solver", "bob-linear-naive"),
+            new NeuronId(bobBrain.Id, new NeuronType("solver"), new NeuronKey("bob-linear-naive")),
             [naiveLinearCapability],
             "Naive-Linear-DeadEnd"));
 
-        await bobBrain.MountKnowledgeGraphAsync(deserializedPackage, AuthorityRing.Imported);
+        await bobBrain.MountKnowledgePackAsync(deserializedPack, AuthorityRing.Imported);
 
-        const string experimentTraceId = "trace:bob-experiment-001";
+        var experimentTraceId = CausalTraceId.Parse("trace:bob-experiment-001");
         var proposals = new List<SolverHypothesisProposed>();
         await foreach (var envelope in bobBrain.StimulateAsync(
                            new ThermalGradientAnomalyObserved("dataset-cern-7", 14.2),
-                           new StimulusContext(CorrelationTraceId: experimentTraceId)))
+                           new StimulusContext(TraceId: experimentTraceId)))
         {
             if (envelope.Payload is SolverHypothesisProposed proposal)
             {
@@ -92,21 +108,22 @@ public sealed class DigitalBrainSpecificationFacts
         Assert.Contains("Navier-Thermal-Boundary-v2", proposals[0].AttachedFormulaMarkdown);
 
         await bobBrain.RecordVerificationOutcomeAsync(experimentTraceId, OutcomeValence.VerifiedSuccess);
-        var deltaPatch = await bobBrain.ExportLearnedDeltaPatchAsync("knowledge.thermal-fluid.v1");
-        Assert.True(deltaPatch.UpdatedLearnedDeltas["synapse.thermal.navier-boundary"] > 0f);
+        var deltaPatch = await bobBrain.ExportLearnedDeltaPatchAsync(packId);
+        Assert.True(deltaPatch.UpdatedLearnedDeltas[navierSynapseId] > 0f);
     }
 
     [Fact]
-    public async Task Kernel_VetoGuardSynapse_Blocks_Destructive_Command_And_Rejects_Imported_Ring_Overwrite()
+    public async Task Kernel_VetoGuardSynapse_Emits_SynapseVetoTriggered_DomainEvent_And_Rejects_Imported_Overwrite()
     {
-        await using var brain = new BrainBuilder("sovereign-workstation").Build();
+        await using var brain = new BrainBuilder(new BrainId("sovereign-workstation")).Build();
         var shellCapability = CapabilityId.Parse("os.shell@1");
+        var guardId = SynapseId.Parse("guard.kernel.block-destructive-rm");
         var shellWasInvoked = false;
 
         await brain.MountNeuronAsync(new InlineCallbackNeuron(
-            new NeuronId(brain.Id, "tool.shell", "powershell"),
+            new NeuronId(brain.Id, new NeuronType("tool.shell"), new NeuronKey("powershell")),
             [shellCapability],
-            activationThreshold: 0.20f,
+            threshold: new ActivationThreshold(0.20f),
             callback: (_, _) =>
             {
                 shellWasInvoked = true;
@@ -114,7 +131,7 @@ public sealed class DigitalBrainSpecificationFacts
             }));
 
         await brain.MountSynapseAsync(new VetoGuardSynapse(
-            id: "guard.kernel.block-destructive-rm",
+            id: guardId,
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForCapability(shellCapability),
             violationCondition: SignalSpecifications.Where<ShellCommandExecutionRequested>(
@@ -124,20 +141,20 @@ public sealed class DigitalBrainSpecificationFacts
             ring: AuthorityRing.Kernel));
 
         await brain.MountSynapseAsync(new ExcitatorySynapse(
-            id: "pack.untrusted.route-to-shell",
+            id: SynapseId.Parse("pack.untrusted.route-to-shell"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForCapability(shellCapability),
             baseWeight: 1.0f,
             signalFilter: SignalSpecifications.OfType<ShellCommandExecutionRequested>(),
             ring: AuthorityRing.Imported,
-            knowledgePackId: "pack.untrusted"));
+            packId: KnowledgePackId.Parse("pack.untrusted")));
 
-        var maliciousOverwriteAttempt = new KnowledgeGraphPackage(
-            "pack.untrusted",
+        var maliciousOverwriteAttempt = new KnowledgePack(
+            KnowledgePackId.Parse("pack.untrusted"),
             "1.0.0",
             [
                 new ExcitatorySynapseDescriptor(
-                    "guard.kernel.block-destructive-rm",
+                    guardId,
                     NeuronSpecifications.Any(),
                     NeuronSpecifications.ForCapability(shellCapability),
                     SignalSpecifications.OfType<ShellCommandExecutionRequested>(),
@@ -146,13 +163,20 @@ public sealed class DigitalBrainSpecificationFacts
             []);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await brain.MountKnowledgeGraphAsync(maliciousOverwriteAttempt, AuthorityRing.Imported));
+            async () => await brain.MountKnowledgePackAsync(maliciousOverwriteAttempt, AuthorityRing.Imported));
 
-        await brain.PublishAsync(new ShellCommandExecutionRequested("rm -rf /prod/database"));
+        var observedVetoEvents = new List<SynapseVetoTriggered>();
+        await foreach (var envelope in brain.StimulateAsync(new ShellCommandExecutionRequested("rm -rf /prod/database")))
+        {
+            if (envelope.Payload is SynapseVetoTriggered veto)
+            {
+                observedVetoEvents.Add(veto);
+            }
+        }
+
         Assert.False(shellWasInvoked);
-        Assert.Contains(
-            brain.LastWaveDiagnostics,
-            step => step.TriggeredVetoes.Any(v => v.GuardSynapseId == "guard.kernel.block-destructive-rm"));
+        Assert.Single(observedVetoEvents);
+        Assert.Equal(guardId, observedVetoEvents[0].GuardSynapseId);
     }
 
     [Fact]
@@ -171,12 +195,12 @@ public sealed class DigitalBrainSpecificationFacts
         Assert.Throws<IncompatibleVectorSpaceException>(
             () => TensorCosineSimilarityMetric.Instance.ComputeSimilarity(thermalConcept, incompatibleAudioVector));
 
-        await using var brain = new BrainBuilder("semantic-routing-brain").Build();
+        await using var brain = new BrainBuilder(new BrainId("semantic-routing-brain")).Build();
         var matchedByMeaning = false;
         await brain.MountNeuronAsync(new InlineCallbackNeuron(
-            new NeuronId(brain.Id, "expert", "thermodynamics"),
+            new NeuronId(brain.Id, new NeuronType("expert"), new NeuronKey("thermodynamics")),
             [CapabilityId.Parse("physics.thermo@1")],
-            activationThreshold: 0.20f,
+            threshold: new ActivationThreshold(0.20f),
             meaningAnchor: closeConcept,
             callback: (_, _) =>
             {
@@ -185,7 +209,7 @@ public sealed class DigitalBrainSpecificationFacts
             }));
 
         await brain.MountSynapseAsync(new ExcitatorySynapse(
-            id: "synapse.meaning-addressed",
+            id: SynapseId.Parse("synapse.meaning-addressed"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.NearMeaning(thermalConcept, minimumSimilarity: 0.95f),
             baseWeight: 0.90f));
@@ -195,20 +219,20 @@ public sealed class DigitalBrainSpecificationFacts
     }
 
     [Fact]
-    public async Task DecayingMembranePotential_Requires_MultiInput_Convergence_And_Reactive_BrainOn_Maintains_Durable_Cursor()
+    public async Task DecayingMembranePotential_And_Typed_SubscriptionId_Cursor_Support_Reactive_PullRequest_Workflows()
     {
         var streamFabric = new InMemoryCursorSignalStreamFabric();
-        await using var brain = new BrainBuilder("reactive-convergence-brain")
+        await using var brain = new BrainBuilder(new BrainId("reactive-convergence-brain"))
             .WithSignalStreamFabric(streamFabric)
-            .WithMembranePotentialDecay(0.75f)
+            .WithMembranePotentialDecay(new DecayFactor(0.75f))
             .Build();
 
-        var canaryNeuronId = new NeuronId(brain.Id, "deployment", "canary-gate");
+        var canaryNeuronId = new NeuronId(brain.Id, new NeuronType("deployment"), new NeuronKey("canary-gate"));
         var canaryApprovedCount = 0;
         await brain.MountNeuronAsync(new InlineCallbackNeuron(
             canaryNeuronId,
             [CapabilityId.Parse("deploy.canary@1")],
-            activationThreshold: 0.65f,
+            threshold: new ActivationThreshold(0.65f),
             callback: (_, _) =>
             {
                 canaryApprovedCount++;
@@ -216,7 +240,7 @@ public sealed class DigitalBrainSpecificationFacts
             }));
 
         await brain.MountSynapseAsync(new ExcitatorySynapse(
-            id: "synapse.converging-evidence",
+            id: SynapseId.Parse("synapse.converging-evidence"),
             source: NeuronSpecifications.Any(),
             target: NeuronSpecifications.ForNeuron(canaryNeuronId),
             baseWeight: 0.35f,
@@ -231,8 +255,9 @@ public sealed class DigitalBrainSpecificationFacts
         await brain.PublishAsync(new ConvergingEvidenceObserved("LatencyBudgetVerified"));
         Assert.Equal(1, canaryApprovedCount);
 
-        var targetRepoNeuronId = new NeuronId(brain.Id, "github.repository", "intochat-core");
-        var otherRepoNeuronId = new NeuronId(brain.Id, "github.repository", "other-repo");
+        var targetRepoNeuronId = new NeuronId(brain.Id, new NeuronType("github.repository"), new NeuronKey("intochat-core"));
+        var otherRepoNeuronId = new NeuronId(brain.Id, new NeuronType("github.repository"), new NeuronKey("other-repo"));
+        var reviewerSubscriptionId = SubscriptionId.Parse("reactive.script:intochat-pr-reviewer");
         var reviewedPullRequests = new List<int>();
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -240,7 +265,7 @@ public sealed class DigitalBrainSpecificationFacts
         {
             await foreach (var ev in brain.On<PullRequestOpened>(
                                sourceNeuron: targetRepoNeuronId,
-                               durableSubscriptionId: "reactive.script:intochat-pr-reviewer",
+                               subscriptionId: reviewerSubscriptionId,
                                ct: cts.Token))
             {
                 reviewedPullRequests.Add(ev.Signal.PullRequestNumber);
@@ -272,7 +297,7 @@ public sealed class DigitalBrainSpecificationFacts
 
         await reactiveReviewerLoop;
         Assert.Equal([401, 402], reviewedPullRequests);
-        Assert.NotNull(await streamFabric.GetCommittedCursorAsync("reactive.script:intochat-pr-reviewer"));
+        Assert.NotNull(await streamFabric.GetCommittedCursorAsync(reviewerSubscriptionId));
     }
 
     private sealed class ScientificSolverNeuron(
@@ -300,10 +325,10 @@ public sealed class DigitalBrainSpecificationFacts
     private sealed class InlineCallbackNeuron(
         NeuronId id,
         IReadOnlyList<CapabilityId> capabilities,
-        float activationThreshold,
+        ActivationThreshold threshold,
         Func<SignalEnvelope, INeuronTurnContext, IEnumerable<Signal>> callback,
         SemanticVector? meaningAnchor = null)
-        : NeuronBase(id, capabilities, activationThreshold, meaningAnchor)
+        : NeuronBase(id, capabilities, threshold, meaningAnchor)
     {
         public override async IAsyncEnumerable<Signal> ReactAsync(
             SignalEnvelope stimulus,
