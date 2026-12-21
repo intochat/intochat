@@ -1,8 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Runtime.Synapses;
 using DigitalBrain.Testing;
-using DigitalBrain.Testing.Synapses;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Tasks;

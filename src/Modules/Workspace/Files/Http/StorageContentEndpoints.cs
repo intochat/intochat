@@ -88,7 +88,7 @@ public static class StorageContentEndpoints
         string? planId = http.Request.Query["planId"];
         if (string.IsNullOrEmpty(planId) && http.Request.ContentLength is > 0)
         {
-            var body = await http.Request.ReadFromJsonAsync<TicketBody>(http.RequestAborted).ConfigureAwait(false);
+            var body = await http.Request.ReadFromJsonAsync(IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.StorageTicketBody, http.RequestAborted).ConfigureAwait(false);
             planId = body?.PlanId;
         }
         return await Gateway(http).Ticket(brainId, key, folder, name, planId, http.RequestAborted).ConfigureAwait(false);
@@ -142,7 +142,7 @@ public static class StorageContentEndpoints
         return (inline ? "inline" : "attachment") + "; filename=\"" + cleaned + "\"";
     }
 
-    private sealed record TicketBody(string? PlanId);
+    internal sealed record StorageTicketBody(string? PlanId);
 
     private sealed class Ranged(Download download) : IResult
     {

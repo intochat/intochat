@@ -60,7 +60,7 @@ internal sealed partial class ScreenTargetResolver(
 
         if (HostUnitAlias.TryParse(normalized, out var unit)
             && (_hostedNeurons.Length == 0 || IsHostedScreenNeuron(unit.StateNeuron(brainId).Type))
-            && await Published(() => proxies.Get<IViewReader>(unit.StateNeuron(brainId)).Read(unit.Value), $"unit '{unit.Value}'", ct))
+            && await Published(() => proxies.Get<IScreen>(unit.StateNeuron(brainId)).Read(unit.Value), $"unit '{unit.Value}'", ct))
         {
             return new ScreenTarget(unit.StateNeuron(brainId), IScreenTargetResolver.UnitKind);
         }

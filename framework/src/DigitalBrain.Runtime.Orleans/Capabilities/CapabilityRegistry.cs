@@ -3,7 +3,6 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Tools;
 
 namespace DigitalBrain.Runtime.Orleans.Capabilities;
 
@@ -23,7 +22,6 @@ public sealed class CapabilityRegistry
         Register(Capability.Storage.V1, typeof(IStorage), CapabilityConnectionMode.ManyConnections);
         Register(Capability.Secrets.V1, typeof(ISecrets), CapabilityConnectionMode.OneConnection);
         Register(Capability.Identity.V1, typeof(IIdentity), CapabilityConnectionMode.OneConnection);
-        Register(Capability.Tools.V1, typeof(ITool), CapabilityConnectionMode.ManyConnections);
     }
 
     public IReadOnlyCollection<CapabilityId> Capabilities => _entries.Keys;

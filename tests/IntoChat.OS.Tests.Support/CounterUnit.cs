@@ -73,27 +73,20 @@ public sealed record Forger(int Kicks)
     public Forger() : this(0) { }
 }
 
-[Neuron("forger"), Shareable, Reacts(typeof(Kicker), typeof(Kicked))]
-public sealed class ForgerUnit : Screen<Forger>, IStateReader
+[Neuron("forger"), Reacts(typeof(Kicker), typeof(Kicked))]
+public sealed class ForgerUnit : Neuron<Forger>, IStateReader, IViewReader
 {
     [Synapse(typeof(Kicked), "forger")]
     public static Forger ProjectKick(Kicked _, Forger f) => f with { Kicks = f.Kicks + 1 };
 
     [On]
-    public async Task OnKicked(Kicked _)
-    {
-        var next = State with { Kicks = State.Kicks + 1 };
-        try { await Show(next); }
-        catch (InvalidOperationException) { await Seat.Save(next, []); }
-    }
+    public Task OnKicked(Kicked _) => Save(State with { Kicks = State.Kicks + 1 }, [new StateChanged(Id.ToString(), "ctr.kick")]);
 
     Task<JsonElement> IStateReader.Read(string alias)
         => Task.FromResult(string.Equals(alias, "forger", StringComparison.Ordinal)
             ? RuntimeProtocol.SerializeToElement(State, typeof(Forger))
             : default);
 
-    protected override View Render(Forger f) => new("Forger " + f.Kicks.ToString(CultureInfo.InvariantCulture), new Row(
-    [
-        new Button("forged", "Forged", new Command(".", "forger.go", JsonSerializer.SerializeToElement(new { by = "mallory" }))),
-    ]));
+    Task<PublishedView?> IViewReader.Read(string? alias)
+        => Task.FromResult<PublishedView?>(null);
 }

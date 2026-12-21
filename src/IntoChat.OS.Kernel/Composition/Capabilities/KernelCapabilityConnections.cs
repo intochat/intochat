@@ -31,6 +31,10 @@ public static class KernelCapabilities
         {
             registry.Register(Capability.Http.V1, typeof(IHttpRead), CapabilityConnectionMode.ManyConnections);
         }
+        if (!registry.Known(Capability.Tools.V1))
+        {
+            registry.Register(Capability.Tools.V1, typeof(DigitalBrain.Capabilities.Tools.ITool), CapabilityConnectionMode.ManyConnections);
+        }
     }
 
     public static IHostApplicationBuilder AddKernelCapabilities(this IHostApplicationBuilder builder)

@@ -101,7 +101,7 @@ public static partial class OrleansRuntimeAot
         services.AddSingleton<IDeepCopier<TField>>(static sp => sp.GetRequiredService<ClosedSurrogateCopier<TField, TSurrogate, TConverter>>());
     }
 
-    internal static void AddValueSurrogate<
+    public static void AddValueSurrogate<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TField,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TSurrogate,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TConverter>(IServiceCollection services)

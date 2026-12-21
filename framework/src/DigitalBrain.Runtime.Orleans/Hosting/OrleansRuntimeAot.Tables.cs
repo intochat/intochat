@@ -118,7 +118,6 @@ public static partial class OrleansRuntimeAot
         AddEnum<TypeKindSurrogate>(services);
         AddEnum<SiloStatus>(services);
         AddEnum<EnumerationResult>(services);
-        AddEnum<DigitalBrain.Capabilities.Mesh.CapabilityGrantFailure>(services);
         AddEnum<DigitalBrain.Identity.Local.Custody.MasterKeyCustodyKind>(services);
         AddEnum<DigitalBrain.Capabilities.Connections.Catalog.ConnectionKind>(services);
         AddEnum<DigitalBrain.Capabilities.Connections.Connectors.OAuthDevicePollStatus>(services);
@@ -191,7 +190,5 @@ public static partial class OrleansRuntimeAot
         AddClassSurrogate<Grant, GrantSurrogate, GrantSurrogateConverter>(services);
         AddValueSurrogate<NeuronId, NeuronIdSurrogate, NeuronIdSurrogateConverter>(services);
         AddValueSurrogate<BrainId, BrainIdSurrogate, BrainIdSurrogateConverter>(services);
-        AddValueSurrogate<DigitalBrain.Capabilities.Mesh.ShardCid, ShardCidSurrogate, ShardCidSurrogateConverter>(services);
-        AddValueSurrogate<DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision, CapabilityGrantDecisionSurrogate, CapabilityGrantDecisionSurrogateConverter>(services);
     }
 }

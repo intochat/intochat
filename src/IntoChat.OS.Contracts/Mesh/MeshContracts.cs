@@ -147,4 +147,5 @@ public interface IMeshQuoteCollector
 [JsonSerializable(typeof(MeshComputeStreamDelta))]
 [JsonSerializable(typeof(ConfidentialAttestationChallenge))]
 [JsonSerializable(typeof(ConfidentialEnclaveQuoteBundle))]
+[JsonSerializable(typeof(DigitalBrain.Invocation.BrainEnvelope))]
 public sealed partial class MeshJsonContext : JsonSerializerContext;

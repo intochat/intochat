@@ -112,7 +112,6 @@ internal sealed record ErrorBody(string Error);
 [JsonSerializable(typeof(NeuronsService.NeuronCallRequest))]
 [JsonSerializable(typeof(JsonElement[]))]
 [JsonSerializable(typeof(JsonElement))]
-[JsonSerializable(typeof(DigitalBrain.Runtime.Http.Storage.UploadTicket))]
 [JsonSerializable(typeof(JournalTailEndpoints.TailBatch))]
 [JsonSerializable(typeof(JournalTailEndpoints.TailedSignal))]
 internal sealed partial class ProblemJson : JsonSerializerContext;

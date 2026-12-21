@@ -12,7 +12,7 @@ public sealed record UploadTicket(string Brain, string Storage, string Folder, s
     public string Protect(IDataProtector protector)
     {
         ArgumentNullException.ThrowIfNull(protector);
-        return protector.Protect(JsonSerializer.Serialize(this, DigitalBrain.Runtime.Http.Surface.ProblemJson.Default.UploadTicket));
+        return protector.Protect(JsonSerializer.Serialize(this, IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.UploadTicket));
     }
 
     public static UploadTicket? Open(IDataProtector protector, string? token, TimeProvider clock)
@@ -22,7 +22,7 @@ public sealed record UploadTicket(string Brain, string Storage, string Folder, s
         if (string.IsNullOrEmpty(token)) { return null; }
         try
         {
-            var ticket = JsonSerializer.Deserialize(protector.Unprotect(token), DigitalBrain.Runtime.Http.Surface.ProblemJson.Default.UploadTicket);
+            var ticket = JsonSerializer.Deserialize(protector.Unprotect(token), IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.UploadTicket);
             return ticket is { Brain.Length: > 0 } && ticket.Expires > clock.GetUtcNow() ? ticket : null;
         }
         catch (Exception error) when (error is CryptographicException or JsonException or FormatException) { return null; }

@@ -83,7 +83,7 @@ public sealed class StorageContentGateway(
         var token = new UploadTicket(brainId, storageKey, folderValue, name, string.IsNullOrEmpty(planId) ? null : planId, clock.GetUtcNow() + UploadTicket.Lifetime).Protect(_tickets);
         var url = "/brains/" + Uri.EscapeDataString(brainId) + "/storage/" + StorageContentEndpoints.Segment(storageKey) + "/items/" + StorageContentEndpoints.Escape(folderValue)
             + "/content/" + Uri.EscapeDataString(name) + "?ticket=" + Uri.EscapeDataString(token);
-        return Results.Ok(new Dictionary<string, string> { ["ticket"] = token, ["url"] = url });
+        return Results.Json(new Dictionary<string, string> { ["ticket"] = token, ["url"] = url }, IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.DictionaryStringString);
     }
 
     private static async Task<Download> ReadRangedDownloadAsync(IStorage storage, ItemId item, Item stat, StorageGatewayHelpers.Slice slice, string type, bool inline, CancellationToken ct)
@@ -125,7 +125,7 @@ public sealed class StorageContentGateway(
         var operation = new OperationId("op-" + Guid.NewGuid().ToString("N"));
         StorageWriteStream write;
         try { write = await storage.OpenWrite(plan, ct).ConfigureAwait(false); }
-        catch (Conflict) { return Results.Conflict(new Dictionary<string, string> { ["planId"] = book.Park(brainId, storageKey, folder, name).PlanId }); }
+        catch (Conflict) { return Results.Json(new Dictionary<string, string> { ["planId"] = book.Park(brainId, storageKey, folder, name).PlanId }, IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.DictionaryStringString, statusCode: StatusCodes.Status409Conflict); }
 
         await using (write.ConfigureAwait(false))
         {

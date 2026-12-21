@@ -133,7 +133,7 @@ public sealed class JournalTailEndpointFacts
         });
         builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddKeyedSingleton<IIdentity>(Capability.Identity.V1Id, new StorageContentHost.FakeIdentity());
+        builder.Services.AddKeyedSingleton<IIdentity>(Capability.Identity.V1Id, new TailFakeIdentity());
         builder.Services.AddSingleton<Func<BrainId, ISignalHistory>>(_ => history);
         if (clock is not null) { builder.Services.AddKeyedSingleton<TimeProvider>(typeof(JournalTailEndpoints), clock); }
         var app = builder.Build();
@@ -202,6 +202,27 @@ public sealed class JournalTailEndpointFacts
         {
             lock (_gate) { return _inner.ReadTrace(traceId, since, limit, ct); }
         }
+    }
+
+    private sealed class TailFakeIdentity : IIdentity
+    {
+        public Task<Account?> ReadAccount(string accountId, CancellationToken cancellationToken = default) => Task.FromResult<Account?>(null);
+        public Task<Account?> OwnerOfBrain(string brainId, CancellationToken cancellationToken = default) => Task.FromResult<Account?>(null);
+        public Task EnsureAccount(Account account, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<BrainProvision> CreateBrain(string accountId, string principalId, string operationId, string displayName, BrainKind kind, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<BrainProvision> EnsureBrain(Member owner, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<BrainProvision> ProvisionOwner(Member owner, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> IsRegistered(string principalId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<BrainProvision?> CompleteRegistration(string principalId, CancellationToken cancellationToken = default) => Task.FromResult<BrainProvision?>(null);
+        public Task<IReadOnlyList<BrainEntry>> BrainsOf(string principalId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<BrainEntry>>([]);
+        public Task<BrainKind> KindOf(string brainScopeId, CancellationToken cancellationToken = default) => Task.FromResult(BrainKind.Personal);
+        public Task<bool> BrainExists(string brainScopeId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<Member?> Membership(string brainScopeId, string principalId, CancellationToken cancellationToken = default)
+            => Task.FromResult<Member?>(brainScopeId != "b1" ? null : new Member { PrincipalId = principalId, AccountId = "account1", BrainId = brainScopeId, Role = MemberRole.Owner, DisplayName = "User", JoinedAt = DateTimeOffset.UtcNow });
+        public Task<Member?> EnsureMember(Member member, CancellationToken cancellationToken = default) => Task.FromResult<Member?>(member);
+        public Task RemoveMember(string brainScopeId, string accountId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RemovePrincipalMember(string brainScopeId, string principalId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }
 

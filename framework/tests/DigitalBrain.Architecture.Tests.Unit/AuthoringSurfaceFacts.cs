@@ -69,7 +69,6 @@ public sealed class AuthoringSurfaceFacts
         "DigitalBrain.Capabilities.Identity",
         "DigitalBrain.Capabilities.Secrets",
         "DigitalBrain.Capabilities.Storage",
-        "DigitalBrain.Capabilities.Tools",
     };
 
     private static bool Open(string? ns) => ns is not null && AuthoringNamespaces.Contains(ns);

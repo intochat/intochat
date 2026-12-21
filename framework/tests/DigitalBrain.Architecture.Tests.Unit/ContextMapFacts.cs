@@ -35,12 +35,10 @@ public sealed class ContextMapFacts
                 "DigitalBrain.Capabilities.Http",
                 "DigitalBrain.Capabilities.Identity",
                 "DigitalBrain.Capabilities.Identity.Model",
-                "DigitalBrain.Capabilities.Mesh",
                 "DigitalBrain.Capabilities.Secrets",
                 "DigitalBrain.Capabilities.Storage",
                 "DigitalBrain.Capabilities.Storage.Confinement",
                 "DigitalBrain.Capabilities.Storage.Gating",
-                "DigitalBrain.Capabilities.Tools",
             ],
             ["Authoring", "Kernel", "Neurons", "Connections", "Work", "Limits", "Units", "Modules", "UI"]),
     ];
