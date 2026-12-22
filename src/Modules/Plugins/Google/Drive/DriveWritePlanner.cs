@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 internal sealed class DriveWritePlanner(DriveStorageOperations storage)
 {

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class ToolApprovalGuards
 {

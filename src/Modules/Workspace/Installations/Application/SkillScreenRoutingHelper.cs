@@ -1,8 +1,8 @@
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class SkillScreenRoutingHelper
 {

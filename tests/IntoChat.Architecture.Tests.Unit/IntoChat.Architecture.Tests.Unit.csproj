@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <ArchitectureProject Include="../../src/IntoChat/*.csproj;../../src/IntoChat.Contracts/*.csproj;../../src/IntoChat.Release/*.csproj;../../src/IntoChat.UI/*.csproj;../../src/IntoChat.AppHost/*.csproj;../../src/IntoChat.Client/*.csproj;../../src/IntoChat.Kernel/*.csproj;../../src/IntoChat.Host/*.csproj;../../src/Modules/**/*.csproj"
+                         Exclude="../../src/Modules/**/Generators/*.csproj;../../src/Modules/**/tests/**/*.csproj;../../src/**/*.Tests*.csproj" />
+    <ProjectReference Include="@(ArchitectureProject)" />
+  </ItemGroup>
+  <Target Name="WriteArchitectureAssemblies" AfterTargets="Build">
+    <WriteLinesToFile File="$(OutDir)ArchitectureAssemblies.txt"
+                      Lines="@(ArchitectureProject->'%(Filename)');DigitalBrain" Overwrite="true" />
+  </Target>
+</Project>

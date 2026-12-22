@@ -1,9 +1,9 @@
 using IntoChat.CreativeStudio;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Capabilities.Http;
+using IntoChat.Invocation;
+using IntoChat.Modules;
+using IntoChat.Modules.Apps;
 using IntoChat.SoftwareEngineering;
 using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.Configuration;

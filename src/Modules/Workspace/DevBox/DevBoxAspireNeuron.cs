@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Contracts;
+using IntoChat.Modules.Apps.DevBox;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 [GenerateSerializer, Alias("devbox.aspire.state")]
 internal sealed record DevBoxAspireNeuronState

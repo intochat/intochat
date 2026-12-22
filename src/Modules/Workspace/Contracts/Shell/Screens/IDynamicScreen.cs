@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.Contracts;
+using IntoChat.UI;
+using IntoChat.Units;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 [HideFromAgentTools]

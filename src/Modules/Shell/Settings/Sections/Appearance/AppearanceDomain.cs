@@ -1,7 +1,7 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed class AppearanceDomain(BrainPreferenceStore? preferenceStore = null)
 {

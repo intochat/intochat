@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Numerics.Tensors;
 
-namespace IntoChat.OS.Modules.AI.Perception;
+namespace IntoChat.Modules.AI.Perception;
 
 public readonly record struct RasterPerceptionMetrics(
     int Width,

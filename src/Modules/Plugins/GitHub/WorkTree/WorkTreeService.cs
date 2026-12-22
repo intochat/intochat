@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 public sealed class WorkTreeService : IWorkTree
 {

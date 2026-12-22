@@ -1,10 +1,10 @@
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance.Domain;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static partial class ProjectXRayDistillation
 {

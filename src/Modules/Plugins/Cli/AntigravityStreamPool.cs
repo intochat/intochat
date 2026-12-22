@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 internal sealed partial class AntigravityStreamPool(
     TimeProvider? clock = null,

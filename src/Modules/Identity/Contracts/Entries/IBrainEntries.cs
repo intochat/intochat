@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Entries;
+namespace IntoChat.Modules.Identity.Contracts.Entries;
 
 [JsonConverter(typeof(EntryKindJson))]
 public enum EntryKind

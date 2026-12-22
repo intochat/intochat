@@ -1,6 +1,6 @@
-namespace IntoChat.OS.Modules.Apps.Signals;
+namespace IntoChat.Modules.Apps.Signals;
 
-[IntoChat.OS.Signal("apps.app-published")]
+[IntoChat.Signal("apps.app-published")]
 public sealed record AppPublished(
     string Name,
     string Version) : DigitalBrain.Signal;

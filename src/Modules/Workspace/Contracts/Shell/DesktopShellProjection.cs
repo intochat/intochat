@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 [GenerateSerializer, Alias("ui.desktop-tab-projection")]
 public sealed record DesktopTabProjection(

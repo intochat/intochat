@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [GenerateSerializer, Alias("github.repository-coordinates")]
 internal sealed record GitHubRepository(

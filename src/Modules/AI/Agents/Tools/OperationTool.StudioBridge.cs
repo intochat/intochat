@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.Modules.Flutter.Workspace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal sealed partial class OperationTool
 {

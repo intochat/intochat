@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.Host.Configuration;
 
-namespace IntoChat.OS.Modules.Identity.External;
+namespace IntoChat.Modules.Identity.External;
 
 [Alias("identity.external-ticket-replay-grain")]
 internal interface IExternalTicketReplay : IGrainWithStringKey
@@ -22,7 +22,7 @@ internal sealed class ExternalTicketReplayGrain(
     {
         var now = clock.GetUtcNow();
         if (string.IsNullOrWhiteSpace(jti) || jti.Length > 128 || expiresAt <= now ||
-            expiresAt > now.AddSeconds(IntoChat.OS.Capabilities.Identity.ExternalSignInTicket.LifetimeSeconds))
+            expiresAt > now.AddSeconds(IntoChat.Capabilities.Identity.ExternalSignInTicket.LifetimeSeconds))
         {
             return false;
         }

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.ArtCraft.Backends;
+namespace IntoChat.Modules.ArtCraft.Backends;
 
 public sealed class BlenderCompartmentBackend(
     IProcess3dCommandRunner? runner = null,

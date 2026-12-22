@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Tools;
+namespace IntoChat.Modules.Tools;
 
 public sealed class ToolExecutionException : Exception
 {

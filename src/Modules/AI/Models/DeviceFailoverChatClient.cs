@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed class DeviceFailoverChatClient(
     IChatClient primary,

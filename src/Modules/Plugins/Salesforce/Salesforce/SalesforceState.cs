@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Connections;
+using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.OS.Modules.Salesforce;
+namespace IntoChat.Modules.Salesforce;
 
 [GenerateSerializer, Alias("salesforce.state")]
 internal sealed record SalesforceState : ConnectionState

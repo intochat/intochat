@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Social;
+namespace IntoChat.Modules.Apps.Social;
 
 internal static class ProfilePosts
 {

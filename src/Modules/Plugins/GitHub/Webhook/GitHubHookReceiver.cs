@@ -1,15 +1,15 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Hooks;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Hooks;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+namespace IntoChat.Modules.Microsoft.GitHub.Webhook;
 
 internal sealed partial class GitHubHookReceiver(
     GitHubAppRegistration registration,

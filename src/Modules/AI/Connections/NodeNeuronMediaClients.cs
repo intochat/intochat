@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Access;
+using IntoChat.Access;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Connections;
+namespace IntoChat.Modules.AI.Connections;
 
 internal sealed class NodeNeuronEmbeddingGenerator(
     IInferenceConnection connection,

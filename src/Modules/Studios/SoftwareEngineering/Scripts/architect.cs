@@ -1,15 +1,15 @@
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.Passenger;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Linear;
+using IntoChat.Modules.Passenger;
+using IntoChat.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
 
 const string schema = """{"type":"object","properties":{"ownedPaths":{"type":"array","items":{"type":"string"}},"dependsOn":{"type":"array","items":{"type":"string"}},"mermaid":{"type":"string"},"specMarkdown":{"type":"string"},"featureSkeleton":{"type":"string"}}}""";
@@ -17,7 +17,7 @@ const string schema = """{"type":"object","properties":{"ownedPaths":{"type":"ar
 await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
 {
     var req = ev.Signal;
-    var convKey = string.IsNullOrWhiteSpace(req.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (req.ConversationId.IndexOf('/') is var sl && sl >= 0 ? req.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(req.ConversationId)));
+    var convKey = string.IsNullOrWhiteSpace(req.ConversationId) ? IConversation.KeyOf(IntoChat.ConversationId.Parse("main")) : (req.ConversationId.IndexOf('/') is var sl && sl >= 0 ? req.ConversationId : IConversation.KeyOf(IntoChat.ConversationId.Parse(req.ConversationId)));
     var runId = OrchestrationId.From("swe:architect", req.LinearIssueId);
     var orch = Brain.Get<IOrchestrator>(runId);
     await orch.Start("swe:architect", req.LinearIssueId, $"Refine {req.LinearIssueId}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Refine {req.LinearIssueId}", TotalSteps: 2)], ct: ct);

@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.Modules.Apps.Flows;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public enum WorkspaceSandboxKind
 {
@@ -19,7 +19,7 @@ public sealed record SandboxScript(
 
 public interface IWorkspaceSandbox
 {
-    const string CapabilityId = IntoChat.OS.Modules.Devices.ClientComputeConsentPolicy.CodeSandboxCapability;
+    const string CapabilityId = IntoChat.Modules.Devices.ClientComputeConsentPolicy.CodeSandboxCapability;
 
     WorkspaceSandboxKind Kind { get; }
 

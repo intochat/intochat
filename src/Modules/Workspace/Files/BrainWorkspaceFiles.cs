@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class BrainWorkspaceFiles(ICapabilityBroker broker, BrainId brain)
 {

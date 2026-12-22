@@ -1,15 +1,15 @@
 using DigitalBrain;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Apps.Social;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Brains;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Apps.Social;
+using IntoChat.Modules.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 internal sealed record CreateSpaceRequest(string Title, string? SpaceId = null, string? Icon = null, string? AccentHex = null);
 internal sealed record ConfigureSpaceRequest(string Title, string? Icon = null, string? AccentHex = null);

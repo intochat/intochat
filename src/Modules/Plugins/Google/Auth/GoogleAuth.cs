@@ -1,7 +1,7 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Connectors;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Google.Auth;
+namespace IntoChat.Modules.Google.Auth;
 
 internal static class GoogleAuth
 {
@@ -33,7 +33,7 @@ internal static class GoogleAuthOperations
 
 internal static class GoogleHttp
 {
-    public const string ClientName = "IntoChat.OS.Google";
+    public const string ClientName = "IntoChat.Google";
 }
 
 internal sealed class GoogleAuthRegistration;

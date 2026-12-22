@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal sealed record GraphQlRequest<TVariables>(string Query, TVariables? Variables = default);
 internal sealed record GraphQlResponse<TData>(TData? Data, GraphQlError[]? Errors);

@@ -1,13 +1,13 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Host.Surface;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Kernel;
+using IntoChat.Host.Surface;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 internal sealed record MountedBehaviorContext(
     IBrain Brain,

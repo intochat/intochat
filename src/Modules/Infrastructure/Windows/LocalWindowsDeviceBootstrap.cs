@@ -1,16 +1,16 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Kernel;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Machine;
+using IntoChat.Host.Orleans;
+using IntoChat.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 internal sealed partial class LocalWindowsDeviceBootstrap(
     IServiceProvider services,
@@ -65,7 +65,7 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
 
         var edge = services.GetService<EdgeAuthority>();
         var hasHumanUser = edge?.Current is { Actor: Actor.Person person, Brain.Value: var currentBrain }
-            && !IntoChat.OS.Capabilities.AppPrincipal.IsApp(person.Principal)
+            && !IntoChat.Capabilities.AppPrincipal.IsApp(person.Principal)
             && string.Equals(currentBrain, brainId, StringComparison.Ordinal);
         using var edgeScope = hasHumanUser ? null : edge?.Enter(edge.Module(WindowsHosting.ManifestName, new BrainId(brainId)));
         var key = ConnectionKeys.For(brainId, WindowsHosting.ManifestName, thisMachine.Value);
@@ -134,7 +134,7 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
             return true;
         }
         catch (OperationCanceledException) { return true; }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or IntoChat.OS.Errors.ServiceUnavailableException)
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or IntoChat.Errors.ServiceUnavailableException)
         {
             if (attempt == maxAttempts && logger is not null) { WarnAutoEnrollExhausted(logger, thisMachine.Value, maxAttempts, error); }
             else if (logger is not null) { DebugAutoEnrollDeferred(logger, attempt, error); }

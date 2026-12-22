@@ -1,10 +1,10 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed partial class HybridMemoryEmbedder
 {

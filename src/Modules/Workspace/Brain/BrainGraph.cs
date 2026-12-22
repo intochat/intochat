@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.UI;
-using AppGrainType = IntoChat.OS.Host.Primitives.AppGrainType;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.UI;
+using AppGrainType = IntoChat.Host.Primitives.AppGrainType;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class BrainGraph
 {

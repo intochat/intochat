@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Models.AzureFoundry;
+namespace IntoChat.Modules.AI.Models.AzureFoundry;
 
 internal static class AzureFoundryEndpoint
 {

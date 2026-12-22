@@ -1,12 +1,12 @@
 using DigitalBrain;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Views;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
-using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Views;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal static class ScreenAddressParser
 {

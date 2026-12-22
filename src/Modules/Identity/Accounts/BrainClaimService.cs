@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 internal sealed class BrainClaimService(
     EphemeralBrainRegistry ephemeral,
@@ -17,7 +17,7 @@ internal sealed class BrainClaimService(
     {
         ArgumentNullException.ThrowIfNull(http);
         if (http.User.Identity?.IsAuthenticated != true) { return null; }
-        var principalId = IntoChat.OS.Host.Http.SessionPrincipal.PrincipalId(http.User);
+        var principalId = IntoChat.Host.Http.SessionPrincipal.PrincipalId(http.User);
         var brainId = http.User.FindFirst(SessionClaims.Brain)?.Value ?? principalId;
         if (string.IsNullOrWhiteSpace(principalId) || string.IsNullOrWhiteSpace(brainId)) { return null; }
         if (!GuestSurface.IsGuestPrincipal(principalId)) { return null; }
@@ -66,7 +66,7 @@ internal sealed class BrainClaimService(
         return provision.Member;
     }
 
-    private async Task<bool> OwnerHolds(IntoChat.OS.Host.Vault.IVault vault, string owner, string name)
+    private async Task<bool> OwnerHolds(IntoChat.Host.Vault.IVault vault, string owner, string name)
     {
         try
         {

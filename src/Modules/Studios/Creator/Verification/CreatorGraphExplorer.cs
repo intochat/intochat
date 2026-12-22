@@ -1,6 +1,6 @@
-using IntoChat.OS.UI;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static class CreatorGraphExplorer
 {

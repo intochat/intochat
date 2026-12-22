@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Surface;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Surface;
+using IntoChat.Modules.Tools;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static partial class ToolSourceDiscovery
 {

@@ -1,7 +1,7 @@
 using System.IO.Hashing;
 using System.Text;
 
-namespace IntoChat.OS.Modules.AI.Perception;
+namespace IntoChat.Modules.AI.Perception;
 
 internal static class RasterFallbackSampler
 {

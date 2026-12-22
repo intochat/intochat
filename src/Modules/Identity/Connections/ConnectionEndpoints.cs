@@ -1,18 +1,18 @@
 using DigitalBrain;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Connections;
+namespace IntoChat.Modules.Identity.Connections;
 
 internal sealed record ConnectInput(string? ConnectorId, string? AuthMethodId, string? Value);
 internal sealed record LoginInput(string? ConnectorId, string? AuthMethodId, string? Target);

@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed partial class EpisodeGraphProjector(ILogger logger)
 {

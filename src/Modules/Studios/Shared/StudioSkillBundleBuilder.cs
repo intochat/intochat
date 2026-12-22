@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 

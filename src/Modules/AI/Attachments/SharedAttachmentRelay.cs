@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Invocation;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 internal sealed class SharedAttachmentRelay(IServiceProvider services)
 {

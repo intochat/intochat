@@ -1,11 +1,11 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.Identity;
-using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Integrations;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Models.AzureFoundry;
+namespace IntoChat.Modules.AI.Models.AzureFoundry;
 
 internal sealed class AzureFoundryProviderFactory
 {

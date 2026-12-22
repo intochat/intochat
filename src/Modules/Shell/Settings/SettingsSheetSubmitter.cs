@@ -1,9 +1,9 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.AI.Connections;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.AI.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 internal static class SettingsSheetSubmitter
 {

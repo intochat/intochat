@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 internal sealed record StoredAttachmentMetadata(
     string Id,
@@ -37,7 +37,7 @@ internal sealed partial class FileAttachmentStore
 {
     private readonly string _rootDir;
     private readonly TimeProvider _clock;
-    private readonly IntoChat.OS.State.IBrainCasStore? _cas;
+    private readonly IntoChat.State.IBrainCasStore? _cas;
     private readonly bool _inMemoryOnly;
     private readonly ConcurrentDictionary<string, StoredAttachmentMetadata> _memoryMeta = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte[]> _fallbackMemoryBlobs = new(StringComparer.Ordinal);
@@ -45,7 +45,7 @@ internal sealed partial class FileAttachmentStore
     public FileAttachmentStore(
         IConfiguration? configuration = null,
         TimeProvider? clock = null,
-        IntoChat.OS.State.IBrainCasStore? cas = null)
+        IntoChat.State.IBrainCasStore? cas = null)
         : this(
             ResolveRootDirectory(configuration),
             clock,
@@ -57,7 +57,7 @@ internal sealed partial class FileAttachmentStore
     internal FileAttachmentStore(
         string rootDir,
         TimeProvider? clock = null,
-        IntoChat.OS.State.IBrainCasStore? cas = null,
+        IntoChat.State.IBrainCasStore? cas = null,
         bool inMemoryOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDir);

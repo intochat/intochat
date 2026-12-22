@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Host.Machine;
+using IntoChat.Host.Machine;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class ConnectedComputeRouter(
     ICloudBrainRelayClient? relay = null,

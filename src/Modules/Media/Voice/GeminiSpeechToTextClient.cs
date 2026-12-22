@@ -2,10 +2,10 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Media;
+using IntoChat.Modules.AI.Media;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class GeminiSpeechToTextClient : ISpeechToTextClient
 {

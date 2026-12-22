@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Media;
+namespace IntoChat.Modules.AI.Media;
 
 internal sealed partial class AttachmentVoiceTranscriber(
     IVoiceClients voiceClients,

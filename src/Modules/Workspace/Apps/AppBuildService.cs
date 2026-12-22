@@ -1,10 +1,10 @@
-using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Units;
+using IntoChat.Modules.Apps.Rules;
+using IntoChat.Rules;
+using IntoChat.Units;
 using Microsoft.Extensions.Options;
-using PresentationCollaborator = IntoChat.OS.Modules.Apps.Presentations.AppPresentation;
+using PresentationCollaborator = IntoChat.Modules.Apps.Presentations.AppPresentation;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class AppBuildService(
     TimeProvider clock,

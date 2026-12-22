@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public enum ThemeMode { Auto, Light, Dark }
 
@@ -40,7 +40,7 @@ public interface IAppearanceSettings
 
     static string Key(BrainId brainId) => $"{brainId.Value}/appearance";
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<AppearanceSettings> Read(CancellationToken cancellationToken = default);
 
     Task Apply(AppearanceSettings next, AppearanceLayer layer = AppearanceLayer.Brain, CancellationToken cancellationToken = default);

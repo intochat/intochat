@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
 {

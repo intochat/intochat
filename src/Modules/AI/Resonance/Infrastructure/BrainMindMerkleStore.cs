@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.State;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Infrastructure;
+namespace IntoChat.Modules.AI.Resonance.Infrastructure;
 
 internal sealed class BrainMindMerkleStore(
     IBrainVectorStore? vectorStore,

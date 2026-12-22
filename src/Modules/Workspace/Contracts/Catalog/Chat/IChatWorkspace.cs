@@ -1,9 +1,9 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [NeuronAlias(ChatWorkspaceDefaults.TypeName), DefaultNeuronType(ChatWorkspaceDefaults.TypeName), DefaultNeuronKey(ChatWorkspaceDefaults.DefaultKey)]
 public interface IChatWorkspace

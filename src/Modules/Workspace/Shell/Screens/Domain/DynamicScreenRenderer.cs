@@ -1,7 +1,7 @@
-using IntoChat.OS.UI;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.UI;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal static class DynamicScreenRenderer
 {

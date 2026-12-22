@@ -1,11 +1,11 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.Brains;
+using IntoChat.Modules.AI.Inference;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class ModelRoleClientResolver
 {

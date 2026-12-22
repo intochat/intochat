@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Confinement;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal static class WorkspaceGlobMatcher
 {

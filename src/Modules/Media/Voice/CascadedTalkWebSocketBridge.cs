@@ -1,13 +1,13 @@
 using System.Threading.Channels;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Calls.Infrastructure;
-using IntoChat.OS.Modules.Devices.Voice;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.Devices.Voice;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed partial class CascadedTalkWebSocketBridge(
     TalkWebSocketTransport transport,

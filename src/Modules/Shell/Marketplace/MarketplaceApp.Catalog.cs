@@ -1,9 +1,9 @@
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 public sealed partial class MarketplaceApp
 {

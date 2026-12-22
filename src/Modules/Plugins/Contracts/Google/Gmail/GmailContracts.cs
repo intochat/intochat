@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
-[IntoChat.OS.Contracts.NeuronAlias("gmail"), IntoChat.OS.Contracts.DefaultNeuronType("gmail")]
+[IntoChat.Contracts.NeuronAlias("gmail"), IntoChat.Contracts.DefaultNeuronType("gmail")]
 public interface IGmail : IToolSource
 {
     Task<GmailInboxResult> ReadInbox(GmailInboxRequest request, CancellationToken ct = default);
@@ -15,7 +15,7 @@ public interface IGmail : IToolSource
 [GenerateSerializer, Alias("gmail.watch-push")]
 public sealed record GmailWatchPush([property: Id(0)] string HistoryId, [property: Id(1)] string EmailAddress);
 
-[IntoChat.OS.Signal("gmail.mail-received")]
+[IntoChat.Signal("gmail.mail-received")]
 public sealed record MailReceived(string EmailAddress, string HistoryId) : DigitalBrain.Signal;
 
 [GenerateSerializer, Alias("db.gmail.draft-preview")]

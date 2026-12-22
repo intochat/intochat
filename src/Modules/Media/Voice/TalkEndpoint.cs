@@ -1,25 +1,25 @@
 using System.Net.WebSockets;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Media;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Brains;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Media;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static partial class TalkEndpoint
 {
@@ -80,7 +80,7 @@ internal static partial class TalkEndpoint
         if (!TalkUpgradeValidator.TryValidateUpgradeRequest(http, out var conversationId, out var caller, out var ticketCallerScope)) { return; }
 
         using var _ = ticketCallerScope;
-        var logger = loggerFactory?.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint");
+        var logger = loggerFactory?.CreateLogger("IntoChat.Modules.AI.Voice.TalkEndpoint");
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
         if (!talk.IsReady && !TryResolveCloudTalkUri(http.RequestServices.GetService<IConfiguration>()))
         {

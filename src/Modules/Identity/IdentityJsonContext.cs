@@ -1,21 +1,21 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Connections;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using IntoChat.OS.Modules.Identity.Directory;
-using IntoChat.OS.Modules.Identity.Entries;
-using IntoChat.OS.Modules.Identity.Handles;
-using IntoChat.OS.Modules.Identity.Integrations;
-using IntoChat.OS.Modules.Identity.Secrets;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Connections;
+using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Modules.Identity.Directory;
+using IntoChat.Modules.Identity.Entries;
+using IntoChat.Modules.Identity.Handles;
+using IntoChat.Modules.Identity.Integrations;
+using IntoChat.Modules.Identity.Secrets;
 
-namespace IntoChat.OS.Modules.Identity;
+namespace IntoChat.Modules.Identity;
 
 internal sealed record IdentityErrorPayload(string Error);
 

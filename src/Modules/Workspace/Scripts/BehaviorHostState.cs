@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 [GenerateSerializer, Alias("scripts.persisted-cursor")]
 internal sealed record PersistedBehaviorCursor(

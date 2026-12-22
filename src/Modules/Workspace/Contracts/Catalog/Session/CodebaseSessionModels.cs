@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.Apps.Session;
+namespace IntoChat.Modules.Apps.Session;
 
 [JsonConverter(typeof(JsonStringEnumConverter<CodebaseSelectionKind>))]
 public enum CodebaseSelectionKind

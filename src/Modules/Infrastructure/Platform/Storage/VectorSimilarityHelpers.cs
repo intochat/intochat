@@ -1,8 +1,8 @@
 using System.Numerics.Tensors;
 using System.Text;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal static class VectorSimilarityHelpers
 {

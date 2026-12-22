@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record GalleryEntry(
     string Group,
@@ -69,15 +69,15 @@ public sealed record AppDetail(
     string Status,
     string? Reason);
 
-[IntoChat.OS.Contracts.NeuronAlias("apps.store"), IntoChat.OS.Contracts.DefaultNeuronType("apps.store")]
+[IntoChat.Contracts.NeuronAlias("apps.store"), IntoChat.Contracts.DefaultNeuronType("apps.store")]
 public interface IAppStore
 {
-    [IntoChat.OS.Access.Public, IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
+    [IntoChat.Access.Public, IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
     Task<AppInstallOutcome> Get(string publisher, string name);
     Task<AppInstallOutcome> Install(AppInstallRequest request);
     Task<AppInstallOutcome> Update(UpdateRequest request);
     Task<AppInstallOutcome> Remove(string name);
-    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves] Task<AppDetail?> Describe(AppRef reference);
+    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves] Task<AppDetail?> Describe(AppRef reference);
     static string Key(string brainId) => $"{brainId}/{Relative}";
     const string Relative = "apps/store";
 }

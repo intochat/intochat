@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.Modules.AI.Inference;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public interface IModelRoleClients
 {

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Agents;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Agents;
 
 namespace IntoChat.Treg;
 

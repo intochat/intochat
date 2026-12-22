@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Devices.Voice;
+namespace IntoChat.Modules.Devices.Voice;
 
 public interface IVoiceActivityDetector
 {

@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Options;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed partial class ProviderClientBuilder
 {

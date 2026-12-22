@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentDefinitionRules
 {

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models.AzureFoundry;
+namespace IntoChat.Modules.AI.Models.AzureFoundry;
 
 internal sealed class DeploymentNormalizingSpeechToTextClient(ISpeechToTextClient inner) : DelegatingSpeechToTextClient(inner)
 {

@@ -1,6 +1,6 @@
-using IntoChat.OS.Errors;
+using IntoChat.Errors;
 
-namespace IntoChat.OS.Modules.Sqlite;
+namespace IntoChat.Modules.Sqlite;
 
 public sealed record SqliteParameter(string Name, string? Value);
 

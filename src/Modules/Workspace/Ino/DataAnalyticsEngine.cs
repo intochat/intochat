@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class DataAnalyticsEngine
 {

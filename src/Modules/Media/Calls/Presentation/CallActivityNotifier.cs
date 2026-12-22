@@ -1,14 +1,14 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Voice;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Voice;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Presentation;
+namespace IntoChat.Modules.AI.Calls.Presentation;
 
 internal static class CallActivityNotifier
 {

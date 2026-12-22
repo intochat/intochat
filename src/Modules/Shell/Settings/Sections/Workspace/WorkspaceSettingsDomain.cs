@@ -1,10 +1,10 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed class WorkspaceSettingsDomain
 {

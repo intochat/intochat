@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 [GenerateSerializer, Alias("ai.orchestration.task-patch")]
 public sealed record OrchestrationTaskPatch(

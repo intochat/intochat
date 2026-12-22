@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Runtime;
+using IntoChat.Kernel;
+using IntoChat.UI;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Runtime;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class InstalledApps
 {

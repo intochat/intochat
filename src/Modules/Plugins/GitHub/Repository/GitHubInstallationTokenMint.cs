@@ -5,10 +5,10 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Plugins.ConnectorKit;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal static class GitHubInstallationTokenMint
 {

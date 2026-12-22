@@ -1,6 +1,6 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Contracts.Platform;
-using IntoChat.OS.Host.Boot;
+using IntoChat.Rules;
+using IntoChat.Contracts.Platform;
+using IntoChat.Host.Boot;
 
 namespace IntoChat.SystemLifecycle.Domain;
 
@@ -17,7 +17,7 @@ public static class PlatformLifecycleRules
 {
     public static void Enforce(string operation, params ReadOnlySpan<Rule> rules)
     {
-        if (Rules.Judge(operation, rules) is { } rejected)
+        if (IntoChat.Rules.Rules.Judge(operation, rules) is { } rejected)
         {
             throw new InvalidOperationException(string.Join(" ", rejected.Messages));
         }

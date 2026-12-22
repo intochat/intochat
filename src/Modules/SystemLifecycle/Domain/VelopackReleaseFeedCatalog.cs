@@ -1,5 +1,5 @@
 using System.Text.Json;
-using IntoChat.OS.Release.Distribution;
+using IntoChat.Release.Distribution;
 
 namespace IntoChat.SystemLifecycle.Domain;
 

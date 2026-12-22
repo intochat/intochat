@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Application;
+namespace IntoChat.Modules.AI.Calls.Application;
 
 internal sealed partial class CallRecordRecorder(
     CallArchiveGateway archive,

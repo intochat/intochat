@@ -1,21 +1,21 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Components;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Calls.Infrastructure;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Voice;
-using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+using IntoChat.Capabilities.Http;
+using IntoChat.Components;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Voice;
+using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.AI.Media;
+namespace IntoChat.Modules.AI.Media;
 
-[IntoChat.OS.Modules.Module(ManifestName)]
-public sealed partial class MediaModule : IntoChat.OS.Modules.IModule
+[IntoChat.Modules.Module(ManifestName)]
+public sealed partial class MediaModule : IntoChat.Modules.IModule
 {
     public const string ManifestName = "ai-media";
     internal const string GeminiHttpClientName = "ai.media.gemini";

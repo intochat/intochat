@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 [NeuronAlias("ai.attachments"), DefaultNeuronType("ai.attachments"), DefaultNeuronKey(DefaultKey)]
 public interface IAttachments

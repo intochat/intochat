@@ -1,16 +1,16 @@
 using System.Runtime.Versioning;
-using IntoChat.OS.Host.Boot;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody.Ephemeral;
-using IntoChat.OS.Host.Custody.MacOs;
-using IntoChat.OS.Host.Custody.Portable;
-using IntoChat.OS.Host.Custody.Tpm2;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Host.Boot;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody.Ephemeral;
+using IntoChat.Host.Custody.MacOs;
+using IntoChat.Host.Custody.Portable;
+using IntoChat.Host.Custody.Tpm2;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Host.Custody;
+namespace IntoChat.Host.Custody;
 
 public static class HostCustodyHosting
 {

@@ -2,11 +2,11 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Apps.DevBox;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal static partial class WorkbenchTextAndGitHelpers
 {

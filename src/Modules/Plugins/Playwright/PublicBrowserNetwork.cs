@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal static class PublicBrowserNetwork
 {

@@ -1,7 +1,7 @@
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Devices;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal sealed class ConsentedFolderRootSourceAdapter(
     IConsentedFolderRootProvider? rootProvider = null) : IConsentedFolderRootSource

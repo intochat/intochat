@@ -1,15 +1,15 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public sealed class ModelsDevRegistry
 {
     public const string DefaultEndpoint = "https://models.dev/api.json";
-    public const string HttpClientName = "IntoChat.OS.Modules.AI.ModelsDev";
+    public const string HttpClientName = "IntoChat.Modules.AI.ModelsDev";
     private static readonly TimeSpan DefaultTtl = TimeSpan.FromHours(24);
     private static readonly IEgress FallbackEgress = Egress.Standalone(EgressPolicy.Public, EgressHost.Hosted);
 

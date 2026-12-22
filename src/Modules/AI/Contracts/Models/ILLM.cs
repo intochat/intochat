@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Inference;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 [NeuronAlias("ai.llm"), DefaultNeuronType("ai.llm"), DefaultNeuronKey(DefaultKey)]
 [Shared]

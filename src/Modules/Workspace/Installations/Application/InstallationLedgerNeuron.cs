@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.UI;
+using IntoChat.Modules.Apps.Installations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.installations")]
 [OwnerSurface]

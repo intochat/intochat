@@ -1,8 +1,8 @@
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class DeviceCapabilityReporter
 {

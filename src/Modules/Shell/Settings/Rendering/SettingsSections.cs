@@ -1,7 +1,7 @@
-using IntoChat.OS.Apps.Settings.Sections;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Apps.Settings.Sections;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 internal sealed record SettingsContext(SettingsAppState App, GeneralAppearanceState General, SettingsChildren Children);
 

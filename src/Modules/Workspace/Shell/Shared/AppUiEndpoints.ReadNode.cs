@@ -1,21 +1,21 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Flutter.Viewport;
-using IntoChat.OS.Modules.Flutter.Views;
-using IntoChat.OS.Modules.Flutter.WebBrowser;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Confirmation;
+using IntoChat.Contracts;
+using IntoChat.Host.Kernel;
+using IntoChat.UI;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Debugger;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Flutter.Viewport;
+using IntoChat.Modules.Flutter.Views;
+using IntoChat.Modules.Flutter.WebBrowser;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static partial class AppUiEndpoints
 {

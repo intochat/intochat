@@ -1,4 +1,4 @@
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.Options;
 
 namespace IntoChat.Mesh;
 
@@ -41,7 +41,7 @@ public sealed class MeshOptions : IModuleOptions
         MeshOptions? configured, string? topology = null, string? instanceName = null, bool isCandidate = false)
     {
         var opts = configured ?? new MeshOptions();
-        if (isCandidate || opts.Enabled || !IntoChat.OS.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
+        if (isCandidate || opts.Enabled || !IntoChat.Host.Configuration.IntoChatOSNames.UsesLocalModuleDefaults(topology))
         {
             return opts;
         }

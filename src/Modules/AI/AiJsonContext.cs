@@ -1,19 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed record ArtCraftOpenStudioArgs([property: JsonPropertyName("app")] string App);
 

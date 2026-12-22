@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public enum MemoryTrust { Agent = 0, Owner = 1 }
 
@@ -23,7 +23,7 @@ public sealed record MemoryExpansion(string Ref, string Scope, string Kind, stri
 public sealed record MemoryTranscriptEntry(string EntryId, string Speaker, DateTimeOffset At, string Text);
 public sealed record MemoryTranscript(string ConversationId, string TurnId, MemoryTranscriptEntry[] Entries, bool Truncated);
 
-[IntoChat.OS.Signal("ai.memory.changed")]
+[IntoChat.Signal("ai.memory.changed")]
 public sealed record MemoryChanged(long Revision, int EpisodeCount, int FactCount) : DigitalBrain.Signal
 {
     public int NoteCount { get; init; }

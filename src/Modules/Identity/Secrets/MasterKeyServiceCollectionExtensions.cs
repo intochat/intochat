@@ -1,22 +1,22 @@
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Custody.PinVault;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Vault;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Contracts;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Custody.PinVault;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Vault;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Secrets;
+namespace IntoChat.Modules.Identity.Secrets;
 
 public static class MasterKeyServiceCollectionExtensions
 {

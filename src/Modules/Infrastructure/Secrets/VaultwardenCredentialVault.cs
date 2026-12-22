@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Modules.Infrastructure.Secrets;
+namespace IntoChat.Modules.Infrastructure.Secrets;
 
 public sealed class VaultwardenOptions
 {

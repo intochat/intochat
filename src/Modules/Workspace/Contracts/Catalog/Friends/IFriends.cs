@@ -1,11 +1,11 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("friends.friend")]
 public sealed record Friend(
@@ -85,16 +85,16 @@ public sealed record FriendHandleLookup(
 [GenerateSerializer, Alias("friends.handle-search")]
 public sealed record FriendHandleSearch(string Prefix, FriendHandleLookup[] Results);
 
-[IntoChat.OS.Signal("friends.added")]
+[IntoChat.Signal("friends.added")]
 public sealed record FriendAdded(AccountId Account) : DigitalBrain.Signal;
 
-[IntoChat.OS.Signal("friends.removed")]
+[IntoChat.Signal("friends.removed")]
 public sealed record FriendRemoved(AccountId Account) : DigitalBrain.Signal;
 
-[IntoChat.OS.Signal("friends.request-received")]
+[IntoChat.Signal("friends.request-received")]
 public sealed record FriendRequestReceived(string RequestId, AccountId FromAccount, string FromHandle) : DigitalBrain.Signal;
 
-[IntoChat.OS.Signal("friends.changed")]
+[IntoChat.Signal("friends.changed")]
 public sealed record FriendsChanged(string Action, string? SubjectId = null) : DigitalBrain.Signal;
 
 public static class FriendsDefaults
@@ -114,19 +114,19 @@ public interface IFriends
     Task Revoke(Code code);
     Task Unfriend(AccountId friend);
     Task<Friend[]> List();
-    [Shared, IntoChat.OS.Contracts.Interleaves] Task<bool> IsFriend(AccountId account);
-    [IntoChat.OS.Contracts.Interleaves, IntoChat.OS.Contracts.ReadOnlyCall] Task<AccountId?> AccountOf(BrainId brain);
+    [Shared, IntoChat.Contracts.Interleaves] Task<bool> IsFriend(AccountId account);
+    [IntoChat.Contracts.Interleaves, IntoChat.Contracts.ReadOnlyCall] Task<AccountId?> AccountOf(BrainId brain);
     [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null);
     [Shared] Task Unfriended();
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);
+    [IntoChat.Contracts.ReadOnlyCall] Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
+    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
     Task<FriendsDirectoryDto> GetDirectory(CancellationToken ct = default);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
+    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
     Task<FriendHandleLookup> LookupHandle(string targetHandle);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
+    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
     Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10);
 
     Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null);
@@ -136,10 +136,10 @@ public interface IFriends
     Task DeclineFriendRequest(string requestId);
     Task CancelFriendRequest(string requestId, CancellationToken ct = default);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
+    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
     Task<FriendRequest[]> IncomingRequests();
 
-    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
+    [IntoChat.Contracts.ReadOnlyCall, IntoChat.Contracts.Interleaves]
     Task<FriendRequest[]> OutgoingRequests();
 
     [Shared] Task ReceiveFriendRequest(FriendRequest request);

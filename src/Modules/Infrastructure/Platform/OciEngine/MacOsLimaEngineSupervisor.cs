@@ -1,6 +1,6 @@
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Execution;
 
-namespace IntoChat.OS.Host.OciEngine;
+namespace IntoChat.Host.OciEngine;
 
 public sealed class MacOsLimaEngineSupervisor : OciCliSupervisorBase
 {

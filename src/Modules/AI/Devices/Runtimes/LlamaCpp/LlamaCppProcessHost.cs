@@ -1,11 +1,11 @@
 using System.Net;
 using System.Net.Sockets;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
 internal sealed partial class ManagedLlamaCppProcessHost : LlamaCppProcessHost
 {

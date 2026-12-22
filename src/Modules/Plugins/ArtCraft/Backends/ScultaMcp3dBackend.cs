@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Tools;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace IntoChat.OS.Modules.ArtCraft.Backends;
+namespace IntoChat.Modules.ArtCraft.Backends;
 
 public sealed class ScultaMcp3dBackend(
     IProcess3dCommandRunner? runner = null,

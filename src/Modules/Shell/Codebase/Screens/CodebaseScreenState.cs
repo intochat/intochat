@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Session;
 
-namespace IntoChat.OS.Apps.Codebase;
+namespace IntoChat.Apps.Codebase;
 
 [Signal("codebase.open")]
 public sealed record CodebaseOpen(string Repository = "", string? SolutionPath = null, string? Value = null) : Signal;

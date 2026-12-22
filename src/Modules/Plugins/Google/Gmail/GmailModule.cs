@@ -1,20 +1,20 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Google.Auth;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Google.Auth;
+using IntoChat.Modules.Options;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 public static class GmailHosting
 {
-    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } = [new("gmail.draft.create", "create a mail draft", null)];
+    public static IReadOnlyList<IntoChat.Limits.ActionDescriptor> Actions { get; } = [new("gmail.draft.create", "create a mail draft", null)];
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("google-pubsub", "Google Pub/Sub push")
         .RequiresSetting("Audience")

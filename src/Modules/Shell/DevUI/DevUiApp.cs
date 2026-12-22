@@ -1,12 +1,12 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.Rules;
+using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.DevUI;
+namespace IntoChat.Apps.DevUI;
 
 [Neuron("app.devui")]
 [Screen("app.devui", Title = "DevUI", Icon = "terminal", Category = "Developer", Launch = AppLaunch.Maximized)]
@@ -118,10 +118,10 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>, INavigated
         var toolbar = VStack(Space.Xs, BuildTopToolbar(state, isRuntime, available), BuildNavRow(state));
         if (!available)
         {
-            return BuildCenteredCardShell("devui-shell", "IntoChat.OS DevUI", toolbar, RenderDisabledSurface(isRuntime), transition: ActiveTransition);
+            return BuildCenteredCardShell("devui-shell", "IntoChat DevUI", toolbar, RenderDisabledSurface(isRuntime), transition: ActiveTransition);
         }
 
-        return RenderEmbeddedSurface("devui-shell", "devui-browser", "IntoChat.OS DevUI", state.CurrentUrl, toolbar, ActiveTransition);
+        return RenderEmbeddedSurface("devui-shell", "devui-browser", "IntoChat DevUI", state.CurrentUrl, toolbar, ActiveTransition);
     }
 
     private Node BuildTopToolbar(DevUiAppState state, bool isRuntime, bool available) => AdaptiveToolbar(

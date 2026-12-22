@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Flutter.Screens;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Flutter.Screens;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class CoreScreenToolFactory
 {

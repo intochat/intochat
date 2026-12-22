@@ -1,17 +1,17 @@
 using System.Diagnostics.CodeAnalysis;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Connections;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.OAuth;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Integrations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Connections;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.OAuth;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Modules;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Contracts.Integrations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +19,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Integrations;
+namespace IntoChat.Modules.Identity.Integrations;
 
 internal static class IntegrationOperatorGate
 {

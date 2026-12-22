@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 public sealed partial class MarketplaceApp
 {

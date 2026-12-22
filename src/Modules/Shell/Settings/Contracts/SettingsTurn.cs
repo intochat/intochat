@@ -1,10 +1,10 @@
 using IBrain = DigitalBrain.IBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 public readonly record struct SettingsTurn(
     INeuronContext Context,

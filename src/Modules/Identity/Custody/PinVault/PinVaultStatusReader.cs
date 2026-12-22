@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public sealed class PinVaultStatusReader : IPinVaultStatusReader
 {

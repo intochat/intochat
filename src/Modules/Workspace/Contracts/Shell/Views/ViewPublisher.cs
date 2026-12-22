@@ -1,7 +1,7 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
+using IntoChat.Invocation;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Flutter.Views;
+namespace IntoChat.Modules.Flutter.Views;
 
 public sealed class ViewPublisher(IView view, long generation)
 {

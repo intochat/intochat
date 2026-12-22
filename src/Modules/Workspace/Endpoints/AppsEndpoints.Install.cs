@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class AppsEndpoints
 {
@@ -82,7 +82,7 @@ internal static partial class AppsEndpoints
         return new InertTextResult(content, type);
     }
 
-    internal static AppViewResponse View(AppSnapshot snapshot, IntoChat.OS.UI.View? presentedView = null, IntoChat.OS.UI.View? presentedSide = null, long viewRevision = 0L) => new(
+    internal static AppViewResponse View(AppSnapshot snapshot, IntoChat.UI.View? presentedView = null, IntoChat.UI.View? presentedSide = null, long viewRevision = 0L) => new(
         Name: snapshot.Name,
         Manifest: snapshot.Manifest,
         Spec: snapshot.Spec,

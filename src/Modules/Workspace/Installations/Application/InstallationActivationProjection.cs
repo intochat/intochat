@@ -1,12 +1,12 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.activation")]
 [OwnerSurface]
@@ -67,7 +67,7 @@ internal sealed partial class InstallationActivationProjection(
         if (migratedSet.Contains(LegacyExperiencesMigrationKey)) { return; }
         var state = await ReadLegacyExperienceStateAsync(ct).ConfigureAwait(true);
         if (state is null) { return; }
-        var cas = services.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services.GetService<IntoChat.OS.State.IBrainCasStore>());
+        var cas = services.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services.GetService<IntoChat.State.IBrainCasStore>());
         var newlyMigrated = new List<string> { LegacyExperiencesMigrationKey };
         foreach (var record in state.Installed ?? [])
         {

@@ -1,10 +1,10 @@
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Host.Http.Storage;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Host.Http.Storage;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class FilesPreviewAndSearch
 {

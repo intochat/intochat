@@ -1,10 +1,10 @@
-using IntoChat.OS.Modules.ArtCraft.Backends;
-using IntoChat.OS.Modules.Configuration;
+using IntoChat.Modules.ArtCraft.Backends;
+using IntoChat.Modules.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 public static class ArtCraftHosting
 {

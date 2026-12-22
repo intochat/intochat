@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 public sealed record StudioDocumentUpdated(
     string StudioId,

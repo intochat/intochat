@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Apps.Packages;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.Apps.Packages;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal sealed class AppsSection : ISettingsSection
 {

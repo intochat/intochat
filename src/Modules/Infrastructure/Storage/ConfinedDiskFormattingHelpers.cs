@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Primitives;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed partial class ConfinedDiskStorage
 {
@@ -99,13 +99,13 @@ internal sealed partial class ConfinedDiskStorage
         _ => "application/octet-stream",
     };
 
-    private static List<Item> Sorted(IEnumerable<Item> items, IntoChat.OS.Capabilities.Storage.SortKey sort, bool descending)
+    private static List<Item> Sorted(IEnumerable<Item> items, IntoChat.Capabilities.Storage.SortKey sort, bool descending)
     {
         var ordered = sort switch
         {
-            IntoChat.OS.Capabilities.Storage.SortKey.Name => items.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase),
-            IntoChat.OS.Capabilities.Storage.SortKey.Modified => items.OrderBy(static item => item.Modified),
-            IntoChat.OS.Capabilities.Storage.SortKey.Size => items.OrderBy(static item => item.Size ?? -1),
+            IntoChat.Capabilities.Storage.SortKey.Name => items.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase),
+            IntoChat.Capabilities.Storage.SortKey.Modified => items.OrderBy(static item => item.Modified),
+            IntoChat.Capabilities.Storage.SortKey.Size => items.OrderBy(static item => item.Size ?? -1),
             _ => items.OrderBy(static item => item.Kind == ItemKind.Folder ? 0 : 1).ThenBy(static item => item.Name, StringComparer.OrdinalIgnoreCase),
         };
         var list = ordered.ThenBy(static item => item.Name, StringComparer.Ordinal).ToList();

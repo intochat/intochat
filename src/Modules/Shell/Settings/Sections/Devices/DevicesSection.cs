@@ -1,9 +1,9 @@
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Link;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Link;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal sealed class DevicesSection : ISettingsSection
 {

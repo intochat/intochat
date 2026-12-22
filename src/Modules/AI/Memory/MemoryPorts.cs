@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.State;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.State;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal interface IMemoryGraphPort
 {

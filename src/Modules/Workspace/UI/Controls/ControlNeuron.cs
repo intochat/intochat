@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
+using IntoChat.Invocation;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 public abstract class ControlNeuron<TState, TProps> : Screen<TState>, IControl<TProps> where TState : class, new() where TProps : ControlProps
 {

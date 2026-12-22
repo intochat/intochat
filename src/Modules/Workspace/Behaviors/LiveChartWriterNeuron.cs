@@ -1,11 +1,11 @@
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
+using IntoChat.Modules.Behaviors;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
 
-namespace IntoChat.OS.Modules.Apps.Behaviors;
+namespace IntoChat.Modules.Apps.Behaviors;
 
 [Neuron("chart.live")]
-internal sealed class LiveChartWriterNeuron : IntoChat.OS.Neurons.Neuron, ILiveChartWriter
+internal sealed class LiveChartWriterNeuron : IntoChat.Neurons.Neuron, ILiveChartWriter
 {
     public Task AppendPoint(string series, string label, double value, string? annotation = null, CancellationToken ct = default)
     {

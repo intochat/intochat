@@ -1,17 +1,17 @@
 using System.Reflection;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.LocalDisk;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.LocalDisk;
+using IntoChat.Modules.Options;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 public static class WindowsHosting
 {
@@ -27,7 +27,7 @@ public static class WindowsHosting
     {
         ArgumentNullException.ThrowIfNull(services);
         _ = configuration;
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.TryAddSingleton<ConfinedDiskCoordinator>();
         services.TryAddSingleton<WindowsFolderWatcher>();
         services.AddHostedService(static sp => sp.GetRequiredService<WindowsFolderWatcher>());

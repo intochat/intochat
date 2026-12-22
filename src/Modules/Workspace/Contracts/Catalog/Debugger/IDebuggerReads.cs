@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.Contracts;
+using IntoChat.Modules.Apps.Trace;
 
-namespace IntoChat.OS.Modules.Apps
+namespace IntoChat.Modules.Apps
 {
     public sealed record BrainTopologyNode(string Id, string Label, string Role)
     {
@@ -44,7 +44,7 @@ namespace IntoChat.OS.Modules.Apps
     }
 }
 
-namespace IntoChat.OS.Modules.Apps.Debugger
+namespace IntoChat.Modules.Apps.Debugger
 {
     [NeuronAlias("creator.reads"), DefaultNeuronType("creator.reads"), DefaultNeuronKey(DefaultKey)]
     public interface IDebuggerReads
@@ -57,28 +57,28 @@ namespace IntoChat.OS.Modules.Apps.Debugger
 
         static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "creator.reads", DefaultKey);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<string?> State(string alias);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<string?> View(string alias);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<TracePage> Signals(string alias, string? publisher, int limit);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<TracePage> Failures(string alias, int limit);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<TraceEntry?> Failing(string alias);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<BrainTopology> Topology();
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<bool> Loaded(string alias);
 
-        [IntoChat.OS.Contracts.ReadOnlyCall]
+        [IntoChat.Contracts.ReadOnlyCall]
         Task<long> Head();
     }
 }

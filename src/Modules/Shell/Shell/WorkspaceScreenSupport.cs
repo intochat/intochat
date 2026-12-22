@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Apps;
+namespace IntoChat.Apps;
 
 public static class WorkspaceScreenSupport
 {

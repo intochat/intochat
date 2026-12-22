@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Calls.Domain;
+namespace IntoChat.Modules.AI.Calls.Domain;
 
 internal readonly record struct CallId(string Value)
 {
@@ -166,7 +166,7 @@ internal sealed class CallRoom
         if (string.IsNullOrWhiteSpace(transcript)) { return false; }
 
         var wake = string.IsNullOrWhiteSpace(assistantHandle)
-            ? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic.DefaultAgentId
+            ? IntoChat.Host.Conversations.ConversationDefaults.Generic.DefaultAgentId
             : assistantHandle.Trim().TrimStart('@').ToLowerInvariant();
         return MatchesWakeAddress(transcript, wake);
     }

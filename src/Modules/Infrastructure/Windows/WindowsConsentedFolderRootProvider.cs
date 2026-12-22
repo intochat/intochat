@@ -1,13 +1,13 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Contracts;
+using IntoChat.Host.Machine;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 internal sealed partial class WindowsConsentedFolderRootProvider(
     IServiceProvider services,

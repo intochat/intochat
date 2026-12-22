@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationTurnStreamService(
     ConversationNeuron grain,

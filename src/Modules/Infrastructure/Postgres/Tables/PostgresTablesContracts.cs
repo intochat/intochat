@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 internal enum TablePlacementKind { Shared, BrainDatabase, Connection }
 

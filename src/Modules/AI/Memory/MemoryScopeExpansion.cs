@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal static class MemoryScopeExpansion
 {

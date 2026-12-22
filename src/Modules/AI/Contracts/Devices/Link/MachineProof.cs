@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 public sealed record MachineProofHeader(
     [property: JsonPropertyName("alg")] string Alg,

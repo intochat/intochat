@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public enum EpistemicRelationKind : byte
 {

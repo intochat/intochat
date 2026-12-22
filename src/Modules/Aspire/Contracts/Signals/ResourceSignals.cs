@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS;
+using IntoChat;
 
 namespace IntoChat.Aspire;
 

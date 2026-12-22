@@ -1,12 +1,12 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Errors;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.Infrastructure.HostEdge;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Contracts;
+using IntoChat.Errors;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.Infrastructure.HostEdge;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 [Neuron("windows.console")]
 internal sealed class ConsoleNeuron(MachineId thisMachine) : Neuron, IConsole

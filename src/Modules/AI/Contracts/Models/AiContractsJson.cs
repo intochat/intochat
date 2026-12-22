@@ -1,11 +1,11 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 [JsonSerializable(typeof(ModelCard))]
 [JsonSerializable(typeof(ModelCard[]))]

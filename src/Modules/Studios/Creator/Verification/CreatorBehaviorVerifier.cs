@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public static partial class CreatorBehaviorVerifier
 {
@@ -109,7 +109,7 @@ public static partial class CreatorBehaviorVerifier
         {
             return BuildSingleFailureReport(
                 scriptId, featureText, totalWatch, "Sandbox verifier availability",
-                "an active IntoChat.OS.Sandbox verifier", "No IRoslynSandboxBridge is configured to run Gherkin .feature scenarios.");
+                "an active IntoChat.Sandbox verifier", "No IRoslynSandboxBridge is configured to run Gherkin .feature scenarios.");
         }
         _ = logger;
         var wire = await bridge.VerifySkillAsync(

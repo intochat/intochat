@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Browser;
+namespace IntoChat.Modules.AI.Browser;
 
 public sealed record BrowserAccessibilityNode(
     string Role, string Name, string? Selector = null, double? Nx = null, double? Ny = null,

@@ -1,6 +1,6 @@
-using IntoChat.OS.Host.Http.Webhooks;
+using IntoChat.Host.Http.Webhooks;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed class PublicIngress(Uri? configured = null) : IPublicIngress
 {

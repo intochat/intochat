@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal sealed record CallTranscriptState
 {

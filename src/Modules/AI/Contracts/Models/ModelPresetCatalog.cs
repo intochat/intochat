@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public sealed record FoundryDeploymentSpec(
     string DeploymentName,

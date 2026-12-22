@@ -1,17 +1,17 @@
 using System.Diagnostics;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Limits;
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Http;
+using IntoChat.Confirmation;
+using IntoChat.Limits;
+using IntoChat.Modules.Tools;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 [Neuron(IMcpToolConnection.TypeName, State = "mcp.tool")]
 internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection

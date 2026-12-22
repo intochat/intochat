@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Apps.Flows;
+namespace IntoChat.Modules.Apps.Flows;
 
 [JsonConverter(typeof(JsonStringEnumConverter<EngineeringHarnessKind>))]
 [GenerateSerializer, Alias("engineer.harness-kind")]

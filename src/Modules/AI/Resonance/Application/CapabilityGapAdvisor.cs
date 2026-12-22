@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.Apps;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 public sealed record CapabilityCandidate(
     string Kind, string Id, string Title, string Summary, string[] RequiredContracts, string[] Tags, string? Sha256, double TrustScore, string? Icon = null);
@@ -126,7 +126,7 @@ public sealed class CapabilityGapAdvisor
     {
         if (services?.GetService<INeuronProxies>() is not { } proxies) { return null; }
         try { return proxies.Get<IMarketplace>(new NeuronId(new BrainId("owner"), "apps.marketplace", IMarketplace.Key)); }
-        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 
     private static async Task<CapabilityCandidate?> SelectFirstUninstalledAsync(

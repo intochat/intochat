@@ -1,18 +1,18 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Rules;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Neurons;
+using IntoChat.Rules;
+using IntoChat.UI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.UI.Controls;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
-[IntoChat.OS.Access.OwnerSurface]
+[IntoChat.Access.OwnerSurface]
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
 {
@@ -160,16 +160,16 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowChild<ITabStripControl, IntoChat.OS.UI.Commands.SelectionChanged>(CreatorView.GraphModeKey);
-        await FollowChild<ITabStripControl, IntoChat.OS.UI.Commands.SelectionChanged>(CreatorView.ViewportKey);
-        await FollowChild<ITabStripControl, IntoChat.OS.UI.Commands.SelectionChanged>(CreatorView.InspectorTabsKey);
-        await FollowChild<ITabStripControl, IntoChat.OS.UI.Commands.SelectionChanged>(CreatorView.SkillTabsKey);
+        await FollowChild<ITabStripControl, IntoChat.UI.Commands.SelectionChanged>(CreatorView.GraphModeKey);
+        await FollowChild<ITabStripControl, IntoChat.UI.Commands.SelectionChanged>(CreatorView.ViewportKey);
+        await FollowChild<ITabStripControl, IntoChat.UI.Commands.SelectionChanged>(CreatorView.InspectorTabsKey);
+        await FollowChild<ITabStripControl, IntoChat.UI.Commands.SelectionChanged>(CreatorView.SkillTabsKey);
         if (Context.ClassOf("control.stepper") is not null)
         {
-            await FollowChild<IStepperControl, IntoChat.OS.UI.Commands.SelectionChanged>(CreatorView.ExportWizardStepperKey);
+            await FollowChild<IStepperControl, IntoChat.UI.Commands.SelectionChanged>(CreatorView.ExportWizardStepperKey);
         }
-        await FollowChild<ISliderControl, IntoChat.OS.UI.Commands.ValueChanged>(CreatorView.ReplaySliderKey);
-        await FollowChild<IQueryTableControl, IntoChat.OS.UI.Commands.RowSelected>(CreatorView.InspectorSignalsKey);
+        await FollowChild<ISliderControl, IntoChat.UI.Commands.ValueChanged>(CreatorView.ReplaySliderKey);
+        await FollowChild<IQueryTableControl, IntoChat.UI.Commands.RowSelected>(CreatorView.InspectorSignalsKey);
         await RefreshAsync();
     }
 }

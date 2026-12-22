@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed class DeviceLinkCredentialsProvider(
     DeviceCredentials credentials,

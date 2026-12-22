@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
+using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Identity.Contracts.Codes;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed class DeviceEnrollmentRedeemer : IDeviceEnrollmentRedeemer
 {

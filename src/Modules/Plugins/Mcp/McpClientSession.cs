@@ -1,20 +1,20 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal sealed partial class McpClientSession(IEgress? egress = null, ILogger? logger = null, IHttpClientFactory? clients = null) : IAsyncDisposable
 {
-    internal const string HttpClientName = "IntoChat.OS.Modules.Mcp";
+    internal const string HttpClientName = "IntoChat.Modules.Mcp";
     internal static readonly EgressPolicy Reach = EgressPolicy.LoopbackAllowed;
     internal const int MaxText = 128 * 1024;
     private static readonly TimeSpan CallBudget = TimeSpan.FromMinutes(5);

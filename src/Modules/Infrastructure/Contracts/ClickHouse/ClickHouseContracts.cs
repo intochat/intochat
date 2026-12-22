@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.ClickHouse.Query;
+namespace IntoChat.Modules.ClickHouse.Query;
 
 public static class ClickHouseNames
 {
@@ -6,16 +6,16 @@ public static class ClickHouseNames
     public const string DefaultKey = "default";
 }
 
-[IntoChat.OS.Contracts.NeuronAlias("clickhouse"), IntoChat.OS.Contracts.DefaultNeuronType(ClickHouseNames.NeuronType)]
+[IntoChat.Contracts.NeuronAlias("clickhouse"), IntoChat.Contracts.DefaultNeuronType(ClickHouseNames.NeuronType)]
 public interface IClickHouse
 {
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<ClickHouseQueryResult> Query(ClickHouseQuery query, CancellationToken cancellationToken = default);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<ClickHouseSchema> ReadSchema(ReadClickHouseSchema query, CancellationToken cancellationToken = default);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<ClickHouseConnection> ReadConnection(CancellationToken cancellationToken = default);
 }
 

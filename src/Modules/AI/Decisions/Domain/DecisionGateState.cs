@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 [GenerateSerializer, Alias("ai.decision.outcome-record")]
 internal sealed record DecisionOutcomeRecord(

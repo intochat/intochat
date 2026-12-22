@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.AI.Calls.Infrastructure;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class CascadedPcmPacer
 {

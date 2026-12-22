@@ -1,12 +1,12 @@
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Entities;
+using IntoChat.Modules.AI.Entities;
 
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 internal static class DocumentationIndexLookup
 {
-    private const string ResourceName = "IntoChat.OS.Modules.AI.Decisions.BuiltInDocsIndex.json";
+    private const string ResourceName = "IntoChat.Modules.AI.Decisions.BuiltInDocsIndex.json";
     private static readonly Lazy<DocumentationSearchHit[]> BuiltInDocsIndex = new(LoadBuiltInDocs);
 
     public static DocumentationPageSnapshot LookupOfflinePage(string cleanUrl)

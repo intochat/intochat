@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Sandbox.Wire;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class SandboxBridgeBehaviorScriptCompiler(IRoslynSandboxBridge bridge) : IBehaviorScriptCompiler
 {

@@ -1,14 +1,14 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Apps;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.UI.Commands;
+using IntoChat.Apps;
+using IntoChat.Modules.Identity.Contracts.Connections;
+using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Linear.Screens;
+namespace IntoChat.Modules.Linear.Screens;
 
 [Signal("linear.select-issue")]
 public sealed record LinearSelectIssue(string? IssueId = null) : Signal;

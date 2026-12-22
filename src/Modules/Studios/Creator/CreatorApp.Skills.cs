@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Neurons;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Behaviors;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed partial class CreatorApp
 {

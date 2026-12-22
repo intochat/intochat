@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using static IntoChat.OS.Modules.AI.Models.ModelPolicyTables;
+using static IntoChat.Modules.AI.Models.ModelPolicyTables;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed record ProviderReadiness(
     ImmutableHashSet<AiProvider> ConfiguredCloudProviders,

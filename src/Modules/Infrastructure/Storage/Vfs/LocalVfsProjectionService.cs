@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Primitives;
+using IntoChat.Modules.LocalDisk;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public sealed class LocalVfsProjectionService
 {

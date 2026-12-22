@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 [NeuronAlias("ui.problem-reports"), DefaultNeuronType("ui.problem-reports")]
 internal interface IProblemReports

@@ -1,10 +1,10 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Media;
+using IntoChat.Modules.AI.Media;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed partial class TalkWebSocketTransport(WebSocket ws, CancellationToken sessionCt = default, ILogger? logger = null) : IDisposable
 {

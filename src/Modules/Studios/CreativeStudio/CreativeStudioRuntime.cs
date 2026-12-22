@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Capabilities.Http;
+using IntoChat.Contracts;
+using IntoChat.Neurons;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 using IBrain = DigitalBrain.IBrain;
 

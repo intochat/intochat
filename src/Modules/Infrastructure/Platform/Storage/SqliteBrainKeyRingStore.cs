@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 public sealed partial class SqliteBrainStateStore
 {

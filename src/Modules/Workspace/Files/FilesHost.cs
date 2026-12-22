@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed partial class FilesHost(
     IServiceProvider services,

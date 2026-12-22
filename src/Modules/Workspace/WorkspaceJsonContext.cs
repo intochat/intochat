@@ -1,12 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Apps.Swarm;
-using IntoChat.OS.Modules.Workspace.DevBox;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Apps.Swarm;
+using IntoChat.Modules.Workspace.DevBox;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,
@@ -64,8 +64,8 @@ internal sealed partial class WorkspaceJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Dictionary<string, string>))]
-[JsonSerializable(typeof(IntoChat.OS.Host.Http.Storage.UploadTicket))]
-[JsonSerializable(typeof(IntoChat.OS.Host.Http.Storage.StorageContentEndpoints.StorageTicketBody))]
+[JsonSerializable(typeof(IntoChat.Host.Http.Storage.UploadTicket))]
+[JsonSerializable(typeof(IntoChat.Host.Http.Storage.StorageContentEndpoints.StorageTicketBody))]
 internal sealed partial class StorageHttpJsonContext : JsonSerializerContext;
 
 internal sealed record SkillInstallPayload(string Source, string Feature);

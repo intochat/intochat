@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.Custody.Portable;
+namespace IntoChat.Host.Custody.Portable;
 
 public sealed record Fido2EnrollmentCredential(
     byte[] CredentialId,

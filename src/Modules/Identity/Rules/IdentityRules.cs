@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Rules;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.Identity.Rules;
+namespace IntoChat.Modules.Identity.Rules;
 
 internal sealed record IssuerIsKnown(string Issuer, IReadOnlyList<TrustedIssuer> TrustedIssuers) : Rule("identity.issuer-known")
 {

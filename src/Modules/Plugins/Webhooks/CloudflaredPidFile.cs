@@ -3,7 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public static partial class CloudflaredPidFile
 {

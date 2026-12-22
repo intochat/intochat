@@ -1,8 +1,8 @@
 using System.Numerics.Tensors;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Host.Strategies;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal sealed partial class BrainSlabArena
 {

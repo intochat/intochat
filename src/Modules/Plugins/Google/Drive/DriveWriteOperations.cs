@@ -1,14 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Gating;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Operations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Gating;
+using IntoChat.Confirmation;
+using IntoChat.Modules.Plugins;
+using IntoChat.Operations;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 internal sealed class DriveWriteOperations(
     DriveStorageOperations storage,

@@ -9,14 +9,14 @@
     <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="IntoChat.OS.Core" />
-    <InternalsVisibleTo Include="IntoChat.OS.Kernel" />
-    <InternalsVisibleTo Include="IntoChat.OS.AppHost" />
-    <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
-    <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
-    <InternalsVisibleTo Include="IntoChat.OS.Tests.E2E" />
-    <InternalsVisibleTo Include="IntoChat.OS.Tests.Browser" />
-    <InternalsVisibleTo Include="IntoChat.OS.Architecture.Tests.Unit" />
-    <InternalsVisibleTo Include="IntoChat.OS.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.Core" />
+    <InternalsVisibleTo Include="IntoChat.Kernel" />
+    <InternalsVisibleTo Include="IntoChat.AppHost" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
+    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
   </ItemGroup>
 </Project>

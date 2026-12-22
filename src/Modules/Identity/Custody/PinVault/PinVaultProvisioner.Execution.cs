@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public sealed partial class PinVaultProvisioner
 {

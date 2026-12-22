@@ -1,10 +1,10 @@
 using System.Text;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Contracts;
+using IntoChat.Modules.Infrastructure.Workspace;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 [Neuron("fs")]
 internal sealed class HostEdgeWorkspaceFsNeuron(

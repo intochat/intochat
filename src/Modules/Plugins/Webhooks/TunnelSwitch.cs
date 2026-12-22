@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed class TunnelSwitch
 {

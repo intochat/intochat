@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public sealed partial class VfsManifestCatalog
 {

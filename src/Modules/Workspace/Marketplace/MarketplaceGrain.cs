@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Graph;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Access;
+using IntoChat.Graph;
+using IntoChat.State;
+using IntoChat.Modules.Apps.Installations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class MarketplaceGrain(
     IPersistentState<MarketplaceState> store,

@@ -1,9 +1,9 @@
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.UI.Commands;
+using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 [Neuron("app.gallery")]
 [Screen("app.gallery", Title = "UI Kit", Icon = "layout-grid", Category = "Developer")]

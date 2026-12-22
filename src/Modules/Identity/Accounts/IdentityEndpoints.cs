@@ -1,11 +1,11 @@
 using System.Security.Claims;
-using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.External;
+using IntoChat.Boot.Contracts;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.External;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 internal static partial class IdentityEndpoints
 {

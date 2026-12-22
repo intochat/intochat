@@ -1,8 +1,8 @@
-using IntoChat.OS.Components;
-using IntoChat.OS.Rules;
+using IntoChat.Components;
+using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal static class WorkspaceOffersHelper
 {

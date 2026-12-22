@@ -1,6 +1,6 @@
-using IntoChat.OS.UI;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 public static class DynamicScreenGate
 {

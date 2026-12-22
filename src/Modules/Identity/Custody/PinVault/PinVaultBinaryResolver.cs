@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public static class PinVaultBinaryResolver
 {

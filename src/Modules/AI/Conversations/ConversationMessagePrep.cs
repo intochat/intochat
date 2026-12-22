@@ -1,11 +1,11 @@
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.UI;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationMessagePrep(
     TimeProvider clock,

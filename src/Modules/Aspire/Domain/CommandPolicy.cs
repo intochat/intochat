@@ -69,12 +69,12 @@ internal abstract record CommandDecision;
 internal sealed record AllowCommandNow(string ModelName, AspireInstanceView Instance, AspireCommand Command) : CommandDecision;
 internal sealed record RequireCommandApproval(string ModelName, AspireInstanceView Instance, AspireCommand Command, string CardTitle, string CardBody) : CommandDecision
 {
-    public IntoChat.OS.Confirmation.ConfirmationPlan ToConfirmationPlan(string commandKind, TimeSpan expiry)
+    public IntoChat.Confirmation.ConfirmationPlan ToConfirmationPlan(string commandKind, TimeSpan expiry)
     {
         var displayName = string.IsNullOrWhiteSpace(Command.DisplayName) ? Command.Name : Command.DisplayName;
-        return new IntoChat.OS.Confirmation.ConfirmationPlan(
+        return new IntoChat.Confirmation.ConfirmationPlan(
             $"{commandKind}:{Instance.Id}:{Command.Name}:{Guid.NewGuid():N}",
-            IntoChat.OS.Confirmation.ConfirmationAction.Other, false, CardTitle, CardBody, displayName, "Cancel", Instance.Id)
+            IntoChat.Confirmation.ConfirmationAction.Other, false, CardTitle, CardBody, displayName, "Cancel", Instance.Id)
         { RequiresPerson = true, Kind = commandKind, Subject = $"{Instance.Id}:{Command.Name}", Expiry = expiry };
     }
 }

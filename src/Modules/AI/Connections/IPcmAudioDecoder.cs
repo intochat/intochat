@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Connections;
+namespace IntoChat.Modules.AI.Connections;
 
 internal interface IPcmAudioDecoder
 {

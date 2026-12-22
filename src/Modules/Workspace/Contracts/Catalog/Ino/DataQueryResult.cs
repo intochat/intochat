@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("ino.chart-point.surrogate")]
 internal record struct InoChartPointSurrogate(

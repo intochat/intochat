@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Host.Vault;
-using IntoChat.OS.Modules.Identity.Secrets;
+using IntoChat.Host.Vault;
+using IntoChat.Modules.Identity.Secrets;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 
-namespace IntoChat.OS.Modules.Identity.Directory;
+namespace IntoChat.Modules.Identity.Directory;
 
 public interface IDeploymentMarkerStore
 {

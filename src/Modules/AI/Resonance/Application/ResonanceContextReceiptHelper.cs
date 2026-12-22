@@ -1,10 +1,10 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static partial class ResonanceContextReceiptHelper
 {
@@ -164,7 +164,7 @@ internal static partial class ResonanceContextReceiptHelper
             if (!string.IsNullOrWhiteSpace(rep))
             {
                 await field.Observe(new KnotObservation(
-                    $"tool:{rep}", IntoChat.OS.Graph.KnotModality.ToolBinding, null, "resonance/error-recovery",
+                    $"tool:{rep}", IntoChat.Graph.KnotModality.ToolBinding, null, "resonance/error-recovery",
                     [$"tool:{ft}", $"error:{fc}", "knot:substitution"], OutcomeScore: 0.94f, Summary: $"{ft} -> {rep}"), ct).ConfigureAwait(false);
             }
         }
@@ -174,7 +174,7 @@ internal static partial class ResonanceContextReceiptHelper
     {
         if (string.IsNullOrWhiteSpace(resultJson)) { return null; }
         if (resultJson.Contains("confinement_denied", StringComparison.OrdinalIgnoreCase)
-            || resultJson.Contains(IntoChat.OS.Capabilities.Storage.Confinement.ConfinementDenied.FixedMessage, StringComparison.Ordinal))
+            || resultJson.Contains(IntoChat.Capabilities.Storage.Confinement.ConfinementDenied.FixedMessage, StringComparison.Ordinal))
         {
             return "ConfinementDenied";
         }

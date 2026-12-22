@@ -2,14 +2,14 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.AI.Prompts;
-using IntoChat.OS.Modules.Apps.Social;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.State;
+using IntoChat.Modules.AI.Prompts;
+using IntoChat.Modules.Apps.Social;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 internal sealed record CrystallizedThreadBundlePayload(
     string Format,

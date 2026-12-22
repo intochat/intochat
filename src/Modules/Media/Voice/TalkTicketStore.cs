@@ -2,9 +2,9 @@ using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class TalkTicketStore(TimeProvider? clock = null)
 {

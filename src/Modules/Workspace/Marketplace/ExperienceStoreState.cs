@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Installations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.experience-store-state")]
 internal sealed record ExperienceStoreState

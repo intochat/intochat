@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.AI.Models.Anthropic;
+namespace IntoChat.Modules.AI.Models.Anthropic;
 
 [JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(AnthropicMessagesRequest))]

@@ -1,6 +1,6 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static class ShellPresenceGate
 {

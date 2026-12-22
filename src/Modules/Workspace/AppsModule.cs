@@ -1,31 +1,31 @@
-global using IntoChat.OS.Neurons;
-global using IntoChat.OS.Signals;
+global using IntoChat.Neurons;
+global using IntoChat.Signals;
 using System.Reflection;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Packages;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Flutter;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.Workspace.DevBox;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Kernel;
+using IntoChat.Host.Modules;
+using IntoChat.Host.Orleans;
+using IntoChat.Invocation;
+using IntoChat.Modules;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Packages;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Flutter;
+using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Options;
+using IntoChat.Modules.Workspace.DevBox;
+using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[IntoChat.OS.Modules.Module(ManifestName)]
+[IntoChat.Modules.Module(ManifestName)]
 public sealed partial class WorkspaceModule : IModule
 {
     public const string ManifestName = "workspace";
@@ -119,7 +119,7 @@ public sealed partial class WorkspaceModule : IModule
 
     private static void ConfigureInstallationsAndLifecycle(IServiceCollection services)
     {
-        services.TryAddSingleton<ICapabilityCas>(sp => new BrainCasStoreAdapter(sp.GetService<IntoChat.OS.State.IBrainCasStore>()));
+        services.TryAddSingleton<ICapabilityCas>(sp => new BrainCasStoreAdapter(sp.GetService<IntoChat.State.IBrainCasStore>()));
         services.TryAddSingleton<ICapabilityCatalog>(sp => new MarketplaceCatalog(sp.GetRequiredService<MarketplaceView>(), sp.GetRequiredService<FeatureCatalog>()));
         services.TryAddSingleton<ICapabilityConsentPolicy>(_ => DigestConsentPolicy.Instance);
         services.TryAddSingleton<ICapabilityCompiler, NoOpCapabilityCompiler>();

@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal static class DynamicScreenReducer
 {

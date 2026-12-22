@@ -3,10 +3,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
+using IntoChat.Invocation;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class InoNodeCard
 {

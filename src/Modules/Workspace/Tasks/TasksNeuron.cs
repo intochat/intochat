@@ -1,6 +1,6 @@
-using IntoChat.OS.Confirmation;
+using IntoChat.Confirmation;
 
-namespace IntoChat.OS.Modules.Apps.Tasks;
+namespace IntoChat.Modules.Apps.Tasks;
 
 [Neuron("tasks")]
 internal sealed class TasksNeuron : Neuron<TasksNeuronState>, ITasks

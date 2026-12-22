@@ -1,16 +1,16 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.WebBrowser;
-using IntoChat.OS.Runtime;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Confirmation;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.WebBrowser;
+using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static class ConfirmationEndpoints
 {

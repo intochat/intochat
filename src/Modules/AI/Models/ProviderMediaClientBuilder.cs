@@ -1,14 +1,14 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Brains;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class ProviderMediaClientBuilder
 {

@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.UI;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.UI;
 
 namespace IntoChat.CreativeStudio;
 

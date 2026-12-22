@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Identity;
+using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.OS.Host.Directory;
+namespace IntoChat.Host.Directory;
 
 public static class DirectoryStateMigration
 {

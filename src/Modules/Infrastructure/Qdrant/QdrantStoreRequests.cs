@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+namespace IntoChat.Modules.Infrastructure.Qdrant;
 
 internal static partial class QdrantStoreRequests
 {

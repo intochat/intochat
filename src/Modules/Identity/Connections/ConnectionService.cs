@@ -1,12 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Modules.Identity.Contracts.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Identity.Connections;
+namespace IntoChat.Modules.Identity.Connections;
 
 internal sealed class ConnectionService(
     AuthorityNeurons neurons,

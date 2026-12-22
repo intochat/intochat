@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Vault;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Vault;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 
-namespace IntoChat.OS.Modules.Identity.Secrets;
+namespace IntoChat.Modules.Identity.Secrets;
 
 internal sealed class GuestSecretVault(ISecretVaultPort durable, EphemeralSecretStore guests, ICallerAmbient callers, CachingSecretValueSource? redaction = null)
     : ISecretVaultPort

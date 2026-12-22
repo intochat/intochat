@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 [Signal("tasks.open")]
 public sealed partial record TasksOpen(string? Input = null, string? FlowId = null, string? View = null) : Signal;

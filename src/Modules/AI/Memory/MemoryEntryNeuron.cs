@@ -1,8 +1,8 @@
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Rules;
-using IntoChat.OS.UI;
+using IntoChat.Neurons;
+using IntoChat.Rules;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [Neuron(IMemoryEntry.Type, State = "memory-entry")]
 internal sealed class MemoryEntryNeuron : Neuron<MemoryEntryNeuronState>, IMemoryEntry

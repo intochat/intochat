@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static partial class ToolSurfaceRouter
 {

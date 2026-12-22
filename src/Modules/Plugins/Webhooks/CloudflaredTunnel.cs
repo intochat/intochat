@@ -1,10 +1,10 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed partial class CloudflaredTunnel(
     IOptions<WebhookOptions> options,

@@ -3,10 +3,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Plugins.ConnectorKit;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+namespace IntoChat.Modules.Microsoft.GitHub.Webhook;
 
 internal interface IGitHubHookApi
 {
@@ -20,7 +20,7 @@ internal interface IGitHubHookApi
 
 internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
 {
-    public const string HttpClientName = "IntoChat.OS.GitHub.Hooks";
+    public const string HttpClientName = "IntoChat.GitHub.Hooks";
 
     private static readonly Uri Api = new("https://api.github.com/");
     private const int MaxRedeliveries = 100;

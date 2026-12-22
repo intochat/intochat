@@ -36,9 +36,9 @@ jobs:
 
       - uses: ./.github/actions/setup-toolchain
 
-      - name: Publish IntoChat.OS.Kernel binary
+      - name: Publish IntoChat.Kernel binary
         run: |
-          dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj \
+          dotnet publish src/IntoChat.Kernel/IntoChat.Kernel.csproj \
             -c Release -r linux-x64 --self-contained \
             -o artifacts/kernel-bin -p:IntoChatOSVersion=${{ inputs.version }} -p:DebugType=none
           tar -I 'gzip -1' -cf artifacts/kernel-bin.tar.gz -C artifacts/kernel-bin .

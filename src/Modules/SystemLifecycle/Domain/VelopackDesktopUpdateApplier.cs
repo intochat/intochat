@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Release.Distribution;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Strategies;
+using IntoChat.Release.Distribution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

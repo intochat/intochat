@@ -1,7 +1,7 @@
 using System.Globalization;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.RelateDb;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal readonly record struct PlaudRecordingRow(long RowId, string? FileId, string? Name, long StartMs, string? SummaryMd, string? Transcript, string? OutlineJson);
 internal readonly record struct PlaudSegmentRow(string? FileId, string Type, int Index, string? Speaker, string? Text);

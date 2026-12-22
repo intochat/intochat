@@ -1,14 +1,14 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Google.Auth;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Google.Auth;
+using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 public static class DriveHosting
 {

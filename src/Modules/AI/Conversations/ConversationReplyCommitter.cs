@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.UI;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationReplyCommitter(ConversationNeuron grain, ConversationResponderService responder)
 {
@@ -57,7 +57,7 @@ internal sealed class ConversationReplyCommitter(ConversationNeuron grain, Conve
 
     public async Task VoicedAsync(string heard, string reply, ModelId model, string id)
     {
-        if (grain.NeuronContextValue.Caller is { Actor: not Actor.Person }) { throw new IntoChat.OS.Rules.RuleViolationException(new IntoChat.OS.Rules.Rejected("voiced", ["person-only"], ["Only a person participating in the conversation may record a voice exchange."])); }
+        if (grain.NeuronContextValue.Caller is { Actor: not Actor.Person }) { throw new IntoChat.Rules.RuleViolationException(new IntoChat.Rules.Rejected("voiced", ["person-only"], ["Only a person participating in the conversation may record a voice exchange."])); }
         grain.RequireSameBrainAccess();
         if (State.ActiveRun is not null) { throw new InvalidOperationException("The conversation is answering; wait until the active run completes."); }
         (ConversationState NextState, UserMessagePosted UserSignal, AssistantReplyPosted ReplySignal, string Activity)? voiced;

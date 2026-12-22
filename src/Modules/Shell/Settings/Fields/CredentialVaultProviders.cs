@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Fields;
+namespace IntoChat.Apps.Settings.Fields;
 
 internal sealed record CredentialVaultProviderInfo(
     CredentialVaultProvider Provider,

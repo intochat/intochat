@@ -1,11 +1,11 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Capabilities.Http;
+using IntoChat.Invocation;
+using IntoChat.Modules.Plugins;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Passenger;
+namespace IntoChat.Modules.Passenger;
 
 public static class PassengerHosting
 {

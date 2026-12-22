@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record GeneralAppearanceState(
     string DisplayName = "User",

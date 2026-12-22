@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.Packages;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Apps.Packages;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record PackageValidationResult(
     bool IsValid,

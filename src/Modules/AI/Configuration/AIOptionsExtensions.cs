@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 public static class AIOptionsExtensions
 {

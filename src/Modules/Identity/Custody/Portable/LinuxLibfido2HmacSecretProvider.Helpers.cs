@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.Portable;
+namespace IntoChat.Host.Custody.Portable;
 
 public sealed partial class LinuxLibfido2HmacSecretProvider
 {

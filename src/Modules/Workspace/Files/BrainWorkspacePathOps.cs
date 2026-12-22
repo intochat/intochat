@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Host.Primitives;
 using Polly;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class BrainWorkspacePathOps
 {

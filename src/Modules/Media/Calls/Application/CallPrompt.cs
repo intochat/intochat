@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Calls.Application;
+namespace IntoChat.Modules.AI.Calls.Application;
 
 internal static class CallPrompt
 {

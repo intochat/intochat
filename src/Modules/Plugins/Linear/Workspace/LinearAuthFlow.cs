@@ -3,12 +3,12 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Integrations;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Integrations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal static partial class LinearAuthFlow
 {

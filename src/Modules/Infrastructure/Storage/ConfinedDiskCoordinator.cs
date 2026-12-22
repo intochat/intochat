@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed class ConfinedDiskCoordinator : IDisposable
 {

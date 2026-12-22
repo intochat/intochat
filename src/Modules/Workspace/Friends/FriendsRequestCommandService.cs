@@ -1,12 +1,12 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class FriendsRequestCommandService
 {

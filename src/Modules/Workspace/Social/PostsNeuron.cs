@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Social;
+namespace IntoChat.Modules.Apps.Social;
 
 [Neuron(PostsNeuron.PostsType)]
 internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceProvider? services = null) : Neuron<PostsState>, IPosts

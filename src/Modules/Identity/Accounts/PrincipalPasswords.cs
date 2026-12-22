@@ -1,10 +1,10 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.External;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.External;
 using Microsoft.AspNetCore.Identity;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 internal sealed partial class PrincipalPasswords(IIdentityClient identity, BrainBirths births, AuthorityNeurons neurons)
 {

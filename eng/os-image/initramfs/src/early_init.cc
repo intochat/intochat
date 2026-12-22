@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  char arg0[] = "/usr/lib/intochat/IntoChat.OS.Kernel";
+  char arg0[] = "/usr/lib/intochat/IntoChat.Kernel";
   char arg1[] = "--pid1";
   char* const kernel_argv[] = {arg0, arg1, nullptr};
   char env0[] = "PATH=/usr/lib/intochat:/usr/sbin:/usr/bin";

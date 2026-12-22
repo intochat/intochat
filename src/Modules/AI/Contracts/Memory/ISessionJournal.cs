@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [GenerateSerializer, Alias("ai.session-journal.status")]
 public enum SessionBlockStatus { Active = 0, Finalized = 1 }

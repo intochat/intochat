@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed record AtomicOutboxEvent(string EventId, string Topic, byte[] Payload);
 

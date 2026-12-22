@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed partial class ExperienceOverlayCleanup(CapabilityScreenActivator helper, ILogger logger)
 {

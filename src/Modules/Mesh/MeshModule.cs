@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Host.Mesh;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Custody;
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
+using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

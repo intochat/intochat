@@ -1,15 +1,15 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Secrets;
+namespace IntoChat.Modules.Identity.Secrets;
 
 internal sealed record SecretInput(string Name, string? Label, string? Value);
 

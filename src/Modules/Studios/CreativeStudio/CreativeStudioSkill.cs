@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Installations;
 
 namespace IntoChat.CreativeStudio;
 

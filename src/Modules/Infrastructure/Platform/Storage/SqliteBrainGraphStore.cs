@@ -4,12 +4,12 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.State;
+using IntoChat.Host.Storage;
+using IntoChat.Host.Strategies;
+using IntoChat.State;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(string[]))]

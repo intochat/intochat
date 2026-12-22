@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal sealed class NeuronCallRoomRepository(
     INeuronProxies brains,

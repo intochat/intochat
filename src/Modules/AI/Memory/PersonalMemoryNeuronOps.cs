@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed partial class PersonalMemoryNeuron
 {

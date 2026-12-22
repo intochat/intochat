@@ -1,13 +1,13 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Identity.Contracts.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed class ConnectionsSettingsDomain(
     IBrainOwners? brainOwners = null,

@@ -1,6 +1,6 @@
 using System.Security;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 internal sealed class WorkTreeVerificationPipeline(
     WorkTreeOptions options,

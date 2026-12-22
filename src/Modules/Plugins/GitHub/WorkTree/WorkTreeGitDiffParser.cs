@@ -2,7 +2,7 @@ using System.Security;
 using System.Text;
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 internal static class WorkTreeGitDiffParser
 {

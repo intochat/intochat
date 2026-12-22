@@ -1,4 +1,4 @@
-using IntoChat.OS.Host.Boot;
+using IntoChat.Host.Boot;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

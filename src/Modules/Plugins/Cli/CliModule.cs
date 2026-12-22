@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 public static class CliHosting
 {

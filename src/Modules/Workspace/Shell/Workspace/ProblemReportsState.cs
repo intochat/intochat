@@ -1,6 +1,6 @@
-using IntoChat.OS.State;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 [GenerateSerializer, Alias("ui.problem-reports-state")]
 [ExportableState]

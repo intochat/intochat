@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.Capabilities.Connections.Catalog;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record ConnectionsSettingsState(
     ConnectionRow[]? Rows = null,

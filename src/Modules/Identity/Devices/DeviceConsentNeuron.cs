@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Identity.Contracts.Devices;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Identity.Devices;
+namespace IntoChat.Modules.Identity.Devices;
 
 [Neuron("identity.device-consent"), OwnerSurface]
 public sealed class DeviceConsentNeuron : Neuron<DeviceConsentState>, IDeviceAuthority

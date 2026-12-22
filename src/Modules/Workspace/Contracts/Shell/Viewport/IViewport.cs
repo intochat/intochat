@@ -1,14 +1,14 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Contracts;
+using IntoChat.Modules.Flutter.Workspace;
 
-namespace IntoChat.OS.Modules.Flutter.Viewport;
+namespace IntoChat.Modules.Flutter.Viewport;
 
 [NeuronAlias("viewport"), DefaultNeuronType("viewport")]
 public interface IViewport
 {
     Task Set(WorkspaceViewRef? target, long expectedRevision);
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<ViewportState> Read();
+    [IntoChat.Contracts.ReadOnlyCall] Task<ViewportState> Read();
 }
 
 public sealed record ViewportState(string Name, long Revision,

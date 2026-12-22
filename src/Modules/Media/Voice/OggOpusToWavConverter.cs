@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.Modules.AI.Voice;
 using NAudio.Wave;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed class OggOpusToWavConverter : IAudioConverter
 {

@@ -1,14 +1,14 @@
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Grants;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Grants;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
-namespace IntoChat.OS.Modules.Identity.Hosting;
+namespace IntoChat.Modules.Identity.Hosting;
 
 public sealed class AccessPolicyValidation(IServiceProvider services) : IStartupTask
 {
@@ -22,7 +22,7 @@ public sealed class AccessPolicyValidation(IServiceProvider services) : IStartup
             throw new InvalidOperationException("Fail-closed security check: SiloAccessCallFilter is not registered as an IIncomingGrainCallFilter on the silo.");
         }
 
-        if (!services.GetServices<IntoChat.OS.Access.IAccessAdmissionStage>().OfType<GrantAccessAdmissionStage>().Any())
+        if (!services.GetServices<IntoChat.Access.IAccessAdmissionStage>().OfType<GrantAccessAdmissionStage>().Any())
         {
             throw new InvalidOperationException("Fail-closed security check: GrantAccessAdmissionStage is not registered as an IAccessAdmissionStage.");
         }

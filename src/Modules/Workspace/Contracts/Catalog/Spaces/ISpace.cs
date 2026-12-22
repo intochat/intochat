@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 [JsonConverter(typeof(JsonStringEnumConverter<SpaceChannelKind>))]
 public enum SpaceChannelKind

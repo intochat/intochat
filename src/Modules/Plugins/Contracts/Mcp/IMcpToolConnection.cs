@@ -1,11 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Tools;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Capabilities.Tools;
+using IntoChat.Contracts;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 [JsonConverter(typeof(JsonStringEnumConverter<McpConfirmationMode>))]
 public enum McpConfirmationMode
@@ -45,7 +45,7 @@ public sealed record McpToolRan(string Tool, bool IsError, int ElapsedMs) : Sign
 [Signal("mcp.server-changed")]
 public sealed record McpServerChanged(McpServerState State) : Signal;
 
-[NeuronAlias(TypeName, Formerly = ["IntoChat.OS.Modules.Mcp.IMcpServer"]), DefaultNeuronType(TypeName)]
+[NeuronAlias(TypeName, Formerly = ["IntoChat.OS.Modules.Mcp.IMcpServer", "IntoChat.Modules.Mcp.IMcpServer"]), DefaultNeuronType(TypeName)]
 public interface IMcpToolConnection : ITool, IToolSource
 {
     const string TypeName = "mcp";

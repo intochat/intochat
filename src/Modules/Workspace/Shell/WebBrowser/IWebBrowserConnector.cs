@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter.WebBrowser;
+namespace IntoChat.Modules.Flutter.WebBrowser;
 
 [NeuronAlias("webbrowser.connector"), DefaultNeuronType(UIVocabulary.WebBrowserType)]
 internal interface IWebBrowserConnector

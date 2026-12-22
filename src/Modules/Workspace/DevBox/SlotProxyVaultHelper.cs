@@ -2,15 +2,15 @@ using System.Collections.Concurrent;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class SlotProxyVaultHelper(
     IEnumerable<ICredentialVault> vaults,

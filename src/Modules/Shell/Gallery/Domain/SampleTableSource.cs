@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 public sealed record SampleTableSourceState;
 

@@ -1,6 +1,6 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts.Infra;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Contracts.Infra;
+using IntoChat.Modules.Flutter.Conversations;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {

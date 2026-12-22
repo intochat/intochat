@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using System.Reflection;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record AppBundle(
     string Name,

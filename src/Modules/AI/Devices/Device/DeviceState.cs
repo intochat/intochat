@@ -1,6 +1,6 @@
-using IntoChat.OS.State;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 [GenerateSerializer, Alias("devices.device-state"), ExportableState]
 internal sealed record DeviceState

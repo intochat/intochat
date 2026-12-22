@@ -1,8 +1,8 @@
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.AI.Memory;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal static class AppsMemoryDomain
 {

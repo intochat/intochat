@@ -1,9 +1,9 @@
 using System.Text;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Primitives;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal enum DiskItemIdKind
 {

@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 [Neuron("ai.attachments")]
 internal sealed class AttachmentsNeuron(FileAttachmentStore files) : Neuron, IAttachments

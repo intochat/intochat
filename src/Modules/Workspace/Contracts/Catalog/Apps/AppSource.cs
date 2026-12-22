@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.source")]
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$source")]

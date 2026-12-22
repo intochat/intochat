@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class DockerExecOrchestratorTransport(
     string containerName,

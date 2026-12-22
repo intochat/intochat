@@ -1,13 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.ArtCraft.Backends;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.ArtCraft.Backends;
+using IntoChat.Modules.Tools;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal sealed class NativeCliStudioBackend(
     BrainId brainId,

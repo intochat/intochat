@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.OS.Modules.AI.Devices.Runtimes.Ollama;
+namespace IntoChat.Modules.AI.Devices.Runtimes.Ollama;
 
 internal sealed class OllamaStreamReasoningSplitter
 {

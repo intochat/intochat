@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Salesforce;
+namespace IntoChat.Modules.Salesforce;
 
 [GenerateSerializer, Alias("salesforce.unavailable")]
 internal sealed class SalesforceUnavailableException(string message) : InvalidOperationException(message);

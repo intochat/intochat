@@ -1,11 +1,11 @@
 using System.Globalization;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Boot.Contracts;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
@@ -15,13 +15,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 public static class Day0EphemeralBootstrap
 {
     public const string AmrValue = "ephemeral";
-    internal const string MintedPrincipalItemKey = "IntoChat.OS.Day0EphemeralBootstrap.MintedPrincipal";
-    private const string MiddlewareAppliedKey = "IntoChat.OS.Day0EphemeralBootstrap.Applied";
+    internal const string MintedPrincipalItemKey = "IntoChat.Day0EphemeralBootstrap.MintedPrincipal";
+    private const string MiddlewareAppliedKey = "IntoChat.Day0EphemeralBootstrap.Applied";
 
     internal sealed class MintThrottle(IRequestThrottle inner)
     {

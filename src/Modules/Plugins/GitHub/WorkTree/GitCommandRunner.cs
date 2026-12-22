@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 internal sealed partial record ProcessOutput(int ExitCode, string StdOut, string StdErr);
 

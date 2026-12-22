@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.Capabilities.Mesh;
 
 namespace IntoChat.ComputeFabric.Domain.Attestation;
 

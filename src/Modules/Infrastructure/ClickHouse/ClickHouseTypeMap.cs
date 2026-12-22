@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.ClickHouse;
+namespace IntoChat.Modules.ClickHouse;
 
 internal static class ClickHouseTypeMap
 {

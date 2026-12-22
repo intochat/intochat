@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps.Approvals;
-using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.Confirmation;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps.Approvals;
+using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 public enum TaskFilterStatus
 {

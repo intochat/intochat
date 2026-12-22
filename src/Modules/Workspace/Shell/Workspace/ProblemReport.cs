@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 [GenerateSerializer, Alias("ui.problem-report")]
 internal sealed record ProblemReport(

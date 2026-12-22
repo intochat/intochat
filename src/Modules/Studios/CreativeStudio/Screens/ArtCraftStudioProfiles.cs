@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Access;
+using IntoChat.Capabilities.Http;
+using IntoChat.Neurons;
+using IntoChat.UI;
+using IntoChat.Modules.Apps;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.CreativeStudio.Screens;

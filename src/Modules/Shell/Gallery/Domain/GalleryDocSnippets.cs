@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 internal static class GalleryDocSnippets
 {
@@ -131,12 +131,12 @@ internal static class GalleryDocSnippets
             """,
         _ => GalleryDocCatalog.ComponentsByCatalogKind.TryGetValue(page.Id, out var bindings)
             ? $"""
-            using static IntoChat.OS.UI.Kit;
+            using static IntoChat.UI.Kit;
 
             {string.Join("\n\n", bindings.Select(static b => $"FigCraft '{b.Component}' -> Flutter `{b.FlutterSymbol}`:\n{b.CSharpSnippet}"))}
             """
             : $$"""
-            using static IntoChat.OS.UI.Kit;
+            using static IntoChat.UI.Kit;
 
             Card("{{GalleryDocCatalog.DisplayTitleOf(page)}}")[
             ];

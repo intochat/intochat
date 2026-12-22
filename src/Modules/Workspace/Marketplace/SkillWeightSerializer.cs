@@ -3,10 +3,10 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Modules.AI.Decisions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class SkillWeightSerializer
 {

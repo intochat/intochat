@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal sealed record DecisionSkillSpec(
     string SkillId,

@@ -1,7 +1,7 @@
-using IntoChat.OS.State;
+using IntoChat.State;
 using Npgsql;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed partial class PostgresBrainStateStore
 {

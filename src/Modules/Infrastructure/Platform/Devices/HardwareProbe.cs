@@ -4,7 +4,7 @@ using System.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
-namespace IntoChat.OS.Host.Devices;
+namespace IntoChat.Host.Devices;
 
 public sealed partial class HardwareProbe : IHardwareProbe
 {

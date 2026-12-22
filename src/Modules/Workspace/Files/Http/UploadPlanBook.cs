@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Confirmation;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Confirmation;
 
-namespace IntoChat.OS.Host.Http.Storage;
+namespace IntoChat.Host.Http.Storage;
 
 public sealed class ParkedOverwrite
 {

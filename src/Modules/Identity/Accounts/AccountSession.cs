@@ -1,19 +1,19 @@
 using System.Security.Claims;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Edge;
+using IntoChat.Access;
+using IntoChat.Boot.Contracts;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Edge;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 public static partial class AccountSession
 {
@@ -104,9 +104,9 @@ public static partial class AccountSession
             && !ct.StartsWith("application/grpc-web", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsGuestAllowed(Endpoint endpoint)
-        => endpoint.Metadata.GetMetadata<IntoChat.OS.Host.Http.BrainRouteGroups.GuestClosed>() is null
+        => endpoint.Metadata.GetMetadata<IntoChat.Host.Http.BrainRouteGroups.GuestClosed>() is null
             && (endpoint.Metadata.GetMetadata<GuestSurface.Door>() is not null
-                || endpoint.Metadata.GetMetadata<IntoChat.OS.Host.Http.BrainRouteGroups.GuestBrainDoor>() is not null);
+                || endpoint.Metadata.GetMetadata<IntoChat.Host.Http.BrainRouteGroups.GuestBrainDoor>() is not null);
 
     public static ClaimsPrincipal SessionUser(Caller caller)
     {
@@ -152,7 +152,7 @@ public static partial class AccountSession
             : context.User;
         if (user.Identity?.IsAuthenticated != true) { return null; }
 
-        var principalId = IntoChat.OS.Host.Http.SessionPrincipal.PrincipalId(user);
+        var principalId = IntoChat.Host.Http.SessionPrincipal.PrincipalId(user);
         if (string.IsNullOrWhiteSpace(principalId)) { return null; }
 
         var accountId = user.FindFirst(SessionClaims.Account)?.Value ?? principalId;

@@ -1,12 +1,12 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts.Keys;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts.Keys;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Keys;
+namespace IntoChat.Modules.Identity.Keys;
 
 public sealed class IdentityBrainKeySigner : IBrainKeySigner
 {

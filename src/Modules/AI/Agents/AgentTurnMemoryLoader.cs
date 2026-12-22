@@ -1,10 +1,10 @@
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentTurnMemoryLoader
 {

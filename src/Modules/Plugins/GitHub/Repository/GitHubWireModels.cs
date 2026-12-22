@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed record PullRequestRevisionPayload(
     [property: JsonPropertyName("RepositoryId")] long RepositoryId,

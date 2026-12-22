@@ -1,16 +1,16 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.ClickHouse.Query;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Neurons;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.ClickHouse.Query;
+using IntoChat.Modules.Configuration;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace IntoChat.OS.Modules.ClickHouse;
+namespace IntoChat.Modules.ClickHouse;
 
 public static class ClickHouseHosting
 {
@@ -35,7 +35,7 @@ public static class ClickHouseHosting
     }
 }
 
-internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provider, IModuleIntegrations<IntoChat.OS.Modules.Infrastructure.InfrastructureModule>? integrations = null) : IHealthCheck
+internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provider, IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule>? integrations = null) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {

@@ -1,11 +1,11 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Surface;
+using IntoChat.Access;
+using IntoChat.Host.Surface;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal sealed class ToolSourceFunction(
     string contractName,

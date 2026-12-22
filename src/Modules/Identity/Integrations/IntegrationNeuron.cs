@@ -1,14 +1,14 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Contracts.Integrations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Identity.Contracts.Integrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Identity.Integrations;
+namespace IntoChat.Modules.Identity.Integrations;
 
 [GenerateSerializer, Alias("integration.registration.state")]
 internal sealed class IntegrationState

@@ -1,15 +1,15 @@
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed partial class SkillOverlayBinder(
     IServiceProvider? services,

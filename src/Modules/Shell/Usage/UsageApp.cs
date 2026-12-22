@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Rules;
+using IntoChat.Modules.Flutter.Compute;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Usage;
+namespace IntoChat.Apps.Usage;
 
 [Signal("usage.open")]
 public sealed partial record UsageOpen : Signal;

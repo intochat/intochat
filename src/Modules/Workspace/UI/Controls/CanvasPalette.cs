@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 internal sealed record CanvasPalette(
     Dictionary<string, string> DefaultColors,

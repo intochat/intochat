@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.ArtCraft;
 
-namespace IntoChat.OS.Modules.Workspace.Entities;
+namespace IntoChat.Modules.Workspace.Entities;
 
 [Neuron("workspace.entity.canvas"), StatelessNeuron]
 internal sealed class RasterCanvasEntityRouterNeuron(EntityPerceptionService? perception = null)
@@ -22,7 +22,7 @@ internal sealed class RasterCanvasEntityRouterNeuron(EntityPerceptionService? pe
         var metrics = _perception.InspectImageMetrics(imagePath);
         var normalized = imagePath.Trim().Replace('\\', '/');
         var outputPath = BuildEditedPath(normalized);
-        var studio = Get<IArtCraftStudio>(new DigitalBrain.NeuronId(Id.Brain, IntoChat.OS.Contracts.DefaultNeuronTypeAttribute.Of(typeof(IArtCraftStudio)) ?? "artcraft.studio", IArtCraftStudio.StudioKey));
+        var studio = Get<IArtCraftStudio>(new DigitalBrain.NeuronId(Id.Brain, IntoChat.Contracts.DefaultNeuronTypeAttribute.Of(typeof(IArtCraftStudio)) ?? "artcraft.studio", IArtCraftStudio.StudioKey));
         var studioRes = await studio.EditDocument(
             app: "photocraft",
             documentPath: normalized,

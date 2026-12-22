@@ -1,14 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class PortableKnowledgeGraphService
 {

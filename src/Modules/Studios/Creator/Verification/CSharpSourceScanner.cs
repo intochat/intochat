@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static partial class CSharpSourceScanner
 {

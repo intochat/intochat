@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.RelateDb;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed record MemoryArchivePage(
     long NextCursor,

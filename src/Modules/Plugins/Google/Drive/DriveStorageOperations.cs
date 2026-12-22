@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 internal sealed class DriveStorageOperations(IDriveNeuronContext context)
 {
@@ -61,7 +61,7 @@ internal sealed class DriveStorageOperations(IDriveNeuronContext context)
         ArgumentNullException.ThrowIfNull(query);
         var folder = query.Within is { } within ? await ListableFolderAsync(within, ct).ConfigureAwait(true) : null;
         var q = $"name contains '{DriveResponseMapper.Escape(query.Text)}' and trashed = false";
-        var page = await PageAsync(GoogleDriveOperations.List, q, DriveResponseMapper.OrderBy(IntoChat.OS.Capabilities.Storage.SortKey.FolderThenName, false), query.PageSize, query.Cursor, query.Within, ct).ConfigureAwait(true);
+        var page = await PageAsync(GoogleDriveOperations.List, q, DriveResponseMapper.OrderBy(IntoChat.Capabilities.Storage.SortKey.FolderThenName, false), query.PageSize, query.Cursor, query.Within, ct).ConfigureAwait(true);
         if (folder is null) { return page; }
 
         var found = new List<Item>();

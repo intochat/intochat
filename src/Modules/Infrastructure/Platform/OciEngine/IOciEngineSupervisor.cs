@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.OciEngine;
+namespace IntoChat.Host.OciEngine;
 
 public enum OciEnginePosture
 {

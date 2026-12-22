@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 public enum AiResponseModality
 {

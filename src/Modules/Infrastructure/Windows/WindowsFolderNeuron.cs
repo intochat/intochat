@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Neurons;
 using IntoChat.Sdk;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 [GenerateSerializer, Alias("windows.folder-state")]
 internal sealed record WindowsFolderState
@@ -36,7 +36,7 @@ internal sealed class WindowsFolderNeuron(WindowsFolderWatcher? watcher = null)
         ArgumentException.ThrowIfNullOrWhiteSpace(grant.Slot);
         ArgumentException.ThrowIfNullOrWhiteSpace(grant.HostPath);
 
-        var normalizedHostPath = IntoChat.OS.Capabilities.Storage.Confinement.PathConfinement.Normalize(grant.HostPath);
+        var normalizedHostPath = IntoChat.Capabilities.Storage.Confinement.PathConfinement.Normalize(grant.HostPath);
         if (!Directory.Exists(normalizedHostPath)) { throw new DirectoryNotFoundException($"Host folder '{normalizedHostPath}' does not exist."); }
 
         var normalized = grant with { AppKey = grant.AppKey.Trim(), Slot = grant.Slot.Trim(), HostPath = normalizedHostPath };

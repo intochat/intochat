@@ -1,7 +1,7 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal static class SeniorCSharpDddArchitectSkill
 {
@@ -49,7 +49,7 @@ internal static class SeniorCSharpDddArchitectSkill
             "skill:intochat/senior-csharp-ddd-architect",
             "skill:senior-csharp-ddd-architect",
             "Senior C# DDD Architect gate",
-            ExtraUsings: "using IntoChat.OS.Modules.AI.Entities;\nusing IntoChat.OS.Modules.AI.Perception;\nusing IntoChat.OS.Modules.Workspace.Entities;",
+            ExtraUsings: "using IntoChat.Modules.AI.Entities;\nusing IntoChat.Modules.AI.Perception;\nusing IntoChat.Modules.Workspace.Entities;",
             Preamble: "var perception = await Brain.Get<IEntityPerception>().InspectCodeTaskAsync(\"/work\", contextText, ct);\nstimulus = stimulus with { FeatureVector = perception.Vector, VectorRepresentation = perception.Representation };\nif ((perception.DetectedSdks?.Length ?? 0) > 0) { _ = await Brain.Get<IDocumentationEntity>().SearchOfficialDocsAsync(string.Join(\" \", perception.DetectedSdks!), 2, ct); }\n_ = await Brain.Get<ISourceControlEntity>().ListChangedFilesAsync(\"/work\", ct);",
             ExtraTiedKnotExpr: "\"entity:vcs\""))),
     ];

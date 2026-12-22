@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.Flutter.Compute;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 public static class SettingsRules
 {

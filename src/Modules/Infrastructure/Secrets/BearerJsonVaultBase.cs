@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Modules.Infrastructure.Secrets;
+namespace IntoChat.Modules.Infrastructure.Secrets;
 
 internal abstract class BearerJsonVaultBase : ICredentialVault
 {

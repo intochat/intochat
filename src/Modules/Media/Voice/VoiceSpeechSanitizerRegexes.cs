@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static partial class VoiceSpeechSanitizerRegexes
 {

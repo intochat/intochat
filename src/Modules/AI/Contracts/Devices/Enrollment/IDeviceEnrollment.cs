@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 public sealed record EnrolledDevice(string MachineId, string Name, string KeyThumbprint, DateTimeOffset EnrolledAt, bool Revoked = false);
 

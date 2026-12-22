@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
+using IntoChat.Contracts;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class HideFromAgentToolsAttribute : Attribute;

@@ -1,7 +1,7 @@
 using System.Security;
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 public static class WorkTreeGitGuards
 {

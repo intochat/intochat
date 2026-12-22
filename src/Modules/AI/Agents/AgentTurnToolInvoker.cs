@@ -1,18 +1,18 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Surface;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Web;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Surface;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Web;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed record ActiveToolSurface(
     List<AIFunction> RoutableTools,
@@ -201,7 +201,7 @@ internal static class AgentTurnToolInvoker
         List<AIFunction> routable, List<AIFunction> all, List<AIFunction> deferredOps, ILogger logger, CancellationToken ct)
     {
         if (!plan.IncludeComponentOperations || services.GetService<INeuronProxies>() is not { } proxies) { return (null, []); }
-        var openApps = await readOpenApps(IntoChat.OS.Brains.BrainKey.BrainOf(plan.Conversation), ct).ConfigureAwait(false);
+        var openApps = await readOpenApps(IntoChat.Brains.BrainKey.BrainOf(plan.Conversation), ct).ConfigureAwait(false);
         var allowedApps = ToolPolicy.AppsForAssistant(plan.AlwaysOnOperationApps, openApps, plan.OpenedOperationApps);
         var opTools = AgentTools.Operations(edge, proxies, plan.Conversation, allowedApps, logger);
         routable.AddRange(opTools);

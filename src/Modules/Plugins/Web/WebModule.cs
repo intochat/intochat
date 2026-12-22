@@ -1,19 +1,19 @@
 using System.Reflection;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Web.Search;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Web.Search;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Web;
+namespace IntoChat.Modules.Web;
 
 public static class WebHosting
 {
     public const string ManifestName = "webtools";
-    internal const string PublicHttpClientName = "IntoChat.OS.Modules.Web.Public";
-    internal const string SearchHttpClientName = "IntoChat.OS.Modules.Web.Search";
+    internal const string PublicHttpClientName = "IntoChat.Modules.Web.Public";
+    internal const string SearchHttpClientName = "IntoChat.Modules.Web.Search";
 
     public static IntegrationSchema[] Integrations => WebIntegrations.All;
 

@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.Modules.Apps.Tasks;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 public sealed partial record TasksWorkspaceState
 {

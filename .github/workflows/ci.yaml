@@ -53,15 +53,15 @@ jobs:
             architecture:
               - 'ui/lib/**'
             sovereign_os:
-              - 'src/IntoChat.OS.Kernel/**'
-              - 'src/IntoChat.OS.Host/**'
-              - 'src/IntoChat.OS.AppHost/**'
+              - 'src/IntoChat.Kernel/**'
+              - 'src/IntoChat.Host/**'
+              - 'src/IntoChat.AppHost/**'
               - 'src/Components/**'
               - 'ui/drm/**'
               - 'ui/halium/**'
               - 'eng/os-image/**'
               - 'intochat.cs'
-              - 'tests/IntoChat.OS.Tests.E2E/Sovereign/**'
+              - 'tests/IntoChat.Tests.E2E/Sovereign/**'
               - '.github/workflows/{ci,_ci-sovereign-os}.yaml'
             packaging:
               - 'intochat.cs'

@@ -3,10 +3,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Validation;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Validation;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal sealed record GmailPubSubPush(GmailPubSubMessage? Message, string? Subscription);
 internal sealed record GmailPubSubMessage(string? Data, string? MessageId);

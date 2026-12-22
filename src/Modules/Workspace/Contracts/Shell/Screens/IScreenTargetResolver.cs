@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 public sealed record ScreenTarget(NeuronId ScreenId, string Kind);
 

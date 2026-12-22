@@ -1,14 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Runtimes.OpenAiCompat;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Runtimes.OpenAiCompat;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Connections;
+namespace IntoChat.Modules.AI.Connections;
 
 internal static partial class InferenceNodeProbeService
 {

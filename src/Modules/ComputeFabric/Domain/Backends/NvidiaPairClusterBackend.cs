@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Execution;
 
 namespace IntoChat.ComputeFabric.Domain.Backends;
 

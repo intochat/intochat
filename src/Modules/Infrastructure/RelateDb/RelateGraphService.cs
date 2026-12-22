@@ -4,7 +4,7 @@ using Azure.Storage.Blobs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 internal sealed partial class RelateGraphService : IRelateGraphStore
 {

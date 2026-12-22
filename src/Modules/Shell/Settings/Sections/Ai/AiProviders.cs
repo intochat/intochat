@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Host.Visuals;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Host.Visuals;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal static class SettingsProviderProjection
 {

@@ -3,7 +3,7 @@ using System.Text;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 
-namespace IntoChat.OS.Host.Custody.Portable;
+namespace IntoChat.Host.Custody.Portable;
 
 internal static class PortableCustodyKeyDerivation
 {

@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Operations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed record FilesStartedCommand(
     OperationId OperationId,

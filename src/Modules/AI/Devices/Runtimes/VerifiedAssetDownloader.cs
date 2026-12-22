@@ -1,11 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes;
+namespace IntoChat.Modules.Devices.Runtimes;
 
 internal sealed record VerifiedAssetRequest(
     Uri Url,

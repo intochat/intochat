@@ -1,16 +1,16 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record InoDataState(string? ConnectedDatabase, InoCard[] Charts)
 {
     public InoDataState() : this(null, []) { }
 }
 
-[IntoChat.OS.Signal("ino.data.changed")]
+[IntoChat.Signal("ino.data.changed")]
 public sealed record InoDataChanged(long Revision) : DigitalBrain.Signal;
 
-[NeuronAlias("data", Formerly = ["ino.data", "IntoChat.OS.Modules.Apps.IInoData"]), DefaultNeuronType("ino.data"), DefaultNeuronKey(DefaultKey)]
+[NeuronAlias("data", Formerly = ["ino.data", "IntoChat.OS.Modules.Apps.IInoData", "IntoChat.Modules.Apps.IInoData"]), DefaultNeuronType("ino.data"), DefaultNeuronKey(DefaultKey)]
 public interface IData
 {
     const string DefaultKey = "ino/data";
@@ -19,6 +19,6 @@ public interface IData
 
     Task<InoToolResult> Chart(string spec);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<InoDataState> Read();
 }

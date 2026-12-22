@@ -1,7 +1,7 @@
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Units;
+using IntoChat.Confirmation;
+using IntoChat.Units;
 
-namespace IntoChat.OS.Modules.Apps.Approvals;
+namespace IntoChat.Modules.Apps.Approvals;
 
 [Neuron("approvals"), StatelessNeuron]
 public sealed class ApprovalsNeuron(ISynapseHost? synapseHost = null) : Neuron, IApprovals

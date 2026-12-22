@@ -1,8 +1,8 @@
 using System.Threading.Channels;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
 internal sealed partial class LlamaCppRuntime
 {

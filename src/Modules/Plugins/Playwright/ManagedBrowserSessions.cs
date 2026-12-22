@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using PlaywrightSdk = Microsoft.Playwright;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal sealed partial class ManagedBrowserSessions(
     PlaywrightModuleOptions options,

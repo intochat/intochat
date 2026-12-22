@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Connections;
+using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [GenerateSerializer, Alias("github.repository-state")]
 internal sealed record GitHubRepositoryState : ConnectionState

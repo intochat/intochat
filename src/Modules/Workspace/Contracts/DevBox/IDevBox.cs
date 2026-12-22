@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.DevBox;
+namespace IntoChat.Modules.Apps.DevBox;
 
 [Signal("devbox.ready-changed")]
 public sealed record DevBoxReadyChanged(
@@ -145,7 +145,7 @@ public interface IDevBox
     Task<WorktreeLease> ForkWorktree(string branchName, string baseRef = "main", CancellationToken ct = default);
     [ReadOnlyCall] Task<string> GitDiff(string? worktreeId = null, CancellationToken ct = default);
     Task<string> GitCommit(string message, string? worktreeId = null, CancellationToken ct = default);
-    [IntoChat.OS.Access.PersonOnly] Task GitPush(string branch, string expectedCommitSha, string? worktreeId = null, CancellationToken ct = default);
+    [IntoChat.Access.PersonOnly] Task GitPush(string branch, string expectedCommitSha, string? worktreeId = null, CancellationToken ct = default);
 
     [ReadOnlyCall] Task<string[]> ListFiles(string relativeDir = ".", string? worktreeId = null, CancellationToken ct = default);
     [ReadOnlyCall] Task<string> ReadFile(string relativePath, string? worktreeId = null, CancellationToken ct = default);

@@ -1,12 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Identity.Contracts.Connections;
 
-namespace IntoChat.OS.Modules.Identity.Connections;
+namespace IntoChat.Modules.Identity.Connections;
 
 internal sealed class ConnectionSecretBinder(
     AuthorityNeurons neurons,

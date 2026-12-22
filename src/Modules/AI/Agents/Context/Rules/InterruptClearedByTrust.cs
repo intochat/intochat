@@ -1,6 +1,6 @@
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;
+namespace IntoChat.Modules.AI.Agents.Context.Rules;
 
 internal sealed record InterruptClearedByTrust(ContextEntry? HeldEntry, string CallerTrust) : Rule("ai.context-interrupt-cleared-by-trust")
 {

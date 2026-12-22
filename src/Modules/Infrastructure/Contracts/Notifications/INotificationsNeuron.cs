@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Notifications;
+namespace IntoChat.Modules.Notifications;
 
 [Shared]
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]

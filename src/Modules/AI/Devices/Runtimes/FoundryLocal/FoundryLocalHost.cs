@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
+namespace IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 
 internal sealed partial record FoundryCatalogModel(
     string Id,

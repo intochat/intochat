@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [GenerateSerializer, Alias("linear.milestone-summary")]
 public sealed record LinearMilestoneSummary

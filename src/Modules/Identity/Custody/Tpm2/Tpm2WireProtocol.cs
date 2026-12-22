@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.Tpm2;
+namespace IntoChat.Host.Custody.Tpm2;
 
 internal static class Tpm2WireProtocol
 {

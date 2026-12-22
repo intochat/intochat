@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record PostEmbeddedApp(
     string Slot,
@@ -40,13 +40,13 @@ public sealed record ProfileState(
     public ProfileState() : this("user", "", [], [], "User", "", []) { }
 }
 
-[IntoChat.OS.Signal("os.profile.changed")]
+[IntoChat.Signal("os.profile.changed")]
 public sealed record ProfileChanged(string Handle, int PostCount) : DigitalBrain.Signal;
 
 [NeuronAlias("os.profile"), DefaultNeuronType("os.profile")]
 public interface IProfile
 {
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<ProfileState> Read();
 
     Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps);

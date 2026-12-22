@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.OS.Modules.Infrastructure.Common;
+namespace IntoChat.Modules.Infrastructure.Common;
 
 internal sealed record SqlMaskOptions(
     bool AllowBacktick = false,

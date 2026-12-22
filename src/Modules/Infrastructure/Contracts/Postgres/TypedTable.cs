@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class TableKeyAttribute : Attribute;

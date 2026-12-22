@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 using SherpaOnnx;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed partial class SherpaVoiceEngine : ISherpaVoiceEngine
 {

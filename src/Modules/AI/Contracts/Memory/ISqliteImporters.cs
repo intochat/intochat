@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public sealed record ImportRecognition(bool Matched, string? ImporterId, int Total, string[] Tables, string Noun = "records")
 {

@@ -1,14 +1,14 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Directory;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Directory;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Directory;
+namespace IntoChat.Modules.Identity.Directory;
 
 public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdentityClient
 {

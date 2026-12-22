@@ -1,9 +1,9 @@
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal static class AIOptionsRuntime
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public enum KnowledgeIngestStatus { Ingested = 0, Deduplicated = 1, RejectedVaultOrPii = 2, RejectedEmpty = 3 }
 

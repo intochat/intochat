@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.Modules.Apps.Approvals;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record WorkspacePrivacySettingsState(
     string DisplayName = "User",

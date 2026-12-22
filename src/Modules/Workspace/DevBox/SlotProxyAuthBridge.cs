@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Security;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Yarp.ReverseProxy.Forwarder;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed record SlotProxyApiRoute(
     string HostKey,

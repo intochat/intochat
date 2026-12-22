@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Limits;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Limits;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal interface IGmailNeuronContext
 {
@@ -32,5 +32,5 @@ internal interface IGmailNeuronContext
     GoogleCallContext NewCallContext(string? invocationId = null);
     Task<T> UseCredentialAsync<T>(Func<Credential, CancellationToken, Task<T>> action, CancellationToken ct);
     Task<string?> ReadPubSubTopicAsync(CancellationToken ct);
-    Task DispatchLifecycleRunAsync(IntoChat.OS.Capabilities.Compute.Trace? trace, Func<Task> action);
+    Task DispatchLifecycleRunAsync(IntoChat.Capabilities.Compute.Trace? trace, Func<Task> action);
 }

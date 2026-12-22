@@ -1,19 +1,19 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 internal sealed class BrainBirths(AuthorityNeurons neurons, EdgeAuthority edge) : IBrainBirths
 {

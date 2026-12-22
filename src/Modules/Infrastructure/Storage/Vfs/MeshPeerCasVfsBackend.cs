@@ -2,11 +2,11 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using IntoChat.Mesh;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Host.Mesh;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Host.Mesh;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public sealed class MeshPeerCasVfsBackend : HttpChunkedVfsBackendBase
 {

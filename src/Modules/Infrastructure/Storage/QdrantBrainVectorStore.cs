@@ -2,11 +2,11 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Modules.Infrastructure.Qdrant;
-using IntoChat.OS.State;
+using IntoChat.Host.Storage;
+using IntoChat.Modules.Infrastructure.Qdrant;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed class QdrantBrainVectorStore(
     SlabBrainVectorStore localSlab,

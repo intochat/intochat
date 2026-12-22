@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Cryptography;
+using IntoChat.Cryptography;
 
-namespace IntoChat.OS.Host.Vault;
+namespace IntoChat.Host.Vault;
 
 public static class SecretCipher
 {

@@ -1,13 +1,13 @@
 using System.Globalization;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Neurons;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed partial class CreatorApp
 {
     [On]
-    public async Task OnSelectionChanged(IntoChat.OS.UI.Commands.SelectionChanged changed)
+    public async Task OnSelectionChanged(IntoChat.UI.Commands.SelectionChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
         switch (SignalChild)
@@ -26,7 +26,7 @@ public sealed partial class CreatorApp
     }
 
     [On]
-    public async Task OnReplayScrubbed(IntoChat.OS.UI.Commands.ValueChanged changed)
+    public async Task OnReplayScrubbed(IntoChat.UI.Commands.ValueChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
         var steps = ReplayScript.Steps(State.ActiveTimelineHops);
@@ -39,7 +39,7 @@ public sealed partial class CreatorApp
     }
 
     [On]
-    public async Task OnSignalRowSelected(IntoChat.OS.UI.Commands.RowSelected selected)
+    public async Task OnSignalRowSelected(IntoChat.UI.Commands.RowSelected selected)
     {
         ArgumentNullException.ThrowIfNull(selected);
         if (!long.TryParse(selected.RowId, NumberStyles.None, CultureInfo.InvariantCulture, out var sequence)) { return; }

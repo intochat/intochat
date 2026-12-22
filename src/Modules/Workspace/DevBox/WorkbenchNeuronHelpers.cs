@@ -1,13 +1,13 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal static class WorkbenchNeuronHelpers
 {

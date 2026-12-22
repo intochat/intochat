@@ -1,16 +1,16 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Runtime;
-using IntoChat.OS.UI;
+using IntoChat.Brains;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Kernel;
+using IntoChat.Runtime;
+using IntoChat.UI;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class AppsEndpoints
 {
@@ -136,7 +136,7 @@ internal static partial class AppsEndpoints
 
     internal static Task<IResult> Respond(Func<Task<IResult>> handler) => EndpointErrorResults.RespondAsync(handler);
 
-    internal static bool IsPerson(IntoChat.OS.Access.Caller? caller) => caller?.Actor is IntoChat.OS.Access.Actor.Person;
+    internal static bool IsPerson(IntoChat.Access.Caller? caller) => caller?.Actor is IntoChat.Access.Actor.Person;
 
     private static string AppKey(string name) => HostAppRef.Of(new BrainId(BrainScope.CurrentId()), name).Key;
 

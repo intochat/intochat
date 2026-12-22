@@ -1,23 +1,23 @@
 using System.Text.Json;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Flutter;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Flutter.Views;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.Brains;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Host.Kernel;
+using IntoChat.Invocation;
+using IntoChat.Modules.Flutter;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI;
+using IntoChat.Units;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
-using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class AppsEndpoints
 {

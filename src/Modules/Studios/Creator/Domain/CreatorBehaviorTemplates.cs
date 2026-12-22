@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Scripts;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static class CreatorBehaviorTemplates
 {

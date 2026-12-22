@@ -1,11 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Microsoft.Playwright;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class ArtCraftWebEndpoints
 {
@@ -13,7 +13,7 @@ internal static partial class ArtCraftWebEndpoints
 
     static ArtCraftWebEndpoints()
     {
-        IntoChat.OS.Modules.AI.Agents.Tools.OperationTool.RegisterStudioMountWaiter(WaitForStudioBridgeReadyAsync);
+        IntoChat.Modules.AI.Agents.Tools.OperationTool.RegisterStudioMountWaiter(WaitForStudioBridgeReadyAsync);
     }
 
     internal static StudioMountHandshake MountHandshake => DefaultMountHandshake;

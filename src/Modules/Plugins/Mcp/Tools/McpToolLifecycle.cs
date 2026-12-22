@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Connections;
+using IntoChat.Capabilities.Connections;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal static partial class McpToolLifecycle
 {

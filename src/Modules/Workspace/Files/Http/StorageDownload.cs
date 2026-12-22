@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 
-namespace IntoChat.OS.Host.Http.Storage;
+namespace IntoChat.Host.Http.Storage;
 
 public interface IStorageContentAuthorizer
 {

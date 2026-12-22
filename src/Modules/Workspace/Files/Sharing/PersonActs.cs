@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class PersonActs
 {

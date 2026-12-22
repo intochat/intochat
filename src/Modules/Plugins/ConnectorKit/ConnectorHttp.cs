@@ -6,7 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.OS.Modules.Plugins.ConnectorKit;
+namespace IntoChat.Modules.Plugins.ConnectorKit;
 
 internal static class ConnectorHttp
 {

@@ -1,7 +1,7 @@
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Rules;
+using IntoChat.Kernel;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed class MemoryNeuronScopedOps(MemoryNeuron owner, MemoryScope scope)
 {

@@ -1,15 +1,15 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal sealed record ResonanceTurnContext(
     BrainId Brain,

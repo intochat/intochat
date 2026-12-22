@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Decisions;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class ToolBelt
 {

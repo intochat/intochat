@@ -1,7 +1,7 @@
-using IntoChat.OS.Operations;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Operations;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class InoFileWriteReports
 {

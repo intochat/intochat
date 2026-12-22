@@ -1,13 +1,13 @@
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed record TurnDispatchResult(string? SingleTool, string? ActualModelId, string? FailureError, GiTurnReceipt? GiReceipt, bool CancelledByStop);
 

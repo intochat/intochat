@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Access;
+using IntoChat.Neurons;
+using IntoChat.UI;
+using IntoChat.Modules.Apps;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.CreativeStudio.Screens;
 

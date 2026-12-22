@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Integrations;
 using Orleans.Concurrency;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Integrations;
+namespace IntoChat.Modules.Identity.Contracts.Integrations;
 
 [Alias("integration.registration")]
 [Orleans.Metadata.DefaultGrainType("integration.registration")]

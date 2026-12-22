@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Connectors;
 
-namespace IntoChat.OS.Modules.Web;
+namespace IntoChat.Modules.Web;
 
 internal static class WebIntegrations
 {

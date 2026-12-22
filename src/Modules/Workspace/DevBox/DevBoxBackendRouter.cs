@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class DevBoxBackendRouter(IServiceProvider services)
 {

@@ -1,9 +1,9 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Brains;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class VoiceClientCandidateResolver(
     LocalRuntimeInventory inventory,

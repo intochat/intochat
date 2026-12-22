@@ -2,12 +2,12 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.State;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Strategies;
+using IntoChat.State;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Dictionary<string, string>))]

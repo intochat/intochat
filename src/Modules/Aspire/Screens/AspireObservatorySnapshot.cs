@@ -1,5 +1,5 @@
 using System.Globalization;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Resonance;
 
 namespace IntoChat.Aspire.Screens;
 

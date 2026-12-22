@@ -1,13 +1,13 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Runtime;
+using IntoChat.Brains;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Apps;
+using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.Flutter.WebBrowser;
+namespace IntoChat.Modules.Flutter.WebBrowser;
 
 internal sealed record DeliveredResponse(bool Delivered = true);
 

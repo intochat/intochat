@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public static class PinVaultZeroizationRegistry
 {

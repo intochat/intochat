@@ -1,9 +1,9 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Hosting;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Graph;
+using IntoChat.Hosting;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.Sandbox.Wire;
 
-namespace IntoChat.OS.Modules.AI.Resonance;
+namespace IntoChat.Modules.AI.Resonance;
 
 public sealed class SandboxedRuleExpressionEvaluator(IRoslynSandboxBridge? sandboxBridge = null) : IRuleExpressionEvaluator
 {

@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Scripts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static partial class CreatorSkillsDomain
 {

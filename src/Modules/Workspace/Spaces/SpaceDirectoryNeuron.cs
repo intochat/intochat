@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 [GenerateSerializer, Alias("spaces.directory-state")]
 internal sealed record SpaceDirectoryState

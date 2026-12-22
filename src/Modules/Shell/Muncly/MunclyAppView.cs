@@ -1,5 +1,5 @@
-using IntoChat.OS.Capabilities.Connections;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Capabilities.Connections;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.Muncly.Screens;
 

@@ -4,11 +4,11 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Boot.Contracts;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 internal sealed partial class WarmAgyProcess(
     string model,

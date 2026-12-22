@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal sealed class BrowserSessionOwner(IBrowserSessionProvider provider) : IAsyncDisposable
 {

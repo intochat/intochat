@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
-namespace IntoChat.OS.Modules.AI.Browser.Infrastructure;
+namespace IntoChat.Modules.AI.Browser.Infrastructure;
 
 public sealed partial class HttpBrowserSession(string sessionId, HttpClient? httpClient = null) : IBrowserSession
 {

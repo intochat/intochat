@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 internal sealed class KokoroSpeechClient : ITextToSpeechClient
 {

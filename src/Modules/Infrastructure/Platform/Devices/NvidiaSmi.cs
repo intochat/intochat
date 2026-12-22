@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Host.Devices;
+namespace IntoChat.Host.Devices;
 
 public sealed partial record NvidiaGpu(string Name, long MemoryBytes)
 {

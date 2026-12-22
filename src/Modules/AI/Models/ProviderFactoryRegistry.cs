@@ -1,12 +1,12 @@
 using System.ClientModel;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Models.Anthropic;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Models.Anthropic;
+using IntoChat.Modules.AI.Models.AzureFoundry;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class ProviderFactoryRegistry
 {

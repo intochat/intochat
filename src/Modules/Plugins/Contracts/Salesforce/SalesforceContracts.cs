@@ -1,6 +1,6 @@
-namespace IntoChat.OS.Modules.Salesforce;
+namespace IntoChat.Modules.Salesforce;
 
-[IntoChat.OS.Contracts.NeuronAlias("salesforce"), IntoChat.OS.Contracts.DefaultNeuronType("salesforce")]
+[IntoChat.Contracts.NeuronAlias("salesforce"), IntoChat.Contracts.DefaultNeuronType("salesforce")]
 public interface ISalesforce
 {
     Task<SalesforceWritePreview> PrepareWrite(PrepareSalesforceWrite command);

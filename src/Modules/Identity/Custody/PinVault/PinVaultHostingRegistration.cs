@@ -1,12 +1,12 @@
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public static class PinVaultHostingRegistration
 {
@@ -45,11 +45,11 @@ public static class PinVaultHostingRegistration
     {
         ArgumentNullException.ThrowIfNull(services);
         RegisterServices(services, configuration);
-        services.TryAddSingleton<IntoChat.OS.Capabilities.Secrets.ExternalSecretResolver>(ResolveFromCredentialVaults);
+        services.TryAddSingleton<IntoChat.Capabilities.Secrets.ExternalSecretResolver>(ResolveFromCredentialVaults);
         return services;
     }
 
-    private static IntoChat.OS.Capabilities.Secrets.ExternalSecretResolver ResolveFromCredentialVaults(IServiceProvider sp)
+    private static IntoChat.Capabilities.Secrets.ExternalSecretResolver ResolveFromCredentialVaults(IServiceProvider sp)
         => async (referenceUri, ct) =>
         {
             var vaultRef = new VaultSecretRef(referenceUri);

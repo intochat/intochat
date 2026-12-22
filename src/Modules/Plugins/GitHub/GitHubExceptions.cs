@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [GenerateSerializer, Alias("github.unavailable")]
 internal sealed class GitHubUnavailableException(string message) : InvalidOperationException(message);

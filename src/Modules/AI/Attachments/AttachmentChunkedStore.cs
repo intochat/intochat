@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 internal sealed partial class FileAttachmentStore
 {

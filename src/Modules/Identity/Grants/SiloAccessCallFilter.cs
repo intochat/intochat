@@ -1,9 +1,9 @@
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Host.Persistence;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Host.Persistence;
 
-namespace IntoChat.OS.Modules.Identity.Grants;
+namespace IntoChat.Modules.Identity.Grants;
 
 public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomingGrainCallFilter
 {

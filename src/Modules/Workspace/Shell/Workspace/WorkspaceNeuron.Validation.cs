@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Host.Primitives;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 internal sealed partial class WorkspaceNeuron
 {

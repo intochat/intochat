@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed class AiModelCapabilities(IModuleIntegrations<AIModule> integrations, IOptionsMonitor<AIOptions> options) : ICapabilitySource
 {

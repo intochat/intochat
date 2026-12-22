@@ -2,11 +2,11 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.ComputeFabric.Domain.Backends;

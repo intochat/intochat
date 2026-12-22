@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Host.Primitives;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Apps.Data;
+namespace IntoChat.Apps.Data;
 
 internal static partial class DataStudioDecisions
 {

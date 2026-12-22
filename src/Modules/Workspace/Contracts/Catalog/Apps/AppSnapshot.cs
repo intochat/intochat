@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public enum AppStatus { Drafted, Building, Live, Failed, Deploying }
 

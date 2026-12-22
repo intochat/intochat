@@ -1,7 +1,7 @@
 using System.Net;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Mesh;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Mesh;
+using IntoChat.Host.Strategies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

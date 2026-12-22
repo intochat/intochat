@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 public sealed record SeatedAgentSummary(
     string AgentId,

@@ -1,14 +1,14 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer> logger) : ISessionIssuer
 {

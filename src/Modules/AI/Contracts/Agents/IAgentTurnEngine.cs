@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 [NeuronAlias("ai.turn-engine"), DefaultNeuronType("ai.turn-engine"), DefaultNeuronKey(DefaultKey)]
 public interface IAgentTurnEngine

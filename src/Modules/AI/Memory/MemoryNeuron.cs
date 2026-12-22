@@ -1,11 +1,11 @@
 using System.Diagnostics;
-using IntoChat.OS.Access;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Kernel;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [Neuron("ai.memory", State = "memory")]
 internal sealed class MemoryNeuron : Neuron<MemoryAggregateState>, IMemory, IMemoryScoped

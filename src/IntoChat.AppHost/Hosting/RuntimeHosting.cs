@@ -1,0 +1,27 @@
+using System.Globalization;
+
+namespace IntoChat.Aspire.Hosting;
+
+public static class RuntimeHosting
+{
+    public const string OrleansSiloEndpoint = "orleans-silo";
+    public const string OrleansGatewayEndpoint = "orleans-gateway";
+    public const string OrleansGatewayPortVariable = "Orleans__Endpoints__GatewayPort";
+    public const int ContainerSiloPort = 11111;
+
+    public static IResourceBuilder<T> WithAllocatedOrleansPorts<T>(this IResourceBuilder<T> machine)
+        where T : IResourceWithEnvironment, IResourceWithEndpoints
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        if (machine.Resource is ContainerResource)
+        {
+            return machine
+                .WithEndpoint(name: OrleansSiloEndpoint, scheme: "tcp", targetPort: ContainerSiloPort, isProxied: false)
+                .WithEnvironment("Orleans__Endpoints__SiloPort", ContainerSiloPort.ToString(CultureInfo.InvariantCulture));
+        }
+
+        _ = machine.WithEndpoint(name: OrleansSiloEndpoint, scheme: "tcp", isProxied: false);
+        return machine
+            .WithEnvironment("Orleans__Endpoints__SiloPort", machine.GetEndpoint(OrleansSiloEndpoint).Property(EndpointProperty.Port));
+    }
+}

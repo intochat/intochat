@@ -3,7 +3,7 @@ using System.Security;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 internal sealed partial class WorkTreeProvisioning(
     WorkTreeOptions options,

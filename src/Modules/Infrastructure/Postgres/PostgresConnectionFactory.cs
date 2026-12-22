@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Modules.Postgres.Tables;
+using IntoChat.Modules.Postgres.Tables;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
-namespace IntoChat.OS.Modules.Postgres;
+namespace IntoChat.Modules.Postgres;
 
 internal sealed class IntegrationPostgresProvider(
     PostgresSourceRegistry sources,

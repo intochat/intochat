@@ -1,9 +1,9 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Hooks;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Contracts;
+using IntoChat.Modules.Hooks;
+using IntoChat.Neurons;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [NeuronAlias("linear.hook-index"), DefaultNeuronType(LinearHookIndex.Type)]
 internal interface ILinearHookIndex

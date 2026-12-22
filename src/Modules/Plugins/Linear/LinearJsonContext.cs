@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Linear;
+using IntoChat.Modules.Linear;
 
-namespace IntoChat.OS.Modules.Plugins;
+namespace IntoChat.Modules.Plugins;
 
 [JsonSerializable(typeof(GraphQlRequest<EmptyVars>))]
 [JsonSerializable(typeof(GraphQlRequest<SinceAfterVars>))]

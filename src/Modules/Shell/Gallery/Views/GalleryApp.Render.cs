@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Modules.UI.Controls;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.UI.Controls;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 public sealed partial class GalleryApp
 {

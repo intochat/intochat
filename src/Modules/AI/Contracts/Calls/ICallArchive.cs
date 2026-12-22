@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Calls;
+namespace IntoChat.Modules.AI.Calls;
 
 public sealed record CallRecordParticipantDto(string BrainId, string? Account, string DisplayName, string Role)
 {

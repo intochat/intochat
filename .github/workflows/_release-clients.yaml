@@ -68,7 +68,7 @@ jobs:
         run: >
           dotnet tool run aspire --
           do ${{ matrix.step }}
-          --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
+          --apphost src/IntoChat.AppHost/IntoChat.AppHost.csproj
           --non-interactive --nologo --
           --Release:Platform=${{ matrix.platform }}
           --Release:Version=${{ inputs.version }}
@@ -124,7 +124,7 @@ jobs:
           for optional in \
             bundles/latest.json \
             bundles/VERSION \
-            bundles/winget/IntoChat.OS.yaml \
+            bundles/winget/IntoChat.yaml \
             bundles/homebrew/intochat.rb \
             eng/install/install.ps1 \
             eng/install/install.sh

@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 public static partial class A2uiExpressCompiler
 {

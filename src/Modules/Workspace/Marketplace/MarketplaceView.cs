@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Access;
+using IntoChat.State;
+using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog catalog)
 {
@@ -74,7 +74,7 @@ public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog ca
         if (listing.Source is AppSource.Shipped) { return await catalog.Find(listing.Publisher, listing.Name).WaitAsync(ct).ConfigureAwait(true); }
         if (listing.Source is AppSource.Brain published && published.Scope() is { } scope && services.GetService<INeuronProxies>() is { } proxies)
         {
-            return await proxies.Get<IApp>(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
+            return await proxies.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(scope), listing.Name).Neuron).ExportPublished().WaitAsync(ct).ConfigureAwait(true);
         }
         return null;
     }

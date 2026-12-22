@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Apps;
+using IntoChat.UI;
 
 namespace IntoChat.Treg;
 

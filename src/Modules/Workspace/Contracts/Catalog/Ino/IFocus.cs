@@ -1,9 +1,9 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[NeuronAlias("focus", Formerly = ["ino.focus", "IntoChat.OS.Modules.Apps.IInoFocus"]), DefaultNeuronType("ino.focus"), DefaultNeuronKey(DefaultKey)]
+[NeuronAlias("focus", Formerly = ["ino.focus", "IntoChat.Modules.Apps.IInoFocus"]), DefaultNeuronType("ino.focus"), DefaultNeuronKey(DefaultKey)]
 public interface IFocus
 {
     const string DefaultKey = "ino/focus";

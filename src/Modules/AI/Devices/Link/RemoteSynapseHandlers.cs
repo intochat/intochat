@@ -5,12 +5,12 @@ using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed class ChatSynapseHandler(DeviceCapabilityReporter capabilities, ILogger logger, TimeProvider clock)
     : RemoteSynapseHandler<DeviceChatJob, DeviceChunk, DeviceChunk>(logger, clock)
 {
-    private static readonly ActivitySource Telemetry = new("IntoChat.OS.Modules.Devices");
+    private static readonly ActivitySource Telemetry = new("IntoChat.Modules.Devices");
 
     public override string Capability => RemoteSynapseCapabilities.Chat;
     protected override JsonTypeInfo<DeviceChatJob> RequestJson => DeviceWireJson.Default.DeviceChatJob;

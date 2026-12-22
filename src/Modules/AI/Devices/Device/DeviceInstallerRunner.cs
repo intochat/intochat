@@ -1,7 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed record DiskSpacePreflightResult(bool Sufficient, long RequiredWithBufferBytes, long AvailableBytes, string? ErrorMessage);
 

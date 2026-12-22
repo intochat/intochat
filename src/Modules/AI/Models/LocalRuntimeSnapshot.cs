@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Modules.Devices;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed record InstalledLocalModel(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard Card);
 

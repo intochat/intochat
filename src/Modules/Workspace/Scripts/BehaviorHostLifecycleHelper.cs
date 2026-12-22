@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using IntoChat.OS.Kernel;
+using IntoChat.Kernel;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 internal static partial class BehaviorHostLifecycleHelper
 {

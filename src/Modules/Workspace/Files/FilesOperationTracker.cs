@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Operations;
+using IntoChat.Kernel;
+using IntoChat.Operations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class FilesOperationTracker
 {

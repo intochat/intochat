@@ -1,16 +1,16 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Errors;
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Link;
-using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Errors;
+using IntoChat.Host.Devices;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices.Link;
+using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 [Neuron("devices.device")]
 internal sealed partial class DeviceNeuron(

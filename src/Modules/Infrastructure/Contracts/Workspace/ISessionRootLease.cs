@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Infrastructure.Workspace;
+namespace IntoChat.Modules.Infrastructure.Workspace;
 
 public sealed record SessionRootLeaseEntry(
     string BrainId,

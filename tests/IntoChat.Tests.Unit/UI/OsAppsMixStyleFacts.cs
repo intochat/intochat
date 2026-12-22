@@ -1,0 +1,197 @@
+using System.Text.Json;
+using IntoChat.Invocation;
+using IntoChat.UI;
+using IntoChat.Apps.Creator;
+using IntoChat.Apps.Data;
+using IntoChat.Apps.Settings;
+using IntoChat.Apps.Tasks;
+using IntoChat.Modules.Apps;
+
+namespace IntoChat.Tests.Unit.UI;
+
+public sealed class OsAppsMixStyleFacts
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void KitBuildersAndOsMixStylesEmitStructuredStyleWireJson()
+    {
+        var primary = Kit.PrimaryButton("Ship PR", "git-pull-request").Key("ship-pr").ToNode();
+        var secondary = Kit.Button("Cancel").Key("cancel").Small().ToNode();
+        var ghost = Kit.GhostButton("Dismiss").Key("dismiss").Small().ToNode();
+        var danger = Kit.DangerButton("Delete", "trash-2").Key("delete").ToNode();
+        var icon = Kit.IconButton("x", "Close").Key("close").ToNode();
+        var card = Kit.Card("Summary", "Subtitle").Style(OsMixStyles.Card())[Kit.Text("Body")].ToNode();
+        var surface = Kit.Surface(SurfaceKind.Elevated, "Panel").Style(OsMixStyles.Surface(SurfaceKind.Elevated))[Kit.Text("Body")].ToNode();
+
+        var root = new Column([primary, secondary, ghost, danger, icon, card, surface]);
+        var json = Serialize(root);
+        using var doc = JsonDocument.Parse(json);
+
+        var styles = CollectStyleObjects(doc.RootElement);
+        Assert.Equal(7, styles.Count);
+
+        Assert.All(styles, item =>
+        {
+            Assert.Equal(JsonValueKind.Object, item.Style.ValueKind);
+            Assert.True(item.Style.TryGetProperty("tone", out _), $"Expected 'tone' in {item.Kind} style JSON.");
+        });
+
+        AssertNoLegacyButtonStyleStrings(doc.RootElement);
+    }
+
+    [Fact]
+    public void FlagshipOsAppsEmitStructuredMixStylesWithZeroLegacyStringButtonStyles()
+    {
+        // 1. Settings (shell + bounded sub-screens + no monospace regression)
+        foreach (var entry in SettingsApp.SearchIndex)
+        {
+            var settingsNode = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState().Navigate(entry.SectionId));
+            var settingsWire = JsonSerializer.Serialize(settingsNode, RuntimeProtocol.OptionsFor(typeof(Node)));
+            Assert.DoesNotContain("\"mono\":true", settingsWire, StringComparison.OrdinalIgnoreCase);
+        }
+        AssertStructuredMixStyles("Settings:General", AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "general" }), expectedMinStyles: 2);
+        AssertStructuredMixStyles("Settings:Models", AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "models" }), expectedMinStyles: 2);
+
+        // 4. Creator
+        var creatorNode = CreatorView.Render(
+            new CreatorWorkspaceState(),
+            new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
+            [],
+            Inspection.None).Root;
+        AssertStructuredMixStyles("Creator", creatorNode, expectedMinStyles: 2);
+
+        // 7. Tasks (board, list, details)
+        foreach (var tab in new[] { "board", "list", "details" })
+        {
+            var tasksNode = AggregateExplorer<TasksWorkspaceState>.PreviewNode<TasksApp>(new TasksWorkspaceState { ActiveTab = tab });
+            AssertStructuredMixStyles($"Tasks:{tab}", tasksNode, expectedMinStyles: 4);
+        }
+
+        // 8. Data Studio
+        var dataNode = AggregateExplorer<DataStudioAppState>.PreviewNode<DataStudioApp>(new DataStudioAppState());
+        AssertStructuredMixStyles("DataStudio", dataNode, expectedMinStyles: 4);
+    }
+
+    private static string AssertStructuredMixStyles(string appName, Node root, int expectedMinStyles)
+    {
+        var json = Serialize(root);
+        using var doc = JsonDocument.Parse(json);
+        AssertNoLegacyButtonStyleStrings(doc.RootElement);
+
+        var styles = CollectStyleObjects(doc.RootElement);
+        Assert.True(
+            styles.Count >= expectedMinStyles,
+            $"Expected at least {expectedMinStyles} structured Mix.Style() objects in {appName}, found {styles.Count}.");
+
+        foreach (var entry in styles)
+        {
+            Assert.True(
+                entry.Style.TryGetProperty("tone", out _) || entry.Style.TryGetProperty("radius", out _) || entry.Style.TryGetProperty("paddingX", out _),
+                $"Structured Mix.Style() on {appName} ({entry.Kind}) must emit typed style tokens.");
+        }
+
+        return json;
+    }
+
+    private static string Serialize(Node node) => JsonSerializer.Serialize(node, RuntimeProtocol.OptionsFor(typeof(Node)));
+
+    private static List<(string Kind, JsonElement Style)> CollectStyleObjects(JsonElement root)
+    {
+        var results = new List<(string Kind, JsonElement Style)>();
+        Visit(root, results);
+        return results;
+
+        static void Visit(JsonElement el, List<(string Kind, JsonElement Style)> acc)
+        {
+            switch (el.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    if (el.TryGetProperty("kind", out var kindProp)
+                        && kindProp.ValueKind == JsonValueKind.String
+                        && el.TryGetProperty("style", out var styleProp)
+                        && styleProp.ValueKind == JsonValueKind.Object)
+                    {
+                        acc.Add((kindProp.GetString()!, styleProp.Clone()));
+                    }
+
+                    foreach (var prop in el.EnumerateObject())
+                    {
+                        Visit(prop.Value, acc);
+                    }
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in el.EnumerateArray())
+                    {
+                        Visit(item, acc);
+                    }
+                    break;
+            }
+        }
+    }
+
+    private static void AssertNoLegacyButtonStyleStrings(JsonElement root)
+    {
+        Visit(root);
+
+        static void Visit(JsonElement el)
+        {
+            switch (el.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    if (el.TryGetProperty("kind", out var kindProp)
+                        && kindProp.ValueKind == JsonValueKind.String
+                        && kindProp.GetString() is "button" or "iconButton" or "card" or "surface"
+                        && el.TryGetProperty("style", out var styleProp))
+                    {
+                        Assert.NotEqual(JsonValueKind.String, styleProp.ValueKind);
+                    }
+
+                    foreach (var prop in el.EnumerateObject())
+                    {
+                        Visit(prop.Value);
+                    }
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var item in el.EnumerateArray())
+                    {
+                        Visit(item);
+                    }
+                    break;
+            }
+        }
+    }
+
+    [Fact]
+    public void ShellLiveRenderersEmitStructuredMixStylesWithZeroLegacyStringButtonStyles()
+    {
+        // Code-first verification of all flagship shell apps without committed static views/*/open.json dumps.
+        AssertStructuredMixStyles(
+            "PhotoCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.PhotoCraftStudioScreen>(
+                IntoChat.CreativeStudio.CreativeStudioAppState.For("photocraft", "mcp")),
+            expectedMinStyles: 1);
+        AssertStructuredMixStyles(
+            "FilmCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.FilmCraftStudioScreen>(
+                IntoChat.CreativeStudio.CreativeStudioAppState.For("filmcraft", "mcp")),
+            expectedMinStyles: 1);
+        AssertStructuredMixStyles(
+            "Marketplace",
+            AggregateExplorer<IntoChat.Apps.Marketplace.MarketplaceAppState>.PreviewNode<IntoChat.Apps.Marketplace.MarketplaceApp>(
+                new IntoChat.Apps.Marketplace.MarketplaceAppState()),
+            expectedMinStyles: 1);
+        AssertStructuredMixStyles(
+            "Markdraw",
+            AggregateExplorer<IntoChat.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.Markdraw.Screens.MarkdrawApp>(new IntoChat.Markdraw.MarkdrawAppState()),
+            expectedMinStyles: 5);
+        AssertStructuredMixStyles(
+            "Creator",
+            CreatorView.Render(
+                new CreatorWorkspaceState(),
+                new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
+                [],
+                Inspection.None).Root,
+            expectedMinStyles: 8);
+    }
+}

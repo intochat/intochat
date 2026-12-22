@@ -4,10 +4,10 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using IntoChat.OS.Host.Http;
+using IntoChat.Host.Http;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public sealed partial class PinVaultReceiverServer
 {

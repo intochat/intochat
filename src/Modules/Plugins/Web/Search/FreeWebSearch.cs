@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
-using IntoChat.OS.Modules.Web.Reading;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Web.Reading;
 
-namespace IntoChat.OS.Modules.Web.Search;
+namespace IntoChat.Modules.Web.Search;
 
 internal sealed class FreeWebSearch(HttpClient client, Uri? searxngUrl = null) : ISearchAdapter
 {

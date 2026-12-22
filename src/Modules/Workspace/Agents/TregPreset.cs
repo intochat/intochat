@@ -1,5 +1,5 @@
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Mcp;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Mcp;
 
 namespace IntoChat.Treg;
 

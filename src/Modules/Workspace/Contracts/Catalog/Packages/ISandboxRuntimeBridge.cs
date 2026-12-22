@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record SandboxDeploymentResult(
     bool Succeeded,
@@ -6,13 +6,13 @@ public sealed record SandboxDeploymentResult(
     string[] DiscoveredSignals,
     string[] DiscoveredSchedules,
     string[] DiscoveredCommands,
-    IntoChat.OS.UI.View? InitialView);
+    IntoChat.UI.View? InitialView);
 
 public sealed record SandboxDispatchResult(
     bool Handled,
     string? ResultJson,
     string? UpdatedStateJson,
-    IntoChat.OS.UI.View? UpdatedView,
+    IntoChat.UI.View? UpdatedView,
     string? Error,
     string? ExecutionTarget = null,
     string? ExecutedByMachineId = null);

@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Modules.Behaviors;
 
-namespace IntoChat.OS.Modules.Apps.Behaviors;
+namespace IntoChat.Modules.Apps.Behaviors;
 
 [GenerateSerializer, Alias("workspace.skill-scenario-verification")]
 internal sealed record StoredSkillScenarioVerification(

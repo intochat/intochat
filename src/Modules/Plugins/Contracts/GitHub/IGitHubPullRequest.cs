@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [NeuronAlias("github.pr"), DefaultNeuronType("github.pr")]
 [Shareable]
@@ -23,13 +23,13 @@ public interface IGitHubPullRequest
 
     Task MarkReadyForReview(CancellationToken ct = default);
 
-    [IntoChat.OS.Access.PersonOnly("Merging a GitHub pull request requires direct approval from the person.")]
+    [IntoChat.Access.PersonOnly("Merging a GitHub pull request requires direct approval from the person.")]
     Task Merge(GitHubMergeMethod method = GitHubMergeMethod.Squash, string? expectedHeadSha = null, CancellationToken ct = default);
 
     Task Close(CancellationToken ct = default);
 }
 
-[IntoChat.OS.Access.Internal, DefaultNeuronType("github.pr")]
+[IntoChat.Access.Internal, DefaultNeuronType("github.pr")]
 public interface IGitHubPullRequestSync
 {
     Task ApplyOutboundCreated(GitHubPrState created, string eventId, CancellationToken ct = default);

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal static class LinearGraphQlQueries
 {

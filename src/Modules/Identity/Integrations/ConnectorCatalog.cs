@@ -1,10 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Host.Modules;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Host.Modules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Identity.Integrations;
+namespace IntoChat.Modules.Identity.Integrations;
 
 internal sealed record ConfigureRegistrationInput(Dictionary<string, string>? Values);
 
@@ -120,7 +120,7 @@ internal sealed class ConnectorCatalog(IReadOnlyList<ConnectorDefinition> connec
 
 internal static class IntegrationDiscovery
 {
-    public static IReadOnlyList<IntegrationSchema> Collect(IEnumerable<IntoChat.OS.Modules.ModuleDescriptor> modules)
+    public static IReadOnlyList<IntegrationSchema> Collect(IEnumerable<IntoChat.Modules.ModuleDescriptor> modules)
     {
         var found = new List<IntegrationSchema>();
         var seen = new HashSet<Type>();

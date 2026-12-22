@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Apps.Approvals;
+namespace IntoChat.Modules.Apps.Approvals;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ApprovalKind>))]
 public enum ApprovalKind

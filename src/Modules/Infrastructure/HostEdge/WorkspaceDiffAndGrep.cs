@@ -1,10 +1,10 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal static class WorkspaceDiffAndGrep
 {

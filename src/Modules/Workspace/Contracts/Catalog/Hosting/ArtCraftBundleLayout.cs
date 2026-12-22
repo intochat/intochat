@@ -1,8 +1,8 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Confinement;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static partial class ArtCraftBundleLayout
 {
@@ -40,7 +40,7 @@ public static partial class ArtCraftBundleLayout
             foreach (Match match in ImportPattern().Matches(File.ReadAllText(file)))
             {
                 var target = match.Groups["path"].Value;
-                if (!IntoChat.OS.Host.Primitives.SafeRelativePath.TryParse(folder + target[2..], out var resolved) || Resolve(root, resolved.Value) is null)
+                if (!IntoChat.Host.Primitives.SafeRelativePath.TryParse(folder + target[2..], out var resolved) || Resolve(root, resolved.Value) is null)
                 { missing.Add($"{fromRoot} -> {target}"); }
             }
         }

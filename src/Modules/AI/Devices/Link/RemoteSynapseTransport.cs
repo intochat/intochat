@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed class RemoteSynapseWorker(CloudClient cloud, IEnumerable<IRemoteSynapseHandler> handlers, ILogger logger)
 {

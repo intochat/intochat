@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed partial class HooksListener(IServiceProvider services, IOptions<WebhookOptions> options, ILogger<HooksListener> logger) : IAsyncDisposable
 {
@@ -21,7 +21,7 @@ public sealed partial class HooksListener(IServiceProvider services, IOptions<We
         try
         {
             if (_app is not null) { return _port; }
-            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ApplicationName = "IntoChat.OS.Hooks", Args = [] });
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ApplicationName = "IntoChat.Hooks", Args = [] });
             builder.Configuration.Sources.Clear();
             builder.Logging.ClearProviders();
             builder.WebHost.UseKestrel(kestrel =>

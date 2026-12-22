@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal static partial class McpServerSeeder
 {

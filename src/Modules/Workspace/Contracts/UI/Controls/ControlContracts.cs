@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
+using IntoChat.Contracts;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 [NeuronAlias("control.button")]
 [DefaultNeuronType("control.button")]

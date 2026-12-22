@@ -1,13 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Devices;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
 internal sealed partial class LlamaCppRuntime : ILocalRuntime, IDisposable, IAsyncDisposable
 {
@@ -168,7 +168,7 @@ internal sealed partial class LlamaCppRuntime : ILocalRuntime, IDisposable, IAsy
             throw new ArgumentException($"llama.cpp does not serve model '{id.Value}'.", nameof(id));
         }
 
-        return new IntoChat.OS.Modules.AI.Agents.ToolCallRecoveryChatClient(
+        return new IntoChat.Modules.AI.Agents.ToolCallRecoveryChatClient(
             new LazyLlamaCppChatClient(id.Value, ct => EnsureModelEndpointAsync(spec, ct)),
             _logger);
     }

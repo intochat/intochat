@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Modules.Apps.Session;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 [Neuron("codebase.view"), StatelessNeuron]
 internal sealed class CodebaseSessionViewNeuron : Neuron, ICodebaseSessionView

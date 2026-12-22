@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Integrations;
+namespace IntoChat.Modules.Integrations;
 
 public interface IIntegrationCloudBroker
 {

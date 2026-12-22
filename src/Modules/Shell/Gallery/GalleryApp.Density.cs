@@ -1,8 +1,8 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI.Commands;
+using IntoChat.Invocation;
+using IntoChat.UI.Commands;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 public sealed partial class GalleryApp
 {

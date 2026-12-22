@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 public interface IConversationTurnRouter
 {

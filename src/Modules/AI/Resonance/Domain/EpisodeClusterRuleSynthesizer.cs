@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal sealed record SynthesizedRuleCandidate(RuleExpression Rule, string[] GovernedKnots);
 

@@ -1,11 +1,11 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
+using IntoChat.Access;
+using IntoChat.Neurons;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Method | AttributeTargets.Class, Inherited = false)]
 public sealed class RoomSafeAttribute : Attribute;

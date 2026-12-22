@@ -1,12 +1,12 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Invocation;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed partial class SharedThreadAttachments(
     IServiceProvider services,

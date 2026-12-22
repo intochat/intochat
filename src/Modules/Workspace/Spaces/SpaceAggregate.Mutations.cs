@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 internal static partial class SpaceAggregate
 {

@@ -32,8 +32,8 @@ mkdir -p \
 cp -a "$BUNDLE_DIR/." "$PKG_ROOT/usr/lib/intochat-os/"
 chmod 755 "$PKG_ROOT/usr/lib/intochat-os/intochat" || true
 chmod 755 "$PKG_ROOT/usr/lib/intochat-os/intochat_os_flutter" || true
-chmod 755 "$PKG_ROOT/usr/lib/intochat-os/os/IntoChat.OS.Kernel" || true
-chmod 755 "$PKG_ROOT/usr/lib/intochat-os/unithost/IntoChat.OS.Sandbox" || true
+chmod 755 "$PKG_ROOT/usr/lib/intochat-os/os/IntoChat.Kernel" || true
+chmod 755 "$PKG_ROOT/usr/lib/intochat-os/unithost/IntoChat.Sandbox" || true
 
 cat > "$PKG_ROOT/usr/bin/intochat" <<'EOF'
 #!/bin/sh

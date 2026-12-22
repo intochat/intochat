@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Microsoft.GitHub;
+using IntoChat.Modules.Microsoft.GitHub;
 
-namespace IntoChat.OS.Modules.Plugins;
+namespace IntoChat.Modules.Plugins;
 
 [JsonSerializable(typeof(PullRequestRevisionPayload))]
 [JsonSerializable(typeof(PullRequestCiRevisionPayload))]

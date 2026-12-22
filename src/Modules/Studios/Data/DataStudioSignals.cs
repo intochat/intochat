@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Apps.Data;
+namespace IntoChat.Apps.Data;
 
 [Signal("data.open")]
 public sealed partial record DataStudioOpen(string? Source = null) : Signal;

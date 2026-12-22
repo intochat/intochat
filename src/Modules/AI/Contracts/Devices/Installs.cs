@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 [JsonConverter(typeof(JsonStringEnumConverter<InstallState>))]
 public enum InstallState { Available, Queued, Downloading, Verifying, Ready, Loaded, Failed, Cancelled, Paused }

@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class ModelsDevJsonParser
 {

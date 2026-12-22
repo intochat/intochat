@@ -1,6 +1,6 @@
-using IntoChat.OS.Apps.Settings.Sections;
+using IntoChat.Apps.Settings.Sections;
 
-namespace IntoChat.OS.Apps.Settings.Fields;
+namespace IntoChat.Apps.Settings.Fields;
 
 internal enum CredentialSource
 {

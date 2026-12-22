@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record WorkspaceFile(string Path, string Name, bool IsFolder, long? Size, DateTimeOffset? Modified);
 

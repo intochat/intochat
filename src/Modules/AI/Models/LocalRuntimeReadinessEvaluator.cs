@@ -1,12 +1,12 @@
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Host.Devices;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
+using IntoChat.Modules.Devices.Voice;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class LocalRuntimeReadinessEvaluator
 {

@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Mesh;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Mesh;
 using IntoChat.ComputeFabric.Domain.Attestation;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Modules.Devices;
 
 namespace IntoChat.ComputeFabric.Domain.Backends;
 

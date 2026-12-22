@@ -10,7 +10,7 @@ on:
   push:
     branches: [master]
     paths:
-      - 'src/IntoChat.OS.AppHost/Hosting/Modules/ArtCraft/**'
+      - 'src/IntoChat.AppHost/Hosting/Modules/ArtCraft/**'
       - '.github/workflows/artcraft-images.yaml'
 
 permissions:
@@ -61,11 +61,11 @@ jobs:
             echo "${IMAGE}:${TAG} already exists; tags are immutable, skipping." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          docker build -f src/IntoChat.OS.AppHost/Hosting/Modules/ArtCraft/docker/craft-mcp.Dockerfile \
+          docker build -f src/IntoChat.AppHost/Hosting/Modules/ArtCraft/docker/craft-mcp.Dockerfile \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             -t "${IMAGE}:${TAG}" -t "${IMAGE}:latest" \
             -t "${ACR_IMAGE}:${TAG}" -t "${ACR_IMAGE}:latest" \
-            src/IntoChat.OS.AppHost/Hosting/Modules/ArtCraft/docker
+            src/IntoChat.AppHost/Hosting/Modules/ArtCraft/docker
           docker push "${IMAGE}:${TAG}"
           docker push "${IMAGE}:latest"
           if [ -n "${AZURE_CLIENT_ID}" ]; then

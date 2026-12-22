@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Playwright;
 
-namespace IntoChat.OS.Modules.AI.Browser.Infrastructure;
+namespace IntoChat.Modules.AI.Browser.Infrastructure;
 
 public sealed class ChromiumHeadlessBrowserSession(string sessionId, string chromiumPath, HttpClient? httpClient = null) : IBrowserSession
 {

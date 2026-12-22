@@ -1,16 +1,16 @@
 using System.Diagnostics;
 using System.Reflection;
 using DigitalBrain;
-using IntoChat.OS.Components;
-using IntoChat.OS.Host.Orleans;
+using IntoChat.Components;
+using IntoChat.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed class FeatureCatalog
 {
-    internal static readonly ActivitySource Telemetry = new("IntoChat.OS.Modules.Apps.Features");
+    internal static readonly ActivitySource Telemetry = new("IntoChat.Modules.Apps.Features");
 
     private readonly Assembly[] _modules;
     private readonly Func<string, bool>? _isNeuronTypeHosted;
@@ -39,7 +39,7 @@ public sealed class FeatureCatalog
 
     internal static FeatureCatalog From(IServiceProvider services)
     {
-        var inventory = services.GetService<IntoChat.OS.Host.Modules.ModuleInventory>();
+        var inventory = services.GetService<IntoChat.Host.Modules.ModuleInventory>();
         var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
         if (!registered.Contains(typeof(WorkspaceModule).Assembly)) { registered.Insert(0, typeof(WorkspaceModule).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
@@ -173,7 +173,7 @@ public sealed class FeatureLoader(IServiceProvider plain)
 
     private IApp AppIn(string brain, string name)
     {
-        var app = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), name);
+        var app = IntoChat.Host.Primitives.AppRef.Of(new BrainId(brain), name);
         return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
             ? proxies.Get<IApp>(app.Neuron)
             : SiloNeurons.Get<IApp>(plain, app.Neuron);

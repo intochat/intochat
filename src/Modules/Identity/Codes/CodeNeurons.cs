@@ -2,12 +2,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Rules;
+using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Neurons;
+using IntoChat.Rules;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Identity.Codes;
+namespace IntoChat.Modules.Identity.Codes;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(CodeIndexRecord))]

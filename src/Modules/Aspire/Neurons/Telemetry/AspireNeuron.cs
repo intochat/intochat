@@ -1,8 +1,8 @@
 using System.Net.Sockets;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.Neurons;
 using IntoChat.Aspire.Bridge;
 using IntoChat.Aspire.Domain;
 using Microsoft.Extensions.Logging;
@@ -103,7 +103,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     {
         ConfirmationResult? immediate;
         try { immediate = await Confirmations.Request(plan); }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IntoChat.OS.Invocation.BindingException or ArgumentException)
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IntoChat.Invocation.BindingException or ArgumentException)
         {
             LogConfirmationRequestFailed(_logger, error, approval.Instance.Id, approval.Command.Name);
             var message = AspireRedaction.Text(error.Message);
@@ -138,7 +138,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     private async Task<(bool Loaded, ConfirmationResult? Outcome)> TryReadOutcomeAsync(AspirePendingCommand pending)
     {
         try { return (true, await Confirmations.Outcome(pending.PlanId)); }
-        catch (Exception error) when (error is InvalidOperationException or IntoChat.OS.Invocation.BindingException)
+        catch (Exception error) when (error is InvalidOperationException or IntoChat.Invocation.BindingException)
         {
             LogConfirmationOutcomeFailed(_logger, error, pending.InstanceId, pending.Command);
             await Save(State, new AspireCommandRefused(pending.InstanceId, pending.Command, RefusalReasons.Failed, AspireRedaction.Text(error.Message)));

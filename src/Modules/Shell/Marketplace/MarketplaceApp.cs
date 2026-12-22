@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
+using IntoChat.Access;
+using IntoChat.Invocation;
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 [Neuron("app.marketplace")]
 [OwnerSurface]

@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Flutter.Compute;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.ComputeFabric.Domain;

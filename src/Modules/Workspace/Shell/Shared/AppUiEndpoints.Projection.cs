@@ -1,17 +1,17 @@
 using System.Diagnostics;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Access;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Compute;
+using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static partial class AppUiEndpoints
 {

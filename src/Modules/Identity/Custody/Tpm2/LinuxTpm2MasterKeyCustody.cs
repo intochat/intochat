@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Cryptography;
+using IntoChat.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.Tpm2;
+namespace IntoChat.Host.Custody.Tpm2;
 
 public sealed class LinuxTpm2MasterKeyCustody : IHostMasterKeyCustody
 {

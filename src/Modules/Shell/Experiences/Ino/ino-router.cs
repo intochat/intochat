@@ -1,12 +1,12 @@
 using System;
 using System.Linq;
 using DigitalBrain;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.SystemOne;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.SystemOne;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Flutter.Conversations;
 
 static bool IsMountedExperience(string handle) => handle.Trim().TrimStart('@').ToLowerInvariant() is
     "architect" or "software-engineering" or "swe" or "self-hosting" or "swe-factory" or "intochat/self-hosting-factory"

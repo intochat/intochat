@@ -90,10 +90,10 @@ jobs:
         with:
           name: compiled-artifacts
           path: |
-            artifacts/bin/IntoChat.OS.Tests.Integration
-            artifacts/bin/IntoChat.OS.Tests.E2E
-            artifacts/bin/IntoChat.OS.Kernel
-            artifacts/bin/IntoChat.OS.Sandbox
+            artifacts/bin/IntoChat.Tests.Integration
+            artifacts/bin/IntoChat.Tests.E2E
+            artifacts/bin/IntoChat.Kernel
+            artifacts/bin/IntoChat.Sandbox
             artifacts/bin/DigitalBrain*.Tests.Integration
             artifacts/bin/DigitalBrain.Framework.Tests.E2E
           compression-level: 1
@@ -125,8 +125,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { shard: 1, filter_arg: '--filter-namespace',     filter_value: 'IntoChat.OS.Modules.*' }
-          - { shard: 2, filter_arg: '--filter-not-namespace', filter_value: 'IntoChat.OS.Modules.*' }
+          - { shard: 1, filter_arg: '--filter-namespace',     filter_value: 'IntoChat.Modules.*' }
+          - { shard: 2, filter_arg: '--filter-not-namespace', filter_value: 'IntoChat.Modules.*' }
     env:
       INTOCHATOS_POSTGRES_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=intochat-test-password;Database=intochat
     services:
@@ -143,7 +143,7 @@ jobs:
       - uses: ./.github/actions/run-mtp-tests
         with:
           artifact: compiled-artifacts
-          modules: artifacts/bin/IntoChat.OS.Tests.Integration/release/IntoChat.OS.Tests.Integration.dll
+          modules: artifacts/bin/IntoChat.Tests.Integration/release/IntoChat.Tests.Integration.dll
           extra-args: -- ${{ matrix.filter_arg }} "${{ matrix.filter_value }}"
           azurite: 'true'
 
@@ -172,7 +172,7 @@ jobs:
     runs-on: ${{ fromJSON((inputs.self-hosted || vars.INTOCHAT_SELF_HOSTED_CI == 'true') && '["self-hosted", "Linux", "X64", "big"]' || '"ubuntu-latest"') }}
     timeout-minutes: 15
     env:
-      INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.OS.Kernel/release/IntoChat.OS.Kernel
+      INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.Kernel/release/IntoChat.Kernel
     steps:
       - uses: actions/checkout@v7
       - name: Cache Aspire DCP
@@ -192,7 +192,7 @@ jobs:
       - uses: ./.github/actions/run-mtp-tests
         with:
           artifact: compiled-artifacts
-          modules: artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll
+          modules: artifacts/bin/IntoChat.Tests.E2E/release/IntoChat.Tests.E2E.dll
           extra-args: -- --filter-not-trait "tier=nightly" --filter-not-trait "needs=qemu-kvm"
           azurite: 'true'
 
@@ -207,9 +207,9 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Install Native AOT linker toolchain
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld zlib1g-dev
-      - name: Publish Native AOT IntoChat.OS.Kernel (linux-x64)
+      - name: Publish Native AOT IntoChat.Kernel (linux-x64)
         run: |
-          dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj \
+          dotnet publish src/IntoChat.Kernel/IntoChat.Kernel.csproj \
             -c Release -r linux-x64 -p:IntoChatOSAot=true \
             -p:LinkerFlavor=lld
       - uses: actions/download-artifact@v8
@@ -218,11 +218,11 @@ jobs:
           path: artifacts/bin
       - name: Run Native AOT Kernel & W^X E2E gates
         env:
-          INTOCHATOS__AOT_KERNEL_BINARY: ${{ github.workspace }}/artifacts/publish/IntoChat.OS.Kernel/release_linux-x64/IntoChat.OS.Kernel
+          INTOCHATOS__AOT_KERNEL_BINARY: ${{ github.workspace }}/artifacts/publish/IntoChat.Kernel/release_linux-x64/IntoChat.Kernel
         run: |
-          chmod -R +x artifacts/bin artifacts/publish/IntoChat.OS.Kernel/release_linux-x64
-          dotnet test --test-modules "artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll" \
-            -- --filter-namespace "IntoChat.OS.Kernel.Tests.E2E.Sovereign"
+          chmod -R +x artifacts/bin artifacts/publish/IntoChat.Kernel/release_linux-x64
+          dotnet test --test-modules "artifacts/bin/IntoChat.Tests.E2E/release/IntoChat.Tests.E2E.dll" \
+            -- --filter-namespace "IntoChat.Kernel.Tests.E2E.Sovereign"
 
   package-dry-run:
     name: package-dry-run
@@ -235,7 +235,7 @@ jobs:
       - run: dotnet tool restore
       - name: Dry-run Aspire client distribution pipeline
         run: |
-          dotnet build src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
+          dotnet build src/IntoChat.AppHost/IntoChat.AppHost.csproj
           for p in win-x64 linux-x64 osx-arm64 android ios; do
-            dotnet tool run aspire -- do package-dry-run --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
+            dotnet tool run aspire -- do package-dry-run --apphost src/IntoChat.AppHost/IntoChat.AppHost.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
           done

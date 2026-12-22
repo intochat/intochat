@@ -356,7 +356,7 @@ function Stop-RunningIntoChat {
         return
     }
 
-    $existingKernelExe = Join-Path $BinDirectory 'IntoChat.OS.Kernel.exe'
+    $existingKernelExe = Join-Path $BinDirectory 'IntoChat.Kernel.exe'
     if (Test-Path -LiteralPath $existingKernelExe -PathType Leaf) {
         Write-Step "Stopping running IntoChat OS supervisor prior to $Reason"
         try {
@@ -368,7 +368,7 @@ function Stop-RunningIntoChat {
     }
 
     $normalizedBin = [System.IO.Path]::GetFullPath($BinDirectory).TrimEnd('\') + '\'
-    foreach ($procName in @('IntoChat.OS.Kernel', 'intochat_os_flutter')) {
+    foreach ($procName in @('IntoChat.Kernel', 'intochat_os_flutter')) {
         $procs = @(Get-Process -Name $procName -ErrorAction SilentlyContinue)
         foreach ($proc in $procs) {
             $procPath = $null
@@ -600,7 +600,7 @@ try {
     }
 
     $flutterExe = Join-Path $binDir 'intochat_os_flutter.exe'
-    $kernelExe = Join-Path $binDir 'IntoChat.OS.Kernel.exe'
+    $kernelExe = Join-Path $binDir 'IntoChat.Kernel.exe'
     $desktopExe = if (Test-Path -LiteralPath $flutterExe -PathType Leaf) { $flutterExe } else { $kernelExe }
     $launchTargetName = [System.IO.Path]::GetFileName($desktopExe)
 

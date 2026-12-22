@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Components;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.State;
+using IntoChat.Components;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 [ExportableState]
 internal sealed record ConversationState

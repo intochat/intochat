@@ -1,5 +1,5 @@
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Features.Studios.Shared;

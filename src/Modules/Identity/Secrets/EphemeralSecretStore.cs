@@ -1,8 +1,8 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 
-namespace IntoChat.OS.Modules.Identity.Secrets;
+namespace IntoChat.Modules.Identity.Secrets;
 
 internal sealed class EphemeralSecretStore(Func<IBrainResidencyRegistry?> registry)
 {

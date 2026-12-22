@@ -1,34 +1,34 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Host.Directory;
-using IntoChat.OS.Host.Http.OAuth;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Codes;
-using IntoChat.OS.Modules.Identity.Connections;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using IntoChat.OS.Modules.Identity.Directory;
-using IntoChat.OS.Modules.Identity.Entries;
-using IntoChat.OS.Modules.Identity.Grants;
-using IntoChat.OS.Modules.Identity.Handles;
-using IntoChat.OS.Modules.Identity.Hosting;
-using IntoChat.OS.Modules.Identity.Integrations;
-using IntoChat.OS.Modules.Identity.Keys;
-using IntoChat.OS.Modules.Identity.Secrets;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Host.Directory;
+using IntoChat.Host.Http.OAuth;
+using IntoChat.Host.Modules;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Codes;
+using IntoChat.Modules.Identity.Connections;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Identity.Contracts.Connections;
+using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Modules.Identity.Directory;
+using IntoChat.Modules.Identity.Entries;
+using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Handles;
+using IntoChat.Modules.Identity.Hosting;
+using IntoChat.Modules.Identity.Integrations;
+using IntoChat.Modules.Identity.Keys;
+using IntoChat.Modules.Identity.Secrets;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Identity;
+namespace IntoChat.Modules.Identity;
 
 public static class PlatformHosting
 {
@@ -102,11 +102,11 @@ public static class PlatformHosting
         services.TryAddSingleton<IOAuthDeviceAuthorizationGate, OsOAuthDeviceAuthorizationGate>();
         services.AddDigitalBrainOAuthConnections(options =>
         {
-            options.ProductName = "IntoChat.OS";
+            options.ProductName = "IntoChat";
             options.ConfigHint = "IntoChatOS:Connections:PublicOrigin";
-            options.HttpClientName = "IntoChat.OS.Connections.OAuth";
-            options.MeteredHttpClientName = "IntoChat.OS.Connections.OAuth.Metered";
-            options.DeviceHttpClientName = "IntoChat.OS.Connections.OAuthDevice";
+            options.HttpClientName = "IntoChat.Connections.OAuth";
+            options.MeteredHttpClientName = "IntoChat.Connections.OAuth.Metered";
+            options.DeviceHttpClientName = "IntoChat.Connections.OAuthDevice";
         });
         EgressHosting.AddOsEgressHost(services, silo.Configuration);
         services.PostConfigure<OAuthConnectionsOptions>(options =>

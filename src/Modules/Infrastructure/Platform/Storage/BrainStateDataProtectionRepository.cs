@@ -1,9 +1,9 @@
 using System.Text;
 using System.Xml.Linq;
-using IntoChat.OS.State;
+using IntoChat.State;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 public sealed class BrainStateDataProtectionRepository(
     IBrainStateStore stateStore,

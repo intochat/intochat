@@ -1,13 +1,13 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Tools;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 [ExportableState]
 internal sealed class PageToolsStore

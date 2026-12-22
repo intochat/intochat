@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Brains;
+using IntoChat.Brains;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 internal sealed class GuestTables(Func<IBrainResidencyRegistry?> registry, TimeProvider? clock = null)
 {

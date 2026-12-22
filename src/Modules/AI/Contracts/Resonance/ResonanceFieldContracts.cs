@@ -1,6 +1,6 @@
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Modules.AI.Resonance;
+namespace IntoChat.Modules.AI.Resonance;
 
 [GenerateSerializer, Alias("gi.field.tool-call")]
 public sealed record ResonancePlannedTool([property: Id(0)] string ToolName, [property: Id(1)] string ArgumentsJson) { public ResonancePlannedTool() : this("", "{}") { } }

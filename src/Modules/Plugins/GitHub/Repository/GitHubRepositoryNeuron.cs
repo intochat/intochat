@@ -1,18 +1,18 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Limits;
-using IntoChat.OS.Modules.Hooks;
-using IntoChat.OS.Modules.Integrations;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.Webhooks;
+using IntoChat.Limits;
+using IntoChat.Modules.Hooks;
+using IntoChat.Modules.Integrations;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [Neuron("github", State = "github")]
 internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepositoryState>, IGitHubInbound, IGitHubConnectionHost

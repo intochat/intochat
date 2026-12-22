@@ -1,14 +1,14 @@
 using DigitalBrain;
-using IntoChat.OS.Components;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
-using IntoChat.OS.Host.Kernel;
+using IntoChat.Components;
+using IntoChat.Invocation;
+using IntoChat.UI;
+using IntoChat.Units;
+using IntoChat.Host.Kernel;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
-using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal enum ScreenResolutionKind
 {

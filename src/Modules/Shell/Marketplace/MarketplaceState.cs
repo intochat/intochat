@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 using IntoChat.Mesh;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 public sealed record MarketplaceNavArgs(
     string? ExperienceId = null,

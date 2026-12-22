@@ -1,8 +1,8 @@
-using IntoChat.OS.Host.Http.Webhooks;
+using IntoChat.Host.Http.Webhooks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Hooks;
+namespace IntoChat.Modules.Hooks;
 
 internal sealed record HookWalk<TInbound>(string Key, Func<TInbound, Task> Act, string What) where TInbound : class;
 

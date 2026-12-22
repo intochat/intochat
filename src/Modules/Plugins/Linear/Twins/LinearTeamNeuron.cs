@@ -1,8 +1,8 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [Neuron(LinearKeys.TeamNeuronType, State = "linear-team")]
 internal sealed partial class LinearTeamNeuron(ILogger<LinearTeamNeuron>? logger = null) : Neuron<LinearTeamState>, ILinearTeam, ILinearTeamSync

@@ -1,13 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 internal sealed partial class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector, IDisposable
 {

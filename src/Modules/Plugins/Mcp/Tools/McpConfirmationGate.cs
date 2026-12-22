@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal static class McpConfirmationGate
 {

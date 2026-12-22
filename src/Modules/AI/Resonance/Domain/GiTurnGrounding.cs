@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Text;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class GiTurnGrounding
 {

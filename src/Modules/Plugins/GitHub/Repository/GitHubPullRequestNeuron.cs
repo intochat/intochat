@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [Neuron("github.pr", State = "github-pr")]
 internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPullRequest, IGitHubPullRequestSync

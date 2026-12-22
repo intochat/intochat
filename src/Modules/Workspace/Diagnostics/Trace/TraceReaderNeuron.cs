@@ -1,10 +1,10 @@
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Kernel;
+using IntoChat.Kernel;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Trace;
+namespace IntoChat.Modules.Apps.Trace;
 
 [Neuron("trace.reader"), StatelessNeuron]
 internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<TraceReaderNeuron> logger) : Neuron, ITraceReader
@@ -38,7 +38,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
         ArgumentNullException.ThrowIfNull(journaled);
         var type = journaled.Signal.GetType();
         string payload;
-        try { payload = Encoding.UTF8.GetString(IntoChat.OS.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
+        try { payload = Encoding.UTF8.GetString(IntoChat.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
             if (logger is not null) { WarnSerializingTracePayload(logger, error); }

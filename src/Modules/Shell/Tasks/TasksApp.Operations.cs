@@ -1,12 +1,12 @@
 using System.Globalization;
-using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.Modules.Apps.Tasks;
 using Microsoft.Extensions.Logging;
-using CardMoved = IntoChat.OS.UI.Commands.CardMoved;
-using RowSelected = IntoChat.OS.UI.Commands.RowSelected;
-using SelectionChanged = IntoChat.OS.UI.Commands.SelectionChanged;
-using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+using CardMoved = IntoChat.UI.Commands.CardMoved;
+using RowSelected = IntoChat.UI.Commands.RowSelected;
+using SelectionChanged = IntoChat.UI.Commands.SelectionChanged;
+using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 public sealed partial class TasksApp
 {

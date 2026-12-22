@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.State;
+using IntoChat.State;
 using Orleans.Storage;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal sealed record BrainJournalMetadata(
     string FormatKey,

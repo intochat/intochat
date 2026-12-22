@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal sealed class EdgeScopedAIFunction(AIFunction innerFunction, EdgeAuthority? edge, string conversation)
     : DelegatingAIFunction(innerFunction)

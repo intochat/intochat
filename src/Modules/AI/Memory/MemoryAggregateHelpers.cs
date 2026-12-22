@@ -1,6 +1,6 @@
-using IntoChat.OS.Invocation;
+using IntoChat.Invocation;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal static class MemoryAggregateHelpers
 {

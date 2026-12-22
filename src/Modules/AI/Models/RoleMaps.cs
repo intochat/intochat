@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.Host.Configuration;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class RoleMaps
 {

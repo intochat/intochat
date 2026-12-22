@@ -2,10 +2,10 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Connections;
+namespace IntoChat.Modules.Identity.Contracts.Connections;
 
 [Internal]
 public interface IConnectionSecretBinder

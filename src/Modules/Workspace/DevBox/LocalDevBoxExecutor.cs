@@ -1,8 +1,8 @@
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class LocalDevBoxExecutor(
     IProcessRunner processes,

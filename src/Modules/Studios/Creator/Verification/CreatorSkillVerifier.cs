@@ -1,10 +1,10 @@
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed class CreatorSkillVerifier : ISkillVerifier
 {

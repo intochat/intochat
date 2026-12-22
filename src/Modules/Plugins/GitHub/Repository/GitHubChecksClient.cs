@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Modules.Plugins;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed class GitHubChecksClient(GitHubHttpClient http)
 {

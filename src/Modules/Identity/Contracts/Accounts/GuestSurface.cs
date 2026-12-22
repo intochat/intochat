@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.Modules.Identity.Contracts.Accounts;
 
 public static class GuestSurface
 {

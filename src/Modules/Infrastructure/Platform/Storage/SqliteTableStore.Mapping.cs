@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Modules.Postgres;
-using IntoChat.OS.Modules.Postgres.Tables;
+using IntoChat.Host.Storage;
+using IntoChat.Modules.Postgres;
+using IntoChat.Modules.Postgres.Tables;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 internal sealed partial class SqliteTableStore
 {

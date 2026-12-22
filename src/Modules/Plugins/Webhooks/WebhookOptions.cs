@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed class WebhookOptions
 {

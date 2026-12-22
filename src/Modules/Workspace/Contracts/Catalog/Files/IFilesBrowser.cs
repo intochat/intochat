@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Contracts;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class FilesBrowserDefaults
 {

@@ -1,13 +1,13 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 [ExportableState]
 internal sealed class DeviceEnrollmentRecord

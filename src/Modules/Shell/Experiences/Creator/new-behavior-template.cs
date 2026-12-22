@@ -1,6 +1,6 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.Flutter.Conversations;
+using static IntoChat.UI.Kit;
 
 await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
 {

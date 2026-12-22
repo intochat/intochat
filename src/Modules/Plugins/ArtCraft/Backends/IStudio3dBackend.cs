@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Text;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.ArtCraft.Backends;
+namespace IntoChat.Modules.ArtCraft.Backends;
 
 public sealed record Process3dInvocation(
     string BinaryPath,

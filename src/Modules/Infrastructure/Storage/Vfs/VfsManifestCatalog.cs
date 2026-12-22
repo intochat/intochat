@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Host.Primitives;
+using IntoChat.Modules.LocalDisk;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = false)]
 [JsonSerializable(typeof(VfsChunkRef))]

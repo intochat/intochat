@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Rules;
+using IntoChat.Access;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;
+namespace IntoChat.Modules.AI.Agents.Context.Rules;
 
 internal sealed record InterruptByOwner(bool Guarded, string CallerTrust, bool CallerIsOwner) : Rule("ai.context-interrupt-by-owner")
 {

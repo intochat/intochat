@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.UI;
+using IntoChat.UI;
 using IntoChat.Markdraw.Screens;
-using IntoChat.OS.Modules.UI.Controls;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.UI.Controls;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.Markdraw;
 

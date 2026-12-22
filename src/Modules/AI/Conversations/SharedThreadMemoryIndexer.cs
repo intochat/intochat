@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class SharedThreadMemoryIndexer(ConversationNeuron grain)
 {

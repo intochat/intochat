@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Access;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Http;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class ArtCraftWebEndpoints
 {

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+namespace IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 public static class PinVaultProviderRegistry
 {

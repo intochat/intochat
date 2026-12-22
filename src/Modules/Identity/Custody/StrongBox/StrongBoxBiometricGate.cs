@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.StrongBox;
+namespace IntoChat.Host.Custody.StrongBox;
 
 public sealed record HardwareBiometricAuthToken(
     ulong Challenge,

@@ -1,18 +1,18 @@
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Venn;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Venn;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentTurnContextLoader
 {

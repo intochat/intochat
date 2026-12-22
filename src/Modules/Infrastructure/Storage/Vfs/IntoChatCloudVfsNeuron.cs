@@ -1,16 +1,16 @@
 using IntoChat.Mesh;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Capabilities.Storage.Gating;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.LocalDisk;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Operations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Gating;
+using IntoChat.Confirmation;
+using IntoChat.Modules.LocalDisk;
+using IntoChat.Neurons;
+using IntoChat.Operations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 internal sealed class IntoChatCloudVfsState
 {

@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Signals.Watch;
-using IntoChat.OS.Modules.Apps.Signals;
+using IntoChat.Signals.Watch;
+using IntoChat.Modules.Apps.Signals;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class AppSubscriptions
 {

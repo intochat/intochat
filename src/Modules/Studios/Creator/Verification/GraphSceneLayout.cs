@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.UI;
+using IntoChat.Modules.AI.Agents.Context;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static class GraphSceneLayout
 {

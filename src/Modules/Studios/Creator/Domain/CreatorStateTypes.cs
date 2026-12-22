@@ -1,9 +1,9 @@
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.Units;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Trace;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed record Selection(string Kind, string Id)
 {

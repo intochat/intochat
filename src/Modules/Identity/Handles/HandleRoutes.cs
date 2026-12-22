@@ -1,14 +1,14 @@
 using System.Collections.Frozen;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
+using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Identity.Contracts.Handles;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Handles;
+namespace IntoChat.Modules.Identity.Handles;
 
 internal sealed record HandlePayload(string Handle);
 

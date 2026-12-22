@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Invocation;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Invocation;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class AppSlotBindingService(
     IEnumerable<IAppStorageHook> storageHooks,
@@ -114,8 +114,8 @@ internal sealed class AppSlotBindingService(
         IServiceProvider? services, string brainId, string selfName, string? handle)
     {
         if (string.IsNullOrWhiteSpace(handle)) { return null; }
-        if (services?.GetService(typeof(IntoChat.OS.Neurons.INeuronProxies)) is not IntoChat.OS.Neurons.INeuronProxies proxies
-            || services?.GetService(typeof(IntoChat.OS.Kernel.IBrainObserver)) is not IntoChat.OS.Kernel.IBrainObserver observer)
+        if (services?.GetService(typeof(IntoChat.Neurons.INeuronProxies)) is not IntoChat.Neurons.INeuronProxies proxies
+            || services?.GetService(typeof(IntoChat.Kernel.IBrainObserver)) is not IntoChat.Kernel.IBrainObserver observer)
         { return null; }
         var normalized = AppAgentHandle.Normalize(handle);
         var others = await InstalledApps.Read(proxies, observer, brainId, CancellationToken.None, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { selfName }).ConfigureAwait(true);

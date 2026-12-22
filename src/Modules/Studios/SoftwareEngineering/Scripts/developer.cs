@@ -1,13 +1,13 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.Passenger;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Linear;
+using IntoChat.Modules.Passenger;
 using IntoChat.SoftwareEngineering.Contracts;
 
 const string reviewSchema = """{"type":"object","properties":{"verdict":{"enum":["Approved","ChangesRequested"]},"feedback":{"type":"string"}}}""";
@@ -18,7 +18,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     var llm = Brain.Get<ILLM>(ILLM.DefaultKey);
     if (ev.Signal is InstantDeliveryRequested instant)
     {
-        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (instant.ConversationId.IndexOf('/') is var sl && sl >= 0 ? instant.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(instant.ConversationId)));
+        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? IConversation.KeyOf(IntoChat.ConversationId.Parse("main")) : (instant.ConversationId.IndexOf('/') is var sl && sl >= 0 ? instant.ConversationId : IConversation.KeyOf(IntoChat.ConversationId.Parse(instant.ConversationId)));
         var instantRunId = OrchestrationId.From("swe:developer", $"instant-{ev.Sequence}");
         var instantOrch = Brain.Get<IOrchestrator>(instantRunId);
         await instantOrch.Start("swe:developer", $"instant-{ev.Sequence}", $"Instant fix: {instant.Goal}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Instant fix: {instant.Goal}", TotalSteps: 1)], ct: ct);
@@ -40,7 +40,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     }
 
     var d = (IssueDispatchedToDev)ev.Signal;
-    var mainConv = IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main"));
+    var mainConv = IConversation.KeyOf(IntoChat.ConversationId.Parse("main"));
     var runId = OrchestrationId.From("swe:developer", d.LinearIssueId);
     var orch = Brain.Get<IOrchestrator>(runId);
     await orch.Start("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", mainConv, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Deliver {d.LinearIssueId}", TotalSteps: SweExperienceDefaults.MaxCodeReviewRounds)], ct: ct);
@@ -95,7 +95,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             try
             {
                 _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Observe(
-                    new KnotObservation($"swe:{d.LinearIssueId.ToLowerInvariant()}", IntoChat.OS.Graph.KnotModality.StructuralRef, sha, $"swe/{branch}", [$"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:passenger_diagnostics", "tool:work_complete"], OutcomeScore: 1.0f, Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."), ct);
+                    new KnotObservation($"swe:{d.LinearIssueId.ToLowerInvariant()}", IntoChat.Graph.KnotModality.StructuralRef, sha, $"swe/{branch}", [$"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:passenger_diagnostics", "tool:work_complete"], OutcomeScore: 1.0f, Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."), ct);
             }
             catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance distill optional: {error.Message}"); }
             await Brain.Publish(new StoryPrOpened(d.LinearIssueId, branch, sha, baseBranch, devBoxId, round, $"Review {round}/{SweExperienceDefaults.MaxCodeReviewRounds} Passed"), ct);

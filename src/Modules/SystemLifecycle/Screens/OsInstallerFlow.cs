@@ -1,4 +1,4 @@
-using IntoChat.OS.Confirmation;
+using IntoChat.Confirmation;
 using IntoChat.SystemLifecycle.Domain;
 
 namespace IntoChat.SystemLifecycle.Screens;

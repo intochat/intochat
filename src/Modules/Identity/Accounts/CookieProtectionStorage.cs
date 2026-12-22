@@ -1,12 +1,12 @@
 using System.Xml.Linq;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 public static partial class CookieProtectionStorage
 {

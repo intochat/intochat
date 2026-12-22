@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal readonly record struct DocumentEditSpec(string DocumentPath, string CommandId, string ParamsJson, string? OutputPath);
 

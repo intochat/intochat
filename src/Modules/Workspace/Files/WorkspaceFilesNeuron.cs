@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Invocation;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Invocation;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron(WorkspaceFilesDefaults.TypeName)]
 internal sealed class WorkspaceFilesNeuron(ICapabilityBroker? broker = null, IServiceProvider? services = null) : Neuron, IWorkspaceFiles

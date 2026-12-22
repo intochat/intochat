@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 internal sealed record SherpaModelAssets(
     Uri KokoroArchiveUrl,

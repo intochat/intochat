@@ -1,7 +1,7 @@
 using IntoChat.Mesh;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 internal sealed partial class IntoChatCloudVfsEngine
 {

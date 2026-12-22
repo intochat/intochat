@@ -1,6 +1,6 @@
 using MimeKit;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal static class GmailDraftPayload
 {

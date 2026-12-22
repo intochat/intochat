@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Apps.Packages;
+namespace IntoChat.Modules.Apps.Packages;
 
 [JsonConverter(typeof(JsonStringEnumConverter<PackageKind>))]
 [GenerateSerializer, Alias("apps.package-kind")]

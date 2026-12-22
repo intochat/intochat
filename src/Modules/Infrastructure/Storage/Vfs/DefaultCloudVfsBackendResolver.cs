@@ -3,11 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Mesh;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Mesh;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public sealed class DefaultCloudVfsBackendResolver(
     IEgress? egress = null,

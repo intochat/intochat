@@ -1,1 +1,1 @@
-global using IntoChat.OS.Modules.Apps;
+global using IntoChat.Modules.Apps;

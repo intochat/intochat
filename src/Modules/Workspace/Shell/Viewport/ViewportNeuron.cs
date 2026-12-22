@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.State;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Access;
+using IntoChat.State;
+using IntoChat.Host.Primitives;
+using IntoChat.Modules.Flutter.Workspace;
 
-namespace IntoChat.OS.Modules.Flutter.Viewport;
+namespace IntoChat.Modules.Flutter.Viewport;
 
 [Neuron("viewport")]
 internal sealed class ViewportNeuron : UiNeuron<ViewportStorage>, IViewport

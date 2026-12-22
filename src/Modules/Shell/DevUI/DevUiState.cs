@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Apps.DevUI;
+namespace IntoChat.Apps.DevUI;
 
 [Signal("devui.open")]
 public sealed record DevUiOpen(

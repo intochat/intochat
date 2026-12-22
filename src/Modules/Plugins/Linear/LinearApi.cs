@@ -3,14 +3,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal sealed record LinearIdentity(string OrganizationId, string OrganizationName, string UrlKey, string ViewerName);
 internal sealed record LinearComment(string Id, string IssueId, string Identifier, string Author, string Url, DateTimeOffset CreatedAt, string Body = "");
@@ -21,7 +21,7 @@ internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
 internal sealed partial class LinearApi(IEgress egress, IOptions<LinearOptions> options, ILogger<LinearApi>? logger = null)
 {
     public const string Host = "api.linear.app";
-    public const string HttpClientName = "IntoChat.OS.Linear";
+    public const string HttpClientName = "IntoChat.Linear";
     internal const int Page = 100;
     internal const string TokenNotFound = "Token not found";
 

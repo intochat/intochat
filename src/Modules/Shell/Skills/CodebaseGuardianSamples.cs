@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal static class CodebaseGuardianSamples
 {

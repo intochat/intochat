@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Kernel;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Orleans;
+using IntoChat.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
 {

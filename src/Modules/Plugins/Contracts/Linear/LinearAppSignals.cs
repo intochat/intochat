@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Linear.Screens;
+namespace IntoChat.Modules.Linear.Screens;
 
 [Signal("linear.open")]
 public sealed record LinearOpen(string? Input = null) : Signal;

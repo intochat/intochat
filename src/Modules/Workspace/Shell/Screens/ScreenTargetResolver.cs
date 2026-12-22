@@ -1,16 +1,16 @@
 using DigitalBrain;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Views;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.UI;
+using IntoChat.Units;
+using IntoChat.Host.Kernel;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Views;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
-using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal sealed partial class ScreenTargetResolver(
     INeuronProxies proxies,

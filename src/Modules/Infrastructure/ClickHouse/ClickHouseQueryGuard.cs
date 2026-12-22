@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Infrastructure.Common;
+using IntoChat.Modules.Infrastructure.Common;
 
-namespace IntoChat.OS.Modules.ClickHouse;
+namespace IntoChat.Modules.ClickHouse;
 
 internal static partial class ClickHouseQueryGuard
 {

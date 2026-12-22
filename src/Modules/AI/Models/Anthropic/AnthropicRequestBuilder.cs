@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models.Anthropic;
+namespace IntoChat.Modules.AI.Models.Anthropic;
 
 internal static class AnthropicRequestBuilder
 {

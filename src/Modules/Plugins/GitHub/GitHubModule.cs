@@ -1,23 +1,23 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
-using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
-using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Infrastructure.Contracts.Http;
+using IntoChat.Modules.Microsoft.GitHub.Signals;
+using IntoChat.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.Modules.Microsoft.GitHub.WorkTree;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 public static class GitHubHosting
 {
     public const string ManifestName = "github";
 
-    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } =
+    public static IReadOnlyList<IntoChat.Limits.ActionDescriptor> Actions { get; } =
     [
         new("github.branch.push", "push a GitHub branch", null),
         new("github.pull-request.create", "create a GitHub pull request", null),

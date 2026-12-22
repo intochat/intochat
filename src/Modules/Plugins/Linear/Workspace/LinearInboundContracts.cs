@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Webhooks;
+using IntoChat.Contracts;
+using IntoChat.Host.Webhooks;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [GenerateSerializer, Alias("linear.hook-delivery")]
 internal sealed record LinearHookDelivery([property: Id(0)] string Hook, [property: Id(1)] string DeliveryId, [property: Id(2)] byte[] Body, [property: Id(3)] string? Signature);

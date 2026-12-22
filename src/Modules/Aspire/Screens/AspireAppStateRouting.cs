@@ -1,4 +1,4 @@
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 
 namespace IntoChat.Aspire.Screens;
 

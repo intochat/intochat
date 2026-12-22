@@ -1,10 +1,10 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.Web;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.Web;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal static class AiProvidersSubpage
 {

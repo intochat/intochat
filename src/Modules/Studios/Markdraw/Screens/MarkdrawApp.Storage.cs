@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Contracts;
+using IntoChat.Modules.Apps;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Markdraw.Screens;

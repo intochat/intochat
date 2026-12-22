@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Bounded release, distribution packaging, companion bootstrap, QEMU/ISO virtualization, and local setup preflight for IntoChat OS.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Distribution/companion-toolchain.json" LogicalName="IntoChat.Release.Distribution.companion-toolchain.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../IntoChat.Contracts/IntoChat.Contracts.csproj" />
+    <ProjectReference Include="../IntoChat.Host/IntoChat.Host.csproj" />
+    <ProjectReference Include="../Modules/Infrastructure/Contracts/IntoChat.Modules.Infrastructure.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="../Modules/AI/Contracts/IntoChat.Modules.AI.Contracts.csproj" />
+    <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.Modules.Workspace.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Polly.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.AppHost" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+  </ItemGroup>
+
+</Project>

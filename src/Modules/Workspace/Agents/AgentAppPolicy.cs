@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents;
 
-namespace IntoChat.OS.Modules.Apps.Agents;
+namespace IntoChat.Modules.Apps.Agents;
 
 public static class AgentAppPolicy
 {

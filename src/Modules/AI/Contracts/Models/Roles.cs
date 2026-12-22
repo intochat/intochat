@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ModelRole>))]
 public enum ModelRole { Chat, Think, Fast, Hear, Speak, Talk, Embed, Image }

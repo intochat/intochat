@@ -1,9 +1,9 @@
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Host.Primitives;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal readonly record struct StorageConnectionKey
 {

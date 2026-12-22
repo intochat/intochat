@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Codebase;
+namespace IntoChat.Apps.Codebase;
 
 internal static class CodebaseSessionView
 {

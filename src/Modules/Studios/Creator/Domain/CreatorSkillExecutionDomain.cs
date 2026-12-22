@@ -1,10 +1,10 @@
 using System.Globalization;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Confirmation;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static partial class CreatorSkillExecutionDomain
 {

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class SkillPackagerHelpers
 {
@@ -140,7 +140,7 @@ internal static partial class SkillPackagerHelpers
             if (!zettels.Any(z => string.Equals(z.KnotId, zettelId, StringComparison.OrdinalIgnoreCase) || string.Equals(z.EnvironmentAnchor, screenAnchor, StringComparison.OrdinalIgnoreCase)))
             {
                 zettels.Add(new(zettelId, $"{(hasSpecRef ? "ComposedViewSpec" : "DynamicScreen")} screen '{screenKey}' for {title}: {summary}",
-                    IntoChat.OS.Graph.KnotModality.StablePattern, screenAnchor, [skillAnchor, screenAnchor], 0.96f));
+                    IntoChat.Graph.KnotModality.StablePattern, screenAnchor, [skillAnchor, screenAnchor], 0.96f));
             }
             var ruleId = $"rule:screen:{SanitizeFilePart(screenKey)}";
             if (!rules.Any(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase)))

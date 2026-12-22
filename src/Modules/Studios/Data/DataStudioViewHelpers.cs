@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.UI;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Apps.Data;
+namespace IntoChat.Apps.Data;
 
 internal static class DataStudioViewHelpers
 {

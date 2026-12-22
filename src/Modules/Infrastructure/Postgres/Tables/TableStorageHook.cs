@@ -1,9 +1,9 @@
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Host.Modules;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 internal sealed class TableStorageHook(IServiceProvider services) : IAppStorageHook
 {

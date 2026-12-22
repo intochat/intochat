@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace IntoChat.OS.Modules.AI.Generators;
+namespace IntoChat.Modules.AI.Generators;
 
 internal static class KnownModelsEmitter
 {
@@ -18,7 +18,7 @@ internal static class KnownModelsEmitter
         writer.WriteLine("using System.Collections.Generic;");
         writer.WriteLine("using System.Collections.Immutable;");
         writer.WriteLine();
-        writer.WriteLine("namespace IntoChat.OS.Modules.AI.Models;");
+        writer.WriteLine("namespace IntoChat.Modules.AI.Models;");
         writer.WriteLine();
         writer.WriteLine("public static partial class KnownModels");
         writer.WriteLine("{");

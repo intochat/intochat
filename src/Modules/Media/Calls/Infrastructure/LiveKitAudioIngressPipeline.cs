@@ -1,14 +1,14 @@
 using System.Threading.Channels;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Voice;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Voice;
+using IntoChat.Modules.Devices.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal sealed class LiveKitAudioIngressPipeline(
     BrainId hostBrain,

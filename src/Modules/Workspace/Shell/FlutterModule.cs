@@ -1,14 +1,14 @@
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Flutter.Workspace;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 public static class FlutterHosting
 {

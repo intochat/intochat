@@ -1,14 +1,14 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Errors;
-using IntoChat.OS.Modules.Postgres.Tables.Signals;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Errors;
+using IntoChat.Modules.Postgres.Tables.Signals;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 [GenerateSerializer, Alias("postgres.table-state"), ExportableState]
 internal sealed partial record TableState
@@ -43,7 +43,7 @@ internal sealed partial class TableNeuron(
     private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
     private TablePlacement Pinned => State.Placement ?? TablePlacement.Shared;
 
-    protected override Task AdmitSynapse(IntoChat.OS.Kernel.SynapseRequest request)
+    protected override Task AdmitSynapse(IntoChat.Kernel.SynapseRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Subscriber.Brain != Id.Brain) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }

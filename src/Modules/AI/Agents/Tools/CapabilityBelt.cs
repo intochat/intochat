@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 /// <summary>
 /// Immutable DDD Value Object representing the active capability tool belt for a single turn,

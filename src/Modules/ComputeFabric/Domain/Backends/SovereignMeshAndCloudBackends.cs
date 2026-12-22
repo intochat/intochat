@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Mesh;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Mesh;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.ComputeFabric.Domain.Backends;

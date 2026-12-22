@@ -1,15 +1,15 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Units;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 public enum ThreadTrustPosture
 {
@@ -141,7 +141,7 @@ public interface IConversation
     Task Pin(string screenType, string screenKey = "default");
 
     [Shared]
-    Task<PublishedView> Act(string screenType, string screenKey, IntoChat.OS.UI.Command command);
+    Task<PublishedView> Act(string screenType, string screenKey, IntoChat.UI.Command command);
 
     [Shared, ReadOnlyCall]
     Task Here();

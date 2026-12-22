@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.UI;
+using IntoChat.Modules.Apps;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static class CreatorShareSheetView
 {

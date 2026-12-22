@@ -6,7 +6,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
-namespace IntoChat.OS.Modules.AI.Generators;
+namespace IntoChat.Modules.AI.Generators;
 
 [Generator(LanguageNames.CSharp)]
 public sealed class ModelsGenerator : IIncrementalGenerator

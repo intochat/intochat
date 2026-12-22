@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
-using IntoChat.OS.UI.Commands;
+using IntoChat.UI.Commands;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 internal static class GallerySignalMap
 {

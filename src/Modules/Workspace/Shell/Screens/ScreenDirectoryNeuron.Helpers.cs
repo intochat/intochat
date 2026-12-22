@@ -1,14 +1,14 @@
 using System.Text.Json;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Operations;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Flutter.Views;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Confirmation;
+using IntoChat.Operations;
+using IntoChat.UI;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Modules.Flutter.Views;
+using IntoChat.Modules.Flutter.Workspace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal sealed partial class ScreenDirectoryNeuron
 {

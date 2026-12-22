@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
-using IntoChat.OS.Modules.Validation;
+using IntoChat.Modules.Options;
+using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Validation;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 public sealed record DriveModuleOptions : IModuleOptions
 {

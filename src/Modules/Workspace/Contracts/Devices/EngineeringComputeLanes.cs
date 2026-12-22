@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Link;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Link;
 
-namespace IntoChat.OS.Modules.Apps.Flows;
+namespace IntoChat.Modules.Apps.Flows;
 
 [JsonSerializable(typeof(ConnectedEngineeringRequest))]
 [JsonSerializable(typeof(ConnectedEngineeringChangeSet))]

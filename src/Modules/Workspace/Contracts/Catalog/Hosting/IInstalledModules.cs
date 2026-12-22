@@ -1,9 +1,9 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[IntoChat.OS.Contracts.NeuronAlias("apps.installed-modules"), IntoChat.OS.Contracts.DefaultNeuronType("apps.installed-modules")]
+[IntoChat.Contracts.NeuronAlias("apps.installed-modules"), IntoChat.Contracts.DefaultNeuronType("apps.installed-modules")]
 public interface IInstalledModules
 {
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<InstalledModule[]> List();
 }
 

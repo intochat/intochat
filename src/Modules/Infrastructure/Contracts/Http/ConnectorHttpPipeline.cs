@@ -1,8 +1,8 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Infrastructure.Contracts.Http;
+namespace IntoChat.Modules.Infrastructure.Contracts.Http;
 
 public sealed class BoundedResponseDelegatingHandler : DelegatingHandler
 {

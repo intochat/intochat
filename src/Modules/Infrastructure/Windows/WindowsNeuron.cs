@@ -1,18 +1,18 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Capabilities.Storage.Gating;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Errors;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.LocalDisk;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Operations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Gating;
+using IntoChat.Confirmation;
+using IntoChat.Errors;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.LocalDisk;
+using IntoChat.Neurons;
+using IntoChat.Operations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 [GenerateSerializer, Alias("windows.connection-state")]
 internal sealed record WindowsConnectionState : ConnectionState

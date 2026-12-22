@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 internal static class DriveResponseMapper
 {
@@ -41,13 +41,13 @@ internal static class DriveResponseMapper
         return flags & offered;
     }
 
-    public static string OrderBy(IntoChat.OS.Capabilities.Storage.SortKey sort, bool descending)
+    public static string OrderBy(IntoChat.Capabilities.Storage.SortKey sort, bool descending)
     {
         var keys = sort switch
         {
-            IntoChat.OS.Capabilities.Storage.SortKey.Name => ["name_natural"],
-            IntoChat.OS.Capabilities.Storage.SortKey.Modified => ["modifiedTime"],
-            IntoChat.OS.Capabilities.Storage.SortKey.Size => ["quotaBytesUsed"],
+            IntoChat.Capabilities.Storage.SortKey.Name => ["name_natural"],
+            IntoChat.Capabilities.Storage.SortKey.Modified => ["modifiedTime"],
+            IntoChat.Capabilities.Storage.SortKey.Size => ["quotaBytesUsed"],
             _ => new[] { "folder", "name_natural" },
         };
         return string.Join(',', keys.Select(key => descending ? key + " desc" : key));

@@ -1,7 +1,7 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class BrainMindConsolidationEngine
 {

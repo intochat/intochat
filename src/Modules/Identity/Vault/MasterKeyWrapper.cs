@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Cryptography;
-using IntoChat.OS.Host.Custody;
+using IntoChat.Cryptography;
+using IntoChat.Host.Custody;
 
-namespace IntoChat.OS.Host.Vault;
+namespace IntoChat.Host.Vault;
 
 public sealed class MasterKeyWrapper
 {

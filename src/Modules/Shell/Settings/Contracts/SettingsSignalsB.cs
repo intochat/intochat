@@ -1,7 +1,7 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Infrastructure.Cloud;
+using IntoChat.Rules;
+using IntoChat.Modules.Infrastructure.Cloud;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 [Signal("settings.app-setting")] public sealed record SettingsAppSettingApply(string App = "", string RowId = "", bool? On = null) : Signal;
 [Signal("settings.app-filter")] public sealed record SettingsAppFilter(string? Value = null) : Signal;

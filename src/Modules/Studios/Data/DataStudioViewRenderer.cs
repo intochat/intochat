@@ -1,8 +1,8 @@
-using IntoChat.OS.UI;
+using IntoChat.UI;
 using IntoChat.Features.Studios.Shared;
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Data;
+namespace IntoChat.Apps.Data;
 
 internal sealed record DataStudioChildren(
     Func<string, ComboBoxProps, Node> ComboBox,

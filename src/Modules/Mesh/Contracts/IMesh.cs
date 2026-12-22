@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS;
-using IntoChat.OS.Contracts;
+using IntoChat;
+using IntoChat.Contracts;
 
 namespace IntoChat.Mesh;
 

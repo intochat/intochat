@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Plugins.ConnectorKit;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal interface IGitHubUserAccess
 {
@@ -21,7 +21,7 @@ internal interface IGitHubInstallationVerifier
 
 internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUserAccess
 {
-    public const string HttpClientName = "IntoChat.OS.GitHub.UserAccess";
+    public const string HttpClientName = "IntoChat.GitHub.UserAccess";
 
     public Task<GitHubRepository> ResolveAsync(string userToken, long appId, string repositoryUrl, CancellationToken ct)
     {

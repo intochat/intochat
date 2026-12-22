@@ -2,14 +2,14 @@ using System.Collections.Concurrent;
 using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.State;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Graph;
+using IntoChat.Host.Custody;
+using IntoChat.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {

@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 using OllamaSharp.Models;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.Ollama;
+namespace IntoChat.Modules.Devices.Runtimes.Ollama;
 
 internal static class OllamaCards
 {

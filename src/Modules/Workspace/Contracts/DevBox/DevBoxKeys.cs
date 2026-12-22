@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Apps.DevBox;
+namespace IntoChat.Modules.Apps.DevBox;
 
 public static class DevBoxKeyCodec
 {

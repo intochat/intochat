@@ -1,9 +1,9 @@
 using System.Text;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class DevBoxOrchestratedRouter(IServiceProvider services)
 {

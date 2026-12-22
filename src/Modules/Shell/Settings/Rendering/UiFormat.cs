@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 public sealed class UiFormat(AppearanceSettings appearance) : IUiFormat
 {

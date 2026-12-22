@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Host.Visuals;
-using IntoChat.OS.Modules.Apps.Approvals;
-using static IntoChat.OS.UI.Kit;
-using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.Confirmation;
+using IntoChat.Rules;
+using IntoChat.Host.Visuals;
+using IntoChat.Modules.Apps.Approvals;
+using static IntoChat.UI.Kit;
+using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 internal static partial class TasksApprovalViews
 {

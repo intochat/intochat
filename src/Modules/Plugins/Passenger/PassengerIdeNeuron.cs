@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Tools;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Passenger;
+namespace IntoChat.Modules.Passenger;
 
 [GenerateSerializer, Alias("passenger.ide.state")]
 internal sealed record PassengerIdeState(

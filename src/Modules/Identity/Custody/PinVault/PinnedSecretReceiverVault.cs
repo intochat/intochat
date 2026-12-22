@@ -1,8 +1,8 @@
 using System.Text;
-using IntoChat.OS.Host.Custody.Ephemeral;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Host.Custody.Ephemeral;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public sealed class PinnedSecretReceiverVault : ICredentialVault, IPinnedSecretStore
 {

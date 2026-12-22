@@ -1,10 +1,10 @@
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Units;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps;
 using Microsoft.Extensions.Logging;
-using AppRef = IntoChat.OS.Host.Primitives.AppRef;
+using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static partial class CreatorInspectionDomain
 {

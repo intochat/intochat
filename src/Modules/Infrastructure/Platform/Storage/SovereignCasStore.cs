@@ -1,14 +1,14 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using DigitalBrain.Runtime.Orleans.Persistence;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Persistence;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.State;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Persistence;
+using IntoChat.Host.Strategies;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 public sealed class SealedCasBlobStore : IBrainCasStore
 {

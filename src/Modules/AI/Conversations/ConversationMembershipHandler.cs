@@ -1,12 +1,12 @@
-using IntoChat.OS.Components;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Context.Signals;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.Components;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents.Context.Signals;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.UI;
+using IntoChat.Units;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationMembershipHandler(ConversationNeuron grain, ConversationTurnService turnService)
 {

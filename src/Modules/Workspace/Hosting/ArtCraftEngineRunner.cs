@@ -1,9 +1,9 @@
-using IntoChat.OS.Operations;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Operations;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static partial class ArtCraftEngineRunner
 {

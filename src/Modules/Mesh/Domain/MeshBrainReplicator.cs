@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Mesh;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Mesh;
 
 namespace IntoChat.Mesh.Domain;
 

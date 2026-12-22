@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Security.Cryptography;
-using IntoChat.OS.Components;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Components;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 [GenerateSerializer, Alias("spaces.state")]
 internal sealed record SpaceState

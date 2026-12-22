@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class SkillCliVerification
 {

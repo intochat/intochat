@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Directory;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Directory;
 
-namespace IntoChat.OS.Modules.Identity.Authority;
+namespace IntoChat.Modules.Identity.Authority;
 
 internal static class DefaultOwner
 {

@@ -2,11 +2,11 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Workspace.DevBox;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Workspace.DevBox;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Entities;
+namespace IntoChat.Modules.Workspace.Entities;
 
 internal static partial class GitCliCommandRunner
 {

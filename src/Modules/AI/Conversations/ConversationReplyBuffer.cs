@@ -1,11 +1,11 @@
 using System.Text;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
-internal sealed class ConversationReplyBuffer(string agentHandle, IntoChat.OS.Modules.Flutter.Conversations.EntryId entryId)
+internal sealed class ConversationReplyBuffer(string agentHandle, IntoChat.Modules.Flutter.Conversations.EntryId entryId)
 {
     public string AgentHandle { get; } = agentHandle;
-    public IntoChat.OS.Modules.Flutter.Conversations.EntryId EntryId { get; } = entryId;
+    public IntoChat.Modules.Flutter.Conversations.EntryId EntryId { get; } = entryId;
     public StringBuilder Raw { get; } = new();
     public string Visible { get; private set; } = string.Empty;
     public int ConfirmedRawIndex { get; private set; }

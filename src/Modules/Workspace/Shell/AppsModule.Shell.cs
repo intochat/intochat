@@ -1,15 +1,15 @@
-using IntoChat.OS.Components;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.Apps.Routing;
-using IntoChat.OS.Modules.Apps.Spaces;
-using IntoChat.OS.Modules.ArtCraft.Backends;
+using IntoChat.Components;
+using IntoChat.Invocation;
+using IntoChat.Host.Conversations;
+using IntoChat.Modules.Apps.Routing;
+using IntoChat.Modules.Apps.Spaces;
+using IntoChat.Modules.ArtCraft.Backends;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed partial class WorkspaceModule
 {

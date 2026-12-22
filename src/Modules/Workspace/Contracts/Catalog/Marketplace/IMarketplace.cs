@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Graph;
+using IntoChat.Access;
+using IntoChat.Graph;
 using Orleans.Concurrency;
 using Orleans.Metadata;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Alias("apps.marketplace")]
 [DefaultGrainType("apps.marketplace")]

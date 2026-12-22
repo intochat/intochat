@@ -1,16 +1,16 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Views;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.UI;
+using IntoChat.Units;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Views;
+using IntoChat.Modules.Flutter.Workspace;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal sealed partial class ScreenDirectoryReadHelpers(
     Func<NeuronId, IScreen> resolveScreen,

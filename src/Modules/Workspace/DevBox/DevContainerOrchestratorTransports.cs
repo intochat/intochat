@@ -2,9 +2,9 @@ using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal static class StreamLineJsonRpcTransport
 {

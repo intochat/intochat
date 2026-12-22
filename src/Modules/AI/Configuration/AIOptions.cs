@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 public sealed class AIOptions : IModuleOptions
 {

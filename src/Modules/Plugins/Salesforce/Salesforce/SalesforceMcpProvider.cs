@@ -2,11 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Plugins;
 
-namespace IntoChat.OS.Modules.Salesforce;
+namespace IntoChat.Modules.Salesforce;
 
 internal sealed class SalesforceMcpProvider(Uri? endpoint, IEgress? egress = null) : ISalesforceProvider
 {

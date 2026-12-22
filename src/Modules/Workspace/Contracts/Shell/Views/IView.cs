@@ -1,16 +1,16 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.Contracts;
+using IntoChat.UI;
+using IntoChat.Units;
 
-namespace IntoChat.OS.Modules.Flutter.Views;
+namespace IntoChat.Modules.Flutter.Views;
 
 [NeuronAlias("view"), DefaultNeuronType(UIVocabulary.ViewType)]
 public interface IView
 {
     Task Publish(long generation, View view);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<PublishedView?> Read();
+    [IntoChat.Contracts.ReadOnlyCall] Task<PublishedView?> Read();
 }
 
 [Signal("ui.view-changed")]

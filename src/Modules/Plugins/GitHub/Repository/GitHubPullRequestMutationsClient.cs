@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.Modules.Plugins;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed class GitHubPullRequestMutationsClient(GitHubHttpClient http, GitHubIssuesClient issuesClient, GitHubPullRequestsClient pullsClient)
 {

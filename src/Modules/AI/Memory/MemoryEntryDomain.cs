@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.State;
-using IntoChat.OS.UI;
+using IntoChat.Access;
+using IntoChat.State;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public readonly record struct MemoryId
 {

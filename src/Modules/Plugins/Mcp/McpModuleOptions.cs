@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Options;
+using IntoChat.Modules.Plugins.ConnectorKit;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 public sealed class McpServerOptions
 {

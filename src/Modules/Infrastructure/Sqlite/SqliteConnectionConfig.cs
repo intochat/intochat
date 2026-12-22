@@ -1,8 +1,8 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.Sqlite;
+namespace IntoChat.Modules.Sqlite;
 
 public sealed class SqliteModuleOptions : IModuleOptions
 {

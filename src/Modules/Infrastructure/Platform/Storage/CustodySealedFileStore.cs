@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Host.Custody;
+using IntoChat.Host.Custody;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal static class CustodySealedFileStore
 {

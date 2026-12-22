@@ -1,10 +1,10 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.AI.Media;
-using IntoChat.OS.Modules.AI.Metering;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.AI.Media;
+using IntoChat.Modules.AI.Metering;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,12 +13,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal static class AIClients
 {
     internal static readonly string ConfigurationRoot = AIKeys.Options;
-    private const string TelemetrySource = "IntoChat.OS.Modules.AI";
+    private const string TelemetrySource = "IntoChat.Modules.AI";
 
     internal static void Add(IServiceCollection services)
     {

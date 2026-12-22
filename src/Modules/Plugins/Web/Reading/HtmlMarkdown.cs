@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Web.Reading;
+namespace IntoChat.Modules.Web.Reading;
 
 internal static class HtmlMarkdown
 {

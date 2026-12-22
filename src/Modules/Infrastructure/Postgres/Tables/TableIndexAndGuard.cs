@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 [GenerateSerializer, Alias("postgres.table-index-state"), ExportableState]
 internal sealed record TableIndexState

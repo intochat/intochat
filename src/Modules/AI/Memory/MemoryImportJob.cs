@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI;
+using IntoChat.Modules.AI;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed class MemoryImportJob
 {

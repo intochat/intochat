@@ -1,6 +1,6 @@
-namespace IntoChat.OS.Modules.Apps.Signals;
+namespace IntoChat.Modules.Apps.Signals;
 
-[IntoChat.OS.Signal("apps.app-changed2")]
+[IntoChat.Signal("apps.app-changed2")]
 public sealed record AppChanged(
     string Name,
     string Version,

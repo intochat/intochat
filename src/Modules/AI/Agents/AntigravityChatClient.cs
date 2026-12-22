@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Modules.Cli;
+using IntoChat.Modules.Cli;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed class AntigravityChatClient(
     IAntigravityAgent agent,

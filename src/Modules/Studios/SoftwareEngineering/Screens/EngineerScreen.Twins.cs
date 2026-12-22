@@ -1,14 +1,14 @@
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
 using IntoChat.CiRunners;
-using IntoChat.OS.Modules.AI.Orchestration;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.Linear.Signals;
+using IntoChat.Modules.AI.Orchestration;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Linear;
+using IntoChat.Modules.Linear.Signals;
 using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.Logging;
 

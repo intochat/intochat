@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed class CheckpointingCompactionStrategy(
     SummarizationCompactionStrategy inner,

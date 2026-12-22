@@ -1,10 +1,10 @@
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal readonly record struct TurnCompactionBudget(
     int ModelContextWindowTokens,

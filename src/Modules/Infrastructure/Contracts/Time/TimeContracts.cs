@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Contracts;
+using IntoChat.Brains;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Time.Reminders
+namespace IntoChat.Modules.Time.Reminders
 {
     [NeuronAlias("reminder"), DefaultNeuronType("reminder"), RequiresCapability(BrainCapability.BackgroundAutomation)]
     public interface IReminder
@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Time.Reminders
     }
 }
 
-namespace IntoChat.OS.Modules.Time.Reminders.Signals
+namespace IntoChat.Modules.Time.Reminders.Signals
 {
     [Signal("time.reminder-tick")]
     public sealed record ReminderTick(
@@ -20,7 +20,7 @@ namespace IntoChat.OS.Modules.Time.Reminders.Signals
         DateTimeOffset ObservedAt) : Signal;
 }
 
-namespace IntoChat.OS.Modules.Time.Timers
+namespace IntoChat.Modules.Time.Timers
 {
     [NeuronAlias("timer"), DefaultNeuronType("timer"), RequiresCapability(BrainCapability.BackgroundAutomation)]
     public interface ITimer
@@ -30,7 +30,7 @@ namespace IntoChat.OS.Modules.Time.Timers
     }
 }
 
-namespace IntoChat.OS.Modules.Time.Timers.Signals
+namespace IntoChat.Modules.Time.Timers.Signals
 {
     [Signal("time.timer-tick")]
     public sealed record TimerTick(

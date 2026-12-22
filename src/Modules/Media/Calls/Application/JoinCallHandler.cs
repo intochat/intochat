@@ -1,9 +1,9 @@
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Calls.Domain;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Calls.Domain;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Application;
+namespace IntoChat.Modules.AI.Calls.Application;
 
 internal sealed partial class JoinCallHandler(
     ICallRoomRepository rooms,

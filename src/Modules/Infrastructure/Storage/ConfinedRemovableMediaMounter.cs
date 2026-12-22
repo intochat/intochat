@@ -1,12 +1,12 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Boot;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Boot;
+using IntoChat.Operations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 public sealed record RemovableBlockPartition(
     string DeviceNodePath,

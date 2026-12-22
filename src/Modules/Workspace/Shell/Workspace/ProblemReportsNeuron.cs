@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 [Neuron("ui.problem-reports", State = "problem-reports")]
 internal sealed class ProblemReportsNeuron : Neuron<ProblemReportsState>, IProblemReports

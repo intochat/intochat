@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Flutter;
+using IntoChat.Modules.Flutter;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record Sphere(string Icon, string[] BlackboardKeys);
 

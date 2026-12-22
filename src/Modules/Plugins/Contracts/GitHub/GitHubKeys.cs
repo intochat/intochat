@@ -1,7 +1,7 @@
 using System.Globalization;
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 public static class GitHubIssueKey
 {

@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Packages;
+using IntoChat.Modules.Apps.Packages;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public readonly record struct PackageSettingValidationResult(
     bool IsValid,

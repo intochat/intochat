@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 public enum AgentRunStatus { Running, Completed, Failed, Cancelled, Interrupted }
 

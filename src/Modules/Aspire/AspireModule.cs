@@ -1,14 +1,14 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Mcp;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Aspire;
 
-[IntoChat.OS.Modules.Module(ManifestName)]
-public sealed partial class AspireModule : IntoChat.OS.Modules.IModule
+[IntoChat.Modules.Module(ManifestName)]
+public sealed partial class AspireModule : IntoChat.Modules.IModule
 {
     public const string ManifestName = "aspire";
     public const string WorkdirField = "Workdir";
@@ -26,11 +26,11 @@ public sealed partial class AspireModule : IntoChat.OS.Modules.IModule
         Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused)],
     };
 
-    private static IntoChat.OS.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.OS.Modules.ModuleDescriptor descriptor)
+    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
         => descriptor with
         {
             ContractsAssembly = typeof(IAspire).Assembly,
-            Settings = [IntoChat.OS.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+            Settings = [IntoChat.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
             Integrations = [Integration],
             Connectors = [Connector],
         };

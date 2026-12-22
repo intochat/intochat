@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Modules.ArtCraft;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record ArtCraftWebAsset(Stream Content, string? ContentEncoding = null);
 

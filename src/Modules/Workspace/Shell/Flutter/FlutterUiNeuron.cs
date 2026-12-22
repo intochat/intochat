@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 [Neuron("flutter.ui"), StatelessNeuron]
 internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : Neuron, IFlutter

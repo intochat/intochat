@@ -3,11 +3,11 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 public sealed record ConversationInvite(BrainId Brain, ConversationId Conversation, string Title, AccountId By);
 

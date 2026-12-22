@@ -1,12 +1,12 @@
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class DeviceWorker : BackgroundService
 {

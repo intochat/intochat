@@ -1,0 +1,76 @@
+using System.Collections;
+using IntoChat.Deployment.Pulumi;
+using IntoChat.Deployment;
+using Microsoft.Extensions.Configuration;
+
+namespace IntoChat.Aspire.Hosting;
+
+public static class PulumiPipelineExtensions
+{
+    public const string ValidateStepName = PulumiAspireExtensions.ValidateStepName;
+    public const string PulumiPreviewStepName = PulumiAspireExtensions.PreviewStepName;
+    public const string PulumiUpStepName = PulumiAspireExtensions.UpStepName;
+
+    public static IDistributedApplicationBuilder AddPulumiDeployment(this IDistributedApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var variables = CollectVariables(builder.Configuration);
+        var stackName = GetValue(variables, "Pulumi:Stack") ?? GetValue(variables, "DEPLOY_ENV") ?? "test";
+        var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
+        var options = BuildPulumiOptions(stackName, repoRoot, variables);
+        return PulumiAspireExtensions.AddPulumiDeployment(
+            builder,
+            options,
+            IntoChatOsStack.CreateProgram(() => IntoChatOsStackOptions.FromVariables(stackName, CollectVariables(builder.Configuration))));
+    }
+
+    private static PulumiAspireOptions BuildPulumiOptions(string stackName, string repoRoot, Dictionary<string, string?> variables)
+    {
+        var enabledIntegrations = ParseIntegrations(GetValue(variables, "ENABLED_INTEGRATIONS") ?? GetValue(variables, "Pulumi:Integrations"));
+        var includeSandbox = !string.Equals(GetValue(variables, "INTOCHAT_INCLUDE_SANDBOX"), "false", StringComparison.OrdinalIgnoreCase);
+        var preflightOptions = IntoChatOsIntegrations.BuildPreflightOptions(
+            stackName,
+            enabledIntegrations,
+            variables,
+            includeSandbox,
+            gitHubRepository: GetValue(variables, "GITHUB_REPOSITORY"));
+        return new PulumiAspireOptions
+        {
+            ProjectName = "intochat-os",
+            StackName = stackName,
+            WorkDirectory = Path.Combine(repoRoot, "artifacts", "pulumi", stackName),
+            AzureLocation = GetValue(variables, "AZURE_LOCATION") ?? GetValue(variables, "Pulumi:Location"),
+            PreflightOptions = preflightOptions,
+        };
+    }
+
+    private static Dictionary<string, string?> CollectVariables(IConfiguration configuration)
+    {
+        var variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string key && !string.IsNullOrWhiteSpace(key))
+            {
+                variables[key] = entry.Value as string;
+            }
+        }
+
+        foreach (var pair in configuration.AsEnumerable())
+        {
+            if (!string.IsNullOrWhiteSpace(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
+            {
+                variables[pair.Key] = pair.Value;
+            }
+        }
+
+        return variables;
+    }
+
+    private static string? GetValue(IReadOnlyDictionary<string, string?> variables, string key)
+        => variables.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+
+    private static string[] ParseIntegrations(string? raw)
+        => string.IsNullOrWhiteSpace(raw)
+            ? []
+            : [.. raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
+}

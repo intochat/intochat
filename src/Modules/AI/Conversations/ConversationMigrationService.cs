@@ -1,9 +1,9 @@
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Host.Conversations;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationMigrationService(ConversationDefaults? defaults = null) : IConversationMigrationService
 {

@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Scripting;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Kernel;
+using IntoChat.Scripting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 [Neuron("behavior.host")]
 [OwnerSurface]

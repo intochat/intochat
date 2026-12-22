@@ -2,15 +2,15 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Components;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Units;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Components;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Primitives;
+using IntoChat.Neurons;
+using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Postgres.Tables;
+namespace IntoChat.Modules.Postgres.Tables;
 
 internal static class TablePolicy
 {

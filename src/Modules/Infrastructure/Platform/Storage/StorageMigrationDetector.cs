@@ -4,16 +4,16 @@ using System.Security.Cryptography;
 using Azure.Storage.Blobs;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.Infrastructure.Qdrant;
-using IntoChat.OS.State;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Storage;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.Infrastructure.Qdrant;
+using IntoChat.State;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed record LegacyGrainStateBlob(string StoreName, string OwnerKey, string StateName, byte[] Payload, string? StateType);
 

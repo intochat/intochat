@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI.Calls.Presentation;
+namespace IntoChat.Modules.AI.Calls.Presentation;
 
 internal static class CallTargetResolver
 {

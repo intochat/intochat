@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Social;
-using UnitAliasPrimitive = IntoChat.OS.Host.Primitives.UnitAlias;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Social;
+using UnitAliasPrimitive = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed partial class CreatorApp
 {

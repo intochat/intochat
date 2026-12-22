@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 public enum FlutterHostKind { Window = 0, Web = 2, None = 3 }
 

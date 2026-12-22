@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts.Codes;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class FriendInviteService
 {
