@@ -86,16 +86,13 @@ public sealed class AppManifestDigestFacts
     public void CompiledAppsUsesScreenComponentManifestAsBase()
     {
         System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(
-            typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
+            typeof(FigCraftStudioScreen).Assembly.ManifestModule.ModuleHandle);
 
-        var compiled = CompiledApps.Of(typeof(CreativeStudioApp).Assembly);
-        var studio = compiled.Single(static c => c.Bundle.Name == "creative-studio");
+        var compiled = CompiledApps.Of(typeof(FigCraftStudioScreen).Assembly);
+        var studio = compiled.Single(static c => c.Bundle.Name == "figcraft");
 
-        var component = ComponentManifests.Of(typeof(CreativeStudioApp));
-        Assert.NotNull(component);
-        Assert.NotNull(component.Face);
-        Assert.Equal("Creative Studio", studio.Bundle.Manifest.Title);
-        Assert.Equal("artcraft:artcraft", studio.Bundle.Manifest.Icon);
+        Assert.Equal("FigCraft", studio.Bundle.Manifest.Title);
+        Assert.Equal("artcraft:figcraft", studio.Bundle.Manifest.Icon);
         Assert.Equal("Studio", studio.Bundle.Manifest.Category);
         Assert.Null(studio.Bundle.Manifest.Dock);
         Assert.Equal(AppLaunch.Maximized, studio.Bundle.Manifest.Launch);

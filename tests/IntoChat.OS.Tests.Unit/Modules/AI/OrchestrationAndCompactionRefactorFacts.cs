@@ -74,7 +74,9 @@ public sealed class OrchestrationAndCompactionRefactorFacts
         var paused = await orch.Steer(new(SteerAction.Pause), Ct);
         Assert.Equal(TaskPhase.Paused, paused.Phase);
         var resumed = await orch.Steer(new(SteerAction.Resume), Ct);
-        Assert.Equal(TaskPhase.Running, resumed.Phase);
+        Assert.Equal(TaskPhase.Blocked, resumed.Phase);
+        var unblockedFirst = await orch.Steer(new(SteerAction.Unblock, Input: "Approved"), Ct);
+        Assert.Equal(TaskPhase.Running, unblockedFirst.Phase);
         var prio = await orch.Steer(new(SteerAction.Prioritize, Priority: 5), Ct);
         Assert.Equal(5, prio.Priority);
         _ = await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Blocked, Question: "Confirm?"), Ct);

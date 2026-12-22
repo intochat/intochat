@@ -7,7 +7,6 @@ public static class ShippedApps
     public const string Settings = "settings";
     public const string PhotoCraft = "photocraft";
     public const string FilmCraft = "filmcraft";
-    public const string CreativeStudio = "creative-studio";
     public const string Marketplace = "marketplace";
     public const string Creator = "creator";
     public const string Desktop = "desktop";

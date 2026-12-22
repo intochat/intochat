@@ -167,7 +167,7 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted);
         AppBundle[] bundles =
         [
-            IntoChat.CreativeStudio.Screens.CreativeStudioApp.Bundle,
+            IntoChat.CreativeStudio.Screens.FigCraftStudioScreen.Bundle,
             IntoChat.OS.Apps.Marketplace.MarketplaceApp.Bundle,
             ChatWorkspaceNeuron.Bundle,
         ];

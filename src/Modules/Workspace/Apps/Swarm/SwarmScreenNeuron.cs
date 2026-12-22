@@ -172,8 +172,8 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
 
     private static Node BuildGraphTab(Orchestration[] items)
     {
-        var edges = items.SelectMany(o => o.Tasks.SelectMany(t => t.DependsOn.Select(dep => $"{o.Id}:{dep} -> {t.Id}"))).ToArray();
-        var childEdges = items.Where(static o => !string.IsNullOrWhiteSpace(o.ParentId)).Select(o => $"{o.ParentId} -> {o.Id} ({o.Title})").ToArray();
+        var edges = items.SelectMany(o => o.Tasks.SelectMany(t => t.DependsOn.Select(dep => $"{dep} to {t.Id} ({o.Id})"))).ToArray();
+        var childEdges = items.Where(static o => !string.IsNullOrWhiteSpace(o.ParentId)).Select(o => $"{o.ParentId} to {o.Id} ({o.Title})").ToArray();
         if (items.Length == 0)
         {
             return Empty("Graph is empty", "Task dependencies and nested orchestrations will appear here.");

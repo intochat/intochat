@@ -47,10 +47,11 @@ void main() {
     session.dispose();
   });
 
-  test('P3.2: browser is registered and creative-studio/artcraft/creator are unhidden', () {
+  test('P3.2: browser and standalone craft studios are unhidden while developer tools stay hidden', () {
     expect(compiledOsAppIds.contains('browser'), isTrue);
-    expect(isDeveloperOrOnDemandApp('creative-studio'), isFalse);
-    expect(isDeveloperOrOnDemandApp('artcraft'), isFalse);
+    expect(isDeveloperOrOnDemandApp('figcraft'), isFalse);
+    expect(isDeveloperOrOnDemandApp('gridcraft'), isFalse);
+    expect(isDeveloperOrOnDemandApp('photocraft'), isFalse);
     expect(isDeveloperOrOnDemandApp('creator'), isFalse);
     expect(isDeveloperOrOnDemandApp('browser'), isFalse);
     expect(isDeveloperOrOnDemandApp('devui'), isTrue);

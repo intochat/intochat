@@ -43,6 +43,7 @@ public sealed class ShippedShellAppsModule : Module
             SeniorCSharpDddArchitectSkill.SkillId,
             MeetingZettelkastenSkill.SkillId,
             LottieCreatorSkill.SkillId,
+            "intochat/engineering",
         ];
 
         public async Task EnsureMountedAsync(

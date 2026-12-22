@@ -5,13 +5,12 @@ namespace IntoChat.OS.Modules.Apps;
 
 public static class AppAliases
 {
-    public const string CreativeStudioScreen = "app.creative-studio";
-    public const string ArtCraftHubScreen = "app.artcraft";
-
     public sealed record AppAlias(string Id, string CurrentId, string ScreenId, bool Retired = false);
 
     private static readonly AppAlias[] Named =
     [
+        new("creative-studio", "figcraft", "app.figcraft", Retired: true),
+        new("artcraft", "figcraft", "app.figcraft", Retired: true),
         new("widgetbook", "gallery", "app.gallery", Retired: true),
         new("uikit", "gallery", "app.gallery"),
         new("vault", "settings", "app.settings", Retired: true),

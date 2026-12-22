@@ -134,7 +134,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
     {
         await File.WriteAllBytesAsync(Path.Combine(_workspace, "holiday.png"), [137, 80, 78, 71], Ct);
         await using var os = Host("local");
-        var studio = await os.Install<CreativeStudioApp>();
+        var studio = await os.Install<PhotoCraftStudioScreen>();
 
         await studio.Request("open", new CreativeStudioOpen(StudioId: "photocraft"));
 
@@ -219,7 +219,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
     {
         var os = TestOS.Local();
         os.RegisterCatalog();
-        os.Register(typeof(CreativeStudioApp).Assembly);
+        os.Register(typeof(PhotoCraftStudioScreen).Assembly);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         os.With<IStorage>(BrainWorkspaceFiles.ConnectionKey(new BrainId(brain)), new ConfinedDiskStorage([new LocalRoot(LocalCloudNeuron.RootId, _workspace)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(),
             shape: ConfinedDiskShape.Workspace(null, WorkspaceNames.IsHiddenOrSecretSegment)));

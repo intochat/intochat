@@ -89,6 +89,7 @@ public sealed partial class ShippedSkillBundlesFacts
         string[] expectedCapabilityPacks =
         [
             LottieCreatorSkill.SkillId,
+            "intochat/engineering",
         ];
         foreach (var packId in expectedCapabilityPacks)
         {

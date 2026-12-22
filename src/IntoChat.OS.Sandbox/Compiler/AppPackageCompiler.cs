@@ -23,7 +23,7 @@ internal sealed class AppPackageCompiler
         global using System.Threading;
         global using System.Threading.Tasks;
         global using DigitalBrain;
-        global using DigitalBrain.Engine;
+        global using WeightedSynapse = DigitalBrain.Engine.WeightedSynapse;
         global using IntoChat.OS;
         global using IntoChat.OS.Rules;
         global using IntoChat.OS.Time;
@@ -74,10 +74,7 @@ internal sealed class AppPackageCompiler
     private readonly string _referencesFingerprint;
     private readonly ConcurrentDictionary<string, BehaviorScriptCompilation> _cache = new(StringComparer.Ordinal);
 
-    public AppPackageCompiler()
-        : this(null)
-    {
-    }
+    public AppPackageCompiler() : this(null) { }
 
     internal AppPackageCompiler(ReferenceSet? references)
     {

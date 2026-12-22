@@ -186,7 +186,7 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         for (var attempt = 0; attempt < 40; attempt++)
         {
             studioSnapshot?.Dispose();
-            studioSnapshot = await TryCallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "creative-studio" }, ct);
+            studioSnapshot = await TryCallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "figcraft" }, ct);
             if (studioSnapshot is not null &&
                 studioSnapshot.RootElement.TryGetProperty("controls", out var studioControls) &&
                 studioControls.GetArrayLength() > 0)
@@ -200,7 +200,7 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         using (studioSnapshot)
         {
             var controls = studioSnapshot!.RootElement.GetProperty("controls").EnumerateArray().ToArray();
-            Assert.True(controls.Length > 0, $"Expected controls for creative-studio, got snapshot: {studioSnapshot!.RootElement.GetRawText()}");
+            Assert.True(controls.Length > 0, $"Expected controls for figcraft, got snapshot: {studioSnapshot!.RootElement.GetRawText()}");
         }
     }
 

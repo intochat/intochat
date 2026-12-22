@@ -107,7 +107,7 @@ public sealed class InstalledAppsFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(FigCraftStudioScreen).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
 
         var brainId = new BrainId("local");
@@ -138,7 +138,7 @@ public sealed class InstalledAppsFacts
         var headlessKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "bg-sync").Key;
         var inoKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "ino").Key;
 
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(FigCraftStudioScreen).Assembly]);
         var proxies = new FakeNeuronProxies(new Dictionary<string, IApp>(StringComparer.Ordinal)
         {
             [notesKey] = notesAppProxy,
@@ -174,13 +174,20 @@ public sealed class InstalledAppsFacts
         Assert.Equal(2, files.Dock);
         Assert.Equal("compiled", files.Kind);
 
-        var studio = Assert.Single(tiles, t => t.Id == "creative-studio");
-        Assert.Equal("Creative Studio", studio.Title);
-        Assert.Equal("artcraft:artcraft", studio.Icon);
+        Assert.DoesNotContain(tiles, t => t.Id == "creative-studio");
+        Assert.DoesNotContain(tiles, t => t.Id == "artcraft");
+
+        var studio = Assert.Single(tiles, t => t.Id == "figcraft");
+        Assert.Equal("FigCraft", studio.Title);
+        Assert.Equal("artcraft:figcraft", studio.Icon);
         Assert.Equal("Studio", studio.Category);
         Assert.Null(studio.Dock);
         Assert.Equal(AppLaunch.Maximized, studio.Launch);
         Assert.Equal("compiled", studio.Kind);
+
+        var grid = Assert.Single(tiles, t => t.Id == "gridcraft");
+        Assert.Equal("GridCraft", grid.Title);
+        Assert.Equal("artcraft:gridcraft", grid.Icon);
 
         // Runtime app appears once with Kind == "runtime"
         var notes = Assert.Single(tiles, t => t.Id == "notes");

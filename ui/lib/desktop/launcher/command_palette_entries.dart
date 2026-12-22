@@ -125,8 +125,8 @@ extension _CommandPaletteEntries on _CommandPaletteState {
   }
 
   static int _compareApps(SmartAppTileSpec a, SmartAppTileSpec b) {
-    final sa = _sectionOrder[_CommandPaletteState._sectionForApp(a.id)] ?? 9;
-    final sb = _sectionOrder[_CommandPaletteState._sectionForApp(b.id)] ?? 9;
+    final sa = _sectionOrder[_CommandPaletteState._sectionForApp(a)] ?? 9;
+    final sb = _sectionOrder[_CommandPaletteState._sectionForApp(b)] ?? 9;
     if (sa != sb) return sa.compareTo(sb);
     final pa = _CommandPaletteState._pinnedIds.indexOf(a.id.toLowerCase());
     final pb = _CommandPaletteState._pinnedIds.indexOf(b.id.toLowerCase());
@@ -135,7 +135,7 @@ extension _CommandPaletteEntries on _CommandPaletteState {
   }
 
   CommandPaletteEntry _entryForApp(SmartAppTileSpec spec) {
-    final section = _CommandPaletteState._sectionForApp(spec.id);
+    final section = _CommandPaletteState._sectionForApp(spec);
     return CommandPaletteEntry(
       id: 'app:${spec.id}',
       label: _CommandPaletteState._plainName(spec),

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Engine;
@@ -11,7 +12,7 @@ public sealed class LocalDigitalBrainNeuronInvoker(
     InMemoryNeuronRuntime runtime,
     ISignalStream? signalStream = null) : IOrleansNeuronStreamInvoker
 {
-    private readonly SemaphoreSlim _mountLock = new(1, 1);
+    private readonly ConcurrentDictionary<NeuronId, SemaphoreSlim> _mountLocks = new();
 
     public async Task<JsonElement?> InvokeAsync(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
     {
@@ -86,7 +87,8 @@ public sealed class LocalDigitalBrainNeuronInvoker(
     {
         if (runtime.TryGetMountedNeuron(target, out _)) { return; }
 
-        await _mountLock.WaitAsync(ct);
+        var gate = _mountLocks.GetOrAdd(target, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
         try
         {
             if (runtime.TryGetMountedNeuron(target, out _)) { return; }
@@ -98,7 +100,7 @@ public sealed class LocalDigitalBrainNeuronInvoker(
         }
         finally
         {
-            _mountLock.Release();
+            gate.Release();
         }
     }
 }

@@ -83,7 +83,7 @@ internal sealed class OrleansHostNeuronContext : INeuronContext, INeuronSeat
 
     public Task PublishEphemeral(Signal signal) => Publish(signal);
 
-    public T Get<T>(NeuronId id) where T : class => NeuronProxy.Create<T>(id, new NeuronHopInvocationSink(_services.GetRequiredService<IInvocationSink>(), Id, _catalog.ResolveClass(Id.Type)));
+    public T Get<T>(NeuronId id) where T : class => NeuronProxy.Create<T>(id, new NeuronHopInvocationSink(_services.GetRequiredService<IInvocationSink>(), Id, _catalog.ResolveClass(Id.Type), _services.GetService<ICallerAmbient>()));
 
     public Type? ClassOf(string neuronType) => _catalog.ResolveClass(neuronType);
 
@@ -176,7 +176,7 @@ internal sealed class HostNeuronReminders : IReminders
         => Task.FromResult<IReadOnlyList<string>>([.. _names.Keys]);
 }
 
-internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId from, Type? fromClass) : IInvocationSink
+internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId from, Type? fromClass, ICallerAmbient? ambient = null) : IInvocationSink
 {
     public async Task<System.Text.Json.JsonElement?> Invoke(NeuronId target, IntoChat.OS.Invocation.RuntimeInvocation call, CancellationToken cancellationToken)
     {
@@ -204,11 +204,12 @@ internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId fr
 
     private IDisposable EnterHop()
     {
-        var current = OrleansCallerAmbient.Instance.Current;
+        var carrier = ambient as ICallerCarrier ?? OrleansCallerAmbient.Instance;
+        var current = (ambient ?? OrleansCallerAmbient.Instance).Current ?? OrleansCallerAmbient.Instance.Current;
         var next = current is not null
             ? current.Hop(via: from, inside: true, from: from, fromClass: fromClass)
             : Caller.OfKernel(from.Brain, via: from);
-        return OrleansCallerAmbient.Instance.Enter(next);
+        return carrier.Enter(next);
     }
 }
 

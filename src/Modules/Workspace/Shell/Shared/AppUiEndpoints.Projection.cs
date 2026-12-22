@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Modules.Apps;
@@ -8,7 +7,9 @@ using IntoChat.OS.Modules.Flutter.Workspace;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Flutter;
@@ -28,13 +29,14 @@ internal static partial class AppUiEndpoints
 
     internal static async Task<IResult> ReadDesktopProjection(
         INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
-        ILogger? logger = null, PinVaultStatusReader? pinVaultReader = null)
+        ILogger? logger = null, PinVaultStatusReader? pinVaultReader = null,
+        FeatureCatalog? catalog = null, IConfiguration? configuration = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person reads the desktop projection."); }
         if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope)) { throw new UnauthorizedAccessException("The desktop projection belongs to another brain."); }
 
         var brainId = new BrainId(scope);
-        var tiles = await ReadOptionalTilesAsync(brain, brainId, logger, ct);
+        var tiles = await ReadOptionalTilesAsync(brain, brainId, caller, catalog, configuration, logger, ct);
         var ws = await ReadOptionalWorkspaceAsync(brain, brainId, logger, ct);
         var (stylePreset, barLayout, settings) = await ReadOptionalStyleAsync(brain, brainId, logger, ct);
         var (companionMascotId, companionOrbEnabled) = await ReadOptionalCompanionAsync(brain, brainId, settings, logger, ct);
@@ -131,10 +133,16 @@ internal static partial class AppUiEndpoints
         return true;
     }
 
-    private static async Task<AppTile[]> ReadOptionalTilesAsync(INeuronProxies brain, BrainId brainId, ILogger? logger, CancellationToken ct)
+    private static async Task<AppTile[]> ReadOptionalTilesAsync(
+        INeuronProxies brain, BrainId brainId, Caller caller, FeatureCatalog? catalog,
+        IConfiguration? configuration, ILogger? logger, CancellationToken ct)
     {
         try { return await brain.Get<IInstalledApps>(new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { if (logger is not null) { LogInstalledAppsUnavailable(logger, ex); } return []; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (logger is not null) { LogInstalledAppsUnavailable(logger, ex); }
+            return catalog is null ? [] : await InstalledAppsNeuron.ReadTilesAsync(null, null, caller, brainId.Value, catalog, new AppVisibilityPolicy(configuration), logger ?? NullLogger.Instance);
+        }
     }
 
     private static async Task<WorkspaceState?> ReadOptionalWorkspaceAsync(INeuronProxies brain, BrainId brainId, ILogger? logger, CancellationToken ct)
@@ -201,7 +209,7 @@ internal static partial class AppUiEndpoints
             ? known.Title
             : (string.IsNullOrWhiteSpace(id) ? "App" : char.ToUpperInvariant(id[0]) + id[1..]);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IInstalledApps unavailable when projecting shell.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "IInstalledApps unavailable when projecting shell; falling back to compiled FeatureCatalog.")]
     private static partial void LogInstalledAppsUnavailable(ILogger logger, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional IWorkspace unavailable when projecting shell.")]

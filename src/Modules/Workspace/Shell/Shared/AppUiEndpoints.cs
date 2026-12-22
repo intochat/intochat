@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Components;
@@ -18,6 +17,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using HostSafeRelativePath = IntoChat.OS.Host.Primitives.SafeRelativePath;
 
@@ -132,8 +132,9 @@ internal static partial class AppUiEndpoints
     {
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
-            [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<PinVaultStatusReader> pinVaultReaders, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault()))
+            [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<PinVaultStatusReader> pinVaultReaders,
+            [FromServices] IEnumerable<FeatureCatalog> catalogs, [FromServices] IConfiguration configuration, CancellationToken ct)
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault(), catalogs.FirstOrDefault(), configuration))
             .WithMetadata(GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));

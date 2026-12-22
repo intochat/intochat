@@ -12,6 +12,8 @@ using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.UI;
 
@@ -46,7 +48,7 @@ public sealed class StudioAndCraftReactorFacts
     [Fact]
     public void CreativeStudioAndMarkdrawExplorersVerifyAllCreativeAggregates()
     {
-        var studioGraph = AggregateExplorer<CreativeStudioAppState>.ExploreScreen<CreativeStudioApp>(maxStates: 32).EnsureHealthy();
+        var studioGraph = AggregateExplorer<CreativeStudioAppState>.ExploreScreen<PhotoCraftStudioScreen>(maxStates: 32).EnsureHealthy();
         Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("SwitchStudio(\"photocraft\")", StringComparison.Ordinal));
         Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("SwitchStudio(\"filmcraft\")", StringComparison.Ordinal));
         Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"mcp\")", StringComparison.Ordinal));
@@ -62,33 +64,34 @@ public sealed class StudioAndCraftReactorFacts
     }
 
     [Fact]
-    public async Task All17CreativeStudioProfilesRenderCleanStudioAppShellInWasmAndNativeMcpModes()
+    public async Task All16StandaloneArtCraftStudioProfilesRenderCleanStudioAppShellInWasmAndNativeMcpModes()
     {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
-        os.Register(typeof(CreativeStudioApp).Assembly);
-        var installed = await os.Install<CreativeStudioApp>();
-        var app = installed.App;
-        Assert.Equal(17, IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All.Count);
+        os.Register(typeof(PhotoCraftStudioScreen).Assembly);
+        var studios = IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All
+            .Where(static d => !string.Equals(d.Id, IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.HubId, StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(16, studios.Length);
 
-        foreach (var descriptor in IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All)
+        foreach (var descriptor in studios)
         {
             var initialState = CreativeStudioAppState.For(descriptor.Id);
             Assert.Equal("wasm-ui", initialState.ExecutionMode);
 
-            var wasmView = app.PreviewView(initialState);
-            var wasmJson = JsonSerializer.Serialize(wasmView, RuntimeProtocol.OptionsFor(typeof(View)));
-            if (string.Equals(descriptor.Id, IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.HubId, StringComparison.Ordinal))
-            {
-                Assert.DoesNotContain("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
-                Assert.Contains("studio-photocraft", wasmJson, StringComparison.Ordinal);
-            }
-            else
-            {
-                Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
-            }
+            var screenType = typeof(PhotoCraftStudioScreen).Assembly.GetTypes()
+                .Single(t => !t.IsAbstract && typeof(ArtCraftStudioScreen).IsAssignableFrom(t)
+                    && t.GetCustomAttributes(typeof(NeuronAttribute), inherit: false).OfType<NeuronAttribute>()
+                        .Any(a => a.Type == $"app.{descriptor.Id}"));
+            var screenInstance = (ArtCraftStudioScreen)ActivatorUtilities.CreateInstance(os.Services, screenType);
 
-            var mcpView = app.PreviewView(initialState with { ExecutionMode = "mcp" });
+            var wasmView = screenInstance.PreviewView(initialState);
+            var wasmJson = JsonSerializer.Serialize(wasmView, RuntimeProtocol.OptionsFor(typeof(View)));
+            Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+
+            var mcpView = screenInstance.PreviewView(initialState with { ExecutionMode = "mcp" });
             var json = JsonSerializer.Serialize(mcpView, RuntimeProtocol.OptionsFor(typeof(View)));
             Assert.Contains("\"kind\":\"appShell\"", json, StringComparison.Ordinal);
             Assert.DoesNotContain("data:image/png;base64,", json, StringComparison.Ordinal);
@@ -100,13 +103,13 @@ public sealed class StudioAndCraftReactorFacts
     }
 
     [Fact]
-    public async Task CalculatorDataStudioCreativeStudioAndMarkdrawInteractiveKitCommandsWorkEndToEnd()
+    public async Task CalculatorDataStudioPhotoCraftAndMarkdrawInteractiveKitCommandsWorkEndToEnd()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
         os.Register(typeof(DataStudioApp).Assembly);
-        os.Register(typeof(CreativeStudioApp).Assembly);
+        os.Register(typeof(PhotoCraftStudioScreen).Assembly);
         os.Register(typeof(MarkdrawApp).Assembly);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
 
@@ -129,14 +132,10 @@ public sealed class StudioAndCraftReactorFacts
         var sampleJson = JsonSerializer.Serialize(sampleRendered, RuntimeProtocol.OptionsFor(typeof(View)));
         Assert.DoesNotContain("\"mono\":true", sampleJson, StringComparison.Ordinal);
 
-        // 3. CreativeStudio (PhotoCraft profile) & Markdraw: direct DDD UI button activations update aggregate state
-        var studioId = new NeuronId(brain, "app.creative-studio", "main");
+        var studioId = new NeuronId(brain, "app.photocraft", "main");
         var studio = os.Get<IScreen>(studioId);
         _ = (await studio.Open())!;
-        await studio.Click("mode-mcp");
-        await os.Idle();
-        _ = (await studio.Open())!;
-        await studio.Click("switch-studio-photocraft");
+        await studio.Request(new CreativeStudioSwitchMode("mcp"));
         await os.Idle();
         _ = (await studio.Open())!;
         await studio.Click("toggle-layer-0");

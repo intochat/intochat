@@ -22,43 +22,20 @@ public sealed class ArtCraftMultiWindowAnd3dBackendFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task ArtCraftHubScreen_RendersPureLauncherAndEveryStudioTileEmitsOpenWindowIntent()
-    {
-        await using var os = TestOS.Local();
-        os.RegisterCatalog();
-        os.Register(typeof(ArtCraftHubScreen).Assembly);
-        os.Register<WorkspaceNeuron>();
-
-        var hub = await os.Install<ArtCraftHubScreen>();
-        var view = hub.App.PreviewView(new CreativeStudioAppState());
-        var json = JsonSerializer.Serialize(view, RuntimeProtocol.OptionsFor(typeof(View)));
-
-        Assert.Equal("ArtCraft", view.Title);
-        Assert.DoesNotContain("\"kind\":\"webBrowser\"", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("studio-picker", json, StringComparison.Ordinal);
-
-        var studios = ArtCraftCatalog.All.Where(static s => s.Id != ArtCraftCatalog.HubId).ToArray();
-        Assert.Equal(16, studios.Length);
-
-        foreach (var studio in studios)
-        {
-            Assert.Contains($"\"key\":\"studio-{studio.Id}\"", json, StringComparison.Ordinal);
-            Assert.Contains($"os://window/open?app={studio.Id}", json, StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
     public async Task All16StandaloneArtCraftStudioScreens_ResolveDistinctScreens_OpenIndependentWindows_AndRenderFramelessCanvas()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
-        os.Register(typeof(ArtCraftHubScreen).Assembly);
+        os.Register(typeof(PhotoCraftStudioScreen).Assembly);
         os.Register<WorkspaceNeuron>();
 
         var studios = ArtCraftCatalog.All.Where(static s => s.Id != ArtCraftCatalog.HubId).ToArray();
         Assert.Equal(16, studios.Length);
+
+        Assert.True(AppAliases.IsRetired("creative-studio"));
+        Assert.True(AppAliases.IsRetired("artcraft"));
 
         foreach (var studio in studios)
         {

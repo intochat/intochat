@@ -44,10 +44,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
     final result = <SmartAppTileSpec>[];
     for (final spec in widget.apps) {
       final norm = normalizeOsAppId(spec.id);
-      if (norm == 'artcraft') continue;
-      if (craftStudioAppIds.contains(norm) && norm != 'creative-studio') {
-        continue;
-      }
+      if (norm == 'artcraft' || norm == 'creative-studio') continue;
       if (!seenIds.add(norm)) continue;
       if (!_showDeveloperTools && isDeveloperOrOnDemandApp(norm)) {
         continue;

@@ -29,7 +29,7 @@ public sealed record CreativeStudioSkillDescriptor(
     string FeatureFileName,
     IReadOnlyList<CreativeStudioBehaviorScript> Scripts)
 {
-    public AppBundle AppBundle => CreativeStudioApp.Bundle;
+    public AppBundle AppBundle => FigCraftStudioScreen.Bundle;
 
     public string ReadFeatureSpec() => CreativeStudioSkill.ReadEmbeddedResource(FeatureFileName);
 
@@ -40,8 +40,8 @@ public sealed record CreativeStudioSkillDescriptor(
         string[] requiredContracts = ["ai.llm", "conversation", "apps.artcraft-engine", "control.canvas"];
         ExperienceOwnerRule[] rules = [new("Creative Studio Routing", "Route multi-channel creative briefs through @creative-director and specialized ArtCraft studios.", 9)];
         return StudioSkillBundleBuilder.FinalizeSignedBundle(
-            Id, Title, Description, AppBundle.Manifest.Icon ?? "artcraft:artcraft", "Experience",
-            requiredContracts, scripts, features, 0.0, 0.0, 0.0, "intochat", [CreativeStudioApp.AppName], rules);
+            Id, Title, Description, AppBundle.Manifest.Icon ?? "artcraft:figcraft", "Experience",
+            requiredContracts, scripts, features, 0.0, 0.0, 0.0, "intochat", [], rules);
     }
 }
 
@@ -84,8 +84,8 @@ public static class CreativeStudioSkill
         Id,
         Title,
         Version,
-        "On-demand Creative Studio Skill Pack pairing unified ArtCraft studio multiplexing with 4 coordinated creative agent behaviors.",
-        typeof(CreativeStudioApp),
+        "On-demand Creative Studio Skill Pack pairing standalone ArtCraft studio windows with 4 coordinated creative agent behaviors.",
+        typeof(FigCraftStudioScreen),
         FeatureFileName,
         Scripts);
 
