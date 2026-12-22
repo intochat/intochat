@@ -1,7 +1,6 @@
 using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Host.ServiceDefaults;
+using IntoChat.OS.Modules.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

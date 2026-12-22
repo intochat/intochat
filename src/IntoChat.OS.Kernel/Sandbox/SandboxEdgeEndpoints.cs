@@ -6,7 +6,7 @@ namespace IntoChat.OS.Kernel.Sandbox;
 
 internal static partial class SandboxEdgeEndpoints
 {
-    internal sealed partial record EdgeSignalAck(bool Forwarded, string Signal);
+    internal sealed partial record EdgeSignalAck(bool Forwarded, string Signal, string? CauseId = null);
     internal sealed partial record EdgeLogAck(bool Logged);
     internal sealed partial record EdgeStreamError(string Error);
     internal sealed partial record EdgeInvokeOutcome(int StatusCode, SandboxInvokeResponse Response);
@@ -19,6 +19,7 @@ internal static partial class SandboxEdgeEndpoints
         group.MapPost("/invoke", HandleInvokeAsync);
         group.MapPost("/signals", HandleSignalAsync);
         group.MapPost("/logs", HandleLog);
+        MapBrainEndpoints(group);
     }
 
     private static async Task<IResult> HandleInvokeAsync(
@@ -63,7 +64,8 @@ internal static partial class SandboxEdgeEndpoints
         }
 
         await bridge.ForwardSignalAsync(identity.BrainId, request.SignalName, request.PayloadJson, ct).ConfigureAwait(false);
-        return Results.Json(new EdgeSignalAck(true, request.SignalName), SandboxEdgeJsonContext.Default.EdgeSignalAck);
+        var causeId = await TrySendToOrleansBrainAsync(identity.BrainId, request.SignalName, request.PayloadJson, services, ct).ConfigureAwait(false);
+        return Results.Json(new EdgeSignalAck(true, request.SignalName, causeId.ToString()), SandboxEdgeJsonContext.Default.EdgeSignalAck);
     }
 
     private static IResult HandleLog(

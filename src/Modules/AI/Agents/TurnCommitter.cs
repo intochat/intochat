@@ -1,10 +1,10 @@
 using System.Text;
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents;

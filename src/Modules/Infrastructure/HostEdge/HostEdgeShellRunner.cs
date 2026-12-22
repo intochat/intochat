@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using IntoChat.OS.Access;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Logging;
 
@@ -56,7 +56,7 @@ internal static partial class HostEdgeShellRunner
     }
 
     public static async Task ExecuteBackgroundAsync(
-        IWork? workProxy,
+        IOrchestrator? orchestrator,
         EdgeAuthority? edgeAuthority,
         Caller caller,
         string workId,
@@ -71,12 +71,12 @@ internal static partial class HostEdgeShellRunner
         try
         {
             var result = await RunAsync(command, shell, directory, environment, timeoutSeconds, CancellationToken.None).ConfigureAwait(false);
-            await ReportWorkResultAsync(workProxy, workId, result).ConfigureAwait(false);
+            await ReportWorkResultAsync(orchestrator, result).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or Win32Exception)
         {
             if (logger is not null) { LogBackgroundFailed(logger, ex, workId); }
-            if (workProxy is not null) { await workProxy.Fail(workId, ex.Message, CancellationToken.None).ConfigureAwait(false); }
+            if (orchestrator is not null) { _ = await orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: ex.Message), CancellationToken.None).ConfigureAwait(false); }
         }
     }
 
@@ -101,21 +101,21 @@ internal static partial class HostEdgeShellRunner
         return OperatingSystem.IsWindows() ? "cmd" : "sh";
     }
 
-    private static async Task ReportWorkResultAsync(IWork? workProxy, string workId, ShellRunResult result)
+    private static async Task ReportWorkResultAsync(IOrchestrator? orchestrator, ShellRunResult result)
     {
-        if (workProxy is null)
+        if (orchestrator is null)
         {
             return;
         }
 
         if (result.ExitCode == 0 && !result.TimedOut)
         {
-            await workProxy.Complete(workId, CancellationToken.None).ConfigureAwait(false);
+            _ = await orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed), CancellationToken.None).ConfigureAwait(false);
             return;
         }
 
         var detail = string.IsNullOrWhiteSpace(result.StandardError) ? $"Exit code {result.ExitCode}" : result.StandardError;
-        await workProxy.Fail(workId, detail, CancellationToken.None).ConfigureAwait(false);
+        _ = await orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: detail), CancellationToken.None).ConfigureAwait(false);
     }
 
     private static string NormalizeShellMode(string requested)

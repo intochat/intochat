@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using IntoChat.OS.Contracts;
+using IntoChat.OS.Modules.AI;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -56,10 +57,10 @@ public interface IPersonalMemory
     Task<string> QueueArchiveImport(string attachmentId, string? fileName = null, string? conversationKey = null, CancellationToken ct = default);
 
     [Description("List active and completed background memory import jobs and their live progress (done/total/phase).")]
-    [ReadOnlyCall, Interleaves] Task<WorkSnapshot[]> ListImports(CancellationToken ct = default);
+    [ReadOnlyCall, Interleaves] Task<Orchestration[]> ListImports(CancellationToken ct = default);
 
-    [Description("Cancel a running or blocked background memory import job by its workId or attachmentId.")]
-    Task<WorkSnapshot?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default);
+    [Description("Cancel a running or blocked background memory import job by its orchestrationId or attachmentId.")]
+    Task<Orchestration?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default);
 }
 
 public sealed record MemoryBatchItem(string MemoryId, MemoryEntryWrite Entry);

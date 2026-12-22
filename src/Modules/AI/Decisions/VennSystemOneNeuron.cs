@@ -1,7 +1,7 @@
 using IntoChat.OS.Graph;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Venn;
 

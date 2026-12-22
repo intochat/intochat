@@ -1,5 +1,4 @@
 using IntoChat.OS.Brains;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
@@ -7,6 +6,7 @@ using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Neurons;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

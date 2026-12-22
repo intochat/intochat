@@ -27,12 +27,7 @@ public static class ShippedSkillCatalog
     private static readonly Lazy<IReadOnlyList<SkillBundle>> CapabilityPacksCached = new(static () => MergeBundles(
         SeedBundlesCached.Value.Where(static b => b.CompiledHeads.Length == 0),
         LoadSafe(
-            static () => SwarmOrchestratorSkill.Bundle,
-            static () => SelfHostingFactorySkill.Bundle,
-            static () => LottieCreatorSkill.Bundle,
-            static () => MissionPlannerSkill.Bundle,
-            static () => DisciplinedExecutorSkill.Bundle,
-            static () => RuntimeSentinelSkill.Bundle)));
+            static () => LottieCreatorSkill.Bundle)));
 
     private static IReadOnlyList<SkillBundle> LoadSignedSeedBundles()
     {

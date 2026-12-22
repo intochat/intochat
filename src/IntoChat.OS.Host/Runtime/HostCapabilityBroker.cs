@@ -1,5 +1,4 @@
 using System.Reflection;
-using DigitalBrain;
 using IntoChat.OS.Capabilities;
 using IntoChat.OS.Capabilities.Connections.Broker;
 using IntoChat.OS.Capabilities.Identity;

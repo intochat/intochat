@@ -31,7 +31,6 @@ public static class CodebaseScenarios
         [
             new Act(".", CodebaseAliases.Refresh, Args(new { })),
             new Expect(".", "Tasks"),
-            new Expect(".", "IWork tasks"),
         ]);
 
     public static IReadOnlyList<UiScenario> All(string repository) =>

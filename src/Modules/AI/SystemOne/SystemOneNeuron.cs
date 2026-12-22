@@ -1,10 +1,10 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.AI.SystemOne.Signals;
 using IntoChat.OS.Modules.AI.Venn;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI;

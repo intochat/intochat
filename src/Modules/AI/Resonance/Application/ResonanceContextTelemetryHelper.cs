@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using IntoChat.OS.Graph;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 

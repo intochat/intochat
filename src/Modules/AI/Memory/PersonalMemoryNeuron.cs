@@ -1,8 +1,9 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -160,27 +161,26 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
         return $"Queued SQLite memory import for '{effectiveName}' ({cleanId}). Call ai_personal_memory_list_imports to track live progress.";
     }
 
-    public async Task<WorkSnapshot[]> ListImports(CancellationToken ct = default)
+    public async Task<Orchestration[]> ListImports(CancellationToken ct = default)
     {
         RequireSameBrain();
-        if (Context.ClassOf("ai.work") is null) { return []; }
+        if (Context.ClassOf("ai.orchestrator") is null) { return []; }
         using var scope = EnterModuleScope();
-        return [.. (await Brain.Get<IWork>().List(ct)).Where(static w => w.Owner.Contains("memory-import", StringComparison.OrdinalIgnoreCase))];
+        return [.. (await Brain.Get<IOrchestrator>().Active(includeRecentTerminal: true, ct)).Where(static w => w.Owner.Contains("memory-import", StringComparison.OrdinalIgnoreCase))];
     }
 
-    public async Task<WorkSnapshot?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default)
+    public async Task<Orchestration?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default)
     {
         RequireSameBrain();
-        if (string.IsNullOrWhiteSpace(workIdOrAttachmentId) || Context.ClassOf("ai.work") is null) { return null; }
+        if (string.IsNullOrWhiteSpace(workIdOrAttachmentId) || Context.ClassOf("ai.orchestrator") is null) { return null; }
         var target = workIdOrAttachmentId.Trim();
         using var scope = EnterModuleScope();
-        var work = Brain.Get<IWork>();
-        var match = (await work.List(ct))
+        var match = (await Brain.Get<IOrchestrator>().Active(includeRecentTerminal: true, ct))
             .Where(static w => w.Owner.Contains("memory-import", StringComparison.OrdinalIgnoreCase))
-            .LastOrDefault(w => string.Equals(w.WorkId, target, StringComparison.OrdinalIgnoreCase)
+            .LastOrDefault(w => string.Equals(w.Id, target, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(w.Key, target, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(w.Title, target, StringComparison.OrdinalIgnoreCase));
-        return match is null ? null : await work.Cancel(match.WorkId, reason ?? "Cancelled via personal memory", ct);
+        return match is null ? null : await Brain.Get<IOrchestrator>(match.Id).Steer(new OrchestrationSteer(SteerAction.Cancel, Input: reason ?? "Cancelled via personal memory"), ct);
     }
 
     public async Task<int> Index(MemoryCollection collection, MemoryDocument[] documents, CancellationToken ct = default)

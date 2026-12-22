@@ -1,9 +1,9 @@
 using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

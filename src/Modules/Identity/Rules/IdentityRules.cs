@@ -1,5 +1,5 @@
-using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.Modules.Identity.Rules;
 

@@ -1,11 +1,10 @@
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Errors;
+using IntoChat.OS.Modules.Postgres.Tables.Signals;
 using IntoChat.OS.Neurons;
 using IntoChat.OS.State;
-using IntoChat.OS.Modules.Postgres.Tables.Signals;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

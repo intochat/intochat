@@ -60,7 +60,7 @@ public sealed record AppBundle(
         var type = typeof(TApp);
         var componentId = new ComponentId("app." + name);
         var component = ComponentManifests.Of(type) ?? ComponentManifests.Of(componentId);
-        var baseManifest = component is not null ? AppManifest.From(component) : new AppManifest(name, string.Empty, [], [], []);
+        var baseManifest = component is not null ? AppManifest.From(component) : FromScreenAttribute(type, name);
         var manifest = baseManifest with
         {
             Description = !string.IsNullOrWhiteSpace(description) ? description : baseManifest.Description,
@@ -89,5 +89,18 @@ public sealed record AppBundle(
             return new OperationSpec(op.Name, op.Description, signalType, paramsJson, signalType is not null ? alias : null);
         }).ToArray();
         ComponentManifests.Register(type, new ComponentManifest(componentId, Face: component?.Face, Operations: specs));
+    }
+
+    public static AppManifest FromScreenAttribute(Type type, string fallbackName)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        var screen = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<IntoChat.OS.UI.ScreenAttribute>(type, inherit: false);
+        var desc = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>(type, inherit: false)?.Description ?? string.Empty;
+        var title = !string.IsNullOrWhiteSpace(screen?.Title) ? screen.Title! : fallbackName;
+        var dock = screen is { Dock: >= 0 } ? (int?)screen.Dock : null;
+        var launch = screen?.Launch ?? IntoChat.OS.UI.AppLaunch.Windowed;
+        var isStudio = string.Equals(screen?.Category, "Studio", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(screen?.Category, "Studios", StringComparison.OrdinalIgnoreCase);
+        return new AppManifest(title, desc, [], [], [], Icon: screen?.Icon, Dock: dock, Studio: isStudio, Category: screen?.Category, Launch: launch);
     }
 }

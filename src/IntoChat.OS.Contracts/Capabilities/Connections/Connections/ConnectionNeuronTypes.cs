@@ -1,6 +1,6 @@
+using System.Reflection;
 using IntoChat.OS.Modules;
 using IntoChat.OS.Neurons;
-using System.Reflection;
 
 namespace IntoChat.OS.Capabilities.Connections;
 

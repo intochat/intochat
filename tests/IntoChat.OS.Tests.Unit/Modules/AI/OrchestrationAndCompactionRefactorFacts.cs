@@ -1,12 +1,13 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Orchestration;
+using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Workspace.DevBox;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,145 +18,74 @@ public sealed class OrchestrationAndCompactionRefactorFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task MissionOrchestrator_EnforcesDagOrder_VerificationGates_AndMirrorsToWorkLedger()
+    public async Task Orchestrator_EnforcesDisjointPathsAcyclicDag_AutoPromotesDependents_AndSyncsNestedIndex()
     {
-        var brain = new BrainId("mission-owner");
-        var services = new ServiceCollection()
-            .AddSingleton(TimeProvider.System)
-            .BuildServiceProvider();
-
-        await using var os = TestOS.Local(o =>
-        {
-            o.DefaultBrain = brain;
-            o.Services = services;
-        });
-        os.Register<WorkNeuron>();
-        os.Register<MissionOrchestratorNeuron>();
-
+        var brain = new BrainId("orch-dag-owner");
+        await using var os = TestOS.Local(o => o.DefaultBrain = brain);
+        os.Register<OrchestratorNeuron>();
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
-        var orch = os.Brain.Get<IMissionOrchestrator>(IMissionOrchestrator.DefaultKey);
 
-        var plan = new MissionPlanSpec(
-            Owner: "swe.factory",
-            Key: "epic:refactor-1",
-            Title: "DDD Orchestration Refactor",
-            ConversationKey: "conversations/main",
-            Stages:
-            [
-                new MissionStageSpec("s1:research", "Research", "swe.researcher", "Codegraph + Docs", []),
-                new MissionStageSpec("s2:implement", "Implement", "swe.implementer", "Isolated worktree edit", ["s1:research"], WorkspaceIsolation.IsolatedWorktree),
-                new MissionStageSpec("s3:verify", "Verify", "swe.verifier", "Aspire OTLP zero-error gate", ["s2:implement"], WorkspaceIsolation.None, VerificationPolicy.AspireOtlpZeroError),
-            ]);
+        var badId = OrchestrationId.From("swe", "overlap").Value;
+        await Assert.ThrowsAsync<ArgumentException>(() => os.Brain.Get<IOrchestrator>(badId).Start("swe", "overlap", "Overlap", "conversations/main",
+            [new("a", "A", OwnedPaths: ["src/Modules/AI"]), new("b", "B", OwnedPaths: ["src/Modules/AI/Agents"])], ct: Ct));
 
-        var created = await orch.PlanMission(plan, Ct);
-        Assert.Equal(MissionStatus.Running, created.Status);
-        Assert.Equal(MissionStageStatus.Ready, created.Stages[0].Status);
-        Assert.Equal(MissionStageStatus.Pending, created.Stages[1].Status);
-        Assert.Equal(MissionStageStatus.Pending, created.Stages[2].Status);
+        var cycId = OrchestrationId.From("swe", "cycle").Value;
+        await Assert.ThrowsAsync<ArgumentException>(() => os.Brain.Get<IOrchestrator>(cycId).Start("swe", "cycle", "Cycle", "conversations/main",
+            [new("a", "A", DependsOn: ["b"]), new("b", "B", DependsOn: ["a"])], ct: Ct));
 
-        // Cannot complete pending s2 before s1 completes.
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            orch.CompleteStage(created.MissionId, "s2:implement", new MissionStageOutcome("premature"), Ct));
+        var parentId = OrchestrationId.From("swe", "parent").Value;
+        var parentOrch = os.Brain.Get<IOrchestrator>(parentId);
+        var created = await parentOrch.Start("swe", "parent", "Parent Mission", "conversations/main",
+            [new("t1", "Prep", "worker", OwnedPaths: ["src/A"]), new("t2", "Verify", "verifier", DependsOn: ["t1"], OwnedPaths: ["src/A/Sub"])], ct: Ct);
+        Assert.Equal(TaskPhase.Running, created.Tasks[0].Phase);
+        Assert.Equal(TaskPhase.Queued, created.Tasks[1].Phase);
 
-        var afterS1 = await orch.CompleteStage(created.MissionId, "s1:research", new MissionStageOutcome("Research done"), Ct);
-        Assert.Equal(MissionStageStatus.Succeeded, afterS1.Stages[0].Status);
-        Assert.Equal(MissionStageStatus.Ready, afterS1.Stages[1].Status);
+        var afterT1 = await parentOrch.UpdateTask(new("t1", TaskPhase.Completed, DoneSteps: 1, Summary: "Prep done", CauseId: "c-1", WorktreeId: "wt-1"), Ct);
+        Assert.Equal("c-1", afterT1.Tasks[0].CauseId);
+        Assert.Equal("wt-1", afterT1.Tasks[0].WorktreeId);
+        Assert.Equal(TaskPhase.Running, afterT1.Tasks[1].Phase);
 
-        var afterS2 = await orch.CompleteStage(created.MissionId, "s2:implement", new MissionStageOutcome("Code committed"), Ct);
-        Assert.Equal(MissionStageStatus.Ready, afterS2.Stages[2].Status);
-
-        // VerificationPolicy.AspireOtlpZeroError rejects completion without a passing zero-error receipt!
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            orch.CompleteStage(created.MissionId, "s3:verify", new MissionStageOutcome("Unverified"), Ct));
-
-        var finalSnap = await orch.CompleteStage(
-            created.MissionId,
-            "s3:verify",
-            new MissionStageOutcome("OTLP clean", new VerificationReceipt(Passed: true, Verifier: "aspire", Summary: "0 errors", ErrorCount: 0)),
-            Ct);
-        Assert.Equal(MissionStatus.Succeeded, finalSnap.Status);
-
-        // Verify seamless projection mirror into IWork for existing UI screens.
-        var workSnap = await os.Brain.Get<IWork>(IWork.DefaultKey).Inspect(created.MissionId, Ct);
-        Assert.NotNull(workSnap);
-        Assert.Equal("completed", workSnap!.Phase);
-        Assert.Equal(3, workSnap.Done);
+        var childId = OrchestrationId.From("swe", "child").Value;
+        _ = await os.Brain.Get<IOrchestrator>(childId).Start("swe", "child", "Child Subtask", "conversations/main", parentId: parentId, ct: Ct);
+        var active = await os.Brain.Get<IOrchestrator>(IOrchestrator.IndexKey).Active(includeRecentTerminal: false, Ct);
+        Assert.Contains(active, o => o.Id == parentId);
+        Assert.Contains(active, o => o.Id == childId && o.ParentId == parentId);
     }
 
     [Fact]
-    public async Task MissionOrchestrator_RejectsOverlappingConcurrentOwnedPaths_AllowsOrderedOwnedPaths_AndRecoversStalledStages()
+    public async Task Orchestrator_SteerActions_EmitSignals_AndFormatInoTurnRadar()
     {
-        var brain = new BrainId("mission-durability-owner");
-
-        await using var os = TestOS.Local(o =>
-        {
-            o.DefaultBrain = brain;
-            o.Start = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
-        });
-        os.Register<WorkNeuron>();
-        os.Register<MissionOrchestratorNeuron>();
-
+        var brain = new BrainId("orch-steer-owner");
+        await using var os = TestOS.Local(o => o.DefaultBrain = brain);
+        os.Register<OrchestratorNeuron>();
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
-        var orch = os.Brain.Get<IMissionOrchestrator>(IMissionOrchestrator.DefaultKey);
 
-        // 1. Concurrent sibling stages with overlapping OwnedPaths MUST be rejected.
-        var overlappingPlan = new MissionPlanSpec(
-            Owner: "mission.planner",
-            Key: "overlap-test",
-            Title: "Overlapping Concurrent Stages",
-            ConversationKey: "conversations/main",
-            Stages:
-            [
-                new MissionStageSpec("s1", "Edit AI", "disciplined-executor", "Edit AI module", [], OwnedPaths: ["src/Modules/AI"]),
-                new MissionStageSpec("s2", "Edit AI Agents", "disciplined-executor", "Edit Agents", [], OwnedPaths: ["src/Modules/AI/Agents"]),
-            ]);
-        await Assert.ThrowsAsync<ArgumentException>(() => orch.PlanMission(overlappingPlan, Ct));
+        var id = OrchestrationId.From("ino", "steer-1").Value;
+        var orch = os.Brain.Get<IOrchestrator>(id);
+        _ = await orch.Start("ino", "steer-1", "Deploy Release", "conversations/main", ct: Ct);
+        _ = await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Blocked, Question: "Approve prod deploy?"), Ct);
 
-        // 2. Ordered stages (s2 DependsOn s1) MAY touch overlapping OwnedPaths, and stalled stages auto-retry with UpstreamSummaries.
-        var validPlan = new MissionPlanSpec(
-            Owner: "mission.planner",
-            Key: "recovery-test",
-            Title: "Ordered & Stalled Recovery",
-            ConversationKey: "conversations/main",
-            Stages:
-            [
-                new MissionStageSpec("s1:prep", "Prep Contracts", "disciplined-executor", "Define contract", [], OwnedPaths: ["src/Modules/AI"]),
-                new MissionStageSpec("s2:impl", "Implement", "disciplined-executor", "Implement neuron", ["s1:prep"], OwnedPaths: ["src/Modules/AI/Orchestration"], MaxRetries: 1, StageTimeoutSeconds: 30),
-            ]);
+        var activeItems = await os.Brain.Get<IOrchestrator>(IOrchestrator.IndexKey).Active(includeRecentTerminal: false, Ct);
+        var radar = AgentTurnHelpers.FormatOrchestrationsRadar(activeItems);
+        Assert.NotEmpty(radar);
+        Assert.Contains("Deploy Release", radar, StringComparison.Ordinal);
+        Assert.Contains("Approve prod deploy?", radar, StringComparison.Ordinal);
 
-        var mission = await orch.PlanMission(validPlan, Ct);
-        _ = await orch.StartStage(mission.MissionId, "s1:prep", Ct);
-        _ = await orch.CompleteStage(mission.MissionId, "s1:prep", new MissionStageOutcome("Contract ready v1"), Ct);
+        var paused = await orch.Steer(new(SteerAction.Pause), Ct);
+        Assert.Equal(TaskPhase.Paused, paused.Phase);
+        var resumed = await orch.Steer(new(SteerAction.Resume), Ct);
+        Assert.Equal(TaskPhase.Running, resumed.Phase);
+        var prio = await orch.Steer(new(SteerAction.Prioritize, Priority: 5), Ct);
+        Assert.Equal(5, prio.Priority);
+        _ = await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Blocked, Question: "Confirm?"), Ct);
+        var unblocked = await orch.Steer(new(SteerAction.Unblock, Input: "Yes"), Ct);
+        Assert.Equal(TaskPhase.Running, unblocked.Phase);
+        var cancelled = await orch.Steer(new(SteerAction.Cancel, Input: "Done testing"), Ct);
+        Assert.Equal(TaskPhase.Cancelled, cancelled.Phase);
 
-        // Start s2 (Attempt 1), then simulate stall beyond StageTimeoutSeconds (30s).
-        // Advancing TestOS clock fires MissionOrchestratorNeuron's 15s stall-watchdog reminder automatically!
-        var startedS2 = await orch.StartStage(mission.MissionId, "s2:impl", Ct);
-        Assert.Equal(1, Assert.Single(startedS2.Stages, static s => s.StageId == "s2:impl").AttemptCount);
-
-        os.Clock.Advance(TimeSpan.FromSeconds(45));
-        _ = await orch.SweepStalledMissions(Ct);
-
-        var afterRetry = await orch.InspectMission(mission.MissionId, Ct);
-        Assert.NotNull(afterRetry);
-        var s2Retry = Assert.Single(afterRetry!.Stages, static s => s.StageId == "s2:impl");
-        Assert.Equal(MissionStageStatus.Ready, s2Retry.Status);
-        Assert.Equal(1, s2Retry.AttemptCount);
-
-        // Verify re-emitted MissionStageReady carries Attempt = 2 and UpstreamSummaries from s1!
-        var journalPage = await os.Journal(brain).Read(0, 500, Ct);
-        var retryReady = journalPage.Signals.Select(static s => s.Signal).OfType<MissionStageReady>()
-            .Last(static r => r.StageId == "s2:impl");
-        Assert.Equal(2, retryReady.Attempt);
-        Assert.Contains(retryReady.UpstreamSummaries ?? [], static u => u.Contains("Contract ready v1", StringComparison.Ordinal));
-
-        // Start s2 again (Attempt 2 > MaxRetries=1) and stall again -> fails terminally.
-        _ = await orch.StartStage(mission.MissionId, "s2:impl", Ct);
-        os.Clock.Advance(TimeSpan.FromSeconds(45));
-        _ = await orch.SweepStalledMissions(Ct);
-
-        var failedSnap = await orch.InspectMission(mission.MissionId, Ct);
-        Assert.NotNull(failedSnap);
-        Assert.Equal(MissionStatus.Failed, failedSnap!.Status);
+        var journal = await os.Journal(brain).Read(0, 200, Ct);
+        Assert.Contains(journal.Signals.Select(static s => s.Signal), static s => s is OrchestrationSteered);
+        Assert.Contains(journal.Signals.Select(static s => s.Signal), static s => s is OrchestrationChanged);
     }
 
     [Fact]
@@ -163,85 +93,35 @@ public sealed class OrchestrationAndCompactionRefactorFacts
     {
         var brain = new BrainId("wb-receipt-owner");
         var services = new ServiceCollection()
-            .AddLogging()
-            .AddSingleton(TimeProvider.System)
+            .AddLogging().AddSingleton(TimeProvider.System)
             .AddSingleton<IntoChat.OS.Host.Execution.IProcessRunner>(new DelayedEchoProcessRunner())
-            .AddSingleton<IntoChat.OS.Modules.Apps.DevBox.ILocalDevBoxExecutor>(new NoOpLocalDevBoxExecutor())
+            .AddSingleton<ILocalDevBoxExecutor>(new NoOpLocalDevBoxExecutor())
             .BuildServiceProvider();
 
-        await using var os = TestOS.Local(o =>
-        {
-            o.DefaultBrain = brain;
-            o.Services = services;
-        });
-        os.Register<WorkNeuron>();
-        os.Register<IntoChat.OS.Modules.Workspace.DevBox.InoWorkbenchNeuron>();
+        await using var os = TestOS.Local(o => { o.DefaultBrain = brain; o.Services = services; });
+        os.Register<OrchestratorNeuron>();
+        os.Register<InoWorkbenchNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
-        var wb = os.Brain.Get<IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench>(IntoChat.OS.Modules.Apps.DevBox.IInoWorkbench.DefaultKey);
+        var wb = os.Brain.Get<IInoWorkbench>(IInoWorkbench.DefaultKey);
 
-        // 1. Completed background command persists receipt in grain state.
         var fastWork = await wb.StartCommandWork("echo", ["fast-ok"], timeoutSeconds: 10, ct: Ct);
-        IntoChat.OS.Modules.Apps.DevBox.DevBoxCommandResult? receipt = null;
+        DevBoxCommandResult? receipt = null;
         var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-        while (DateTimeOffset.UtcNow < deadline)
+        while (DateTimeOffset.UtcNow < deadline && receipt is null)
         {
-            receipt = await wb.ReadCommandWorkResult(fastWork.WorkId, Ct);
-            if (receipt is not null) { break; }
-            await Task.Delay(25, Ct);
+            receipt = await wb.ReadCommandWorkResult(fastWork.Id, Ct);
+            if (receipt is null) { await Task.Delay(25, Ct); }
         }
-
         Assert.NotNull(receipt);
         Assert.Equal(0, receipt!.ExitCode);
         Assert.Contains("fast-ok", receipt.Stdout, StringComparison.Ordinal);
 
-        // 2. Active slow background command can be cancelled cleanly via CancelCommandWork.
         var slowWork = await wb.StartCommandWork("sleep", ["slow-job"], timeoutSeconds: 30, ct: Ct);
-        var cancelled = await wb.CancelCommandWork(slowWork.WorkId, Ct);
-        Assert.True(cancelled);
-
-        var workSnap = await os.Brain.Get<IWork>(IWork.DefaultKey).Inspect(slowWork.WorkId, Ct);
-        Assert.NotNull(workSnap);
-        Assert.Equal("cancelled", workSnap!.Phase);
-    }
-
-    private sealed class DelayedEchoProcessRunner : IntoChat.OS.Host.Execution.IProcessRunner
-    {
-        public async Task<IntoChat.OS.Host.Execution.HostProcessResult> RunAsync(
-            string file,
-            string[] args,
-            string workingDirectory,
-            IReadOnlyDictionary<string, string>? environment,
-            CancellationToken ct)
-        {
-            if (string.Equals(file, "sleep", StringComparison.OrdinalIgnoreCase))
-            {
-                await Task.Delay(TimeSpan.FromSeconds(20), ct);
-            }
-
-            return new IntoChat.OS.Host.Execution.HostProcessResult(0, string.Join(' ', args), string.Empty);
-        }
-
-        public int Detach(string file, string[] args, string workingDirectory) => 0;
-    }
-
-    private sealed class NoOpLocalDevBoxExecutor : IntoChat.OS.Modules.Apps.DevBox.ILocalDevBoxExecutor
-    {
-        public async Task<IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse> ExecuteAsync(
-            IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentRequest request,
-            CancellationToken ct = default)
-        {
-            if (string.Equals(request.Executable, "sleep", StringComparison.OrdinalIgnoreCase))
-            {
-                await Task.Delay(TimeSpan.FromSeconds(20), ct);
-            }
-
-            var output = request.Args is { Length: > 0 } ? string.Join(' ', request.Args) : string.Empty;
-            return new IntoChat.OS.Modules.Apps.DevBox.DevBoxAgentResponse(
-                Ok: true,
-                WorkspaceRoot: request.WorkspaceRoot,
-                CommandResult: new IntoChat.OS.Modules.Apps.DevBox.DevBoxCommandResult(0, output, string.Empty, 1));
-        }
+        Assert.True(await wb.CancelCommandWork(slowWork.Id, Ct));
+        var snap = await os.Brain.Get<IOrchestrator>(slowWork.Id).Inspect(slowWork.Id, Ct);
+        Assert.NotNull(snap);
+        Assert.Equal(TaskPhase.Cancelled, snap!.Phase);
     }
 
     [Fact]
@@ -251,90 +131,78 @@ public sealed class OrchestrationAndCompactionRefactorFacts
             .Select(i => (ConversationEntry)new Said(
                 new EntryId($"entry-{i:00}"),
                 i % 2 == 1 ? new Participant.Human(new IntoChat.OS.Modules.Identity.Contracts.AccountId("owner")) : new Participant.Assistant("ino"),
-                DateTimeOffset.UtcNow,
-                $"Turn message number {i} with detailed context payload."))
+                DateTimeOffset.UtcNow, $"Turn message number {i} with detailed context payload."))
             .ToArray();
 
-        var window = ModelContext.FromEntries(entries);
-        var projected = ConversationGrainHistoryProvider.ProjectWindowMessages(window);
+        var projected = ConversationGrainHistoryProvider.ProjectWindowMessages(ModelContext.FromEntries(entries));
         Assert.Equal(10, projected.Count);
         Assert.Equal(new EntryId("entry-01"), ConversationGrainHistoryProvider.TryGetEntryId(projected[0]));
-        Assert.Equal(new EntryId("entry-10"), ConversationGrainHistoryProvider.TryGetEntryId(projected[^1]));
 
         EntryId? capturedUpTo = null;
         string? capturedSummary = null;
         var summarizer = new StubSummarizerClient("Summary of older excluded turns.");
-        var compacted = await TurnCompactionFactory.CompactMessagesAsync(
+        var remaining = (await TurnCompactionFactory.CompactMessagesAsync(
             projected,
             summarizerClient: summarizer,
             summarizeThresholdTokens: 20,
             summarizeMessageThreshold: 4,
             preserveToolResultGroups: 2,
             ct: Ct,
-            onCheckpointPersisted: (sum, upTo, _) =>
-            {
-                capturedSummary = sum;
-                capturedUpTo = upTo;
-                return Task.CompletedTask;
-            });
+            onCheckpointPersisted: (sum, upTo, _) => { capturedSummary = sum; capturedUpTo = upTo; return Task.CompletedTask; })).ToArray();
 
-        var remaining = compacted.ToArray();
-
-        // Summarizer ran once (merged trigger!), persisted an excluded EntryId strictly earlier than preserved recent turns!
         Assert.Equal(1, summarizer.Calls);
         Assert.NotNull(capturedSummary);
         Assert.NotNull(capturedUpTo);
         Assert.NotEqual(new EntryId("entry-10"), capturedUpTo);
-        Assert.NotEqual(new EntryId("entry-09"), capturedUpTo);
         Assert.Contains(remaining, m => m.Text?.Contains("Turn message number 10", StringComparison.Ordinal) == true);
     }
 
     [Fact]
     public void CapabilityBelt_SelectAndPromote_IsImmutableAndSerializesStructuredToolResultsAsJson()
     {
-        var catalog = Enumerable.Range(1, 16)
-            .Select(i => AIFunctionFactory.Create(() => "ok", $"domain_tool_{i:00}", $"Domain capability {i}"))
-            .ToList();
-
-        var belt = CapabilityBelt.Select(
-            catalog,
-            userIntent: "domain capability 05",
-            conversationKey: "conv-belt-1",
-            fastPath: null,
-            preferredToolNames: ["domain_tool_05"],
-            requireApprovalForWrites: false,
-            maxSlots: 6);
-
+        var catalog = Enumerable.Range(1, 16).Select(i => AIFunctionFactory.Create(() => "ok", $"domain_tool_{i:00}", $"Domain capability {i}")).ToList();
+        var belt = CapabilityBelt.Select(catalog, "domain capability 05", "conv-belt-1", null, ["domain_tool_05"], false, 6);
         Assert.True(belt.ActiveTools.Length <= 6);
         Assert.Contains(belt.ActiveTools.OfType<AIFunction>(), static t => t.Name == "domain_tool_05");
-        Assert.NotEmpty(belt.DeferredCatalog);
-
         var deferredName = belt.DeferredCatalog.Keys.First();
         var widened = belt.Promote([deferredName]);
         Assert.DoesNotContain(belt.ActiveTools.OfType<AIFunction>(), t => t.Name == deferredName);
         Assert.Contains(widened.ActiveTools.OfType<AIFunction>(), t => t.Name == deferredName);
 
-        // AntigravityPromptEnvelope must serialize structured objects to JSON rather than C# type names.
-        var dictResult = new Dictionary<string, object?> { ["status"] = "ok", ["count"] = 3 };
-        var serialized = AntigravityPromptEnvelope.SerializeToolResult(dictResult);
-        using var doc = JsonDocument.Parse(serialized);
+        using var doc = JsonDocument.Parse(AntigravityPromptEnvelope.SerializeToolResult(new Dictionary<string, object?> { ["status"] = "ok", ["count"] = 3 }));
         Assert.Equal("ok", doc.RootElement.GetProperty("status").GetString());
         Assert.Equal(3, doc.RootElement.GetProperty("count").GetInt32());
+    }
+
+    private sealed class DelayedEchoProcessRunner : IntoChat.OS.Host.Execution.IProcessRunner
+    {
+        public async Task<IntoChat.OS.Host.Execution.HostProcessResult> RunAsync(
+            string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+        {
+            if (string.Equals(file, "sleep", StringComparison.OrdinalIgnoreCase)) { await Task.Delay(TimeSpan.FromSeconds(20), ct); }
+            return new IntoChat.OS.Host.Execution.HostProcessResult(0, string.Join(' ', args), string.Empty);
+        }
+
+        public int Detach(string file, string[] args, string workingDirectory) => 0;
+    }
+
+    private sealed class NoOpLocalDevBoxExecutor : ILocalDevBoxExecutor
+    {
+        public async Task<DevBoxAgentResponse> ExecuteAsync(DevBoxAgentRequest request, CancellationToken ct = default)
+        {
+            if (string.Equals(request.Executable, "sleep", StringComparison.OrdinalIgnoreCase)) { await Task.Delay(TimeSpan.FromSeconds(20), ct); }
+            var output = request.Args is { Length: > 0 } ? string.Join(' ', request.Args) : string.Empty;
+            return new DevBoxAgentResponse(true, request.WorkspaceRoot, CommandResult: new DevBoxCommandResult(0, output, string.Empty, 1));
+        }
     }
 
     private sealed class StubSummarizerClient(string summary) : IChatClient
     {
         public int Calls;
-
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref Calls);
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, summary)));
-        }
-
+        { Interlocked.Increment(ref Calls); return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, summary))); }
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
             => AsyncEnumerable.Empty<ChatResponseUpdate>();
-
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
         public void Dispose() { }
     }

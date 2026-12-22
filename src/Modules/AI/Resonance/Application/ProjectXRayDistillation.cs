@@ -1,5 +1,5 @@
 using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -10,7 +10,7 @@ internal static partial class ProjectXRayDistillation
 {
     public static void LaunchBackgroundDeepDistillation(
         IBrainMindHost mind, BrainId brain, string rootPath, string? projectGoal, int maxFiles,
-        IChatClient? teacherClient, SovereignHome? home, IWork? workProxy, string? workId, ILogger logger)
+        IChatClient? teacherClient, SovereignHome? home, IOrchestrator? orchestrator, string? workId, ILogger logger)
     {
         _ = projectGoal;
         _ = Task.Run(async () =>
@@ -20,16 +20,16 @@ internal static partial class ProjectXRayDistillation
                 _ = await mind.IngestSourceAsync(
                     brain, rootPath, focusTopic: null, maxFiles: Math.Clamp(maxFiles, 16, 1024),
                     teacherClient: teacherClient, sovereignHome: home,
-                    onProgress: workProxy is not null && workId is not null
-                        ? async done => await workProxy.Advance(workId, done, done, CancellationToken.None).ConfigureAwait(false)
+                    onProgress: orchestrator is not null
+                        ? async done => _ = await orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: done), CancellationToken.None).ConfigureAwait(false)
                         : null,
                     ct: CancellationToken.None).ConfigureAwait(false);
-                if (workProxy is not null && workId is not null) { await workProxy.Complete(workId, CancellationToken.None).ConfigureAwait(false); }
+                if (orchestrator is not null) { _ = await orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed), CancellationToken.None).ConfigureAwait(false); }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 XRayDistillationFailed(logger, ex, rootPath);
-                await TryReportWorkFailureAsync(workProxy, workId, ex.Message, logger).ConfigureAwait(false);
+                await TryReportWorkFailureAsync(orchestrator, workId, ex.Message, logger).ConfigureAwait(false);
             }
         });
     }
@@ -57,10 +57,10 @@ internal static partial class ProjectXRayDistillation
         return new GiExportedExpertisePack(string.IsNullOrWhiteSpace(domainPrefix) ? "general-expertise" : domainPrefix.Trim(), clock.GetUtcNow().ToUnixTimeMilliseconds(), zettels, rules);
     }
 
-    private static async Task TryReportWorkFailureAsync(IWork? workProxy, string? workId, string message, ILogger logger)
+    private static async Task TryReportWorkFailureAsync(IOrchestrator? orchestrator, string? workId, string message, ILogger logger)
     {
-        if (workProxy is null || workId is null) { return; }
-        try { await workProxy.Fail(workId, message, CancellationToken.None).ConfigureAwait(false); }
+        if (orchestrator is null || workId is null) { return; }
+        try { _ = await orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: message), CancellationToken.None).ConfigureAwait(false); }
         catch (Exception failEx) { XRayWorkFailSkipped(logger, failEx, workId); }
     }
 

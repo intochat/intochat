@@ -1,7 +1,9 @@
-using IntoChat.OS.UI;
+using System.Text;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
@@ -67,7 +69,8 @@ internal static class AgentTurnHelpers
         string ownerRulesBlock,
         string codebaseBlock,
         AiResponseModality modality = AiResponseModality.Text,
-        IAiVoiceTurnPolicy? voicePolicy = null)
+        IAiVoiceTurnPolicy? voicePolicy = null,
+        string? orchestrationsRadar = null)
     {
         var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
             ? seated.Instructions.Trim()
@@ -80,12 +83,43 @@ internal static class AgentTurnHelpers
             prompt += "\n\n" + codebaseBlock;
         }
 
+        if (!string.IsNullOrWhiteSpace(orchestrationsRadar))
+        {
+            prompt += "\n\n" + orchestrationsRadar;
+        }
+
         if (modality == AiResponseModality.Voice)
         {
             prompt += "\n\n" + (voicePolicy?.VoiceDirective ?? DefaultVoiceDirective);
         }
 
         return prompt;
+    }
+
+    internal static string FormatOrchestrationsRadar(Orchestration[] items)
+    {
+        if (items.Length == 0) { return string.Empty; }
+        var sb = new StringBuilder().AppendLine("Active orchestrations:");
+        foreach (var o in items.OrderByDescending(static x => x.Priority).Take(8))
+        {
+            var parent = string.IsNullOrWhiteSpace(o.ParentId) ? string.Empty : $" (child of {o.ParentId})";
+            var prio = o.Priority != 0 ? $" (p{o.Priority})" : string.Empty;
+            sb.AppendLine($"- [{o.Id}]{parent} {o.Phase}{prio}: {o.Title} [{o.DoneTasks}/{o.TotalTasks}]");
+            foreach (var t in o.Tasks)
+            {
+                if (t.Phase == TaskPhase.Blocked)
+                {
+                    sb.AppendLine($"  * BLOCKED {t.Id}: {t.Question ?? t.Title}");
+                }
+                else if (t.WorktreeId is not null || t.OwnedPaths.Length > 0)
+                {
+                    var wt = t.WorktreeId is not null ? $" wt={t.WorktreeId}" : string.Empty;
+                    var paths = t.OwnedPaths.Length > 0 ? $" paths={string.Join(",", t.OwnedPaths)}" : string.Empty;
+                    sb.AppendLine($"  - {t.Id} [{t.Phase}]{wt}{paths}");
+                }
+            }
+        }
+        return sb.ToString().Trim();
     }
 
     internal static bool DoesModelSupportVision(ModelSelection? selection, ModelCatalog? catalog)

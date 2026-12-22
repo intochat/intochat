@@ -1,6 +1,6 @@
 using System.Text;
-using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI;
 

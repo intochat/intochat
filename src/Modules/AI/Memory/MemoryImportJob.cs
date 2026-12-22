@@ -1,9 +1,11 @@
+using IntoChat.OS.Modules.AI;
+
 namespace IntoChat.OS.Modules.AI.Memory;
 
 internal sealed class MemoryImportJob
 {
     public MemoryImportJob(
-        WorkId workId, string attachmentId, string fileName, string importerId,
+        OrchestrationId workId, string attachmentId, string fileName, string importerId,
         string conversationKey, string ownerScriptId, int total, long cursor = 0, int done = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
@@ -23,7 +25,7 @@ internal sealed class MemoryImportJob
         Done = Math.Max(0, done);
     }
 
-    public WorkId WorkId { get; }
+    public OrchestrationId WorkId { get; }
     public string AttachmentId { get; }
     public string FileName { get; }
     public string ImporterId { get; }

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Web;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

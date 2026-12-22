@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.OS.Signals.Watch;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Signals.Watch;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.ArtCraft;

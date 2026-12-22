@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Boot.Contracts;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Host.Http;
 using Microsoft.AspNetCore.Http;
 

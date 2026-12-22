@@ -1,7 +1,7 @@
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

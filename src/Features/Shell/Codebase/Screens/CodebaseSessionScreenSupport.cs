@@ -1,4 +1,4 @@
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -10,17 +10,17 @@ internal static class CodebaseSessionScreenSupport
     public static AppBundle CreateBundle() => AppBundle.FromScreen<CodebaseSessionScreen>(
         CodebaseSessionScreen.AppName,
         "1.0.0",
-        description: "Codebase session workbench over the one CodebaseSession aggregate: repository tree, selected file/diff view, symbol search and the IWork task panel.",
+        description: "Codebase session workbench over the one CodebaseSession aggregate: repository tree, selected file/diff view, symbol search and the IOrchestrator task panel.",
         operations:
         [
             new("open", "Open a repository in the session: loads the tree, solution path, Roslyn/CodeGraph snapshots and tasks."),
             new("select", "Select a file, symbol, diagnostic, diff hunk or task in the session."),
             new("expand", "Expand or collapse a folder path in the tree."),
             new("search", "Search symbols and files in the open repository through Roslyn and CodeGraph."),
-            new("refresh", "Refresh the read-only projection of IWork tasks."),
+            new("refresh", "Refresh the read-only projection of IOrchestrator tasks."),
             new("trash", "Request person-confirmed removal of a worktree file (never deletes without approval)."),
-            new("cancel-task", "Cancel a durable work task through IWork.Cancel."),
-            new("complete-task", "Complete a durable work task through IWork.Complete."),
+            new("cancel-task", "Cancel a durable orchestration task through IOrchestrator.Steer."),
+            new("complete-task", "Complete a durable orchestration task through IOrchestrator.UpdateTask."),
             new("select-task", "Point the session at a work task."),
             new("gi-feedback", "Record +1.0 / -1.0 closed-loop DecisionGate & Graph B feedback for the latest turn."),
         ],
@@ -73,13 +73,13 @@ internal static class CodebaseSessionScreenSupport
         catch (Exception error) when (error is not OperationCanceledException) { logger.LogDebug(error, "Following the codebase session for {Signal} is optional in this host.", typeof(TSignal).Name); }
     }
 
-    public static async Task FollowWorkOptionalAsync(INeuronContext context, NeuronId id, ILogger logger)
+    public static async Task FollowOrchestratorOptionalAsync(INeuronContext context, NeuronId id, ILogger logger)
     {
         try
         {
-            if (context.ClassOf("ai.work") is not null) { await context.Wires.Ensure<WorkChanged>(new NeuronId(id.Brain, "ai.work", IWork.DefaultKey)).ConfigureAwait(true); }
+            if (context.ClassOf("ai.orchestrator") is not null) { await context.Wires.Ensure<OrchestrationChanged>(new NeuronId(id.Brain, "ai.orchestrator", IOrchestrator.IndexKey)).ConfigureAwait(true); }
         }
-        catch (Exception error) when (error is not OperationCanceledException) { logger.LogDebug(error, "Following IWork for the codebase screen is optional in this host."); }
+        catch (Exception error) when (error is not OperationCanceledException) { logger.LogDebug(error, "Following IOrchestrator for the codebase screen is optional in this host."); }
     }
 
     public static string NormalizeTaskId(string workId)

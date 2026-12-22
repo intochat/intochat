@@ -16,7 +16,7 @@ powershell -ExecutionPolicy Bypass -File eng/release/verify-launch-gates.ps1 -Ru
 - [ ] **C# build & formatting:**
   ```powershell
   dotnet build src/IntoChat.OS.Core/IntoChat.OS.Core.csproj -c Release
-  dotnet format whitespace Intochat.OS.slnx --verify-no-changes
+  dotnet format whitespace IntoChat.slnx --verify-no-changes
   ```
 - [ ] **Flutter UI quality:**
   ```powershell

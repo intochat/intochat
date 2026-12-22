@@ -1,6 +1,5 @@
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.ArtCraft.Backends;
+using IntoChat.OS.Modules.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

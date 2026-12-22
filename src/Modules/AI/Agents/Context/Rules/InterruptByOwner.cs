@@ -1,7 +1,7 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;

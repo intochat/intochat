@@ -91,7 +91,7 @@ public sealed class OrleansBrain : IBrain
         ArgumentNullException.ThrowIfNull(signal);
         ct.ThrowIfCancellationRequested();
         var encoded = _codec.EncodeSignal(signal);
-        var cause = await InvokeWithCancellationAsync(gct => GetGrain().SendAsync(encoded, gct), () => GetGrain().SendAsync(encoded), ct);
+        var cause = await GetGrain().SendAsync(encoded, ct);
         return CauseId.Parse(cause, CultureInfo.InvariantCulture);
     }
 
@@ -103,10 +103,7 @@ public sealed class OrleansBrain : IBrain
         ct.ThrowIfCancellationRequested();
         var encoded = _codec.EncodeSignal(request);
         var replyType = SignalName.Of<TReply>();
-        var wire = await InvokeWithCancellationAsync(
-            gct => GetGrain().AskAsync(encoded, replyType, gct),
-            () => GetGrain().AskAsync(encoded, replyType),
-            ct);
+        var wire = await GetGrain().AskAsync(encoded, replyType, ct);
         var impulse = DecodeWireImpulse(wire);
         return impulse.Signal is TReply typed
             ? new Impulse<TReply>(impulse.Cause, impulse.Source, typed)
@@ -120,10 +117,7 @@ public sealed class OrleansBrain : IBrain
         ArgumentNullException.ThrowIfNull(signal);
         ct.ThrowIfCancellationRequested();
         var encoded = _codec.EncodeSignal(signal);
-        var items = await InvokeWithCancellationAsync(
-            gct => GetGrain().PropagateAsync(encoded, gct),
-            () => GetGrain().PropagateAsync(encoded),
-            ct);
+        var items = await GetGrain().PropagateAsync(encoded, ct);
         for (var i = 0; i < items.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -156,43 +150,6 @@ public sealed class OrleansBrain : IBrain
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private IBrainGraphGrain GetGrain() => _grainFactory.GetGrain<IBrainGraphGrain>(Id.Value);
-
-    private static async Task<T> InvokeWithCancellationAsync<T>(
-        Func<GrainCancellationToken, Task<T>> cancellableCall,
-        Func<Task<T>> call,
-        CancellationToken ct)
-    {
-        if (!ct.CanBeCanceled)
-        {
-            return await call();
-        }
-
-        var gcts = new GrainCancellationTokenSource();
-        using var reg = ct.Register(() => _ = CancelAndDisposeAsync(gcts));
-        try
-        {
-            return await cancellableCall(gcts.Token).WaitAsync(ct);
-        }
-        finally
-        {
-            if (!ct.IsCancellationRequested)
-            {
-                gcts.Dispose();
-            }
-        }
-    }
-
-    private static async Task CancelAndDisposeAsync(GrainCancellationTokenSource gcts)
-    {
-        try
-        {
-            await gcts.Cancel();
-        }
-        finally
-        {
-            gcts.Dispose();
-        }
-    }
 
     private Impulse<Signal> DecodeWireImpulse(OrleansWireImpulse wire)
     {

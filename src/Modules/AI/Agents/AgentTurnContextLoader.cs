@@ -1,12 +1,13 @@
 using System.Text;
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -131,6 +132,21 @@ internal static class AgentTurnContextLoader
         }
     }
 
+    public static async Task<string> LoadOrchestrationsRadarAsync(IBrain brain, INeuronContext context, ILogger logger, CancellationToken ct)
+    {
+        if (context.ClassOf("ai.orchestrator") is null) { return string.Empty; }
+        try
+        {
+            var items = await brain.Get<IOrchestrator>(IOrchestrator.IndexKey).Active(includeRecentTerminal: false, ct).ConfigureAwait(false);
+            return AgentTurnHelpers.FormatOrchestrationsRadar(items);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Orchestrations radar block skipped for this turn.");
+            return string.Empty;
+        }
+    }
+
     public static Task<string?> TryBeginTurnWorkAsync(IBrain brain, INeuronContext context, bool isSharedRoom, string handle, string recallQuery, string replyId, int maxTurnSteps, string conversationKey, ILogger logger, CancellationToken ct)
     {
         _ = (brain, context, isSharedRoom, handle, recallQuery, replyId, maxTurnSteps, conversationKey, logger, ct);
@@ -139,47 +155,33 @@ internal static class AgentTurnContextLoader
 
     public static async Task TryAdvanceTurnWorkAsync(IBrain brain, INeuronContext context, string? workId, int completedStepCount, ILogger logger, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(workId) || context.ClassOf("ai.work") is null)
-        {
-            return;
-        }
-
+        if (string.IsNullOrWhiteSpace(workId) || context.ClassOf("ai.orchestrator") is null) { return; }
         try
         {
-            await brain.Get<IWork>(IWork.DefaultKey).Advance(workId, completedStepCount, completedStepCount, ct).ConfigureAwait(false);
+            await brain.Get<IOrchestrator>(workId).UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: completedStepCount), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Optional IWork turn Advance skipped for {WorkId}.", workId);
+            logger.LogDebug(ex, "Optional IOrchestrator turn Advance skipped for {WorkId}.", workId);
         }
     }
 
     public static async Task TryFinishTurnWorkAsync(IBrain brain, INeuronContext context, string? workId, string terminalPhase, string? error, ILogger logger, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(workId) || context.ClassOf("ai.work") is null)
-        {
-            return;
-        }
-
+        if (string.IsNullOrWhiteSpace(workId) || context.ClassOf("ai.orchestrator") is null) { return; }
         try
         {
-            var work = brain.Get<IWork>(IWork.DefaultKey);
-            if (terminalPhase == "completed")
+            var orchestrator = brain.Get<IOrchestrator>(workId);
+            _ = await (terminalPhase switch
             {
-                await work.Complete(workId, ct).ConfigureAwait(false);
-            }
-            else if (terminalPhase == "cancelled")
-            {
-                _ = await work.Cancel(workId, error ?? "Stopped by caller.", ct).ConfigureAwait(false);
-            }
-            else
-            {
-                await work.Fail(workId, error ?? "Turn failed.", ct).ConfigureAwait(false);
-            }
+                "completed" => orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed), ct),
+                "cancelled" => orchestrator.Steer(new OrchestrationSteer(SteerAction.Cancel, Input: error ?? "Stopped by caller."), ct),
+                _ => orchestrator.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: error ?? "Turn failed."), ct),
+            }).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Optional IWork turn completion ({Phase}) skipped for {WorkId}.", terminalPhase, workId);
+            logger.LogDebug(ex, "Optional IOrchestrator turn completion ({Phase}) skipped for {WorkId}.", terminalPhase, workId);
         }
     }
 

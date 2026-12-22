@@ -11,6 +11,7 @@ using IntoChat.Muncly.Screens;
 using IntoChat.OS.Apps.Codebase;
 using IntoChat.OS.Apps.DevUI;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Session;
@@ -316,7 +317,7 @@ public sealed class LauncherVisibilityAndSetupFacts
             os.Register<CodebaseSessionNeuron>();
             os.Register<CodebaseSessionViewNeuron>();
             os.Register<CodebaseSessionScreen>();
-            os.Register<WorkNeuron>();
+            os.Register<OrchestratorNeuron>();
             os.Register<TreeNeuron>().Register<DiffNeuron>().Register<KanbanNeuron>().Register<SearchBoxNeuron>();
 
             var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.codebase", "default"));

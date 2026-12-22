@@ -42,12 +42,7 @@ public sealed class ShippedShellAppsModule : Module
             CodebaseGuardianSkill.SkillId,
             SeniorCSharpDddArchitectSkill.SkillId,
             MeetingZettelkastenSkill.SkillId,
-            SwarmOrchestratorSkill.SkillId,
-            SelfHostingFactorySkill.SkillId,
             LottieCreatorSkill.SkillId,
-            MissionPlannerSkill.SkillId,
-            DisciplinedExecutorSkill.SkillId,
-            RuntimeSentinelSkill.SkillId,
         ];
 
         public async Task EnsureMountedAsync(

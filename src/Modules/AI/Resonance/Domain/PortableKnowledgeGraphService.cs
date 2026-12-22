@@ -2,10 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Access;
 using IntoChat.OS.Graph;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;

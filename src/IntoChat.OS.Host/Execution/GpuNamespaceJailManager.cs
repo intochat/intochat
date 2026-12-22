@@ -1,5 +1,5 @@
-using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Boot.Contracts;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Host.Execution;
 

@@ -33,7 +33,7 @@ callers, it is a hypothesis, not a task. Park it as `unproven` and move on.
 ```powershell
 git status --short                       # never start on a dirty tree you do not own
 git log --oneline -5
-dotnet format whitespace Intochat.OS.slnx --verify-no-changes    # baseline of the gate you will trip
+dotnet format whitespace IntoChat.slnx --verify-no-changes    # baseline of the gate you will trip
 cd ui; dart format --output=none --set-exit-if-changed lib test; dart analyze --fatal-infos; cd ..
 Test-Path .codegraph                     # if absent, tell the owner; do not run `codegraph init` yourself
 ```
@@ -362,7 +362,7 @@ Adversarial pass, in this order, before the final push:
 ## 7. Gates — exact, on the tree you push
 
 ```powershell
-dotnet format whitespace Intochat.OS.slnx --verify-no-changes
+dotnet format whitespace IntoChat.slnx --verify-no-changes
 dotnet build <each changed project> -c Release
 dotnet test --project <targeted facts> -c Release
 cd ui

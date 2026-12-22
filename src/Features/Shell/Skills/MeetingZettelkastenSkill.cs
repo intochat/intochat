@@ -56,7 +56,7 @@ internal static class MeetingZettelkastenSkill
         using System;
         using DigitalBrain;
         using IntoChat.OS.Graph;
-        using IntoChat.OS.Modules.AI.Memory;
+        using IntoChat.OS.Modules.AI;
         using IntoChat.OS.Modules.AI.Resonance;
         using IntoChat.OS.Modules.Flutter.Conversations;
 
@@ -67,15 +67,15 @@ internal static class MeetingZettelkastenSkill
             if (target is not ("meeting-zettelkasten" or "intochat/meeting-zettelkasten" or "call-summary" or "codebase-onboarding")) { continue; }
 
             var text = string.IsNullOrWhiteSpace(req.Text) ? "Distill session knowledge" : req.Text.Trim();
-            var work = Brain.Get<IWork>();
-            var run = await work.Begin("meeting.distiller", $"{target}:{req.EntryId.Value}", $"Distill {target}", 2, req.Id.Value, ct);
+            var runId = OrchestrationId.From("meeting.distiller", $"{target}:{req.EntryId.Value}");
+            var orch = Brain.Get<IOrchestrator>(runId);
+            await orch.Start("meeting.distiller", $"{target}:{req.EntryId.Value}", $"Distill {target}", req.Id.Value, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Distill {target}", TotalSteps: 2)], ct: ct);
             var field = Brain.Get<IResonanceField>();
 
             if (target == "codebase-onboarding")
             {
                 var xray = await field.StartProjectXRay(text, "Codebase onboarding knowledge pack", 256, queueTeacherDistillation: false, ct);
-                await work.Advance(run.WorkId, 2, 2, ct);
-                await work.Complete(run.WorkId, ct);
+                await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
                 await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply(
                     "ino",
                     $"Codebase onboarding X-Ray indexed {xray.SkeletonFilesIndexed} files into '{xray.ProjectKnotId}' in Graph B.",
@@ -95,8 +95,7 @@ internal static class MeetingZettelkastenSkill
                     1.22f,
                     text),
                 ct);
-            await work.Advance(run.WorkId, 2, 2, ct);
-            await work.Complete(run.WorkId, ct);
+            await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
             await Brain.Get<IConversation>(IConversation.KeyOf(req.Id)).PostReply(
                 "ino",
                 $"Call summary Zettel '{zettelId}' promoted into Resonance Field (Graph B).",

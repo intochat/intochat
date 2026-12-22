@@ -1,10 +1,9 @@
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Contracts;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
@@ -86,16 +85,18 @@ internal sealed class HostEdgeShellNeuron(
         CancellationToken cancellationToken)
     {
         var resolvedShell = HostEdgeShellRunner.ResolveShellMode(shell);
-        var workProxy = Context.ClassOf("ai.work") is not null ? Brain.Get<IWork>(IWork.DefaultKey) : null;
+        var hasOrchestrator = Context.ClassOf("ai.orchestrator") is not null;
         var workId = $"shell-{Guid.NewGuid():N}";
-        if (workProxy is not null)
+        IOrchestrator? runProxy = null;
+        if (hasOrchestrator)
         {
-            var snapshot = await workProxy.Begin("os.shell", workId, command, 1, caller.Conversation ?? "system/os-shell", cancellationToken).ConfigureAwait(true);
-            workId = snapshot.WorkId;
+            var started = await Brain.Get<IOrchestrator>().Start("os.shell", workId, command, caller.Conversation ?? "system/os-shell", ct: cancellationToken).ConfigureAwait(true);
+            workId = started.Id;
+            runProxy = Brain.Get<IOrchestrator>(workId);
         }
 
         _ = Task.Run(() => HostEdgeShellRunner.ExecuteBackgroundAsync(
-            workProxy, edge, caller, workId, command, resolvedShell, directory, environment, timeoutSeconds, logger), CancellationToken.None);
+            runProxy, edge, caller, workId, command, resolvedShell, directory, environment, timeoutSeconds, logger), CancellationToken.None);
 
         return new ShellRunResult(0, string.Empty, string.Empty, false, workId, resolvedShell, Backgrounded: true);
     }

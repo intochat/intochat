@@ -1,10 +1,11 @@
 using IntoChat.OS.Access;
 using IntoChat.OS.Graph;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,10 +35,7 @@ internal static partial class ResonanceQueryService
                 string.IsNullOrWhiteSpace(attachment.ConversationKey) ? "attachments" : attachment.ConversationKey,
                 tied, OutcomeScore: 1.0f, Summary: $"Attachment '{attachment.FileName}' ({attachment.MediaType}) stored."), CancellationToken.None).ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            AttachmentObservationSkipped(logger, ex, attachment.FileName);
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { AttachmentObservationSkipped(logger, ex, attachment.FileName); }
     }
 
     internal static async Task HandleDevBoxWorkspaceMutatedAsync(IBrainMindHost mindHost, BrainId brainId, DevBoxWorkspaceMutated mutated, TimeProvider clock, ILogger logger)
@@ -69,10 +67,7 @@ internal static partial class ResonanceQueryService
                 isExec ? KnotModality.StablePattern : KnotModality.StructuralRef,
                 null, anchor, tokens, OutcomeScore: mutated.ExitCode == 0 ? 1.05f : 1.0f, Summary: $"{mutated.Operation} succeeded on '{target}'."), CancellationToken.None).ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            DevBoxMutationSkipped(logger, ex, mutated.Target);
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { DevBoxMutationSkipped(logger, ex, mutated.Target); }
     }
 
     internal static async Task HandleDevBoxGitChangedAsync(IBrainMindHost mindHost, BrainId brainId, DevBoxGitChanged gitChanged, ILogger logger)
@@ -93,13 +88,10 @@ internal static partial class ResonanceQueryService
                 string.IsNullOrWhiteSpace(gitChanged.WorktreeId) ? $"git/{branch}" : $"worktree/{gitChanged.WorktreeId}",
                 tied, OutcomeScore: 1.08f, Summary: $"Verified {gitChanged.Operation} {shortSha} on branch '{branch}'."), CancellationToken.None).ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            DevBoxGitSkipped(logger, ex, gitChanged.Operation);
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { DevBoxGitSkipped(logger, ex, gitChanged.Operation); }
     }
 
-    internal static async Task HandleCodeChangedAsync(IBrainMindHost mindHost, BrainId brainId, WorkEvent.CodeChanged codeChanged, ILogger logger)
+    internal static async Task HandleCodeChangedAsync(IBrainMindHost mindHost, BrainId brainId, OrchestrationCodeChanged codeChanged, ILogger logger)
     {
         if (codeChanged.ChangedFiles is not { Length: > 0 }) { return; }
         try
@@ -109,18 +101,15 @@ internal static partial class ResonanceQueryService
             var descTokens = ConceptTokenizer.ExtractStructuralTokens(codeChanged.Description).Select(static t => $"knot:{t}").Take(8);
             var shortSha = !string.IsNullOrWhiteSpace(codeChanged.CommitSha)
                 ? codeChanged.CommitSha.Trim()[..Math.Min(12, codeChanged.CommitSha.Trim().Length)]
-                : codeChanged.WorkId[..Math.Min(12, codeChanged.WorkId.Length)];
+                : codeChanged.OrchestrationId[..Math.Min(12, codeChanged.OrchestrationId.Length)];
             _ = await mindHost.ObserveKnotAsync(brainId, new KnotObservation(
                 $"zettel:commit-{shortSha}", KnotModality.StablePattern, codeChanged.CommitSha,
-                string.IsNullOrWhiteSpace(codeChanged.ConversationKey) ? "work/code-changed" : codeChanged.ConversationKey,
+                string.IsNullOrWhiteSpace(codeChanged.ConversationKey) ? "orchestration/code-changed" : codeChanged.ConversationKey,
                 [.. refs, .. descTokens], OutcomeScore: 1.10f,
                 Summary: string.IsNullOrWhiteSpace(codeChanged.Description) ? $"Code commit {shortSha} updated {refs.Length} file(s)." : codeChanged.Description.Trim()),
                 CancellationToken.None).ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            WorkCodeChangedSkipped(logger, ex, codeChanged.WorkId);
-        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { WorkCodeChangedSkipped(logger, ex, codeChanged.OrchestrationId); }
     }
 
     internal static async Task<ResonanceFieldGateOutcome> EvaluateTurnAsync(IBrainMindHost mindHost, BrainId brainId, TimeProvider clock, string utterance, string modality, string anchor, CancellationToken ct)
@@ -239,6 +228,6 @@ internal static partial class ResonanceQueryService
     [LoggerMessage(Level = LogLevel.Debug, Message = "Graph B reactive DevBoxGitChanged feedback skipped for '{Operation}'.")]
     private static partial void DevBoxGitSkipped(ILogger logger, Exception ex, string operation);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Graph B reactive WorkEvent.CodeChanged feedback skipped for '{WorkId}'.")]
-    private static partial void WorkCodeChangedSkipped(ILogger logger, Exception ex, string workId);
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Graph B reactive OrchestrationCodeChanged feedback skipped for '{OrchestrationId}'.")]
+    private static partial void WorkCodeChangedSkipped(ILogger logger, Exception ex, string orchestrationId);
 }

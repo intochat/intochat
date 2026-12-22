@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using IntoChat.OS.State;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.State;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Application;

@@ -6,8 +6,8 @@ using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Swarm;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;
@@ -57,6 +57,12 @@ internal sealed partial class AiModulePascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(GiReadinessSnapshot))]
 [JsonSerializable(typeof(DocumentationSearchHit[]))]
 [JsonSerializable(typeof(KnotObservation[]))]
+[JsonSerializable(typeof(Orchestration))]
+[JsonSerializable(typeof(Orchestration[]))]
+[JsonSerializable(typeof(OrchestrationTask))]
+[JsonSerializable(typeof(OrchestrationTaskSpec))]
+[JsonSerializable(typeof(OrchestrationTaskPatch))]
+[JsonSerializable(typeof(OrchestrationSteer))]
 [JsonSerializable(typeof(Dictionary<string, string>), TypeInfoPropertyName = "DictionaryStringString")]
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class AiModuleWebJsonContext : JsonSerializerContext;
@@ -97,14 +103,6 @@ internal sealed partial class SystemOneJsonContext : JsonSerializerContext;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
 internal sealed partial class SystemOneJson : JsonSerializerContext;
-
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(SwarmBoardState))]
-[JsonSerializable(typeof(SwarmGoal))]
-[JsonSerializable(typeof(SwarmMember))]
-[JsonSerializable(typeof(SwarmPost))]
-[JsonSerializable(typeof(SwarmBoardSnapshot))]
-internal sealed partial class SwarmJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(string))]

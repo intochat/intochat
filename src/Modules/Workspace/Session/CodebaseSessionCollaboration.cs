@@ -3,7 +3,7 @@ using IntoChat.OS.Access;
 using IntoChat.OS.Confirmation;
 using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Session;
@@ -107,7 +107,7 @@ internal static class CodebaseSessionCollaboration
             _ when contract == typeof(IRoslynSolution) => resolver(typeof(IRoslynSolution), key),
             _ when contract == typeof(ICodeGraph) => resolver(typeof(ICodeGraph), key),
             _ when contract == typeof(IInoWorkbench) => resolver(typeof(IInoWorkbench), key),
-            _ when contract == typeof(IWork) => resolver(typeof(IWork), key),
+            _ when contract == typeof(IOrchestrator) => resolver(typeof(IOrchestrator), key),
             _ when contract == typeof(ISourceControlEntity) => resolver(typeof(ISourceControlEntity), key),
             _ => null,
         };
@@ -158,5 +158,5 @@ internal static class CodebaseSessionCollaboration
         };
 
     public static async Task<CodebaseTaskItem[]> ProjectTasksAsync(CodebaseSessionPorts ports, CancellationToken ct)
-        => CodebaseSessionProjection.Sorted([.. (await ports.WorkListAsync(ct).ConfigureAwait(false)).Select(CodebaseSessionProjection.ToItem)]);
+        => CodebaseSessionProjection.Sorted([.. (await ports.OrchestrationsAsync(ct).ConfigureAwait(false)).Select(CodebaseSessionProjection.ToItem)]);
 }

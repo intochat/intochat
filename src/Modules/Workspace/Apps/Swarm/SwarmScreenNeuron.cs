@@ -1,22 +1,18 @@
-using System.Globalization;
-using DigitalBrain;
 using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Swarm;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Apps.Swarm;
 
 [Signal("swarm.ui.select-tab")] public sealed record SwarmSelectTab(string Tab) : Signal;
-[Signal("swarm.ui.scrub")] public sealed record SwarmScrubSeq(long Seq) : Signal;
 [Signal("swarm.ui.refresh")] public sealed record SwarmRefresh : Signal;
 
 public sealed record SwarmScreenState(
-    string SwarmId = ISwarmBoard.DefaultKey, string ActiveTab = "overview", long ReplaySeq = 0,
-    SwarmGoal? Goal = null, SwarmMember[]? Members = null, SwarmPost[]? Board = null, WorkSnapshot[]? Works = null, long HeadSeq = 0)
+    string ActiveTab = "overview",
+    Orchestration[]? Orchestrations = null)
 {
-    public SwarmScreenState() : this(SwarmId: ISwarmBoard.DefaultKey) { }
+    public SwarmScreenState() : this(ActiveTab: "overview") { }
 }
 
 [Neuron("app.swarm")]
@@ -30,12 +26,11 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
     public static AppBundle Bundle => AppBundle.FromScreen<SwarmScreenNeuron>(
         AppName,
         "1.0.0",
-        description: "Live Warm Paper Swarm Orchestration monitor with Overview, Board, Members, Live Activity Strip, and spatial Seq replay Hive Graph.",
+        description: "Live orchestration monitor with Overview, Orchestrations, Tasks, and Dependency Graph.",
         operations:
         [
-            new("select-tab", "Switch between overview, board, members, and graph tabs."),
-            new("scrub", "Deterministically replay swarm graph and member state at a historical Seq."),
-            new("refresh", "Refresh swarm board and IWork state."),
+            new("select-tab", "Switch between overview, orchestrations, tasks, and graph tabs."),
+            new("refresh", "Refresh active and recent orchestrations from IOrchestrator."),
         ]);
 
     public new SwarmScreenState State => base.State;
@@ -44,67 +39,47 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
-        await Show(await HydrateAsync(State with { SwarmId = string.IsNullOrWhiteSpace(Id.Key) ? ISwarmBoard.DefaultKey : Id.Key }, cancellationToken).ConfigureAwait(true)).ConfigureAwait(true);
+        if (Context.ClassOf("ai.orchestrator") is not null)
+        {
+            await Context.Wires.Ensure<OrchestrationChanged>(new NeuronId(Id.Brain, "ai.orchestrator", IOrchestrator.IndexKey)).ConfigureAwait(true);
+        }
+        await Show(await HydrateAsync(State, cancellationToken).ConfigureAwait(true)).ConfigureAwait(true);
     }
 
     [On] public Task SelectTab(SwarmSelectTab req) => Show(State with { ActiveTab = NormalizeTab(req.Tab) });
-    [On] public Task Scrub(SwarmScrubSeq req) => Show(State with { ReplaySeq = req.Seq <= 0 || req.Seq >= State.HeadSeq ? 0 : req.Seq });
     [On] public async Task Refresh(SwarmRefresh _) => await Show(await HydrateAsync(State, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
-    [On] public async Task OnBoardPosted(SwarmBoardPosted _) => await Show(await HydrateAsync(State, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
-    [On] public async Task OnMemberChanged(SwarmMemberChanged _) => await Show(await HydrateAsync(State, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
-    [On] public async Task OnWorkChanged(WorkChanged _) => await Show(await HydrateAsync(State, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
-
-    internal static (long EffectiveSeq, SwarmPost[] Posts, SwarmMember[] Members, (string From, string To, long Seq)[] Edges) Replay(SwarmScreenState s)
-    {
-        var board = s.Board ?? [];
-        var effectiveSeq = s.ReplaySeq > 0 && s.ReplaySeq < s.HeadSeq ? s.ReplaySeq : s.HeadSeq;
-        var posts = board.Where(p => p.Seq <= effectiveSeq).ToArray();
-        var edges = posts.SelectMany(p => p.Mentions.Select(m => (p.Author, m, p.Seq))).ToArray();
-        if (s.ReplaySeq <= 0 || s.ReplaySeq >= s.HeadSeq) { return (effectiveSeq, posts, s.Members ?? [], edges); }
-
-        var replayed = (s.Members ?? []).Select(m =>
-        {
-            var last = posts.LastOrDefault(p => string.Equals(p.Author, m.Name, StringComparison.OrdinalIgnoreCase));
-            var mentioned = posts.Any(p => p.Mentions.Any(x => string.Equals(x, m.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(x, "all", StringComparison.OrdinalIgnoreCase)));
-            var st = last is not null && last.Body.Contains("[done]", StringComparison.OrdinalIgnoreCase) ? "done"
-                : last is not null || mentioned ? "working" : "waiting";
-            return m with { State = st, LastSeq = last?.Seq ?? 0 };
-        }).ToArray();
-        return (effectiveSeq, posts, replayed, edges);
-    }
+    [On] public async Task OnOrchestrationChanged(OrchestrationChanged _) => await Show(await HydrateAsync(State, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
 
     protected override Node Render(SwarmScreenState s)
     {
-        var (effectiveSeq, posts, members, edges) = Replay(s);
-        var works = s.Works ?? [];
-        var isReplaying = s.ReplaySeq > 0 && s.ReplaySeq < s.HeadSeq;
-        var hasActiveWork = works.Any(static w => !w.IsCompleted)
-            || members.Any(static m => string.Equals(m.State, "working", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(m.CurrentWorkId));
-        var (statusKind, statusLabel) = isReplaying ? (StatusKind.NeedsYou, $"Replay #{effectiveSeq}")
-            : hasActiveWork ? (StatusKind.Working, "Live") : (StatusKind.Idle, "Idle");
+        var items = s.Orchestrations ?? [];
+        var hasBlocked = items.Any(static o => o.Phase == TaskPhase.Blocked || o.BlockedQuestion is not null);
+        var hasActive = items.Any(static o => o.IsActive);
+        var (statusKind, statusLabel) = hasBlocked ? (StatusKind.NeedsYou, "Needs Input")
+            : hasActive ? (StatusKind.Working, "Live") : (StatusKind.Idle, "Idle");
 
-        var toolbar = BuildToolbar(s, effectiveSeq, statusKind, statusLabel, isReplaying);
+        var toolbar = BuildToolbar(s, items, statusKind, statusLabel);
         var content = s.ActiveTab switch
         {
-            "board" => BuildBoardTab(posts),
-            "members" => BuildMembersTab(members),
-            "graph" => BuildGraphTab(s, effectiveSeq, members, edges),
-            _ => BuildOverviewTab(s, works, members),
+            "orchestrations" or "board" => BuildOrchestrationsTab(items),
+            "tasks" or "members" => BuildTasksTab(items),
+            "graph" => BuildGraphTab(items),
+            _ => BuildOverviewTab(items),
         };
         return AppShell("swarm-shell", sidebar: null, toolbar: toolbar, body: content);
     }
 
-    private static Node BuildToolbar(SwarmScreenState s, long effectiveSeq, StatusKind statusKind, string statusLabel, bool isReplaying)
+    private static Node BuildToolbar(SwarmScreenState s, Orchestration[] items, StatusKind statusKind, string statusLabel)
         => AdaptiveToolbar(
             "Swarm",
-            subtitle: isReplaying ? $"Replay #{effectiveSeq} of #{s.HeadSeq}" : s.Goal?.Title,
+            subtitle: items.FirstOrDefault(static o => o.IsActive)?.Title ?? items.FirstOrDefault()?.Title,
             actions:
             [
                 StatusPill(statusKind, statusLabel),
                 TabPill("Overview", "overview", s.ActiveTab),
-                TabPill("Board", "board", s.ActiveTab),
-                TabPill("Members", "members", s.ActiveTab),
-                TabPill("Hive Graph", "graph", s.ActiveTab),
+                TabPill("Orchestrations", "orchestrations", s.ActiveTab),
+                TabPill("Tasks", "tasks", s.ActiveTab),
+                TabPill("Graph", "graph", s.ActiveTab),
                 GhostButton("Refresh", "refresh-cw").Key("swarm:refresh").Small().Sends(new SwarmRefresh()).ToNode(),
             ],
             maxVisibleActions: 6,
@@ -112,9 +87,12 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
 
     private async Task<SwarmScreenState> HydrateAsync(SwarmScreenState current, CancellationToken ct)
     {
-        var snap = await Brain.Get<ISwarmBoard>(current.SwarmId).Snapshot(ct).ConfigureAwait(true);
-        var works = await Brain.Get<IWork>().List(ct).ConfigureAwait(true);
-        return current with { Goal = snap.Goal, Members = snap.Members, Board = snap.Board, HeadSeq = snap.HeadSeq, Works = works };
+        if (Context.ClassOf("ai.orchestrator") is null)
+        {
+            return current with { Orchestrations = [] };
+        }
+        var items = await Brain.Get<IOrchestrator>(IOrchestrator.IndexKey).Active(includeRecentTerminal: true, ct).ConfigureAwait(true);
+        return current with { Orchestrations = items };
     }
 
     private static Node TabPill(string label, string id, string active)
@@ -122,105 +100,103 @@ public sealed class SwarmScreenNeuron : AggregateScreen<SwarmScreenState>
             ? PrimaryButton(label).Key($"swarm:tab:{id}").Small().Sends(new SwarmSelectTab(id))
             : GhostButton(label).Key($"swarm:tab:{id}").Small().Sends(new SwarmSelectTab(id))).ToNode();
 
-    private static Node BuildOverviewTab(SwarmScreenState s, WorkSnapshot[] works, SwarmMember[] members)
+    private static Node BuildOverviewTab(Orchestration[] items)
     {
-        if (s.Goal is null && works.Length == 0 && members.Length == 0)
+        if (items.Length == 0)
         {
-            return Empty("No active swarm runs", "Ask Ino to orchestrate a multi-step task to see live agents, tool calls, and the Hive Graph here.");
+            return Empty("No active orchestrations", "Ask Ino to orchestrate a multi-step task to see parallel tasks, dependencies, and status here.");
         }
-
-        var activeMembers = members.Where(static m => string.Equals(m.State, "working", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(m.CurrentWorkId)).ToArray();
-        var worksById = works.ToDictionary(static w => w.WorkId, StringComparer.OrdinalIgnoreCase);
         var sections = new List<Node>();
-        if (activeMembers.Length > 0)
+        var blocked = items.Where(static o => !string.IsNullOrWhiteSpace(o.BlockedQuestion)).ToArray();
+        if (blocked.Length > 0)
         {
-            Node[] pills = activeMembers.Select(m =>
-            {
-                var label = m.CurrentWorkId is { Length: > 0 } wid && worksById.TryGetValue(wid, out var w) ? w.Title : m.CurrentWorkId ?? m.Role;
-                return HStack(Space.Xs)[StatusPill(PhaseKind(m.State), m.Name), MutedText(label)].ToNode();
-            }).ToArray();
-            sections.Add(new Row(pills) { Gap = Space.Md });
+            Node[] alerts = blocked.Select(o => HStack(Space.Sm)[StatusPill(StatusKind.NeedsYou, o.Title), Text(o.BlockedQuestion!)].ToNode()).ToArray();
+            sections.Add(Card("Blocked Questions", $"{blocked.Length} awaiting input").Style(OsMixStyles.Card())[new Column(alerts) { Gap = Space.Xs }]);
         }
-
-        var done = works.Count(static w => w.IsCompleted);
-        var subtitle = works.Length > 0 ? $"{done} of {works.Length} complete" + (members.Length > 0 ? $" · {members.Length} agents" : "") : $"{members.Length} agents";
-        Node[] workRows = works.Length > 0
-            ? works.Select(w => HStack(Space.Sm)[StatusPill(PhaseKind(w.Phase), w.Phase), Text(w.Title), MutedText($"{w.Done}/{w.Total}").Tabular()].ToNode()).ToArray()
-            : [MutedText("Waiting for work items.").ToNode()];
-        sections.Add(Card(s.Goal?.Title ?? "Active Work", subtitle).Style(OsMixStyles.Card())[new Column(workRows) { Gap = Space.Xs }]);
+        var done = items.Count(static o => o.IsCompleted);
+        var taskCount = items.Sum(static o => o.TotalTasks);
+        Node[] rows = items.Select(BuildOrchestrationSummaryRow).ToArray();
+        sections.Add(Card("Orchestrations", $"{done} of {items.Length} complete · {taskCount} tasks").Style(OsMixStyles.Card())[new Column(rows) { Gap = Space.Xs }]);
         return new Column([.. sections]) { Gap = Space.Md };
     }
 
-    private static Node BuildBoardTab(SwarmPost[] posts)
+    private static Node BuildOrchestrationSummaryRow(Orchestration o)
     {
-        if (posts.Length == 0) { return Empty("Board is quiet", "Posts and @mentions will appear here as agents collaborate."); }
-        Node[] cards = posts.Select(p =>
+        var nested = string.IsNullOrWhiteSpace(o.ParentId) ? $"P{o.Priority}" : $"P{o.Priority} · child of {o.ParentId}";
+        return HStack(Space.Sm)[
+            StatusPill(PhaseKind(o.Phase), o.Phase.ToString()),
+            Text(o.Title),
+            MutedText($"{o.DoneTasks}/{o.TotalTasks} · {nested}").Tabular()
+        ].ToNode();
+    }
+
+    private static Node BuildOrchestrationsTab(Orchestration[] items)
+    {
+        if (items.Length == 0) { return Empty("No orchestrations", "Started orchestrations and nested sub-orchestrations will appear here."); }
+        Node[] cards = items.Select(o =>
         {
-            Node[] pills =
+            var meta = string.IsNullOrWhiteSpace(o.ParentId)
+                ? $"{o.Id} · P{o.Priority} · {o.DoneTasks}/{o.TotalTasks} tasks"
+                : $"{o.Id} · parent {o.ParentId} · P{o.Priority} · {o.DoneTasks}/{o.TotalTasks} tasks";
+            Node[] details =
             [
-                .. p.Mentions.Select(m => StatusPill(StatusKind.Working, $"@{m}")),
-                .. p.Body.Contains("[done]", StringComparison.OrdinalIgnoreCase) ? new Node[] { StatusPill(StatusKind.Done, "done") } : [],
+                HStack(Space.Sm)[StatusPill(PhaseKind(o.Phase), o.Phase.ToString()), MutedText(o.Owner), MutedText(o.ConversationKey)].ToNode(),
+                .. o.BlockedQuestion is { Length: > 0 } q ? new Node[] { MutedText($"Blocked: {q}").ToNode() } : [],
+                .. o.Error is { Length: > 0 } err ? new Node[] { MutedText($"Error: {err}").ToNode() } : [],
             ];
-            return Card($"#{p.Seq} · {p.Author}", p.Kind).Style(OsMixStyles.Card())[
-                VStack(Space.Xs)[Text(p.Body), new Row(pills) { Gap = Space.Xs }]
-            ].ToNode();
+            return Card(o.Title, meta).Style(OsMixStyles.Card())[new Column(details) { Gap = Space.Xs }].ToNode();
         }).ToArray();
         return new Column(cards) { Gap = Space.Xs };
     }
 
-    private static Node BuildMembersTab(SwarmMember[] members)
+    private static Node BuildTasksTab(Orchestration[] items)
     {
-        if (members.Length == 0) { return Empty("No members", "Add workers to see their live roster state."); }
-        Node[] cards = members.Select(m => Card(m.Name, $"{m.Role} · {m.Model}").Style(OsMixStyles.Card())[
-            HStack(Space.Sm)[StatusPill(PhaseKind(m.State), m.State), MutedText($"#{m.LastSeq}").Tabular(), m.CurrentWorkId is { Length: > 0 } wid ? MutedText(wid).ToNode() : null]
-        ].ToNode()).ToArray();
+        var tasks = items.SelectMany(o => o.Tasks.Select(t => (Orchestration: o, Task: t))).ToArray();
+        if (tasks.Length == 0) { return Empty("No tasks", "Parallel tasks will appear here as orchestrations run."); }
+        Node[] cards = tasks.Select(entry => BuildTaskCard(entry.Orchestration, entry.Task)).ToArray();
         return new Column(cards) { Gap = Space.Xs };
     }
 
-    private static Node BuildGraphTab(SwarmScreenState s, long effectiveSeq, SwarmMember[] members, (string From, string To, long Seq)[] edges)
+    private static Node BuildTaskCard(Orchestration o, OrchestrationTask t)
     {
-        if (members.Length == 0 && edges.Length == 0 && s.HeadSeq == 0)
-        {
-            return Empty("Hive Graph is empty", "Agent handoffs and @mention edges will appear here as a swarm runs.");
-        }
-        var prevSeq = Math.Max(1, effectiveSeq - 1);
-        var nextSeq = effectiveSeq >= s.HeadSeq ? 0 : effectiveSeq + 1;
-        var scrubber = HStack(Space.Xs)[
-            GhostButton("Step -1").Key("swarm:scrub:prev").Small().Sends(new SwarmScrubSeq(prevSeq)).ToNode(),
-            Text(string.Create(CultureInfo.InvariantCulture, $"Seq #{effectiveSeq} / #{s.HeadSeq}")).Tabular(),
-            GhostButton("Step +1").Key("swarm:scrub:next").Small().Sends(new SwarmScrubSeq(nextSeq)).ToNode(),
-            PrimaryButton("Live").Key("swarm:scrub:live").Small().Sends(new SwarmScrubSeq(0)).ToNode()
-        ];
-
-        Node[] nodeCards = members.Select(m => Card(m.Name, $"{m.Role} · #{m.LastSeq}").Style(OsMixStyles.Card())[
-            HStack(Space.Xs)[StatusPill(PhaseKind(m.State), m.State), m.CurrentWorkId is { Length: > 0 } wid ? MutedText(wid).ToNode() : MutedText(m.Model).ToNode()]
-        ].ToNode()).ToArray();
-
-        Node[] edgeRows = edges.Length == 0
-            ? [MutedText("No directed mention or work edges at this sequence.").ToNode()]
-            : edges.Select(e => HStack(Space.Xs)[StatusPill(StatusKind.Working, $"#{e.Seq}"), Text($"{e.From} to @{e.To}")].ToNode()).ToArray();
-
-        return VStack(Space.Sm)[
-            scrubber,
-            Card("Hive Graph", $"{members.Length} nodes · {edges.Length} directed edges").Style(OsMixStyles.Card())[
-                VStack(Space.Sm)[new Row(nodeCards) { Gap = Space.Sm }, new Column(edgeRows) { Gap = Space.Xs }]
-            ]
-        ];
+        var meta = $"{o.Title} · {t.Role} · {t.DoneSteps}/{Math.Max(1, t.TotalSteps)}";
+        var headerItems = new List<Node> { StatusPill(PhaseKind(t.Phase), t.Phase.ToString()), MutedText(t.Id).ToNode() };
+        if (t.WorktreeId is { Length: > 0 } wt) { headerItems.Add(MutedText($"wt:{wt}").ToNode()); }
+        if (t.CauseId is { Length: > 0 } cid) { headerItems.Add(MutedText($"cause:{cid}").ToNode()); }
+        var details = new List<Node> { new Row([.. headerItems]) { Gap = Space.Sm } };
+        if (t.OwnedPaths.Length > 0) { details.Add(MutedText($"Paths: {string.Join(", ", t.OwnedPaths)}").ToNode()); }
+        if (!string.IsNullOrWhiteSpace(t.Question)) { details.Add(Text($"Question: {t.Question}").ToNode()); }
+        if (!string.IsNullOrWhiteSpace(t.Summary)) { details.Add(MutedText(t.Summary).ToNode()); }
+        return Card(t.Title, meta).Style(OsMixStyles.Card())[new Column([.. details]) { Gap = Space.Xs }].ToNode();
     }
 
-    private static StatusKind PhaseKind(string phase) => phase.ToLowerInvariant() switch
+    private static Node BuildGraphTab(Orchestration[] items)
     {
-        "done" or "completed" => StatusKind.Done,
-        "working" or "running" => StatusKind.Working,
-        "blocked" => StatusKind.NeedsYou,
-        "failed" => StatusKind.Error,
+        var edges = items.SelectMany(o => o.Tasks.SelectMany(t => t.DependsOn.Select(dep => $"{o.Id}:{dep} -> {t.Id}"))).ToArray();
+        var childEdges = items.Where(static o => !string.IsNullOrWhiteSpace(o.ParentId)).Select(o => $"{o.ParentId} -> {o.Id} ({o.Title})").ToArray();
+        if (items.Length == 0)
+        {
+            return Empty("Graph is empty", "Task dependencies and nested orchestrations will appear here.");
+        }
+        Node[] rows = [.. childEdges.Select(e => HStack(Space.Xs)[StatusPill(StatusKind.Working, "nested"), Text(e)].ToNode()),
+            .. edges.Select(e => HStack(Space.Xs)[StatusPill(StatusKind.Idle, "dep"), Text(e)].ToNode())];
+        if (rows.Length == 0) { rows = [MutedText("No dependency or nested orchestration edges.").ToNode()]; }
+        return Card("Orchestration Graph", $"{items.Length} orchestrations · {rows.Length} edges").Style(OsMixStyles.Card())[new Column(rows) { Gap = Space.Xs }];
+    }
+
+    private static StatusKind PhaseKind(TaskPhase phase) => phase switch
+    {
+        TaskPhase.Completed => StatusKind.Done,
+        TaskPhase.Running => StatusKind.Working,
+        TaskPhase.Blocked or TaskPhase.Paused => StatusKind.NeedsYou,
+        TaskPhase.Failed => StatusKind.Error,
         _ => StatusKind.Idle,
     };
 
     private static string NormalizeTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
     {
-        "board" => "board",
-        "members" => "members",
+        "orchestrations" or "board" => "orchestrations",
+        "tasks" or "members" => "tasks",
         "graph" => "graph",
         _ => "overview",
     };

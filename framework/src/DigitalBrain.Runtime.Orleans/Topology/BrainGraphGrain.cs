@@ -29,19 +29,19 @@ internal interface IBrainGraphGrain : IGrainWithStringKey
     Task<string> SendAsync(OrleansTypedPayload signal);
 
     [Alias("SendCancellableAsync")]
-    Task<string> SendAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken);
+    Task<string> SendAsync(OrleansTypedPayload signal, CancellationToken cancellationToken);
 
     [Alias("AskAsync")]
     Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType);
 
     [Alias("AskCancellableAsync")]
-    Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType, GrainCancellationToken cancellationToken);
+    Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType, CancellationToken cancellationToken);
 
     [Alias("PropagateAsync")]
     Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal);
 
     [Alias("PropagateCancellableAsync")]
-    Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken);
+    Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal, CancellationToken cancellationToken);
 
     [Alias("LearnAsync")]
     Task LearnAsync(string causeId, float valence);
@@ -138,20 +138,20 @@ internal sealed class BrainGraphGrain(
 
     public Task<string> SendAsync(OrleansTypedPayload signal) => SendCoreAsync(signal, CancellationToken.None);
 
-    public Task<string> SendAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken)
-        => SendCoreAsync(signal, cancellationToken.CancellationToken);
+    public Task<string> SendAsync(OrleansTypedPayload signal, CancellationToken cancellationToken)
+        => SendCoreAsync(signal, cancellationToken);
 
     public Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType)
         => AskCoreAsync(request, expectedReplyType, CancellationToken.None);
 
-    public Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType, GrainCancellationToken cancellationToken)
-        => AskCoreAsync(request, expectedReplyType, cancellationToken.CancellationToken);
+    public Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType, CancellationToken cancellationToken)
+        => AskCoreAsync(request, expectedReplyType, cancellationToken);
 
     public Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal)
         => PropagateCoreAsync(signal, CancellationToken.None);
 
-    public Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken)
-        => PropagateCoreAsync(signal, cancellationToken.CancellationToken);
+    public Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal, CancellationToken cancellationToken)
+        => PropagateCoreAsync(signal, cancellationToken);
 
     private async Task<string> SendCoreAsync(OrleansTypedPayload signal, CancellationToken ct)
     {

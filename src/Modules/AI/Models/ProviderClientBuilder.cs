@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

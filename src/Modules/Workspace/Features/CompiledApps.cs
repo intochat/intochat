@@ -86,6 +86,32 @@ internal static class CompiledApps
             if (bundle.Name.Length == 0 || !emitted.Add(bundle.Name)) { continue; }
             yield return CreateCompiled(bundle.Name, type, ComponentManifests.Of(type), bundle, origin);
         }
+
+        foreach (var scanned in ScanScreenTypes(assembly, emitted, origin))
+        {
+            yield return scanned;
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Screen classes and Bundle properties are preserved by AotPreservationGenerator.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Screen classes and Bundle properties are preserved by AotPreservationGenerator.")]
+    private static IEnumerable<Compiled> ScanScreenTypes(Assembly assembly, HashSet<string> emitted, FeatureOrigin.ModuleSource origin)
+    {
+        Type[] types;
+        try { types = assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException ex) { types = [.. ex.Types.Where(static t => t is not null)!]; }
+        foreach (var type in types.OrderBy(static t => t.FullName, StringComparer.Ordinal))
+        {
+            if (!type.IsClass || type.IsAbstract) { continue; }
+            if (type.GetCustomAttribute<IntoChat.OS.UI.ScreenAttribute>(inherit: false) is not { } screen) { continue; }
+            var neuronType = type.GetCustomAttribute<IntoChat.OS.Neurons.NeuronAttribute>(inherit: false)?.Type ?? screen.Alias;
+            if (string.IsNullOrWhiteSpace(neuronType) || !neuronType.StartsWith("app.", StringComparison.Ordinal)) { continue; }
+            var name = neuronType["app.".Length..];
+            if (name.Length == 0 || !emitted.Add(name)) { continue; }
+            var overlay = type.GetProperty("Bundle", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as AppBundle
+                ?? new AppBundle(name, "1.0.0", AppBundle.FromScreenAttribute(type, name), string.Empty, new Dictionary<string, string>(StringComparer.Ordinal), type.AssemblyQualifiedName);
+            yield return CreateCompiled(name, type, ComponentManifests.Of(type), overlay, origin);
+        }
     }
 
     private static Compiled CreateCompiled(

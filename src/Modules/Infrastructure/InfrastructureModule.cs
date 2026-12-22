@@ -1,8 +1,6 @@
 using System.Reflection;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Modules;
-using IntoChat.OS.State;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
@@ -12,6 +10,7 @@ using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Infrastructure.Storage;
 using IntoChat.OS.Modules.Microsoft.Windows;
 using IntoChat.OS.Modules.Postgres.Tables;
+using IntoChat.OS.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

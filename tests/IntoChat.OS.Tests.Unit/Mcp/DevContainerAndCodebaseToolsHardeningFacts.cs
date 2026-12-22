@@ -313,7 +313,7 @@ public sealed class DevContainerAndCodebaseToolsHardeningFacts
         private static readonly CodebaseSessionInfo SampleInfo = new(
             Repository: "/repo/intochat",
             WorktreePath: "/repo/intochat",
-            SolutionPath: "IntoChat.OS.slnx",
+            SolutionPath: "IntoChat.slnx",
             Selection: CodebaseSelection.None,
             ExpandedPaths: [],
             TreeNodes: ["src/App.cs", "src/Kernel.cs"],

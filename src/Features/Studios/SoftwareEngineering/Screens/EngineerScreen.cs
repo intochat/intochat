@@ -5,7 +5,7 @@ using IntoChat.OS.UI;
 using IntoChat.OS.UI.Commands;
 using IntoChat.CiRunners;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Linear;
@@ -42,7 +42,7 @@ public sealed partial class EngineerScreen : AggregateScreen<EngineerState>
     public static AppBundle Bundle => AppBundle.FromScreen<EngineerScreen>(
         AppName,
         "1.0.0",
-        description: "Unified 3-pane Software Engineering workbench projecting Linear, IWork, and WorkspaceFiles across Flow, Architecture, Code, and QA & Release.",
+        description: "Unified 3-pane Software Engineering workbench projecting Linear, IOrchestrator, and WorkspaceFiles across Flow, Architecture, Code, and QA & Release.",
         operations:
         [
             new("open", "Open Engineer and refresh projected Linear stories, durable work runs, and workspace specs."),
@@ -58,7 +58,7 @@ public sealed partial class EngineerScreen : AggregateScreen<EngineerState>
     {
         await base.OnActivate(cancellationToken);
         await FollowChild<ITabStripControl, SelectionChanged>(ModeTabsKey);
-        await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger);
+        await FollowOptionalAsync<IOrchestrator, OrchestrationChanged>(IOrchestrator.IndexKey, _logger);
         await FollowOptionalAsync<ILinearTeam, LinearIssueCreated>(SweExperienceDefaults.DefaultLinearTeam, _logger);
         await FollowOptionalAsync<ILinearTeam, LinearIssueTransitioned>(SweExperienceDefaults.DefaultLinearTeam, _logger);
         await FollowOptionalAsync<ICiRunnerPool, CiRunnerPoolStateChanged>(ICiRunnerPool.DefaultKey, _logger);

@@ -1,12 +1,11 @@
 using System.Collections.Concurrent;
 using System.Security;
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Contracts;
-using IntoChat.OS.State;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -100,7 +99,7 @@ internal sealed partial class InoWorkbenchNeuron(
         var result = WorkbenchSlotService.IsSlotSession(session)
             ? await _slots.CommitAndPushSlotAsync(Id.Brain, session, commitMessage, pushToRemote, ct).ConfigureAwait(true)
             : await _cmd.CommitAndPushLocalAsync(session, commitMessage, pushToRemote, ct).ConfigureAwait(true);
-        if (result.Succeeded) { await WorkbenchNeuronHelpers.PublishCommitSignalsAsync(Id.Key, Brain, c => Context.ClassOf(c) is not null, Publish, _clock, logger, session, commitMessage, result, ct).ConfigureAwait(true); }
+        if (result.Succeeded) { await WorkbenchNeuronHelpers.PublishCommitSignalsAsync(Id.Key, Brain, c => Context.ClassOf(c) is not null, Publish, Publish, _clock, logger, session, commitMessage, result, ct).ConfigureAwait(true); }
         return result;
     }
 
@@ -160,14 +159,16 @@ internal sealed partial class InoWorkbenchNeuron(
         return WorkbenchNeuronHelpers.RunCommandAsync(Id.Brain, Id.Key, Brain, c => Context.ClassOf(c) is not null, State, localExecutor, _slots, _cmd, Publish, _clock, logger, executable, args, workingSubdir, worktreeId, timeoutSeconds, ct);
     }
 
-    public async Task<WorkSnapshot> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
+    public async Task<Orchestration> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
     {
         WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); ArgumentException.ThrowIfNullOrWhiteSpace(executable); ArgumentNullException.ThrowIfNull(args);
-        if (Context.ClassOf("ai.work") is null) { throw new InvalidOperationException("ai.work is not registered in this brain."); }
-        var workProxy = Brain.Get<IWork>(IWork.DefaultKey);
+        if (Context.ClassOf("ai.orchestrator") is null) { throw new InvalidOperationException("ai.orchestrator is not registered in this brain."); }
+        var key = $"async-cmd:{Guid.NewGuid():N}";
+        var orchId = OrchestrationId.From("ino.workbench", key).Value;
+        var orchProxy = Brain.Get<IOrchestrator>(orchId);
         var selfProxy = Brain.Get<IInoWorkbench>(Id.Key);
-        var snap = await workProxy.Begin("ino.workbench", $"async-cmd:{Guid.NewGuid():N}", WorkbenchTextAndGitHelpers.FormatCommandTitle(executable, args), 1, "system/ino-workbench", ct).ConfigureAwait(true);
-        _ = WorkbenchBackgroundRunner.Launch(localExecutor, edge, Context.Caller, workProxy, selfProxy, _runningCommands, logger, snap.WorkId, Id.Brain.Value, _cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, false), executable, args, workingSubdir, Math.Clamp(timeoutSeconds, 5, 900));
+        var snap = await orchProxy.Start("ino.workbench", key, WorkbenchTextAndGitHelpers.FormatCommandTitle(executable, args), "system/ino-workbench", ct: ct).ConfigureAwait(true);
+        _ = WorkbenchBackgroundRunner.Launch(localExecutor, edge, Context.Caller, orchProxy, selfProxy, _runningCommands, logger, snap.Id, Id.Brain.Value, _cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, false), executable, args, workingSubdir, Math.Clamp(timeoutSeconds, 5, 900));
         return snap;
     }
 
@@ -184,7 +185,7 @@ internal sealed partial class InoWorkbenchNeuron(
         if (string.IsNullOrWhiteSpace(workId)) { return false; }
         var clean = workId.Trim(); var cancelledLocal = _runningCommands.TryRemove(clean, out var cts);
         if (cts is not null) { await cts.CancelAsync(); cts.Dispose(); }
-        if (Context.ClassOf("ai.work") is not null) { _ = await Brain.Get<IWork>(IWork.DefaultKey).Cancel(clean, "Cancelled by caller.", ct); }
+        if (Context.ClassOf("ai.orchestrator") is not null) { _ = await Brain.Get<IOrchestrator>(clean).Steer(new OrchestrationSteer(SteerAction.Cancel, Input: "Cancelled by caller."), ct); }
         return cancelledLocal;
     }
 

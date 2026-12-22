@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Capabilities.Connections.Catalog;
 using IntoChat.OS.Capabilities.Secrets;

@@ -1,9 +1,9 @@
 using System.Security.Claims;
 using DigitalBrain;
 using IntoChat.OS.Access;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;

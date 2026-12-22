@@ -208,7 +208,7 @@ public static class PinVaultBinaryResolver
             for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
             {
                 var runtimeBin = Path.Combine(dir.FullName, "artifacts", "runtime-bin", rid);
-                var slnx = Path.Combine(dir.FullName, "Intochat.OS.slnx");
+                var slnx = Path.Combine(dir.FullName, "IntoChat.slnx");
                 if ((File.Exists(slnx) || System.IO.Directory.Exists(runtimeBin)) && seenRoots.Add(dir.FullName))
                 {
                     AddIfBase(candidates, runtimeBin, primaryName, alternateName);

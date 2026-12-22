@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using IntoChat.OS.Access;
 using IntoChat.OS.Kernel;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Memory;

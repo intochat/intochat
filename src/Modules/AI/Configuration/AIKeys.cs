@@ -1,6 +1,6 @@
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.AI;
 

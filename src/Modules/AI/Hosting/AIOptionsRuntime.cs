@@ -1,6 +1,6 @@
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Host.ServiceDefaults;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.AI;

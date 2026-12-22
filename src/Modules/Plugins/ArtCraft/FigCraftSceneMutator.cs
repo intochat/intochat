@@ -3,7 +3,6 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DigitalBrain;
 using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.ArtCraft;

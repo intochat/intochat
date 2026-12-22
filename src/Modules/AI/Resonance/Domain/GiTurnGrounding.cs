@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using System.Text;
 using IntoChat.OS.Graph;
-using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 

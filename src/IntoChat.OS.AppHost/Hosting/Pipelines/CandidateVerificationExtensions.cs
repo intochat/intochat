@@ -87,7 +87,7 @@ public static class CandidateVerificationExtensions
     {
         for (var cwd = new DirectoryInfo(AppContext.BaseDirectory); cwd is not null; cwd = cwd.Parent)
         {
-            if (File.Exists(Path.Combine(cwd.FullName, "Intochat.OS.slnx")))
+            if (File.Exists(Path.Combine(cwd.FullName, "IntoChat.slnx")))
             {
                 return cwd.FullName;
             }

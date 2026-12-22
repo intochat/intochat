@@ -689,7 +689,7 @@ public sealed class PinVaultV4OciEngineAndCiRunnersFacts
             // 5. PinVaultBinaryResolver resolves repo-staged artifacts/runtime-bin/<rid>/<exe>
             var fakeRepo = Path.Combine(temp.FullName, "repo");
             Directory.CreateDirectory(fakeRepo);
-            await File.WriteAllTextAsync(Path.Combine(fakeRepo, "Intochat.OS.slnx"), "<Solution />", Ct);
+            await File.WriteAllTextAsync(Path.Combine(fakeRepo, "IntoChat.slnx"), "<Solution />", Ct);
             var winRepoBin = Path.Combine(fakeRepo, "artifacts", "runtime-bin", "win-x64");
             Directory.CreateDirectory(winRepoBin);
             var stagedCmd = Path.Combine(winRepoBin, "ci-runners.cmd");

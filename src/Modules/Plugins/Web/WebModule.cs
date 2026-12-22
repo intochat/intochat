@@ -1,7 +1,6 @@
 using System.Reflection;
 using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Web.Search;
 using Microsoft.Extensions.Configuration;

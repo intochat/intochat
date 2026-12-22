@@ -29,7 +29,7 @@ internal sealed class CodebaseTools(
     private ICodebaseSession AuthorizedSession(string tool)
         => brain.Get<ICodebaseSession>(ICodebaseSession.Key(AuthorizeBrain(tool)));
 
-    [McpServerTool(Name = ViewName), Description("Read the current codebase session: repository, selection, IWork task projection and symbol hits.")]
+    [McpServerTool(Name = ViewName), Description("Read the current codebase session: repository, selection, IOrchestrator task projection and symbol hits.")]
     public Task<CallToolResult> View([Description("Optional symbol or file query; when set the tree/search hits are included.")] string? query = null, CancellationToken cancellationToken = default)
         => ExecuteAsync<CodebaseTools>(async () =>
         {
@@ -82,7 +82,7 @@ internal sealed class CodebaseTools(
             return McpToolResults.Json(hits, CodebaseSessionJsonContext.Default.CodebaseSymbolHitArray);
         });
 
-    [McpServerTool(Name = TasksName), Description("Refresh and read the read-only projection of IWork tasks in the codebase session.")]
+    [McpServerTool(Name = TasksName), Description("Refresh and read the read-only projection of IOrchestrator tasks in the codebase session.")]
     public Task<CallToolResult> Tasks(CancellationToken cancellationToken = default)
         => ExecuteAsync<CodebaseTools>(async () =>
         {
@@ -125,7 +125,7 @@ internal sealed class CodebaseTools(
             return McpToolResults.Json(report, CodebaseSessionJsonContext.Default.CodebaseBuildOracleReport);
         });
 
-    [McpServerTool(Name = AtlasName), Description("Build the 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Slices -> Hotspot Files & Callers) enriched with active IWork tasks and GI receipts.")]
+    [McpServerTool(Name = AtlasName), Description("Build the 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Slices -> Hotspot Files & Callers) enriched with active IOrchestrator tasks and GI receipts.")]
     public Task<CallToolResult> Atlas(
         [Description("Optional relative directory prefix to zoom Tier-2 file hotspots into.")] string? focusPath = null,
         CancellationToken cancellationToken = default)

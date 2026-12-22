@@ -88,12 +88,7 @@ public sealed partial class ShippedSkillBundlesFacts
     {
         string[] expectedCapabilityPacks =
         [
-            SwarmOrchestratorSkill.SkillId,
-            SelfHostingFactorySkill.SkillId,
             LottieCreatorSkill.SkillId,
-            MissionPlannerSkill.SkillId,
-            DisciplinedExecutorSkill.SkillId,
-            RuntimeSentinelSkill.SkillId,
         ];
         foreach (var packId in expectedCapabilityPacks)
         {

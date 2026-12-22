@@ -1,9 +1,10 @@
 using IntoChat.OS.Access;
 using IntoChat.OS.Invocation;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.RelateDb;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -12,7 +13,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 [Neuron("ai.sqlite-importers")]
 internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
 {
-    static SqliteImportersNeuron() => RuntimeProtocol.Register(WorkJsonContext.Default);
+    static SqliteImportersNeuron() => RuntimeProtocol.Register(OrchestrationJsonContext.Default);
 
     internal static readonly IMemoryArchiveSource[] DefaultSources = [new CalendarArchiveSource(), new PlaudArchiveSource()];
     private readonly ISqliteArchiveFactory _archives;
@@ -48,54 +49,56 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
     public async Task<int> Import(string attachmentId, string fileName, string importerId, string conversationKey, string? ownerScriptId = null, CancellationToken ct = default)
     {
         var (source, archive, schema) = await OpenValidatedArchiveAsync(attachmentId, fileName, importerId, conversationKey, ct).ConfigureAwait(true);
-        await using var _ = archive;
+        await using var archiveScope = archive;
         using var moduleScope = EnterModuleScope();
-        var (chat, work, memory, graph, owner) = ResolveImportActors(conversationKey, ownerScriptId, source);
-        WorkSnapshot? job = null;
+        var (chat, orchestrator, memory, graph, owner) = ResolveImportActors(conversationKey, ownerScriptId, source);
+        Orchestration? job = null;
         try
         {
             var total = await source.CountAsync(archive, schema, ct).ConfigureAwait(true);
-            var existing = await work.Inspect(WorkId.From(owner, attachmentId), ct).ConfigureAwait(true);
-            if (existing is { IsCancelled: true } or { IsCompleted: true }) { return existing.Done; }
+            var id = OrchestrationId.From(owner, attachmentId);
+            var existing = await orchestrator.Inspect(id, ct).ConfigureAwait(true);
+            if (existing is { IsCancelled: true } or { IsCompleted: true }) { return existing.DoneSteps; }
 
-            job = existing?.TypedPhase is WorkPhaseState.RunningPhase ? existing : await work.Begin(owner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
-            var domainJob = new MemoryImportJob(WorkId.From(owner, attachmentId), attachmentId, fileName, source.Id, conversationKey, owner, total, job.Cursor, job.Done);
+            job = existing?.Phase == TaskPhase.Running ? existing : await orchestrator.Start(owner, attachmentId, fileName, conversationKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, fileName, TotalSteps: Math.Max(1, total))], ct: ct).ConfigureAwait(true);
+            var domainJob = new MemoryImportJob(id, attachmentId, fileName, source.Id, conversationKey, owner, total, ParseCursor(job), job.DoneSteps);
             if (domainJob.Done == 0 && domainJob.Cursor == 0) { await source.PrepareAsync(graph, ct).ConfigureAwait(true); }
-            if (!await RunImportLoopAsync(source, archive, schema, graph, memory, work, chat, domainJob, ct).ConfigureAwait(true)) { return domainJob.Done; }
+            if (!await RunImportLoopAsync(source, archive, schema, graph, memory, chat, domainJob, ct).ConfigureAwait(true)) { return domainJob.Done; }
 
             await FlushGraphCheckpointAsync(graph, fileName, ct).ConfigureAwait(true);
             domainJob.Complete();
-            await work.Complete(domainJob.WorkId, ct).ConfigureAwait(true);
+            _ = await Brain.Get<IOrchestrator>(domainJob.WorkId).UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: domainJob.Done), ct).ConfigureAwait(true);
             await chat.PostReply("ino", $"Finished importing **{fileName}**: {domainJob.Done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
             return domainJob.Done;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { await HandleImportErrorAsync(source, job, work, chat, fileName, ex, ct).ConfigureAwait(true); throw; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { await HandleImportErrorAsync(source, job, chat, fileName, ex, ct).ConfigureAwait(true); throw; }
     }
 
     public async Task<SqliteImportStepResult> ImportPage(
         string attachmentId, string fileName, string importerId, string conversationKey, string? ownerScriptId = null, CancellationToken ct = default)
     {
         var (source, archive, schema) = await OpenValidatedArchiveAsync(attachmentId, fileName, importerId, conversationKey, ct).ConfigureAwait(true);
-        await using var _ = archive;
+        await using var pageArchiveScope = archive;
         using var moduleScope = EnterModuleScope();
-        var (chat, work, memory, graph, owner) = ResolveImportActors(conversationKey, ownerScriptId, source);
+        var (chat, orchestrator, memory, graph, owner) = ResolveImportActors(conversationKey, ownerScriptId, source);
         SqliteImportStepResult Result(int done, int total, bool hasMore, bool cancelled = false) => new(attachmentId, fileName, source.Id, conversationKey, owner, done, total, hasMore, cancelled);
 
-        WorkSnapshot? job = null;
+        Orchestration? job = null;
         try
         {
-            var existing = await work.Inspect(WorkId.From(owner, attachmentId), ct).ConfigureAwait(true);
-            var total = existing is { Total: > 0 } ? existing.Total : await source.CountAsync(archive, schema, ct).ConfigureAwait(true);
-            if (existing is { IsCancelled: true } or { IsCompleted: true }) { return Result(existing.Done, total, false, existing.IsCancelled); }
+            var id = OrchestrationId.From(owner, attachmentId);
+            var existing = await orchestrator.Inspect(id, ct).ConfigureAwait(true);
+            var total = existing is { TotalSteps: > 0 } ? existing.TotalSteps : await source.CountAsync(archive, schema, ct).ConfigureAwait(true);
+            if (existing is { IsCancelled: true } or { IsCompleted: true }) { return Result(existing.DoneSteps, total, false, existing.IsCancelled); }
 
-            job = existing?.TypedPhase is WorkPhaseState.RunningPhase ? existing : await work.Begin(owner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
-            if (job.Done == 0 && job.Cursor == 0) { await source.PrepareAsync(graph, ct).ConfigureAwait(true); }
+            job = existing?.Phase == TaskPhase.Running ? existing : await orchestrator.Start(owner, attachmentId, fileName, conversationKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, fileName, TotalSteps: Math.Max(1, total))], ct: ct).ConfigureAwait(true);
+            if (job.DoneSteps == 0 && ParseCursor(job) == 0) { await source.PrepareAsync(graph, ct).ConfigureAwait(true); }
             ct.ThrowIfCancellationRequested();
-            return await ExecutePageStepAsync(source, archive, schema, graph, memory, work, chat, job, total, fileName, Result, ct).ConfigureAwait(true);
+            return await ExecutePageStepAsync(source, archive, schema, graph, memory, chat, job, total, fileName, Result, ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await HandleImportErrorAsync(source, job, work, chat, fileName, ex, ct).ConfigureAwait(true);
+            await HandleImportErrorAsync(source, job, chat, fileName, ex, ct).ConfigureAwait(true);
             throw;
         }
     }
@@ -125,19 +128,23 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
         return (source, archive, schema);
     }
 
-    private (IConversation Chat, IWork Work, IPersonalMemory Memory, IRelateGraph? Graph, string Owner) ResolveImportActors(
+    private (IConversation Chat, IOrchestrator Orchestrator, IPersonalMemory Memory, IRelateGraph? Graph, string Owner) ResolveImportActors(
         string conversationKey, string? ownerScriptId, IMemoryArchiveSource source)
-        => (Brain.Get<IConversation>(conversationKey), Brain.Get<IWork>(), Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey),
+        => (Brain.Get<IConversation>(conversationKey), Brain.Get<IOrchestrator>(), Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey),
             Context.ClassOf(IRelateGraph.TypeName) is not null ? Brain.Get<IRelateGraph>() : null,
             string.IsNullOrWhiteSpace(ownerScriptId) ? source.DefaultOwnerId : ownerScriptId.Trim());
 
+    private static long ParseCursor(Orchestration job)
+        => long.TryParse(job.Tasks.FirstOrDefault()?.Summary, out var cursor) ? cursor : 0L;
+
     private async Task<bool> RunImportLoopAsync(
         IMemoryArchiveSource source, SqliteArchive archive, SqliteSchema schema, IRelateGraph? graph,
-        IPersonalMemory memory, IWork work, IConversation chat, MemoryImportJob domainJob, CancellationToken ct)
+        IPersonalMemory memory, IConversation chat, MemoryImportJob domainJob, CancellationToken ct)
     {
+        var run = Brain.Get<IOrchestrator>(domainJob.WorkId);
         await foreach (var page in source.ReadPagesAsync(archive, schema, graph, domainJob.Cursor, ct).ConfigureAwait(true))
         {
-            if (await work.Inspect(domainJob.WorkId, ct).ConfigureAwait(true) is { IsCancelled: true })
+            if (await run.Inspect(null, ct).ConfigureAwait(true) is { IsCancelled: true })
             {
                 domainJob.Cancel();
                 await chat.PostReply("ino", $"Import of **{domainJob.FileName}** cancelled at {domainJob.Done}/{domainJob.Total} {source.Noun}.", ct: ct).ConfigureAwait(true);
@@ -145,7 +152,7 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
             }
             domainJob.Advance(page.RowCount, page.NextCursor);
             if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, graph, ct).ConfigureAwait(true); }
-            if (page.RowCount > 0) { await work.Advance(domainJob.WorkId, domainJob.Done, domainJob.Cursor, ct).ConfigureAwait(true); }
+            if (page.RowCount > 0) { _ = await run.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: domainJob.Done, Summary: domainJob.Cursor.ToString()), ct).ConfigureAwait(true); }
             if (page.RowCount > 0 && page.HasMore && domainJob.ShouldReportProgress(source.PageSize))
             {
                 await chat.PostReply("ino", $"Progress importing **{domainJob.FileName}**: {domainJob.Done}/{domainJob.Total} {source.Noun}.", ct: ct).ConfigureAwait(true);
@@ -156,19 +163,20 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
 
     private async Task<SqliteImportStepResult> ExecutePageStepAsync(
         IMemoryArchiveSource source, SqliteArchive archive, SqliteSchema schema, IRelateGraph? graph,
-        IPersonalMemory memory, IWork work, IConversation chat, WorkSnapshot job, int total, string fileName,
+        IPersonalMemory memory, IConversation chat, Orchestration job, int total, string fileName,
         Func<int, int, bool, bool, SqliteImportStepResult> resultFactory, CancellationToken ct)
     {
-        var page = await source.ReadPageAsync(archive, schema, graph, job.Cursor, ct).ConfigureAwait(true);
-        if (await work.Inspect(job.WorkId, ct).ConfigureAwait(true) is { IsCancelled: true })
+        var run = Brain.Get<IOrchestrator>(job.Id);
+        var page = await source.ReadPageAsync(archive, schema, graph, ParseCursor(job), ct).ConfigureAwait(true);
+        if (await run.Inspect(null, ct).ConfigureAwait(true) is { IsCancelled: true })
         {
-            await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {job.Done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
-            return resultFactory(job.Done, total, false, true);
+            await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {job.DoneSteps}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+            return resultFactory(job.DoneSteps, total, false, true);
         }
 
-        var done = job.Done + page.RowCount;
+        var done = job.DoneSteps + page.RowCount;
         if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, graph, ct).ConfigureAwait(true); }
-        if (page.RowCount > 0) { await work.Advance(job.WorkId, done, page.NextCursor, ct).ConfigureAwait(true); }
+        if (page.RowCount > 0) { _ = await run.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: done, Summary: page.NextCursor.ToString()), ct).ConfigureAwait(true); }
         if (page.RowCount > 0 && page.HasMore)
         {
             if (Math.Max(1, done / Math.Max(1, source.PageSize)) % 4 == 0 && total > source.PageSize)
@@ -179,7 +187,7 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
         }
 
         await FlushGraphCheckpointAsync(graph, fileName, ct).ConfigureAwait(true);
-        await work.Complete(job.WorkId, ct).ConfigureAwait(true);
+        _ = await run.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: done), ct).ConfigureAwait(true);
         await chat.PostReply("ino", $"Finished importing **{fileName}**: {done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
         return resultFactory(done, total, false, false);
     }
@@ -191,10 +199,10 @@ internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
         catch (Exception flushEx) when (flushEx is not OperationCanceledException) { LogCheckpointSkipped(_logger, flushEx, fileName); }
     }
 
-    private async Task HandleImportErrorAsync(IMemoryArchiveSource source, WorkSnapshot? job, IWork work, IConversation chat, string fileName, Exception ex, CancellationToken ct)
+    private async Task HandleImportErrorAsync(IMemoryArchiveSource source, Orchestration? job, IConversation chat, string fileName, Exception ex, CancellationToken ct)
     {
         LogImporterFailed(_logger, ex, source.Id, fileName);
-        if (job is not null) { await work.Fail(job.WorkId, ex.Message, ct).ConfigureAwait(true); }
+        if (job is not null) { _ = await Brain.Get<IOrchestrator>(job.Id).UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: ex.Message), ct).ConfigureAwait(true); }
         await chat.PostReply("ino", $"Import of **{fileName}** stopped: {ex.Message}", ct: ct).ConfigureAwait(true);
     }
 

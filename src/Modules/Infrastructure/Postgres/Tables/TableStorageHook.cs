@@ -1,5 +1,5 @@
-using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Modules;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 

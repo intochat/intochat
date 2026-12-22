@@ -2,11 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Graph;
-using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.State;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

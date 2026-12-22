@@ -147,7 +147,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 
         var grain = fixture.SiloServices.GetRequiredService<IGrainFactory>().GetGrain<INeuronActivationGrain>(neuronId.ToString());
         var codec = fixture.SiloServices.GetRequiredService<OrleansJsonCodec>();
-        _ = await grain.ExecuteAsync([codec.EncodeSignal(new IntegrationAskSignal("hi"))]);
+        _ = await grain.ExecuteAsync([codec.EncodeSignal(new IntegrationAskSignal("hi"))], ct);
         Assert.Equal(1, counter.GetCount(neuronId));
 
         Assert.True(await runtime.UnmountAsync(neuronId, ct));

@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using IntoChat.OS.Graph;
-using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
 using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.State;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Resonance;

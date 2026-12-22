@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
@@ -17,10 +18,11 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     if (target is not ("software-engineering" or "into-chat/software-engineering" or "swe" or "swe-intake" or "pm" or "architect")) { continue; }
 
     var entryKey = string.IsNullOrWhiteSpace(routed.EntryId.Value) ? $"turn-{ev.Sequence}" : $"{routed.Id.Value}:{routed.EntryId.Value}";
-    var work = Brain.Get<IWork>();
-    var existing = await work.Inspect(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"swe:intake|{entryKey}")))[..24], ct);
-    if (existing is { Phase: "completed" }) { continue; }
-    var run = await work.Begin("swe:intake", entryKey, $"Intake: {routed.Text}", 2, IConversation.KeyOf(routed.Id), ct);
+    var runId = OrchestrationId.From("swe:intake", entryKey);
+    var orch = Brain.Get<IOrchestrator>(runId);
+    var existing = await orch.Inspect(runId, ct);
+    if (existing is { Phase: TaskPhase.Completed }) { continue; }
+    await orch.Start("swe:intake", entryKey, $"Intake: {routed.Text}", IConversation.KeyOf(routed.Id), [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Intake: {routed.Text}", TotalSteps: 2)], ct: ct);
 
     var goal = routed.Text?.Trim() ?? string.Empty;
     var conv = Brain.Get<IConversation>(IConversation.KeyOf(routed.Id));
@@ -39,7 +41,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var pack = await memory.RecallPack(string.IsNullOrWhiteSpace(goal) ? "swe" : goal, SweExperienceDefaults.MemoryScope, 6);
     var rules = string.Join("; ", pack.OwnerRules.Select(static r => r.Body).Where(static b => !string.IsNullOrWhiteSpace(b)));
     var raw = await llm.ClassifyJson($"Request: {goal}\nOwnerRules: {rules}", schema, "Classify SWE request as rule, instant (<=2 files), or planned (projectSlug, milestoneSlug, stories with title, description, blockedBy indices).", cancellationToken: ct);
-    await work.Advance(run.WorkId, 1, ev.Sequence, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1), ct);
 
     var s = (raw ?? "{}").Trim(); var a = s.IndexOf('{'); var b = s.LastIndexOf('}');
     using var doc = JsonDocument.Parse(a >= 0 && b >= a ? s[a..(b + 1)] : "{}");
@@ -51,7 +53,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         var ruleText = root.TryGetProperty("ruleText", out var rp) && !string.IsNullOrWhiteSpace(rp.GetString()) ? rp.GetString()!.Trim() : goal;
         await memory.RememberRule("swe-owner-rule", ruleText, SweExperienceDefaults.MemoryScope, 9);
         await conv.PostReply("architect", $"Stored standing rule in `{SweExperienceDefaults.MemoryScope}`: \"{ruleText}\".", ct: ct);
-        await work.Complete(run.WorkId, ct);
+        await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
         continue;
     }
 
@@ -59,7 +61,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     {
         await conv.PostReply("ino", "Routing small targeted fix to instant delivery.", ct: ct);
         await Brain.Publish(new InstantDeliveryRequested(routed.Id.Value, SweExperienceDefaults.DefaultDevBoxKey, goal), ct);
-        await work.Complete(run.WorkId, ct);
+        await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
         continue;
     }
 
@@ -94,5 +96,5 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         var depTag = st.Deps.Length > 0 ? $" [DependsOn:{string.Join(",", st.Deps)}]" : string.Empty;
         await Brain.Publish(new StoryRefinementRequested(st.Id, SweExperienceDefaults.DefaultDevBoxKey, $"{st.Desc}{depTag} | {goal}", milestoneSlug, projectSlug, routed.Id.Value), ct);
     }
-    await work.Complete(run.WorkId, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
 }

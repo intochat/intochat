@@ -1,0 +1,29 @@
+{
+  "skillId": "intochat/engineering",
+  "publisher": "intochat",
+  "version": "1.0.0",
+  "title": "Engineering",
+  "summary": "Universal engineering skill pack for brainstorming, multi-perspective grilling, disjoint-path planning with human approval gates, and isolated worktree agent spawning.",
+  "icon": "code-2",
+  "category": "Engineering",
+  "requiredEntityContracts": [
+    "conversation",
+    "ai.orchestrator",
+    "ai.llm",
+    "ai.runtime",
+    "roslyn.codegraph",
+    "ino.workbench",
+    "aspire"
+  ],
+  "ownerRules": [
+    {
+      "subject": "Universal Engineering Workflow",
+      "ruleText": "Use @engineering for brainstorming, @grill for multi-perspective critique, @plan for disjoint-path planning with approval gates, and @spawn-agent for isolated worktree implementation verified by Roslyn and Aspire telemetry.",
+      "importance": 9
+    }
+  ],
+  "epoch": 5,
+  "heldOutPassAt1": 1.0,
+  "baselinePassAt1": 0.5,
+  "offloadRatio": 0.85
+}

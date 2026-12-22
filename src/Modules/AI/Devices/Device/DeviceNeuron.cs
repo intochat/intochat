@@ -1,11 +1,11 @@
 using IntoChat.OS.Access;
 using IntoChat.OS.Errors;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Devices;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

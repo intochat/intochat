@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Application;

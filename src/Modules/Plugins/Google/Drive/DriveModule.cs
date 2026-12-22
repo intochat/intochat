@@ -1,10 +1,9 @@
 using IntoChat.OS.Capabilities.Compute;
 using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Modules.Google.Auth;
+using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

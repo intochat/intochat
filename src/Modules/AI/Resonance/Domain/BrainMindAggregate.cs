@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using IntoChat.OS.Graph;
-using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
 using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 

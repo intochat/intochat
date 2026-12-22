@@ -47,7 +47,7 @@ public sealed class TestHome : IDisposable
             ?? throw new FileNotFoundException($"Expected sealed master key at '{MasterKeyPath}'.", MasterKeyPath);
 
     // The solution file that marks the repository root.
-    public const string SolutionFile = "Intochat.OS.slnx";
+    public const string SolutionFile = "IntoChat.slnx";
 
     // The Flutter package: the repository's ui/ folder, which belongs to no solution project.
     public static string UiRoot => System.IO.Path.Combine(RepoRoot(), "ui");

@@ -1,7 +1,7 @@
 using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Confirmation;
 using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.Workspace.Entities;
@@ -39,7 +39,8 @@ internal sealed class CodebaseSessionPorts(
     public IRoslynSolution? Roslyn => Optional<IRoslynSolution>(DevBoxKeyCodec.SubTwinKey("main"));
     public ICodeGraph? CodeGraph => Optional<ICodeGraph>(ICodeGraph.DefaultKey);
     public IInoWorkbench? Workbench => Optional<IInoWorkbench>(IInoWorkbench.DefaultKey);
-    public IWork? Work => Optional<IWork>(IWork.DefaultKey);
+    public IOrchestrator? OrchestratorIndex => Optional<IOrchestrator>(IOrchestrator.IndexKey);
+    public IOrchestrator? Orchestrator(string id) => Optional<IOrchestrator>(id);
     public ISourceControlEntity? SourceControl => Optional<ISourceControlEntity>(ISourceControlEntity.DefaultKey);
 
     public T? Optional<T>(string key) where T : class
@@ -118,24 +119,24 @@ internal sealed class CodebaseSessionPorts(
         }
     }
 
-    public async Task<WorkSnapshot[]> WorkListAsync(CancellationToken ct)
+    public async Task<Orchestration[]> OrchestrationsAsync(CancellationToken ct)
     {
-        if (Work is not { } work) { return []; }
-        try { return await work.List(ct).ConfigureAwait(true); }
+        if (OrchestratorIndex is not { } index) { return []; }
+        try { return await index.Active(includeRecentTerminal: true, ct).ConfigureAwait(true); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "IWork list unavailable for the codebase session.");
+            logger?.LogDebug(error, "IOrchestrator active list unavailable for the codebase session.");
             return [];
         }
     }
 
-    public async Task<WorkSnapshot?> WorkInspectAsync(string workId, CancellationToken ct)
+    public async Task<Orchestration?> OrchestrationInspectAsync(string orchestrationId, CancellationToken ct)
     {
-        if (Work is not { } work) { return null; }
-        try { return await work.Inspect(workId, ct).ConfigureAwait(true); }
+        if (Orchestrator(orchestrationId) is not { } orch) { return null; }
+        try { return await orch.Inspect(orchestrationId, ct).ConfigureAwait(true); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "IWork inspect unavailable for {WorkId}.", workId);
+            logger?.LogDebug(error, "IOrchestrator inspect unavailable for {OrchestrationId}.", orchestrationId);
             return null;
         }
     }

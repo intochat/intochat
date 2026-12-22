@@ -2,7 +2,6 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Host.Brains;

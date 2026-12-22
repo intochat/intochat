@@ -4,7 +4,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 
 public sealed partial class NamespacePurityFacts
 {
-    private const string SolutionFile = "Intochat.OS.slnx";
+    private const string SolutionFile = "IntoChat.slnx";
 
     private static readonly string[] EvictedDumpDirectories =
     [

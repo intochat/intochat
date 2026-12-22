@@ -1,9 +1,9 @@
 using IntoChat.OS.Contracts;
-using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Signals.Watch;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Brains;
 
 namespace IntoChat.OS.Host.Client;
 

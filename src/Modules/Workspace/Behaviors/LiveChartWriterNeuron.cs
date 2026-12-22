@@ -1,7 +1,6 @@
-using DigitalBrain;
+using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.UI;
 using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Modules.Apps.Behaviors;
 

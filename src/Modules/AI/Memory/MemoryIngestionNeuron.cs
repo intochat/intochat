@@ -1,7 +1,8 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -108,11 +109,11 @@ internal sealed partial class MemoryIngestionNeuron(
 
     private async Task ResetTerminalRetryAsync(string cleanId, string fileName, int total, string conversationKey)
     {
-        var work = Brain.Get<IWork>();
-        var existing = await work.Inspect(WorkId.From(OwnerId, cleanId)).ConfigureAwait(true);
-        if (existing?.TypedPhase is WorkPhaseState.CancelledPhase or WorkPhaseState.FailedPhase)
+        var orchestrator = Brain.Get<IOrchestrator>();
+        var existing = await orchestrator.Inspect(OrchestrationId.From(OwnerId, cleanId)).ConfigureAwait(true);
+        if (existing?.Phase is TaskPhase.Cancelled or TaskPhase.Failed)
         {
-            await work.Begin(OwnerId, cleanId, fileName, total, conversationKey).ConfigureAwait(true);
+            await orchestrator.Start(OwnerId, cleanId, fileName, conversationKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, fileName, TotalSteps: Math.Max(1, total))]).ConfigureAwait(true);
         }
     }
 
@@ -148,7 +149,7 @@ internal sealed partial class MemoryIngestionNeuron(
     private async Task ExecuteSingleImportStepAsync(PendingSqliteImport pending, CancellationToken ct)
     {
         using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
-        var currentWork = await Brain.Get<IWork>().Inspect(WorkId.From(pending.OwnerScriptId, pending.AttachmentId), ct).ConfigureAwait(true);
+        var currentWork = await Brain.Get<IOrchestrator>().Inspect(OrchestrationId.From(pending.OwnerScriptId, pending.AttachmentId), ct).ConfigureAwait(true);
         if (currentWork is { IsCancelled: true })
         {
             await Brain.Get<IConversation>(pending.ConversationKey).PostReply("ino", $"Import of **{pending.FileName}** cancelled.", ct: ct).ConfigureAwait(true);

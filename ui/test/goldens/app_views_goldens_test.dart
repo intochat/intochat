@@ -11,12 +11,12 @@ import 'app_views_support.dart';
 
 Directory _findRepositoryRoot() {
   for (var dir = Directory.current; ; dir = dir.parent) {
-    if (File('${dir.path}/Intochat.OS.slnx').existsSync()) {
+    if (File('${dir.path}/IntoChat.slnx').existsSync()) {
       return dir;
     }
     if (dir.parent.path == dir.path) {
       throw StateError(
-        'Could not locate Intochat.OS.slnx above ${Directory.current.path}',
+        'Could not locate IntoChat.slnx above ${Directory.current.path}',
       );
     }
   }

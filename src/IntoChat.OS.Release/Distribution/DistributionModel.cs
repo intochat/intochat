@@ -96,14 +96,14 @@ public sealed record DistributionOptions
             if (string.IsNullOrWhiteSpace(candidate)) { continue; }
             for (var dir = new DirectoryInfo(candidate); dir is not null; dir = dir.Parent)
             {
-                if (File.Exists(Path.Combine(dir.FullName, "Intochat.OS.slnx")))
+                if (File.Exists(Path.Combine(dir.FullName, "IntoChat.slnx")))
                 {
                     return dir.FullName;
                 }
             }
         }
 
-        throw new InvalidOperationException("Could not locate Intochat.OS.slnx in parent directories.");
+        throw new InvalidOperationException("Could not locate IntoChat.slnx in parent directories.");
     }
 
     private static string? FirstNonEmpty(string? primary, string? fallback)

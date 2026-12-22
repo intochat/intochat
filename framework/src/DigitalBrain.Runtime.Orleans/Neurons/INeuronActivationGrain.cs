@@ -12,7 +12,7 @@ public interface INeuronActivationGrain : IGrainWithStringKey
     Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals);
 
     [Alias("ExecuteCancellableAsync")]
-    Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals, GrainCancellationToken cancellationToken);
+    Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals, CancellationToken cancellationToken);
 
     [Alias("DeactivateAsync")]
     Task<bool> DeactivateAsync();

@@ -12,10 +12,10 @@
 
 ## 1. Execution, Build & CI Formatting Gates (Highest Priority)
 
-1. **[2026-12-17] Windows full-solution builds (`dotnet build Intochat.OS.slnx`) are slow and unsupported as the routine inner loop**
+1. **[2026-12-17] Windows full-solution builds (`dotnet build IntoChat.slnx`) are slow and unsupported as the routine inner loop**
    Do instead: Build individual changed `.csproj` projects and their direct dependents on Windows (`dotnet build <project>.csproj -c Release`), reserving full `.slnx` validation for CI.
 2. **[2026-12-17] Newly created C# / config files frequently break CI on CRLF line endings before any test runs**
-   Do instead: Run `dotnet format whitespace Intochat.OS.slnx --verify-no-changes` across the tree before pushing (`.editorconfig` / `.gitattributes` require CRLF).
+   Do instead: Run `dotnet format whitespace IntoChat.slnx --verify-no-changes` across the tree before pushing (`.editorconfig` / `.gitattributes` require CRLF).
 3. **[2026-12-17] Single-file Flutter analyzer checks miss repo-wide `dart format` wrapping diffs**
    Do instead: From `ui/`, run `flutter pub get --enforce-lockfile`, `dart format --output=none --set-exit-if-changed lib test`, `dart analyze --fatal-infos`, `flutter test --exclude-tags golden`, and `flutter build web --release`.
 4. **[2026-12-17] Kernel AOT and Sovereign OS image regressions bypass standard classlib builds**

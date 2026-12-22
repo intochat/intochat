@@ -1,10 +1,10 @@
 using IntoChat.OS.Access;
 using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Rules;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.Modules.Identity.Directory;
 

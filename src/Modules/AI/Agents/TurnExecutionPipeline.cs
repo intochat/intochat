@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -13,6 +11,8 @@ using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -69,9 +69,11 @@ internal sealed class TurnExecutionPipeline(
         var recallQuery = ResolveRecallQuery(request, slice.CurrentSaid);
         var (ownerRulesBlock, fastPathHint) = await LoadGuidanceAsync(isSharedRoom, seated, recallQuery, ct).ConfigureAwait(false);
         var modality = ResolveModality(conversationKey, request.MessageId);
+        var codebaseBlock = await AgentTurnContextLoader.LoadCodebaseBlockAsync(brain, context, brainId, logger, ct).ConfigureAwait(false);
+        var radarBlock = isSharedRoom ? string.Empty : await AgentTurnContextLoader.LoadOrchestrationsRadarAsync(brain, context, logger, ct).ConfigureAwait(false);
         var instructions = AgentTurnHelpers.BuildInstructions(
-            handle, seated, ownerRulesBlock, await AgentTurnContextLoader.LoadCodebaseBlockAsync(brain, context, brainId, logger, ct).ConfigureAwait(false),
-            modality, services?.GetService<IAiVoiceTurnPolicy>());
+            handle, seated, ownerRulesBlock, codebaseBlock,
+            modality, services?.GetService<IAiVoiceTurnPolicy>(), radarBlock);
         var maxSteps = Math.Clamp(seated?.MaxModelCalls ?? DefaultMaxModelCalls, 1, 512);
         var turnWorkId = await AgentTurnContextLoader.TryBeginTurnWorkAsync(brain, context, isSharedRoom, handle, recallQuery, slice.Reply.ReplyId, maxSteps, conversationKey, logger, ct).ConfigureAwait(false);
 

@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -12,6 +10,7 @@ using IntoChat.OS.Modules.AI.Models.AzureFoundry;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;

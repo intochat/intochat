@@ -1,5 +1,4 @@
 using System.Reflection;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;

@@ -59,7 +59,6 @@ namespace IntoChat.OS.Modules.Apps;
 [JsonSerializable(typeof(AppInstallReceipt))]
 [JsonSerializable(typeof(SwarmScreenState))]
 [JsonSerializable(typeof(SwarmSelectTab))]
-[JsonSerializable(typeof(SwarmScrubSeq))]
 [JsonSerializable(typeof(SwarmRefresh))]
 internal sealed partial class WorkspaceJsonContext : JsonSerializerContext;
 

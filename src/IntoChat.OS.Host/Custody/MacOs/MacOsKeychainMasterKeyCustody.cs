@@ -3,7 +3,6 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Cryptography;
-using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Host.Custody.MacOs;
 

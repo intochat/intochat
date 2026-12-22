@@ -4,7 +4,7 @@ using IntoChat.OS.Contracts;
 using IntoChat.OS.Invocation;
 using IntoChat.OS.Neurons;
 using IntoChat.CiRunners;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Linear;
@@ -17,7 +17,7 @@ namespace IntoChat.SoftwareEngineering;
 public sealed partial class EngineerScreen
 {
     [On]
-    public Task OnWorkChanged(WorkChanged? signal, CancellationToken ct = default)
+    public Task OnOrchestrationChanged(OrchestrationChanged? signal, CancellationToken ct = default)
         => signal is null ? Task.CompletedTask : RefreshWorkOnlyAsync(ct);
 
     private async Task RefreshWorkOnlyAsync(CancellationToken ct)
@@ -118,11 +118,11 @@ public sealed partial class EngineerScreen
 
     private async Task<EngineerState> RefreshWorkAsync(EngineerState next, CancellationToken ct)
     {
-        if (TryResolveTwin<IWork>(IWork.DefaultKey) is not { } work) { return next; }
+        if (TryResolveTwin<IOrchestrator>(IOrchestrator.IndexKey) is not { } orch) { return next; }
         try
         {
-            var sweRuns = (await work.List(ct)).Where(static w => w.Owner.StartsWith("swe:", StringComparison.OrdinalIgnoreCase))
-                .Select(static w => new EngineerWorkItem(w.WorkId, w.Owner, w.Key, w.Title, w.Phase, w.Done, w.Total, w.Error)).ToArray();
+            var sweRuns = (await orch.Active(includeRecentTerminal: true, ct)).Where(static w => w.Owner.StartsWith("swe:", StringComparison.OrdinalIgnoreCase))
+                .Select(static w => new EngineerWorkItem(w.Id, w.Owner, w.Key, w.Title, w.Phase.ToString().ToLowerInvariant(), w.DoneSteps, w.TotalSteps, w.Error)).ToArray();
             var qaRun = sweRuns.LastOrDefault(static r => string.Equals(r.Owner, "swe:qa", StringComparison.OrdinalIgnoreCase));
             var releaseBranch = qaRun is not null && string.Equals(qaRun.Phase, "completed", StringComparison.OrdinalIgnoreCase) ? $"release/{qaRun.Key}" : next.ReleaseBranch;
             var qaErrors = qaRun is not null && string.Equals(qaRun.Phase, "failed", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
@@ -130,7 +130,7 @@ public sealed partial class EngineerScreen
         }
         catch (InvalidOperationException error)
         {
-            _logger.LogDebug(error, "IWork twin unavailable in standalone host.");
+            _logger.LogDebug(error, "IOrchestrator twin unavailable in standalone host.");
             return next;
         }
     }

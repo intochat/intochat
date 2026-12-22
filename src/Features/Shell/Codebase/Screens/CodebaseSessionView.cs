@@ -149,7 +149,7 @@ internal static class CodebaseSessionView
             "Work tasks",
             TaskColumns,
             tasks.Select(static task => new KanbanCardItem("task:" + task.WorkId, CodebaseTreeHelper.TaskColumn(task), task.Title, $"{task.Owner} · {task.Done}/{task.Total}", CodebaseTreeHelper.TaskStatusLabel(task), task.Owner)).ToArray(),
-            AutomationName: "IWork tasks",
+            AutomationName: "Orchestrator tasks",
             SelectedCardId: selection.Kind == CodebaseSelectionKind.Task ? "task:" + (selection.Path ?? selection.Detail) : null);
         var selectedTaskId = selection.Kind == CodebaseSelectionKind.Task ? selection.Path ?? selection.Detail : null;
 

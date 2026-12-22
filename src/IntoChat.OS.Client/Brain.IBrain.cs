@@ -1,13 +1,22 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using DigitalBrain;
+using DigitalBrain.Engine;
 using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel.Platform.Proto;
 
 namespace IntoChat.OS.Client;
 
 public sealed partial class Brain
 {
-    ValueTask<IReadOnlyList<ISynapse>> IBrain.GetSynapsesAsync(CancellationToken ct)
-        => throw new NotSupportedException("External CLI scripts cannot inspect brain synapses directly.");
+    async ValueTask<IReadOnlyList<ISynapse>> IBrain.GetSynapsesAsync(CancellationToken ct)
+    {
+        var protos = await _edge.GetSynapsesAsync(ct).ConfigureAwait(false);
+        return protos.Select(p => (ISynapse)FromSynapseProto(Id, p)).ToArray();
+    }
 
     ValueTask IBrain.MountAsync(INeuron neuron, CancellationToken ct)
         => throw new NotSupportedException("External CLI scripts cannot mount neurons directly.");
@@ -15,31 +24,52 @@ public sealed partial class Brain
     ValueTask IBrain.UnmountAsync(NeuronId id, CancellationToken ct)
         => throw new NotSupportedException("External CLI scripts cannot unmount neurons directly.");
 
-    ValueTask IBrain.ConnectAsync(ISynapse synapse, CancellationToken ct)
-        => throw new NotSupportedException("External CLI scripts cannot connect synapses directly.");
+    async ValueTask IBrain.ConnectAsync(ISynapse synapse, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(synapse);
+        _ = await _edge.ConnectSynapseAsync(ToSynapseProto(synapse), ct).ConfigureAwait(false);
+    }
 
     ValueTask IBrain.DisconnectAsync(SynapseId id, CancellationToken ct)
-        => throw new NotSupportedException("External CLI scripts cannot disconnect synapses directly.");
+        => _edge.DisconnectSynapseAsync(id.Value, ct);
 
-    ValueTask<CauseId> IBrain.SendAsync(Signal signal, CancellationToken ct)
+    async ValueTask<CauseId> IBrain.SendAsync(Signal signal, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        ct.ThrowIfCancellationRequested();
-        throw new NotSupportedException("External CLI scripts invoke neuron contracts via Get<T>(); direct signal publishing requires an in-brain neuron host.");
+        var signalType = signal.GetType();
+        var signalName = SignalAliasOf(signalType);
+        var payloadJson = Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(signal, signalType));
+        var causeId = await _edge.SendSignalAsync(signalName, payloadJson, ct).ConfigureAwait(false);
+        return CauseId.Parse(causeId, CultureInfo.InvariantCulture);
     }
 
-    ValueTask<Impulse<TReply>> IBrain.AskAsync<TReply>(Signal request, CancellationToken ct)
+    async ValueTask<Impulse<TReply>> IBrain.AskAsync<TReply>(Signal request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ct.ThrowIfCancellationRequested();
-        throw new NotSupportedException("External CLI scripts invoke neuron contracts via Get<T>(); direct AskAsync requires an in-brain neuron host.");
+        var requestType = request.GetType();
+        var proto = await _edge.AskSignalAsync(
+            SignalAliasOf(requestType),
+            Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(request, requestType)),
+            SignalAliasOf(typeof(TReply)),
+            ct).ConfigureAwait(false);
+        var reply = (TReply)(RuntimeProtocol.Deserialize(Encoding.UTF8.GetBytes(proto.PayloadJson), typeof(TReply))
+            ?? throw new InvalidOperationException($"Failed to deserialize reply signal '{typeof(TReply).Name}'."));
+        return new Impulse<TReply>(CauseId.Parse(proto.CauseId, CultureInfo.InvariantCulture), ParseOptionalNeuronId(proto.SourceNeuronId), reply);
     }
 
-    IAsyncEnumerable<Impulse<Signal>> IBrain.PropagateAsync(Signal signal, CancellationToken ct)
+    async IAsyncEnumerable<Impulse<Signal>> IBrain.PropagateAsync(Signal signal, [EnumeratorCancellation] CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        ct.ThrowIfCancellationRequested();
-        throw new NotSupportedException("External CLI scripts invoke neuron contracts via Get<T>(); direct PropagateAsync requires an in-brain neuron host.");
+        var signalType = signal.GetType();
+        var signalName = SignalAliasOf(signalType);
+        var payloadJson = Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(signal, signalType));
+        await foreach (var proto in _edge.PropagateSignalAsync(signalName, payloadJson, ct).WithCancellation(ct))
+        {
+            if (TryDecodeImpulse(proto, out var impulse))
+            {
+                yield return impulse;
+            }
+        }
     }
 
     IAsyncEnumerable<Impulse<TSignal>> IBrain.On<TSignal>(CancellationToken ct)
@@ -55,7 +85,7 @@ public sealed partial class Brain
     }
 
     ValueTask IBrain.LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct)
-        => throw new NotSupportedException("External CLI scripts cannot invoke LearnAsync directly.");
+        => _edge.LearnOutcomeAsync(cause.ToString(), outcome.Valence, ct);
 
     ValueTask IAsyncDisposable.DisposeAsync()
     {
@@ -102,5 +132,90 @@ public sealed partial class Brain
             default:
                 throw new ArgumentException($"Unsupported signal source '{from.GetType().Name}'.", nameof(from));
         }
+    }
+
+    private static string SignalAliasOf(Type signalType)
+        => signalType.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signalType.FullName ?? signalType.Name;
+
+    private static SynapseProto ToSynapseProto(ISynapse synapse)
+        => synapse is WeightedSynapse w
+            ? new SynapseProto
+            {
+                Id = w.Id.Value,
+                SourceType = w.Source.Type ?? "*",
+                SourceKey = w.Source.Key ?? string.Empty,
+                TargetType = w.Target.Type ?? "*",
+                TargetKey = w.Target.Key ?? string.Empty,
+                BaseWeight = w.BaseWeight,
+                PersonalDelta = w.PersonalDelta,
+                IsPlastic = w.IsPlastic,
+                SignalType = w.SignalType ?? string.Empty,
+                KnowledgeId = w.Knowledge?.Value ?? string.Empty,
+            }
+            : new SynapseProto
+            {
+                Id = synapse.Id.Value,
+                SourceType = synapse.Source.Type ?? "*",
+                SourceKey = synapse.Source.Key ?? string.Empty,
+                TargetType = synapse.Target.Type ?? "*",
+                TargetKey = synapse.Target.Key ?? string.Empty,
+                BaseWeight = 1f,
+            };
+
+    private static WeightedSynapse FromSynapseProto(BrainId brainId, SynapseProto proto)
+    {
+        var source = BuildTarget(brainId, proto.SourceType, proto.SourceKey);
+        var target = BuildTarget(brainId, proto.TargetType, proto.TargetKey);
+        var signalType = string.IsNullOrWhiteSpace(proto.SignalType) ? null : proto.SignalType;
+        var knowledge = string.IsNullOrWhiteSpace(proto.KnowledgeId) ? (KnowledgeId?)null : new KnowledgeId(proto.KnowledgeId);
+        return new WeightedSynapse(new SynapseId(proto.Id), source, target, proto.BaseWeight, proto.PersonalDelta, proto.IsPlastic, signalType, knowledge);
+    }
+
+    private static NeuronTarget BuildTarget(BrainId brainId, string type, string key)
+        => string.IsNullOrWhiteSpace(type) || type == "*"
+            ? NeuronTarget.All
+            : string.IsNullOrWhiteSpace(key)
+                ? NeuronTarget.OfType(type)
+                : new NeuronId(brainId, type, key);
+
+    private static NeuronId? ParseOptionalNeuronId(string? value)
+        => !string.IsNullOrWhiteSpace(value) && NeuronId.TryParse(value, out var parsed) ? parsed : null;
+
+    private static bool TryDecodeImpulse(BrainImpulseProto proto, out Impulse<Signal> impulse)
+    {
+        impulse = default;
+        var type = ResolveSignalTypeByName(proto.SignalName);
+        if (type is null || RuntimeProtocol.Deserialize(Encoding.UTF8.GetBytes(proto.PayloadJson), type) is not Signal decoded)
+        {
+            return false;
+        }
+
+        impulse = new Impulse<Signal>(CauseId.Parse(proto.CauseId, CultureInfo.InvariantCulture), ParseOptionalNeuronId(proto.SourceNeuronId), decoded);
+        return true;
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Signal types in contract assemblies are preserved at compile time by OsAotPreservationGenerator.")]
+    private static Type? ResolveSignalTypeByName(string signalName)
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic || assembly.IsCollectible) { continue; }
+            Type[] types;
+            try { types = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }
+            foreach (var t in types)
+            {
+                if (!t.IsClass || t.IsAbstract || !typeof(Signal).IsAssignableFrom(t)) { continue; }
+                var alias = t.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias;
+                if (string.Equals(alias, signalName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(t.FullName, signalName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(t.Name, signalName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return t;
+                }
+            }
+        }
+
+        return null;
     }
 }

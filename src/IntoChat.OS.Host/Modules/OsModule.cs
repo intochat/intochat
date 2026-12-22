@@ -2,9 +2,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Host.Http.Surface;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

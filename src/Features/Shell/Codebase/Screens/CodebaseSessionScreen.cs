@@ -47,7 +47,7 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
         await CodebaseSessionScreenSupport.FollowSessionAsync<CodebaseSelectionChanged>(Context, Id, "default", _logger).ConfigureAwait(true);
         await CodebaseSessionScreenSupport.FollowSessionAsync<CodebaseSessionOpened>(Context, Id, "default", _logger).ConfigureAwait(true);
         await CodebaseSessionScreenSupport.FollowSessionAsync<CodebaseTasksChanged>(Context, Id, "default", _logger).ConfigureAwait(true);
-        await CodebaseSessionScreenSupport.FollowWorkOptionalAsync(Context, Id, _logger).ConfigureAwait(true);
+        await CodebaseSessionScreenSupport.FollowOrchestratorOptionalAsync(Context, Id, _logger).ConfigureAwait(true);
         await FollowChild<ITreeControl, SelectionChanged>(TreeKey).ConfigureAwait(true);
         await FollowChild<ITreeControl, NodeExpanded>(TreeKey).ConfigureAwait(true);
         await FollowChild<ISearchBoxControl, Searched>(SearchKey).ConfigureAwait(true);

@@ -1,5 +1,5 @@
-using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Secrets;
 
 namespace IntoChat.OS.Capabilities.Connections.Sealing;
 
