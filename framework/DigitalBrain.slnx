@@ -2,17 +2,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/DigitalBrain/DigitalBrain.csproj" />
-    <Project Path="src/DigitalBrain.Identity.Local/DigitalBrain.Identity.Local.csproj" />
     <Project Path="src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <Project Path="src/DigitalBrain.Testing.Silo/DigitalBrain.Testing.Silo.csproj" />
     <Project Path="src/DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" />
     <Project Path="src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
-    <Project Path="src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />
   </Folder>
   <Folder Name="/examples/">
     <Project Path="examples/Calculator/Calculator.csproj" />
     <Project Path="examples/Calculator.Tests.Unit/Calculator.Tests.Unit.csproj" />
-    <Project Path="examples/Calculator.Tests.Integration/Calculator.Tests.Integration.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DigitalBrain.Tests.Unit/DigitalBrain.Tests.Unit.csproj" />
@@ -20,6 +16,5 @@
     <Project Path="tests/DigitalBrain.Runtime.Orleans.Tests.Unit/DigitalBrain.Runtime.Orleans.Tests.Unit.csproj" />
     <Project Path="tests/DigitalBrain.Runtime.Orleans.Tests.Integration/DigitalBrain.Runtime.Orleans.Tests.Integration.csproj" />
     <Project Path="tests/DigitalBrain.Framework.Tests.E2E/DigitalBrain.Framework.Tests.E2E.csproj" />
-    <Project Path="tests/DigitalBrain.Runtime.Http.Tests.Integration/DigitalBrain.Runtime.Http.Tests.Integration.csproj" />
   </Folder>
 </Solution>

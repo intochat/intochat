@@ -22,7 +22,7 @@ public sealed class SuppressionAndEmptyCatchAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeTree(SyntaxTreeAnalysisContext context)
     {
         var path = context.Tree.FilePath;
-        if (GeneratedFileFilter.IsGeneratedPath(path) || GeneratedFileFilter.IsBehaviorScriptPath(path) || GeneratedFileFilter.IsAnalyzerPayloadFile(path))
+        if (GeneratedFileFilter.IsGeneratedPath(path))
         {
             return;
         }

@@ -8,8 +8,31 @@ public readonly record struct OrleansUtf8Payload([property: Id(0)] byte[] Utf8Js
 
 [GenerateSerializer, Immutable, Alias("digitalbrain.sequenced-utf8-payload")]
 public readonly record struct SequencedOrleansPayload(
-    [property: Id(0)] long Sequence,
+    [property: Id(0)] long Cursor,
     [property: Id(1)] byte[] Utf8Json);
+
+[GenerateSerializer, Immutable, Alias("digitalbrain.active-stimulus")]
+public readonly record struct OrleansActiveStimulus(
+    [property: Id(0)] OrleansUtf8Payload Envelope,
+    [property: Id(1)] float SourceActivation);
+
+[GenerateSerializer, Immutable, Alias("digitalbrain.activated-neuron")]
+public readonly record struct OrleansActivatedNeuron(
+    [property: Id(0)] string NeuronId,
+    [property: Id(1)] float ActivationScore,
+    [property: Id(2)] OrleansUtf8Payload PrimaryStimulus,
+    [property: Id(3)] OrleansUtf8Payload[] TriggeringStimuli);
+
+[GenerateSerializer, Immutable, Alias("digitalbrain.stream-subscription-snapshot")]
+public readonly record struct StreamSubscriptionSnapshot(
+    [property: Id(0)] long SequenceSnapshot,
+    [property: Id(1)] SequencedOrleansPayload[] Replay);
+
+[GenerateSerializer, Immutable, Alias("digitalbrain.learning-params")]
+public readonly record struct OrleansLearningParams(
+    [property: Id(0)] float Rate,
+    [property: Id(1)] float HopDecay,
+    [property: Id(2)] int MaxRetainedTraces);
 
 public sealed class OrleansJsonCodec(JsonSerializerOptions options)
 {

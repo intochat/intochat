@@ -49,23 +49,39 @@ public sealed class ConfigAndSerializationFacts
     [Fact]
     public void NeuronTargetRejectsInvalidStates()
     {
+        _ = Assert.Throws<ArgumentException>(() => new NeuronTarget(null, "k1"));
         _ = Assert.Throws<ArgumentException>(() => NeuronTarget.OfAddress("bad/type", "k1"));
         _ = Assert.Throws<ArgumentException>(() => NeuronTarget.OfAddress("worker", "/bad"));
         _ = Assert.Throws<ArgumentException>(() => NeuronTarget.OfType(" "));
-        _ = Assert.Throws<ArgumentNullException>(() => NeuronTarget.SimilarTo(null!, 0.5f));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => NeuronTarget.SimilarTo(new Embedding("default", [1f, 0f]), float.NaN));
+        _ = Assert.Throws<ArgumentException>(() => NeuronTarget.Of(default));
+    }
+
+    [Fact]
+    public void NeuronTargetDefaultAndConstructorsMatchExpectedValues()
+    {
+        var byType = new NeuronTarget("worker", null);
+        var exact = new NeuronTarget("worker", "n1");
+        var matching = new NeuronId(new BrainId("b1"), "worker", "n1");
+        var otherKey = new NeuronId(new BrainId("b1"), "worker", "n2");
+
+        Assert.Equal(NeuronTarget.All, default);
+        Assert.Null(NeuronTarget.All.Type);
+        Assert.Null(NeuronTarget.All.Key);
+        Assert.Equal(NeuronTarget.OfType("worker"), byType);
+        Assert.Equal(NeuronTarget.OfAddress("worker", "n1"), exact);
+        Assert.True(NeuronTarget.All.Matches(matching));
+        Assert.True(byType.Matches(otherKey));
+        Assert.False(exact.Matches(otherKey));
     }
 
     [Fact]
     public void JsonRegistryRoundTripsAllNeuronTargets()
     {
-        var embedding = new Embedding("default", [1f, 0f, 0f]);
         NeuronTarget[] targets =
         [
             NeuronTarget.All,
             NeuronTarget.OfAddress("worker", "n1"),
             NeuronTarget.OfType("worker"),
-            NeuronTarget.SimilarTo(embedding, 0.8f),
         ];
 
         foreach (var target in targets)
@@ -93,13 +109,12 @@ public sealed class ConfigAndSerializationFacts
     }
 
     [Fact]
-    public void JsonRegistryRoundTripsLearningSynapseWithNearTarget()
+    public void JsonRegistryRoundTripsLearningSynapse()
     {
-        var embedding = new Embedding("default", [1f, 0f, 0f]);
         ISynapse synapse = new Synapse(
-            new SynapseId("syn:1"),
+            "syn:1",
             NeuronTarget.All,
-            NeuronTarget.SimilarTo(embedding, 0.8f),
+            NeuronTarget.OfType("worker"),
             0.75f,
             canLearn: true,
             signalType: SignalTypes.Of<PingSignal>());
@@ -108,10 +123,43 @@ public sealed class ConfigAndSerializationFacts
         var restored = JsonSerializer.Deserialize<ISynapse>(json, DigitalBrainJsonRegistry.DefaultOptions);
 
         var learning = Assert.IsType<Synapse>(restored);
-        Assert.Equal(new SynapseId("syn:1"), learning.Id);
+        Assert.Equal("syn:1", learning.Id);
         Assert.Equal(0.75f, learning.BaseWeight);
         Assert.True(learning.CanLearn);
-        var near = Assert.IsType<NeuronTarget.Near>(learning.Target);
-        Assert.Equal(embedding, near.Meaning);
+        Assert.Equal(NeuronTarget.OfType("worker"), learning.Target);
+    }
+
+    [Fact]
+    public void TwoJsonRegistriesDoNotPolluteSignalTypesOrEachOther()
+    {
+        var before = SignalTypes.Of<CustomTestSignal>();
+        var first = new DigitalBrainJsonRegistry()
+            .RegisterSignal<CustomTestSignal>("test.custom@1", CustomTestSignalJsonContext.Default);
+        var second = new DigitalBrainJsonRegistry();
+
+        Assert.Equal(before, SignalTypes.Of<CustomTestSignal>());
+        Assert.Equal(before, SignalTypes.Of(new CustomTestSignal("a", 1)));
+        _ = Assert.Throws<InvalidOperationException>(() =>
+            JsonSerializer.Serialize<Signal>(new CustomTestSignal("a", 1), second.CreateJsonSerializerOptions()));
+
+        var json = JsonSerializer.Serialize<Signal>(new CustomTestSignal("b", 2), first.CreateJsonSerializerOptions());
+        var roundTripped = JsonSerializer.Deserialize<Signal>(json, first.CreateJsonSerializerOptions());
+        Assert.Equal(new CustomTestSignal("b", 2), roundTripped);
+    }
+
+    [Fact]
+    public void RegisterDerivedTypeIsIdempotentAndDeduplicatesResolvers()
+    {
+        var registry = new DigitalBrainJsonRegistry()
+            .RegisterSignal<CustomTestSignal>("test.custom@1", CustomTestSignalJsonContext.Default)
+            .AddTypeInfoResolver(CustomTestSignalJsonContext.Default)
+            .RegisterSignal<CustomTestSignal>("test.custom@2", CustomTestSignalJsonContext.Default);
+        var options = registry.CreateJsonSerializerOptions();
+
+        var json = JsonSerializer.Serialize<Signal>(new CustomTestSignal("idempotent", 7), options);
+        var restored = JsonSerializer.Deserialize<Signal>(json, options);
+
+        Assert.Contains("test.custom@2", json, StringComparison.Ordinal);
+        Assert.Equal(new CustomTestSignal("idempotent", 7), restored);
     }
 }

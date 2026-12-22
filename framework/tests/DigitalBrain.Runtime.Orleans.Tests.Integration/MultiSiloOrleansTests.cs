@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Runtime.Orleans.Neurons;
+using DigitalBrain.Runtime.Orleans.Placement;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Hosting;
+using Orleans.Runtime;
 using Orleans.TestingHost;
 using Xunit;
 
@@ -19,10 +23,12 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
                         .RegisterSignal<IntegrationAskSignal>("test.int.ask@1", IntegrationTestSignalJsonContext.Default)
                         .RegisterSignal<IntegrationReplySignal>("test.int.reply@1", IntegrationTestSignalJsonContext.Default);
                 })
-            .AddDigitalBrainNeuron("echo", static (_, id) => new CatalogEchoNeuron(id));
+            .AddDigitalBrainNeuron("echo", static (sp, id) =>
+                new CatalogEchoNeuron(id, sp.GetRequiredService<ILocalSiloDetails>().SiloAddress.ToParsableString()))
+            .ConfigureServices(static services => services.AddSingleton(new ConcurrentQueue<string>()));
     }
 
-    internal sealed class CatalogEchoNeuron(NeuronId id) : NeuronBase(id)
+    private sealed class CatalogEchoNeuron(NeuronId id, string siloAddress) : NeuronBase(id)
     {
         public override async IAsyncEnumerable<Signal> ReactAsync(
             IReadOnlyList<SignalEnvelope> stimuli,
@@ -31,7 +37,7 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
             await Task.CompletedTask;
             foreach (var stimulus in stimuli)
             {
-                yield return new IntegrationReplySignal($"{((IntegrationAskSignal)stimulus.Payload).Text}->distributed");
+                yield return new IntegrationReplySignal($"{((IntegrationAskSignal)stimulus.Payload).Text}@{siloAddress}");
             }
         }
     }
@@ -40,32 +46,87 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
 public sealed class MultiSiloOrleansTests
 {
     [Fact]
-    public async Task TwoSiloCluster_ActivatesCatalogRegisteredNeuronsAcrossSilos()
+    public async Task TwoSiloCluster_ActivatesFactoryRegisteredNeuronsAcrossBothSilosWithoutClientInstanceCheat()
     {
         var ct = TestContext.Current.CancellationToken;
-        var builder = new TestClusterBuilder(2);
-        _ = builder.AddSiloBuilderConfigurator<MultiSiloConfigurator>();
-        await using var cluster = builder.Build();
-        await cluster.DeployAsync(ct);
+        await using var cluster = await DeployTwoSiloClusterAsync(ct);
         try
         {
             var services = ((InProcessSiloHandle)cluster.Primary!).SiloHost.Services;
             var factory = services.GetRequiredService<OrleansBrainFactory>();
-            for (var i = 0; i < 6; i++)
+            var hostingSilos = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < 12; i++)
             {
                 var brainId = new BrainId($"multi-silo-brain-{i}-{Guid.NewGuid():N}");
                 await using var brain = factory.CreateBrain(brainId);
                 var echoId = new NeuronId(brainId, "echo", "e1");
-                await brain.MountAsync(new MultiSiloConfigurator.CatalogEchoNeuron(echoId), ct);
-                await brain.ConnectAsync(
-                    new Synapse(new SynapseId($"s-{i}"), NeuronTarget.All, NeuronTarget.Of(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()),
-                    ct);
+                await brain.MountAsync(new ThrowingStubNeuron(echoId), ct);
+                await brain.ConnectAsync(new Synapse($"s-{i}", NeuronTarget.All, NeuronTarget.Of(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
 
                 var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal($"msg-{i}"), ct: ct);
-                Assert.Equal($"msg-{i}->distributed", reply.Text);
+                var parts = reply.Text.Split('@', 2);
+                Assert.Equal($"msg-{i}", parts[0]);
+                _ = hostingSilos.Add(parts[1]);
             }
+
+            Assert.True(hostingSilos.Count >= 2);
+            Assert.All(cluster.Silos, static s => Assert.Empty(((InProcessSiloHandle)s).SiloHost.Services.GetRequiredService<OrleansNeuronRegistry>().GetRegisteredIds()));
         }
         finally { await cluster.StopAllSilosAsync(ct); }
     }
 
+    [Fact]
+    public async Task MountAsync_RollsBackAdHocInstanceWhenPlacedOnMismatchedSilo()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var cluster = await DeployTwoSiloClusterAsync(ct);
+        try
+        {
+            var primary = (InProcessSiloHandle)cluster.Primary!;
+            var secondary = (InProcessSiloHandle)cluster.Silos.First(s => !s.SiloAddress.Equals(primary.SiloAddress));
+            var remoteBrainId = FindBrainPlacedOnOtherSilo(primary.SiloAddress, secondary.SiloAddress);
+            var factory = primary.SiloHost.Services.GetRequiredService<OrleansBrainFactory>();
+            await using var brain = factory.CreateBrain(remoteBrainId);
+            var adhocId = new NeuronId(remoteBrainId, "adhoc", "n1");
+
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await brain.MountAsync(new ThrowingStubNeuron(adhocId), ct));
+
+            Assert.DoesNotContain(adhocId, primary.SiloHost.Services.GetRequiredService<OrleansNeuronRegistry>().GetRegisteredIds());
+            Assert.DoesNotContain(adhocId, secondary.SiloHost.Services.GetRequiredService<OrleansNeuronRegistry>().GetRegisteredIds());
+        }
+        finally { await cluster.StopAllSilosAsync(ct); }
+    }
+
+    private static async Task<TestCluster> DeployTwoSiloClusterAsync(CancellationToken ct)
+    {
+        var builder = new TestClusterBuilder(2);
+        _ = builder.AddSiloBuilderConfigurator<MultiSiloConfigurator>();
+        var cluster = builder.Build();
+        await cluster.DeployAsync(ct);
+        return cluster;
+    }
+
+    private static BrainId FindBrainPlacedOnOtherSilo(SiloAddress local, SiloAddress remote)
+    {
+        var localKey = local.ToParsableString();
+        var remoteKey = remote.ToParsableString();
+        for (var i = 0; i < 128; i++)
+        {
+            var candidate = $"mismatch-brain-{i}";
+            if (BrainAffinePlacementDirector.ComputeWeight(candidate, remoteKey)
+                > BrainAffinePlacementDirector.ComputeWeight(candidate, localKey))
+            {
+                return new BrainId(candidate);
+            }
+        }
+
+        throw new InvalidOperationException("Failed to locate a BrainId placed on remote silo.");
+    }
+
+    private sealed class ThrowingStubNeuron(NeuronId id) : NeuronBase(id)
+    {
+        public override IAsyncEnumerable<Signal> ReactAsync(IReadOnlyList<SignalEnvelope> stimuli, CancellationToken ct = default)
+            => throw new InvalidOperationException("Caller stub must never be invoked.");
+    }
 }

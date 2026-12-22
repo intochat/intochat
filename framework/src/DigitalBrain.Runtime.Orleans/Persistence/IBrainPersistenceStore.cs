@@ -2,30 +2,19 @@ using DigitalBrain.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Persistence;
 
-public readonly record struct SignalWalEntry(long Sequence, byte[] EnvelopeUtf8, DateTimeOffset OccurredAt);
-
-public sealed record PersistedSynapseRecord(
-    SynapseId SynapseId,
-    byte[] SynapseUtf8,
-    DateTimeOffset UpdatedAt);
+public sealed record PersistedSynapseRecord(string SynapseId, byte[] SynapseUtf8);
 
 public interface IBrainPersistenceStore
 {
-    ValueTask<long> AppendSignalWalAsync(
-        SignalStreamTopic topic,
-        ReadOnlyMemory<byte> envelopeUtf8,
-        DateTimeOffset occurredAt,
-        CancellationToken ct = default);
+    ValueTask UpsertNeuronAsync(BrainId brainId, NeuronDescriptor neuron, CancellationToken ct = default);
 
-    ValueTask<IReadOnlyList<SignalWalEntry>> ReadSignalWalAsync(
-        SignalStreamTopic topic,
-        long afterSequence,
-        int maxCount = 512,
-        CancellationToken ct = default);
+    ValueTask<bool> DeleteNeuronAsync(BrainId brainId, NeuronId neuronId, CancellationToken ct = default);
+
+    ValueTask<IReadOnlyList<NeuronDescriptor>> LoadNeuronsAsync(BrainId brainId, CancellationToken ct = default);
 
     ValueTask UpsertSynapseAsync(BrainId brainId, PersistedSynapseRecord record, CancellationToken ct = default);
 
-    ValueTask<bool> DeleteSynapseAsync(BrainId brainId, SynapseId synapseId, CancellationToken ct = default);
+    ValueTask<bool> DeleteSynapseAsync(BrainId brainId, string synapseId, CancellationToken ct = default);
 
     ValueTask<IReadOnlyList<PersistedSynapseRecord>> LoadSynapsesAsync(BrainId brainId, CancellationToken ct = default);
 

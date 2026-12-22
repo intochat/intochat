@@ -10,17 +10,15 @@ public interface ISynapseGraph : IAsyncDisposable
 
     bool UnregisterNeuron(NeuronId neuronId);
 
-    IReadOnlyList<NeuronDescriptor> GetNeurons();
-
     bool TryGetNeuron(NeuronId neuronId, out NeuronDescriptor descriptor);
 
     ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
 
     ValueTask SetAsync(ISynapse synapse, CancellationToken ct = default);
 
-    ValueTask<bool> DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
+    ValueTask<bool> DisconnectAsync(string synapseId, CancellationToken ct = default);
 
-    bool TryGetSynapse(SynapseId synapseId, [NotNullWhen(true)] out ISynapse? synapse);
+    bool TryGetSynapse(string synapseId, [NotNullWhen(true)] out ISynapse? synapse);
 
     IReadOnlyList<ISynapse> GetSynapses();
 

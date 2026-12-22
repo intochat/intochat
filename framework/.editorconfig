@@ -58,10 +58,6 @@ dotnet_diagnostic.CA1716.severity = none
 
 [tests/**/*.cs]
 dotnet_diagnostic.DB0001.severity = warning
-dotnet_diagnostic.DB0044.severity = warning
-dotnet_diagnostic.DB0045.severity = warning
 
 [examples/*.Tests.*/**/*.cs]
 dotnet_diagnostic.DB0001.severity = warning
-dotnet_diagnostic.DB0044.severity = warning
-dotnet_diagnostic.DB0045.severity = warning

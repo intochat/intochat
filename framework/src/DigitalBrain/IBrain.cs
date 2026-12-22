@@ -11,9 +11,7 @@ public interface IBrain : IAsyncDisposable
 {
     BrainId Id { get; }
 
-    IReadOnlyList<NeuronDescriptor> GetNeurons();
-
-    IReadOnlyList<ISynapse> GetSynapses();
+    ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default);
 
     ValueTask MountAsync(INeuron neuron, CancellationToken ct = default);
 
@@ -21,9 +19,7 @@ public interface IBrain : IAsyncDisposable
 
     ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
 
-    ValueTask SetSynapseAsync(ISynapse synapse, CancellationToken ct = default);
-
-    ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default);
+    ValueTask DisconnectAsync(string synapseId, CancellationToken ct = default);
 
     async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
     {

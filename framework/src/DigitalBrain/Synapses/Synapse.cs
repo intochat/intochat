@@ -23,7 +23,7 @@ public readonly record struct SynapseEffect(
 
 public interface ISynapse
 {
-    SynapseId Id { get; }
+    string Id { get; }
 
     NeuronTarget Source { get; }
 
@@ -38,7 +38,7 @@ public sealed record Synapse : ISynapse
 {
     [JsonConstructor]
     public Synapse(
-        SynapseId id,
+        string id,
         NeuronTarget source,
         NeuronTarget target,
         float baseWeight,
@@ -46,9 +46,11 @@ public sealed record Synapse : ISynapse
         bool canLearn = false,
         string? signalType = null)
     {
-        if (id.IsEmpty) { throw new ArgumentException("Synapse requires a valid SynapseId.", nameof(id)); }
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
+        if (!IdGuard.IsPrintable(id, 160))
+        {
+            throw new ArgumentException("Synapse Id must be 1-160 printable characters.", nameof(id));
+        }
+
         if (!float.IsFinite(baseWeight) || MathF.Abs(baseWeight) <= 1e-6f || baseWeight is < -1f or > 1f)
         {
             throw new ArgumentOutOfRangeException(nameof(baseWeight), "BaseWeight must be a non-zero finite value in [-1, 1].");
@@ -64,7 +66,7 @@ public sealed record Synapse : ISynapse
         SignalType = signalType;
     }
 
-    public SynapseId Id { get; }
+    public string Id { get; }
 
     public NeuronTarget Source { get; }
 
@@ -102,32 +104,4 @@ public sealed record Synapse : ISynapse
             ? this
             : new Synapse(Id, Source, Target, BaseWeight, nextDelta, CanLearn, SignalType);
     }
-}
-
-public sealed record VetoSynapse : ISynapse
-{
-    [JsonConstructor]
-    public VetoSynapse(SynapseId id, NeuronTarget source, NeuronTarget target, string? signalType = null)
-    {
-        if (id.IsEmpty) { throw new ArgumentException("VetoSynapse requires a valid SynapseId.", nameof(id)); }
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(target);
-        Id = id;
-        Source = source;
-        Target = target;
-        SignalType = signalType;
-    }
-
-    public SynapseId Id { get; }
-
-    public NeuronTarget Source { get; }
-
-    public NeuronTarget Target { get; }
-
-    public string? SignalType { get; }
-
-    public SynapseEffect Evaluate(in SynapseContext context)
-        => SignalType is null || string.Equals(context.Stimulus.SignalType, SignalType, StringComparison.Ordinal)
-            ? SynapseEffect.Block
-            : SynapseEffect.None;
 }

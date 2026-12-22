@@ -75,20 +75,20 @@ internal static class SignalPropagator
     {
         private readonly List<SignalEnvelope> _stimuli = [];
         private readonly HashSet<string> _seenIds = new(StringComparer.Ordinal);
-        private readonly List<(string TraceId, SynapseId Id, float PreActivation, int HopDepth)> _tracked = [];
+        private readonly List<(string TraceId, string Id, float PreActivation, int HopDepth)> _tracked = [];
         private SignalEnvelope? _primary;
         private float _primaryWeight;
         private float _totalCurrent;
         private bool _vetoed;
 
-        public void Apply(SynapseId synapseId, in SynapseContext context, in SynapseEffect effect)
+        public void Apply(string synapseId, in SynapseContext context, in SynapseEffect effect)
         {
             if (effect.Veto) { _vetoed = true; return; }
             if (!float.IsFinite(effect.Current) || MathF.Abs(effect.Current) <= 1e-6f) { return; }
 
             _totalCurrent += effect.Current;
             if (_seenIds.Add(context.Stimulus.Id)) { _stimuli.Add(context.Stimulus); }
-            if (_primary is null || effect.Current > _primaryWeight)
+            if (effect.Current > 0f && (_primary is null || effect.Current > _primaryWeight))
             {
                 _primary = context.Stimulus;
                 _primaryWeight = effect.Current;

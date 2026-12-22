@@ -8,16 +8,14 @@ namespace DigitalBrain;
 internal static class IdGuard
 {
     public static bool IsPrintable([NotNullWhen(true)] string? value, int maxLength)
-        => !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength && !HasControlChar(value);
-
-    public static bool HasControlChar(string value)
     {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > maxLength) { return false; }
         for (var i = 0; i < value.Length; i++)
         {
-            if (char.IsControl(value[i])) { return true; }
+            if (char.IsControl(value[i])) { return false; }
         }
 
-        return false;
+        return true;
     }
 
     public static bool IsValidNeuronType([NotNullWhen(true)] string? value)
@@ -120,34 +118,4 @@ public readonly record struct NeuronId : IParsable<NeuronId>
     }
 
     public override string ToString() => IsEmpty ? string.Empty : $"{Brain.Value}/{Type}/{Key}";
-}
-
-[JsonConverter(typeof(ParsableStringJsonConverter<SynapseId>))]
-public readonly record struct SynapseId : IParsable<SynapseId>
-{
-    public SynapseId(string value)
-    {
-        if (!IsValid(value)) { throw new ArgumentException("SynapseId must be 1-160 printable characters.", nameof(value)); }
-        Value = value;
-    }
-
-    public string Value { get; }
-
-    [JsonIgnore]
-    public bool IsEmpty => string.IsNullOrEmpty(Value);
-
-    public static SynapseId Parse(string s, IFormatProvider? provider = null)
-        => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid SynapseId.");
-
-    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out SynapseId result)
-    {
-        result = default;
-        if (!IsValid(s)) { return false; }
-        result = new SynapseId(s);
-        return true;
-    }
-
-    public static bool IsValid([NotNullWhen(true)] string? value) => IdGuard.IsPrintable(value, 160);
-
-    public override string ToString() => Value ?? string.Empty;
 }

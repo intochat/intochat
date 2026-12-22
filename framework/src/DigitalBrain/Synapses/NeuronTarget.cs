@@ -2,101 +2,59 @@ using System.Text.Json.Serialization;
 
 namespace DigitalBrain;
 
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$target")]
-[JsonDerivedType(typeof(Any), "any")]
-[JsonDerivedType(typeof(Exact), "exact")]
-[JsonDerivedType(typeof(ByType), "type")]
-[JsonDerivedType(typeof(Near), "near")]
-public abstract record NeuronTarget
+public readonly record struct NeuronTarget
 {
-    private protected NeuronTarget()
+    [JsonConstructor]
+    public NeuronTarget(string? type, string? key)
     {
-    }
-
-    public static NeuronTarget All { get; } = new Any();
-
-    public static NeuronTarget Of(NeuronId id) => new Exact(id.Type, id.Key);
-
-    public static NeuronTarget OfAddress(string type, string key) => new Exact(type, key);
-
-    public static NeuronTarget OfType(string type) => new ByType(type);
-
-    public static NeuronTarget SimilarTo(Embedding meaning, float minSimilarity) => new Near(meaning, minSimilarity);
-
-    public abstract bool Matches(NeuronId id, Embedding? meaning = null);
-
-    public sealed record Any : NeuronTarget
-    {
-        public override bool Matches(NeuronId id, Embedding? meaning = null) => true;
-    }
-
-    public sealed record Exact : NeuronTarget
-    {
-        [JsonConstructor]
-        public Exact(string type, string key)
+        if (type is null)
         {
-            if (!IdGuard.IsValidNeuronType(type))
+            if (key is not null)
             {
-                throw new ArgumentException("NeuronTarget type must be 1-128 printable characters without '/'.", nameof(type));
+                throw new ArgumentException("NeuronTarget key requires a non-null type.", nameof(key));
             }
 
-            if (!IdGuard.IsValidNeuronKey(key))
-            {
-                throw new ArgumentException("NeuronTarget key must be 1-256 printable characters without leading/trailing '/' or '//'.", nameof(key));
-            }
-
-            Type = type;
-            Key = key;
+            Type = null;
+            Key = null;
+            return;
         }
 
-        public string Type { get; }
-
-        public string Key { get; }
-
-        public override bool Matches(NeuronId id, Embedding? meaning = null)
-            => string.Equals(id.Type, Type, StringComparison.Ordinal)
-                && string.Equals(id.Key, Key, StringComparison.Ordinal);
-    }
-
-    public sealed record ByType : NeuronTarget
-    {
-        [JsonConstructor]
-        public ByType(string type)
+        if (!IdGuard.IsValidNeuronType(type))
         {
-            if (!IdGuard.IsValidNeuronType(type))
-            {
-                throw new ArgumentException("NeuronTarget type must be 1-128 printable characters without '/'.", nameof(type));
-            }
-
-            Type = type;
+            throw new ArgumentException("NeuronTarget type must be 1-128 printable characters without '/'.", nameof(type));
         }
 
-        public string Type { get; }
-
-        public override bool Matches(NeuronId id, Embedding? meaning = null)
-            => string.Equals(id.Type, Type, StringComparison.Ordinal);
-    }
-
-    public sealed record Near : NeuronTarget
-    {
-        [JsonConstructor]
-        public Near(Embedding meaning, float minSimilarity)
+        if (key is not null && !IdGuard.IsValidNeuronKey(key))
         {
-            ArgumentNullException.ThrowIfNull(meaning);
-            if (!float.IsFinite(minSimilarity))
-            {
-                throw new ArgumentOutOfRangeException(nameof(minSimilarity), "MinSimilarity must be finite.");
-            }
-
-            Meaning = meaning;
-            MinSimilarity = Math.Clamp(minSimilarity, -1f, 1f);
+            throw new ArgumentException("NeuronTarget key must be 1-256 printable characters without leading/trailing '/' or '//'.", nameof(key));
         }
 
-        public Embedding Meaning { get; }
-
-        public float MinSimilarity { get; }
-
-        public override bool Matches(NeuronId id, Embedding? meaning = null)
-            => Meaning.Matches(meaning, MinSimilarity);
+        Type = type;
+        Key = key;
     }
+
+    public string? Type { get; }
+
+    public string? Key { get; }
+
+    public static NeuronTarget All => default;
+
+    public static NeuronTarget Of(NeuronId id)
+        => id.IsEmpty
+            ? throw new ArgumentException("NeuronTarget requires a valid NeuronId.", nameof(id))
+            : new(id.Type, id.Key);
+
+    public static NeuronTarget OfAddress(string type, string key)
+        => !IdGuard.IsValidNeuronKey(key)
+            ? throw new ArgumentException("NeuronTarget key must be 1-256 printable characters without leading/trailing '/' or '//'.", nameof(key))
+            : new(type, key);
+
+    public static NeuronTarget OfType(string type)
+        => !IdGuard.IsValidNeuronType(type)
+            ? throw new ArgumentException("NeuronTarget type must be 1-128 printable characters without '/'.", nameof(type))
+            : new(type, null);
+
+    public bool Matches(NeuronId id)
+        => (Type is null || string.Equals(id.Type, Type, StringComparison.Ordinal))
+            && (Key is null || string.Equals(id.Key, Key, StringComparison.Ordinal));
 }

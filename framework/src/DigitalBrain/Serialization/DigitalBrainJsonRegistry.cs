@@ -7,15 +7,10 @@ namespace DigitalBrain.Serialization;
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ISynapse))]
 [JsonSerializable(typeof(ISynapse[]))]
-[JsonSerializable(typeof(IReadOnlyList<ISynapse>))]
 [JsonSerializable(typeof(Synapse))]
-[JsonSerializable(typeof(VetoSynapse))]
 [JsonSerializable(typeof(NeuronTarget))]
-[JsonSerializable(typeof(NeuronTarget.Any))]
-[JsonSerializable(typeof(NeuronTarget.Exact))]
-[JsonSerializable(typeof(NeuronTarget.ByType))]
-[JsonSerializable(typeof(NeuronTarget.Near))]
-[JsonSerializable(typeof(Embedding))]
+[JsonSerializable(typeof(NeuronDescriptor))]
+[JsonSerializable(typeof(NeuronDescriptor[]))]
 [JsonSerializable(typeof(Signal))]
 [JsonSerializable(typeof(Signal[]))]
 [JsonSerializable(typeof(SignalEnvelope))]
@@ -30,8 +25,7 @@ public sealed class DigitalBrainJsonRegistry
 
     public DigitalBrainJsonRegistry()
     {
-        _ = RegisterSynapse<Synapse>("synapse")
-            .RegisterSynapse<VetoSynapse>("veto");
+        _ = RegisterSynapse<Synapse>("synapse");
     }
 
     public static JsonSerializerOptions DefaultOptions { get; } = new DigitalBrainJsonRegistry().CreateJsonSerializerOptions();
@@ -48,7 +42,6 @@ public sealed class DigitalBrainJsonRegistry
         string discriminator,
         IJsonTypeInfoResolver? resolver = null) where TSignal : Signal
     {
-        SignalTypes.Register<TSignal>(discriminator);
         RegisterDerivedType(_signalTypes, typeof(TSignal), discriminator, resolver);
         return this;
     }
@@ -56,7 +49,7 @@ public sealed class DigitalBrainJsonRegistry
     public DigitalBrainJsonRegistry AddTypeInfoResolver(IJsonTypeInfoResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        _additionalResolvers.Add(resolver);
+        if (!_additionalResolvers.Contains(resolver)) { _additionalResolvers.Add(resolver); }
         return this;
     }
 
@@ -74,7 +67,7 @@ public sealed class DigitalBrainJsonRegistry
         return new JsonSerializerOptions { TypeInfoResolver = combined };
     }
 
-    public void ConfigurePolymorphism(JsonTypeInfo typeInfo)
+    private void ConfigurePolymorphism(JsonTypeInfo typeInfo)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
         if (typeInfo.Type == typeof(ISynapse))
@@ -105,6 +98,6 @@ public sealed class DigitalBrainJsonRegistry
             item.DerivedType == derivedType
             || string.Equals(item.TypeDiscriminator as string, discriminator, StringComparison.Ordinal));
         bucket.Add(new JsonDerivedType(derivedType, discriminator));
-        if (resolver is not null) { _additionalResolvers.Add(resolver); }
+        if (resolver is not null && !_additionalResolvers.Contains(resolver)) { _additionalResolvers.Add(resolver); }
     }
 }

@@ -5,49 +5,52 @@ namespace DigitalBrain.Runtime.Orleans.Persistence;
 
 public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
 {
-    private readonly ConcurrentDictionary<SignalStreamTopic, TopicWal> _signalWals = new();
-    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<SynapseId, PersistedSynapseRecord>> _synapses = new();
+    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<NeuronId, NeuronDescriptor>> _neurons = new();
+    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<string, PersistedSynapseRecord>> _synapses = new();
     private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _cursors = new();
 
-    public ValueTask<long> AppendSignalWalAsync(
-        SignalStreamTopic topic,
-        ReadOnlyMemory<byte> envelopeUtf8,
-        DateTimeOffset occurredAt,
-        CancellationToken ct = default)
+    public ValueTask UpsertNeuronAsync(BrainId brainId, NeuronDescriptor neuron, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var wal = _signalWals.GetOrAdd(topic, static _ => new TopicWal());
-        return ValueTask.FromResult(wal.Append(envelopeUtf8.ToArray(), occurredAt));
-    }
-
-    public ValueTask<IReadOnlyList<SignalWalEntry>> ReadSignalWalAsync(
-        SignalStreamTopic topic,
-        long afterSequence,
-        int maxCount = 512,
-        CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
-        if (!_signalWals.TryGetValue(topic, out var wal))
+        if (neuron.Id.IsEmpty)
         {
-            return ValueTask.FromResult<IReadOnlyList<SignalWalEntry>>([]);
+            throw new ArgumentException("NeuronDescriptor requires a valid NeuronId.", nameof(neuron));
         }
 
-        return ValueTask.FromResult<IReadOnlyList<SignalWalEntry>>(wal.ReadAfter(afterSequence, maxCount));
+        var table = _neurons.GetOrAdd(brainId, static _ => new ConcurrentDictionary<NeuronId, NeuronDescriptor>());
+        table[neuron.Id] = neuron;
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask<bool> DeleteNeuronAsync(BrainId brainId, NeuronId neuronId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_neurons.TryGetValue(brainId, out var table) && table.TryRemove(neuronId, out _));
+    }
+
+    public ValueTask<IReadOnlyList<NeuronDescriptor>> LoadNeuronsAsync(BrainId brainId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<IReadOnlyList<NeuronDescriptor>>(
+            _neurons.TryGetValue(brainId, out var table) ? [.. table.Values] : []);
     }
 
     public ValueTask UpsertSynapseAsync(BrainId brainId, PersistedSynapseRecord record, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(record);
-        var table = _synapses.GetOrAdd(brainId, static _ => new ConcurrentDictionary<SynapseId, PersistedSynapseRecord>());
+        ArgumentException.ThrowIfNullOrWhiteSpace(record.SynapseId);
+        var table = _synapses.GetOrAdd(
+            brainId,
+            static _ => new ConcurrentDictionary<string, PersistedSynapseRecord>(StringComparer.Ordinal));
         table[record.SynapseId] = record;
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<bool> DeleteSynapseAsync(BrainId brainId, SynapseId synapseId, CancellationToken ct = default)
+    public ValueTask<bool> DeleteSynapseAsync(BrainId brainId, string synapseId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrEmpty(synapseId)) { return ValueTask.FromResult(false); }
         return ValueTask.FromResult(_synapses.TryGetValue(brainId, out var table) && table.TryRemove(synapseId, out _));
     }
 
@@ -66,7 +69,11 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
     {
         ct.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
-        _cursors[(topic, subscriptionId)] = cursor;
+        ArgumentOutOfRangeException.ThrowIfNegative(cursor);
+        _ = _cursors.AddOrUpdate(
+            (topic, subscriptionId),
+            cursor,
+            (_, existing) => cursor > existing ? cursor : existing);
         return ValueTask.CompletedTask;
     }
 
@@ -78,32 +85,5 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
         ct.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
         return ValueTask.FromResult(_cursors.TryGetValue((topic, subscriptionId), out var cursor) ? cursor : (long?)null);
-    }
-
-    private sealed class TopicWal
-    {
-        private readonly Lock _gate = new();
-        private readonly List<SignalWalEntry> _entries = [];
-        private long _sequence;
-
-        public long Append(byte[] payload, DateTimeOffset occurredAt)
-        {
-            lock (_gate)
-            {
-                _sequence++;
-                _entries.Add(new SignalWalEntry(_sequence, payload, occurredAt));
-                return _sequence;
-            }
-        }
-
-        public List<SignalWalEntry> ReadAfter(long afterSequence, int maxCount)
-        {
-            lock (_gate)
-            {
-                var start = (int)Math.Clamp(afterSequence, 0, _entries.Count);
-                var count = Math.Min(maxCount, _entries.Count - start);
-                return count <= 0 ? [] : _entries.GetRange(start, count);
-            }
-        }
     }
 }

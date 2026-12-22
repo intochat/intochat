@@ -96,13 +96,6 @@ public static class MachineKeyFile
         if (!TryWriteNew(keyFile, key, protector)) { throw new InvalidOperationException($"A master key already exists at {keyFile}; it is never replaced."); }
     }
 
-    public static bool CopyNew(string sourceFile, string keyFile)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFile);
-        ArgumentException.ThrowIfNullOrWhiteSpace(keyFile);
-        return !File.Exists(keyFile) && TryReadBytes(sourceFile) is { } bytes && AtomicKeyFile.WriteOwnerOnly(keyFile, bytes, applyWindowsAcl: false, useUnixLink: true);
-    }
-
     private static byte[]? TryReadBytes(string path)
     {
         const int maxAttempts = 64;

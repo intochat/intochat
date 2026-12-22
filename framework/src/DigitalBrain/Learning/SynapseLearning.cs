@@ -6,7 +6,7 @@ namespace DigitalBrain.Learning;
 internal sealed class SynapseLearning
 {
     private readonly Lock _gate = new();
-    private readonly OrderedDictionary<string, Dictionary<SynapseId, float>> _traces = new(StringComparer.Ordinal);
+    private readonly OrderedDictionary<string, Dictionary<string, float>> _traces = new(StringComparer.Ordinal);
     private readonly float _learningRate;
     private readonly float _hopDecay;
     private readonly int _maxTraces;
@@ -22,7 +22,7 @@ internal sealed class SynapseLearning
 
     public void Record(
         string traceId,
-        SynapseId synapseId,
+        string synapseId,
         float preActivation,
         float postActivation,
         int hopDepth)
@@ -31,7 +31,7 @@ internal sealed class SynapseLearning
             MathF.Abs(preActivation) * postActivation * MathF.Pow(_hopDecay, Math.Max(0, hopDepth)),
             0f,
             1f);
-        if (string.IsNullOrWhiteSpace(traceId) || synapseId.IsEmpty || contribution <= 1e-6f)
+        if (string.IsNullOrWhiteSpace(traceId) || !IdGuard.IsPrintable(synapseId, 160) || contribution <= 1e-6f)
         {
             return;
         }
@@ -40,7 +40,7 @@ internal sealed class SynapseLearning
         {
             if (!_traces.TryGetValue(traceId, out var contributions))
             {
-                contributions = [];
+                contributions = new Dictionary<string, float>(StringComparer.Ordinal);
                 _traces.Add(traceId, contributions);
             }
 
@@ -49,13 +49,22 @@ internal sealed class SynapseLearning
         }
     }
 
-    public async ValueTask ApplyRewardAsync(
+    public ValueTask ApplyRewardAsync(
         string traceId,
         float reward,
         ISynapseGraph graph,
         CancellationToken ct = default)
+        => ApplyRewardAsync(traceId, reward, graph, null, ct);
+
+    public async ValueTask ApplyRewardAsync(
+        string traceId,
+        float reward,
+        ISynapseGraph graph,
+        LearningOptions? overrideOptions,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(graph);
+        var learningRate = overrideOptions is null ? _learningRate : overrideOptions.Validate().Rate;
         if (!IsActionable(traceId, reward, out var clamped) || !TryTakeTrace(traceId, out var contributions))
         {
             return;
@@ -64,22 +73,22 @@ internal sealed class SynapseLearning
         foreach (var (synapseId, contribution) in contributions)
         {
             if (graph.TryGetSynapse(synapseId, out var current)
-                && current.Adapt(clamped, contribution, _learningRate) is var updated
+                && current.Adapt(clamped, contribution, learningRate) is var updated
                 && !ReferenceEquals(current, updated))
             {
                 await graph.SetAsync(updated, ct);
             }
         }
+    }
 
-        static bool IsActionable(string id, float raw, out float valid)
-        {
-            valid = float.IsFinite(raw) ? Math.Clamp(raw, -1f, 1f) : 0f;
-            return !string.IsNullOrWhiteSpace(id) && MathF.Abs(valid) > 1e-6f;
-        }
+    private static bool IsActionable(string id, float raw, out float valid)
+    {
+        valid = float.IsFinite(raw) ? Math.Clamp(raw, -1f, 1f) : 0f;
+        return !string.IsNullOrWhiteSpace(id) && MathF.Abs(valid) > 1e-6f;
+    }
 
-        bool TryTakeTrace(string id, [NotNullWhen(true)] out Dictionary<SynapseId, float>? map)
-        {
-            lock (_gate) { return _traces.Remove(id, out map); }
-        }
+    private bool TryTakeTrace(string id, [NotNullWhen(true)] out Dictionary<string, float>? map)
+    {
+        lock (_gate) { return _traces.Remove(id, out map); }
     }
 }

@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <PackageId>DigitalBrain.Runtime.Orleans</PackageId>
     <Description>Orleans runtime for DigitalBrain: brain-affine placement, neuron grains, persistent streams, and pluggable persistence.</Description>
   </PropertyGroup>
@@ -10,9 +12,6 @@
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
     <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="Microsoft.Orleans.Sdk" />
-    <PackageReference Include="Microsoft.Orleans.Streaming" />
-    <PackageReference Include="Microsoft.Orleans.Reminders" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Unit" />

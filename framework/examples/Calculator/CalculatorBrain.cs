@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 namespace DigitalBrain.Examples.Calculator;
 
 public enum CalculatorOp
@@ -15,7 +13,7 @@ public sealed record CalculateRequested(double Left, CalculatorOp Operation, dou
 public sealed record CalculationCompleted(double Result) : Signal;
 
 public sealed record DivideByZeroVetoSynapse(
-    SynapseId Id,
+    string Id,
     NeuronTarget Source,
     NeuronTarget Target) : ISynapse
 {
@@ -27,9 +25,14 @@ public sealed record DivideByZeroVetoSynapse(
 
 public sealed class CalculatorNeuron(NeuronId id) : NeuronBase(id)
 {
-    public override async IAsyncEnumerable<Signal> ReactAsync(
+    public override IAsyncEnumerable<Signal> ReactAsync(
         IReadOnlyList<SignalEnvelope> stimuli,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        CancellationToken ct = default)
+        => Compute(stimuli, ct).ToAsyncEnumerable();
+
+    private static IEnumerable<Signal> Compute(
+        IReadOnlyList<SignalEnvelope> stimuli,
+        CancellationToken ct)
     {
         foreach (var stimulus in stimuli)
         {
@@ -46,8 +49,6 @@ public sealed class CalculatorNeuron(NeuronId id) : NeuronBase(id)
 
             yield return new CalculationCompleted(result);
         }
-
-        await Task.CompletedTask;
     }
 }
 
@@ -61,7 +62,7 @@ public static class CalculatorBrainWiring
 
         await brain.ConnectAsync(
             new Synapse(
-                new SynapseId("calc:route"),
+                "calc:route",
                 NeuronTarget.All,
                 NeuronTarget.Of(neuronId),
                 0.9f,
@@ -70,7 +71,7 @@ public static class CalculatorBrainWiring
 
         await brain.ConnectAsync(
             new DivideByZeroVetoSynapse(
-                new SynapseId("calc:divisor-not-zero"),
+                "calc:divisor-not-zero",
                 NeuronTarget.All,
                 NeuronTarget.Of(neuronId)),
             ct);

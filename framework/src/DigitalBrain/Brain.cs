@@ -44,9 +44,11 @@ public sealed class Brain : IBrain
 
     public BrainId Id { get; }
 
-    public IReadOnlyList<NeuronDescriptor> GetNeurons() => _synapseGraph.GetNeurons();
-
-    public IReadOnlyList<ISynapse> GetSynapses() => _synapseGraph.GetSynapses();
+    public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_synapseGraph.GetSynapses());
+    }
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {
@@ -69,10 +71,7 @@ public sealed class Brain : IBrain
     public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
         => _synapseGraph.ConnectAsync(synapse, ct);
 
-    public ValueTask SetSynapseAsync(ISynapse synapse, CancellationToken ct = default)
-        => _synapseGraph.SetAsync(synapse, ct);
-
-    public async ValueTask DisconnectAsync(SynapseId synapseId, CancellationToken ct = default)
+    public async ValueTask DisconnectAsync(string synapseId, CancellationToken ct = default)
         => _ = await _synapseGraph.DisconnectAsync(synapseId, ct);
 
     public async ValueTask<TReply> AskAsync<TReply>(Signal request, StimulusOptions? options = null, CancellationToken ct = default)
@@ -119,7 +118,7 @@ public sealed class Brain : IBrain
         await foreach (var item in _signalStream.ReadAsync(topic, subscriptionId, resumeAfterCursor, ct))
         {
             if (item.Envelope.Payload is not TSignal typed) { continue; }
-            if (sourceFilter is not null && !MatchesPublisher(sourceFilter, item.Envelope.Publisher)) { continue; }
+            if (sourceFilter is { } filter && !MatchesPublisher(filter, item.Envelope.Publisher)) { continue; }
             yield return new BrainEvent<TSignal>(item.Cursor, item.Envelope.Publisher, item.Envelope.TraceId, item.Envelope.OccurredAt, typed);
         }
     }
@@ -196,10 +195,6 @@ public sealed class Brain : IBrain
     private SignalEnvelope CreateEnvelope(Signal payload, string traceId, string? parentId, NeuronId? publisher)
         => new(Guid.CreateVersion7().ToString("N"), traceId, parentId, _timeProvider.GetUtcNow(), publisher, payload);
 
-    private bool MatchesPublisher(NeuronTarget sourceFilter, NeuronId? publisherId)
-    {
-        if (publisherId is null) { return sourceFilter is NeuronTarget.Any; }
-        var meaning = _synapseGraph.TryGetNeuron(publisherId.Value, out var mounted) ? mounted.Meaning : null;
-        return sourceFilter.Matches(publisherId.Value, meaning);
-    }
+    private static bool MatchesPublisher(NeuronTarget sourceFilter, NeuronId? publisherId)
+        => publisherId is null ? sourceFilter == NeuronTarget.All : sourceFilter.Matches(publisherId.Value);
 }

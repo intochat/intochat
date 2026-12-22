@@ -2,22 +2,19 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <IsAotCompatible Condition="'$(DigitalBrainAot)' == 'true'">true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <PackageId>DigitalBrain.Testing</PackageId>
     <Description>Fakes, assertion helpers, deterministic simulator (TestOS), and the in-process host entry point for testing DigitalBrain neurons and modules.</Description>
     <DefineConstants Condition="'$(DigitalBrainAot)' == 'true'">$(DefineConstants);DIGITALBRAIN_AOT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
-    <ProjectReference Include="../DigitalBrain.Analyzers/DigitalBrain.Analyzers.csproj" Condition="'$(DigitalBrainAot)' != 'true'" ReferenceOutputAssembly="true" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="xunit.v3.extensibility.core" />
     <PackageReference Include="xunit.v3.assert" />
   </ItemGroup>
-  <ItemGroup Condition="'$(DigitalBrainAot)' != 'true'">
-    <None Include="$(OutDir)DigitalBrain.Analyzers.dll" Pack="true" PackagePath="lib/$(TargetFramework)/" Visible="false" />
-  </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="DigitalBrain.Testing.Silo" />
     <InternalsVisibleTo Include="DigitalBrain.Tests.Unit" />
     <InternalsVisibleTo Include="DigitalBrain.Framework.Tests.E2E" />
     <InternalsVisibleTo Include="DigitalBrain.Architecture.Tests.Unit" />

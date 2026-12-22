@@ -16,7 +16,7 @@
     <NoWarn>$(NoWarn);ORLEANSEXP001;ORLEANSEXP002;ORLEANSEXP003;ORLEANSEXP004;ORLEANSEXP005</NoWarn>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);DB0060;DB0062;DB0063;DB0064</WarningsNotAsErrors>
     <WarningsNotAsErrors>$(WarningsNotAsErrors);EnableGenerateDocumentationFile;IDE0051;IDE0052;IDE0058;IDE0059;IDE0090;IDE0290;IDE0301;IDE0305;CA1031</WarningsNotAsErrors>
-    <WarningsNotAsErrors Condition="$(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))">$(WarningsNotAsErrors);RS0030;DB0001;DB0025;DB0027;DB0044;DB0045;DB0061</WarningsNotAsErrors>
+    <WarningsNotAsErrors Condition="$(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))">$(WarningsNotAsErrors);RS0030;DB0001;DB0061</WarningsNotAsErrors>
     <!-- Web SDK defaults this true; on Linux that forces RID=linux-x64 for every project.
          Container publishes opt back in via PublishProfiles/Container.pubxml + release.yml. -->
     <EnableSdkContainerSupport>false</EnableSdkContainerSupport>
@@ -140,13 +140,13 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <PackageTags>neurons;signals;synapses;brain;actors</PackageTags>
     <PackageReadmeFile Condition="Exists('README.md')">README.md</PackageReadmeFile>
-    <NoWarn>$(NoWarn);CA1716;CA1711;DB0022;DB0025;DB0027;DB0028</NoWarn>
+    <NoWarn>$(NoWarn);CA1716;CA1711</NoWarn>
   </PropertyGroup>
   <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/')) And Exists('README.md')">
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
-  <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/')) And $(MSBuildProjectName.Contains('.Tests.'))">
-    <NoWarn>$(NoWarn);CS1591;CA1707;CA1515</NoWarn>
+  <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/')) And ($(MSBuildProjectName.Contains('.Tests.')) Or $(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/examples/')))">
+    <NoWarn>$(NoWarn);CS1591;CA1707;CA1515;EnableGenerateDocumentationFile</NoWarn>
   </PropertyGroup>
 </Project>
 

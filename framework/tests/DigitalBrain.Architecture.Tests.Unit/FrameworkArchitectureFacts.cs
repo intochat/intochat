@@ -21,7 +21,8 @@ public sealed class FrameworkArchitectureFacts
         var referenced = typeof(Brain).Assembly.GetReferencedAssemblies();
         var violations = referenced
             .Select(static a => a.Name ?? string.Empty)
-            .Where(static name => ForbiddenPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            .Where(static name => ForbiddenPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(name, "System.Numerics.Tensors", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
         Assert.Empty(violations);
@@ -37,7 +38,7 @@ public sealed class FrameworkArchitectureFacts
             .ToArray();
 
         Assert.NotEmpty(csFiles);
-        Assert.True(csFiles.Length <= 20, $"Expected <= 20 core .cs files, found {csFiles.Length}.");
+        Assert.True(csFiles.Length <= 17, $"Expected <= 17 core .cs files, found {csFiles.Length}.");
         foreach (var file in csFiles)
         {
             var lines = File.ReadAllLines(file);
@@ -70,6 +71,9 @@ public sealed class FrameworkArchitectureFacts
             Assert.NotNull(DigitalBrainJsonContext.Default.GetTypeInfo(type));
         }
     }
+
+    [Fact]
+    public void NeuronTargetIsValueType() => Assert.True(typeof(NeuronTarget).IsValueType);
 
     private static string LocateFrameworkCoreDirectory()
     {

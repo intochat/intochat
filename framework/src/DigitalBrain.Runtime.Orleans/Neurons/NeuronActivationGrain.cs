@@ -19,26 +19,18 @@ public sealed class NeuronActivationGrain(
         return base.OnActivateAsync(cancellationToken);
     }
 
-    public async Task ActivateMountedAsync()
+    public async Task ActivateAsync()
     {
-        if (!registry.TryResolve(_neuronId, services, out var neuron))
-        {
-            throw new InvalidOperationException($"Neuron '{_neuronId}' is not registered in OrleansNeuronRegistry.");
-        }
-
-        await MountCoreAsync(neuron);
+        var neuron = ResolveOrThrow();
+        await MountCoreAsync(neuron, CancellationToken.None);
     }
 
     public async Task<OrleansUtf8Payload> ReactAsync(OrleansUtf8Payload stimuliPayload)
     {
         if (_mounted is null)
         {
-            if (!registry.TryResolve(_neuronId, services, out var neuron))
-            {
-                return codec.Encode(Array.Empty<Signal>());
-            }
-
-            await MountCoreAsync(neuron);
+            var neuron = ResolveOrThrow();
+            await MountCoreAsync(neuron, CancellationToken.None);
         }
 
         var stimuli = codec.Decode<SignalEnvelope[]>(stimuliPayload);
@@ -51,8 +43,9 @@ public sealed class NeuronActivationGrain(
         return codec.Encode(emitted.ToArray());
     }
 
-    public async Task DeactivateMountedAsync()
+    public async Task<bool> DeactivateAsync()
     {
+        var wasActive = _mounted is not null;
         if (_mounted is not null)
         {
             var current = _mounted;
@@ -60,19 +53,39 @@ public sealed class NeuronActivationGrain(
             await current.OnDeactivatedAsync(CancellationToken.None);
         }
 
+        var unregistered = registry.Unregister(_neuronId);
         DeactivateOnIdle();
+        return wasActive || unregistered;
     }
 
-    private async Task MountCoreAsync(INeuron neuron)
+    public override async Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
+    {
+        if (_mounted is not null)
+        {
+            var current = _mounted;
+            _mounted = null;
+            await current.OnDeactivatedAsync(cancellationToken);
+        }
+
+        _ = registry.Unregister(_neuronId);
+        await base.OnDeactivateAsync(reason, cancellationToken);
+    }
+
+    private INeuron ResolveOrThrow()
+        => registry.TryResolve(_neuronId, services, out var neuron)
+            ? neuron
+            : throw new InvalidOperationException($"Neuron '{_neuronId}' is not registered in OrleansNeuronRegistry.");
+
+    private async Task MountCoreAsync(INeuron neuron, CancellationToken ct)
     {
         if (_mounted is not null)
         {
             var previous = _mounted;
             _mounted = null;
-            await previous.OnDeactivatedAsync(CancellationToken.None);
+            await previous.OnDeactivatedAsync(ct);
         }
 
-        await neuron.OnActivatedAsync(CancellationToken.None);
+        await neuron.OnActivatedAsync(ct);
         _mounted = neuron;
     }
 }

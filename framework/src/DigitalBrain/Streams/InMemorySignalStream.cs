@@ -163,13 +163,34 @@ public sealed class InMemorySignalStream : ISignalStream
             SequencedSignalEnvelope record,
             CancellationToken ct)
         {
+            List<ChannelWriter<SequencedSignalEnvelope>>? pending = null;
             for (var i = 0; i < writers.Length; i++)
             {
                 var writer = writers[i];
                 if (writer.TryWrite(record) || fullMode != BoundedChannelFullMode.Wait) { continue; }
-                try { await writer.WriteAsync(record, ct); }
-                catch (ChannelClosedException) { continue; }
+                pending ??= [];
+                pending.Add(writer);
             }
+
+            if (pending is null) { return; }
+            if (pending.Count == 1)
+            {
+                await WriteSubscriberAsync(pending[0], record, ct);
+                return;
+            }
+
+            var tasks = new Task[pending.Count];
+            for (var i = 0; i < pending.Count; i++) { tasks[i] = WriteSubscriberAsync(pending[i], record, ct); }
+            await Task.WhenAll(tasks);
+        }
+
+        private static async Task WriteSubscriberAsync(
+            ChannelWriter<SequencedSignalEnvelope> writer,
+            SequencedSignalEnvelope record,
+            CancellationToken ct)
+        {
+            try { await writer.WriteAsync(record, ct); }
+            catch (ChannelClosedException) { return; }
         }
 
         private (Channel<SequencedSignalEnvelope> Channel, SequencedSignalEnvelope[] Replay) OpenSubscriptionChannel(long afterCursor)

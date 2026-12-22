@@ -13,9 +13,9 @@ using Microsoft.Extensions.Options;
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
 public sealed class OrleansBrainFactory(
+    IGrainFactory grainFactory,
     INeuronRuntime neuronRuntime,
     ISignalStream signalStream,
-    IBrainPersistenceStore store,
     OrleansJsonCodec codec,
     IOptions<BrainOptions>? defaultOptions = null,
     TimeProvider? timeProvider = null)
@@ -23,39 +23,37 @@ public sealed class OrleansBrainFactory(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public IBrain CreateBrain(BrainId brainId, BrainOptions? options = null)
-        => BuildBrain(brainId, options, new PersistedSynapseGraph(brainId, store, codec, _timeProvider));
+        => BuildBrain(brainId, options);
 
     public async ValueTask<IBrain> OpenBrainAsync(BrainId brainId, BrainOptions? options = null, CancellationToken ct = default)
     {
-        var graph = new PersistedSynapseGraph(brainId, store, codec, _timeProvider);
-        await graph.HydrateAsync(ct);
-        return BuildBrain(brainId, options, graph);
+        ct.ThrowIfCancellationRequested();
+        var brain = BuildBrain(brainId, options);
+        _ = await brain.GetSynapsesAsync(ct);
+        return brain;
     }
 
-    private Brain BuildBrain(BrainId brainId, BrainOptions? options, PersistedSynapseGraph graph)
+    private OrleansBrain BuildBrain(BrainId brainId, BrainOptions? options)
         => new(
             brainId,
             options ?? defaultOptions?.Value ?? BrainOptions.Default,
+            grainFactory,
             neuronRuntime,
-            graph,
             signalStream,
-            _timeProvider,
-            ownsInfrastructure: false);
+            codec,
+            _timeProvider);
 }
 
 public static class OrleansDigitalBrainExtensions
 {
     public static ISiloBuilder UseDigitalBrainOrleans(
         this ISiloBuilder siloBuilder,
-        Action<BrainOptions>? configureBrain = null,
+        Func<BrainOptions, BrainOptions>? configureBrain = null,
         Action<DigitalBrainJsonRegistry>? configureRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(siloBuilder);
 
         _ = siloBuilder.AddPlacementDirector<BrainAffinePlacementStrategy, BrainAffinePlacementDirector>();
-        _ = siloBuilder.AddMemoryGrainStorage("PubSubStore");
-        _ = siloBuilder.AddMemoryStreams(OrleansSignalStream.PersistentStreamProviderName);
-
         _ = siloBuilder.ConfigureServices(services => RegisterCoreServices(services, configureBrain, configureRegistry));
         return siloBuilder;
     }
@@ -74,11 +72,11 @@ public static class OrleansDigitalBrainExtensions
 
     private static void RegisterCoreServices(
         IServiceCollection services,
-        Action<BrainOptions>? configureBrain,
+        Func<BrainOptions, BrainOptions>? configureBrain,
         Action<DigitalBrainJsonRegistry>? configureRegistry)
     {
-        var optionsBuilder = services.AddOptions<BrainOptions>();
-        if (configureBrain is not null) { _ = optionsBuilder.Configure(configureBrain); }
+        var brainOptions = (configureBrain?.Invoke(BrainOptions.Default) ?? BrainOptions.Default).Validate();
+        services.TryAddSingleton(Options.Create(brainOptions));
 
         var registry = new DigitalBrainJsonRegistry();
         configureRegistry?.Invoke(registry);
