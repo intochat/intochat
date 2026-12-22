@@ -1,31 +1,27 @@
 using System.Buffers.Binary;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using DigitalBrain.Engine.Thinking;
 
 namespace DigitalBrain.Engine.Serialization;
 
 public static class CauseHasher
 {
-    public static CauseId FromSignal(Signal signal, EngineJsonCodec? codec = null)
+    private static readonly byte[] Separator = [0];
+
+    public static CauseId FromSignal(Signal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hasher.AppendData(Encoding.UTF8.GetBytes(SignalName.Of(signal)));
+        hasher.AppendData(Separator);
 
-        if (codec is not null && codec.Options.TryGetTypeInfo(signal.GetType(), out var typeInfo))
+        if (signal is ICanonicalSignal canonical)
         {
-            hasher.AppendData(JsonSerializer.SerializeToUtf8Bytes(signal, typeInfo));
+            canonical.WriteCanonical(hasher);
         }
         else
         {
             hasher.AppendData(Encoding.UTF8.GetBytes(signal.ToString()));
-            if (signal is IVectorSignal vectorSignal)
-            {
-                hasher.AppendData(MemoryMarshal.AsBytes(vectorSignal.Vector384.Span));
-            }
         }
 
         Span<byte> digest = stackalloc byte[32];

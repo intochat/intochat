@@ -1,6 +1,6 @@
 using DigitalBrain.Engine.Synapses;
 
-namespace DigitalBrain.Engine.Thinking;
+namespace DigitalBrain.Engine.Knowledge;
 
 public enum MergeResolutionPolicy
 {
@@ -16,22 +16,16 @@ public sealed record SynapseConflict(
     bool OppositePolarity,
     float WeightDelta);
 
-public sealed record SynapseMergeReport(
+public sealed record KnowledgeMergeReport(
     IReadOnlyList<WeightedSynapse> UnsatisfiedTargets,
     IReadOnlyList<WeightedSynapse> Added,
     IReadOnlyList<WeightedSynapse> Rebased,
     IReadOnlyList<SynapseConflict> Conflicts,
     IReadOnlyList<WeightedSynapse> MergedSynapses);
 
-public sealed record BrainReplayDiff(
-    Signal BenchmarkSignal,
-    IReadOnlyList<Impulse<Signal>> CurrentOutputs,
-    IReadOnlyList<Impulse<Signal>> CandidateOutputs,
-    bool OutputsMatch);
-
-public static class SynapseMergeSimulator
+public static class KnowledgeMerger
 {
-    public static SynapseMergeReport Simulate(
+    public static KnowledgeMergeReport Merge(
         IReadOnlyList<ISynapse> currentSynapses,
         IReadOnlyList<WeightedSynapse> incomingSynapses,
         IReadOnlySet<NeuronId> mountedNeurons,
@@ -52,29 +46,7 @@ public static class SynapseMergeSimulator
             ProcessMatch(current, incoming, conflictThreshold, policy, rebased, conflicts, merged);
         }
 
-        return new SynapseMergeReport(unsatisfied, added, rebased, conflicts, [.. merged.Values.OrderBy(static s => s.Id.Value, StringComparer.Ordinal)]);
-    }
-
-    public static async ValueTask<IReadOnlyList<BrainReplayDiff>> ReplayAsync(
-        IBrain currentBrain,
-        IBrain candidateBrain,
-        IReadOnlyList<Signal> benchmarkSignals,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(currentBrain);
-        ArgumentNullException.ThrowIfNull(candidateBrain);
-        ArgumentNullException.ThrowIfNull(benchmarkSignals);
-
-        var diffs = new List<BrainReplayDiff>(benchmarkSignals.Count);
-        for (var i = 0; i < benchmarkSignals.Count; i++)
-        {
-            var signal = benchmarkSignals[i];
-            var currentOut = await CollectAsync(currentBrain, signal, ct);
-            var candidateOut = await CollectAsync(candidateBrain, signal, ct);
-            diffs.Add(new BrainReplayDiff(signal, currentOut, candidateOut, AreOutputsEqual(currentOut, candidateOut)));
-        }
-
-        return diffs;
+        return new KnowledgeMergeReport(unsatisfied, added, rebased, conflicts, [.. merged.Values.OrderBy(static s => s.Id.Value, StringComparer.Ordinal)]);
     }
 
     private static (
@@ -101,10 +73,8 @@ public static class SynapseMergeSimulator
         Dictionary<SynapseId, WeightedSynapse> byId,
         Dictionary<(NeuronTarget Source, NeuronTarget Target, string? SignalType), WeightedSynapse> byRoute,
         out WeightedSynapse current)
-    {
-        if (byId.TryGetValue(incoming.Id, out current!)) { return true; }
-        return byRoute.TryGetValue((incoming.Source, incoming.Target, incoming.SignalType), out current!);
-    }
+        => byId.TryGetValue(incoming.Id, out current!)
+            || byRoute.TryGetValue((incoming.Source, incoming.Target, incoming.SignalType), out current!);
 
     private static void ProcessMatch(
         WeightedSynapse current,
@@ -138,15 +108,7 @@ public static class SynapseMergeSimulator
         MergeResolutionPolicy policy)
         => policy switch
         {
-            MergeResolutionPolicy.PreferIncomingBase => new WeightedSynapse(
-                current.Id,
-                current.Source,
-                current.Target,
-                incoming.BaseWeight,
-                incoming.PersonalDelta,
-                current.IsPlastic || incoming.IsPlastic,
-                current.SignalType,
-                incoming.Knowledge ?? current.Knowledge),
+            MergeResolutionPolicy.PreferIncomingBase => CopyIncoming(current, incoming),
             MergeResolutionPolicy.InhibitorySafetyWins => ResolveInhibitorySafety(current, incoming),
             _ => RebasePreservingPersonal(current, incoming)
         };
@@ -155,21 +117,22 @@ public static class SynapseMergeSimulator
     {
         if (current.EffectiveWeight < 0f || incoming.EffectiveWeight < 0f)
         {
-            return current.EffectiveWeight <= incoming.EffectiveWeight
-                ? current
-                : new WeightedSynapse(
-                    current.Id,
-                    current.Source,
-                    current.Target,
-                    incoming.BaseWeight,
-                    incoming.PersonalDelta,
-                    current.IsPlastic || incoming.IsPlastic,
-                    current.SignalType,
-                    incoming.Knowledge ?? current.Knowledge);
+            return current.EffectiveWeight <= incoming.EffectiveWeight ? current : CopyIncoming(current, incoming);
         }
 
         return RebasePreservingPersonal(current, incoming);
     }
+
+    private static WeightedSynapse CopyIncoming(WeightedSynapse current, WeightedSynapse incoming)
+        => new(
+            current.Id,
+            current.Source,
+            current.Target,
+            incoming.BaseWeight,
+            incoming.PersonalDelta,
+            current.IsPlastic || incoming.IsPlastic,
+            current.SignalType,
+            incoming.Knowledge ?? current.Knowledge);
 
     private static WeightedSynapse RebasePreservingPersonal(WeightedSynapse current, WeightedSynapse incoming)
     {
@@ -194,32 +157,5 @@ public static class SynapseMergeSimulator
         }
 
         return false;
-    }
-
-    private static async ValueTask<List<Impulse<Signal>>> CollectAsync(
-        IBrain brain,
-        Signal signal,
-        CancellationToken ct)
-    {
-        var list = new List<Impulse<Signal>>();
-        await foreach (var impulse in brain.PropagateAsync(signal, ct))
-        {
-            list.Add(impulse);
-        }
-
-        return list;
-    }
-
-    private static bool AreOutputsEqual(List<Impulse<Signal>> a, List<Impulse<Signal>> b)
-    {
-        if (a.Count != b.Count) { return false; }
-        for (var i = 0; i < a.Count; i++)
-        {
-            if (a[i].Source != b[i].Source) { return false; }
-            if (!string.Equals(SignalName.Of(a[i].Signal), SignalName.Of(b[i].Signal), StringComparison.Ordinal)) { return false; }
-            if (!string.Equals(a[i].Signal.ToString(), b[i].Signal.ToString(), StringComparison.Ordinal)) { return false; }
-        }
-
-        return true;
     }
 }

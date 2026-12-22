@@ -1,17 +1,19 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using DigitalBrain.Engine.Physics;
 using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Engine.Serialization;
-using DigitalBrain.Engine.Thinking;
+using DigitalBrain.Engine.State;
 
 namespace DigitalBrain.Engine;
 
 public sealed class Brain : IBrain
 {
     private readonly BrainOptions _options;
+    private readonly BrainState _state;
     private readonly IBrainEngine _engine;
     private readonly INeuronRuntime _runtime;
     private readonly ISignalStream _stream;
-    private readonly EngineJsonCodec? _codec;
     private readonly bool _ownsInfrastructure;
     private int _disposed;
 
@@ -21,24 +23,24 @@ public sealed class Brain : IBrain
         IBrainEngine? engine = null,
         INeuronRuntime? neuronRuntime = null,
         ISignalStream? signalStream = null,
-        bool ownsInfrastructure = true,
-        EngineJsonCodec? codec = null)
+        bool ownsInfrastructure = true)
     {
         if (id.IsEmpty) { throw new ArgumentException("Brain requires a valid BrainId.", nameof(id)); }
         Id = id;
         _options = options ?? new BrainOptions();
         _options.Validate();
-        _engine = engine ?? new ResonanceBrainEngine(_options);
+        _state = new BrainState(id, _options);
+        _engine = engine ?? new ResonanceEngine(_options);
         _runtime = neuronRuntime ?? new InMemoryNeuronRuntime();
         _stream = signalStream ?? new InMemorySignalStream();
-        _codec = codec;
         _ownsInfrastructure = ownsInfrastructure;
     }
 
     public BrainId Id { get; }
+    public BrainState State => _state;
 
     public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
-        => _engine.GetSynapsesAsync(ct);
+        => ValueTask.FromResult(_state.GetSynapses());
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {
@@ -49,25 +51,31 @@ public sealed class Brain : IBrain
         }
 
         await _runtime.MountAsync(neuron, ct);
-        await _engine.RegisterNeuronAsync(neuron.Id, ct: ct);
+        _state.RegisterNeuron(neuron.Id);
     }
 
     public async ValueTask UnmountAsync(NeuronId id, CancellationToken ct = default)
     {
-        _ = await _engine.UnregisterNeuronAsync(id, ct);
+        _ = _state.UnregisterNeuron(id);
         _ = await _runtime.UnmountAsync(id, ct);
     }
 
     public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
-        => _engine.ConnectAsync(synapse, ct);
+    {
+        _state.UpsertSynapse(synapse);
+        return ValueTask.CompletedTask;
+    }
 
-    public async ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default)
-        => _ = await _engine.DisconnectAsync(id, ct);
+    public ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default)
+    {
+        _ = _state.RemoveSynapse(id);
+        return ValueTask.CompletedTask;
+    }
 
     public async ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        var cause = CauseHasher.FromSignal(signal, _codec);
+        var cause = CauseHasher.FromSignal(signal);
         await foreach (var _ in PropagateCoreAsync(cause, signal, ct))
         {
         }
@@ -80,7 +88,7 @@ public sealed class Brain : IBrain
         CancellationToken ct = default) where TReply : Signal
     {
         ArgumentNullException.ThrowIfNull(request);
-        var cause = CauseHasher.FromSignal(request, _codec);
+        var cause = CauseHasher.FromSignal(request);
         Impulse<TReply>? reply = null;
 
         await foreach (var impulse in PropagateCoreAsync(cause, request, ct))
@@ -98,7 +106,7 @@ public sealed class Brain : IBrain
     public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(Signal signal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        return PropagateCoreAsync(CauseHasher.FromSignal(signal, _codec), signal, ct);
+        return PropagateCoreAsync(CauseHasher.FromSignal(signal), signal, ct);
     }
 
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal
@@ -118,14 +126,22 @@ public sealed class Brain : IBrain
     }
 
     public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default)
-        => _engine.LearnAsync(cause, outcome, ct);
+    {
+        _ = _engine.Learn(_state, cause, outcome);
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask<IReadOnlyList<SynapseId>> LearnWithDirtyAsync(
+        CauseId cause,
+        Outcome outcome,
+        CancellationToken ct = default)
+        => ValueTask.FromResult(_engine.Learn(_state, cause, outcome));
 
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0 || !_ownsInfrastructure) { return; }
         await _runtime.DisposeAsync();
         await _stream.DisposeAsync();
-        await _engine.DisposeAsync();
     }
 
     private async IAsyncEnumerable<Impulse<Signal>> PropagateCoreAsync(
@@ -140,9 +156,9 @@ public sealed class Brain : IBrain
             yield return seed;
             while (hop < _options.MaxHops && frontier.Count > 0)
             {
-                var targets = await _engine.StepAsync(cause, frontier.ToArray(), hop, _options.MaxFrontier, ct);
+                var targets = _engine.EvaluateStep(_state, cause, CollectionsMarshal.AsSpan(frontier), hop, _options.MaxFrontier);
                 if (targets.IsEmpty) { break; }
-                frontier = await ExecuteFrontierAsync(cause, targets, ct);
+                frontier = await ExecuteFrontierAsync(cause, hop, targets, ct);
                 hop++;
                 for (var i = 0; i < frontier.Count; i++) { yield return frontier[i].Impulse; }
             }
@@ -163,14 +179,15 @@ public sealed class Brain : IBrain
     {
         for (var hop = startHop; hop < _options.MaxHops && frontier.Count > 0; hop++)
         {
-            var targets = await _engine.StepAsync(cause, frontier.ToArray(), hop, _options.MaxFrontier, ct);
+            var targets = _engine.EvaluateStep(_state, cause, CollectionsMarshal.AsSpan(frontier), hop, _options.MaxFrontier);
             if (targets.IsEmpty) { return; }
-            frontier = await ExecuteFrontierAsync(cause, targets, ct);
+            frontier = await ExecuteFrontierAsync(cause, hop, targets, ct);
         }
     }
 
     private async ValueTask<List<ActiveImpulse>> ExecuteFrontierAsync(
         CauseId cause,
+        int hopDepth,
         ReadOnlyMemory<ActivatedTarget> targets,
         CancellationToken ct)
     {
@@ -179,7 +196,7 @@ public sealed class Brain : IBrain
         {
             var single = targets.Span[0];
             var emitted = await _runtime.ExecuteAsync(single.NeuronId, single.Signals, ct);
-            await PublishAndCollectAsync(cause, single, emitted, next, ct);
+            await PublishAndCollectAsync(cause, hopDepth, single, emitted, next, ct);
             return next;
         }
 
@@ -193,7 +210,7 @@ public sealed class Brain : IBrain
         var results = await Task.WhenAll(tasks);
         for (var i = 0; i < targets.Length; i++)
         {
-            await PublishAndCollectAsync(cause, targets.Span[i], results[i], next, ct);
+            await PublishAndCollectAsync(cause, hopDepth, targets.Span[i], results[i], next, ct);
         }
 
         return next;
@@ -201,11 +218,13 @@ public sealed class Brain : IBrain
 
     private async ValueTask PublishAndCollectAsync(
         CauseId cause,
+        int hopDepth,
         ActivatedTarget target,
         IReadOnlyList<Signal> emitted,
         List<ActiveImpulse> next,
         CancellationToken ct)
     {
+        _state.RecordNeuronExecution(cause, hopDepth, target.NeuronId, target.Signals.Span, emitted);
         for (var s = 0; s < emitted.Count; s++)
         {
             var impulse = new Impulse<Signal>(cause, target.NeuronId, emitted[s]);

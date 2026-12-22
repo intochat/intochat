@@ -1,3 +1,5 @@
+using DigitalBrain.Engine.State;
+
 namespace DigitalBrain.Engine;
 
 public readonly record struct ActiveImpulse(Impulse<Signal> Impulse, float Activation);
@@ -7,24 +9,17 @@ public readonly record struct ActivatedTarget(
     float Activation,
     ReadOnlyMemory<Signal> Signals);
 
-public interface IBrainEngine : IAsyncDisposable
+public interface IBrainEngine
 {
-    ValueTask RegisterNeuronAsync(NeuronId id, float? thresholdOverride = null, CancellationToken ct = default);
-
-    ValueTask<bool> UnregisterNeuronAsync(NeuronId id, CancellationToken ct = default);
-
-    ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
-
-    ValueTask<bool> DisconnectAsync(SynapseId id, CancellationToken ct = default);
-
-    ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default);
-
-    ValueTask<ReadOnlyMemory<ActivatedTarget>> StepAsync(
+    ReadOnlyMemory<ActivatedTarget> EvaluateStep(
+        BrainState state,
         CauseId cause,
-        ReadOnlyMemory<ActiveImpulse> impulses,
+        ReadOnlySpan<ActiveImpulse> frontier,
         int hopDepth,
-        int maxFrontier,
-        CancellationToken ct = default);
+        int maxFrontier);
 
-    ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default);
+    IReadOnlyList<SynapseId> Learn(
+        BrainState state,
+        CauseId cause,
+        Outcome outcome);
 }
