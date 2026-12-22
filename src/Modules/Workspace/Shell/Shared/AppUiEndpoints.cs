@@ -6,7 +6,7 @@ using IntoChat.OS.Components;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Units;
-using IntoChat.OS.Host.Custody.PinVault;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Trace;
@@ -132,7 +132,7 @@ internal static partial class AppUiEndpoints
     {
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain,
-            [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<PinVaultStatusReader> pinVaultReaders,
+            [FromServices] ILoggerFactory loggerFactory, [FromServices] IEnumerable<IPinVaultStatusReader> pinVaultReaders,
             [FromServices] IEnumerable<FeatureCatalog> catalogs, [FromServices] IConfiguration configuration, CancellationToken ct)
             => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), pinVaultReaders.FirstOrDefault(), catalogs.FirstOrDefault(), configuration))
             .WithMetadata(GuestSurface.Door.Instance);

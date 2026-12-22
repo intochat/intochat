@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Components;
 
 namespace IntoChat.OS.Components;
 

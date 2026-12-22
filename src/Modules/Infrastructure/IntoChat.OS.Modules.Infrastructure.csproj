@@ -23,8 +23,8 @@
     <ProjectReference Include="..\Identity\Contracts\IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="..\Workspace\Contracts\IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <ProjectReference Include="Contracts\IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
-    <ProjectReference Include="..\..\Components\Mesh\Contracts\IntoChat.Mesh.Contracts.csproj" />
-    <ProjectReference Include="..\..\Contexts\IntoChat.Mesh\IntoChat.Mesh.csproj" />
+    <ProjectReference Include="..\Mesh\Contracts\IntoChat.Mesh.Contracts.csproj" />
+    <ProjectReference Include="..\Mesh\IntoChat.Mesh.csproj" />
   </ItemGroup>
 
   <ItemGroup>

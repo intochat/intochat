@@ -209,7 +209,7 @@ internal sealed partial class SkillOverlayBinder(
             {
                 Array.Copy(head.Weights, a * dim, proto, 0, dim);
             }
-            SimdOutcomeSlab.NormalizeInPlace(proto);
+            VectorKernels.NormalizeInPlace(proto);
             result[a] = proto;
         }
         return result;

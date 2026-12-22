@@ -5,8 +5,8 @@ namespace IntoChat.OS.Capabilities.Secrets;
 
 public sealed class SecretRedactor(IServiceProvider services) : ISecretRedactor
 {
-    internal const int MinimumLength = 8;
-    internal const string Mask = "****";
+    public const int MinimumLength = 8;
+    public const string Mask = "****";
 
     public async ValueTask<string?> Redact(string? text, CancellationToken cancellationToken)
     {

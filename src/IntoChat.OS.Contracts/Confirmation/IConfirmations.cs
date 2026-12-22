@@ -5,6 +5,8 @@ namespace IntoChat.OS.Confirmation;
 [Internal]
 public interface IConfirmations
 {
+    const string NeuronType = "runtime.confirmations";
+
     const string ConfirmationsNeuronKey = "confirmations";
 
     const string ResolveOperation = "Resolve";

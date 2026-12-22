@@ -5,8 +5,8 @@ namespace IntoChat.OS.Modules.AI.Resonance;
 
 public interface IGraphBCsrStore
 {
-    ValueTask SaveArenaSnapshotAsync(BrainId brain, ResonanceArena arena, CancellationToken ct = default);
-    ValueTask<bool> TryHydrateArenaAsync(BrainId brain, ResonanceArena arena, CancellationToken ct = default);
+    ValueTask SaveArenaSnapshotAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default);
+    ValueTask<bool> TryHydrateArenaAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default);
 }
 
 public interface ICompactableVectorStore

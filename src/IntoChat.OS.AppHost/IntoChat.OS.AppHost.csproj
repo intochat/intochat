@@ -27,17 +27,15 @@
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Media/IntoChat.OS.Plugins.Media.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Components/Aspire/IntoChat.Components.Aspire.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../Components/CiRunners/IntoChat.Components.CiRunners.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Aspire/IntoChat.Components.Aspire.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/CiRunners/IntoChat.Components.CiRunners.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Ensure every src/Components/<Name>/Hosting/**/*.cs compiles exclusively into IntoChat.OS.AppHost. -->
-    <Compile Include="../Components/*/Hosting/**/*.cs" LinkBase="ComponentsHosting" />
     <!-- Build inputs an AppHost needs at run time; packed as content so a downstream AppHost gets them in its output too. -->
     <None Include="Hosting/Modules/Web/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/Web/searxng/" PackageCopyToOutput="true" />
     <None Include="Hosting/Modules/ArtCraft/docker/*.Dockerfile" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/ArtCraft/docker/" PackageCopyToOutput="true" />

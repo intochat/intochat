@@ -46,7 +46,7 @@ public struct CsrKnotSlot
     public long TimestampUnixMs { get; set; }
 }
 
-internal struct CsrKnotMeta
+public struct CsrKnotMeta
 {
     public KnotKind Kind { get; set; }
     public byte HierarchyLevel { get; set; }
