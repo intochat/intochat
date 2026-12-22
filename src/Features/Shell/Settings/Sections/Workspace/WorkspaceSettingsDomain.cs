@@ -1,6 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Rules;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;

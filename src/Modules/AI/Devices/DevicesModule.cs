@@ -1,13 +1,10 @@
 using System.Reflection;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices.Link;
@@ -26,12 +23,12 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices;
 
-[DigitalBrain.Modules.Module(ManifestName)]
-public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed class DevicesModule : IntoChat.OS.Modules.Module, IHttpModule
 {
     internal const string ManifestName = "devices";
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],
@@ -109,11 +106,11 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
 
     private static void RegisterProtocols()
     {
-        DigitalBrain.Invocation.RuntimeProtocol.Register(DevicesJson.Default);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(EngineeringJson.Default);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceEnrollmentJson.Default);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceWireJson.Default);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceLinkJson.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(DevicesJson.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(EngineeringJson.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(DeviceEnrollmentJson.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(DeviceWireJson.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(DeviceLinkJson.Default);
     }
 
     private static void RegisterLinkServices(IServiceCollection services, IConfiguration configuration)
@@ -129,13 +126,13 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton(static sp => new CloudBrainRelayClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.cloud"), sp.GetRequiredService<CloudClient>(), sp.GetRequiredService<DeviceCredentials>(), sp.GetService<IServiceAssertionSigner>(), sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IDeviceEnrollmentRedeemer, DeviceEnrollmentRedeemer>();
         services.TryAddSingleton<IPendingDeviceEnrollmentStore>(static sp => new PendingDeviceEnrollmentStore(sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton(static sp => new RelayDeviceChatRoute(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
+        services.TryAddSingleton(static sp => new RelayDeviceChatRoute(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.OS.Host.Machine.MachineId>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
         services.TryAddSingleton<IDeviceChatRoute>(static sp => sp.GetRequiredService<RelayDeviceChatRoute>());
         services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IIntegrationCloudBroker>(static sp => new CloudIntegrationBroker(sp.GetRequiredService<CloudClient>(), sp.GetRequiredService<DeviceCredentials>()));
         services.TryAddSingleton<IRemoteSynapseTunnel>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IRemoteSynapseTunnel>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IConnectedComputeTransport>(), sp.GetRequiredService<ILogger<ConnectedComputeRouter>>()));
+        services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.OS.Host.Machine.MachineId>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IConnectedComputeTransport>(), sp.GetRequiredService<ILogger<ConnectedComputeRouter>>()));
         RegisterConsentAndResourceServices(services);
     }
 
@@ -152,7 +149,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IClientResourceConsent>(static sp => sp.GetRequiredService<ClientCodeSandboxConsentStore>());
         services.TryAddSingleton<IClientEngineeringConsent>(static sp => sp.GetRequiredService<ClientCodeSandboxConsentStore>());
         services.TryAddSingleton<ILocalPcResourceExecutor>(static sp => new LocalPcResourceExecutor(
-            sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
+            sp.GetRequiredService<IntoChat.OS.Host.Machine.MachineId>(),
             sp.GetRequiredService<IClientResourceConsent>(),
             sp.GetService<IConsentedFolderRootProvider>(),
             logger: sp.GetRequiredService<ILogger<LocalPcResourceExecutor>>()));

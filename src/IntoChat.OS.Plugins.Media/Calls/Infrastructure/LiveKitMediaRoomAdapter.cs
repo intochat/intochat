@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;

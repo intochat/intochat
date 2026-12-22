@@ -1,18 +1,16 @@
 using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Orleans;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 

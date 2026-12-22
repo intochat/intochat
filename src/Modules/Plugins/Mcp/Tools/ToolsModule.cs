@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Modules;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

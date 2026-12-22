@@ -53,7 +53,7 @@ internal static class SelfHostingFactoryGateScripts
     private static string VerifierHeader() => """
         using System;
         using DigitalBrain;
-        using DigitalBrain.Graph;
+        using IntoChat.OS.Graph;
         using IntoChat.Aspire;
         using IntoChat.OS.Modules.AI.Decisions;
         using IntoChat.OS.Modules.AI.Orchestration;

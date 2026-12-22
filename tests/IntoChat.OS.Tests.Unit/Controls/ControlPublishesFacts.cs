@@ -1,7 +1,7 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;
@@ -10,7 +10,7 @@ namespace IntoChat.OS.Apps.Tests.Unit.Controls;
 // what it passes to Show, so this runs every command (through a harness parent without props; the props gate is SlotPropsFacts') of every control neuron and holds [Publishes] to what was really published.
 public sealed class ControlPublishesFacts
 {
-    private static readonly string CommandsNamespace = typeof(DigitalBrain.UI.Commands.SetChecked).Namespace!;
+    private static readonly string CommandsNamespace = typeof(IntoChat.OS.UI.Commands.SetChecked).Namespace!;
 
     public static TheoryData<string> Neurons()
         => [.. typeof(CheckBoxNeuron).Assembly.GetTypes()
@@ -72,7 +72,7 @@ public sealed class ControlPublishesFacts
     }
 
     private static IEnumerable<Type> Commands(Type neuron) => neuron.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-        .Where(method => method.GetCustomAttribute<DigitalBrain.Neurons.OnAttribute>() is not null)
+        .Where(method => method.GetCustomAttribute<IntoChat.OS.Neurons.OnAttribute>() is not null)
         .Select(method => method.GetParameters())
         .Where(parameters => parameters.Length == 1 && parameters[0].ParameterType.Namespace == CommandsNamespace)
         .Select(parameters => parameters[0].ParameterType).Distinct().OrderBy(type => type.Name, StringComparer.Ordinal);

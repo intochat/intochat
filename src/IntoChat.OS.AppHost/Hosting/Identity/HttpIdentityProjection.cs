@@ -1,6 +1,4 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 

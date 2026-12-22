@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.Sandbox;

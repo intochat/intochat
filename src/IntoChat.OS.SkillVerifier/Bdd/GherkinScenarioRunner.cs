@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Reqnroll;
 
-namespace DigitalBrain.Testing.Bdd;
+namespace IntoChat.OS.Testing.Bdd;
 
 public sealed class InMemoryFeatureRunner
 {

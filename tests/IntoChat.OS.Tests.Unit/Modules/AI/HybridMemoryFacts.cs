@@ -1,9 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

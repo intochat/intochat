@@ -1,18 +1,12 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Infrastructure.HostEdge;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
-using IntoChat.OS.Modules.Workspace;
 using IntoChat.OS.Modules.Workspace.DevBox;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Integration.Modules.AI;
 

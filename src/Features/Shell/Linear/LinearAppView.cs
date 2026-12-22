@@ -1,9 +1,5 @@
 using System.Globalization;
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.UI;
-using IntoChat.OS.Apps;
-using IntoChat.OS.UI;
+using IntoChat.OS.Capabilities.Connections;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Linear.Screens;

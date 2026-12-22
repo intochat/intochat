@@ -1,8 +1,7 @@
 using System.ComponentModel;
 using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Flutter;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

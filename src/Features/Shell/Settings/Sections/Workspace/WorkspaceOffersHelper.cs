@@ -1,8 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Rules;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Social;
+using IntoChat.OS.Components;
+using IntoChat.OS.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings.Sections;

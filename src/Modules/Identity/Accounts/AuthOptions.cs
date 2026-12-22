@@ -1,5 +1,5 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Directory;

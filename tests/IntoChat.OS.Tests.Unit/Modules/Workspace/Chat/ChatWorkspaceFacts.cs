@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;

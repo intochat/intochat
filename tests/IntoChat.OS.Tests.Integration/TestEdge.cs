@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Tests;
 

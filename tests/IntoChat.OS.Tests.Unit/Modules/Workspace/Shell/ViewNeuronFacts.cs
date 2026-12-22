@@ -1,12 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Errors;
-using DigitalBrain.Invocation;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Flutter.Views;
-using TestOS = DigitalBrain.Testing.TestOS;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -17,10 +16,10 @@ public sealed class ViewNeuronFacts
 
     private static readonly View Sample = new("Tasks", new Column(
     [
-        new DigitalBrain.UI.Text("Two open"),
-        new DigitalBrain.UI.Button("cancel", "Cancel", new Command(".", "cancel", JsonSerializer.SerializeToElement(new[] { "f/1", "x:y" }))),
-        new DigitalBrain.UI.Button("copy", "Copy", Intent: new Intent(IntentKind.Copy, "neuron://owner/tasks")),
-        new DigitalBrain.UI.Button("off", "Off", new Command(".", "off"), Enabled: false),
+        new IntoChat.OS.UI.Text("Two open"),
+        new IntoChat.OS.UI.Button("cancel", "Cancel", new Command(".", "cancel", JsonSerializer.SerializeToElement(new[] { "f/1", "x:y" }))),
+        new IntoChat.OS.UI.Button("copy", "Copy", Intent: new Intent(IntentKind.Copy, "neuron://owner/tasks")),
+        new IntoChat.OS.UI.Button("off", "Off", new Command(".", "off"), Enabled: false),
         new Field("title", "apps/tasks/title", FieldKind.Text, OnSubmit: new Command(".", "rename")),
         new ApprovalCardNode("approval", "plan-1", "Approve", "Detail", [], Resolve: new Resolve("plan-1")),
         new NavItemNode("nav-filter", "All", "list", "filter-all", Command: new Command(".", "filter", JsonSerializer.SerializeToElement("all"))),
@@ -98,10 +97,10 @@ public sealed class ViewNeuronFacts
     {
         using var person = Edge.AsPerson();
         await using var os = Started();
-        var many = new View("Big", new Column([.. Enumerable.Range(0, 600).Select(index => (Node)new DigitalBrain.UI.Text("t" + index))]));
+        var many = new View("Big", new Column([.. Enumerable.Range(0, 600).Select(index => (Node)new IntoChat.OS.UI.Text("t" + index))]));
 
         await Assert.ThrowsAsync<ArgumentException>(() => os.Get<IView>(Tasks).Publish(1, many));
-        Node deep = new DigitalBrain.UI.Text("leaf");
+        Node deep = new IntoChat.OS.UI.Text("leaf");
         for (var depth = 0; depth < 40; depth++) { deep = new Column([deep]); }
         await Assert.ThrowsAsync<ArgumentException>(() => os.Get<IView>(Tasks).Publish(1, new("Deep", deep)));
     }

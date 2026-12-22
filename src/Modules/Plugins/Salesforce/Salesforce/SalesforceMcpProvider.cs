@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Plugins;
 

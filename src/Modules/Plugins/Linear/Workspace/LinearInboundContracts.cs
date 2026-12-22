@@ -1,7 +1,4 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Webhooks;
 
 namespace IntoChat.OS.Modules.Linear;

@@ -2,16 +2,16 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Runtime.Http.Storage;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Host.Http.Storage;
+using IntoChat.OS.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace DigitalBrain.Runtime.Http.Tests.Integration;
+namespace IntoChat.OS.Host.Http.Tests.Integration;
 
 internal sealed class StorageContentHost : IAsyncDisposable
 {

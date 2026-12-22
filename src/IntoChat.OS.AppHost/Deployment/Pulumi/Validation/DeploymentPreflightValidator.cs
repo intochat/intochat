@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public static class DeploymentPreflightValidator
 {

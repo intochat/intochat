@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 

@@ -1,8 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Runtime;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

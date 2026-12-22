@@ -1,5 +1,3 @@
-using Xunit;
-
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 
 public sealed class AIOptionsPurityFacts

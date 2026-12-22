@@ -1,8 +1,8 @@
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 
-namespace DigitalBrain.Runtime.Http.Storage;
+namespace IntoChat.OS.Host.Http.Storage;
 
 public interface IStorageContentAuthorizer
 {

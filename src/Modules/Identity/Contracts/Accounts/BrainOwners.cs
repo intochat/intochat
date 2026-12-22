@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
 

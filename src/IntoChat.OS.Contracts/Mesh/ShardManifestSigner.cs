@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 internal static class ShardManifestSigner
 {

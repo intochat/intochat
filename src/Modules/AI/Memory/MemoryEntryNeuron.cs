@@ -1,5 +1,5 @@
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.AI.Memory;

@@ -1,9 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Vault;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Identity;

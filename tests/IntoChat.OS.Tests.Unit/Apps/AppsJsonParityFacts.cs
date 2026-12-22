@@ -1,8 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI.Commands;
 using IntoChat.Markdraw;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Gallery;

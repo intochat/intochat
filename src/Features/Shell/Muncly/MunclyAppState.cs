@@ -1,8 +1,7 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Rules;
-using IntoChat.OS.UI;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.Muncly.Screens;
 

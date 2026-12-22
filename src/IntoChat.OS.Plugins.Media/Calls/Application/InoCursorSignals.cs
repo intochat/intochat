@@ -2,9 +2,9 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Storage;
 using IntoChat.OS.Modules.AI.Media;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;

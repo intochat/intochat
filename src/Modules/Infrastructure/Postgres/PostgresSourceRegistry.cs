@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.Postgres.Tables;
 using Microsoft.Extensions.Options;
 using Npgsql;

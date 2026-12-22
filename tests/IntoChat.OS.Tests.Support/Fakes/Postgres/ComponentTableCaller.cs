@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Postgres.Tables;
 
 namespace IntoChat.OS.Tests.Support.Fakes.Postgres;

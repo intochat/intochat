@@ -1,8 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Aspire.Hosting;
-using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using IntoChat.OS.Boot.Contracts;
 using Microsoft.Extensions.DependencyInjection;

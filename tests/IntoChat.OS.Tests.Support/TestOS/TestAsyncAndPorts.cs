@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace DigitalBrain.Testing
+namespace IntoChat.OS.Testing
 {
     public sealed class TempDirectory : IDisposable
     {
@@ -115,7 +115,7 @@ namespace DigitalBrain.Testing
     }
 }
 
-namespace DigitalBrain.Runtime.Orleans.Testing
+namespace IntoChat.OS.Testing.Orleans
 {
     public static class TopologyContext
     {

@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Rules;
-using DigitalBrain.Units;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Modules.Apps.Signals;
 using Microsoft.Extensions.Options;
 using PresentationCollaborator = IntoChat.OS.Modules.Apps.Presentations.AppPresentation;
 

@@ -1,8 +1,6 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Rules;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Mcp;

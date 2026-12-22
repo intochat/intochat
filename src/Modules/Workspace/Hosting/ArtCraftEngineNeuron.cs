@@ -1,13 +1,13 @@
-using DigitalBrain.Capabilities;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("apps.artcraft-engine")]
-internal sealed partial class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger, IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, IArtCraftEngine
+[IntoChat.OS.Neurons.Neuron("apps.artcraft-engine")]
+internal sealed partial class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger, IServiceProvider? services = null) : IntoChat.OS.Neurons.Neuron, IArtCraftEngine
 {
     private BrainWorkspaceFiles? Workspace => services?.GetService<ICapabilityBroker>() is { } broker ? new BrainWorkspaceFiles(broker, Id.Brain) : null;
 

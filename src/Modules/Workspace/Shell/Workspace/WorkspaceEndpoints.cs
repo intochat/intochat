@@ -1,7 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;

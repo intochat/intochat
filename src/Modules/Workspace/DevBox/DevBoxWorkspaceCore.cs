@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Security;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Microsoft.Roslyn;

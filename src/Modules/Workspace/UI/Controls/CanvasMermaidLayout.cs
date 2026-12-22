@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.UI.Controls;
 

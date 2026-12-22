@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Compute;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Flutter.Conversations;

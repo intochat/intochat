@@ -1,8 +1,7 @@
 using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 
 namespace IntoChat.OS.Modules.Infrastructure.HostEdge;

@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -9,10 +9,10 @@ public sealed record InoFilesState(InoFileWrite[] Writes)
     public InoFilesState() : this([]) { }
 }
 
-[DigitalBrain.Signal("ino.files.write-requested")]
+[IntoChat.OS.Signal("ino.files.write-requested")]
 public sealed record InoFileWriteRequested(string Operation, string Conversation, string Name) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("ino.files.write-reported")]
+[IntoChat.OS.Signal("ino.files.write-reported")]
 public sealed record InoFileWriteReported(string Operation, string Outcome) : DigitalBrain.Signal;
 
 [NeuronAlias("files", Formerly = ["ino.files", "IntoChat.OS.Modules.Apps.IInoFiles"]), DefaultNeuronType("ino.files"), DefaultNeuronKey(DefaultKey)]
@@ -20,13 +20,13 @@ public interface IFiles
 {
     const string DefaultKey = "ino/files";
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<InoToolResult> Find(string pattern);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<InoToolResult> Open(string path);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<InoToolResult> Summarize(string path);
 
     [System.ComponentModel.Description("Create a new text file in the owner's Documents folder. The owner approves it first. name is a file name only, e.g. hello.txt.")]

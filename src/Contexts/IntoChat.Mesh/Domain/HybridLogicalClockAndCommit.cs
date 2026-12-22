@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 
 namespace IntoChat.Mesh.Domain;
 

@@ -1,8 +1,8 @@
 using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 using IntoChat.CiRunners;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;

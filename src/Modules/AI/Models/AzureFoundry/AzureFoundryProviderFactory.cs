@@ -1,7 +1,7 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.Identity;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using Microsoft.Extensions.AI;
 using OpenAI;
 

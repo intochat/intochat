@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
@@ -9,7 +9,6 @@ using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Runtime;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

@@ -1,19 +1,16 @@
 using IntoChat.OS.Tests;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Http.Surface;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 

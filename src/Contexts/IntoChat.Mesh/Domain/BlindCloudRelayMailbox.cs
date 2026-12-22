@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 
 namespace IntoChat.Mesh.Domain;
 

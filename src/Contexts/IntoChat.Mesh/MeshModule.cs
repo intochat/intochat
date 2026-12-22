@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh.Domain;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

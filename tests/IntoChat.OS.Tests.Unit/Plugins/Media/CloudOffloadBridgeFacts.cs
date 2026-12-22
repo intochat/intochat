@@ -1,10 +1,10 @@
 using System.Net.WebSockets;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Microsoft.Playwright;

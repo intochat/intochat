@@ -1,13 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Sealing;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Limits;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Sealing;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Limits;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Salesforce.Tests.Unit;
@@ -41,7 +40,7 @@ public sealed class SalesforcePolicyFacts
                         ["access"] = new SealedSecret { KeyId = "mk", Cipher = "sf-token" },
                     },
                 },
-                DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(SalesforceState))));
+                IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(SalesforceState))));
 
         return Task.FromResult((os, os.Get<ISalesforce>(id), provider));
     }

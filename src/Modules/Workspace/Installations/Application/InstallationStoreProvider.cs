@@ -1,7 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Apps.Installations;

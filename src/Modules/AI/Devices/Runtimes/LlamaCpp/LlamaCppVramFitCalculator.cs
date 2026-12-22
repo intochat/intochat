@@ -1,5 +1,4 @@
 using System.Globalization;
-using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Models;
 

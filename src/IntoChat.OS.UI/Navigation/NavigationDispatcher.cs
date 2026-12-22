@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 
 namespace IntoChat.OS.UI.Dispatch;
 

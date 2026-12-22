@@ -1,30 +1,18 @@
-using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.Mesh;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Apps.Skills;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Workspace.Entities;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans;
-using Orleans.Runtime;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Marketplace;
 

@@ -77,7 +77,7 @@ internal sealed class WindowsAppContainerAclManager
     {
         try
         {
-            if (!Directory.Exists(folder))
+            if (!System.IO.Directory.Exists(folder))
             {
                 return;
             }
@@ -122,7 +122,7 @@ internal sealed class WindowsAppContainerAclManager
         foreach (var rw in readWritePaths)
         {
             var fullRw = Path.GetFullPath(rw);
-            if (Directory.Exists(fullRw)
+            if (System.IO.Directory.Exists(fullRw)
                 && !string.Equals(fullRw, workDir, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(fullRw, tempDir, StringComparison.OrdinalIgnoreCase))
             {
@@ -136,14 +136,14 @@ internal sealed class WindowsAppContainerAclManager
         foreach (var ro in spec.ReadOnlyPaths)
         {
             var fullRo = Path.GetFullPath(ro);
-            if (Directory.Exists(fullRo))
+            if (System.IO.Directory.Exists(fullRo))
             {
                 GrantDirectoryAccess(fullRo, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
             }
         }
 
         var exeDir = Path.GetDirectoryName(Path.GetFullPath(spec.ExecutablePath));
-        if (!string.IsNullOrEmpty(exeDir) && Directory.Exists(exeDir) && !IsStandardWindowsPackageReadableFolder(exeDir))
+        if (!string.IsNullOrEmpty(exeDir) && System.IO.Directory.Exists(exeDir) && !IsStandardWindowsPackageReadableFolder(exeDir))
         {
             GrantDirectoryAccess(exeDir, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
         }

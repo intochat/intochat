@@ -1,9 +1,6 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Marketplace;
 

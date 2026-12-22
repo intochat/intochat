@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Buffers.Text;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Integrations;
 using Microsoft.Extensions.Logging;
 

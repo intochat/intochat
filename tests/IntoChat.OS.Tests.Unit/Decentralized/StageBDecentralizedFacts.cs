@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Graph;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Graph;
 using IntoChat.Mesh.Domain;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Decentralized;
 

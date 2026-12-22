@@ -3,11 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
@@ -292,7 +291,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
 
         await runtime.SeedState(connId, stateJson, ct).ConfigureAwait(false);
 
-        var indexId = DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IGitHubRepositoryIndex), IGitHubRepositoryIndex.Key(installationId));
+        var indexId = IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(IGitHubRepositoryIndex), IGitHubRepositoryIndex.Key(installationId));
         using (runtime.Edge.Enter(runtime.Edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
         {
             await runtime.Get<IGitHubRepositoryIndex>(indexId).Add(fullKey).ConfigureAwait(false);

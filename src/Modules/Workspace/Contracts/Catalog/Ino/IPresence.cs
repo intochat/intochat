@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -27,7 +27,7 @@ public sealed record Presence(
     public Presence() : this(PresenceState.Idle, null, null, null, null, null, null, null, 0) { }
 }
 
-[DigitalBrain.Signal("ino.presence.changed")]
+[IntoChat.OS.Signal("ino.presence.changed")]
 public sealed record PresenceChanged(long Revision) : DigitalBrain.Signal;
 
 [NeuronAlias("ino.presence"), DefaultNeuronType("ino.presence"), DefaultNeuronKey(DefaultKey)]
@@ -37,6 +37,6 @@ public interface IPresence
 
     static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "ino.presence", DefaultKey);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<Presence> Read(CancellationToken ct = default);
 }

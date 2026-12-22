@@ -1,14 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("os.settings"), OwnerSurface]
-public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : DigitalBrain.Neurons.Neuron<UserSettingsState>, IUserSettings
+[IntoChat.OS.Neurons.Neuron("os.settings"), OwnerSurface]
+public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : IntoChat.OS.Neurons.Neuron<UserSettingsState>, IUserSettings
 {
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 

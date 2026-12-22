@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -161,6 +159,6 @@ internal static class ToolApproval
             var policy = services?.GetService<ConfirmationPolicies>()?.For(brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
             return new AwaitedConfirmations(proxies.Get<IConfirmationRequests>(id), proxies.Get<IConfirmationInbox>(id), policy, services?.GetService<ApprovalWaiters>(), services?.GetService<TimeProvider>());
         }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
     }
 }

@@ -1,7 +1,7 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.Apps.Debugger;

@@ -1,5 +1,4 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Integrations;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Logging;

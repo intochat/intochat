@@ -6,7 +6,6 @@ using Grpc.Core;
 using Grpc.Net.Client;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Tests.Support;
 using ProtoCallRequest = IntoChat.OS.Kernel.Platform.Proto.CallRequest;
 using IntoChat.OS.Boot.Contracts;
@@ -53,7 +52,7 @@ public sealed class WxMemoryAndBinaryHardeningFacts
 
         using var grpcWebHttp = new Grpc.Net.Client.Web.GrpcWebHandler(Grpc.Net.Client.Web.GrpcWebMode.GrpcWeb, new HttpClientHandler());
         using var channel = GrpcChannel.ForAddress(kernel.BaseAddress, new GrpcChannelOptions { HttpHandler = grpcWebHttp, HttpVersion = HttpVersion.Version11, HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact });
-        var grpcClient = new Neurons.NeuronsClient(channel);
+        var grpcClient = new IntoChat.OS.Kernel.Platform.Proto.Neurons.NeuronsClient(channel);
         var headers = new Metadata { { PresenceProof.HeaderName, kernel.PresenceToken } };
 
         // Serve 50 live HTTP + gRPC neuron + RelateDB/memory requests before inspecting memory mappings.

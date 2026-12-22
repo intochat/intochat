@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using static DigitalBrain.Tests.Unit.Invocation.BrainTransportSecurityFacts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using static IntoChat.OS.Tests.Unit.Invocation.BrainTransportSecurityFacts;
 
-namespace DigitalBrain.Tests.Unit.Invocation;
+namespace IntoChat.OS.Tests.Unit.Invocation;
 
 public sealed class BrainTransportCallerFacts
 {

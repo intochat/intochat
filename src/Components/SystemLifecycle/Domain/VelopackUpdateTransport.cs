@@ -1,7 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.Extensions.Logging;

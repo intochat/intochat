@@ -1,8 +1,6 @@
 using System.Reflection;
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
 using IntoChat.OS.UI.Dispatch;
 using Microsoft.Extensions.Logging;
 

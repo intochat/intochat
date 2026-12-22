@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.ComputeFabric.Domain.Attestation;
 using IntoChat.OS.Modules.Devices;
 

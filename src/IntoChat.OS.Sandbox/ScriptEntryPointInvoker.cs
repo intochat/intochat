@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
 

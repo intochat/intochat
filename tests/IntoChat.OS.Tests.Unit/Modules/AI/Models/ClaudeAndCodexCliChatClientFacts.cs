@@ -165,10 +165,10 @@ public sealed class ClaudeAndCodexCliChatClientFacts
 
     private sealed class UnconfiguredStubCredentials : IntoChat.OS.Modules.AI.IAiCredentials
     {
-        public Task<DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = DigitalBrain.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
+        public Task<IntoChat.OS.Capabilities.Connections.Integrations.IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
+            => Task.FromResult(new IntoChat.OS.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = IntoChat.OS.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
         public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
-        public Task<DigitalBrain.Capabilities.Connections.Integrations.ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Capabilities.Connections.Integrations.ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
     }

@@ -1,6 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

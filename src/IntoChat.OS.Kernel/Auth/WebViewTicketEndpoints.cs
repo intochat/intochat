@@ -8,8 +8,6 @@ using IntoChat.OS.Kernel.Mcp;
 using IntoChat.OS.Modules.Identity.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Auth;

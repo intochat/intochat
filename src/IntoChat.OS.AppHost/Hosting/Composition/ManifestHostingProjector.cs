@@ -1,11 +1,8 @@
 using System.Reflection;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Modules.ClickHouse;
 using IntoChat.OS.Modules.Postgres;
 using Microsoft.Extensions.Configuration;

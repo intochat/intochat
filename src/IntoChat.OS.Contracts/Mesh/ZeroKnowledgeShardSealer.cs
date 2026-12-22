@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Cryptography;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Cryptography;
+using IntoChat.OS.Invocation;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public static class ZeroKnowledgeShardSealer
 {

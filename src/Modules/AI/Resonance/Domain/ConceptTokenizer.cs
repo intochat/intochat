@@ -1,5 +1,5 @@
 using System.Text;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 

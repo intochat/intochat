@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Rules;
-using DigitalBrain.Units;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.UI;

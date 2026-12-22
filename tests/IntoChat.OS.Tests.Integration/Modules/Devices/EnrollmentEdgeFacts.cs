@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Modules.Devices;
 
 namespace IntoChat.OS.Tests.Integration.Modules.Devices;

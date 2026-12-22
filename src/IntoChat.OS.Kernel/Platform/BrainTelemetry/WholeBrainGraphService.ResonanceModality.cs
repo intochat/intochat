@@ -1,4 +1,4 @@
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;

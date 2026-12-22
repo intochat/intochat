@@ -1,14 +1,13 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Components;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Tests;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;

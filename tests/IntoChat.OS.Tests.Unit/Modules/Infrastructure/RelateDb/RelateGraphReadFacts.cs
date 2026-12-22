@@ -1,16 +1,13 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Prompts;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.RelateDb;
 

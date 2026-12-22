@@ -1,15 +1,13 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Directory;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Directory;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Grants;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Authority.Identity;
@@ -52,7 +50,7 @@ public sealed class OwnerBootstrapFacts
         Assert.Equal(MemberRole.Owner, member!.Role);
 
         await bootstrap.Execute(ct);
-        var stateJson = await ((DigitalBrain.Kernel.IBrainObserver)os).State(directoryId, ct);
+        var stateJson = await ((IntoChat.OS.Kernel.IBrainObserver)os).State(directoryId, ct);
         Assert.NotNull(stateJson);
         var state = stateJson.Value.Deserialize<DirectoryState>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         Assert.Single(state.Brains, b => b.BrainId == "owner");

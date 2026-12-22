@@ -2,13 +2,12 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.ArtCraft.Backends;
 using IntoChat.OS.Modules.Microsoft.Playwright;
-using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -52,7 +51,7 @@ public sealed class StudioLiveExecutionFacts
         var crossCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext
         {
             RequestServices = new ServiceCollection()
-                .AddSingleton<DigitalBrain.Access.ICallerAmbient>(new StubCallerAmbient(TestEdge.Authority.Person("bob", "bob", new BrainId("bob"))))
+                .AddSingleton<IntoChat.OS.Access.ICallerAmbient>(new StubCallerAmbient(TestEdge.Authority.Person("bob", "bob", new BrainId("bob"))))
                 .BuildServiceProvider(),
         };
         Assert.NotNull(ArtCraftWebEndpoints.AuthorizeStudioCaller(crossCtx, "owner", out var crossStatus));
@@ -61,16 +60,16 @@ public sealed class StudioLiveExecutionFacts
         var ownerCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext
         {
             RequestServices = new ServiceCollection()
-                .AddSingleton<DigitalBrain.Access.ICallerAmbient>(new StubCallerAmbient(TestEdge.Authority.Person("owner", "owner", OwnerBrain)))
+                .AddSingleton<IntoChat.OS.Access.ICallerAmbient>(new StubCallerAmbient(TestEdge.Authority.Person("owner", "owner", OwnerBrain)))
                 .BuildServiceProvider(),
         };
         Assert.Null(ArtCraftWebEndpoints.AuthorizeStudioCaller(ownerCtx, "owner", out var okStatus));
         Assert.Equal(Microsoft.AspNetCore.Http.StatusCodes.Status200OK, okStatus);
     }
 
-    private sealed class StubCallerAmbient(DigitalBrain.Access.Caller? current) : DigitalBrain.Access.ICallerAmbient
+    private sealed class StubCallerAmbient(IntoChat.OS.Access.Caller? current) : IntoChat.OS.Access.ICallerAmbient
     {
-        public DigitalBrain.Access.Caller? Current => current;
+        public IntoChat.OS.Access.Caller? Current => current;
     }
 
     [Fact]

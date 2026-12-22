@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Connectors;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Google.Auth;

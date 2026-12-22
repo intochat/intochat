@@ -1,23 +1,15 @@
 using DigitalBrain;
-using System.Text;
-using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Runtime.Http.Connections.OAuth;
-using IntoChat.OS.Authority.Identity;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Http.OAuth;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
-using IntoChat.OS.Modules.Identity;
 using IntoChat.OS.Modules.Identity.Connections;
 using IntoChat.OS.Modules.Identity.Grants;
-using IntoChat.OS.Modules.Identity.Secrets;
 
 namespace IntoChat.OS.Authority;
 
@@ -121,7 +113,7 @@ public sealed class IntegrationsAndZeroTokenFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             admission.AdmitAsync(
                 new NeuronId(new BrainId("system"), "identity.vault", "ada"),
-                new AccessCall(typeof(DigitalBrain.Capabilities.Secrets.ISecretVaultPort), "Resolve", OperationAccess.Owner, ReadOnly: false),
+                new AccessCall(typeof(IntoChat.OS.Capabilities.Secrets.ISecretVaultPort), "Resolve", OperationAccess.Owner, ReadOnly: false),
                 TestContext.Current.CancellationToken).AsTask());
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
@@ -132,7 +124,7 @@ public sealed class IntegrationsAndZeroTokenFacts
 
         using (IntoChat.OS.Tests.TestEdge.Authority.Enter(appCaller))
         {
-            var source = new DigitalBrain.Identity.Local.Vault.CachingSecretValueSource(
+            var source = new IntoChat.OS.Host.Vault.CachingSecretValueSource(
                 (_, _) => ValueTask.FromResult<IReadOnlyList<string>>([]),
                 IntoChat.OS.Tests.TestEdge.Callers,
                 extraAppCheck: CapabilityGrantPolicy.IsAppCaller);

@@ -1,11 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Modules.Flutter.Screens;
-using TestOS = DigitalBrain.Testing.TestOS;
-using Xunit;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -43,7 +42,7 @@ public sealed class ScreenDirectorySlotFacts
 
         Assert.NotNull(read);
         Assert.Contains(read.Controls, control => control.Key == "conversation/composer");
-        var drawn = Assert.IsType<DigitalBrain.UI.Controls.ChatThreadView>(Assert.IsType<Column>(read.View!.Root).Children[1]);
+        var drawn = Assert.IsType<IntoChat.OS.UI.Controls.ChatThreadView>(Assert.IsType<Column>(read.View!.Root).Children[1]);
         // The parent's props stay readable in place: the status and the error no message carries.
         Assert.Equal(("failed", "Ino could not answer."), (drawn.Props?.Status, drawn.Props?.Error?.What));
         // Idle: the thread was never told it is working, so no stop is offered.

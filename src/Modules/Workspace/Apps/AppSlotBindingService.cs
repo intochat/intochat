@@ -1,7 +1,6 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Invocation;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -115,8 +114,8 @@ internal sealed class AppSlotBindingService(
         IServiceProvider? services, string brainId, string selfName, string? handle)
     {
         if (string.IsNullOrWhiteSpace(handle)) { return null; }
-        if (services?.GetService(typeof(DigitalBrain.Neurons.INeuronProxies)) is not DigitalBrain.Neurons.INeuronProxies proxies
-            || services?.GetService(typeof(DigitalBrain.Kernel.IBrainObserver)) is not DigitalBrain.Kernel.IBrainObserver observer)
+        if (services?.GetService(typeof(IntoChat.OS.Neurons.INeuronProxies)) is not IntoChat.OS.Neurons.INeuronProxies proxies
+            || services?.GetService(typeof(IntoChat.OS.Kernel.IBrainObserver)) is not IntoChat.OS.Kernel.IBrainObserver observer)
         { return null; }
         var normalized = AppAgentHandle.Normalize(handle);
         var others = await InstalledApps.Read(proxies, observer, brainId, CancellationToken.None, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { selfName }).ConfigureAwait(true);

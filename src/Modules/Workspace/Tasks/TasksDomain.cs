@@ -1,7 +1,7 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
 
 namespace IntoChat.OS.Modules.Apps.Tasks;
 

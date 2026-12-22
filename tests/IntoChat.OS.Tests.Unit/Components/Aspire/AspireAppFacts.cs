@@ -2,11 +2,9 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.OS.Apps;
@@ -15,7 +13,6 @@ using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -163,7 +160,7 @@ public sealed class AspireAppFacts
             .Where(static f => !f.IsDefined(typeof(CompilerGeneratedAttribute), false))
             .ToArray();
         Assert.Empty(aspireFields);
-        var manifest = DigitalBrain.Components.ComponentManifests.All.Single(m => m.Id.Value == "app.aspire");
+        var manifest = IntoChat.OS.Components.ComponentManifests.All.Single(m => m.Id.Value == "app.aspire");
         Assert.Equal("Developer", manifest.Face?.Category);
     }
 

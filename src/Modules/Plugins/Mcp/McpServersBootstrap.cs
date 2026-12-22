@@ -1,11 +1,9 @@
-using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Plugins;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

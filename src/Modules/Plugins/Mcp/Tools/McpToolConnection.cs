@@ -1,12 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Limits;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Limits;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

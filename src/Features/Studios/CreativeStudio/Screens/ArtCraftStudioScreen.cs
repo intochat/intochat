@@ -1,10 +1,8 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.CreativeStudio.Screens;

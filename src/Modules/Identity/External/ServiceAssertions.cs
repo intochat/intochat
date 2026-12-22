@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Http.Webhooks;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 

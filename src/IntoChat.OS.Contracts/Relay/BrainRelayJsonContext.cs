@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public sealed record RemoteInvocationRequest(
     NeuronId Target,

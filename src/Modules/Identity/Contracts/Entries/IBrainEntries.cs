@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Entries;
 

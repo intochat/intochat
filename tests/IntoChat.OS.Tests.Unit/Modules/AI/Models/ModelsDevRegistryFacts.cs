@@ -1,8 +1,6 @@
-using DigitalBrain.Capabilities.Compute;
-using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Capabilities.Compute;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Pricing;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Models;
 

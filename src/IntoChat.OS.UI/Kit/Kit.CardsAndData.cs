@@ -1,4 +1,3 @@
-using DigitalBrain.UI;
 using IntoChat.OS.UI.Dispatch;
 
 namespace IntoChat.OS.UI;
@@ -35,7 +34,7 @@ public static partial class Kit
         Node? waiting = null,
         string status = "ready",
         ErrorLineNode? error = null,
-        DigitalBrain.UI.Button? stop = null,
+        IntoChat.OS.UI.Button? stop = null,
         EmptyStateNode? empty = null,
         string automationName = "")
         => new(key, messages, composer, waiting, status, error, stop, empty, automationName);
@@ -59,14 +58,14 @@ public static partial class Kit
         string from,
         string? subject = null,
         string status = "pending",
-        DigitalBrain.UI.Button? send = null,
-        DigitalBrain.UI.Button? discard = null)
+        IntoChat.OS.UI.Button? send = null,
+        IntoChat.OS.UI.Button? discard = null)
         => new(id, channel, to, body, from, subject, status, send, discard);
 
     public static ErrorLineNode ErrorLine(
         string what,
         string? detail = null,
-        DigitalBrain.UI.Button? action = null)
+        IntoChat.OS.UI.Button? action = null)
         => new(what, detail, action);
 
     public static JobCardNode JobCard(
@@ -75,7 +74,7 @@ public static partial class Kit
         double progress = 0,
         string status = "running",
         string? resultText = null,
-        DigitalBrain.UI.Button? cancel = null)
+        IntoChat.OS.UI.Button? cancel = null)
         => new(title, steps, progress, status, resultText, cancel);
 
     [DesignComponent(
@@ -95,7 +94,7 @@ public static partial class Kit
         string statusTone = "neutral",
         IReadOnlyList<double>? sparkline = null,
         double? threshold = null,
-        IReadOnlyList<DigitalBrain.UI.Button>? actions = null)
+        IReadOnlyList<IntoChat.OS.UI.Button>? actions = null)
         => Ui.MetricTile(id, appId, title, value, delta, deltaTone, statusLabel, statusTone, sparkline, threshold, actions);
 
     public static RecordCardNode RecordCard(
@@ -104,7 +103,7 @@ public static partial class Kit
         IReadOnlyList<RecordFieldNode> fields,
         string? subtitle = null,
         string linkLabel = "Open Neuron",
-        DigitalBrain.UI.Button? open = null)
+        IntoChat.OS.UI.Button? open = null)
         => new(objectLabel, name, fields, subtitle, linkLabel, open);
 
     public static SecretCardNode SecretCard(
@@ -112,8 +111,8 @@ public static partial class Kit
         string why,
         string savedIn = "Variables and secrets",
         string status = "pending",
-        DigitalBrain.UI.Button? enter = null,
-        DigitalBrain.UI.Button? skip = null)
+        IntoChat.OS.UI.Button? enter = null,
+        IntoChat.OS.UI.Button? skip = null)
         => new(name, why, savedIn, status, enter, skip);
 
     public static NeuronRef Embed(string neuronUri, string refKind = "view")

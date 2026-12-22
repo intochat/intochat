@@ -1,4 +1,4 @@
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Apps.Scripts;

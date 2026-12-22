@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
-using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.Apps;

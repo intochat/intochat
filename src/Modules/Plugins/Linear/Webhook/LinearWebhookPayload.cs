@@ -5,7 +5,7 @@ namespace IntoChat.OS.Modules.Linear.Webhook;
 
 internal static class LinearWebhookPayload
 {
-    internal static readonly TimeSpan Window = DigitalBrain.Runtime.Http.Webhooks.WebhookScheme.LinearFreshness;
+    internal static readonly TimeSpan Window = IntoChat.OS.Host.Http.Webhooks.WebhookScheme.LinearFreshness;
 
     public static bool Fresh(JsonElement payload, DateTimeOffset now)
         => payload.TryGetProperty("webhookTimestamp", out var stamp) && stamp.ValueKind == JsonValueKind.Number && stamp.TryGetInt64(out var ms)

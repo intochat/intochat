@@ -1,5 +1,5 @@
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -7,7 +7,7 @@ namespace IntoChat.OS.Aspire.Hosting;
 public sealed partial class IntoChatOSBuilder
 {
     public IntoChatOSBuilder WithModule(
-        DigitalBrain.Modules.Module module,
+        IntoChat.OS.Modules.Module module,
         IIntoChatOSModuleHosting? hosting = null,
         IReadOnlyDictionary<string, string?>? settings = null)
     {

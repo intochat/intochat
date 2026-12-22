@@ -1,5 +1,3 @@
-using Aspire.Hosting.ApplicationModel;
-
 namespace IntoChat.OS.Aspire.Hosting;
 
 public sealed class IntoChatOSModuleBuilder<TModule>(IntoChatOSBuilder intoChatOSBuilder)

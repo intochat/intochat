@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public abstract class ModuleOnTestOSFacts<TModule> where TModule : class
 {

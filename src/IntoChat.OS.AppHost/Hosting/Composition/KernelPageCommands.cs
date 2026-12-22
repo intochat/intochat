@@ -1,8 +1,5 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Devices.Aspire.Hosting;
 using Microsoft.Extensions.DependencyInjection;

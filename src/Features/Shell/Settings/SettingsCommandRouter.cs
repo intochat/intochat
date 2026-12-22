@@ -1,11 +1,7 @@
 using System.Globalization;
-using DigitalBrain;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Sections;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings;

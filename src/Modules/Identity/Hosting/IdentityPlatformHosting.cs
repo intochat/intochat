@@ -1,5 +1,5 @@
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Grants;
@@ -22,7 +22,7 @@ public sealed class AccessPolicyValidation(IServiceProvider services) : IStartup
             throw new InvalidOperationException("Fail-closed security check: SiloAccessCallFilter is not registered as an IIncomingGrainCallFilter on the silo.");
         }
 
-        if (!services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>().OfType<GrantAccessAdmissionStage>().Any())
+        if (!services.GetServices<IntoChat.OS.Access.IAccessAdmissionStage>().OfType<GrantAccessAdmissionStage>().Any())
         {
             throw new InvalidOperationException("Fail-closed security check: GrantAccessAdmissionStage is not registered as an IAccessAdmissionStage.");
         }

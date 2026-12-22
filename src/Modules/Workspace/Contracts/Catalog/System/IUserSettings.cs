@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -70,7 +70,7 @@ public sealed record UserSettingsState(
     }
 }
 
-[DigitalBrain.Signal("os.settings.changed")]
+[IntoChat.OS.Signal("os.settings.changed")]
 public sealed record UserSettingsChanged(
     string DisplayName,
     string Theme,
@@ -91,7 +91,7 @@ public interface IUserSettings
 
     static string Key(BrainId brainId) => $"{brainId.Value}/settings";
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<UserSettingsState> Read();
 
     Task<UserSettingsState> Open(string section, string? item = null);

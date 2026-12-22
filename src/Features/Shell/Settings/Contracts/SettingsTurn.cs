@@ -1,10 +1,7 @@
 using IBrain = DigitalBrain.IBrain;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings;

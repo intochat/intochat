@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Host.Runtime;
 

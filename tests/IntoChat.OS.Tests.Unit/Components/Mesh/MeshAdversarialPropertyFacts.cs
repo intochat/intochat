@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,8 +5,8 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using CsCheck;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Hosting;

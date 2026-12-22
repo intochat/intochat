@@ -1,8 +1,7 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Connections.Sealing;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Connections.Sealing;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;

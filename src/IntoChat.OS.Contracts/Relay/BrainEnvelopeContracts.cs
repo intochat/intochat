@@ -1,6 +1,4 @@
-using System.Text.Json.Serialization;
-
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public sealed record FriendCodeBundle(
     string CodeHash,

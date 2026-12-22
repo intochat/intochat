@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
@@ -16,10 +16,10 @@ public sealed record BrowserObservation(string Url, string Title, string Text, B
 
 public sealed record BrowserLink(string Text, string Url);
 
-[DigitalBrain.Signal("playwright.ready")]
+[IntoChat.OS.Signal("playwright.ready")]
 public sealed record BrowserReady(string SessionId) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("playwright.unavailable")]
+[IntoChat.OS.Signal("playwright.unavailable")]
 public sealed record BrowserUnavailable(string SessionId) : DigitalBrain.Signal;
 
 public sealed class BrowserNotConnectedException()
@@ -52,7 +52,7 @@ public interface IPageTools : IToolSource
 {
     Task<PageToolsState> Configure(PageToolsSpec spec, CancellationToken ct = default);
 
-    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
     Task<PageToolsState> Read();
 }
 
@@ -60,7 +60,7 @@ public sealed record PageToolsSpec(string Title, string Driver, string Api);
 
 public sealed record PageToolsState(string Title, string Driver, string Api, bool Configured);
 
-[DigitalBrain.Signal("playwright.page-tools-changed")]
+[IntoChat.OS.Signal("playwright.page-tools-changed")]
 public sealed record PageToolsChanged(PageToolsState State) : DigitalBrain.Signal;
 
 [NeuronAlias("playwright"), DefaultNeuronType("playwright")]

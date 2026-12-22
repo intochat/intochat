@@ -2,7 +2,6 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
-using Xunit;
 
 namespace IntoChat.OS.Modules.Flutter.Tests.Hosting;
 

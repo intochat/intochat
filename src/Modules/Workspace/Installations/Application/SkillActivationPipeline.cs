@@ -1,10 +1,6 @@
 using System.Text.RegularExpressions;
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

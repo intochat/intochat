@@ -1,13 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections.Broker;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Scripting;
-using DigitalBrain.Testing;
-using IntoChat.OS.Apps;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Connections.Broker;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
@@ -15,7 +11,6 @@ using IntoChat.OS.Modules.Flutter;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Xunit;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Social;
 
@@ -35,7 +30,7 @@ public sealed class FriendsForkConsentFacts
     private static IReadOnlyDictionary<string, string> SampleBehaviorFiles() => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["CircleRoom.cs"] = """
-            using DigitalBrain.Time;
+            using IntoChat.OS.Time;
             using IntoChat.OS.Modules.AI.Memory;
 
             var memory = Brain.Get<IMemory>();
@@ -72,7 +67,7 @@ public sealed class FriendsForkConsentFacts
             services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
             services.AddJournalPayloads(typeof(FlutterModule).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.OS.Modules.Flutter.Views.IView).Assembly);
-            services.AddJournalPayloads(typeof(DigitalBrain.Signals.Activated).Assembly);
+            services.AddJournalPayloads(typeof(IntoChat.OS.Signals.Activated).Assembly);
             services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
             services.TryAddSingleton(TimeProvider.System);
         }

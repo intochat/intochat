@@ -1,7 +1,7 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
@@ -14,8 +14,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-[DigitalBrain.Modules.Module(ManifestName)]
-public sealed class GitHubModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed class GitHubModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "github";
 

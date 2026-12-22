@@ -1,6 +1,5 @@
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
 
 namespace IntoChat.OS.Kernel.Composition.Capabilities;
 
@@ -10,7 +9,7 @@ public sealed class ConnectionStorage(
     IStorageUpload? uploads = null,
     IStorageWriteAuthorizer? authorizer = null,
     string? sandboxBadge = null,
-    DigitalBrain.Access.EdgeAuthority? edge = null) : IStorage
+    IntoChat.OS.Access.EdgeAuthority? edge = null) : IStorage
 {
     private readonly IStorage _remote = remote ?? throw new ArgumentNullException(nameof(remote));
     private readonly string? _prefix = connectionKey is null ? null : Root(connectionKey);

@@ -1,5 +1,5 @@
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Venn;
 

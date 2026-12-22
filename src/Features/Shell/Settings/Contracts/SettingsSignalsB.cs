@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Infrastructure.Cloud;
 
 namespace IntoChat.OS.Apps.Settings;

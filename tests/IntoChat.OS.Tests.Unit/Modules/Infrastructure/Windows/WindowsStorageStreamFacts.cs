@@ -1,6 +1,6 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.LocalDisk;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows.Tests.Unit;
@@ -68,7 +68,7 @@ public sealed class WindowsStorageStreamFacts
         var root = PathConfinement.Normalize(temp.Path);
         var file = Path.Combine(root, "doc.txt");
         await File.WriteAllTextAsync(file, "kept", Ct);
-        var operations = new DigitalBrain.Testing.Conformance.Storage.InMemoryOperations();
+        var operations = new IntoChat.OS.Testing.Conformance.Storage.InMemoryOperations();
         var storage = new ConfinedDiskStorage([LocalRoot.FromPath(root)], operations: operations, coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.Windows);
 
         var described = await storage.Describe(Ct);
@@ -81,7 +81,7 @@ public sealed class WindowsStorageStreamFacts
 
         var opId = await storage.Write(WritePlan.Delete(fileId, permanent: false), Ct);
         var result = await operations.WaitFor(opId, Ct);
-        Assert.IsType<DigitalBrain.Operations.OperationResult.Succeeded>(result);
+        Assert.IsType<IntoChat.OS.Operations.OperationResult.Succeeded>(result);
 
         var trashDir = Path.Combine(root, ".intochat-trash");
         Assert.True(Directory.Exists(trashDir));

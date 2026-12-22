@@ -1,5 +1,5 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.Secrets;

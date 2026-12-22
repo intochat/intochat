@@ -1,10 +1,10 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +14,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace IntoChat.OS.Modules.ClickHouse;
 
 [Module(ManifestName)]
-public sealed class ClickHouseModule : DigitalBrain.Modules.Module, Host.Modules.IOsModule
+public sealed class ClickHouseModule : IntoChat.OS.Modules.Module, Host.Modules.IOsModule
 {
     internal const string ManifestName = "clickhouse";
     public const string DriverProviderName = "ClickHouse";

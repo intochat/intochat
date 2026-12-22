@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 

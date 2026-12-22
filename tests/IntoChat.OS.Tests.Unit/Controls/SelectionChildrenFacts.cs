@@ -1,8 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 

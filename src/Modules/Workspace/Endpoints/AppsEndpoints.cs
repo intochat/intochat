@@ -1,13 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Components;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
-using IntoChat.OS.Modules.Flutter;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.UI;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -141,7 +137,7 @@ internal static partial class AppsEndpoints
 
     internal static Task<IResult> Respond(Func<Task<IResult>> handler) => EndpointErrorResults.RespondAsync(handler);
 
-    internal static bool IsPerson(DigitalBrain.Access.Caller? caller) => caller?.Actor is DigitalBrain.Access.Actor.Person;
+    internal static bool IsPerson(IntoChat.OS.Access.Caller? caller) => caller?.Actor is IntoChat.OS.Access.Actor.Person;
 
     private static string AppKey(string name) => HostAppRef.Of(new BrainId(BrainScope.CurrentId()), name).Key;
 

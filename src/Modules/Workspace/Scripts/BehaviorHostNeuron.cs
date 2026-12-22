@@ -1,11 +1,8 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Scripting;
-using IntoChat.OS.Host.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Scripting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;

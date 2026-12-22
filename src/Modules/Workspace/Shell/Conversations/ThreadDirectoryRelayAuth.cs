@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;

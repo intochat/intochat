@@ -1,10 +1,7 @@
 using System.Globalization;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Controls;
-using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.Rules;
 using IntoChat.OS.UI;
+using IntoChat.Features.Studios.Shared;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.SoftwareEngineering;

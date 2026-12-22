@@ -1,16 +1,14 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Presentation;
@@ -24,7 +22,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Components.Mesh;
 

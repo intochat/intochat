@@ -1,11 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Access;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans;
 
 namespace IntoChat.OS.Modules.Apps;
 

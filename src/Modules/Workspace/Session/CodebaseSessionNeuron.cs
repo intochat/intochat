@@ -1,10 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Contracts;
-using DigitalBrain.Graph;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
@@ -14,7 +11,6 @@ using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.Workspace.Entities;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.Session;

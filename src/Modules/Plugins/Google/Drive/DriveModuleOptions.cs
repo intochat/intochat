@@ -1,5 +1,5 @@
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Modules.Validation;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Modules.Validation;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Google.Drive;

@@ -1,10 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Components;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Tests.Integration.Social;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Tests.Integration.Journeys;

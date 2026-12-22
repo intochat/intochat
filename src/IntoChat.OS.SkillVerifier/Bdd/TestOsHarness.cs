@@ -1,11 +1,10 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class TestClock : TimeProvider
 {
@@ -68,7 +67,7 @@ public sealed class TestOS : IAsyncDisposable
         Options = options;
         _host = TestBrainHost.Create(options.DefaultBrain.Value);
         _brains.Add(options.DefaultBrain.Value);
-        Edge = options.Services?.GetService(typeof(EdgeAuthority)) as EdgeAuthority ?? null!;
+        Edge = EdgeAuthority.CreateInternal(new HarnessCallerCarrier());
         Services = options.Services ?? new EmptyServiceProvider();
         Proxies = new NoopNeuronProxies();
     }
@@ -132,6 +131,31 @@ public sealed class TestOS : IAsyncDisposable
     private sealed class EmptyServiceProvider : IServiceProvider
     {
         public object? GetService(Type serviceType) => null;
+    }
+
+    private sealed class HarnessCallerCarrier : ICallerCarrier
+    {
+        private readonly AsyncLocal<Caller?> _current = new();
+        private readonly AsyncLocal<bool> _kernel = new();
+        public Caller? Current => _current.Value;
+        public bool IsKernelActive => _kernel.Value;
+        public IDisposable Enter(Caller? caller)
+        {
+            var prev = _current.Value;
+            _current.Value = caller;
+            return new Scope(() => _current.Value = prev);
+        }
+
+        public IDisposable EnterKernelScope(bool clearCaller)
+        {
+            var prevK = _kernel.Value;
+            var prevC = _current.Value;
+            _kernel.Value = true;
+            if (clearCaller) { _current.Value = null; }
+            return new Scope(() => { _kernel.Value = prevK; if (clearCaller) { _current.Value = prevC; } });
+        }
+
+        private sealed class Scope(Action restore) : IDisposable { public void Dispose() => restore(); }
     }
 
     private sealed class NoopNeuronProxies : INeuronProxies

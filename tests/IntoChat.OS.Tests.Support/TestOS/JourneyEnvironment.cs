@@ -1,9 +1,8 @@
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Kernel;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.UI;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public enum NeuronRuntimeKind
 {
@@ -20,8 +19,8 @@ public interface INeuronRuntime : IAsyncDisposable
     EdgeAuthority Edge { get; }
     IBrain ForBrain(BrainId brain);
     NeuronId Id(string type, string key) => new(Brain, type, key);
-    NeuronId Id<T>(string key) => DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(T), key);
-    NeuronId Id<T>(BrainId brain, string key) => new(brain, DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(T), key).Type, key);
+    NeuronId Id<T>(string key) => IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(T), key);
+    NeuronId Id<T>(BrainId brain, string key) => new(brain, IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(T), key).Type, key);
     T Get<T>(NeuronId id) where T : class;
     IDisposable As(Caller? caller);
     Task WaitUntilQuietAsync(CancellationToken ct = default);

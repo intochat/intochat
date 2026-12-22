@@ -1,11 +1,10 @@
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Devices;

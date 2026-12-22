@@ -1,10 +1,9 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts;

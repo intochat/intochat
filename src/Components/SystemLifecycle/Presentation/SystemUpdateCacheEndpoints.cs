@@ -1,6 +1,6 @@
 using System.Net;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

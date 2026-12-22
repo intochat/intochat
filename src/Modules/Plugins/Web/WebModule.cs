@@ -1,8 +1,8 @@
 using System.Reflection;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Web.Search;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Modules.Web;
 
 [Module(ManifestName)]
-public sealed class WebModule : DigitalBrain.Modules.Module
+public sealed class WebModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "webtools";
     internal const string PublicHttpClientName = "IntoChat.OS.Modules.Web.Public";

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using Microsoft.Data.Sqlite;
 
 namespace IntoChat.OS.Host.Storage;
@@ -81,7 +81,7 @@ public sealed partial class SqliteBrainStateStore
     private void InitializeSqliteDatabase(string connStr)
     {
         if (_home.IsInMemory) { _ = _inMemoryHolders.GetOrAdd(connStr, static cs => { var ka = new SqliteConnection(cs); ka.Open(); return ka; }); }
-        else if (Path.GetDirectoryName(new SqliteConnectionStringBuilder(connStr).DataSource) is { Length: > 0 } dir) { _ = Directory.CreateDirectory(dir); }
+        else if (Path.GetDirectoryName(new SqliteConnectionStringBuilder(connStr).DataSource) is { Length: > 0 } dir) { _ = System.IO.Directory.CreateDirectory(dir); }
         using var conn = new SqliteConnection(connStr);
         conn.Open();
         using var cmd = conn.CreateCommand();

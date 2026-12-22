@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Host.Boot;
 using Microsoft.Extensions.Logging;
 

@@ -1,10 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.CiRunners;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

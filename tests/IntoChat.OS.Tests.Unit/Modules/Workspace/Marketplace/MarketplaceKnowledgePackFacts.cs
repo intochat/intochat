@@ -1,10 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Graph;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Workspace.Marketplace;

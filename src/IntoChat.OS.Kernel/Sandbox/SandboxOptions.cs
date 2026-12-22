@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 

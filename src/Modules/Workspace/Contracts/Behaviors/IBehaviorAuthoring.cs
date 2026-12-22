@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Behaviors;
 
@@ -12,10 +12,10 @@ public interface IBehaviorAuthoring
     [Interleaves]
     Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default);
 
-    [Interleaves, DigitalBrain.Access.PersonOnly]
+    [Interleaves, IntoChat.OS.Access.PersonOnly]
     Task<bool> ApprovePlan(string planId, CancellationToken ct = default);
 
-    [Interleaves, DigitalBrain.Access.PersonOnly]
+    [Interleaves, IntoChat.OS.Access.PersonOnly]
     Task<PackagedSkillOutcome> PackageMountedSkill(PackageSkillRequest request, CancellationToken ct = default);
 }
 

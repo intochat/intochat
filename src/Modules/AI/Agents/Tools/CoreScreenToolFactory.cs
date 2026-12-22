@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Flutter.Screens;
 using Microsoft.Extensions.AI;
 

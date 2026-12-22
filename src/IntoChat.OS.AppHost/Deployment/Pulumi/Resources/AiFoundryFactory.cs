@@ -4,7 +4,7 @@ using Pulumi.AzureNative.CognitiveServices.Inputs;
 using CognitiveAccount = Pulumi.AzureNative.CognitiveServices.Account;
 using CognitiveDeployment = Pulumi.AzureNative.CognitiveServices.Deployment;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record AiFoundryModelDeploymentSpec(
     string DeploymentName,

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 

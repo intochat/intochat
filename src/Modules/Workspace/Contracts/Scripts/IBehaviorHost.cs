@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.Scripts;
 

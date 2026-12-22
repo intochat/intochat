@@ -1,9 +1,8 @@
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.Workspace.Entities;
 using Microsoft.Extensions.Logging;

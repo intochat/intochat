@@ -4,17 +4,12 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Kernel.Composition;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
@@ -29,7 +24,7 @@ internal static partial class SandboxEdgeEndpoints
         try
         {
             EnforceTokenScope(identity, request.Contract);
-            var edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
+            var edge = services.GetService<IntoChat.OS.Access.EdgeAuthority>();
             var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
             using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
             var resultJson = await DispatchContractAsync(identity, request, services, ct).ConfigureAwait(false);

@@ -1,7 +1,6 @@
 using System.Text.Json;
-using DigitalBrain.Brains;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

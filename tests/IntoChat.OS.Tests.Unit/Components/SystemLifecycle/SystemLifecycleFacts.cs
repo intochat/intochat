@@ -1,9 +1,9 @@
+using IntoChat.OS.UI;
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Release.Virtualization;
 using IntoChat.OS.Host.Boot;
 using IntoChat.SystemLifecycle;

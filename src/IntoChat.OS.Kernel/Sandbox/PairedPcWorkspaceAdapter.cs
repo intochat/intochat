@@ -1,7 +1,6 @@
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 

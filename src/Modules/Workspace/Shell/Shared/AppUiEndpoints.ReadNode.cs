@@ -1,12 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
 using IntoChat.OS.Modules.Flutter.Screens;

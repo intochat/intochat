@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.RelateDb;

@@ -3,7 +3,6 @@ using System.Text;
 using IntoChat.Features.Studios.Shared;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.SoftwareEngineering.Contracts;
 
 namespace IntoChat.SoftwareEngineering;
 

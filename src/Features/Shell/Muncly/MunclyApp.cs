@@ -1,22 +1,16 @@
-using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Rules;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Muncly.Screens;
 

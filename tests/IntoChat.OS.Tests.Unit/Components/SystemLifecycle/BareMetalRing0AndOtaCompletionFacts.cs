@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Release.Distribution;

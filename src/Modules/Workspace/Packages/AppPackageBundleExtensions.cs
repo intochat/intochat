@@ -1,8 +1,7 @@
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Invocation;
-using DigitalBrain.UI;
-using IntoChat.Sdk;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

@@ -1,20 +1,18 @@
-global using DigitalBrain.Neurons;
-global using DigitalBrain.Signals;
+global using IntoChat.OS.Neurons;
+global using IntoChat.OS.Signals;
 using System.Reflection;
-using DigitalBrain.Brains;
-using DigitalBrain.Invocation;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Packages;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Apps.Spaces;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Routing;
@@ -24,8 +22,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Modules.Module("apps")]
-public sealed partial class AppsModule : DigitalBrain.Modules.Module, IHttpModule
+[IntoChat.OS.Modules.Module("apps")]
+public sealed partial class AppsModule : IntoChat.OS.Modules.Module, IHttpModule
 {
     internal const string ManifestName = "apps";
 
@@ -95,7 +93,7 @@ public sealed partial class AppsModule : DigitalBrain.Modules.Module, IHttpModul
 
     private static void ConfigureInstallationsAndLifecycle(IServiceCollection services)
     {
-        services.TryAddSingleton<ICapabilityCas>(sp => new BrainCasStoreAdapter(sp.GetService<DigitalBrain.State.IBrainCasStore>()));
+        services.TryAddSingleton<ICapabilityCas>(sp => new BrainCasStoreAdapter(sp.GetService<IntoChat.OS.State.IBrainCasStore>()));
         services.TryAddSingleton<ICapabilityCatalog>(sp => new MarketplaceCatalog(sp.GetRequiredService<MarketplaceView>(), sp.GetRequiredService<FeatureCatalog>()));
         services.TryAddSingleton<ICapabilityConsentPolicy>(_ => DigestConsentPolicy.Instance);
         services.TryAddSingleton<ICapabilityCompiler, NoOpCapabilityCompiler>();

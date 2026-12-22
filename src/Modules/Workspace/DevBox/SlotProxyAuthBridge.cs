@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

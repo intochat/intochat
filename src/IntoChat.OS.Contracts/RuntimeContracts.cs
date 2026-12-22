@@ -4,8 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using Orleans;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS;
 

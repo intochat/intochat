@@ -1,5 +1,5 @@
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Testing;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.Configuration;

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Mesh.Domain;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Decentralized;
 

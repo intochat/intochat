@@ -1,15 +1,9 @@
 using System.Text.Json;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Http;
-using IntoChat.OS.Kernel.Mcp;
-using Microsoft.AspNetCore.Authentication;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Http;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -17,9 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using DbIdentity = DigitalBrain.Capabilities.Identity;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Surface;
+using DbIdentity = IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Grants;
@@ -33,7 +25,7 @@ public sealed class PresenceProofAndEdgeAuthFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // The same host TestEdge.Authority mints for, so the ambient the edge enters is the one the probe reads.
-    private static readonly DigitalBrain.Testing.TestOS Host = DigitalBrain.Testing.TestOS.Local();
+    private static readonly IntoChat.OS.Testing.TestOS Host = IntoChat.OS.Testing.TestOS.Local();
 
     [Fact]
     public void PresenceProofValidator_MatchesBase64UrlBase64AndHexOfSame32ByteSecret_AndRejectsForgery()

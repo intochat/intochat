@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.LocalDisk;
 

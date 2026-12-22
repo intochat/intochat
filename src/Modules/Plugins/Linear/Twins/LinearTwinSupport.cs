@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
 using Microsoft.Extensions.Logging;
 using IBrain = DigitalBrain.IBrain;
 

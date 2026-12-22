@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -127,7 +127,7 @@ public sealed record SovereignHome(
 
     private static SovereignHome ResolveAmnesic()
     {
-        var ramRoot = Directory.Exists("/run/intochat")
+        var ramRoot = System.IO.Directory.Exists("/run/intochat")
             ? "/run/intochat/amnesic"
             : Path.Combine(Path.GetTempPath(), "intochat-amnesic-ram");
         return new SovereignHome(SovereignPersistenceMode.PortableAmnesic, ramRoot, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
@@ -154,7 +154,7 @@ public sealed record SovereignHome(
 
     private static string DefaultInstalledHomePath()
     {
-        if (Directory.Exists("/var/lib/intochat"))
+        if (System.IO.Directory.Exists("/var/lib/intochat"))
         {
             return "/var/lib/intochat";
         }

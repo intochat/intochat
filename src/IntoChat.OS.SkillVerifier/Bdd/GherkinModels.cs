@@ -1,4 +1,4 @@
-namespace DigitalBrain.Testing.Bdd;
+namespace IntoChat.OS.Testing.Bdd;
 
 public enum GherkinStepKind
 {

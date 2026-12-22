@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Apps.SoftwareEngineering;
 
@@ -67,7 +66,7 @@ public sealed class EngineerScreenFacts
         await screen.Dispatch(new Command(
             ".",
             "swe.engineer.open-repo",
-            DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(new EngineerOpenRepo(Repository: targetDir), typeof(EngineerOpenRepo))));
+            IntoChat.OS.Invocation.RuntimeProtocol.SerializeToElement(new EngineerOpenRepo(Repository: targetDir), typeof(EngineerOpenRepo))));
         await os.Idle();
 
         var bound = await screen.Read();

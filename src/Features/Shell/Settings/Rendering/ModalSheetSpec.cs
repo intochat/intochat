@@ -1,7 +1,5 @@
 using System.Collections.Frozen;
-using DigitalBrain.UI;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings;

@@ -1,10 +1,10 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Conformance.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.LocalDisk.Tests.Unit;
@@ -52,7 +52,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
     public async Task AnAppsWriteWaitsForTheOwnerWhileThePersonsOwnWriteDoesNot()
     {
         await using var os = Host();
-        os.Confirmations.Policy = DigitalBrain.Confirmation.ConfirmationPolicy.Always;
+        os.Confirmations.Policy = IntoChat.OS.Confirmation.ConfirmationPolicy.Always;
         var alice = new Actor.Person("alice", "alice");
         ItemId root;
         using (os.Edge.Enter(os.Edge.Person("alice", "alice", Brain)))

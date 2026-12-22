@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Testing.Scenarios;
+using IntoChat.OS.Testing.Scenarios;
 
 namespace IntoChat.OS.Tests.Support;
 

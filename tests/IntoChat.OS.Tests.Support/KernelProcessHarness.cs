@@ -6,14 +6,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using DigitalBrain.Brains;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Testing;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Testing.Orleans;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Support;

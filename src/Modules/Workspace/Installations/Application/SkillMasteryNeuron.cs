@@ -1,10 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;

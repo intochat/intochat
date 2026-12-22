@@ -1,9 +1,8 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -11,9 +10,7 @@ using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
 

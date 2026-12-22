@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Host.Configuration;
 

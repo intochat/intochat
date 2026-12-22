@@ -1,26 +1,22 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Components;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Components;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Voice;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
 using IntoChat.OS.Modules.Identity.Grants;
 using IntoChat.OS.Modules.Microsoft.GitHub;
@@ -69,7 +65,7 @@ public static class OsFakes
             .Configure(services =>
             {
                 services.TryAddSingleton<IFriendCheck>(sp => new FriendsFriendCheck(sp.GetRequiredService<INeuronProxies>()));
-                services.TryAddSingleton<DigitalBrain.Capabilities.Connections.Sealing.IBrainSecretSealer, InMemoryBrainSecretSealer>();
+                services.TryAddSingleton<IntoChat.OS.Capabilities.Connections.Sealing.IBrainSecretSealer, InMemoryBrainSecretSealer>();
             });
     }
 

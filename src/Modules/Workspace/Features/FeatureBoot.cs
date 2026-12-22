@@ -1,19 +1,15 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Signals;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Orleans.Runtime;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -27,7 +23,7 @@ internal sealed class FeatureReconciler(
     ICapabilityBroker? directory = null,
     IHostApplicationLifetime? lifetime = null,
     IServiceProvider? services = null)
-    : DigitalBrain.Neurons.Neuron, IFeatureReconciler
+    : IntoChat.OS.Neurons.Neuron, IFeatureReconciler
 {
     public async Task Reconcile(CancellationToken ct = default)
     {

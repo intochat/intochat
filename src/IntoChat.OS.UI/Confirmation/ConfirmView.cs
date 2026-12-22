@@ -1,0 +1,29 @@
+using System.Globalization;
+
+namespace IntoChat.OS.UI.Confirmation;
+
+public static class ConfirmView
+{
+    public const string ConfirmationsNeuronKey = "confirmations";
+
+    public const string ResolveOperation = "Resolve";
+
+    public const string WaitingText = "Waiting for you to approve.";
+
+    public const string ApprovalKey = "confirm";
+
+    public static Card For(string planId, string title, string body, TimeSpan expiry, bool viewerIsHuman)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(planId);
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(body);
+        var minutes = Math.Max(1, (int)Math.Round(expiry.TotalMinutes));
+        var children = new List<Node>
+        {
+            new Text(string.Create(CultureInfo.InvariantCulture, $"This request expires in {minutes} {(minutes == 1 ? "minute" : "minutes")}.")),
+        };
+        if (!viewerIsHuman) { children.Add(new Text(WaitingText)); }
+        children.Add(new ApprovalCardNode(ApprovalKey, planId, title, body, [], Resolve: viewerIsHuman ? new Resolve(planId) : null));
+        return new Card(title, body, children);
+    }
+}

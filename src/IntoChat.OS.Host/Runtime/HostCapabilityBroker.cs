@@ -1,17 +1,11 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections.Broker;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Modules;
-using IntoChat.OS.Host.Modules;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Connections.Broker;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Runtime;
 

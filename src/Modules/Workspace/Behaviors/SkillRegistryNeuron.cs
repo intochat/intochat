@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;

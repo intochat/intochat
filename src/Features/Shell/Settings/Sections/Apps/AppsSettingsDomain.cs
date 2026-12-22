@@ -1,4 +1,3 @@
-using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings.Sections;

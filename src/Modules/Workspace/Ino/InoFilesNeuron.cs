@@ -1,20 +1,19 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
-using IntoChat.OS.Modules.AI.Agents.Signals;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("ino.files")]
+[IntoChat.OS.Neurons.Neuron("ino.files")]
 internal sealed partial class InoFilesNeuron(
     ILogger<InoFilesNeuron> logger,
     ICapabilityBroker? broker = null,
     IOperations? operations = null)
-    : DigitalBrain.Neurons.Neuron<InoFilesState>, IFiles
+    : IntoChat.OS.Neurons.Neuron<InoFilesState>, IFiles
 {
     private const int KeptWrites = 32;
     private const int Shown = 12;
@@ -82,7 +81,7 @@ internal sealed partial class InoFilesNeuron(
         return new InoToolResult($"Asked the owner to approve creating {name} in {root.Name}. Nothing is written until they approve; the result will be posted here.");
     }
 
-    [DigitalBrain.Neurons.On]
+    [IntoChat.OS.Neurons.On]
     public async Task OnOperationDone(OperationDone done)
     {
         if (InoFileWriteReports.Settle(State, done) is not { } settled) { return; }
@@ -90,7 +89,7 @@ internal sealed partial class InoFilesNeuron(
         await Report();
     }
 
-    [DigitalBrain.Neurons.On]
+    [IntoChat.OS.Neurons.On]
     public Task OnConversationChanged(ConversationChanged changed) => changed is null ? Task.CompletedTask : Report();
 
     private async Task<List<(string Reference, string Name, string Where, long? Size)>> CollectMatchesAsync(string? text)

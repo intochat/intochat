@@ -1,12 +1,10 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Rules;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
 using Microsoft.Extensions.Logging;

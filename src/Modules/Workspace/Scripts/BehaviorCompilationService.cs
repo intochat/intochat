@@ -1,11 +1,8 @@
-using System.Net.Http;
-using System.Reflection;
 using System.Security.Authentication;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Scripting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Scripting;
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Retry;

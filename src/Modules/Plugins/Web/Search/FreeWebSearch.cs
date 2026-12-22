@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using IntoChat.OS.Modules.Web.Reading;

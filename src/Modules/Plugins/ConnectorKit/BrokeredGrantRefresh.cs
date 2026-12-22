@@ -1,7 +1,7 @@
 using System.Net;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Runtime.Http.Connections.OAuth;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Host.Http.OAuth;
 using IntoChat.OS.Modules.Integrations;
 
 namespace IntoChat.OS.Modules.Plugins.ConnectorKit;

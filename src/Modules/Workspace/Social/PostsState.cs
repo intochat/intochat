@@ -1,5 +1,3 @@
-using IntoChat.OS.Modules.Identity.Contracts;
-
 namespace IntoChat.OS.Modules.Apps.Social;
 
 internal sealed partial record PostsState(SocialPost[] Posts, long NextSequence, bool ProfileImported = false)

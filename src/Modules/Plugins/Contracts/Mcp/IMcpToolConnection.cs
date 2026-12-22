@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Tools;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Capabilities.Tools;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.Mcp;

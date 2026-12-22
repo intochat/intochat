@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 

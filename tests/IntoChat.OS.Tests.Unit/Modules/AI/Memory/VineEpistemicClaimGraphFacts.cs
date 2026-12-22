@@ -1,6 +1,5 @@
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.RelateDb;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Memory;
 

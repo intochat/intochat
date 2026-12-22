@@ -1,12 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Graph;
-using DigitalBrain.UI;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Graph;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Marketplace;
 

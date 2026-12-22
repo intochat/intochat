@@ -1,0 +1,175 @@
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace IntoChat.OS.UI;
+
+[JsonConverter(typeof(JsonStringEnumConverter<FieldKind>))]
+public enum FieldKind
+{
+    Text,
+    Search,
+    Number,
+    Password,
+    Secret,
+    Suggest,
+    Multiline,
+}
+
+[ViewNode("field")]
+public sealed record Field(
+    string Key,
+    string Name,
+    [property: JsonPropertyName("fieldKind")] FieldKind Kind,
+    string? Placeholder = null,
+    Command? OnSubmit = null,
+    string AutomationName = "") : Node
+{
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ButtonVariant>))]
+public enum ButtonVariant
+{
+    Primary = 0,
+    Secondary = 1,
+    Soft = 2,
+    Ghost = 3,
+    DangerPrimary = 4,
+    DangerSecondary = 5,
+    Link = 6,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ControlSize>))]
+public enum ControlSize
+{
+    Sm = 0,
+    Md = 1,
+    Lg = 2,
+}
+
+public static class ButtonTone
+{
+    public const string Neutral = "neutral";
+    public const string Accent = "accent";
+}
+
+[ViewNode("button")]
+public sealed record Button(
+    [Showcase("""{"kind":"button","key":"save","label":"Save","command":{"target":".","signal":"Saved"},"tone":"accent","automationName":"Save"}""")]
+    [Showcase("""{"kind":"button","key":"copy","label":"Copy link","intent":{"intentKind":"Copy","arg":"https://example.com"},"automationName":"Copy link","tooltip":"Copies the link"}""")]
+    string Key,
+    string Label,
+    Command? Command = null,
+    Intent? Intent = null,
+    bool Enabled = true,
+    string Tone = ButtonTone.Neutral,
+    string AutomationName = "",
+    string? Tooltip = null,
+    [property: DefaultValue(true)] bool Visible = true) : Node
+{
+    [JsonConstructor]
+    [SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Bound by System.Text.Json deserialization.")]
+    private Button(string key, string label, Command? command, Intent? intent, bool enabled, string tone, string automationName, string? tooltip, bool visible, Command? legacyEmit)
+        : this(key, label, command ?? legacyEmit, intent, enabled, tone ?? ButtonTone.Neutral, automationName ?? "", tooltip, visible)
+    {
+    }
+
+    [JsonInclude, JsonPropertyName("emit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Instance member required by JsonConstructor parameter binding.")]
+    [SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Bound by JsonConstructor for legacy wire views.")]
+    private Command? LegacyEmit => null;
+
+    private readonly UiStyle _style = UiStyle.FromVariant("secondary");
+
+    public Command? Command { get; init; } = OneAction(Command, Intent, "A button carries exactly one of Command and Intent.");
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+
+    [JsonIgnore]
+    public UiStyle Style
+    {
+        get => _style;
+        init => _style = value ?? UiStyle.FromVariant("secondary");
+    }
+
+    [JsonPropertyName("style")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? StyleWire
+    {
+        get => _style.ToWireJsonElement();
+        init => _style = UiStyle.FromWireJsonElement(value);
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Icon { get; init; }
+
+    public bool Small { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ButtonVariant? Variant { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ControlSize? Size { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Loading { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Node? Leading { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Node? Trailing { get; init; }
+
+    internal static Command? OneAction(Command? command, Intent? intent, string message)
+        => (command is null) != (intent is null) ? command : throw new ArgumentException(message, nameof(intent));
+}
+
+[ViewNode("iconButton")]
+public sealed record IconButton(
+    [Showcase("""{"kind":"iconButton","key":"refresh","icon":"refresh-cw","tooltip":"Refresh","command":{"target":".","signal":"Refreshed"},"automationName":"Refresh"}""")]
+    [Showcase("""{"kind":"iconButton","key":"copy-id","icon":"copy","tooltip":"Copy id","intent":{"intentKind":"Copy","arg":"neuron://owner/notes"},"automationName":"Copy id","enabled":false}""")]
+    string Key,
+    string Icon,
+    string Tooltip,
+    Command? Command = null,
+    Intent? Intent = null,
+    bool Enabled = true,
+    string AutomationName = "",
+    [property: DefaultValue(true)] bool Visible = true) : Node
+{
+    private readonly UiStyle? _style;
+
+    public Command? Command { get; init; } = Button.OneAction(Command, Intent, "An icon button carries exactly one of Command and Intent.");
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
+
+    [JsonIgnore]
+    public UiStyle? Style
+    {
+        get => _style;
+        init => _style = value;
+    }
+
+    [JsonPropertyName("style")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? StyleWire
+    {
+        get => _style?.ToWireJsonElement();
+        init => _style = value is { ValueKind: not JsonValueKind.Null and not JsonValueKind.Undefined }
+            ? UiStyle.FromWireJsonElement(value)
+            : null;
+    }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<IntentKind>))]
+public enum IntentKind
+{
+    Copy,
+    OpenWindow,
+    OpenSettings,
+}
+
+[ViewNode("intent")]
+public sealed record Intent([property: JsonPropertyName("intentKind")] IntentKind Kind, string? Arg = null) : Node;
+
+public sealed record Resolve(string PlanId);

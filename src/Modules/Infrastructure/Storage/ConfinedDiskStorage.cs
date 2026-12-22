@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

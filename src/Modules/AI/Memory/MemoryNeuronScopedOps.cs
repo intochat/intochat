@@ -1,7 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Rules;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

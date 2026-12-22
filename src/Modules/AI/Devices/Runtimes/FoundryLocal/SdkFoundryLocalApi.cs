@@ -20,11 +20,11 @@ internal sealed partial class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> log
         }
         catch (FoundryLocalException)
         {
-            var config = new Configuration
+            var config = new global::Microsoft.AI.Foundry.Local.Configuration
             {
                 AppName = "intochat-os",
                 ModelCacheDir = cacheDirectory,
-                Web = new Configuration.WebService { Urls = "http://127.0.0.1:0" },
+                Web = new global::Microsoft.AI.Foundry.Local.Configuration.WebService { Urls = "http://127.0.0.1:0" },
             };
             await FoundryLocalManager.CreateAsync(config, logger, ct).ConfigureAwait(false);
         }

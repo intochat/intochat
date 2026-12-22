@@ -1,4 +1,3 @@
-using DigitalBrain.UI;
 
 namespace IntoChat.OS.UI;
 
@@ -71,7 +70,7 @@ public static partial class Kit
         => new(label, StatusLook(kind).Tone) { Word = true };
 
     public static Command Sends<TSignal>(TSignal signal) where TSignal : DigitalBrain.Signal
-        => DigitalBrain.ScreenCommands.Sends(signal);
+        => IntoChat.OS.UI.ScreenCommands.Sends(signal);
 
     public static EmptyStateNode Empty(string title, string? body = null, params Button[] suggestions)
         => new(title, body, suggestions.Length == 0 ? null : suggestions);

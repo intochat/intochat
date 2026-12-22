@@ -1,9 +1,9 @@
 using System.Buffers.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 using Microsoft.AspNetCore.Http;
 
-namespace DigitalBrain.Runtime.Http.Mesh;
+namespace IntoChat.OS.Host.Mesh;
 
 internal static class MeshEndpointFilters
 {

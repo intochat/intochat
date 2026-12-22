@@ -1,5 +1,3 @@
-using Orleans;
-
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
 internal static class GitHubRepositoryIndexCoordinator

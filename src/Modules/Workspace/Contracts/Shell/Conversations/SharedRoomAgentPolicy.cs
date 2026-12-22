@@ -1,10 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 

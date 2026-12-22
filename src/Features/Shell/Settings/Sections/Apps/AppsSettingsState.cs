@@ -1,6 +1,3 @@
-using DigitalBrain.Rules;
-using IntoChat.OS.Modules.Apps;
-
 namespace IntoChat.OS.Apps.Settings.Sections;
 
 public sealed record MemoryEntryView(

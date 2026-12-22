@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Client;
 using IntoChat.OS.Modules.ArtCraft;

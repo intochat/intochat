@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.UI;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Apps.Scripts;

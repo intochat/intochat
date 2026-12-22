@@ -1,11 +1,9 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.RelateDb;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 

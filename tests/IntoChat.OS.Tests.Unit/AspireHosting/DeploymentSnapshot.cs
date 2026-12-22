@@ -1,5 +1,5 @@
 using System.Xml.Linq;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Tests.Support;
 
 namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;

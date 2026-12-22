@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities;
+using IntoChat.OS.Capabilities;
 
 namespace IntoChat.OS.Modules.Apps;
 

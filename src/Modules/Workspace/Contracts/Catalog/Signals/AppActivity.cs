@@ -1,7 +1,7 @@
 namespace IntoChat.OS.Modules.Apps.Signals;
 
-[DigitalBrain.Signal("apps.app-activity")]
-[DigitalBrain.EphemeralSignal]
+[IntoChat.OS.Signal("apps.app-activity")]
+[IntoChat.OS.EphemeralSignal]
 public sealed record AppActivity(
     string App,
     string State,

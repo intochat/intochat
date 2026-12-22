@@ -5,7 +5,6 @@ using System.Security.Cryptography;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.OS.Apps.Settings;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.AspireServer;

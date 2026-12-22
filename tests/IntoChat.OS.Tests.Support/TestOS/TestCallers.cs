@@ -1,6 +1,6 @@
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class TestCallerAmbient : ICallerAmbient, ICallerCarrier
 {

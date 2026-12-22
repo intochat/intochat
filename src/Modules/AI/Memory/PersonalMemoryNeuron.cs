@@ -1,6 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using Microsoft.Extensions.Logging;

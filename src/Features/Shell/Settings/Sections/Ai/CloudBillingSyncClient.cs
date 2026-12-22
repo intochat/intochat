@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
-using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Apps.Settings.Sections;

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text.Json;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 internal static class BrainRelaySessionLoop
 {

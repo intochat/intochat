@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System.Text;
 using IntoChat.OS.Modules.AI.Browser.Infrastructure;
 using IntoChat.OS.Modules.AI.Calls.Application;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Browser;
 

@@ -13,6 +13,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using Polly;
 using Polly.Retry;
+using ProtoNeurons = IntoChat.OS.Kernel.Platform.Proto.Neurons;
 using ProtoSignalEnvelope = IntoChat.OS.Kernel.Platform.Proto.SignalEnvelope;
 
 namespace IntoChat.OS.Client;
@@ -20,7 +21,7 @@ namespace IntoChat.OS.Client;
 public sealed class NeuronsEdge : IDisposable
 {
     private readonly GrpcChannel _channel;
-    private readonly Neurons.NeuronsClient _client;
+    private readonly ProtoNeurons.NeuronsClient _client;
     private readonly Metadata _headers;
     private readonly string _brain;
 
@@ -36,7 +37,7 @@ public sealed class NeuronsEdge : IDisposable
             HttpVersion = HttpVersion.Version11,
             DisposeHttpClient = true,
         });
-        _client = new Neurons.NeuronsClient(_channel.CreateCallInvoker());
+        _client = new ProtoNeurons.NeuronsClient(_channel.CreateCallInvoker());
         _headers = new Metadata();
         if (!string.IsNullOrEmpty(app)) { _headers.Add(ActingApp.HeaderName, app); }
         foreach (var (name, value) in proof?.Headers() ?? []) { _headers.Add(name, value); }

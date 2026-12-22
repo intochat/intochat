@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class TestClock(DateTimeOffset? start = null) : TimeProvider
 {

@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Operations;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Operations;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 

@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Host.OciEngine;
@@ -94,7 +92,7 @@ public sealed class MacOsLimaEngineSupervisor : OciCliSupervisorBase
 
     protected override async ValueTask<OciEngineStatus> StartEngineAsync(CancellationToken ct)
     {
-        _ = Directory.CreateDirectory(Path.Combine(_limaHome, InstanceName, "sock"));
+        _ = System.IO.Directory.CreateDirectory(Path.Combine(_limaHome, InstanceName, "sock"));
         var yamlPath = Path.Combine(_limaHome, $"{InstanceName}.yaml");
         await File.WriteAllTextAsync(yamlPath, GenerateLimaYaml(SocketPath, _supportsNestedVirtualization, _cpus, _memoryGiB, _diskGiB), ct).ConfigureAwait(false);
 

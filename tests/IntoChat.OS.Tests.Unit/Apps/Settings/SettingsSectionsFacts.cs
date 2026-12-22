@@ -1,11 +1,11 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.Apps;

@@ -3,15 +3,13 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Tests.Integration.Voice;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;

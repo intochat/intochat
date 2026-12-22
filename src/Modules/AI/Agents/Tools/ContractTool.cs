@@ -1,7 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Host.Http.Surface;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;

@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using Npgsql;
 
 namespace IntoChat.OS.Modules.Infrastructure.Storage;

@@ -1,9 +1,9 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Signals;
+using IntoChat.OS.State;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Runtime;
@@ -16,7 +16,7 @@ public sealed record HostBrainStorage
     public BrainResidency? Residency { get; init; }
 }
 
-[NeuronAlias("kernel.announcer"), DefaultNeuronType(DigitalBrain.Brains.IBrain.Type), Internal]
+[NeuronAlias("kernel.announcer"), DefaultNeuronType(IntoChat.OS.Brains.IBrain.Type), Internal]
 public interface IHostBrainAnnouncer
 {
     [OneWayCall] Task InstanceCreated(string type, string key);
@@ -24,13 +24,13 @@ public interface IHostBrainAnnouncer
     [OneWayCall] Task TypeAdded(string name);
 }
 
-[Neuron(DigitalBrain.Brains.IBrain.Type, State = "brain")]
+[Neuron(IntoChat.OS.Brains.IBrain.Type, State = "brain")]
 public sealed class HostBrainNeuron(
     IEnumerable<ICreationHandler> creation,
     ILogger<HostBrainNeuron> logger,
     IBrainResidencyStorage? residencyStorage = null,
     IBrainResidencyRegistry? residencyRegistry = null)
-    : Neuron<HostBrainStorage>, DigitalBrain.Brains.IBrain, IHostBrainAnnouncer
+    : Neuron<HostBrainStorage>, IntoChat.OS.Brains.IBrain, IHostBrainAnnouncer
 {
     private static readonly Action<ILogger, string, string, Exception?> CreationHandlerFailed =
         LoggerMessage.Define<string, string>(

@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 
 namespace IntoChat.OS.Host.Storage;
@@ -14,7 +14,7 @@ internal sealed partial class BrainSlabArena
         if (home.IsInMemory || deltas.Count == 0) { return; }
         SyncFtsUpsert(home, deltas);
         var walPath = home.BrainVectorWalPath(brainId);
-        if (Path.GetDirectoryName(walPath) is { Length: > 0 } dir) { _ = Directory.CreateDirectory(dir); }
+        if (Path.GetDirectoryName(walPath) is { Length: > 0 } dir) { _ = System.IO.Directory.CreateDirectory(dir); }
         var bytes = SerializeWalFrames(custody, deltas);
         await using (var fs = new FileStream(walPath, FileMode.Append, FileAccess.Write, FileShare.Read, 8192, useAsync: true))
         {
@@ -46,9 +46,9 @@ internal sealed partial class BrainSlabArena
     {
         var walPath = home.BrainVectorWalPath(brainId);
         var dir = Path.GetDirectoryName(walPath);
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) { return []; }
+        if (string.IsNullOrWhiteSpace(dir) || !System.IO.Directory.Exists(dir)) { return []; }
         var prefix = Path.GetFileName(walPath) + ".";
-        return [.. Directory.EnumerateFiles(dir)
+        return [.. System.IO.Directory.EnumerateFiles(dir)
             .Where(p => Path.GetFileName(p).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 && !p.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
             .OrderBy(static p => p, StringComparer.Ordinal)];

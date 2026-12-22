@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Client;
 using Microsoft.Extensions.DependencyInjection;
@@ -179,13 +179,13 @@ internal sealed class HostNeuronReminders : IReminders
 
 internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId from, Type? fromClass) : IInvocationSink
 {
-    public async Task<System.Text.Json.JsonElement?> Invoke(NeuronId target, DigitalBrain.Invocation.RuntimeInvocation call, CancellationToken cancellationToken)
+    public async Task<System.Text.Json.JsonElement?> Invoke(NeuronId target, IntoChat.OS.Invocation.RuntimeInvocation call, CancellationToken cancellationToken)
     {
         using var scope = EnterHop();
         return await inner.Invoke(target, call, cancellationToken);
     }
 
-    public async Task Post(NeuronId target, DigitalBrain.Invocation.RuntimeInvocation call)
+    public async Task Post(NeuronId target, IntoChat.OS.Invocation.RuntimeInvocation call)
     {
         using var scope = EnterHop();
         await inner.Post(target, call);
@@ -193,7 +193,7 @@ internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId fr
 
     public async IAsyncEnumerable<System.Text.Json.JsonElement> Stream(
         NeuronId target,
-        DigitalBrain.Invocation.RuntimeInvocation call,
+        IntoChat.OS.Invocation.RuntimeInvocation call,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var scope = EnterHop();

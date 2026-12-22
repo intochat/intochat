@@ -1,10 +1,8 @@
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using IntoChat.OS.Modules.UI.Controls;
-using Microsoft.Extensions.Logging;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
 
 namespace IntoChat.Markdraw.Screens;
 

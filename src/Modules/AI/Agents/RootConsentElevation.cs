@@ -2,18 +2,14 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 using IntoChat.OS.Modules.Microsoft.Windows;
@@ -161,7 +157,7 @@ internal static partial class RootConsentElevation
             var connectionKey = ConnectionKeys.For(brain.Value, "windows", machine.Value);
             await proxies.Get<IWindows>(new NeuronId(brain, "windows", connectionKey)).AllowRoot(folderRoot).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException or NotSupportedException)
         {
             Trace.TraceInformation($"Persistent Windows AllowRoot skipped: {ex.Message}");
         }
@@ -224,7 +220,7 @@ internal static partial class RootConsentElevation
             var policy = services?.GetService<ConfirmationPolicies>()?.For(brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
             return new AwaitedConfirmations(proxies.Get<IConfirmationRequests>(id), proxies.Get<IConfirmationInbox>(id), policy, services?.GetService<ApprovalWaiters>(), services?.GetService<TimeProvider>());
         }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
     }
 
     private static string ResolveFolderRoot(string normalized)

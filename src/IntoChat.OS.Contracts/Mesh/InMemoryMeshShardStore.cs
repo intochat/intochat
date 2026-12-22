@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public sealed class InMemoryMeshShardStore : IMeshShardStore
 {

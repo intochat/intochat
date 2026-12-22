@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;

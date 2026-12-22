@@ -1,7 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Rules;
-using DigitalBrain.Units;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Tasks;
@@ -14,7 +12,7 @@ public sealed partial class TasksApp
     private T? OptionalService<T>(string key) where T : class
     {
         try { return Brain.Get<T>(key); }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
     }
 
     private async Task ImportLegacyTasksAsync()

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using IntoChat.OS.Kernel.Auth;
 using IntoChat.OS.Modules.Identity.Accounts;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

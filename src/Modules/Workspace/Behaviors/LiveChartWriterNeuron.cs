@@ -1,15 +1,12 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Modules.Apps.Behaviors;
 
 [Neuron("chart.live")]
-internal sealed class LiveChartWriterNeuron : DigitalBrain.Neurons.Neuron, ILiveChartWriter
+internal sealed class LiveChartWriterNeuron : IntoChat.OS.Neurons.Neuron, ILiveChartWriter
 {
     public Task AppendPoint(string series, string label, double value, string? annotation = null, CancellationToken ct = default)
     {

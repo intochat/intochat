@@ -1,9 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using DigitalBrain.Engine;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using DigitalBrain.Testing;
-using Xunit;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Tests.Unit;
 

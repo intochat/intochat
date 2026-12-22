@@ -1,4 +1,4 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Contracts.Platform;
 using IntoChat.OS.Host.Boot;
 

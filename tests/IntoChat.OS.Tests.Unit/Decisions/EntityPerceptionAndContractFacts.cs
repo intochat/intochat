@@ -1,16 +1,11 @@
 using DigitalBrain;
 using IntoChat.OS.Apps.Skills;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Modules.Workspace.Entities;
-using IntoChat.SoftwareEngineering;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Decisions;
@@ -62,7 +57,7 @@ public sealed partial class EntityPerceptionAndContractFacts
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
 
-        await using var os = DigitalBrain.Testing.TestOS.Local(o =>
+        await using var os = IntoChat.OS.Testing.TestOS.Local(o =>
         {
             o.DefaultBrain = OwnerBrain;
             o.Services = services;

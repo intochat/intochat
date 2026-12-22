@@ -1,6 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
-using DigitalBrain.UI;
 
 namespace IntoChat.OS.Apps.Gallery;
 

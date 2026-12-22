@@ -1,6 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Time.Reminders.Signals;
 using IntoChat.OS.Modules.Time.Timers.Signals;
 using Microsoft.Extensions.Options;

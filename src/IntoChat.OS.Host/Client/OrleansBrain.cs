@@ -1,8 +1,5 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Signals.Watch;
-using IntoChat.OS;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Signals.Watch;
 
 namespace IntoChat.OS.Host.Client;
 
@@ -16,7 +13,7 @@ internal sealed class OrleansBrain(BrainClient client, string brainId) : ISignal
     public IAsyncEnumerable<T> On<T>(object neuron, Func<Task> onSubscribed, CancellationToken cancellationToken = default) where T : DigitalBrain.Signal
         => client.On<T>(neuron, onSubscribed, cancellationToken);
 
-    public DigitalBrain.Brains.IBrain Self => Get<DigitalBrain.Brains.IBrain>(DigitalBrain.Brains.IBrain.Key(brainId));
+    public IntoChat.OS.Brains.IBrain Self => Get<IntoChat.OS.Brains.IBrain>(IntoChat.OS.Brains.IBrain.Key(brainId));
 
     public IBrainObserver Kernel => client.Kernel;
 }

@@ -93,7 +93,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             try
             {
                 _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Observe(
-                    new KnotObservation($"swe:{d.LinearIssueId.ToLowerInvariant()}", DigitalBrain.Graph.KnotModality.StructuralRef, sha, $"swe/{branch}", [$"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:devbox_roslyn_diagnostics", "tool:work_complete"], OutcomeScore: 1.0f, Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."), ct);
+                    new KnotObservation($"swe:{d.LinearIssueId.ToLowerInvariant()}", IntoChat.OS.Graph.KnotModality.StructuralRef, sha, $"swe/{branch}", [$"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:devbox_roslyn_diagnostics", "tool:work_complete"], OutcomeScore: 1.0f, Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."), ct);
             }
             catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance distill optional: {error.Message}"); }
             await Brain.Publish(new StoryPrOpened(d.LinearIssueId, branch, sha, baseBranch, devBoxId, round, $"Review {round}/{SweExperienceDefaults.MaxCodeReviewRounds} Passed"), ct);

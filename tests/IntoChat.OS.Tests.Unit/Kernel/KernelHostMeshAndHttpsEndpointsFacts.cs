@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Configuration;
@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Kernel;
 

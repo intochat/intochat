@@ -1,9 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.UI;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Runtime;
 

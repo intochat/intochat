@@ -13,7 +13,7 @@ public sealed class DrainOrderFacts
     [Fact]
     public async Task TheDrainStopsTheServerInStoppingAsyncBeforeAnyHostedServiceStops()
     {
-        using var home = new DigitalBrain.Testing.TempDirectory("intochat-drain-");
+        using var home = new IntoChat.OS.Testing.TempDirectory("intochat-drain-");
         var ct = TestContext.Current.CancellationToken;
         var events = new List<string>();
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();

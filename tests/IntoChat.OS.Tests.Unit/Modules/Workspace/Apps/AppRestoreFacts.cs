@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Xunit;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Unit.Apps;
 
@@ -92,7 +91,7 @@ public sealed class AppRestoreFacts
     [Fact]
     public async Task ActiveShippedRootOrEditedOsApp_WithMissingType_StillFailsRestoreLoudly()
     {
-        DigitalBrain.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", new BrainId("owner")));
         var logger = new RecordingLogger<AppNeuron>();
         var services = new ServiceCollection();

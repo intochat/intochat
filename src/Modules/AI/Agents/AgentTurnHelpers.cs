@@ -1,9 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 

@@ -1,14 +1,8 @@
 using System.Text;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Http.Surface;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Secrets;
 
@@ -32,10 +26,10 @@ public static class KernelPlatformHosting
         services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
             Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
         services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>();
-        services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainActivityTap>(
+        services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Kernel.IBrainActivityTap>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>()));
         services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.WholeBrainGraphService>();
-        services.TryAddSingleton<DigitalBrain.Invocation.IInvocationSink>(static sp => IntoChat.OS.Kernel.Composition.Kernel.KernelInvocationSink.For(sp, string.Empty));
+        services.TryAddSingleton<IntoChat.OS.Invocation.IInvocationSink>(static sp => IntoChat.OS.Kernel.Composition.Kernel.KernelInvocationSink.For(sp, string.Empty));
         services.AddGrpc();
         services.TryAddSingleton<NeuronSurface>();
         services.AddKernelBrainRelayTransport();

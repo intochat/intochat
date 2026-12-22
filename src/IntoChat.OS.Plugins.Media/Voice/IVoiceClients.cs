@@ -1,4 +1,3 @@
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;

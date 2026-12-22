@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Web;
 using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;

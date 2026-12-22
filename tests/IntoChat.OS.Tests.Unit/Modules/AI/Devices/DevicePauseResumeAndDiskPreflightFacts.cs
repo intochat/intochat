@@ -1,10 +1,10 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Apps.Tests.Unit;
@@ -13,7 +13,6 @@ using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Tests;
 using IntoChat.OS.Tests.Support.Fakes.Devices;
 using Microsoft.Extensions.DependencyInjection;
 

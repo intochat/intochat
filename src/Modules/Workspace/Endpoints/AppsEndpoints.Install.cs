@@ -1,6 +1,3 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -85,7 +82,7 @@ internal static partial class AppsEndpoints
         return new InertTextResult(content, type);
     }
 
-    internal static AppViewResponse View(AppSnapshot snapshot, DigitalBrain.UI.View? presentedView = null, DigitalBrain.UI.View? presentedSide = null, long viewRevision = 0L) => new(
+    internal static AppViewResponse View(AppSnapshot snapshot, IntoChat.OS.UI.View? presentedView = null, IntoChat.OS.UI.View? presentedSide = null, long viewRevision = 0L) => new(
         Name: snapshot.Name,
         Manifest: snapshot.Manifest,
         Spec: snapshot.Spec,

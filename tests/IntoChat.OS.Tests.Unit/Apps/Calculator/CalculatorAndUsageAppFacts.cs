@@ -1,12 +1,13 @@
+using IntoChat.OS.UI;
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Calculator;
 
-[DigitalBrain.Neurons.Neuron("ui.compute"), DigitalBrain.Neurons.StatelessNeuron]
-public sealed class FakeComputeNeuron : DigitalBrain.Neurons.Neuron, IntoChat.OS.Modules.Flutter.Compute.ICompute
+[IntoChat.OS.Neurons.Neuron("ui.compute"), IntoChat.OS.Neurons.StatelessNeuron]
+public sealed class FakeComputeNeuron : IntoChat.OS.Neurons.Neuron, IntoChat.OS.Modules.Flutter.Compute.ICompute
 {
     public static long Spent { get; set; }
     public static long Budget { get; set; } = IntoChat.OS.Modules.Flutter.Compute.ComputeState.DefaultMonthlyBudgetMicros;
@@ -107,7 +108,7 @@ public sealed class CalculatorAndUsageAppFacts
                 .RegisterCatalog()
                 .Register<FakeComputeNeuron>();
             var usage = await os.Install<UsageApp>();
-            Assert.Empty(Find<DigitalBrain.UI.Chart>(usage.App.Render().Root));
+            Assert.Empty(Find<IntoChat.OS.UI.Chart>(usage.App.Render().Root));
 
             var compute = os.Get<IntoChat.OS.Modules.Flutter.Compute.ICompute>(
                 new DigitalBrain.NeuronId(new DigitalBrain.BrainId("local"), "ui.compute", "compute"));
@@ -116,13 +117,13 @@ public sealed class CalculatorAndUsageAppFacts
             await usage.Request("refresh", new UsageRefresh());
 
             var root = usage.App.Render().Root;
-            var chart = Assert.Single(Find<DigitalBrain.UI.Chart>(root));
+            var chart = Assert.Single(Find<IntoChat.OS.UI.Chart>(root));
             Assert.Equal("columns", chart.Kind);
             Assert.Equal("Spend by Surface (USD)", chart.Title);
-            Assert.Equal([new DigitalBrain.UI.ChartPointNode("ino/chat:gpt-5", 12.5), new DigitalBrain.UI.ChartPointNode("creator/image", 1.25)], chart.Points);
+            Assert.Equal([new IntoChat.OS.UI.ChartPointNode("ino/chat:gpt-5", 12.5), new IntoChat.OS.UI.ChartPointNode("creator/image", 1.25)], chart.Points);
             Assert.Equal("$", chart.Prefix);
             Assert.Equal("Compute", chart.From);
-            Assert.Empty(Find<DigitalBrain.UI.NeuronRef>(root));
+            Assert.Empty(Find<IntoChat.OS.UI.NeuronRef>(root));
         }
         finally
         {
@@ -130,12 +131,12 @@ public sealed class CalculatorAndUsageAppFacts
         }
     }
 
-    private static IEnumerable<T> Find<T>(object? value) where T : DigitalBrain.UI.Node => value switch
+    private static IEnumerable<T> Find<T>(object? value) where T : IntoChat.OS.UI.Node => value switch
     {
         null or string => [],
         T match => [match, .. match.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => Find<T>(p.GetValue(match)))],
         System.Collections.IEnumerable items => items.Cast<object?>().SelectMany(Find<T>),
-        DigitalBrain.UI.Node or DigitalBrain.UI.View => value.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => Find<T>(p.GetValue(value))),
+        IntoChat.OS.UI.Node or IntoChat.OS.UI.View => value.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => Find<T>(p.GetValue(value))),
         _ => [],
     };
 

@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.Flutter.Views;
 
@@ -10,7 +10,7 @@ public interface IView
 {
     Task Publish(long generation, View view);
 
-    [DigitalBrain.Contracts.ReadOnlyCall] Task<PublishedView?> Read();
+    [IntoChat.OS.Contracts.ReadOnlyCall] Task<PublishedView?> Read();
 }
 
 [Signal("ui.view-changed")]

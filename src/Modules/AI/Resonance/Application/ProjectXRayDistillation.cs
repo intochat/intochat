@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance.Domain;

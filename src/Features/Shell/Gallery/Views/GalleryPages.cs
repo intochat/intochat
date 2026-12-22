@@ -1,8 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.UI.Controls;
 using BrainTopologyNode = IntoChat.OS.Modules.Apps.BrainTopologyNode;
 
@@ -90,24 +88,24 @@ public static class GalleryPages
         Node<MasterDetailNode>("masterDetail"), Node<WorkbenchPageNode>("workbenchPage"), Node<ActionRowNode>("actionRow"),
         Node<ErrorBoundaryNode>("errorBoundary"), Node<MasteryBadgeNode>("masteryBadge"), Node<LottieNode>("lottie"),
         Node<CodeBlockNode>("codeBlock"),
-        Node<DigitalBrain.UI.Controls.ButtonView>("buttonControlView"),
-        Node<DigitalBrain.UI.Controls.CheckBoxView>("checkBoxView"),
-        Node<DigitalBrain.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
-        Node<DigitalBrain.UI.Controls.ExpanderView>("expanderView"),
-        Node<DigitalBrain.UI.Controls.TabStripView>("tabStripView"),
-        Node<DigitalBrain.UI.Controls.ComboBoxView>("comboBoxView"),
-        Node<DigitalBrain.UI.Controls.FormView>("formView"),
-        Node<DigitalBrain.UI.Controls.LiveChartView>("liveChartView"),
-        Node<DigitalBrain.UI.Controls.ChatThreadView>("chatThreadView"),
-        Node<DigitalBrain.UI.Controls.QueryTableView>("queryTableView"),
-        Node<DigitalBrain.UI.Controls.ListBoxView>("listBoxView"),
-        Node<DigitalBrain.UI.Controls.KanbanView>("kanbanView"),
-        Node<DigitalBrain.UI.Controls.StepperView>("stepperView"),
-        Node<DigitalBrain.UI.Controls.TreeView>("treeView"),
-        Node<DigitalBrain.UI.Controls.SliderView>("sliderView"),
-        Node<DigitalBrain.UI.Controls.CanvasView>("canvasView"),
-        Node<DigitalBrain.UI.Controls.CodeDiffView>("codeDiffView"),
-        Node<DigitalBrain.UI.Controls.SearchBoxView>("searchBoxView"),
+        Node<IntoChat.OS.UI.Controls.ButtonView>("buttonControlView"),
+        Node<IntoChat.OS.UI.Controls.CheckBoxView>("checkBoxView"),
+        Node<IntoChat.OS.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
+        Node<IntoChat.OS.UI.Controls.ExpanderView>("expanderView"),
+        Node<IntoChat.OS.UI.Controls.TabStripView>("tabStripView"),
+        Node<IntoChat.OS.UI.Controls.ComboBoxView>("comboBoxView"),
+        Node<IntoChat.OS.UI.Controls.FormView>("formView"),
+        Node<IntoChat.OS.UI.Controls.LiveChartView>("liveChartView"),
+        Node<IntoChat.OS.UI.Controls.ChatThreadView>("chatThreadView"),
+        Node<IntoChat.OS.UI.Controls.QueryTableView>("queryTableView"),
+        Node<IntoChat.OS.UI.Controls.ListBoxView>("listBoxView"),
+        Node<IntoChat.OS.UI.Controls.KanbanView>("kanbanView"),
+        Node<IntoChat.OS.UI.Controls.StepperView>("stepperView"),
+        Node<IntoChat.OS.UI.Controls.TreeView>("treeView"),
+        Node<IntoChat.OS.UI.Controls.SliderView>("sliderView"),
+        Node<IntoChat.OS.UI.Controls.CanvasView>("canvasView"),
+        Node<IntoChat.OS.UI.Controls.CodeDiffView>("codeDiffView"),
+        Node<IntoChat.OS.UI.Controls.SearchBoxView>("searchBoxView"),
     ];
 
     public static IReadOnlyList<GalleryPage> All { get; } =

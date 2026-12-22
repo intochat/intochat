@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
@@ -165,7 +164,7 @@ internal static partial class ResonanceContextReceiptHelper
             if (!string.IsNullOrWhiteSpace(rep))
             {
                 await field.Observe(new KnotObservation(
-                    $"tool:{rep}", DigitalBrain.Graph.KnotModality.ToolBinding, null, "resonance/error-recovery",
+                    $"tool:{rep}", IntoChat.OS.Graph.KnotModality.ToolBinding, null, "resonance/error-recovery",
                     [$"tool:{ft}", $"error:{fc}", "knot:substitution"], OutcomeScore: 0.94f, Summary: $"{ft} -> {rep}"), ct).ConfigureAwait(false);
             }
         }
@@ -175,7 +174,7 @@ internal static partial class ResonanceContextReceiptHelper
     {
         if (string.IsNullOrWhiteSpace(resultJson)) { return null; }
         if (resultJson.Contains("confinement_denied", StringComparison.OrdinalIgnoreCase)
-            || resultJson.Contains(DigitalBrain.Capabilities.Storage.Confinement.ConfinementDenied.FixedMessage, StringComparison.Ordinal))
+            || resultJson.Contains(IntoChat.OS.Capabilities.Storage.Confinement.ConfinementDenied.FixedMessage, StringComparison.Ordinal))
         {
             return "ConfinementDenied";
         }

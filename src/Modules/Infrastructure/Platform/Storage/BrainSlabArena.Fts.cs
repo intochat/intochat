@@ -51,7 +51,7 @@ internal sealed partial class BrainSlabArena
         try
         {
             var cs = home.BrainSqliteConnectionString(brainId);
-            if (Path.GetDirectoryName(new SqliteConnectionStringBuilder(cs).DataSource) is { Length: > 0 } dir) { _ = Directory.CreateDirectory(dir); }
+            if (Path.GetDirectoryName(new SqliteConnectionStringBuilder(cs).DataSource) is { Length: > 0 } dir) { _ = System.IO.Directory.CreateDirectory(dir); }
             using var conn = new SqliteConnection(cs);
             conn.Open();
             using var cmd = conn.CreateCommand();

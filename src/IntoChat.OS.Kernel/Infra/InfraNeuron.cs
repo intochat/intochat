@@ -1,7 +1,6 @@
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Host.Configuration;
-using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Kernel.Infra;
 

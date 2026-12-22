@@ -1,8 +1,7 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Units;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;

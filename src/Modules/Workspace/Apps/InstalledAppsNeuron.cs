@@ -1,9 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Runtime;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +11,7 @@ internal sealed partial class InstalledAppsNeuron(
     FeatureCatalog? catalog = null,
     INeuronProxies? proxies = null,
     IBrainObserver? observer = null,
-    IConfiguration? configuration = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
+    IConfiguration? configuration = null) : IntoChat.OS.Neurons.Neuron, IInstalledApps
 {
     private readonly AppVisibilityPolicy _visibility = new(configuration);
 

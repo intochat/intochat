@@ -68,9 +68,9 @@ public sealed class SovereignKvmMobyEngineSupervisor : OciCliSupervisorBase
     {
         try
         {
-            _ = Directory.CreateDirectory(_dataRoot);
+            _ = System.IO.Directory.CreateDirectory(_dataRoot);
             var containerdRoot = Path.Combine(_dataRoot, "containerd");
-            _ = Directory.CreateDirectory(containerdRoot);
+            _ = System.IO.Directory.CreateDirectory(containerdRoot);
             if (!File.Exists("/run/containerd/containerd.sock"))
             {
                 _ = Processes.Detach("containerd", ["--root", containerdRoot, "--state", "/run/containerd", "--address", "/run/containerd/containerd.sock"], AppContext.BaseDirectory);

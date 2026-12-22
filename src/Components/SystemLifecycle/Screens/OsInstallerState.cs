@@ -1,5 +1,5 @@
 using DigitalBrain;
-using IntoChat.SystemLifecycle.Domain;
+using IntoChat.OS;
 
 namespace IntoChat.SystemLifecycle.Screens;
 

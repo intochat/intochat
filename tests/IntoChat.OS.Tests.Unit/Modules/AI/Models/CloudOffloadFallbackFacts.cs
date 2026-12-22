@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Models;

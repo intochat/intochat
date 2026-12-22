@@ -1,10 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Grants;
 using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;

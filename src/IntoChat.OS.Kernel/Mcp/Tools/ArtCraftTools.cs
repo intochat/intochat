@@ -1,12 +1,11 @@
 using System.ComponentModel;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Neurons;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;

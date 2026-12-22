@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
-using Xunit;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 

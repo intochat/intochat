@@ -1,11 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
-using Idn = DigitalBrain.Capabilities.Identity;
+using Idn = IntoChat.OS.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Apps.Scripts;
 

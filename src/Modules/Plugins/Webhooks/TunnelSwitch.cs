@@ -66,7 +66,7 @@ public sealed class TunnelSwitch
     private static void Write(string? file, bool on)
     {
         if (file is null) { return; }
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, on ? """{"on":true}""" : """{"on":false}""");
     }
 }

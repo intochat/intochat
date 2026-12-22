@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Contracts;
-using DigitalBrain.UI;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.Apps;
 

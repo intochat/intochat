@@ -1,9 +1,9 @@
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 
-namespace DigitalBrain.Tests.Unit.Invocation;
+namespace IntoChat.OS.Tests.Unit.Invocation;
 
 public sealed class HttpBrainRelayEndToEndFacts
 {

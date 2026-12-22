@@ -1,5 +1,3 @@
-using Aspire.Hosting;
-
 namespace IntoChat.OS.Aspire.Hosting;
 
 public static class IntoChatOSPipelinesExtensions

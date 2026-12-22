@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.AI;

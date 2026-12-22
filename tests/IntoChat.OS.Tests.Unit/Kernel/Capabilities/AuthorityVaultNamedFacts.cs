@@ -1,10 +1,9 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Vault;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Capabilities;
@@ -22,9 +21,9 @@ public sealed class AuthorityVaultNamedFacts
         callers: TestOS.Callers);
 
     // The variable the installer renders for a module's declared secret (ManifestEnvironment.SecretVariable).
-    private static string Key(string module, string secret) => DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleSection(module) + ":Secrets:" + secret;
+    private static string Key(string module, string secret) => IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleSection(module) + ":Secrets:" + secret;
 
-    private static readonly DigitalBrain.Testing.TestOS TestOS = DigitalBrain.Testing.TestOS.Local();
+    private static readonly IntoChat.OS.Testing.TestOS TestOS = IntoChat.OS.Testing.TestOS.Local();
 
     private static Caller Auth { get; } = TestOS.Edge.Module("auth", new BrainId("system"));
 

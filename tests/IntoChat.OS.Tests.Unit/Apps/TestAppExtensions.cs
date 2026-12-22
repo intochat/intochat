@@ -1,10 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Tests.Unit;
 
@@ -26,7 +27,7 @@ public sealed class InstalledApp<TApp> where TApp : Neuron
     // The person who uses the installed app's screen (the brain's owner, as the edge stands them), unless the fact already stamped a
     // caller of its own.
     private IDisposable? AsUser() => _os.Edge.Current is null
-        ? _os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(_os.Edge.Person("local", "local", new BrainId("local")), DigitalBrain.Access.Standing.Owner))
+        ? _os.Edge.Enter(IntoChat.OS.Testing.TestCallers.Stand(_os.Edge.Person("local", "local", new BrainId("local")), IntoChat.OS.Access.Standing.Owner))
         : null;
 
     public TApp App => _app;
@@ -110,7 +111,7 @@ public static class TestOsAppExtensions
             ?? typeof(TApp).Name;
         var id = new NeuronId(new BrainId("local"), alias, "default");
         TApp? app = null;
-        using (DigitalBrain.Neurons.NeuronActivationScope.Capture(neuron =>
+        using (IntoChat.OS.Neurons.NeuronActivationScope.Capture(neuron =>
         {
             if (neuron is TApp typed)
             {

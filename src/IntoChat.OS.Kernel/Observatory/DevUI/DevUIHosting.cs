@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Signals.Watch;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -9,11 +9,6 @@ using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.DevUI;
 using Microsoft.Agents.AI.Hosting;
 using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.DevUI;
 

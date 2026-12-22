@@ -23,20 +23,20 @@ internal static class SysfsTelemetryProbe
         out GpuLiveTelemetry? sleepingTelemetry)
     {
         sleepingTelemetry = null;
-        if (!Directory.Exists(pciDevicesRoot)) { return false; }
+        if (!System.IO.Directory.Exists(pciDevicesRoot)) { return false; }
         try { return TryScanNvidiaPciDevices(pciDevicesRoot, procNvidiaGpusRoot, out sleepingTelemetry); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     public static PowerSupplyTelemetry ReadLinuxSysfsPowerSupply(string powerSupplyRoot)
     {
-        if (!Directory.Exists(powerSupplyRoot)) { return new PowerSupplyTelemetry(OnAcPower: true, BatteryPercent: null, IsDischarging: false); }
+        if (!System.IO.Directory.Exists(powerSupplyRoot)) { return new PowerSupplyTelemetry(OnAcPower: true, BatteryPercent: null, IsDischarging: false); }
         bool? acOnline = null;
         int? batteryCapacity = null;
         var discharging = false;
         try
         {
-            foreach (var dir in Directory.EnumerateDirectories(powerSupplyRoot))
+            foreach (var dir in System.IO.Directory.EnumerateDirectories(powerSupplyRoot))
             {
                 ReadPowerSupplyDirectory(dir, ref acOnline, ref batteryCapacity, ref discharging);
             }
@@ -55,7 +55,7 @@ internal static class SysfsTelemetryProbe
         var foundAnyNvidia = false;
         var allNvidiaSuspended = true;
         var gpuName = "NVIDIA Discrete GPU";
-        foreach (var devDir in Directory.EnumerateDirectories(pciDevicesRoot))
+        foreach (var devDir in System.IO.Directory.EnumerateDirectories(pciDevicesRoot))
         {
             if (!IsNvidiaGpuDirectory(devDir)) { continue; }
             foundAnyNvidia = true;

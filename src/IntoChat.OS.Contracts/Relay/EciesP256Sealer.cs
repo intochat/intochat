@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
-using DigitalBrain.Cryptography;
+using IntoChat.OS.Cryptography;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 internal static class EciesP256Sealer
 {

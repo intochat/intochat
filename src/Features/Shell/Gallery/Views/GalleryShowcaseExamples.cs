@@ -1,9 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using DigitalBrain.Invocation;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
 
 namespace IntoChat.OS.Apps.Gallery;
 

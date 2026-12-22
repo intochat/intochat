@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Testing;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents.Tools;

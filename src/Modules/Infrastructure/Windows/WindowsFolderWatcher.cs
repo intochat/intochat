@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.Sdk;
 using Microsoft.Extensions.DependencyInjection;

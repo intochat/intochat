@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Sandbox;
@@ -87,7 +87,7 @@ public sealed class IntoChatClientFacts
             Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.OS.Modules.Catalog.Contracts"));
             Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.OS.Modules.Shell.Contracts"));
             Assert.True(AppLoadContext.IsAssemblyAllowed("DigitalBrain"));
-            Assert.True(AppLoadContext.IsAssemblyAllowed("DigitalBrain.UI"));
+            Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.OS.UI"));
             Assert.True(AppLoadContext.IsAssemblyAllowed("Microsoft.Extensions.Logging.Abstractions"));
             Assert.True(AppLoadContext.IsAssemblyAllowed("System.Runtime"));
 
@@ -109,7 +109,7 @@ public sealed class IntoChatClientFacts
                 "IntoChat.OS.Modules.Infrastructure.Contracts.Extra",
                 "IntoChat.OS.AppHost",
                 "DigitalBrain.Runtime.Orleans",
-                "DigitalBrain.Identity",
+                "IntoChat.OS.Identity",
             ];
 
             foreach (var name in forbidden)

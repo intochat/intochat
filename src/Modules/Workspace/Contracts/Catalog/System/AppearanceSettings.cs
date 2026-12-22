@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -40,7 +40,7 @@ public interface IAppearanceSettings
 
     static string Key(BrainId brainId) => $"{brainId.Value}/appearance";
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<AppearanceSettings> Read(CancellationToken cancellationToken = default);
 
     Task Apply(AppearanceSettings next, AppearanceLayer layer = AppearanceLayer.Brain, CancellationToken cancellationToken = default);

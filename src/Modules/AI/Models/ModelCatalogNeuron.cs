@@ -1,12 +1,10 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Orleans;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -14,7 +12,7 @@ namespace IntoChat.OS.Modules.AI.Models;
 internal sealed class ModelCatalogNeuron(
     ModelCatalog catalog,
     IGrainFactory? grains = null,
-    ILogger<ModelCatalogNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, IModelCatalog
+    ILogger<ModelCatalogNeuron>? logger = null) : IntoChat.OS.Neurons.Neuron, IModelCatalog
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ModelCatalogNeuron>.Instance;
     private BrainId? TargetBrain => Id.Brain.Value == IModelCatalog.SystemBrain ? null : Id.Brain;

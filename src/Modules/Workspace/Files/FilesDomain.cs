@@ -1,6 +1,6 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.Apps;

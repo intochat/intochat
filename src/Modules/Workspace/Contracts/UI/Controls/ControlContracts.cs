@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.UI;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.UI.Controls;
 

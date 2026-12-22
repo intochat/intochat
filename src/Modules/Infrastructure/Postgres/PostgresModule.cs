@@ -1,7 +1,7 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Postgres.Tables;
 using IntoChat.OS.Modules.Postgres.Tables.Signals;
 using Microsoft.Extensions.Configuration;
@@ -12,7 +12,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace IntoChat.OS.Modules.Postgres;
 
 [Module("postgres")]
-public sealed class PostgresModule : DigitalBrain.Modules.Module, Host.Modules.IOsModule
+public sealed class PostgresModule : IntoChat.OS.Modules.Module, Host.Modules.IOsModule
 {
     public const string ConnectionName = "postgres";
     public const string ProviderName = "Npgsql";
@@ -59,7 +59,7 @@ internal static class PostgresHosting
         services.TryAddSingleton<ConnectionPostgresProviderFactory>();
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
         services.TryAddSingleton<ITableStore, TableStore>();
-        services.TryAddSingleton(static p => new GuestTables(() => p.GetService<DigitalBrain.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
+        services.TryAddSingleton(static p => new GuestTables(() => p.GetService<IntoChat.OS.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
         services.TryAddSingleton(static p => new BrainDatabases(p.GetRequiredService<IModuleIntegrations<PostgresModule>>().Get("postgres")));
         services.TryAddSingleton<AppTablesSlot>();
         services.TryAddSingleton<ITablePlacements, TablePlacements>();

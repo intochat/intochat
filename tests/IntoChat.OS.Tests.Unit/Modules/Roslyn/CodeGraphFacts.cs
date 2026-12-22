@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn.Tests;

@@ -1,7 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
+using IntoChat.OS.Components;
 using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.Spaces;

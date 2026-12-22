@@ -13,7 +13,7 @@ public static partial class CloudflaredPidFile
 
     public static void Record(string file, int processId, DateTime startedAt)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, string.Create(CultureInfo.InvariantCulture, $"{processId}\n{startedAt.ToUniversalTime().Ticks}"));
     }
 

@@ -1,9 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Scenarios;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Scenarios;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Apps.Gallery;
@@ -74,7 +73,7 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
                     var childPath = path.Length == 0 ? reference.Key : path + "/" + reference.Key;
                     if (depth < MaxChildDepth && !children.ContainsKey(childPath) && await ChildView(reference.Child) is { } child)
                     {
-                        children[childPath] = JsonSerializer.SerializeToElement(new { root = IntoChat.OS.Modules.Flutter.ChildKeys.Hide(child), acts = DigitalBrain.UI.View.ActRoute });
+                        children[childPath] = JsonSerializer.SerializeToElement(new { root = IntoChat.OS.Modules.Flutter.ChildKeys.Hide(child), acts = IntoChat.OS.UI.View.ActRoute });
                         await Children(child, childPath, children, depth + 1);
                     }
                     return;

@@ -1,5 +1,5 @@
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -10,7 +10,7 @@ namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 internal sealed class CodeGraphNeuron(
     IServiceProvider? services = null,
     IRoslynSandboxBridge? bridge = null,
-    IOptions<RoslynModuleOptions>? options = null) : DigitalBrain.Neurons.Neuron, ICodeGraph
+    IOptions<RoslynModuleOptions>? options = null) : IntoChat.OS.Neurons.Neuron, ICodeGraph
 {
     internal const string Type = "roslyn.codegraph";
 
@@ -58,7 +58,7 @@ internal sealed class CodeGraphNeuron(
             cancellationToken);
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
     public Task<CodeSymbolSearchResult> SearchSymbols(string repositoryPathOrId, string query, int limit = 20, CancellationToken cancellationToken = default)
     {
         var (roots, repos) = ResolveConfig();
@@ -70,7 +70,7 @@ internal sealed class CodeGraphNeuron(
             cancellationToken);
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
     public Task<CodeFileOutline> FileOutline(string repositoryPathOrId, string relativeFilePath, CancellationToken cancellationToken = default)
     {
         var (roots, repos) = ResolveConfig();
@@ -82,7 +82,7 @@ internal sealed class CodeGraphNeuron(
             cancellationToken);
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves]
     public Task<CodeCallersResult> FindCallers(string repositoryPathOrId, string symbolName, int limit = 20, CancellationToken cancellationToken = default)
     {
         var (roots, repos) = ResolveConfig();

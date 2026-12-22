@@ -1,10 +1,10 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Conformance.Storage;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Data;
@@ -52,7 +52,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
         await Assert.ThrowsAnyAsync<ArgumentException>(() => files.Read("/local/secret.txt"));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => files.Write("../outside.txt", [1]));
         // A write carries its bytes as a call argument: the runtime refuses one larger than a call takes.
-        await Assert.ThrowsAnyAsync<DigitalBrain.Invocation.BindingException>(() => files.Write("big.bin", new byte[2 * 1024 * 1024]));
+        await Assert.ThrowsAnyAsync<IntoChat.OS.Invocation.BindingException>(() => files.Write("big.bin", new byte[2 * 1024 * 1024]));
         Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace));
     }
 
@@ -164,7 +164,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
                 new ConfinedDiskStorage([new LocalRoot("drive-root", driveRoot)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.ThisComputer));
 
             using var person = os.Edge.Enter(os.Edge.Person("alice", "alice", brain));
-            var vfs = new BrainWorkspaceFiles(os.Services.GetRequiredService<DigitalBrain.Capabilities.ICapabilityBroker>(), brain);
+            var vfs = new BrainWorkspaceFiles(os.Services.GetRequiredService<IntoChat.OS.Capabilities.ICapabilityBroker>(), brain);
 
             // Auto-creates nested parent folders under /work
             var written = await vfs.Write("/work/nested/deep/a.fig", "hello-fig"u8.ToArray(), ct: Ct);
@@ -179,7 +179,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
             Assert.Equal("fig-data", Encoding.UTF8.GetString((await vfs.Read("/drive/shared/deck.fig", ct: Ct))!));
 
             // FilesQueryService emits canonical DisplayPath preserving subfolders and mount prefix
-            var query = new FilesQueryService(os.Services.GetRequiredService<DigitalBrain.Capabilities.ICapabilityBroker>());
+            var query = new FilesQueryService(os.Services.GetRequiredService<IntoChat.OS.Capabilities.ICapabilityBroker>());
             var workRoot = await query.BrowseAsync(brain, BrainWorkspaceFiles.ConnectionKey(brain, BrainWorkspaceFiles.WorkMount), ct: Ct);
             var workFolder = Assert.Single(workRoot.Items);
             Assert.Equal("/work", workFolder.DisplayPath);

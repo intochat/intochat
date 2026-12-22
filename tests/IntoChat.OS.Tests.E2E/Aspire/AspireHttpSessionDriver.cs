@@ -1,9 +1,9 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.Units;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Aspire;
 

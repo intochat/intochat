@@ -1,5 +1,4 @@
 using IntoChat.OS.Modules.AI.Browser.Infrastructure;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Browser;
 

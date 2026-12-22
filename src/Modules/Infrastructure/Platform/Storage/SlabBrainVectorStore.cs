@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Resonance;
 

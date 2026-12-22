@@ -1,7 +1,6 @@
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Devices.Runtimes.Ollama;
 using Microsoft.Extensions.AI;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
 

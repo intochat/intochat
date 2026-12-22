@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.Flutter.Screens;
@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using TestOS = DigitalBrain.Testing.TestOS;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -57,7 +57,7 @@ public sealed class ActReachesEveryHostFacts
     {
         var os = TestOS.Local().Register(typeof(CounterUnit).Assembly);
         os.Confirmations.ApproveAll();
-        await os.Get<IInstalls>(NeuronId.Parse("owner/synapse.installs/default")).Install(new DigitalBrain.Units.InstallRequest(unit, new Dictionary<string, string>()), Ct);
+        await os.Get<IInstalls>(NeuronId.Parse("owner/synapse.installs/default")).Install(new IntoChat.OS.Units.InstallRequest(unit, new Dictionary<string, string>()), Ct);
         await os.Idle();
         await os.Get<IKicker>(NeuronId.Parse("owner/kicker/a")).Kick();
         await os.Idle();
@@ -165,9 +165,9 @@ public sealed class ActReachesEveryHostFacts
 
     private static readonly View Sandboxed = new("Tasks", new Column(
     [
-        new DigitalBrain.UI.Button("save", "Save", new Command(".", "save", JsonSerializer.SerializeToElement(new { id = "t1" }))),
-        new DigitalBrain.UI.Button("cancel", "Cancel", new Command(".", "cancel", JsonSerializer.SerializeToElement(new[] { "f/1", "x:y" }))),
-        new DigitalBrain.UI.Button("copy", "Copy", Intent: new Intent(IntentKind.Copy, "neuron://owner/tasks")),
+        new IntoChat.OS.UI.Button("save", "Save", new Command(".", "save", JsonSerializer.SerializeToElement(new { id = "t1" }))),
+        new IntoChat.OS.UI.Button("cancel", "Cancel", new Command(".", "cancel", JsonSerializer.SerializeToElement(new[] { "f/1", "x:y" }))),
+        new IntoChat.OS.UI.Button("copy", "Copy", Intent: new Intent(IntentKind.Copy, "neuron://owner/tasks")),
     ]));
 
     private static async Task<TestOS> SandboxedOnTestOS()

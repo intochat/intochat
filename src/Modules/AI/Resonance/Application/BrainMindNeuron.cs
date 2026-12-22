@@ -1,7 +1,6 @@
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.AI.Resonance.Infrastructure;

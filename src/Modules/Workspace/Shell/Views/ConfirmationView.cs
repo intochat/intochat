@@ -1,7 +1,7 @@
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Confirmation;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Confirmation;
 
 namespace IntoChat.OS.Modules.Flutter.Views;
 

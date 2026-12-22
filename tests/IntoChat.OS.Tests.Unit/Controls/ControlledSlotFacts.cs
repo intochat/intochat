@@ -1,11 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;
@@ -163,7 +163,7 @@ public sealed class ControlledSlotFacts : IAsyncDisposable
         await Parent.Read();
 
         await Send("dark", new SetChecked(true));
-        await Send("theme", new DigitalBrain.UI.Commands.Select("light"));
+        await Send("theme", new IntoChat.OS.UI.Commands.Select("light"));
 
         Assert.Equal([new Toggled(true)], Signals(Child("control.toggleSwitch", "dark")));
         Assert.Equal([new SelectionChanged("light")], Signals(Child("control.comboBox", "theme")));
@@ -174,7 +174,7 @@ public sealed class ControlledSlotFacts : IAsyncDisposable
     {
         await Parent.Read();
 
-        await Send("theme", new DigitalBrain.UI.Commands.Select("dark"));
+        await Send("theme", new IntoChat.OS.UI.Commands.Select("dark"));
 
         var theme = Child("control.comboBox", "theme");
         Assert.Equal([new SelectionChanged("dark")], Signals(theme));

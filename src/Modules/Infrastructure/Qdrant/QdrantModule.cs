@@ -1,16 +1,15 @@
 using System.Reflection;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
 
 [Module(ManifestName)]
-public sealed class QdrantModule : DigitalBrain.Modules.Module
+public sealed class QdrantModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "qdrant";
 

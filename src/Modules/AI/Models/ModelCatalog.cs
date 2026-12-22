@@ -1,9 +1,8 @@
 using System.ClientModel;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Inference;

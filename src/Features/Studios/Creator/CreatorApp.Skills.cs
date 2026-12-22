@@ -1,5 +1,5 @@
 using System.Globalization;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Behaviors;
 

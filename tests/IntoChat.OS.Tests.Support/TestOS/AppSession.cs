@@ -1,8 +1,8 @@
 using System.Text.Json;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class AppSession : IAsyncDisposable
 {

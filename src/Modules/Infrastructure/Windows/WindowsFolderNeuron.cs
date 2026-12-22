@@ -1,6 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
@@ -36,7 +36,7 @@ internal sealed class WindowsFolderNeuron(WindowsFolderWatcher? watcher = null)
         ArgumentException.ThrowIfNullOrWhiteSpace(grant.Slot);
         ArgumentException.ThrowIfNullOrWhiteSpace(grant.HostPath);
 
-        var normalizedHostPath = DigitalBrain.Capabilities.Storage.Confinement.PathConfinement.Normalize(grant.HostPath);
+        var normalizedHostPath = IntoChat.OS.Capabilities.Storage.Confinement.PathConfinement.Normalize(grant.HostPath);
         if (!Directory.Exists(normalizedHostPath)) { throw new DirectoryNotFoundException($"Host folder '{normalizedHostPath}' does not exist."); }
 
         var normalized = grant with { AppKey = grant.AppKey.Trim(), Slot = grant.Slot.Trim(), HostPath = normalizedHostPath };

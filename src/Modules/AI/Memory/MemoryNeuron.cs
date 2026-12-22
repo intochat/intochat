@@ -1,8 +1,7 @@
 using System.Diagnostics;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 

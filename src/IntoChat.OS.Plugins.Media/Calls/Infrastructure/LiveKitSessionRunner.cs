@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -11,7 +11,6 @@ using IntoChat.OS.Modules.Devices.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using LiveKit.Rtc;
-using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;

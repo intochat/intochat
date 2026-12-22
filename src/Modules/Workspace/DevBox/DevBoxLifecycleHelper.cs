@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.Apps.DevBox;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;

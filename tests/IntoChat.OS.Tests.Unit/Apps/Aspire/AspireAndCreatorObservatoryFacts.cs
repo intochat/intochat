@@ -1,23 +1,19 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Skills;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans.Runtime;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Aspire;
 

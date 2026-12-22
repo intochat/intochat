@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 
 namespace IntoChat.OS.Modules.Identity.Entries;

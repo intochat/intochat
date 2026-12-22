@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Units;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
@@ -92,9 +91,9 @@ internal static partial class CreatorTraceQueries
             long since = 0;
             while (entries.Count < CreatorApp.MaxHops)
             {
-                var page = await traceReader.ReadTrace(traceId, since, DigitalBrain.Kernel.SignalPage.MaxLimit);
+                var page = await traceReader.ReadTrace(traceId, since, IntoChat.OS.Kernel.SignalPage.MaxLimit);
                 entries.AddRange(page.Entries);
-                if (page.Entries.Length < DigitalBrain.Kernel.SignalPage.MaxLimit) { break; }
+                if (page.Entries.Length < IntoChat.OS.Kernel.SignalPage.MaxLimit) { break; }
                 since = page.Entries[^1].Sequence;
             }
         }

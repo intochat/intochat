@@ -1,6 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.UI;
 

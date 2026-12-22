@@ -1,12 +1,11 @@
 using System.Globalization;
 using System.Net;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Configuration;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace IntoChat.OS.Kernel;

@@ -2,7 +2,7 @@ using Pulumi;
 using Pulumi.AzureNative.App;
 using Pulumi.AzureNative.App.Inputs;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public static class ContainerAppFactory
 {

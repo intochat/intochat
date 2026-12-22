@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Host.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using Microsoft.Extensions.DependencyInjection;

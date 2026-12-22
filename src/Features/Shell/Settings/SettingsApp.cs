@@ -1,22 +1,16 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -114,22 +108,22 @@ public sealed partial class SettingsApp : WorkbenchScreenBase<SettingsAppState>,
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowChildrenAsync<IComboBoxControl, DigitalBrain.UI.Commands.SelectionChanged>(
+        await FollowChildrenAsync<IComboBoxControl, IntoChat.OS.UI.Commands.SelectionChanged>(
             SettingsControls.ThemeMode, SettingsControls.Language, SettingsControls.TimeZoneChoice, SettingsControls.DateFormatChoice,
             SettingsControls.StylePreset, SettingsControls.BarLayout, SettingsControls.AiStackPreset, SettingsControls.WebSearchProvider,
             SettingsControls.ReasoningEffort, SettingsControls.VoicePersona, SettingsControls.MemoryScope);
-        await FollowChildrenAsync<IComboBoxControl, DigitalBrain.UI.Commands.SelectionChanged>([.. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey)]);
-        await FollowChild<ICheckBoxControl, DigitalBrain.UI.Commands.Toggled>(DangerSection.CancelInoFlowsKey);
-        await FollowChildrenAsync<IFormControl, DigitalBrain.UI.Commands.Submitted>(SettingsControls.SubmittedFormKeys);
-        await FollowChildrenAsync<IFormControl, DigitalBrain.UI.Commands.Submitted>([.. ProviderCredentialCatalog.All.Select(p => SettingsControls.ProviderKeyFormKey(p.Id))]);
+        await FollowChildrenAsync<IComboBoxControl, IntoChat.OS.UI.Commands.SelectionChanged>([.. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey)]);
+        await FollowChild<ICheckBoxControl, IntoChat.OS.UI.Commands.Toggled>(DangerSection.CancelInoFlowsKey);
+        await FollowChildrenAsync<IFormControl, IntoChat.OS.UI.Commands.Submitted>(SettingsControls.SubmittedFormKeys);
+        await FollowChildrenAsync<IFormControl, IntoChat.OS.UI.Commands.Submitted>([.. ProviderCredentialCatalog.All.Select(p => SettingsControls.ProviderKeyFormKey(p.Id))]);
         if (Router.Models.MachineId is { Value.Length: > 0 } m) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{m.Value}", Log); }
-        await FollowChildrenAsync<IToggleSwitchControl, DigitalBrain.UI.Commands.Toggled>(SettingsControls.NotificationToggleKeys);
+        await FollowChildrenAsync<IToggleSwitchControl, IntoChat.OS.UI.Commands.Toggled>(SettingsControls.NotificationToggleKeys);
     }
 
-    async Task<DigitalBrain.Units.PublishedView?> IScreen.ReadChild(string path)
+    async Task<IntoChat.OS.Units.PublishedView?> IScreen.ReadChild(string path)
     {
         try { return await base.ReadChild(path); }
-        catch (DigitalBrain.Units.ActivationRefusedException r) when (r.Reason == DigitalBrain.Units.ActivationRefusedException.UnknownChild)
+        catch (IntoChat.OS.Units.ActivationRefusedException r) when (r.Reason == IntoChat.OS.Units.ActivationRefusedException.UnknownChild)
         {
             var trimmed = path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
             if (!trimmed.Contains('/', StringComparison.Ordinal) && SettingsControls.IsKnownFormChildKey(trimmed) && IsAttached && Context.ClassOf("control.form") is not null)

@@ -1,4 +1,3 @@
-using IntoChat.OS.Modules.Flutter.Conversations;
 using MimeKit;
 
 namespace IntoChat.OS.Modules.AI.Attachments;

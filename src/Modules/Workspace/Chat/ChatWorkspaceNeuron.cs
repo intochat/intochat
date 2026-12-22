@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
@@ -127,7 +126,7 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
             try
             {
                 var seedCaller = capturedPerson
-                    ?? (ownerFor is { } person && !DigitalBrain.Capabilities.AppPrincipal.IsApp(person.Principal)
+                    ?? (ownerFor is { } person && !IntoChat.OS.Capabilities.AppPrincipal.IsApp(person.Principal)
                         ? authority.Person(person.Principal, person.Account, brainId)
                         : authority.Kernel(brainId));
                 using var callerScope = authority.Enter(seedCaller);

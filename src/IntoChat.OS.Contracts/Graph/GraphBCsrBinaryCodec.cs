@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 internal sealed record CsrPersistedTail(
     List<StablePattern> Patterns,

@@ -3,8 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Azure;
 using Azure.Security.KeyVault.Secrets;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 
 namespace IntoChat.OS.Modules.Infrastructure.Secrets;

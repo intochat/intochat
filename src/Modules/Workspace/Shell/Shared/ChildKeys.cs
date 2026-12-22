@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigitalBrain;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.Flutter;
 

@@ -1,4 +1,4 @@
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 public readonly record struct TrustEdge(int SourceIndex, int TargetIndex, double Weight);
 

@@ -1,6 +1,4 @@
 using System.Globalization;
-using DigitalBrain;
-using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Devices;

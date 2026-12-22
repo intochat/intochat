@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Components;
+using IntoChat.OS.Components;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Tests.Unit.Components;

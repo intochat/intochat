@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.AI.Resonance;
 

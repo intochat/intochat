@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Compute;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 

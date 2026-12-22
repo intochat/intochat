@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Contracts;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Postgres.Tables;

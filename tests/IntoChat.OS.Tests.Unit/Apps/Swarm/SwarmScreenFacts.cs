@@ -1,11 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Swarm;
 using IntoChat.OS.Modules.Apps.Swarm;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Swarm;
 

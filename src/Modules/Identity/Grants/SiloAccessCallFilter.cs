@@ -1,7 +1,7 @@
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Persistence;
 
 namespace IntoChat.OS.Modules.Identity.Grants;

@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Cryptography;
+using IntoChat.OS.Cryptography;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 internal static class BrainBlobCodec
 {

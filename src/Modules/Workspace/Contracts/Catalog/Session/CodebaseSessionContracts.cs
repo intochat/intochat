@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Resonance;
 

@@ -1,10 +1,9 @@
 using System.Security;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Compiler;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 

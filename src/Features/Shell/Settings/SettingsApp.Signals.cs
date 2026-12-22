@@ -1,9 +1,6 @@
-using DigitalBrain;
-using DigitalBrain.Rules;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Apps.Settings.Sections;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 
 namespace IntoChat.OS.Apps.Settings;

@@ -1,19 +1,13 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Errors;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans;
-using Grpc.Core;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Errors;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
+using Grpc.Core;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Platform;
 

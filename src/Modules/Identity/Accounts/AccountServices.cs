@@ -1,11 +1,11 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Authentication;

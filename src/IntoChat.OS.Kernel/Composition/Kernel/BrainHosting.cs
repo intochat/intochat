@@ -1,17 +1,11 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Kernel;
-using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.Persistence;
-using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Machine;
 using IntoChat.OS.Kernel.Mcp.Tools;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Configuration;
 using Orleans.Versions.Compatibility;
@@ -29,7 +23,7 @@ public static class BrainHosting
         ArgumentNullException.ThrowIfNull(silo);
         var selected = modules.ToArray();
         _ = silo.Services.AddSingleton(provider => new ModuleInventory(selected, provider.GetService<IReadOnlyList<ModuleStatus>>()));
-        silo.Services.TryAddSingleton<DigitalBrain.Runtime.Http.Surface.IContractAssemblySource>(provider => provider.GetRequiredService<ModuleInventory>());
+        silo.Services.TryAddSingleton<IntoChat.OS.Host.Http.Surface.IContractAssemblySource>(provider => provider.GetRequiredService<ModuleInventory>());
         foreach (var module in selected) { module.BindOptions(silo.Services); }
         _ = silo.Services.AddMachineId();
         silo.Services.TryAddSingleton(provider => new CompiledTypes(
@@ -67,7 +61,7 @@ public static class BrainHosting
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, IntoChat.OS.Modules.Identity.Grants.SiloAccessCallFilter>());
         silo.Services.TryAddSingleton<OsKernel>();
         silo.Services.TryAddSingleton<IKernel>(sp => sp.GetRequiredService<OsKernel>());
-        _ = silo.Services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainObserver>(sp => sp.GetRequiredService<OsKernel>()));
+        _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Kernel.IBrainObserver>(sp => sp.GetRequiredService<OsKernel>()));
         _ = silo.Services.AddOptions<InstanceDirectoryOptions>().BindConfiguration(InstanceDirectoryOptions.Key)
             .Validate(options => options.Limit > 0, "The instance directory limit must be positive.").ValidateOnStart();
         _ = silo.Configure<GrainVersioningOptions>(options =>

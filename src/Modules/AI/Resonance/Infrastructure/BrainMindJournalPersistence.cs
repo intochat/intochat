@@ -1,9 +1,7 @@
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Infrastructure;
 

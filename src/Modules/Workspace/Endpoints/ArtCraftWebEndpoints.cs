@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.ArtCraft;

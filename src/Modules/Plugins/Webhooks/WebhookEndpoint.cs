@@ -1,4 +1,4 @@
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Host.Http.Webhooks;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;

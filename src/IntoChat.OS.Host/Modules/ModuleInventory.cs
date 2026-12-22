@@ -1,6 +1,6 @@
 using System.Reflection;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Host.Http.Surface;
 
 namespace IntoChat.OS.Host.Modules;
 
@@ -20,7 +20,7 @@ public sealed class ModuleInventory : IContractAssemblySource
     public IReadOnlyList<ModuleStatus> Statuses { get; }
 
     public IReadOnlyList<Assembly> ContractAssemblies()
-        => [.. new[] { typeof(DigitalBrain.Brains.IBrain).Assembly, ConnectionContracts() }
+        => [.. new[] { typeof(IntoChat.OS.Brains.IBrain).Assembly, ConnectionContracts() }
             .OfType<Assembly>()
             .Concat(Modules.Select(static module => module.Contracts).OfType<Assembly>())
             .Distinct()];

@@ -1,5 +1,4 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Gating;
+using IntoChat.OS.Capabilities.Storage;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 

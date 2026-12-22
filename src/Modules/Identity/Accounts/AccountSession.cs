@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -104,9 +104,9 @@ public static partial class AccountSession
             && !ct.StartsWith("application/grpc-web", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsGuestAllowed(Endpoint endpoint)
-        => endpoint.Metadata.GetMetadata<DigitalBrain.Runtime.Http.BrainRouteGroups.GuestClosed>() is null
+        => endpoint.Metadata.GetMetadata<IntoChat.OS.Host.Http.BrainRouteGroups.GuestClosed>() is null
             && (endpoint.Metadata.GetMetadata<GuestSurface.Door>() is not null
-                || endpoint.Metadata.GetMetadata<DigitalBrain.Runtime.Http.BrainRouteGroups.GuestBrainDoor>() is not null);
+                || endpoint.Metadata.GetMetadata<IntoChat.OS.Host.Http.BrainRouteGroups.GuestBrainDoor>() is not null);
 
     public static ClaimsPrincipal SessionUser(Caller caller)
     {
@@ -152,7 +152,7 @@ public static partial class AccountSession
             : context.User;
         if (user.Identity?.IsAuthenticated != true) { return null; }
 
-        var principalId = DigitalBrain.Runtime.Http.SessionPrincipal.PrincipalId(user);
+        var principalId = IntoChat.OS.Host.Http.SessionPrincipal.PrincipalId(user);
         if (string.IsNullOrWhiteSpace(principalId)) { return null; }
 
         var accountId = user.FindFirst(SessionClaims.Account)?.Value ?? principalId;

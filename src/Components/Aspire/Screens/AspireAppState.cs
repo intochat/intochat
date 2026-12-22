@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.UI;
 
 namespace IntoChat.Aspire.Screens;

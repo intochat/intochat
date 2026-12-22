@@ -1,12 +1,10 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Units;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Units;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 

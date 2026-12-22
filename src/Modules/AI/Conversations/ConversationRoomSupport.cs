@@ -1,10 +1,8 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -32,7 +30,7 @@ internal sealed partial class ConversationRoomSupport(
         if (string.IsNullOrEmpty(account)) { throw new UnauthorizedAccessException($"Thread '{id.Key}' admits its host and the friends its host invited."); }
         var member = state.Members.FirstOrDefault(m => string.Equals(m.Account, account, StringComparison.Ordinal) && m.Brain == caller.Brain);
         if (member is null || !await IsFriendAsync(account)) { throw new UnauthorizedAccessException($"Thread '{id.Key}' admits its host and the friends its host invited."); }
-        if (requireEditor && member.Role != DigitalBrain.Components.Role.Editor) { throw new UnauthorizedAccessException($"Thread '{id.Key}' requires Editor role for this action."); }
+        if (requireEditor && member.Role != IntoChat.OS.Components.Role.Editor) { throw new UnauthorizedAccessException($"Thread '{id.Key}' requires Editor role for this action."); }
         return account;
     }
 
@@ -54,7 +52,7 @@ internal sealed partial class ConversationRoomSupport(
     public Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
         => _nudge.NotifyCallActivityAsync(state, callerBrain, roomId, active, videoEnabled, hostBrain);
 
-    public async Task<(ConversationState NextState, BrainId TargetBrain)> InviteAsync(ConversationState state, AccountId friend, BrainId? friendBrain, DigitalBrain.Components.Role role)
+    public async Task<(ConversationState NextState, BrainId TargetBrain)> InviteAsync(ConversationState state, AccountId friend, BrainId? friendBrain, IntoChat.OS.Components.Role role)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(friend.Value);
         if (state.TrustPosture != ThreadTrustPosture.CrossBrainShared) { throw new UnauthorizedAccessException("OwnerTrusted conversations cannot invite external friends; create a CrossBrainShared thread instead."); }

@@ -1,9 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using DigitalBrain.Units;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.UI.Controls;
 
@@ -89,7 +87,7 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
     }
 
     [On]
-    public Task Select(DigitalBrain.UI.Commands.Select command)
+    public Task Select(IntoChat.OS.UI.Commands.Select command)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Id);

@@ -4,7 +4,7 @@ using System.Security;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 

@@ -1,7 +1,6 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
-using DigitalBrain;
-using DigitalBrain.Brains;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;
 using IntoChat.OS.Modules.Devices;

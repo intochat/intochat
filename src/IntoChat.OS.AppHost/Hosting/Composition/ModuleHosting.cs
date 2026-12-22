@@ -1,6 +1,6 @@
 using System.Reflection;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Aspire.Hosting;
 

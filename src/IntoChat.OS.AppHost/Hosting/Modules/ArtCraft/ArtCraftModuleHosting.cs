@@ -1,9 +1,6 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Aspire.Hosting;
-using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 

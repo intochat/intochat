@@ -1,16 +1,15 @@
-using DigitalBrain.Modules;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Markdraw;
 
-[DigitalBrain.Modules.Module(ManifestName)]
-public sealed class MarkdrawModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed class MarkdrawModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "markdraw";
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],

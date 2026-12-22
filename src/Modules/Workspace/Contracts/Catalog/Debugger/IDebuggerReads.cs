@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Apps.Trace;
 
 namespace IntoChat.OS.Modules.Apps
@@ -57,28 +57,28 @@ namespace IntoChat.OS.Modules.Apps.Debugger
 
         static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "creator.reads", DefaultKey);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<string?> State(string alias);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<string?> View(string alias);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<TracePage> Signals(string alias, string? publisher, int limit);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<TracePage> Failures(string alias, int limit);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<TraceEntry?> Failing(string alias);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<BrainTopology> Topology();
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<bool> Loaded(string alias);
 
-        [DigitalBrain.Contracts.ReadOnlyCall]
+        [IntoChat.OS.Contracts.ReadOnlyCall]
         Task<long> Head();
     }
 }

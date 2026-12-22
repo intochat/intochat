@@ -1,12 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Access;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Tests.Integration.Social;

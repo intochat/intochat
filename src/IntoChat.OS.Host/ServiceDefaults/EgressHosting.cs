@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

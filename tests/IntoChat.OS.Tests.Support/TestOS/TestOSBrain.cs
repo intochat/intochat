@@ -1,10 +1,9 @@
 using System.Reflection;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Invocation;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class TestOSBrain : IBrain
 {

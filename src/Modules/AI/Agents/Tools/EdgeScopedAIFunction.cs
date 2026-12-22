@@ -1,4 +1,4 @@
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;

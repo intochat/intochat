@@ -1,6 +1,6 @@
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.UI;
+using IntoChat.OS.Components;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using IntoChat.CreativeStudio.Screens;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Unit;

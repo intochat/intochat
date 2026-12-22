@@ -2,13 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Operations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.Google.Auth;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +17,7 @@ namespace IntoChat.OS.Modules.Google.Drive;
 [GenerateSerializer, Alias("db.google-drive.state")]
 internal sealed record DriveState : ConnectionState;
 
-[DigitalBrain.Neurons.Neuron(DriveScopes.Connector, State = "google-drive")]
+[IntoChat.OS.Neurons.Neuron(DriveScopes.Connector, State = "google-drive")]
 internal sealed class DriveNeuron(
     IOperations operations,
     IConfirmations? confirmations = null,
@@ -66,7 +65,7 @@ internal sealed class DriveNeuron(
         };
     }
 
-    protected override async Task OnDeactivate(DigitalBrain.Neurons.DeactivationCause cause, CancellationToken cancellationToken)
+    protected override async Task OnDeactivate(IntoChat.OS.Neurons.DeactivationCause cause, CancellationToken cancellationToken)
     {
         if (_writes is { } writes) { await writes.DisposeAsync(); }
         await base.OnDeactivate(cause, cancellationToken);

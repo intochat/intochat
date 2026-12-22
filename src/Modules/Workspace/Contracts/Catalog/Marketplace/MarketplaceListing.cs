@@ -1,6 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using Orleans;
+using IntoChat.OS.Capabilities.Mesh;
 
 namespace IntoChat.OS.Modules.Apps
 {
@@ -17,7 +15,7 @@ namespace IntoChat.OS.Modules.Apps
         [property: Id(8)] AppPackage? Package = null);
 }
 
-namespace DigitalBrain.Graph
+namespace IntoChat.OS.Graph
 {
     [GenerateSerializer, Alias("apps.knowledge-pack-manifest")]
     public sealed record KnowledgePackManifest(

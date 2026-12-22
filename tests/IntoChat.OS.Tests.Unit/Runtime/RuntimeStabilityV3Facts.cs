@@ -1,13 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
-using Orleans;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Runtime;
 

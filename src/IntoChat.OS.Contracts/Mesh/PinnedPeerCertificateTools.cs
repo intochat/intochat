@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public static class PinnedPeerCertificateTools
 {

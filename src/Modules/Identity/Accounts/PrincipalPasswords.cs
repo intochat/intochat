@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.External;
 using Microsoft.AspNetCore.Identity;

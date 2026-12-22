@@ -1,6 +1,6 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Host.Connections;

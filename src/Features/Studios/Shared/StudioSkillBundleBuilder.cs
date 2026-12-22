@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Scripts;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 

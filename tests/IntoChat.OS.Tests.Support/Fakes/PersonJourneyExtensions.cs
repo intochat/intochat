@@ -1,10 +1,10 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.Units;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Workspace;
 

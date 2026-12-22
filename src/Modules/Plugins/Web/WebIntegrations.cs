@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Connectors;
 
 namespace IntoChat.OS.Modules.Web;
 

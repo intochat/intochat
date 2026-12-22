@@ -1,5 +1,5 @@
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Tests.Unit;
 using Microsoft.AspNetCore.Hosting;
 

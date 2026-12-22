@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;
 
@@ -146,7 +145,7 @@ public interface IDevBox
     Task<WorktreeLease> ForkWorktree(string branchName, string baseRef = "main", CancellationToken ct = default);
     [ReadOnlyCall] Task<string> GitDiff(string? worktreeId = null, CancellationToken ct = default);
     Task<string> GitCommit(string message, string? worktreeId = null, CancellationToken ct = default);
-    [DigitalBrain.Access.PersonOnly] Task GitPush(string branch, string expectedCommitSha, string? worktreeId = null, CancellationToken ct = default);
+    [IntoChat.OS.Access.PersonOnly] Task GitPush(string branch, string expectedCommitSha, string? worktreeId = null, CancellationToken ct = default);
 
     [ReadOnlyCall] Task<string[]> ListFiles(string relativeDir = ".", string? worktreeId = null, CancellationToken ct = default);
     [ReadOnlyCall] Task<string> ReadFile(string relativePath, string? worktreeId = null, CancellationToken ct = default);

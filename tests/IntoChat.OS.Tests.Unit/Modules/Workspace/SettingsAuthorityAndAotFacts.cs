@@ -1,7 +1,7 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Devices;

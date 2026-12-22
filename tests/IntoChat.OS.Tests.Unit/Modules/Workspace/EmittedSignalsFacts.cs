@@ -75,7 +75,7 @@ public sealed partial class EmittedSignalsFacts
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var type in Assemblies().SelectMany(Types).Where(type => typeof(DigitalBrain.Signal).IsAssignableFrom(type) && !type.IsAbstract))
         {
-            if (type.GetCustomAttribute<DigitalBrain.SignalAttribute>(false) is { } signal) { result.TryAdd(type.Name, signal.Alias); }
+            if (type.GetCustomAttribute<IntoChat.OS.SignalAttribute>(false) is { } signal) { result.TryAdd(type.Name, signal.Alias); }
         }
         return result;
     }
@@ -89,8 +89,8 @@ public sealed partial class EmittedSignalsFacts
                 typeof(BrainGraph).Assembly,
             }
             .SelectMany(Types)
-            .Where(type => !type.IsAbstract && type.GetInterfaces().Contains(typeof(DigitalBrain.IScreen)))
-            .SelectMany(type => DigitalBrain.Kernel.ScreenSignals.For(type).Keys)];
+            .Where(type => !type.IsAbstract && type.GetInterfaces().Contains(typeof(IntoChat.OS.UI.IScreen)))
+            .SelectMany(type => IntoChat.OS.UI.ScreenSignals.For(type).Keys)];
 
     private static IEnumerable<Assembly> Assemblies()
     {

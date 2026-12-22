@@ -1,5 +1,3 @@
-using DigitalBrain.Graph;
-
 namespace IntoChat.OS.Modules.AI.Resonance;
 
 [GenerateSerializer, Alias("gi.pkg.shared-neuron")]

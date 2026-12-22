@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Spaces;

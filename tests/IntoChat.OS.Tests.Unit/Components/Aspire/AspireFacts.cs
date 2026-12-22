@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.Aspire;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
@@ -13,7 +13,7 @@ public sealed class AspireFacts
 
     [Fact]
     public void TheCommandConfirmationExpiryDefaultsToTheFrameworksDefaultExpiry()
-        => Assert.Equal(DigitalBrain.Confirmation.ConfirmationRules.DefaultExpiry, new AspireOptions().CommandConfirmationExpiry);
+        => Assert.Equal(IntoChat.OS.Confirmation.ConfirmationRules.DefaultExpiry, new AspireOptions().CommandConfirmationExpiry);
 
     [Theory]
     [InlineData("00:00:00")]

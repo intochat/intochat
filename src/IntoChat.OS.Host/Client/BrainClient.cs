@@ -1,9 +1,7 @@
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Signals.Watch;
-using IntoChat.OS.Runtime;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Signals.Watch;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Brains;
 

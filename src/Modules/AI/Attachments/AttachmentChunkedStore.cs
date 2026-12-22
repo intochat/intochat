@@ -1,9 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.AI.Attachments;

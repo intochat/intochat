@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DigitalBrain.Rules;
-using IntoChat.OS.UI;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

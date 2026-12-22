@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Apps.Swarm;
@@ -65,8 +65,8 @@ internal sealed partial class WorkspaceJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Dictionary<string, string>))]
-[JsonSerializable(typeof(DigitalBrain.Runtime.Http.Storage.UploadTicket))]
-[JsonSerializable(typeof(DigitalBrain.Runtime.Http.Storage.StorageContentEndpoints.StorageTicketBody))]
+[JsonSerializable(typeof(IntoChat.OS.Host.Http.Storage.UploadTicket))]
+[JsonSerializable(typeof(IntoChat.OS.Host.Http.Storage.StorageContentEndpoints.StorageTicketBody))]
 internal sealed partial class StorageHttpJsonContext : JsonSerializerContext;
 
 internal sealed record SkillInstallPayload(string Source, string Feature);

@@ -1,21 +1,17 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Errors;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using TestOS = DigitalBrain.Testing.TestOS;
-using Xunit;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -217,7 +213,7 @@ public sealed class ScreenDirectoryNeuronFacts
             new ApprovalCardNode("card-1", "plan-99", "Approve Plan", "Summary", [], Resolve: new Resolve("plan-99")),
             new NavItemNode("nav-1", "Navigation", "icon", "nav-route", Command: new Command(".", "nav", null))
         ]));
-        var json = JsonSerializer.SerializeToElement(view, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
+        var json = JsonSerializer.SerializeToElement(view, IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
 
         var mockView = new MockView { Published = new PublishedView("owner/apps/calculator/view", 2L, json) };
         proxies.Register<IView>("owner/apps/calculator/view", mockView);
@@ -252,7 +248,7 @@ public sealed class ScreenDirectoryNeuronFacts
         using var person = AsPerson();
         var proxies = new MockNeuronProxies();
         var view = new View("Calculator", new Column([new Button("btn-1", "One", new Command(".", "1", null))]));
-        var json = JsonSerializer.SerializeToElement(view, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
+        var json = JsonSerializer.SerializeToElement(view, IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
 
         var mockView = new MockView { Published = new PublishedView("owner/apps/calculator/view", 1L, json) };
         proxies.Register<IView>("owner/apps/calculator/view", mockView);
@@ -283,7 +279,7 @@ public sealed class ScreenDirectoryNeuronFacts
         using var person = AsPerson();
         var proxies = new MockNeuronProxies();
         var view = new View("Calculator", new Column([new ApprovalCardNode("card-1", "plan-99", "Approve", "Summary", [], Resolve: new Resolve("plan-99"))]));
-        var json = JsonSerializer.SerializeToElement(view, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
+        var json = JsonSerializer.SerializeToElement(view, IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
 
         var mockView = new MockView { Published = new PublishedView("owner/apps/calculator/view", 1L, json) };
         var inbox = new MockConfirmationInbox();

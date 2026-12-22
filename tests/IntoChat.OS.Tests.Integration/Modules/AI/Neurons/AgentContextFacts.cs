@@ -1,6 +1,5 @@
-using DigitalBrain.Rules;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Testing;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents.Context;
 
 using IntoChat.OS.Tests;

@@ -1,6 +1,6 @@
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Modules.Sqlite;
 

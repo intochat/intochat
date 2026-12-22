@@ -1,6 +1,6 @@
 namespace IntoChat.OS.Modules.Linear.Signals;
 
-[DigitalBrain.Signal("linear.issue.created")]
+[IntoChat.OS.Signal("linear.issue.created")]
 public sealed record LinearIssueCreated(
     string IssueId,
     string Identifier,
@@ -18,7 +18,7 @@ public sealed record LinearIssueCreated(
     string SubjectKey = "",
     string Version = "") : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("linear.issue.transitioned")]
+[IntoChat.OS.Signal("linear.issue.transitioned")]
 public sealed record LinearIssueTransitioned(
     string IssueId,
     string Identifier,
@@ -33,7 +33,7 @@ public sealed record LinearIssueTransitioned(
     string SubjectKey = "",
     string Version = "") : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("linear.issue.updated")]
+[IntoChat.OS.Signal("linear.issue.updated")]
 public sealed record LinearIssueUpdated(
     string IssueId,
     string Identifier,
@@ -52,7 +52,7 @@ public sealed record LinearIssueUpdated(
     string SubjectKey = "",
     string Version = "") : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("linear.comment.added")]
+[IntoChat.OS.Signal("linear.comment.added")]
 public sealed record LinearCommentAdded(
     string CommentId,
     string IssueId,

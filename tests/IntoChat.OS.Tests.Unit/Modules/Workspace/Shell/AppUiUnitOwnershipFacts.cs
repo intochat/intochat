@@ -1,13 +1,9 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Errors;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using Microsoft.AspNetCore.Http;
-using Xunit;
-using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -79,7 +75,7 @@ public sealed class AppUiUnitOwnershipFacts
 
         public Task Request(string signal, JsonElement? args = null) => Task.CompletedTask;
         public Task<PublishedView?> ReadChild(string path) => Task.FromException<PublishedView?>(new ActivationRefusedException(ActivationRefusedException.UnknownChild));
-        public Task Dispatch(DigitalBrain.UI.Command command) => Task.CompletedTask;
+        public Task Dispatch(IntoChat.OS.UI.Command command) => Task.CompletedTask;
     }
 
     [Fact]
@@ -87,7 +83,7 @@ public sealed class AppUiUnitOwnershipFacts
     {
         var brain = new MockBrain();
         var view = new View("Counter", new Column([new Button("btn-bump", "Bump", new Command(".", "bump", null))]));
-        var json = JsonSerializer.SerializeToElement(view, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
+        var json = JsonSerializer.SerializeToElement(view, IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
         var published = new PublishedView("counter", 1L, json);
 
         var screen = new FakeUnitScreen(published);

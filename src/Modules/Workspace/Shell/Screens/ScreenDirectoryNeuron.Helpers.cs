@@ -1,7 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Operations;
-using DigitalBrain.UI;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Operations;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Views;

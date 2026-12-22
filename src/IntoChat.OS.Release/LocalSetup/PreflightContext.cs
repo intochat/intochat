@@ -1,5 +1,5 @@
 using System.Globalization;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.LocalSetup;

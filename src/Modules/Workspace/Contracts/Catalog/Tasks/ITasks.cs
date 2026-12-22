@@ -1,6 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Signals;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.Tasks;
 
@@ -109,7 +108,7 @@ public interface ITasks
         string taskId,
         TaskAskPrompt prompt);
 
-    [DigitalBrain.Access.PersonOnly]
+    [IntoChat.OS.Access.PersonOnly]
     Task<TaskRecord> AnswerAsk(
         string taskId,
         string selectedOption);

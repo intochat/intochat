@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Devices;

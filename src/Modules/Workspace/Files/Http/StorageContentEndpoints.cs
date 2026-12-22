@@ -2,14 +2,14 @@ using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Http.Surface;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NetHeaders = Microsoft.Net.Http.Headers;
 
-namespace DigitalBrain.Runtime.Http.Storage;
+namespace IntoChat.OS.Host.Http.Storage;
 
 public static class StorageContentEndpoints
 {

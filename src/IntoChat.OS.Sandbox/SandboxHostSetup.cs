@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Microsoft.Roslyn;

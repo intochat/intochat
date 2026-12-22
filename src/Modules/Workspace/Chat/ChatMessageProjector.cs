@@ -35,7 +35,7 @@ internal static partial class ChatWorkspaceDomain
         bool isPrivateSoloThread,
         IReadOnlyDictionary<string, Friend> friendsByKey)
     {
-        if (said.Sender is { Kind: DigitalBrain.UI.SenderKind.Self }) { return true; }
+        if (said.Sender is { Kind: IntoChat.OS.UI.SenderKind.Self }) { return true; }
         if (MatchesAny(authorId, viewerAccount, viewerPrincipal, viewerBrainId)
             || MatchesAny(human.Account.Value, viewerAccount, viewerPrincipal, viewerBrainId))
         {

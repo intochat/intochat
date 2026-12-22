@@ -1,9 +1,9 @@
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("os.skill-overlays"), OwnerSurface]
-public sealed class SkillOverlayNeuron : DigitalBrain.Neurons.Neuron<SkillOverlayState>, ISkillOverlayStore
+[IntoChat.OS.Neurons.Neuron("os.skill-overlays"), OwnerSurface]
+public sealed class SkillOverlayNeuron : IntoChat.OS.Neurons.Neuron<SkillOverlayState>, ISkillOverlayStore
 {
     public Task<SkillOverlayState> Read()
     {

@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.Mesh.Domain;

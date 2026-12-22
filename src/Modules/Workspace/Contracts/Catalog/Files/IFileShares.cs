@@ -1,6 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -14,10 +14,10 @@ public sealed record WorkspaceShare(string Id, string Account, string Path, bool
 
 public sealed record SharedEntry(string Path, string Name, bool IsFolder, long? Size, DateTimeOffset? Modified, string ModifiedBy);
 
-[DigitalBrain.Signal("files.share.served")]
+[IntoChat.OS.Signal("files.share.served")]
 public sealed record FileShareServed(string ShareId, string Account, string Path, bool Write) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("files.shares.changed")]
+[IntoChat.OS.Signal("files.shares.changed")]
 public sealed record FileSharesChanged(int Count) : DigitalBrain.Signal;
 
 public static class FileSharesDefaults

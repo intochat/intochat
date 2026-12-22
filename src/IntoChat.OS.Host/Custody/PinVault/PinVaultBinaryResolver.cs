@@ -184,7 +184,7 @@ public static class PinVaultBinaryResolver
     private static void AppendRepoRuntimeBinCandidates(List<string> candidates, string? appBase, string rid, string primaryName, string? alternateName)
     {
         var seenRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var start in new[] { appBase, Directory.GetCurrentDirectory() })
+        foreach (var start in new[] { appBase, System.IO.Directory.GetCurrentDirectory() })
         {
             if (string.IsNullOrWhiteSpace(start))
             {
@@ -209,7 +209,7 @@ public static class PinVaultBinaryResolver
             {
                 var runtimeBin = Path.Combine(dir.FullName, "artifacts", "runtime-bin", rid);
                 var slnx = Path.Combine(dir.FullName, "Intochat.OS.slnx");
-                if ((File.Exists(slnx) || Directory.Exists(runtimeBin)) && seenRoots.Add(dir.FullName))
+                if ((File.Exists(slnx) || System.IO.Directory.Exists(runtimeBin)) && seenRoots.Add(dir.FullName))
                 {
                     AddIfBase(candidates, runtimeBin, primaryName, alternateName);
                 }

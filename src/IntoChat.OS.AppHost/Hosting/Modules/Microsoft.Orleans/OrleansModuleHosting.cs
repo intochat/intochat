@@ -1,11 +1,8 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Aspire.Hosting;
-using Microsoft.Extensions.Configuration;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Cluster;
 

@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 

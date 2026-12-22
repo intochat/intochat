@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Kernel;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 

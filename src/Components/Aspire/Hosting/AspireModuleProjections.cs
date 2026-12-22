@@ -1,9 +1,7 @@
 using System.Text.Json;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Yarp;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.Aspire.Hosting;

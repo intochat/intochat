@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.LocalDisk;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows.Tests.Integration;

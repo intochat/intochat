@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Persistence;
 
 namespace IntoChat.OS.Host.Runtime;
@@ -98,6 +98,6 @@ internal sealed class OrleansPersistentNeuronSeat(
 
     private IDisposable? EnsureCallerScope()
         => OrleansCallerAmbient.Instance.Current is null
-            ? OrleansCallerAmbient.Instance.Enter(DigitalBrain.Access.Caller.OfKernel(id.Brain, id))
+            ? OrleansCallerAmbient.Instance.Enter(IntoChat.OS.Access.Caller.OfKernel(id.Brain, id))
             : null;
 }

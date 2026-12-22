@@ -1,7 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.Mesh;
 using IntoChat.SystemLifecycle.Domain;
 using Microsoft.Extensions.Logging;

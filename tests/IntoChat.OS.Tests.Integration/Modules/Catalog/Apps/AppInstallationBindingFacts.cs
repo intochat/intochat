@@ -1,14 +1,13 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.Units;
+using IntoChat.OS.Components;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Postgres.Tables;
 using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;
-using IntoChat.OS.Tests.Support.Fakes.Postgres;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Tests.Integration.Modules.Catalog.Apps;

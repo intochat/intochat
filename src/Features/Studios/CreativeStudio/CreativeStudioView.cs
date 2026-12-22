@@ -1,9 +1,8 @@
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Features.Studios.Shared;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.CreativeStudio;
@@ -63,7 +62,7 @@ internal static class CreativeStudioView
     {
         ArgumentNullException.ThrowIfNull(studio);
         var formats = FormatExtensionsSummary(studio.SupportedExtensions);
-        return new DigitalBrain.UI.Card(studio.Title, studio.Subtitle, [HStack(Space.Sm, new TagPill(formats, "neutral", studio.Icon)).ToNode()],
+        return new IntoChat.OS.UI.Card(studio.Title, studio.Subtitle, [HStack(Space.Sm, new TagPill(formats, "neutral", studio.Icon)).ToNode()],
             Footer: PrimaryButton($"Open {studio.Title}", "external-link").Key($"studio-{studio.Id}").Small().AutomationName($"Open {studio.Title}")
                 .WithIntent(IntentKind.OpenWindow, $"os://window/open?app={studio.Id}").ToNode())
         { Style = OsMixStyles.Card().Build() };

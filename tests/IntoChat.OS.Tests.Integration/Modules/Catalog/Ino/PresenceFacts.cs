@@ -1,24 +1,15 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Kernel;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Xunit;
 
 using IntoChat.OS.Tests;
 
@@ -29,7 +20,7 @@ public sealed record PumpState
     public int Sent { get; init; }
 }
 
-[DigitalBrain.Signal("test.presence.worked")]
+[IntoChat.OS.Signal("test.presence.worked")]
 public sealed record Worked(int Count) : Signal;
 
 public interface IPresenceWorker
@@ -38,16 +29,16 @@ public interface IPresenceWorker
 }
 
 // A neuron doing its part of a turn: it publishes on the trace the call carries.
-[DigitalBrain.Neurons.Neuron(Alias)]
-public sealed class PresenceWorker : DigitalBrain.Neurons.Neuron<PumpState>, IPresenceWorker
+[IntoChat.OS.Neurons.Neuron(Alias)]
+public sealed class PresenceWorker : IntoChat.OS.Neurons.Neuron<PumpState>, IPresenceWorker
 {
     public const string Alias = "test.presence-worker";
 
     public Task Work() => Save(State with { Sent = State.Sent + 1 }, new Worked(State.Sent + 1));
 }
 
-[DigitalBrain.Modules.Module("test.presence-facts")]
-public sealed class PresenceFactsModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module("test.presence-facts")]
+public sealed class PresenceFactsModule : IntoChat.OS.Modules.Module
 {
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }

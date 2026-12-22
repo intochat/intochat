@@ -1,9 +1,8 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.WebBrowser;
 using IntoChat.OS.Runtime;

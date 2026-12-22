@@ -1,14 +1,10 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Identity.Contracts.Devices;
-using IntoChat.OS.Modules.Infrastructure.Cloud;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings.Sections;

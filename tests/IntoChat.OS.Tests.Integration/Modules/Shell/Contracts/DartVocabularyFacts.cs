@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Tests.Integration.Contracts;
 
@@ -43,12 +42,12 @@ public sealed partial class DartVocabularyFacts
             if (kind == UIVocabulary.ConfirmationType)
             {
                 // The runtime's framework signal is intentionally not declared beside its OS inbox adapter.
-                Assert.Equal(typeof(DigitalBrain.Confirmation.IConfirmationInbox).FullName, contract);
-                Assert.Equal(nameof(DigitalBrain.Confirmation.ConfirmationRequested), changed);
+                Assert.Equal(typeof(IntoChat.OS.Confirmation.IConfirmationInbox).FullName, contract);
+                Assert.Equal(nameof(IntoChat.OS.Confirmation.ConfirmationRequested), changed);
                 continue;
             }
             var type = shellAssemblies.Select(assembly => assembly.GetType(contract)).SingleOrDefault(found => found is not null);
-            if (type is null || !type.IsInterface || !DigitalBrain.Contracts.PlainNeuronContracts.Is(type)) { offenders.Add($"{kind}: {contract} is not a neuron contract"); continue; }
+            if (type is null || !type.IsInterface || !IntoChat.OS.Contracts.PlainNeuronContracts.Is(type)) { offenders.Add($"{kind}: {contract} is not a neuron contract"); continue; }
             if (!type.Assembly.GetExportedTypes().Any(signal => typeof(DigitalBrain.Signal).IsAssignableFrom(signal) && signal.Name == changed && signal.Namespace!.StartsWith(type.Namespace!, StringComparison.Ordinal)))
             { offenders.Add($"{kind}: no signal {changed} beside {contract}"); }
         }

@@ -1,6 +1,6 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Testing.Bdd;
+using IntoChat.OS.Testing.Bdd;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
@@ -8,7 +8,6 @@ using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.SkillVerifier;
 

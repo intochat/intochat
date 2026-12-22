@@ -1,12 +1,12 @@
 using System.Text.Json;
-using DigitalBrain.Operations;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("ino.focus"), DigitalBrain.Neurons.StatelessNeuron]
-internal sealed partial class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : DigitalBrain.Neurons.Neuron, IFocus
+[IntoChat.OS.Neurons.Neuron("ino.focus"), IntoChat.OS.Neurons.StatelessNeuron]
+internal sealed partial class InoFocusNeuron(ILogger<InoFocusNeuron> logger) : IntoChat.OS.Neurons.Neuron, IFocus
 {
     private IAgentContext Focus => Get<IAgentContext>(new DigitalBrain.NeuronId(Id.Brain, "agent-context", IFocus.ContextKey));
 

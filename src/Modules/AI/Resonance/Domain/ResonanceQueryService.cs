@@ -1,12 +1,10 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Behaviors;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -153,7 +151,7 @@ internal static partial class ResonanceQueryService
 
         var resolved = await ResonanceTurnPipeline.ResolveSystemOneAsync(
             mindHost, brainId, utterance, ctxRay, seedTuples,
-            services?.GetService<IMemoryEmbedder>(), services?.GetService<DigitalBrain.State.IBrainVectorStore>(), budgetCts.Token).ConfigureAwait(true);
+            services?.GetService<IMemoryEmbedder>(), services?.GetService<IntoChat.OS.State.IBrainVectorStore>(), budgetCts.Token).ConfigureAwait(true);
         var decision = resolved.Decision;
 
         if (decision.HitFastPath)

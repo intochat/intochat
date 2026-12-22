@@ -1,9 +1,9 @@
 using System.Reflection;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.State;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.State;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.OS.Modules.Notifications;
 
 [Module(ManifestName)]
-public sealed class NotificationsModule : DigitalBrain.Modules.Module, IHttpModule
+public sealed class NotificationsModule : IntoChat.OS.Modules.Module, IHttpModule
 {
     internal const string ManifestName = "notifications";
 
@@ -31,7 +31,7 @@ public sealed class NotificationsModule : DigitalBrain.Modules.Module, IHttpModu
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.AddOptions<NotificationsOptions>()
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")
             .ValidateOnStart();

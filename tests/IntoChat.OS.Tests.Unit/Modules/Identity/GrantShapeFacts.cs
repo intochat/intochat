@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Identity;
 
 namespace IntoChat.OS.Authority;
 

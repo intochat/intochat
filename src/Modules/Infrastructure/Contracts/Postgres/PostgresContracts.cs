@@ -1,5 +1,5 @@
-using DigitalBrain.Contracts;
-using DigitalBrain.Errors;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Errors;
 
 namespace IntoChat.OS.Modules.Postgres;
 

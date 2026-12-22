@@ -1,5 +1,5 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
 
 namespace IntoChat.OS.Modules.Identity.Connections;
 

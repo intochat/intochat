@@ -1,6 +1,5 @@
 using System.Globalization;
-using DigitalBrain;
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Kernel.Http;

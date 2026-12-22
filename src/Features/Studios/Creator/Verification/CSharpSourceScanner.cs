@@ -25,7 +25,7 @@ internal static partial class CSharpSourceScanner
     [GeneratedRegex(@"Follow<\s*([^>,\s]+)\s*,\s*([^>,\s]+)\s*>", RegexOptions.CultureInvariant)]
     private static partial Regex FollowPattern();
 
-    [GeneratedRegex(@"\[(?:DigitalBrain\.Neurons\.)?On\]\s*(?:public|private|internal|protected)?\s*(?:static\s+)?(?:async\s+)?[A-Za-z_<>.,?\s]+\s+([A-Za-z_]\w*)\s*\(\s*([^,\)\s]+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\[(?:IntoChat\.OS\.Neurons\.)?On\]\s*(?:public|private|internal|protected)?\s*(?:static\s+)?(?:async\s+)?[A-Za-z_<>.,?\s]+\s+([A-Za-z_]\w*)\s*\(\s*([^,\)\s]+)", RegexOptions.CultureInvariant)]
     private static partial Regex OnMethodPattern();
 
     [GeneratedRegex(@"(?:Reaction|Decision)<[^>]+>\s+([A-Za-z_]\w*)\s*\(", RegexOptions.CultureInvariant)]

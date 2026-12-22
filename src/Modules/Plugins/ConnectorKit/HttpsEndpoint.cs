@@ -8,7 +8,7 @@ internal static class HttpsEndpoint
         {
             return false;
         }
-        if (!DigitalBrain.Capabilities.Http.HttpHosts.IsAllowedEndpoint(url, requireHttps: false))
+        if (!IntoChat.OS.Capabilities.Http.HttpHosts.IsAllowedEndpoint(url, requireHttps: false))
         {
             return false;
         }

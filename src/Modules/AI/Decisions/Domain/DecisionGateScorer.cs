@@ -1,5 +1,4 @@
 using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
 
 namespace IntoChat.OS.Modules.AI.Decisions;

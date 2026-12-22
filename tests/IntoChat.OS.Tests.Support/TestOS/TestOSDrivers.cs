@@ -1,9 +1,9 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using Xunit;
 
-namespace DigitalBrain.Testing
+namespace IntoChat.OS.Testing
 {
     public static class NeuronRuntimeKinds
     {
@@ -34,7 +34,7 @@ namespace DigitalBrain.Testing
     }
 }
 
-namespace DigitalBrain.Testing.Views
+namespace IntoChat.OS.Testing.Views
 {
     public sealed record ViewFixture(string AppId, string Scenario, View? Side, View? Main);
 
@@ -47,7 +47,7 @@ namespace DigitalBrain.Testing.Views
     }
 }
 
-namespace DigitalBrain.Testing.Conformance.Storage
+namespace IntoChat.OS.Testing.Conformance.Storage
 {
     public sealed record StorageSubject(IStorage Storage, ItemId Root, Func<ValueTask>? Cleanup = null)
     {

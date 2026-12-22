@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 

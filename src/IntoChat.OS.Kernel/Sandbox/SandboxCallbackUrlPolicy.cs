@@ -1,5 +1,5 @@
 using System.Net;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 

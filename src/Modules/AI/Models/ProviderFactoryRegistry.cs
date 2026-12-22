@@ -1,5 +1,5 @@
 using System.ClientModel;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models.Anthropic;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;

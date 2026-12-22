@@ -1,4 +1,4 @@
-using DigitalBrain.State;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.Apps.Installations;
 

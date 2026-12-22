@@ -1,6 +1,5 @@
-using System.Net;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PlaywrightSdk = Microsoft.Playwright;

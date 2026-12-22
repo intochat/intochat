@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Host.Client;
 

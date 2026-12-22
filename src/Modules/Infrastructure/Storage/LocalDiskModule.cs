@@ -1,4 +1,4 @@
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -10,7 +10,7 @@ public sealed class LocalDiskModule : Module
     internal const string ManifestName = "local-disk";
 
     public static ModuleManifest Manifest { get; } = new(
-        Provides: [DigitalBrain.Capabilities.Capability.Storage.V1],
+        Provides: [IntoChat.OS.Capabilities.Capability.Storage.V1],
         Requires: [],
         Needs: [],
         Settings: [],

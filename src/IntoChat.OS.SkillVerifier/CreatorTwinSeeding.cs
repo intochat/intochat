@@ -1,10 +1,9 @@
 using System.Globalization;
 using System.Text;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Bdd;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Bdd;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.SkillVerifier;
 

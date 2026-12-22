@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.AI.Memory;
@@ -26,7 +26,7 @@ public interface IDemoWidgetContract
     Task DeleteWidgetAsync(string widgetId, CancellationToken ct = default);
 }
 
-[DigitalBrain.Access.Internal]
+[IntoChat.OS.Access.Internal]
 [NeuronContract("demo.internal")]
 public interface IDemoInternalContract
 {

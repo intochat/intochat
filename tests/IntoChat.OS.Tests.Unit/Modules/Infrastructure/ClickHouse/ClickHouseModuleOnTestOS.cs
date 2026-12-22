@@ -1,6 +1,5 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace IntoChat.OS.Modules.ClickHouse;

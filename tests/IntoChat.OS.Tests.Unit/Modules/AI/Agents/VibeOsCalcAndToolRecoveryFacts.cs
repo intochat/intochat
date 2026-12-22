@@ -1,12 +1,10 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.UI;
-using IntoChat.OS.Host.Devices;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 using IntoChat.OS.Modules.Flutter.Screens;
 using Microsoft.Extensions.AI;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Agents;
 

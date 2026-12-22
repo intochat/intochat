@@ -1,11 +1,7 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Kernel.Composition;
-using IntoChat.OS.Kernel.Composition.Kernel.Testing;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Brains;
 
@@ -38,7 +34,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
         }
     }
 
-    private DigitalBrain.Access.ICallerAmbient? Callers => services?.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient;
+    private IntoChat.OS.Access.ICallerAmbient? Callers => services?.GetService(typeof(IntoChat.OS.Access.ICallerAmbient)) as IntoChat.OS.Access.ICallerAmbient;
 
     public async Task<BrainType[]> Types(CancellationToken cancellationToken = default)
     {
@@ -47,7 +43,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
             return await grains.GetGrain<ITypeTable>(BrainScope.CurrentId()).List().WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        using var asKernel = (services?.GetService(typeof(DigitalBrain.Access.EdgeAuthority)) as DigitalBrain.Access.EdgeAuthority)?.EnterKernel(BrainId.Kernel);
+        using var asKernel = (services?.GetService(typeof(IntoChat.OS.Access.EdgeAuthority)) as IntoChat.OS.Access.EdgeAuthority)?.EnterKernel(BrainId.Kernel);
         return await grains.GetGrain<ICompiledTypeTable>("_").List().WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -107,13 +103,13 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
     public async Task CancelFlow(BrainId brain, NeuronId flowId, string? operationId, string reason, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        var edge = services?.GetService(typeof(DigitalBrain.Access.EdgeAuthority)) as DigitalBrain.Access.EdgeAuthority;
+        var edge = services?.GetService(typeof(IntoChat.OS.Access.EdgeAuthority)) as IntoChat.OS.Access.EdgeAuthority;
         using var _ = edge?.EnterKernel(brain);
         if (operationId is { Length: > 0 } id && services is not null)
         {
-            var operationsQuery = services.GetService(typeof(DigitalBrain.Operations.IOperationsQuery)) as DigitalBrain.Operations.IOperationsQuery;
-            var operations = services.GetService(typeof(DigitalBrain.Operations.IOperations)) as DigitalBrain.Operations.IOperations;
-            var operation = new DigitalBrain.Operations.OperationId(id);
+            var operationsQuery = services.GetService(typeof(IntoChat.OS.Operations.IOperationsQuery)) as IntoChat.OS.Operations.IOperationsQuery;
+            var operations = services.GetService(typeof(IntoChat.OS.Operations.IOperations)) as IntoChat.OS.Operations.IOperations;
+            var operation = new IntoChat.OS.Operations.OperationId(id);
             if (operationsQuery is not null && operations is not null
                 && await operationsQuery.Read(operation, cancellationToken).ConfigureAwait(false) is { Result: null })
             {
@@ -131,7 +127,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
     public string TypeOf(Type contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        if (DigitalBrain.Contracts.PlainNeuronContracts.TypeOf(contract) is { } plain) { return plain; }
+        if (IntoChat.OS.Contracts.PlainNeuronContracts.TypeOf(contract) is { } plain) { return plain; }
         try { return grains.GetGrain(contract, "_").GetGrainId().Type.ToString()!; }
         catch (ArgumentException error) { throw new ArgumentException($"{contract.Name} has no single grain type: {error.Message}", nameof(contract), error); }
     }

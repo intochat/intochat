@@ -2,8 +2,8 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Connections;
 

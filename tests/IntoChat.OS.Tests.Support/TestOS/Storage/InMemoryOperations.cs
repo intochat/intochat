@@ -1,7 +1,7 @@
-﻿using System.Collections.Concurrent;
-using DigitalBrain.Operations;
+using System.Collections.Concurrent;
+using IntoChat.OS.Operations;
 
-namespace DigitalBrain.Testing.Conformance.Storage;
+namespace IntoChat.OS.Testing.Conformance.Storage;
 
 public interface IOperationsProbe
 {

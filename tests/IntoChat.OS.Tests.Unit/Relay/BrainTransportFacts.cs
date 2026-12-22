@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 
-namespace DigitalBrain.Tests.Unit.Invocation;
+namespace IntoChat.OS.Tests.Unit.Invocation;
 
 [Shareable, Offered]
 [NeuronAlias("facts.transport.note"), DefaultNeuronType("facts.transport.note")]

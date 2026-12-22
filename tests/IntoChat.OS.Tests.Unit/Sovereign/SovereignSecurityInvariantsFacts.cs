@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using IntoChat.OS.Host.Custody.Tpm2;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Release.Distribution;
-using IntoChat.OS.Release.Virtualization;
 
 namespace IntoChat.OS.Tests.Unit.Sovereign;
 

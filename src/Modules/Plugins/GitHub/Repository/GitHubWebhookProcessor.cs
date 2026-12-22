@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Logging;

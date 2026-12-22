@@ -1,9 +1,7 @@
 using System.Globalization;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Settings;
 

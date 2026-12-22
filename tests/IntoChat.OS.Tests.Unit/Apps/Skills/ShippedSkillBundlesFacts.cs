@@ -1,13 +1,8 @@
 using DigitalBrain;
 using IntoChat.OS.Apps.Skills;
-using IntoChat.OS.Contracts.Decisions;
 using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Skills;

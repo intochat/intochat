@@ -1,10 +1,8 @@
-using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Components;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context.Signals;
-using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 

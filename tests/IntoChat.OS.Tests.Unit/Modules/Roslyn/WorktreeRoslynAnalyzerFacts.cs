@@ -1,5 +1,3 @@
-using IntoChat.OS.Modules.Microsoft.Roslyn;
-
 namespace IntoChat.OS.Modules.Microsoft.Roslyn.Tests;
 
 public sealed class WorktreeRoslynAnalyzerFacts : IDisposable

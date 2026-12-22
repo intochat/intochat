@@ -1,5 +1,4 @@
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Contracts.Infra;
 
@@ -22,7 +21,7 @@ public sealed record DatabaseResult(
     string? Error = null);
 
 [NeuronAlias("os.infra"), DefaultNeuronType("os.infra"), DefaultNeuronKey(DefaultKey)]
-[DigitalBrain.Access.Shared]
+[IntoChat.OS.Access.Shared]
 public interface IInfra
 {
     const string DefaultKey = "infra";

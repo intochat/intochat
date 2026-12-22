@@ -1,8 +1,8 @@
 using System.Reflection;
-using DigitalBrain.Kernel;
-using DigitalBrain.Units;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.UI;
 
-namespace DigitalBrain.Testing.Bdd;
+namespace IntoChat.OS.Testing.Bdd;
 
 public sealed class BddAssertionException(string message) : Exception(message);
 

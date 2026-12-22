@@ -1,7 +1,7 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;

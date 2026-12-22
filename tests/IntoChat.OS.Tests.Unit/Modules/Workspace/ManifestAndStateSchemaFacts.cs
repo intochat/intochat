@@ -1,8 +1,6 @@
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.Apps;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Workspace;
 

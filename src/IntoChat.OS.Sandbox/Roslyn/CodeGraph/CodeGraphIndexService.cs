@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
@@ -37,7 +37,7 @@ internal sealed class CodeGraphIndexService
             AllowedRoots = allowedRoots is { Length: > 0 } ? allowedRoots : _options.Value.AllowedRoots,
             Repositories = repositories is { Count: > 0 } ? repositories : _options.Value.Repositories,
         };
-        return new CodeGraphIndexService(Options.Create(merged));
+        return new CodeGraphIndexService(global::Microsoft.Extensions.Options.Options.Create(merged));
     }
 
     public Task<CodeIndexStatus> IndexRepositoryAsync(string repoPathOrId, bool force, CancellationToken ct)

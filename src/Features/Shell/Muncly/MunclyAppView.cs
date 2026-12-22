@@ -1,7 +1,4 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.UI;
-using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
+using IntoChat.OS.Capabilities.Connections;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Muncly.Screens;

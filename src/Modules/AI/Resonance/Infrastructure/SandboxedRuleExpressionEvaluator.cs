@@ -1,5 +1,5 @@
-using DigitalBrain.Graph;
-using DigitalBrain.Hosting;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Hosting;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Sandbox.Wire;
 

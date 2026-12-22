@@ -1,15 +1,12 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Rules;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Units;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Modules.Apps.Signals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using PresentationCollaborator = IntoChat.OS.Modules.Apps.Presentations.AppPresentation;
 
 namespace IntoChat.OS.Modules.Apps;
 

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using DigitalBrain.Identity.Local.Machine;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

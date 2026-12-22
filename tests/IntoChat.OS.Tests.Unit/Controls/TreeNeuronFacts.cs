@@ -1,14 +1,13 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.UI.Controls;
-using SelectCommand = DigitalBrain.UI.Commands.Select;
-using TreeViewNode = DigitalBrain.UI.Controls.TreeView;
+using SelectCommand = IntoChat.OS.UI.Commands.Select;
+using TreeViewNode = IntoChat.OS.UI.Controls.TreeView;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;
 

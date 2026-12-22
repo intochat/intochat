@@ -1,7 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Agents.Context.Rules;
 using IntoChat.OS.Modules.AI.Agents.Context.Signals;
 using IntoChat.OS.Modules.Apps;

@@ -1,9 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models.Signals;
 using Microsoft.Extensions.AI;
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Modules.AI.Models;
 
 [Neuron("ai.llm")]
 [InterleavesWhen(nameof(Interleaves))]
-internal sealed class LlmNeuron(IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, ILLM
+internal sealed class LlmNeuron(IServiceProvider? services = null) : IntoChat.OS.Neurons.Neuron, ILLM
 {
     private const string ModelKeyPrefix = "llm/";
     private readonly SemaphoreSlim _publishing = new(1, 1);

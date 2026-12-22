@@ -3,11 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Identity.Accounts;
@@ -144,7 +143,7 @@ public sealed class RelayDeviceChatRouteFacts
         var credentials = new DeviceCredentials(new XorProtector(), Path.Combine(root.Path, "devices", "link.bin"));
         using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var signer = new ServiceAssertionSigner(
-            Options.Create(new AuthOptions
+            global::Microsoft.Extensions.Options.Options.Create(new AuthOptions
             {
                 ServiceSigner = new ServiceSignerOptions
                 {

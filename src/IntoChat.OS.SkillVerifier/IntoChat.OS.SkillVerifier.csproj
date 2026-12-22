@@ -23,6 +23,10 @@
     <PackageReference Include="Reqnroll" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
   </ItemGroup>

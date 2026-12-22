@@ -1,6 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
@@ -8,7 +7,6 @@ using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Sandbox.Compiler;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.AI.Resonance;
 

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using DigitalBrain.Capabilities.Http;
-using IntoChat.OS.Host.Devices;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Logging;

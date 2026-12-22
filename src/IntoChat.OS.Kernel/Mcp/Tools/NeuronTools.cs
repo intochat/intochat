@@ -1,6 +1,5 @@
 using System.ComponentModel;
-using DigitalBrain.Runtime.Http.Surface;
-using Microsoft.Extensions.Logging;
+using IntoChat.OS.Host.Http.Surface;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

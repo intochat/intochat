@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Modules.AI.Prompts;

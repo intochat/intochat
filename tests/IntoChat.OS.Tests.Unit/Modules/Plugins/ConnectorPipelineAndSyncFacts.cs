@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Plugins;
 

@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -23,13 +23,13 @@ public interface IGitHubPullRequest
 
     Task MarkReadyForReview(CancellationToken ct = default);
 
-    [DigitalBrain.Access.PersonOnly("Merging a GitHub pull request requires direct approval from the person.")]
+    [IntoChat.OS.Access.PersonOnly("Merging a GitHub pull request requires direct approval from the person.")]
     Task Merge(GitHubMergeMethod method = GitHubMergeMethod.Squash, string? expectedHeadSha = null, CancellationToken ct = default);
 
     Task Close(CancellationToken ct = default);
 }
 
-[DigitalBrain.Access.Internal, DefaultNeuronType("github.pr")]
+[IntoChat.OS.Access.Internal, DefaultNeuronType("github.pr")]
 public interface IGitHubPullRequestSync
 {
     Task ApplyOutboundCreated(GitHubPrState created, string eventId, CancellationToken ct = default);

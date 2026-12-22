@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Media;
 using IntoChat.OS.Modules.AI.Models.Signals;

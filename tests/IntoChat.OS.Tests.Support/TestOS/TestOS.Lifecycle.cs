@@ -1,12 +1,10 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Confirmation;
 using DigitalBrain.Engine;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Kernel;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed partial class TestOS
 {

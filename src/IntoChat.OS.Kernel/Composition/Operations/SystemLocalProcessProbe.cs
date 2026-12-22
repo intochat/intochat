@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 

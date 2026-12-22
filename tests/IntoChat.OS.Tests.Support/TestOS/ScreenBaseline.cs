@@ -1,13 +1,14 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Units;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using Xunit;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed record ScreenOperationCase(Type ScreenType, string Signal, Action<TestOS>? Fakes = null)
 {
@@ -107,7 +108,7 @@ public static class ScreenBaseline
                 ?? throw new ScreenBaselineException($"Baseline {name}: inspectable state returned null.");
         }
 
-        await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Dispatch(new DigitalBrain.UI.Command("nonexistent-child-key", signal))).ConfigureAwait(false);
+        await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Dispatch(new IntoChat.OS.UI.Command("nonexistent-child-key", signal))).ConfigureAwait(false);
 
         if (watch.Elapsed > Budget)
         {

@@ -1,10 +1,7 @@
 using Aspire.Hosting;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Modules.Validation;
-using Orleans.Hosting;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Modules.Validation;
 
 namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 
@@ -58,10 +55,10 @@ public sealed class ModuleOptionValidationFacts
         }
     }
 
-    [DigitalBrain.Modules.Module("checked")]
-    public sealed class CheckedModule : DigitalBrain.Modules.Module
+    [IntoChat.OS.Modules.Module("checked")]
+    public sealed class CheckedModule : IntoChat.OS.Modules.Module
     {
-        public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new([], [], [], [DigitalBrain.Modules.Setting.Of<CheckedOptions>(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))], []);
+        public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new([], [], [], [IntoChat.OS.Modules.Setting.Of<CheckedOptions>(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))], []);
     }
 
     public sealed class CheckedHosting : ModuleHosting<CheckedModule>

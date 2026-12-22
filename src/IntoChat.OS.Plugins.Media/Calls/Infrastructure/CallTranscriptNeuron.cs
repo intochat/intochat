@@ -1,4 +1,4 @@
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;

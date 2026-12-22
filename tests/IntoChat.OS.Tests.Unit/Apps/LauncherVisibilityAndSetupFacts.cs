@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.Aspire.Screens;
 using IntoChat.Muncly.Screens;
 using IntoChat.OS.Apps.Codebase;
@@ -18,8 +18,6 @@ using IntoChat.OS.Modules.Linear.Screens;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Modules.Workspace.Session;
-using IntoChat.OS.UI;
-using IntoChat.SoftwareEngineering;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

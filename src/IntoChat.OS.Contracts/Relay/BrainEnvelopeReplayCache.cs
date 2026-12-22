@@ -1,4 +1,4 @@
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public sealed class BrainEnvelopeReplayCache
 {

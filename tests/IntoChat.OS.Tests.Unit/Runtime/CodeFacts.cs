@@ -1,5 +1,3 @@
-using IntoChat.OS.Runtime;
-
 namespace IntoChat.OS.Tests.Unit.Runtime;
 
 public sealed class CodeFacts

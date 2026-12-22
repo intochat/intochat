@@ -1,12 +1,10 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter;

@@ -1,14 +1,10 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Client;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.Microsoft.GitHub;
 using Microsoft.Extensions.Configuration;
 using IntoChat.OS.Boot.Contracts;
 
@@ -40,10 +36,10 @@ public sealed class BrainAndPresenceFacts
 
     private static DigitalBrain.NeuronId TargetOf<T>(T proxy) where T : class => ((NeuronProxy)(object)proxy).Target;
 
-    [DigitalBrain.Signal("control.clicked")]
+    [IntoChat.OS.Signal("control.clicked")]
     private sealed record ControlClickedSignal : DigitalBrain.Signal;
 
-    [DigitalBrain.Signal("tasks.changed")]
+    [IntoChat.OS.Signal("tasks.changed")]
     private sealed record TasksChangedSignal : DigitalBrain.Signal;
 
     [Fact]

@@ -1,10 +1,7 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Rules;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
 using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Identity.Contracts.Devices;

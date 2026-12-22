@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;

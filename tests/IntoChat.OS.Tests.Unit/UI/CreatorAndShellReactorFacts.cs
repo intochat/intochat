@@ -1,13 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Tests.Unit.UI;
 
@@ -79,7 +78,7 @@ public sealed class CreatorAndShellReactorFacts
         {
             ["UnitApp.cs"] = """
                 using DigitalBrain;
-                using DigitalBrain.UI;
+                using IntoChat.OS.UI;
 
                 namespace Units.HelloWorld;
 
@@ -139,8 +138,8 @@ public sealed class CreatorAndShellReactorFacts
         _ => [],
     };
 
-    [DigitalBrain.Neurons.Neuron("creator.reads")]
-    private sealed class LocalCreatorReads : DigitalBrain.Neurons.Neuron, IDebuggerReads
+    [IntoChat.OS.Neurons.Neuron("creator.reads")]
+    private sealed class LocalCreatorReads : IntoChat.OS.Neurons.Neuron, IDebuggerReads
     {
         public Task<string?> State(string alias) => Task.FromResult<string?>("{}");
         public Task<string?> View(string alias) => Task.FromResult<string?>("{}");

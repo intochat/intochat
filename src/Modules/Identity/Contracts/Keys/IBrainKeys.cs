@@ -1,12 +1,12 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Keys;
 
 [Internal, NeuronAlias(IBrainKeys.Type), DefaultNeuronType(IBrainKeys.Type)]
-[DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.DurableSecrets)]
+[IntoChat.OS.Brains.RequiresCapability(IntoChat.OS.Brains.BrainCapability.DurableSecrets)]
 public interface IBrainKeys
 {
     const string Type = "identity.brain-keys";

@@ -1,10 +1,5 @@
-using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Strategies;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;

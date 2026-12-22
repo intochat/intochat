@@ -1,12 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Identity.Local.Directory;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Host.Directory;
+using IntoChat.OS.Host.Vault;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Connections;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
@@ -22,7 +21,7 @@ internal sealed class AuthorityNeurons(
     Func<string, IConnection>? connectionOverride = null,
     Func<string, IConnectionInbound>? connectionInboundOverride = null)
 {
-    public DigitalBrain.Brains.IBrain Brain(string brainId) => SiloNeurons.Get<DigitalBrain.Brains.IBrain>(services, DigitalBrain.Brains.IBrain.Key(brainId));
+    public IntoChat.OS.Brains.IBrain Brain(string brainId) => SiloNeurons.Get<IntoChat.OS.Brains.IBrain>(services, IntoChat.OS.Brains.IBrain.Key(brainId));
     public IDirectory Directory() => SiloNeurons.Get<IDirectory>(services, IDirectory.Key);
     public IVault Vault(string owner) => SiloNeurons.Get<IVault>(services, IVault.Key(owner));
     public IPrincipalCredential Credential(string principalId) => Resolve<IPrincipalCredential>(principalId);

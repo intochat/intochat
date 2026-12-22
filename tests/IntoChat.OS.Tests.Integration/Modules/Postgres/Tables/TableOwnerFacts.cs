@@ -1,7 +1,6 @@
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.Postgres.Tables;
 
 namespace IntoChat.OS.Modules.Postgres.Tests.Integration.Tables;

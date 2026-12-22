@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

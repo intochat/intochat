@@ -1,15 +1,15 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using IntoChat.OS.Host.Persistence;
 using IntoChat.OS.Host.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace DigitalBrain.Runtime.Orleans.Hosting;
+namespace IntoChat.OS.Host.Orleans;
 
 public static class SiloNeurons
 {

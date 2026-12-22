@@ -1,16 +1,13 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing.Orleans;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Composition.Machine;
@@ -550,7 +547,7 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
         }
 
         private static void TryDeleteDirectory(string path)
-            => DigitalBrain.Testing.TempDirectory.DeleteIfPresent(path);
+            => IntoChat.OS.Testing.TempDirectory.DeleteIfPresent(path);
     }
 
     public sealed class EdgeKernelFixture : IAsyncLifetime

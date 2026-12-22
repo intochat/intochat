@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -27,7 +27,7 @@ public interface IGitHubIssue
     Task Reopen(CancellationToken ct = default);
 }
 
-[DigitalBrain.Access.Internal, DefaultNeuronType("github.issue")]
+[IntoChat.OS.Access.Internal, DefaultNeuronType("github.issue")]
 public interface IGitHubIssueSync
 {
     Task ApplyOutboundCreated(GitHubIssueState created, string eventId, CancellationToken ct = default);

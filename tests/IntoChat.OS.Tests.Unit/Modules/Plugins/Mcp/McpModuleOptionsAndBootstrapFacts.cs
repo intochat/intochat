@@ -1,6 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -98,7 +98,7 @@ public sealed class McpModuleOptionsAndBootstrapFacts
     public async Task BootstrapSeedsStdioServerConfigIntoToolConnection()
     {
         var connection = new StubMcpToolConnection();
-        var options = Options.Create(new McpModuleOptions
+        var options = global::Microsoft.Extensions.Options.Options.Create(new McpModuleOptions
         {
             Servers = new(StringComparer.OrdinalIgnoreCase)
             {

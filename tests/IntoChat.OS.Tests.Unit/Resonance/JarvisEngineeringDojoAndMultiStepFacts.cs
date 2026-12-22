@@ -1,29 +1,14 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.AI.Venn;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Sandbox.Roslyn;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Resonance;
 

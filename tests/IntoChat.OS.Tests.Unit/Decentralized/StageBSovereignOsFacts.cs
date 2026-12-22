@@ -1,6 +1,5 @@
 using System.Text;
 using IntoChat.SystemLifecycle.Domain;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Decentralized;
 

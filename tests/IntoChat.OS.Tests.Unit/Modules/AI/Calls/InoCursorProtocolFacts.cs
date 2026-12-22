@@ -1,6 +1,5 @@
 using System.Text;
 using IntoChat.OS.Modules.AI.Calls.Application;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Calls;
 

@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public enum CapabilityGrantFailure
 {

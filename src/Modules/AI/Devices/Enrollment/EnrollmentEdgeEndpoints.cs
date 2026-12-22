@@ -1,10 +1,8 @@
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;

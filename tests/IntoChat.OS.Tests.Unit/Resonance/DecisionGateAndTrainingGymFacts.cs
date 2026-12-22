@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using DigitalBrain;
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;

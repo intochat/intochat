@@ -1,8 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using IntoChat.OS.UI;
+using IntoChat.OS.Access;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static IntoChat.OS.UI.Kit;

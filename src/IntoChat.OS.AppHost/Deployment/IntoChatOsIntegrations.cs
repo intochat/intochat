@@ -1,5 +1,5 @@
 using System.Collections.Frozen;
-using DigitalBrain.Deployment.Pulumi;
+using IntoChat.OS.Deployment.Pulumi;
 using Pulumi;
 
 namespace IntoChat.OS.Deployment;

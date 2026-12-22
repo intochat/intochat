@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 

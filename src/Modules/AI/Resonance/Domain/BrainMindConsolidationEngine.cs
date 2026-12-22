@@ -1,5 +1,5 @@
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 

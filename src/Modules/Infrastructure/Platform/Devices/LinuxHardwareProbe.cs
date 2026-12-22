@@ -41,7 +41,7 @@ internal static partial class LinuxHardwareProbe
             accs.Add(Accelerator.Cuda);
             return 0;
         }
-        if (!Directory.Exists(procNvidiaRoot) || !Directory.EnumerateDirectories(procNvidiaRoot).Any()) { return 0; }
+        if (!System.IO.Directory.Exists(procNvidiaRoot) || !System.IO.Directory.EnumerateDirectories(procNvidiaRoot).Any()) { return 0; }
         accs.Add(Accelerator.Cuda);
         var nvml = new NvmlAndPowerTelemetryProbe().ReadGpuTelemetry(pciRoot, procNvidiaRoot);
         if (nvml is { TotalVramBytes: > 0 }) { return nvml.TotalVramBytes; }
@@ -53,10 +53,10 @@ internal static partial class LinuxHardwareProbe
     {
         var vramBytes = initialVram;
         var hasRenderNode = false;
-        if (!Directory.Exists(drmRoot)) { return (vramBytes, false); }
+        if (!System.IO.Directory.Exists(drmRoot)) { return (vramBytes, false); }
         try
         {
-            foreach (var entry in Directory.EnumerateDirectories(drmRoot))
+            foreach (var entry in System.IO.Directory.EnumerateDirectories(drmRoot))
             {
                 var name = Path.GetFileName(entry);
                 if (name.StartsWith("renderD", StringComparison.Ordinal)) { hasRenderNode = true; }
@@ -88,8 +88,8 @@ internal static partial class LinuxHardwareProbe
     }
 
     private static bool HasNpuDevice(string devAccelRoot)
-        => (Directory.Exists(devAccelRoot) && Directory.EnumerateFileSystemEntries(devAccelRoot, "accel*").Any())
-            || (Directory.Exists("/sys/class/accel") && Directory.EnumerateFileSystemEntries("/sys/class/accel").Any());
+        => (System.IO.Directory.Exists(devAccelRoot) && System.IO.Directory.EnumerateFileSystemEntries(devAccelRoot, "accel*").Any())
+            || (System.IO.Directory.Exists("/sys/class/accel") && System.IO.Directory.EnumerateFileSystemEntries("/sys/class/accel").Any());
 
     private static bool HasVulkanLoader()
     {

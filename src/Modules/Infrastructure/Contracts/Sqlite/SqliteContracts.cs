@@ -1,4 +1,4 @@
-using DigitalBrain.Errors;
+using IntoChat.OS.Errors;
 
 namespace IntoChat.OS.Modules.Sqlite;
 

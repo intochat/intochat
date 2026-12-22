@@ -8,7 +8,6 @@ using IntoChat.OS.Apps.MediaGallery;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Apps.Usage;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Linear.Screens;
 
 namespace IntoChat.OS.Apps;

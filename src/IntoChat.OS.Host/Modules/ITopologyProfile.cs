@@ -1,4 +1,4 @@
-namespace DigitalBrain.Runtime.Orleans;
+namespace IntoChat.OS.Host.Orleans;
 
 public interface ITopologyProfile
 {

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.WebSockets;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 internal static class RelayBackoff
 {

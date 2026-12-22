@@ -1,4 +1,4 @@
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Signals.Watch;
 
 namespace IntoChat.OS.Host.Brains;
 

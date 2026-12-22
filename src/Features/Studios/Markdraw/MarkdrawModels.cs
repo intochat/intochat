@@ -1,5 +1,3 @@
-using DigitalBrain;
-
 namespace IntoChat.Markdraw;
 
 [GenerateSerializer, Alias("markdraw.element-summary")]

@@ -1,12 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Gating;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Operations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Gating;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.Plugins;
 
 namespace IntoChat.OS.Modules.Google.Drive;

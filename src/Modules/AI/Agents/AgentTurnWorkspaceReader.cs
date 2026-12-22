@@ -1,17 +1,15 @@
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Orleans;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 

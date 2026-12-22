@@ -2,7 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 
 namespace IntoChat.OS.Host.Webhooks;
 
@@ -40,7 +40,7 @@ public sealed class CloudflaredBinary(IEgress egress, string directory)
     {
         var asset = AssetFor() ?? throw new PlatformNotSupportedException("cloudflared publishes no binary for this platform.");
         var folder = Path.Combine(directory, Version);
-        Directory.CreateDirectory(folder);
+        System.IO.Directory.CreateDirectory(folder);
         var archive = Path.Combine(folder, asset);
         var executable = asset.EndsWith(".tgz", StringComparison.Ordinal) ? Path.Combine(folder, "cloudflared") : archive;
         if (!await HoldsAsync(archive, Pins[asset], cancellationToken).ConfigureAwait(false))

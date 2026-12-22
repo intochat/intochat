@@ -1,7 +1,6 @@
 using DigitalBrain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Social;
-using Microsoft.Extensions.Logging;
 using UnitAliasPrimitive = IntoChat.OS.Host.Primitives.UnitAlias;
 
 namespace IntoChat.OS.Apps.Creator;

@@ -2,12 +2,10 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Runtime;
-using Microsoft.Extensions.DependencyInjection;
-using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
@@ -76,7 +74,7 @@ public sealed class KernelInvocationSink(
     internal static Type? ContractOf(string name)
     {
         if (Contracts.TryGetValue(name, out var known)) { return known; }
-        var found = DigitalBrain.Runtime.Http.Surface.LoadedContracts.TryFindInterface(name);
+        var found = IntoChat.OS.Host.Http.Surface.LoadedContracts.TryFindInterface(name);
         if (found is not null) { Contracts.TryAdd(name, found); }
         return found;
     }

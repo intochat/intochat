@@ -3,10 +3,10 @@ using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-[DigitalBrain.Contracts.NeuronAlias("github.inbound"), DigitalBrain.Contracts.DefaultNeuronType("github")]
+[IntoChat.OS.Contracts.NeuronAlias("github.inbound"), IntoChat.OS.Contracts.DefaultNeuronType("github")]
 internal interface IGitHubInbound
 {
-    [DigitalBrain.Contracts.ReadOnlyCall] Task<GitHubRepository?> Coordinates();
+    [IntoChat.OS.Contracts.ReadOnlyCall] Task<GitHubRepository?> Coordinates();
 
     Task<WebhookOutcome> AcceptHook(GitHubHookDelivery delivery, CancellationToken cancellationToken = default);
 
@@ -18,7 +18,7 @@ internal interface IGitHubInbound
 
     Task Revoke(string reason);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<GitHubTwinResult> Query(GitHubTwinOp op, CancellationToken ct = default);
 
     Task<GitHubTwinResult> Mutate(GitHubTwinOp op, CancellationToken ct = default);

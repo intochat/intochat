@@ -1,8 +1,6 @@
 using System.Text.RegularExpressions;
 using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Host.Execution;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace IntoChat.OS.Kernel.Infra;

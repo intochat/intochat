@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
 {

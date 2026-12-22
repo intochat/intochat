@@ -1,5 +1,4 @@
-using DigitalBrain.Operations;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.Apps;

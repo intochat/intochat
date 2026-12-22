@@ -1,4 +1,4 @@
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class TestOSOptions
 {

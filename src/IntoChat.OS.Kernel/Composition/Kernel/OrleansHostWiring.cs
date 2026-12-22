@@ -1,8 +1,4 @@
-using DigitalBrain.Modules.Configuration;
-using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Cluster;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using IntoChat.OS.Host.Cluster;
 
@@ -10,15 +6,15 @@ namespace IntoChat.OS.Kernel.Composition.Kernel;
 
 public static class OrleansHostWiring
 {
-    public static IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> TopologyProfiles { get; } = [];
+    public static IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> TopologyProfiles { get; } = [];
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         SovereignStorageHosting.ConfigureSovereignOrleansStores(services, configuration);
         services.TryAddSingleton<Operations.ILocalProcessProbe, Operations.SystemLocalProcessProbe>();
-        services.TryAddSingleton<DigitalBrain.Operations.IOperationDriverLifetime>(provider =>
-            new Operations.LocalOperationDriverLifetime(provider.GetService<DigitalBrain.Identity.Local.Machine.MachineId>(),
+        services.TryAddSingleton<IntoChat.OS.Operations.IOperationDriverLifetime>(provider =>
+            new Operations.LocalOperationDriverLifetime(provider.GetService<IntoChat.OS.Host.Machine.MachineId>(),
                 provider.GetRequiredService<Operations.ILocalProcessProbe>(),
                 provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Operations.LocalOperationDriverLifetime>>()));
         services.TryAddSingleton(TimeProvider.System);

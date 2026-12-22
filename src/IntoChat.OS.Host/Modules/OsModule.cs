@@ -1,10 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,13 +18,13 @@ public sealed class OsModule
     [ModuleInitializer]
     public static void InitializeConfigurationRoot()
     {
-        DigitalBrain.Modules.Configuration.ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
+        IntoChat.OS.Modules.Configuration.ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
         Configuration.IntoChatOSHostConventions.EnsureRegistered();
     }
 #pragma warning restore CA2255
 
     private OsModule([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] Type type, ModuleId id, bool requiresContainer, int order, string? licenseProduct,
-        Assembly? contracts, Type? neurons, IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> topologyProfiles,
+        Assembly? contracts, Type? neurons, IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> topologyProfiles,
         IReadOnlyList<IntegrationSchema>? integrationSchemas = null)
     {
         Type = type;
@@ -46,7 +46,7 @@ public sealed class OsModule
     public string? LicenseProduct { get; }
     public Assembly? Contracts { get; }
     public Type? Neurons { get; }
-    public IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> TopologyProfiles { get; }
+    public IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> TopologyProfiles { get; }
     public IReadOnlyList<IntegrationSchema> IntegrationSchemas { get; init; } = [];
     private object? _runtime;
 
@@ -156,7 +156,7 @@ public sealed class OsModule
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Value-type setting default check allocates zero-initialized struct without invoking constructors.")]
     private static void ValidateOptions<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TOptions>(TOptions options, string moduleId) where TOptions : class
     {
-        List<DigitalBrain.Modules.Validation.ValidationIssue> issues = [];
+        List<IntoChat.OS.Modules.Validation.ValidationIssue> issues = [];
         foreach (var property in typeof(TOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (property.GetCustomAttribute<SettingAttribute>() is not { Required: true }) { continue; }
@@ -169,12 +169,12 @@ public sealed class OsModule
                 issues.Add(new($"{ModuleOptionsSerialization.OptionsKey(moduleId)}:{property.Name}", "required", "A value is required."));
             }
         }
-        if (issues.Count != 0) { throw new DigitalBrain.Modules.Validation.ModuleValidationException([.. issues]); }
+        if (issues.Count != 0) { throw new IntoChat.OS.Modules.Validation.ModuleValidationException([.. issues]); }
         try { ((IModuleOptions)options).Validate(); }
-        catch (DigitalBrain.Modules.Validation.ModuleValidationException failure)
+        catch (IntoChat.OS.Modules.Validation.ModuleValidationException failure)
         {
             var prefix = ModuleOptionsSerialization.OptionsKey(moduleId);
-            throw new DigitalBrain.Modules.Validation.ModuleValidationException([.. failure.Issues.Select(issue => issue with
+            throw new IntoChat.OS.Modules.Validation.ModuleValidationException([.. failure.Issues.Select(issue => issue with
             {
                 Path = issue.Path.Length == 0 ? prefix
                     : issue.Path.Equals(prefix, StringComparison.Ordinal) || issue.Path.StartsWith(prefix + ":", StringComparison.Ordinal)
@@ -202,7 +202,7 @@ public sealed class OsModule
         var owned = selected.Select(static module => module.Type).Concat(selected.Select(static module => module.Neurons).OfType<Type>()).ToHashSet();
         foreach (var type in neuronModules.Distinct())
         {
-            if (!owned.Add(type) || !typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type)) { continue; }
+            if (!owned.Add(type) || !typeof(IntoChat.OS.Modules.Module).IsAssignableFrom(type)) { continue; }
             if (type.GetCustomAttribute<ModuleAttribute>() is null) { continue; }
             var hosted = FromDigital(type);
             hosted.BindOptions(services);
@@ -226,9 +226,9 @@ public sealed class OsModule
     private static Type NeuronsOf([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
         => type.GetProperty("Neurons", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) as Type ?? type;
 
-    private static IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> Profiles([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
+    private static IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> Profiles([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
         => type.GetProperty("TopologyProfiles", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null)
-            as IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> ?? [];
+            as IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> ?? [];
 
     private static IEnumerable<IntegrationSchema> Declared([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] Type module, string member)
     {

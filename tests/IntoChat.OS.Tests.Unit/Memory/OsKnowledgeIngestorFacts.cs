@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Memory;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Memory;
 

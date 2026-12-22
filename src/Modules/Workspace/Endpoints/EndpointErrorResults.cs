@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.OS.Modules.Apps;

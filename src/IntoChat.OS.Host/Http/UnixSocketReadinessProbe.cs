@@ -34,10 +34,10 @@ public static class UnixSocketReadinessProbe
     }
 
     public static SocketsHttpHandler CreateUnixSocketsHttpHandler(string socketPath)
-        => DigitalBrain.Capabilities.Http.Egress.UnixSocketHandler(socketPath);
+        => IntoChat.OS.Capabilities.Http.Egress.UnixSocketHandler(socketPath);
 
     public static HttpClient CreateUnixHttpClient(string socketPath)
-        => DigitalBrain.Capabilities.Http.Egress.OwnedUnixSocketClient(socketPath);
+        => IntoChat.OS.Capabilities.Http.Egress.OwnedUnixSocketClient(socketPath);
 
     public static bool IsListening(string socketPath)
     {

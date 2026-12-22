@@ -1,8 +1,6 @@
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Flutter.WebBrowser.Signals;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;

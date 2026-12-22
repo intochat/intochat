@@ -1,9 +1,6 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Kernel.Composition.Kernel;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Cluster;
 using IntoChat.OS.Host.Modules;
@@ -23,7 +20,7 @@ public sealed class OrleansModule : Module, IOsModule
         Provides: [],
         Requires: [],
         Needs: [],
-        Settings: [Setting.Of<OrleansOptions>(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(OrleansIntegrationNames.Id))],
+        Settings: [Setting.Of<OrleansOptions>(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(OrleansIntegrationNames.Id))],
         Secrets: []);
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For(OrleansIntegrationNames.Id, "Orleans");
@@ -34,7 +31,7 @@ public sealed class OrleansModule : Module, IOsModule
         Signals = [typeof(ClusterChanged)],
     };
 
-    public IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> TopologyProfiles => OrleansHostWiring.TopologyProfiles;
+    public IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> TopologyProfiles => OrleansHostWiring.TopologyProfiles;
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

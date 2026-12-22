@@ -9,17 +9,10 @@ Comprehensive verification for Wave 2 Flagships #2 & #3:
 */
 using System.Reflection;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Storage;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Settings.Sections;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Tests.Unit.UI;
 

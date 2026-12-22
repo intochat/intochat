@@ -1,6 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;

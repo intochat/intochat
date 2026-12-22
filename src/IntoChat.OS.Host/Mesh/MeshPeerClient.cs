@@ -4,11 +4,11 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Invocation;
 
-namespace DigitalBrain.Runtime.Http.Mesh;
+namespace IntoChat.OS.Host.Mesh;
 
 public sealed class MeshPeerClient
 {

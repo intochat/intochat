@@ -1,7 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Aspire.Hosting;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Hosting;
 

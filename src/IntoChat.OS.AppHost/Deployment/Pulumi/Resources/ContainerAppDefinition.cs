@@ -1,7 +1,6 @@
 using Pulumi;
-using Pulumi.AzureNative.App;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record ContainerVolumeMount(string VolumeName, string StorageName, string MountPath);
 

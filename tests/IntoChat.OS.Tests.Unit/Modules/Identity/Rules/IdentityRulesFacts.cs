@@ -1,16 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Directory;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
-using IntoChat.OS.Authority.Identity;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Directory;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Secrets;
-using IntoChat.OS.Modules.Identity.Accounts;
 
 namespace IntoChat.OS.Authority.Rules;
 
@@ -58,10 +52,10 @@ public sealed class IdentityRulesFacts
     public async Task VaultNeuronRefusesNonOwnerStore()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>(
-            new DigitalBrain.Identity.Local.Custody.ConfiguredMasterKeyCustody(System.Text.Encoding.UTF8.GetBytes("test-master-key-rules")));
-        await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider()).Register<DigitalBrain.Identity.Local.Vault.VaultNeuron>();
-        var vault = os.Get<DigitalBrain.Identity.Local.Vault.IVault>(new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Vault.IVault.Type, "alice"));
+        services.AddSingleton<IntoChat.OS.Host.Custody.IMasterKeyCustody>(
+            new IntoChat.OS.Host.Custody.ConfiguredMasterKeyCustody(System.Text.Encoding.UTF8.GetBytes("test-master-key-rules")));
+        await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider()).Register<IntoChat.OS.Host.Vault.VaultNeuron>();
+        var vault = os.Get<IntoChat.OS.Host.Vault.IVault>(new NeuronId(new BrainId("system"), IntoChat.OS.Host.Vault.IVault.Type, "alice"));
 
         using var bob = os.Edge.Enter(os.Edge.RelayedPerson("bob", "bob", new BrainId("system")));
         await Assert.ThrowsAsync<InvalidOperationException>(() => vault.Set("api", "API", "secret"));

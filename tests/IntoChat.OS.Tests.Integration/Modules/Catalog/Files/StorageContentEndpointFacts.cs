@@ -2,12 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Http.Storage;
-using DigitalBrain.Testing.Conformance;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Host.Http.Storage;
 
-namespace DigitalBrain.Runtime.Http.Tests.Integration;
+namespace IntoChat.OS.Host.Http.Tests.Integration;
 
 public sealed class StorageContentEndpointFacts
 {
@@ -197,7 +196,7 @@ public sealed class StorageContentEndpointFacts
 
         var approved = host.Book.Park("b1", StorageContentHost.Key, host.Storage.Inner.Root, "notes.txt");
         host.Book.MarkStarted(approved.PlanId);
-        Assert.True(host.Book.Approve(approved.PlanId, DigitalBrain.Testing.TestCallers.Owner()));
+        Assert.True(host.Book.Approve(approved.PlanId, IntoChat.OS.Testing.TestCallers.Owner()));
         var ticket = await host.Ticket(folder, "notes.txt", approved.PlanId);
         using var mismatch = host.Upload(host.Content(folder, "other.txt"), ticket, "z"u8.ToArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.SendAsync(mismatch, TestContext.Current.CancellationToken)).StatusCode);

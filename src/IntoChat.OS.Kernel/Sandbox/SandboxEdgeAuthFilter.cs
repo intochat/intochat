@@ -2,8 +2,6 @@ using DigitalBrain;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
@@ -79,9 +77,9 @@ internal static partial class SandboxEdgeEndpoints
             tokens,
             out identity);
 
-    private static async Task<DigitalBrain.Access.Caller?> CreateEdgeCallerAsync(VerifiedAppToken identity, IServiceProvider services)
+    private static async Task<IntoChat.OS.Access.Caller?> CreateEdgeCallerAsync(VerifiedAppToken identity, IServiceProvider services)
     {
-        var edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
+        var edge = services.GetService<IntoChat.OS.Access.EdgeAuthority>();
         if (edge is null)
         {
             return null;

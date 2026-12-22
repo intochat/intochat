@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Signals.Watch;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 

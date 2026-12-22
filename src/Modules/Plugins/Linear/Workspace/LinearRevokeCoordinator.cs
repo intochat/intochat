@@ -1,7 +1,6 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Integrations;
 using Microsoft.Extensions.Logging;

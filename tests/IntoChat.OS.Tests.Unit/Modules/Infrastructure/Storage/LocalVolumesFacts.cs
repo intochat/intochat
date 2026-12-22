@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 
 namespace IntoChat.OS.Modules.LocalDisk.Tests.Unit;
 

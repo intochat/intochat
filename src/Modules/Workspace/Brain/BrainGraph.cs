@@ -1,4 +1,4 @@
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using AppGrainType = IntoChat.OS.Host.Primitives.AppGrainType;
 using IntoChat.OS.Modules.Apps.Scripts;

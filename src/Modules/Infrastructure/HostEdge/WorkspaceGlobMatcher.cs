@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Infrastructure.HostEdge;

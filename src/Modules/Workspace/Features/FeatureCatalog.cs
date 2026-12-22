@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Components;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

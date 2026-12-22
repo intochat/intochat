@@ -1,10 +1,10 @@
 using System.Reflection;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.LocalDisk;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Routing;
@@ -15,12 +15,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
 [Module(ManifestName)]
-public sealed class WindowsModule : DigitalBrain.Modules.Module, IHttpModule
+public sealed class WindowsModule : IntoChat.OS.Modules.Module, IHttpModule
 {
     internal const string ManifestName = "windows";
 
     public static ModuleManifest Manifest { get; } = new(
-        Provides: [DigitalBrain.Capabilities.Capability.Storage.V1],
+        Provides: [IntoChat.OS.Capabilities.Capability.Storage.V1],
         Requires: [],
         Needs: [],
         Settings: [Setting.Of<WindowsOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
@@ -40,7 +40,7 @@ public sealed class WindowsModule : DigitalBrain.Modules.Module, IHttpModule
     {
         ArgumentNullException.ThrowIfNull(services);
         _ = configuration;
-        DigitalBrain.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
+        IntoChat.OS.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.TryAddSingleton<ConfinedDiskCoordinator>();
         services.TryAddSingleton<WindowsFolderWatcher>();
         services.AddHostedService(static sp => sp.GetRequiredService<WindowsFolderWatcher>());

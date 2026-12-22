@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;

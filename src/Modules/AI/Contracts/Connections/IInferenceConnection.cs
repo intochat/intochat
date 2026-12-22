@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.AI.Connections;

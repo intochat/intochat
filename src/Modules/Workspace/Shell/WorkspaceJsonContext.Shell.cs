@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Invocation;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Apps.Spaces;
@@ -106,7 +105,7 @@ namespace IntoChat.OS.Modules.Apps;
 [JsonSerializable(typeof(EnclaveAttestationProofWire))]
 [JsonSerializable(typeof(ComputeSummaryResponse))]
 [JsonSerializable(typeof(PublishedView))]
-[JsonSerializable(typeof(DigitalBrain.UI.View))]
+[JsonSerializable(typeof(IntoChat.OS.UI.View))]
 [JsonSerializable(typeof(WebBrowserView))]
 [JsonSerializable(typeof(WorkspaceCommandRequest))]
 [JsonSerializable(typeof(WorkspaceState))]

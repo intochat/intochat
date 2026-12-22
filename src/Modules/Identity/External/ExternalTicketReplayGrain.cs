@@ -22,7 +22,7 @@ internal sealed class ExternalTicketReplayGrain(
     {
         var now = clock.GetUtcNow();
         if (string.IsNullOrWhiteSpace(jti) || jti.Length > 128 || expiresAt <= now ||
-            expiresAt > now.AddSeconds(DigitalBrain.Capabilities.Identity.ExternalSignInTicket.LifetimeSeconds))
+            expiresAt > now.AddSeconds(IntoChat.OS.Capabilities.Identity.ExternalSignInTicket.LifetimeSeconds))
         {
             return false;
         }

@@ -1,4 +1,4 @@
-using DigitalBrain.Brains;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.Postgres.Tables;
 using IntoChat.OS.Tests.Support.Conformance;
 using IntoChat.OS.Tests.Support.Fakes.Postgres;

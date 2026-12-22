@@ -1,23 +1,22 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
+using IntoChat.OS.Capabilities.Connections.Connectors;
 
 namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 
 public sealed class ModuleSecretProjectionFacts
 {
-    [DigitalBrain.Modules.Module("dual-secrets")]
-    private sealed class DualSecretsModule : DigitalBrain.Modules.Module
+    [IntoChat.OS.Modules.Module("dual-secrets")]
+    private sealed class DualSecretsModule : IntoChat.OS.Modules.Module
     {
         public static IntegrationSchema Integration { get; } = new("dual-oauth", "Dual OAuth", ["ClientId", "ClientSecret"], []);
 
-        public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+        public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new(
             Provides: [],
             Requires: [],
             Needs: [],
             Settings: [],
-            Secrets: [DigitalBrain.Modules.Secret.Named("signing-key")]);
+            Secrets: [IntoChat.OS.Modules.Secret.Named("signing-key")]);
     }
 
     [Fact]

@@ -1,8 +1,6 @@
 using System.Reflection;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.Apps.Tests;
 

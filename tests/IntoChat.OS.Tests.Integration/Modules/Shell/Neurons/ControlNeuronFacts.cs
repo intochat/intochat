@@ -1,7 +1,5 @@
 using IntoChat.OS.Tests;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.Flutter.Tests;

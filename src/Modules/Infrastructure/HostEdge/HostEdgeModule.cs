@@ -1,5 +1,5 @@
 using System.Reflection;
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;
@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
 
 [Module(ManifestName)]
-public sealed class HostEdgeModule : DigitalBrain.Modules.Module
+public sealed class HostEdgeModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "host-edge";
 

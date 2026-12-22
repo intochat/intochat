@@ -1,10 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Contracts;
-using DigitalBrain.Errors;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Errors;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Infrastructure.HostEdge;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;

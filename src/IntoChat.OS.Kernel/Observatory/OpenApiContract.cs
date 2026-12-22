@@ -1,11 +1,6 @@
 using Grpc.AspNetCore.Server;
 using IntoChat.OS.Host.Configuration;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
 
 namespace IntoChat.OS.Kernel.Http;

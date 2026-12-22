@@ -118,7 +118,7 @@ internal sealed class JsonFileDevicePreferenceStore : IDevicePreferenceStore, ID
         var directory = Path.GetDirectoryName(FilePath);
         if (!string.IsNullOrEmpty(directory))
         {
-            Directory.CreateDirectory(directory);
+            System.IO.Directory.CreateDirectory(directory);
         }
 
         var tempPath = $"{FilePath}.{Guid.NewGuid():N}.tmp";

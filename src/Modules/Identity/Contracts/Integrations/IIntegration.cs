@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using Orleans.Concurrency;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Integrations;

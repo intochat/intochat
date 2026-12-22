@@ -1,7 +1,7 @@
 using System.IO.Hashing;
 using System.Numerics.Tensors;
 using System.Text;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;

@@ -1,8 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using IntoChat.OS.UI;
+using IntoChat.OS.Contracts;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps;

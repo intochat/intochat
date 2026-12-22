@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Identity.Local.Machine;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

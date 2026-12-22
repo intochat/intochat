@@ -1,8 +1,7 @@
 using System.Security.Claims;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Runtime.Http;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

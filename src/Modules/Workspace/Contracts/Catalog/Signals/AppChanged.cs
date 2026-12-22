@@ -1,6 +1,6 @@
 namespace IntoChat.OS.Modules.Apps.Signals;
 
-[DigitalBrain.Signal("apps.app-changed2")]
+[IntoChat.OS.Signal("apps.app-changed2")]
 public sealed record AppChanged(
     string Name,
     string Version,

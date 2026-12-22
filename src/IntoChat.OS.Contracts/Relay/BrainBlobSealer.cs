@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public static class BrainBlobSealer
 {

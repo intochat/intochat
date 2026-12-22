@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.UI;
 

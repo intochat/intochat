@@ -1,10 +1,9 @@
-using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Media;
 
-internal abstract class MediaNeuron : DigitalBrain.Neurons.Neuron
+internal abstract class MediaNeuron : IntoChat.OS.Neurons.Neuron
 {
     public const int MaxPayloadBytes = 8 * 1024 * 1024;
 
@@ -45,7 +44,7 @@ internal abstract class MediaNeuron : DigitalBrain.Neurons.Neuron
     }
 }
 
-[DigitalBrain.Neurons.Neuron("imagegeneratorneuron")]
+[IntoChat.OS.Neurons.Neuron("imagegeneratorneuron")]
 internal sealed class ImageGeneratorNeuron(IServiceProvider services) : MediaNeuron, IImageGenerator
 {
     public async Task<MediaCapabilities> Describe()
@@ -67,7 +66,7 @@ internal sealed class ImageGeneratorNeuron(IServiceProvider services) : MediaNeu
         }, result => new ImageGenerated(result.OperationId, result.Model));
 }
 
-[DigitalBrain.Neurons.Neuron("embeddingneuron")]
+[IntoChat.OS.Neurons.Neuron("embeddingneuron")]
 internal sealed class EmbeddingNeuron(IServiceProvider services) : MediaNeuron, IEmbeddingModel
 {
     public Task<MediaCapabilities> Describe() => Task.FromResult(Capabilities(MediaOperation.Embedding,

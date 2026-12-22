@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Brains;
+using IntoChat.OS.Brains;
 
 namespace IntoChat.OS.Modules.Postgres.Tables;
 

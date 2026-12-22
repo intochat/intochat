@@ -5,7 +5,7 @@ using System.Text;
 using Pulumi;
 using Pulumi.AzureNative.Authorization;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public enum AzureRbacRole
 {

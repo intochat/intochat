@@ -1,9 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Units;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.Logging;

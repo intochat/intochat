@@ -1,7 +1,7 @@
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;

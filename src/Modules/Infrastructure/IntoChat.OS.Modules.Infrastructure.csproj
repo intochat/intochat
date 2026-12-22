@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

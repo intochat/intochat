@@ -2,8 +2,9 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
@@ -125,8 +126,27 @@ public sealed class OrleansDigitalBrainNeuronInvoker(
                 => new TaskCanceledException(message),
             "System.TimeoutException" or nameof(TimeoutException)
                 => new TimeoutException(message),
+            "IntoChat.OS.Units.ActivationRefusedException" or nameof(IntoChat.OS.Units.ActivationRefusedException)
+                => ReconstructActivationRefused(message),
+            "IntoChat.OS.Invocation.BindingException" or nameof(BindingException)
+                => new BindingException(message),
             _ => new InvalidOperationException(
                 $"Neuron '{target}' failed '{call.Contract}.{call.Method}' ({reply.ErrorType ?? "Error"}): {reply.ErrorMessage}"),
         };
+    }
+
+    private static IntoChat.OS.Units.ActivationRefusedException ReconstructActivationRefused(string message)
+    {
+        const string prefix = "The activation was refused: ";
+        if (message.StartsWith(prefix, StringComparison.Ordinal) && message.EndsWith('.'))
+        {
+            var reason = message[prefix.Length..^1];
+            if (!string.IsNullOrWhiteSpace(reason))
+            {
+                return new IntoChat.OS.Units.ActivationRefusedException(reason, message);
+            }
+        }
+
+        return new IntoChat.OS.Units.ActivationRefusedException(IntoChat.OS.Units.ActivationRefusedException.Unspecified, message);
     }
 }

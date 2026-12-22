@@ -1,12 +1,10 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

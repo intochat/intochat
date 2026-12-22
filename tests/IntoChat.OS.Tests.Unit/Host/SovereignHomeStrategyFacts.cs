@@ -1,4 +1,4 @@
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.Extensions.Configuration;

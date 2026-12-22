@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
 

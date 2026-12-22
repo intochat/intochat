@@ -1,5 +1,4 @@
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Flutter;

@@ -1,7 +1,6 @@
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Secrets;
 
 namespace IntoChat.OS.Modules.AI.Tests;
 

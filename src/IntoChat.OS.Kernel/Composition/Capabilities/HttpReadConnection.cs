@@ -1,14 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using IntoChat.OS.Host.Connections;
 
@@ -53,7 +51,7 @@ public sealed record HttpConnectionState : ConnectionState
 [Neuron(IHttpConnection.TypeName, State = "http")]
 internal sealed class HttpReadConnection(
     IHttpClientFactory? clients = null,
-    DigitalBrain.Capabilities.Compute.ICostMeter? meter = null) : ConnectionNeuron<HttpConnectionState>, IHttpRead, IHttpConnection
+    IntoChat.OS.Capabilities.Compute.ICostMeter? meter = null) : ConnectionNeuron<HttpConnectionState>, IHttpRead, IHttpConnection
 {
     public Task<string[]> AllowedHosts() => Task.FromResult<string[]>([.. Snapshot.AllowedHosts]);
 
@@ -78,11 +76,11 @@ internal sealed class HttpReadConnection(
         if (meter is not null)
         {
             await meter.RecordAsync(
-                DigitalBrain.Capabilities.Compute.CostKind.Http,
+                IntoChat.OS.Capabilities.Compute.CostKind.Http,
                 IHttpConnection.TypeName,
                 bytesRead,
                 "bytes",
-                DigitalBrain.Capabilities.Compute.Funding.Local,
+                IntoChat.OS.Capabilities.Compute.Funding.Local,
                 Guid.NewGuid().ToString("N"),
                 ct).ConfigureAwait(true);
         }

@@ -1,7 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Testing;
-using Xunit;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 

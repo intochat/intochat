@@ -1,6 +1,6 @@
 using System.Reflection;
 using Azure.Storage.Blobs;
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody;
@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.RelateDb;
 
 [Module(ManifestName)]
-public sealed class RelateDbModule : DigitalBrain.Modules.Module
+public sealed class RelateDbModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "relate";
     internal const string AllowInCloudKey = "IntoChatOS:Modules:relate:AllowInCloud";

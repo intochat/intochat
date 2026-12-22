@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net.WebSockets;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 internal sealed class BrainRelayWebSocketStream(
     string basePrefix,

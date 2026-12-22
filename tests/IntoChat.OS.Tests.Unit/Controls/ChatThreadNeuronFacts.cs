@@ -1,10 +1,9 @@
 using System.Text.Json;
-using DigitalBrain.Testing;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;
@@ -111,7 +110,7 @@ public sealed class ChatThreadNeuronFacts
         }
 
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", ControlHarness.Brain));
-        await using var os = DigitalBrain.Testing.TestOS.Local();
+        await using var os = IntoChat.OS.Testing.TestOS.Local();
         os.Register<ThreadParent>().Register<ChatThreadNeuron>();
         var parent = new NeuronId(ControlHarness.Brain, "test.thread-parent", "p");
         var childScreen = os.Get<IScreen>(new NeuronId(ControlHarness.Brain, "control.chatThread", ScreenExtensions.ChildAddress(parent, "conversation")));

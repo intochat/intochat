@@ -1,9 +1,7 @@
 using System.Reflection;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Tools;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
-namespace DigitalBrain.Capabilities.Tools.Tests.Unit;
+namespace IntoChat.OS.Capabilities.Tools.Tests.Unit;
 
 public sealed class ToolCapabilityFacts
 {

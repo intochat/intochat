@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 
@@ -30,9 +29,9 @@ internal static class CapabilityGrantPolicy
 
     public static bool IsSecretTypeName(string? @namespace)
         => @namespace is not null
-            && (@namespace.StartsWith("DigitalBrain.Capabilities.Secrets", StringComparison.Ordinal)
-                || @namespace.StartsWith("DigitalBrain.Capabilities.Connections.Sealing", StringComparison.Ordinal)
-                || @namespace.StartsWith("DigitalBrain.Identity.Local.Vault", StringComparison.Ordinal));
+            && (@namespace.StartsWith("IntoChat.OS.Capabilities.Secrets", StringComparison.Ordinal)
+                || @namespace.StartsWith("IntoChat.OS.Capabilities.Connections.Sealing", StringComparison.Ordinal)
+                || @namespace.StartsWith("IntoChat.OS.Host.Vault", StringComparison.Ordinal));
 
     public static CallDecision? Evaluate(Caller? caller, CallRequest request, Member? member, IReadOnlyList<Grant> grants)
     {

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Invocation;
-using DigitalBrain.Signals;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Signals;
 
 namespace IntoChat.OS.Host.Runtime;
 

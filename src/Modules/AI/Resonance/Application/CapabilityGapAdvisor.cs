@@ -1,6 +1,5 @@
 using System.Diagnostics;
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -127,7 +126,7 @@ public sealed class CapabilityGapAdvisor
     {
         if (services?.GetService<INeuronProxies>() is not { } proxies) { return null; }
         try { return proxies.Get<IMarketplace>(new NeuronId(new BrainId("owner"), "apps.marketplace", IMarketplace.Key)); }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
     }
 
     private static async Task<CapabilityCandidate?> SelectFirstUninstalledAsync(

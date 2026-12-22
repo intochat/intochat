@@ -1,6 +1,5 @@
 using System.Threading.Channels;
-using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

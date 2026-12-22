@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Scripting;
+using IntoChat.OS.Kernel;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Scripts;

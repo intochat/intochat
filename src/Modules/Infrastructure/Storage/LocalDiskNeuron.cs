@@ -1,9 +1,8 @@
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Capabilities.Storage.Gating;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Gating;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Host.Primitives;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,16 +15,16 @@ internal sealed class LocalDiskState
     public string[] RootPaths { get; set; } = [];
 }
 
-[DigitalBrain.Signal("local-disk.roots")]
+[IntoChat.OS.Signal("local-disk.roots")]
 internal sealed record LocalDiskRootsChanged(string Action) : DigitalBrain.Signal;
 
-[DigitalBrain.Neurons.Neuron("local-disk", State = "local-disk")]
+[IntoChat.OS.Neurons.Neuron("local-disk", State = "local-disk")]
 internal sealed class LocalDiskNeuron(
     IOperations operations,
     IConfirmations? confirmations = null,
     IStorageWriteAuthorizer? authorizer = null,
     ConfinedDiskCoordinator? coordinator = null,
-    ILogger<LocalDiskNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<LocalDiskState>, ILocalDisk, IStorage
+    ILogger<LocalDiskNeuron>? logger = null) : IntoChat.OS.Neurons.Neuron<LocalDiskState>, ILocalDisk, IStorage
 {
     internal const string TypeName = "local-disk";
     internal const string KeyName = "main";
@@ -167,8 +166,8 @@ internal sealed class LocalDiskNeuron(
         var caller = RequireSameBrain(Refused);
         var allowed = caller.Actor switch
         {
-            DigitalBrain.Access.Actor.Person => caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent,
-            DigitalBrain.Access.Actor.Module or DigitalBrain.Access.Actor.Kernel => true,
+            IntoChat.OS.Access.Actor.Person => caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent,
+            IntoChat.OS.Access.Actor.Module or IntoChat.OS.Access.Actor.Kernel => true,
             _ => false,
         };
         if (!allowed)

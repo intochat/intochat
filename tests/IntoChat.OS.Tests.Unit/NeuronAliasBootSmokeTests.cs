@@ -1,13 +1,12 @@
 using System.Reflection;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit;
 
@@ -72,7 +71,7 @@ public sealed class NeuronAliasBootSmokeTests
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["IntoChatOS:Topology"] = "cloud",
-                    [$"{DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("devices")}:LlamaCpp:ModelDirectory"] = tempDir,
+                    [$"{IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("devices")}:LlamaCpp:ModelDirectory"] = tempDir,
                 })
                 .Build();
 

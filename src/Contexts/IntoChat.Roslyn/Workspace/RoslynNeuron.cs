@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
@@ -10,7 +9,7 @@ internal sealed class RoslynNeuron(
     IServiceProvider? services = null,
     IRoslynSandboxBridge? bridge = null,
     TimeProvider? clock = null)
-    : DigitalBrain.Neurons.Neuron<RoslynState>, IRoslyn
+    : IntoChat.OS.Neurons.Neuron<RoslynState>, IRoslyn
 {
     internal const string Type = "microsoft.roslyn";
     internal const string SystemBrain = "system";
@@ -73,7 +72,7 @@ internal sealed class RoslynNeuron(
         return await CommitWorkspaceStateAsync(path, (Current?.Generation ?? 0) + 1, status).ConfigureAwait(true);
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public async Task<WorkspaceSnapshot> Read()
     {
         var live = await ReadLiveStatusAsync(CancellationToken.None).ConfigureAwait(true);
@@ -87,19 +86,19 @@ internal sealed class RoslynNeuron(
             live.ReloadNeeded);
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<SymbolSearchResult> FindSymbols(SymbolSearch query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceFindSymbols, query, RoslynWireJsonContext.Default.SymbolSearch, RoslynWireJsonContext.Default.SymbolSearchResult, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<ReferenceSearchResult> References(ReferenceSearch query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceReferences, query, RoslynWireJsonContext.Default.ReferenceSearch, RoslynWireJsonContext.Default.ReferenceSearchResult, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<DiagnosticsResult> Diagnostics(DiagnosticsQuery query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceDiagnostics, query, RoslynWireJsonContext.Default.DiagnosticsQuery, RoslynWireJsonContext.Default.DiagnosticsResult, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public async Task<SolutionMap> Map(MapQuery query, CancellationToken cancellationToken = default)
     {
         var live = await ReadLiveStatusAsync(cancellationToken).ConfigureAwait(true);
@@ -112,23 +111,23 @@ internal sealed class RoslynNeuron(
             new WorkspaceStatus(live.Phase, live.SolutionPath, live.ProjectCount, live.DocumentCount, live.Detail, live.ReloadNeeded));
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<Skeleton> Skeleton(SkeletonQuery query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceSkeleton, query, RoslynWireJsonContext.Default.SkeletonQuery, RoslynWireJsonContext.Default.Skeleton, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<MemberSource> Member(MemberQuery query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceMember, query, RoslynWireJsonContext.Default.MemberQuery, RoslynWireJsonContext.Default.MemberSource, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<CallersResult> Callers(CallersQuery query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceCallers, query, RoslynWireJsonContext.Default.CallersQuery, RoslynWireJsonContext.Default.CallersResult, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<SymbolSearchResult> Implementations(ImplementationsQuery query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceImplementations, query, RoslynWireJsonContext.Default.ImplementationsQuery, RoslynWireJsonContext.Default.SymbolSearchResult, cancellationToken);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<SymbolSearchResult> Derived(DerivedQuery query, CancellationToken cancellationToken = default)
         => CallBridge(RoslynBridgeOperations.WorkspaceDerived, query, RoslynWireJsonContext.Default.DerivedQuery, RoslynWireJsonContext.Default.SymbolSearchResult, cancellationToken);
 
@@ -181,7 +180,7 @@ internal sealed class RoslynNeuron(
 }
 
 [GenerateSerializer, Alias("coding.roslyn-state")]
-[DigitalBrain.State.ExportableState]
+[IntoChat.OS.State.ExportableState]
 internal sealed class RoslynState
 {
     [Id(0)] public WorkspaceState? Workspace { get; init; }

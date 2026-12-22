@@ -1,6 +1,6 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Workspace.Behaviors;

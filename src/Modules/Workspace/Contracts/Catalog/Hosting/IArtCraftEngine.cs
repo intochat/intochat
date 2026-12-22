@@ -1,6 +1,6 @@
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Contracts.NeuronAlias("apps.artcraft-engine"), DigitalBrain.Contracts.DefaultNeuronType("apps.artcraft-engine")]
+[IntoChat.OS.Contracts.NeuronAlias("apps.artcraft-engine"), IntoChat.OS.Contracts.DefaultNeuronType("apps.artcraft-engine")]
 public interface IArtCraftEngine
 {
     Task<ArtCraftEngineResult> Execute(

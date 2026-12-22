@@ -1,4 +1,3 @@
-using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.Treg;
 

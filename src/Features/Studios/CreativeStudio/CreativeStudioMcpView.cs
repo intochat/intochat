@@ -1,9 +1,8 @@
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Features.Studios.Shared;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.CreativeStudio;

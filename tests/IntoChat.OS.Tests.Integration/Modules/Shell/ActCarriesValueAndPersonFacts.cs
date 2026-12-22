@@ -1,14 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using Microsoft.AspNetCore.Http;
-using Xunit;
 
 namespace IntoChat.OS.Modules.Flutter.Tests;
 
@@ -47,7 +45,7 @@ public sealed class ActProbeChildScreen : Screen<ActProbeState>
 }
 
 [Module("act-probe")]
-public sealed class ActProbeModule : DigitalBrain.Modules.Module
+public sealed class ActProbeModule : IntoChat.OS.Modules.Module
 {
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }

@@ -1,10 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using Microsoft.AspNetCore.Http;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Workspace;
 

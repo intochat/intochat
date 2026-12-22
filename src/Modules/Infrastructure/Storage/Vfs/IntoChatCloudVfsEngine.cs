@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
 using IntoChat.Mesh;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.Logging;

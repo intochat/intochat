@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Memory;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Infrastructure;

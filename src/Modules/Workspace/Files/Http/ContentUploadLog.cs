@@ -1,6 +1,6 @@
-using DigitalBrain.Operations;
+using IntoChat.OS.Operations;
 
-namespace DigitalBrain.Runtime.Http.Storage;
+namespace IntoChat.OS.Host.Http.Storage;
 
 public sealed class ContentUploadLog
 {

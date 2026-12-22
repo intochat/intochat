@@ -1,15 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Sealing;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Limits;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Sealing;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Limits;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,7 +28,7 @@ public sealed class GmailPolicyFacts
             .AddKeyedSingleton(GmailModule.ClockKey, TimeProvider.System)
             .AddSingleton<IGmailApi>(api)
             .AddSingleton<ISecretSealer>(new PassthroughSealer())
-            .AddSingleton<DigitalBrain.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
+            .AddSingleton<IntoChat.OS.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
         var os = TestOS.Local(o => o.Services = services).Register(typeof(GmailModule).Assembly);
@@ -50,7 +47,7 @@ public sealed class GmailPolicyFacts
                         ["access"] = new SealedSecret { KeyId = "mk", Cipher = "token-1" },
                     },
                 },
-                DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(GmailState))));
+                IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(GmailState))));
 
         return Task.FromResult((os, os.Get<IGmail>(id), id, api));
     }
@@ -80,9 +77,9 @@ public sealed class GmailPolicyFacts
             () => neuron.CreateDraft(new GmailCreateDraftRequest(preview.Value.PreviewId, "req-1"), Ct));
 
         Assert.Equal(0, api.CreateDraftCalls);
-        var stateJson = await ((DigitalBrain.Kernel.IBrainObserver)os).State(id, Ct);
+        var stateJson = await ((IntoChat.OS.Kernel.IBrainObserver)os).State(id, Ct);
         Assert.NotNull(stateJson);
-        var state = stateJson.Value.Deserialize<GmailState>(DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(GmailState)));
+        var state = stateJson.Value.Deserialize<GmailState>(IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(GmailState)));
         Assert.NotNull(state);
         Assert.Empty(state.DraftOperations);
     }
@@ -231,7 +228,7 @@ public sealed class GmailPolicyFacts
             .AddKeyedSingleton<TimeProvider>(GmailModule.ClockKey, clock)
             .AddSingleton<IGmailApi>(api)
             .AddSingleton<ISecretSealer>(new PassthroughSealer())
-            .AddSingleton<DigitalBrain.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
+            .AddSingleton<IntoChat.OS.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
         var nonKeyed = new NonKeyedServiceProvider(inner);
@@ -251,7 +248,7 @@ public sealed class GmailPolicyFacts
                         ["access"] = new SealedSecret { KeyId = "mk", Cipher = "token-1" },
                     },
                 },
-                DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(GmailState))));
+                IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(GmailState))));
 
         var neuron = os.Get<IGmail>(id);
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("user-1", "acc-1", new BrainId("b")));
@@ -315,17 +312,17 @@ public sealed class GmailPolicyFacts
         public string Open(SealedSecret secret) => secret.Cipher;
     }
 
-    private sealed class FakeIntegrations : DigitalBrain.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>
+    private sealed class FakeIntegrations : IntoChat.OS.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>
     {
-        public DigitalBrain.Capabilities.Connections.Integrations.IIntegrationHandle Get(string integrationId) => new FakeHandle(integrationId);
+        public IntoChat.OS.Capabilities.Connections.Integrations.IIntegrationHandle Get(string integrationId) => new FakeHandle(integrationId);
 
-        private sealed class FakeHandle(string integrationId) : DigitalBrain.Capabilities.Connections.Integrations.IIntegrationHandle
+        private sealed class FakeHandle(string integrationId) : IntoChat.OS.Capabilities.Connections.Integrations.IIntegrationHandle
         {
             public string IntegrationId => integrationId;
-            public Task<DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot> ReadAsync(CancellationToken cancellationToken = default)
-                => Task.FromResult(new DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = DigitalBrain.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
+            public Task<IntoChat.OS.Capabilities.Connections.Integrations.IntegrationSnapshot> ReadAsync(CancellationToken cancellationToken = default)
+                => Task.FromResult(new IntoChat.OS.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = IntoChat.OS.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
             public Task<string> ReadSecretAsync(string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-            public Task<DigitalBrain.Capabilities.Connections.Integrations.ReleasedIntegration> ReleaseAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            public Task<IntoChat.OS.Capabilities.Connections.Integrations.ReleasedIntegration> ReleaseAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         }
     }
 }

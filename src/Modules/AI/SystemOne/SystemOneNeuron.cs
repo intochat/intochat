@@ -1,7 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.SystemOne;

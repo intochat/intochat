@@ -1,10 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.UI;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.UI;
 using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -12,7 +10,6 @@ using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Tests.Support;
 using ProtoCallRequest = IntoChat.OS.Kernel.Platform.Proto.CallRequest;
 using IntoChat.OS.Boot.Contracts;
@@ -120,7 +117,7 @@ public sealed class NativeAotKernelBootE2EFacts
         using (var grpcWebHttp = new Grpc.Net.Client.Web.GrpcWebHandler(Grpc.Net.Client.Web.GrpcWebMode.GrpcWeb, new HttpClientHandler()))
         using (var channel = GrpcChannel.ForAddress(kernel.BaseAddress, new GrpcChannelOptions { HttpHandler = grpcWebHttp, HttpVersion = HttpVersion.Version11, HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact }))
         {
-            var client = new Neurons.NeuronsClient(channel);
+            var client = new IntoChat.OS.Kernel.Platform.Proto.Neurons.NeuronsClient(channel);
             var headers = new Metadata { { PresenceProof.HeaderName, kernel.PresenceToken } };
             var reply = await client.CallAsync(
                 new ProtoCallRequest
@@ -152,7 +149,7 @@ public sealed class NativeAotKernelBootE2EFacts
         using (var grpcWebHttp = new Grpc.Net.Client.Web.GrpcWebHandler(Grpc.Net.Client.Web.GrpcWebMode.GrpcWeb, new HttpClientHandler()))
         using (var channel = GrpcChannel.ForAddress(kernel.BaseAddress, new GrpcChannelOptions { HttpHandler = grpcWebHttp, HttpVersion = HttpVersion.Version11, HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact }))
         {
-            var client = new Neurons.NeuronsClient(channel);
+            var client = new IntoChat.OS.Kernel.Platform.Proto.Neurons.NeuronsClient(channel);
             var headers = new Metadata { { PresenceProof.HeaderName, kernel.PresenceToken } };
             var creatorKey = new DigitalBrain.NeuronId(new DigitalBrain.BrainId(kernel.Scope), "app.creator", "main").ToString();
 

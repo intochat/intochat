@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Memory;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;

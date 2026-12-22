@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Accounts;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +33,7 @@ public sealed class AccessFindingsRosterKeyExposureFacts
         var friendsId = FriendsDefaults.Id(host.Scope);
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain)))
         {
-            var friends = DigitalBrain.Runtime.Orleans.Hosting.SiloNeurons.Get<IFriends>(host.Services, friendsId);
+            var friends = IntoChat.OS.Host.Orleans.SiloNeurons.Get<IFriends>(host.Services, friendsId);
             await friends.Mint();
         }
 

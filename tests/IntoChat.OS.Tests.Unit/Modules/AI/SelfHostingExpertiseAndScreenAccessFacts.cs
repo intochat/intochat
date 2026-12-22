@@ -1,17 +1,14 @@
 using System.Diagnostics;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Graph;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Kernel;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Screens;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;

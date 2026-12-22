@@ -1,7 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Conversations;
 

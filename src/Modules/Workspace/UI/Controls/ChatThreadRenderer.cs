@@ -1,6 +1,6 @@
 using System.Text.Json;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Controls;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Controls;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.UI.Controls;

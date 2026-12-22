@@ -1,14 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Signals.Watch;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

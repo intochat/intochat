@@ -1,15 +1,10 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Rules;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Requests;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings.Sections;

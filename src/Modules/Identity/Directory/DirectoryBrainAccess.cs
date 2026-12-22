@@ -1,6 +1,6 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 

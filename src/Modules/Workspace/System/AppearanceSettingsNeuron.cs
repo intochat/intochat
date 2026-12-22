@@ -1,5 +1,3 @@
-using DigitalBrain.Neurons;
-
 namespace IntoChat.OS.Modules.Apps;
 
 [Neuron("os.appearance"), StatelessNeuron]

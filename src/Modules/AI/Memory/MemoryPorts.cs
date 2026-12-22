@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Memory;
 using Microsoft.Extensions.Logging;
 

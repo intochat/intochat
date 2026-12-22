@@ -1,6 +1,6 @@
 using System.Text.Json;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Host.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Linear.Webhook;
 

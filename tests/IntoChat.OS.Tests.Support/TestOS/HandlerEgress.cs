@@ -1,6 +1,6 @@
-﻿using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class HandlerEgress(HttpMessageHandler handler) : IEgress
 {

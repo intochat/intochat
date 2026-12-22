@@ -1,4 +1,4 @@
-namespace DigitalBrain.Deployment.Pulumi.Tests.Unit;
+namespace IntoChat.OS.Deployment.Pulumi.Tests.Unit;
 
 public sealed class IntegrationSecretFilterFacts
 {
