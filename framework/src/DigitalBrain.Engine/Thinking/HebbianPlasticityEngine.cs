@@ -165,7 +165,7 @@ public sealed class HebbianPlasticityEngine : IBrainEngine
         var id = BuildShortcutId(u.NeuronId, v.NeuronId);
         var existingDelta = byId.TryGetValue(id, out var existing) ? existing.PersonalDelta : 0f;
         var nextDelta = Math.Clamp(existingDelta + delta, 1e-4f, 1f);
-        var updated = new WeightedSynapse(id, NeuronTarget.Of(u.NeuronId), NeuronTarget.Of(v.NeuronId), 0f, nextDelta, isPlastic: true);
+        var updated = new WeightedSynapse(id, (NeuronTarget)u.NeuronId, (NeuronTarget)v.NeuronId, 0f, nextDelta, isPlastic: true);
         byId[id] = updated;
         return updated;
     }
@@ -185,7 +185,7 @@ public sealed class HebbianPlasticityEngine : IBrainEngine
             if (item.HopDepth > u.HopDepth && item.HopDepth < v.HopDepth) { _ = intermediates.Add(item.NeuronId); }
         }
 
-        var sourceTarget = NeuronTarget.Of(u.NeuronId);
+        var sourceTarget = (NeuronTarget)u.NeuronId;
         var decay = _options.Learning.Rate * _detourDecayMultiplier * valence;
         foreach (var w in synapses)
         {

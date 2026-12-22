@@ -18,14 +18,14 @@ public sealed class SynapseMergeSimulatorFacts
         var (nA, nB, nMissing) = (new NeuronId(brainId, "node", "a"), new NeuronId(brainId, "node", "b"), new NeuronId(brainId, "node", "missing"));
         var current = new ISynapse[]
         {
-            new WeightedSynapse(new SynapseId("s:rebase"), NeuronTarget.All, NeuronTarget.Of(nA), 0.5f, personalDelta: 0.1f, knowledge: new KnowledgeId("k:1")),
-            new WeightedSynapse(new SynapseId("s:conflict"), NeuronTarget.All, NeuronTarget.Of(nB), 0.6f, personalDelta: 0.05f),
+            new WeightedSynapse(new SynapseId("s:rebase"), NeuronTarget.All, nA, 0.5f, personalDelta: 0.1f, knowledge: new KnowledgeId("k:1")),
+            new WeightedSynapse(new SynapseId("s:conflict"), NeuronTarget.All, nB, 0.6f, personalDelta: 0.05f),
         };
         var incoming = new[]
         {
-            new WeightedSynapse(new SynapseId("s:rebase"), NeuronTarget.All, NeuronTarget.Of(nA), 0.65f, personalDelta: 0f, knowledge: new KnowledgeId("k:2")),
-            new WeightedSynapse(new SynapseId("s:conflict"), NeuronTarget.All, NeuronTarget.Of(nB), -0.7f, personalDelta: 0f),
-            new WeightedSynapse(new SynapseId("s:missing"), NeuronTarget.All, NeuronTarget.Of(nMissing), 0.8f, personalDelta: 0f),
+            new WeightedSynapse(new SynapseId("s:rebase"), NeuronTarget.All, nA, 0.65f, personalDelta: 0f, knowledge: new KnowledgeId("k:2")),
+            new WeightedSynapse(new SynapseId("s:conflict"), NeuronTarget.All, nB, -0.7f, personalDelta: 0f),
+            new WeightedSynapse(new SynapseId("s:missing"), NeuronTarget.All, nMissing, 0.8f, personalDelta: 0f),
         };
 
         var report = SynapseMergeSimulator.Simulate(current, incoming, new HashSet<NeuronId> { nA, nB }, 0.25f, MergeResolutionPolicy.InhibitorySafetyWins);
@@ -43,8 +43,8 @@ public sealed class SynapseMergeSimulatorFacts
         var idCand = new NeuronId(candidate.Brain.Id, "op", "1");
         await current.Brain.MountAsync(new DelegateNeuron(idCur, static _ => [new ResultSignal("v1")]), ct);
         await candidate.Brain.MountAsync(new DelegateNeuron(idCand, static _ => [new ResultSignal("v2")]), ct);
-        await current.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("r:1"), NeuronTarget.All, NeuronTarget.Of(idCur), 0.8f), ct);
-        await candidate.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("r:1"), NeuronTarget.All, NeuronTarget.Of(idCand), 0.8f), ct);
+        await current.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("r:1"), NeuronTarget.All, idCur, 0.8f), ct);
+        await candidate.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("r:1"), NeuronTarget.All, idCand, 0.8f), ct);
 
         var diffs = await SynapseMergeSimulator.ReplayAsync(current.Brain, candidate.Brain, [new BenchmarkSignal("q1")], ct);
         Assert.False(Assert.Single(diffs).OutputsMatch);

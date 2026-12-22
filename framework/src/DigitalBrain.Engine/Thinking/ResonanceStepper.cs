@@ -27,7 +27,7 @@ internal static class ResonanceStepper
         for (var i = 0; i < impulses.Length; i++)
         {
             var active = impulses[i];
-            var signalType = SignalTypes.Of(active.Impulse.Signal);
+            var signalType = SignalName.Of(active.Impulse.Signal);
             var edges = ResolveEdges(field, active.Impulse.Source);
             var damping = edges.Length <= HubDampingDegree ? 1f : 1f / MathF.Sqrt(edges.Length / HubDampingDegree);
             ApplyCsrEdges(edges, active, signalType, damping, hopScale, currents, vetoed, signalsByTarget, eligibility);

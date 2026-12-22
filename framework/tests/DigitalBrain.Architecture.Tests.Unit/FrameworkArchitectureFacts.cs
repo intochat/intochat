@@ -16,6 +16,29 @@ public sealed class FrameworkArchitectureFacts
         "Microsoft.Extensions.",
     ];
 
+    private static readonly string[] ForbiddenExactReferences =
+    [
+        "System.Numerics.Tensors",
+        "System.Text.Json",
+        "System.Security.Cryptography",
+        "DigitalBrain.Engine",
+    ];
+
+    private static readonly string[] ExpectedCoreFiles =
+    [
+        "BrainId.cs",
+        "CauseId.cs",
+        "IBrain.cs",
+        "Impulse.cs",
+        "INeuron.cs",
+        "ISynapse.cs",
+        "NeuronId.cs",
+        "NeuronTarget.cs",
+        "Outcome.cs",
+        "Signal.cs",
+        "SynapseId.cs",
+    ];
+
     private static readonly string[] ForbiddenCoreLeaks =
     [
         "WaveOptions",
@@ -23,6 +46,8 @@ public sealed class FrameworkArchitectureFacts
         "NeuronTurn",
         "SynapseContext",
         "SynapseEffect",
+        "NeuronBase",
+        "ParsableStringJsonConverter",
     ];
 
     [Fact]
@@ -32,36 +57,42 @@ public sealed class FrameworkArchitectureFacts
         var violations = referenced
             .Select(static a => a.Name ?? string.Empty)
             .Where(static name => ForbiddenPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-                || string.Equals(name, "System.Numerics.Tensors", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "DigitalBrain.Engine", StringComparison.OrdinalIgnoreCase))
+                || ForbiddenExactReferences.Any(f => string.Equals(name, f, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
         Assert.Empty(violations);
     }
 
     [Fact]
-    public void DigitalBrainCoreHasExactlyFivePureFilesWithZeroEngineLeaks()
+    public void DigitalBrainCoreHasExactlyElevenPureSingleConceptFiles()
     {
         var coreDir = LocateFrameworkSrcDirectory("DigitalBrain");
         var csFiles = GetSourceFiles(coreDir);
-        Assert.Equal(5, csFiles.Length);
+        var actualNames = csFiles.Select(Path.GetFileName).OrderBy(static n => n, StringComparer.Ordinal).ToArray();
+        var expectedNames = ExpectedCoreFiles.OrderBy(static n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expectedNames, actualNames);
 
         foreach (var file in csFiles)
         {
-            var lines = File.ReadAllLines(file);
-            Assert.True(lines.Length <= 240, $"{Path.GetFileName(file)} has {lines.Length} lines (max 240).");
-            Assert.DoesNotContain(lines, static l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("/*", StringComparison.Ordinal));
-            var text = string.Join('\n', lines);
-            foreach (var leak in ForbiddenCoreLeaks)
-            {
-                Assert.DoesNotContain(leak, text, StringComparison.Ordinal);
-            }
+            AssertPureCoreFile(file);
         }
 
-        var extensionTypes = typeof(IBrain).Assembly.GetExportedTypes()
-            .Where(static t => t.Name.EndsWith("Extensions", StringComparison.Ordinal))
-            .ToArray();
-        Assert.Empty(extensionTypes);
+        var exportedTypes = typeof(IBrain).Assembly.GetExportedTypes();
+        Assert.Equal(11, exportedTypes.Length);
+        Assert.DoesNotContain(exportedTypes, static t => t.Name.EndsWith("Extensions", StringComparison.Ordinal));
+        Assert.DoesNotContain(exportedTypes, static t => t.Name is "NeuronBase" or "SignalTypes" or "ParsableStringJsonConverter");
+    }
+
+    private static void AssertPureCoreFile(string file)
+    {
+        var lines = File.ReadAllLines(file);
+        Assert.True(lines.Length <= 65, $"{Path.GetFileName(file)} has {lines.Length} lines (max 65).");
+        Assert.DoesNotContain(lines, static l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("/*", StringComparison.Ordinal));
+        var text = string.Join('\n', lines);
+        foreach (var leak in ForbiddenCoreLeaks)
+        {
+            Assert.DoesNotContain(leak, text, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

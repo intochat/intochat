@@ -164,6 +164,6 @@ public static class HexagonalGridPlasticity
     private static WeightedSynapse CreateGridSynapse(NeuronId source, NeuronId target, float weight)
     {
         var id = new SynapseId($"mhat:{source.Type}:{source.Key}->{target.Type}:{target.Key}");
-        return new WeightedSynapse(id, NeuronTarget.Of(source), NeuronTarget.Of(target), weight, 0f, isPlastic: true);
+        return new WeightedSynapse(id, (NeuronTarget)source, (NeuronTarget)target, weight, 0f, isPlastic: true);
     }
 }

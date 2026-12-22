@@ -63,20 +63,19 @@ public static class CalculatorBrainWiring
         await brain.MountAsync(new CalculatorNeuron(neuronId), ct);
 
         await brain.ConnectAsync(
-            new WeightedSynapse(
+            WeightedSynapse.For<CalculateRequested>(
                 new SynapseId("calc:route"),
                 NeuronTarget.All,
-                NeuronTarget.Of(neuronId),
+                neuronId,
                 baseWeight: 0.9f,
-                isPlastic: true,
-                signalType: SignalTypes.Of<CalculateRequested>()),
+                isPlastic: true),
             ct);
 
         await brain.ConnectAsync(
             new DivideByZeroVetoSynapse(
                 new SynapseId("calc:divisor-not-zero"),
                 NeuronTarget.All,
-                NeuronTarget.Of(neuronId)),
+                neuronId),
             ct);
 
         return neuronId;

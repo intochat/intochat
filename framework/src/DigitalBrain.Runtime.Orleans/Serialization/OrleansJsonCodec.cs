@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using DigitalBrain.Engine;
 using DigitalBrain.Engine.Serialization;
 using DigitalBrain.Engine.Synapses;
 
@@ -57,7 +58,7 @@ public sealed class OrleansJsonRegistry
 
     public OrleansJsonRegistry RegisterSignal<TSignal>() where TSignal : Signal
     {
-        _signalTypes[SignalTypes.Of<TSignal>()] = typeof(TSignal);
+        _signalTypes[SignalName.Of<TSignal>()] = typeof(TSignal);
         return this;
     }
 
@@ -74,6 +75,16 @@ public sealed class OrleansJsonRegistry
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             TypeInfoResolver = JsonTypeInfoResolver.Combine([.. _resolvers]),
+            Converters =
+            {
+                new BrainIdJsonConverter(),
+                new NeuronIdJsonConverter(),
+                new SynapseIdJsonConverter(),
+                new CauseIdJsonConverter(),
+                new KnowledgeIdJsonConverter(),
+                new NeuronTargetJsonConverter(),
+                new OutcomeJsonConverter()
+            }
         };
 
     internal IReadOnlyDictionary<string, Type> SignalTypesMap => _signalTypes;
@@ -98,7 +109,7 @@ public sealed class OrleansJsonCodec
     {
         ArgumentNullException.ThrowIfNull(signal);
         var type = signal.GetType();
-        var typeName = SignalTypes.Of(signal);
+        var typeName = SignalName.Of(signal);
         var typeInfo = _options.GetTypeInfo(type);
         return new OrleansTypedPayload(typeName, JsonSerializer.SerializeToUtf8Bytes(signal, typeInfo));
     }

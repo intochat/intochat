@@ -7,7 +7,17 @@ namespace DigitalBrain.Engine.Serialization;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    Converters =
+    [
+        typeof(BrainIdJsonConverter),
+        typeof(NeuronIdJsonConverter),
+        typeof(SynapseIdJsonConverter),
+        typeof(CauseIdJsonConverter),
+        typeof(KnowledgeIdJsonConverter),
+        typeof(NeuronTargetJsonConverter),
+        typeof(OutcomeJsonConverter)
+    ])]
 [JsonSerializable(typeof(BrainId))]
 [JsonSerializable(typeof(NeuronId))]
 [JsonSerializable(typeof(SynapseId))]
@@ -36,7 +46,17 @@ public sealed class EngineJsonCodec
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            TypeInfoResolver = JsonTypeInfoResolver.Combine(resolvers)
+            TypeInfoResolver = JsonTypeInfoResolver.Combine(resolvers),
+            Converters =
+            {
+                new BrainIdJsonConverter(),
+                new NeuronIdJsonConverter(),
+                new SynapseIdJsonConverter(),
+                new CauseIdJsonConverter(),
+                new KnowledgeIdJsonConverter(),
+                new NeuronTargetJsonConverter(),
+                new OutcomeJsonConverter()
+            }
         };
     }
 

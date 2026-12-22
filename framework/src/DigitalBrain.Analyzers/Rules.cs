@@ -76,7 +76,6 @@ internal static class Rules
 
     public const string SignalType = "DigitalBrain.Signal";
     public const string NeuronInterface = "DigitalBrain.INeuron";
-    public const string NeuronBaseType = "DigitalBrain.NeuronBase";
     public const string SynapseInterface = "DigitalBrain.ISynapse";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";
     public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";

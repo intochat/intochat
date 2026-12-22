@@ -30,9 +30,11 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
             .ConfigureServices(static services => services.AddSingleton(new ConcurrentQueue<string>()));
     }
 
-    private sealed class CatalogEchoNeuron(NeuronId id, string siloAddress) : NeuronBase(id)
+    private sealed class CatalogEchoNeuron(NeuronId id, string siloAddress) : INeuron
     {
-        public override async IAsyncEnumerable<Signal> ProcessAsync(
+        public NeuronId Id => id;
+
+        public async IAsyncEnumerable<Signal> ProcessAsync(
             ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
@@ -63,7 +65,7 @@ public sealed class MultiSiloOrleansTests
                 await using var brain = factory.CreateBrain(brainId);
                 var echoId = new NeuronId(brainId, "echo", "e1");
                 await brain.MountAsync(new ThrowingStubNeuron(echoId), ct);
-                await brain.ConnectAsync(new WeightedSynapse(new SynapseId($"s-{i}"), NeuronTarget.All, NeuronTarget.Of(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+                await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId($"s-{i}"), NeuronTarget.All, echoId, 0.9f), ct);
 
                 var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal($"msg-{i}"), ct);
                 var parts = reply.Signal.Text.Split('@', 2);
@@ -126,9 +128,11 @@ public sealed class MultiSiloOrleansTests
         throw new InvalidOperationException("Failed to locate a BrainId placed on remote silo.");
     }
 
-    private sealed class ThrowingStubNeuron(NeuronId id) : NeuronBase(id)
+    private sealed class ThrowingStubNeuron(NeuronId id) : INeuron
     {
-        public override IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
+        public NeuronId Id => id;
+
+        public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
             => throw new InvalidOperationException("Caller stub must never be invoked.");
     }
 }

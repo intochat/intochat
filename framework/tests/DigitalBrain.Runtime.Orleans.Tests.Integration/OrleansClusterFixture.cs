@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using DigitalBrain.Engine;
 using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +26,7 @@ public sealed record IntegrationBlockSynapse(
     string SignalType) : IResonanceSynapse
 {
     public ResonanceSynapseEffect Evaluate(in ResonanceSynapseContext context)
-        => string.Equals(SignalTypes.Of(context.Impulse.Signal), SignalType, StringComparison.Ordinal)
+        => string.Equals(SignalName.Of(context.Impulse.Signal), SignalType, StringComparison.Ordinal)
             ? ResonanceSynapseEffect.Block
             : ResonanceSynapseEffect.None;
 }
@@ -81,9 +82,11 @@ public sealed class FactoryConstructionCounter
     public int GetDeactivationCount(NeuronId id) => _deactivations.GetValueOrDefault(id);
 }
 
-public sealed class CountedFactoryNeuron(NeuronId id, Action<NeuronId>? onDeactivated = null) : NeuronBase(id)
+public sealed class CountedFactoryNeuron(NeuronId id, Action<NeuronId>? onDeactivated = null) : INeuron
 {
-    public override async IAsyncEnumerable<Signal> ProcessAsync(
+    public NeuronId Id => id;
+
+    public async IAsyncEnumerable<Signal> ProcessAsync(
         ReadOnlyMemory<Signal> signals,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
@@ -94,7 +97,7 @@ public sealed class CountedFactoryNeuron(NeuronId id, Action<NeuronId>? onDeacti
         }
     }
 
-    public override ValueTask OnDeactivatedAsync(CancellationToken ct = default)
+    public ValueTask OnDeactivatedAsync(CancellationToken ct = default)
     {
         onDeactivated?.Invoke(Id);
         return ValueTask.CompletedTask;

@@ -216,7 +216,7 @@ public static class SynapseMergeSimulator
         for (var i = 0; i < a.Count; i++)
         {
             if (a[i].Source != b[i].Source) { return false; }
-            if (!string.Equals(SignalTypes.Of(a[i].Signal), SignalTypes.Of(b[i].Signal), StringComparison.Ordinal)) { return false; }
+            if (!string.Equals(SignalName.Of(a[i].Signal), SignalName.Of(b[i].Signal), StringComparison.Ordinal)) { return false; }
             if (!string.Equals(a[i].Signal.ToString(), b[i].Signal.ToString(), StringComparison.Ordinal)) { return false; }
         }
 

@@ -31,9 +31,9 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         await brain.MountAsync(new RelayNeuron(sensorId, static s => new IntegrationMidSignal($"{((IntegrationAskSignal)s).Text}->mid")), ct);
         await brain.MountAsync(new RelayNeuron(motorId, static s => new IntegrationReplySignal($"{((IntegrationMidSignal)s).Text}->reply")), ct);
         await brain.MountAsync(new ActionNeuron(auditId, () => Interlocked.Increment(ref auditCount)), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("ext-sensor"), NeuronTarget.All, NeuronTarget.Of(sensorId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("sensor-motor"), NeuronTarget.Of(sensorId), NeuronTarget.Of(motorId), 0.9f, signalType: SignalTypes.Of<IntegrationMidSignal>()), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("motor-audit"), NeuronTarget.Of(motorId), NeuronTarget.Of(auditId), 0.9f, signalType: SignalTypes.Of<IntegrationReplySignal>()), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId("ext-sensor"), NeuronTarget.All, sensorId, 0.9f), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationMidSignal>(new SynapseId("sensor-motor"), sensorId, motorId, 0.9f), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationReplySignal>(new SynapseId("motor-audit"), motorId, auditId, 0.9f), ct);
 
         var reply1 = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("ping"), ct);
         var reply2 = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("ping"), ct);
@@ -52,8 +52,8 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         var fired = false;
 
         await brain.MountAsync(new ActionNeuron(importedId, () => fired = true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("ext-imp"), NeuronTarget.All, NeuronTarget.Of(importedId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
-        await brain.ConnectAsync(new IntegrationBlockSynapse(new SynapseId("owner-veto"), NeuronTarget.All, NeuronTarget.Of(importedId), SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId("ext-imp"), NeuronTarget.All, importedId, 0.9f), ct);
+        await brain.ConnectAsync(new IntegrationBlockSynapse(new SynapseId("owner-veto"), NeuronTarget.All, importedId, SignalName.Of<IntegrationAskSignal>()), ct);
 
         _ = await brain.SendAsync(new IntegrationAskSignal("blocked"), ct);
         Assert.False(fired);
@@ -70,12 +70,12 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 
         await brain.MountAsync(new RelayNeuron(repoA, static _ => new IntegrationNoteSignal("from-a")), ct);
         await brain.MountAsync(new RelayNeuron(repoB, static _ => new IntegrationNoteSignal("from-b")), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("s-a"), NeuronTarget.All, NeuronTarget.Of(repoA), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("s-b"), NeuronTarget.All, NeuronTarget.Of(repoB), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId("s-a"), NeuronTarget.All, repoA, 0.9f), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId("s-b"), NeuronTarget.All, repoB, 0.9f), ct);
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(10));
-        var scopedTask = ReadCountAsync(brain.On<IntegrationNoteSignal>(NeuronTarget.Of(repoA), cts.Token), 1, cts.Token);
+        var scopedTask = ReadCountAsync(brain.On<IntegrationNoteSignal>(repoA, cts.Token), 1, cts.Token);
         var allTask = ReadCountAsync(brain.On<IntegrationNoteSignal>(cts.Token), 2, cts.Token);
         await Task.Delay(100, cts.Token);
 
@@ -100,7 +100,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         await using (var brain1 = Factory.CreateBrain(brainId))
         {
             await brain1.MountAsync(new RelayNeuron(motorId, static s => new IntegrationReplySignal($"ok:{((IntegrationAskSignal)s).Text}")), ct);
-            await brain1.ConnectAsync(new WeightedSynapse(synapseId, NeuronTarget.All, NeuronTarget.Of(motorId), 0.5f, isPlastic: true, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+            await brain1.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(synapseId, NeuronTarget.All, motorId, 0.5f, isPlastic: true), ct);
             var reply = await brain1.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("go"), ct);
             await brain1.LearnAsync(reply.Cause, Outcome.Success, ct);
             var learned = Assert.IsType<WeightedSynapse>(Assert.Single(await brain1.GetSynapsesAsync(ct), s => s.Id == synapseId));
@@ -127,7 +127,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 
         var neuronB = new NeuronId(brainIdB, "motor", "b1");
         await brainB.MountAsync(new RelayNeuron(neuronB, static s => new IntegrationReplySignal($"b:{((IntegrationAskSignal)s).Text}")), ct);
-        await brainB.ConnectAsync(new WeightedSynapse(new SynapseId("s-b"), NeuronTarget.All, NeuronTarget.Of(neuronB), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brainB.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId("s-b"), NeuronTarget.All, neuronB, 0.9f), ct);
 
         await brainA.DisposeAsync();
         var reply = await brainB.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("alive"), ct);
@@ -181,9 +181,11 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         return list;
     }
 
-    private sealed class RelayNeuron(NeuronId id, Func<Signal, Signal> map) : NeuronBase(id)
+    private sealed class RelayNeuron(NeuronId id, Func<Signal, Signal> map) : INeuron
     {
-        public override async IAsyncEnumerable<Signal> ProcessAsync(
+        public NeuronId Id => id;
+
+        public async IAsyncEnumerable<Signal> ProcessAsync(
             ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
@@ -192,9 +194,11 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         }
     }
 
-    private sealed class ActionNeuron(NeuronId id, Action onFire) : NeuronBase(id)
+    private sealed class ActionNeuron(NeuronId id, Action onFire) : INeuron
     {
-        public override async IAsyncEnumerable<Signal> ProcessAsync(
+        public NeuronId Id => id;
+
+        public async IAsyncEnumerable<Signal> ProcessAsync(
             ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {

@@ -18,8 +18,8 @@ public sealed class SignalStreamFacts
         var beta = new DelegateNeuron(new NeuronId(host.Brain.Id, "beta", "1"), static _ => [new OutputSignal("beta")]);
         await host.Brain.MountAsync(alpha, ct);
         await host.Brain.MountAsync(beta, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:a"), NeuronTarget.All, NeuronTarget.Of(alpha.Id), 0.9f), ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:b"), NeuronTarget.All, NeuronTarget.Of(beta.Id), 0.9f), ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:a"), NeuronTarget.All, alpha.Id, 0.9f), ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:b"), NeuronTarget.All, beta.Id, 0.9f), ct);
 
         using var subCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var allTask = CollectAsync(host.Brain.On<OutputSignal>(subCts.Token), 2);

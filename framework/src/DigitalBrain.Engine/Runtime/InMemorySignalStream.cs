@@ -15,7 +15,7 @@ public sealed class InMemorySignalStream : ISignalStream
     {
         if (Volatile.Read(ref _disposed) != 0) { return ValueTask.CompletedTask; }
 
-        var signalType = SignalTypes.Of(impulse.Signal);
+        var signalType = SignalName.Of(impulse.Signal);
         if (_byType.TryGetValue(new TopicKey(brainId, signalType), out var broad))
         {
             Dispatch(broad, impulse);
@@ -39,7 +39,7 @@ public sealed class InMemorySignalStream : ISignalStream
         var channel = Channel.CreateUnbounded<Impulse<Signal>>(
             new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
         var sub = new Subscription(source, channel);
-        var signalType = SignalTypes.Of<TSignal>();
+        var signalType = SignalName.Of<TSignal>();
         var exact = source.Type is not null && source.Key is not null;
         var bucket = Register(brainId, signalType, source, exact, id, sub);
 

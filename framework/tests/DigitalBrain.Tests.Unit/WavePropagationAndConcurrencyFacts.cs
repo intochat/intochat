@@ -19,7 +19,7 @@ public sealed class WavePropagationAndConcurrencyFacts
         await using var host = TestBrainHost.Create("purity");
         var neuronId = new NeuronId(host.Brain.Id, "echo", "1");
         await host.Brain.MountAsync(new DelegateNeuron(neuronId, static s => s is PingSignal p ? [new PongSignal(p.Key)] : []), ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:1"), NeuronTarget.All, NeuronTarget.Of(neuronId), 0.8f, isPlastic: true), ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:1"), NeuronTarget.All, neuronId, 0.8f, isPlastic: true), ct);
 
         var req = new PingSignal("det");
         var reply1 = await host.Brain.AskAsync<PongSignal>(req, ct);
@@ -52,8 +52,8 @@ public sealed class WavePropagationAndConcurrencyFacts
         var n2 = new DelegateNeuron(new NeuronId(host.Brain.Id, "n", "2"), static s => s is PongSignal p ? [new BranchDoneSignal(p.Key)] : []);
         await host.Brain.MountAsync(n1, ct);
         await host.Brain.MountAsync(n2, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("e:1"), NeuronTarget.All, NeuronTarget.Of(n1.Id), 0.9f, signalType: SignalTypes.Of<PingSignal>()), ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("e:2"), NeuronTarget.Of(n1.Id), NeuronTarget.Of(n2.Id), 0.9f, signalType: SignalTypes.Of<PongSignal>()), ct);
+        await host.Brain.ConnectAsync(WeightedSynapse.For<PingSignal>(new SynapseId("e:1"), NeuronTarget.All, n1.Id, 0.9f), ct);
+        await host.Brain.ConnectAsync(WeightedSynapse.For<PongSignal>(new SynapseId("e:2"), n1.Id, n2.Id, 0.9f), ct);
 
         await foreach (var impulse in host.Brain.PropagateAsync(new PingSignal("go"), ct))
         {
@@ -76,8 +76,8 @@ public sealed class WavePropagationAndConcurrencyFacts
         var nB = CreateBarrierNeuron(new NeuronId(host.Brain.Id, "worker", "b"), "b", barrier, () => Interlocked.Increment(ref arrived));
         await host.Brain.MountAsync(nA, ct);
         await host.Brain.MountAsync(nB, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:a"), NeuronTarget.All, NeuronTarget.Of(nA.Id), 0.8f, signalType: SignalTypes.Of<PingSignal>()), ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:b"), NeuronTarget.All, NeuronTarget.Of(nB.Id), 0.8f, signalType: SignalTypes.Of<PingSignal>()), ct);
+        await host.Brain.ConnectAsync(WeightedSynapse.For<PingSignal>(new SynapseId("c:a"), NeuronTarget.All, nA.Id, 0.8f), ct);
+        await host.Brain.ConnectAsync(WeightedSynapse.For<PingSignal>(new SynapseId("c:b"), NeuronTarget.All, nB.Id, 0.8f), ct);
 
         var wave = await host.PropagateAndRecordAsync(new PingSignal("par"), ct);
         var emitted = wave.Where(static i => i.Source is not null).Select(static i => ((BranchDoneSignal)i.Signal).Tag).ToArray();
