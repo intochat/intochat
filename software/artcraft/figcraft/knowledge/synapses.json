@@ -1,0 +1,18 @@
+[
+  {
+    "id": "figcraft:inspect-tokens-before-layout",
+    "source": "turn-engine",
+    "target": "figcraft:list_tokens->create_frame",
+    "signalType": "DesignFrameRequested",
+    "baseWeight": 0.90,
+    "isPlastic": true
+  },
+  {
+    "id": "figcraft:inhibit-hardcoded-colors",
+    "source": "turn-engine",
+    "target": "figcraft:write_raw_hex_without_tokens",
+    "signalType": "DesignFrameRequested",
+    "baseWeight": -0.82,
+    "isPlastic": false
+  }
+]

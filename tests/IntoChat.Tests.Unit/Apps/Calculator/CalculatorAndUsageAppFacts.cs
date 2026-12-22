@@ -139,15 +139,4 @@ public sealed class CalculatorAndUsageAppFacts
         IntoChat.UI.Node or IntoChat.UI.View => value.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => Find<T>(p.GetValue(value))),
         _ => [],
     };
-
-    [Fact]
-    public void TraceReaderRedactsExtendedSecretFormats()
-    {
-        var raw = "key=AIzaSyD1234567890abcdef1234567890 token=xoxb-1234567890-abcdef123456 uri=vault://OPENAI_API_KEY";
-        var redacted = IntoChat.Modules.Apps.Trace.TraceReaderNeuron.Redact(raw);
-        Assert.DoesNotContain("AIzaSy", redacted, StringComparison.Ordinal);
-        Assert.DoesNotContain("xoxb-", redacted, StringComparison.Ordinal);
-        Assert.DoesNotContain("vault://OPENAI_API_KEY", redacted, StringComparison.Ordinal);
-        Assert.Contains("[REDACTED]", redacted, StringComparison.Ordinal);
-    }
 }

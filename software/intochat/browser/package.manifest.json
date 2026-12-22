@@ -1,0 +1,22 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "browser"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Browser",
+  "description": "Isolated headless Chromium automation package for web inspection, screenshots, and form workflows.",
+  "isolation": "OsNativeSandbox",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IBrowserAutomation"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

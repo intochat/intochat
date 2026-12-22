@@ -82,7 +82,7 @@ public sealed class OsAppHostFixture : IAsyncLifetime
 
         try
         {
-            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_AppHost>([.. args]);
+            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_Aspire>([.. args]);
             _builder.RemoveResources<QdrantResource>();
             _builder.RemoveResources<LiveKitResource>();
             App = await _builder.BuildAsync();

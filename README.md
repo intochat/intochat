@@ -3,10 +3,10 @@
 </p>
 <h1 align="center">IntoChat</h1>
 <h3 align="center">
-  All the software you need — brought right into chat.
+  All your software, skills, and private memory inside chat.
 </h3>
 <p align="center">
-  A free, private personal AI assistant for <strong>Windows, macOS, and Linux</strong> that remembers your work, reuses the AI subscriptions you already pay for, opens built-in creative &amp; office tools with zero setup, and builds the native apps you are missing.
+  A local-first desktop and web workspace for <strong>Windows, macOS, and Linux</strong> where external tools, databases, creative studios, and your personal memory run inside one chat interface.
 </p>
 
 <p align="center">
@@ -16,83 +16,128 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start"><strong>🚀 Quick Start</strong></a> &nbsp;·&nbsp;
-  <a href="#built-in-software--experiences"><strong>🧰 Built-In Tools</strong></a> &nbsp;·&nbsp;
-  <a href="#golive-vs-coming-next"><strong>🗺️ Roadmap</strong></a> &nbsp;·&nbsp;
-  <a href="docs/index.md"><strong>📖 Docs</strong></a> &nbsp;·&nbsp;
-  <a href="CONTRIBUTING.md"><strong>🤖 Contributors &amp; Agents</strong></a>
+  <a href="#quick-start"><strong>Quick Start</strong></a> &nbsp;·&nbsp;
+  <a href="#what-you-see-on-screen"><strong>Workspace</strong></a> &nbsp;·&nbsp;
+  <a href="#how-intochat-works-under-the-hood"><strong>Architecture</strong></a> &nbsp;·&nbsp;
+  <a href="#developer-workflow"><strong>Build Software</strong></a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md"><strong>Contributing</strong></a>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/intochat-hero-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/intochat-hero-light.svg" />
-    <img src="docs/assets/intochat-hero-dark.svg" alt="IntoChat — Private Memory, Existing AI Subscriptions, and Built-In Tools" width="100%" />
+    <img src="docs/assets/intochat-hero-dark.svg" alt="IntoChat — Chat Workspace, Private Memory, and Built-In Tools" width="100%" />
   </picture>
 </p>
 
 ---
 
-## Why IntoChat?
+## What You See on Screen
 
-Most people juggle ten disconnected subscriptions and re-explain their files, meetings, and code to a blank chat box every morning. **IntoChat** puts a private personal AI assistant (**Ino**) and your everyday software in one desktop app—just ask in chat and it works:
+IntoChat opens as a chat-first desktop or web window with a conversation pane on one side and an interactive canvas dock on the other. When you or **Ino** (the built-in assistant) open a tool—such as Tasks, GridCraft, Data Studio, Markdraw, or Calculator—its declarative `IntoChat.UI` screen renders in that split-pane dock while staying live-bound to chat signals.
 
-- **Bring the AI You Already Have (`$0` Extra Markup)**: Connect your existing **Claude**, **Codex**, **Antigravity**, or **OpenRouter** subscription, or run **100% offline** with local **Ollama** models.
-- **Permanent Private Memory on Your Device**: Meetings, call transcripts, spreadsheets, documents, and decisions are linked in an embedded local knowledge graph (`RelateDB`) stored directly on your machine (`~/.intochat`)—so Ino remembers who decided what months ago without leaking your data.
-- **Install Complete Experiences, Not Just Prompts**: Instead of wiring MCP servers and dotfiles by hand, install an entire **Experience** in one click. Installing **Software Engineering** automatically provisions **[Passenger IDE](https://github.com/Zaneris/passenger)** over MCP alongside multi-hour autonomous coding, testing, and review workflows.
-- **Missing a Tool? Ask IntoChat to Build One**: Need a custom *Budget Manager* or *Invoice Tracker*? Ask Ino in plain English—IntoChat synthesizes, tests, and runs a native app inside your workspace connected directly to your files and memory.
-
----
-
-## Built-In Software &amp; Experiences
-
-No plugins to babysit and no paid suites required—IntoChat bundles open-source **ArtCraft** studios and managed developer tools that Ino operates headless or opens right next to chat:
-
-- **Office &amp; Data**: **GridCraft** (*Excel-compatible `.xlsx` / `.csv` spreadsheets &amp; pivots*), **WordCraft** (*Word-compatible `.docx` documents*), **DeckCraft** (*PowerPoint-compatible `.pptx` slide decks*), and **PdfCraft** (*`.pdf` editing &amp; OCR*).
-- **Design, Photo &amp; Video**: **FigCraft** (*Figma-compatible `.fig` / `.svg` UI design*), **PhotoCraft** (*Photoshop-compatible `.psd` / layered image editing*), **FilmCraft** (*Premiere-compatible `.mp4` non-linear video editing*), plus **VectorCraft**, **EffectCraft**, **SoundCraft**, **CADCraft**, and **SolidCraft**.
-- **Software Engineering (`Passenger IDE` Included)**: On-demand **[Passenger IDE](https://github.com/Zaneris/passenger)** (`Passenger --mcp`) pre-wired for semantic symbol search, usages, diagnostics, refactoring, builds, tests, and DevContainer execution.
-
----
-
-## Free Locally. Pay Only for Cloud Sync.
-
-- **100% Free &amp; Private on Your Device**: The desktop app, local memory graph, agent orchestration, built-in studios, and your own AI connections are free and local-first under the MIT license.
-- **Optional IntoChat Cloud**: You only pay if you want **end-to-end encrypted Memory Sync &amp; Replication** across your desktop, laptop, and phone (plus optional hosted team memory and cloud voice/compute).
-
----
-
-## GoLive vs. Coming Next
-
-| Available Now (GoLive — Developer Preview) | Rolling Out Next (Post-GoLive) |
-| :--- | :--- |
-| ✅ **Reuse Your AI**: Claude, Codex, Antigravity, OpenRouter &amp; local Ollama | 🔜 **Encrypted Cloud Memory Sync** across Desktop &amp; Mobile |
-| ✅ **Multi-Hour Orchestration**: Autonomous planning, sub-agents &amp; verification | 🔜 **Shared Team Memory** &amp; collaborative spaces |
-| ✅ **Private On-Device Memory**: Local `RelateDB` graph (`~/.intochat`) | 🔜 **Live Voice-to-Voice Assistant** &amp; real-time call copilot |
-| ✅ **Experiences &amp; Skills**: Auto-triggered workflows + **Passenger IDE** MCP | 🔜 **Autonomous Computer Use** &amp; browser task automation |
-| ✅ **Clean Core Workspace**: Focused **IntoChat** portal + **Settings** window &amp; preview studios | 🔜 **1-Click Consumer App Builder** &amp; full offline studio sync |
+- **Bring Your Own AI Providers + Local Models**: Connect your existing **Claude**, **Codex**, **Gemini**, or **OpenRouter** credentials, or run offline with local **Ollama** models.
+- **Private On-Device Memory**: Conversations, call transcripts, documents, and decisions are stored locally under `~/.intochat` using embedded PostgreSQL (`PGlite` + `pgvector`) and the `RelateDB` property graph.
+- **Hardware-Backed Secret Custody**: API keys, Git tokens, and signing keys stay inside `hanzhad/pin-vault` and `IntoChat.Custody`. Sandboxed scripts, MCP tools, and containers never receive raw secrets; outbound requests pass through `SlotProxyAuthBridge`, which injects credentials only for allowlisted TLS SNI hostnames.
+- **Owner-Namespaced Software Packages**: Creative studios (`artcraft/gridcraft`, `artcraft/figcraft`, `artcraft/photocraft`, `artcraft/filmcraft`), developer tools (`zaneris/passenger`, `hanzhad/devcontainers`), and first-party apps (`intochat/spaces`, `intochat/calls`, `intochat/memory`, `intochat/tasks`, `intochat/data-studio`) all share one package format under `software/<owner>/<name>/`.
 
 ---
 
 ## Quick Start
 
-Requires the **.NET 11 Preview SDK** pinned in [`global.json`](global.json) (plus optional [Ollama](https://ollama.com) for local models and [Flutter 3.x](https://flutter.dev) if building the native desktop UI from source):
+Requires the **.NET 11 Preview SDK** pinned in [`global.json`](global.json) (plus optional [Ollama](https://ollama.com) for local models and [Flutter 3.x](https://flutter.dev) if building the native desktop shell from source):
 
 ```bash
 git clone https://github.com/intochat/intochat.git
 cd intochat
 
-dotnet run intochat.cs preflight   # Check SDK, ports, tools, and local model readiness
-dotnet run intochat.cs local       # Launch IntoChat locally (http://localhost:5080)
-dotnet run intochat.cs             # Or launch with the native Flutter desktop window
+dotnet run intochat.cs preflight   # Check SDK, ports, and local readiness
+dotnet run intochat.cs             # Boot IntoChat.Runtime directly
+dotnet run intochat.cs --aspire    # Optional: launch with Aspire OTLP telemetry
 ```
-
-Want to inspect the embedded `RelateDB` memory graph in 5 seconds with zero setup? Run `dotnet run examples/relate/inspect-demo.cs`.
 
 ---
 
-## Under the Hood &amp; Contributing
+## How IntoChat Works Under the Hood
 
-Under the simple chat interface, IntoChat runs on **`DigitalBrain`** (`framework/`)—a zero-dependency reactive engine of **Neurons, Synapses, and Signals** that lets **Ino** compose, verify, and learn from native apps and domain experiences (`IntoChat.OS` in `src/`), and even boot bare-metal on dedicated local AI appliances.
+### Turn & Signal Routing (`DigitalBrain`)
 
-- **Human Engineers &amp; Autonomous Coding Agents**: Read **[`CONTRIBUTING.md`](CONTRIBUTING.md)** for the complete repository map, `DigitalBrain` vs. `IntoChat.OS` architecture rules, **Passenger IDE MCP** workflow, analyzer laws (`DB0003`–`DB0064`), and build/test commands.
-- **License**: [MIT](LICENSE).
+Under the chat UI, IntoChat runs on **`DigitalBrain`** (`framework/src/DigitalBrain`, 11 files, 307 LOC). `DigitalBrain.Engine` compiles active `WeightedSynapse` routes into a Compressed Sparse Row (CSR) lookup table ("membrane") for `O(out-degree)` signal routing without reflection:
+
+1. **Direct Synapse Route (Deterministic, 0 LLM Tokens)**: Every user action, call event, or UI event enters `DigitalBrain` as a typed `Signal`. When a pinned or high-weight `WeightedSynapse` matches above threshold (and is not blocked by a negative-weight inhibitory synapse), `DigitalBrain` dispatches directly to the target C# script or neuron without invoking an LLM.
+2. **LLM + MCP Turn Route**: When a message requires open-ended reasoning, the Turn Engine invokes the configured AI provider, exposing only the MCP tools and `[NeuronAlias]` capabilities permitted in that space and ranked by active `WeightedSynapse` weights (`BaseWeight + PersonalDelta`).
+3. **Reactive Signal Emission**: Completed turns and tool actions emit follow-up `Signal` records (such as `TurnCompleted` or `SpeechTranscribed`), triggering downstream reactive scripts (such as 90-second windowed memory extraction) asynchronously behind a `MaxHopCount = 16` circuit breaker.
+
+### Repository & Architecture Topology
+
+```text
+intochat.cs                        # Canonical CLI launcher (boots IntoChat.Runtime; --aspire optional)
+
+framework/src/                     # Frozen cognitive runtime (5 projects)
+├── DigitalBrain                   # 11 files, 307 LOC: IBrain, INeuron, ISynapse, Signal, Impulse
+├── DigitalBrain.Engine            # CSR membrane, WeightedSynapse, CausalStdpRule, KnowledgeMerger
+├── DigitalBrain.Runtime.Orleans   # OrleansBrain, BrainGraphGrain, IBrainPersistenceStore
+├── DigitalBrain.Analyzers         # Compile-time analyzer rules (DB0003, DB0050)
+└── DigitalBrain.Testing           # TestBrainHost, BrainReplayTester
+
+sdk/                               # Public authoring SDK referenced by software/<owner>/<name>
+├── IntoChat                       # SoftwareDescriptor, SoftwareOverride, SoftwareIsolation, [NeuronAlias]
+├── IntoChat.UI                    # Screen<TState>, View, Kit, ControlProps, 18 I*Control contracts
+├── IntoChat.Generators            # Roslyn generator & IC0100 safety analyzer
+└── IntoChat.Client                # External CLI / IPC IBrain client
+
+src/                               # Security-bounded OS runtime rings
+├── IntoChat.Custody               # Ring-0 secrets only: pin-vault bridge, SlotProxyAuthBridge, grants
+├── IntoChat.Persistence           # Unified Npgsql (PGlite / Postgres + pgvector), CAS, DeltaEnvelope sync
+├── IntoChat.Provisioning          # Stage-0 bootstrapper, software.lock, ISandboxProvider, MCP supervisor
+├── IntoChat.BrainHost             # Ino Turn Engine, HopCount circuit breaker, Flight Recorder, ViewHost
+├── IntoChat.Runtime               # Thin Native-AOT composition root
+├── IntoChat.Worker                # Sandboxed collectible AssemblyLoadContext host for .pe packages
+└── IntoChat.Aspire                # Optional --aspire OTLP adapter & release packager
+
+software/<owner>/<name>/           # 23 owner-namespaced software packages
+├── electric-sql/pglite            # Stage-0 local Postgres + pgvector server
+├── hanzhad/{pin-vault,devcontainers,ci-runners}
+├── relatedb/relate                # IRelate property graph tailing delta_envelopes
+├── zaneris/passenger              # Passenger IDE MCP + engineering scripts & synapses
+├── artcraft/{gridcraft,figcraft,photocraft,filmcraft}
+├── qdrant/qdrant                  # Optional high-scale external IVectorIndex
+├── intochat/{roslyn-compiler,spaces,calls,memory,engineering,browser,tasks,markdraw,data-studio,calculator}
+├── linear/linear                  # Linear MCP + board app
+└── github/github                  # GitHub MCP + PR review scripts
+```
+
+### Unified Storage & Encrypted Sync
+
+- **One PostgreSQL Dialect Locally and in Cloud**: IntoChat runs `Npgsql` against `software/electric-sql/pglite` locally (`AF_UNIX` `.s.PGSQL.5432` on Linux/macOS; per-boot `scram-sha-256` loopback on Windows, guarded by a single-pool `SemaphoreSlim` command gate) and managed PostgreSQL in Cloud. Orleans grain state, reminders, `digitalbrain_synapses`, `digitalbrain_stream_cursors`, `tsvector` full-text search, and `pgvector(384)` embeddings share one schema.
+- **Single Atomic WAL + Rebuildable Graph Projection**: Postgres `delta_envelopes` is the single crash-recovery commit log. `software/relatedb/relate` (`IRelate`) tails `delta_envelopes` by monotonic `SequenceId` as an idempotent property-graph projection.
+- **FastCDC CAS & Snapshot-Compacted Sync**: Payloads larger than 64 KB, audio segments, and signed `.pe` script assemblies live in `~/.intochat/cas/` addressed by FastCDC `Cid`. Device-to-device Mesh (`:7443`) and Cloud (`/mesh/v1`) replicate periodic `PersonalAeadV2` encrypted snapshots plus tail `delta_envelopes`.
+
+### `SoftwareIsolation` 5-Tier Confinement Matrix
+
+| Isolation Tier | Process & Filesystem Rights | Network & Secret Rights | Primary Use Cases |
+| :--- | :--- | :--- | :--- |
+| **`SandboxScript`** *(Default)* | Isolated script worker with zero direct `System.IO` or process-spawn rights; interacts only via `IBrain` signals and granted `[NeuronAlias]` interfaces. | No raw sockets; outbound HTTP only via declared connector contracts. | `intochat/calculator`, `intochat/tasks`, `intochat/memory`, UI apps, community skill overlays. |
+| **`OsNativeSandbox`** *(Zero-Docker Default)* | Confined child process via Windows `AppContainer` + `JobObject`, macOS Seatbelt, or Linux `Landlock` + namespaces, scoped to the active worktree. | Loopback to `SlotProxyAuthBridge` only; no access to `~/.ssh`, `~/.aws`, or `~/.intochat/custody`. | `zaneris/passenger`, `artcraft/*`, `intochat/browser` on laptops without Docker. |
+| **`DevContainer`** *(Full Rootfs Isolation)* | OCI container slot managed by `hanzhad/devcontainers` with pinned Linux rootfs and worktree bind-mount. | Egress strictly via `SlotProxyAuthBridge` with per-secret TLS SNI allowlisting. | Autonomous multi-branch coding, `hanzhad/ci-runners`, `qdrant/qdrant`. |
+| **`HostReadOnly`** | Read-only filesystem access to an explicitly selected folder; write/exec MCP tools rejected at the dispatcher. | Loopback MCP transport only. | Fallback code inspection when neither `DevContainer` nor `OsNativeSandbox` is available. |
+| **`HostTrusted`** | Direct host execution permitted only for root-signed Stage-0 infrastructure or explicit owner elevation. | Managed by `IntoChat.Custody`. | `hanzhad/pin-vault`, `electric-sql/pglite`, `relatedb/relate`. |
+
+---
+
+## Developer Workflow
+
+Authoring, testing, and distributing a new `software/<owner>/<name>` package follows five steps:
+
+1. **Scaffold**: `intochat new <owner>/<name>` creates `software/<owner>/<name>/` with a typed `SoftwareDescriptor`, `scripts/main.cs`, and `tests/main.Tests.cs`.
+2. **Test**: `intochat test` runs deterministic signal replay tests in `DigitalBrain.Testing.BrainReplayTester` with zero live network or Docker required.
+3. **Pack**: `intochat pack` enforces `IC0100` / `DB0003` / `DB0050`, pre-compiles scripts into deterministic `.pe` blobs, computes the package Merkle root `Cid`, emits `package.manifest.json`, and signs the Merkle root with your Ed25519 key in `pin-vault`.
+4. **Publish**: Push the package repository or release bundle to GitHub or any Git host.
+5. **Install**: Users install with `intochat install https://github.com/<owner>/<name>` (verified by publisher Ed25519 signature and Merkle `Cid` before activation).
+
+---
+
+## License
+
+[MIT](LICENSE)

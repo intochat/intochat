@@ -15,10 +15,10 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/IntoChat.AppHost/IntoChat.AppHost.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
   </ItemGroup>
 </Project>

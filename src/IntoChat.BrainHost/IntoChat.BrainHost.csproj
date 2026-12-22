@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsIntoChatOSModule>true</IsIntoChatOSModule>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <PackageId>IntoChat.BrainHost</PackageId>
+    <Description>Ino Turn Engine, BYO AI providers, System-1 fast path, Causal HopCount/Rate circuit breaker, Local Flight Recorder, Voice/Realtime transport, and Flutter ViewHost with child-control ViewNeuron.</Description>
+    <NoWarn>$(NoWarn);CA1812;CS1591;MEAI001;MAAI001;OPENAI001;OPENAI002;ORLEANSEXP005</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Shell/Experiences/**/*.cs" />
+    <Compile Remove="Shell/Skills/Scripts/lottie-creator.cs" />
+    <Compile Remove="Studios/CreativeStudio/Scripts/**/*.cs" />
+    <Compile Remove="Studios/SoftwareEngineering/Scripts/**/*.cs" />
+    <EmbeddedResource Include="AI/Prompts/ConstitutionZettels.json" LogicalName="IntoChat.Modules.AI.Prompts.ConstitutionZettels.json" />
+    <EmbeddedResource Include="AI/Decisions/BuiltInDocsIndex.json" LogicalName="IntoChat.Modules.AI.Decisions.BuiltInDocsIndex.json" />
+    <EmbeddedResource Include="AI/Models/models.json" Condition="Exists('AI/Models/models.json')" />
+    <EmbeddedResource Include="Shell/Experiences/**/*.cs" />
+    <EmbeddedResource Include="Shell/Skills/Scripts/lottie-creator.cs" />
+    <EmbeddedResource Include="Shell/Skills/lottie-creator.feature" />
+    <EmbeddedResource Include="Studios/CreativeStudio/Scripts/**/*.cs" />
+    <EmbeddedResource Include="Studios/CreativeStudio/creative-studio.feature" />
+    <EmbeddedResource Include="Studios/SoftwareEngineering/Scripts/**/*.cs" />
+    <EmbeddedResource Include="Studios/SoftwareEngineering/*.feature" />
+    <EmbeddedResource Include="Studios/Markdraw/Assets/*.markdraw" />
+    <EmbeddedResource Include="Workspace/Endpoints/Assets/**" Condition="Exists('Workspace/Endpoints/Assets')" />
+    <EmbeddedResource Include="Workspace/UI/Controls/CanvasSchema.json" Condition="Exists('Workspace/UI/Controls/CanvasSchema.json')" />
+    <AdditionalFiles Include="**/*.spec.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../IntoChat.Custody/IntoChat.Custody.csproj" />
+    <ProjectReference Include="../IntoChat.Persistence/IntoChat.Persistence.csproj" />
+    <ProjectReference Include="../IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Concentus" />
+    <PackageReference Include="Concentus.Oggfile" />
+    <PackageReference Include="Livekit.Rtc.Dotnet" />
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.AI.Foundry.Local" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="MimeKit.Core" />
+    <PackageReference Include="ModelContextProtocol.Core" />
+    <PackageReference Include="NAudio" />
+    <PackageReference Include="NLayer" />
+    <PackageReference Include="OllamaSharp" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" />
+    <PackageReference Include="Polly.Core" />
+    <PackageReference Include="System.Numerics.Tensors" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Runtime" />
+    <InternalsVisibleTo Include="IntoChat.Worker" />
+    <InternalsVisibleTo Include="IntoChat.Aspire" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
+    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
+  </ItemGroup>
+</Project>

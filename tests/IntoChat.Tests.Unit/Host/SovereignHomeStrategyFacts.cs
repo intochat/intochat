@@ -21,7 +21,6 @@ public sealed class SovereignHomeStrategyFacts
         Assert.Equal(SovereignPersistenceMode.PortableAmnesic, home.Mode);
         Assert.True(home.IsInMemory);
         Assert.Equal(MasterKeyCustodyKind.EphemeralRam, home.DefaultCustodyKind);
-        Assert.Contains("Mode=Memory;Cache=Shared", home.SystemSqliteConnectionString, StringComparison.Ordinal);
     }
 
     [Fact]

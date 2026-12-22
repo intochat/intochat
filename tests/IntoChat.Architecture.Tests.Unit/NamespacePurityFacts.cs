@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
+using IntoChat.Host.Custody;
 using IntoChat.Modules;
 using IntoChat.Neurons;
 
@@ -11,10 +12,17 @@ public sealed partial class NamespacePurityFacts
 
     private static readonly string[] EvictedDumpDirectories =
     [
-        Path.Combine("src", "IntoChat.Contracts", "Foundation"),
-        Path.Combine("src", "IntoChat.UI", "Core"),
-        Path.Combine("src", "IntoChat.Host", "IdentityLocal"),
-        Path.Combine("src", "IntoChat.Host", "RuntimeHttp"),
+        Path.Combine("src", "Modules"),
+        Path.Combine("src", "IntoChat.Contracts"),
+        Path.Combine("src", "IntoChat.UI"),
+        Path.Combine("src", "IntoChat.Generators"),
+        Path.Combine("src", "IntoChat.Client"),
+        Path.Combine("src", "IntoChat.Host"),
+        Path.Combine("src", "IntoChat.Kernel"),
+        Path.Combine("src", "IntoChat.Sandbox"),
+        Path.Combine("src", "IntoChat.SkillVerifier"),
+        Path.Combine("src", "IntoChat.Release"),
+        Path.Combine("src", "IntoChat.AppHost"),
         Path.Combine("src", "Features"),
         Path.Combine("src", "Contexts"),
         Path.Combine("src", "Components"),
@@ -30,7 +38,7 @@ public sealed partial class NamespacePurityFacts
     public void NoSourceOrTestFileOutsideFrameworkDeclaresDigitalBrainOrLegacyIntoChatOsNamespace()
     {
         var root = FindRepoRoot();
-        var violations = new[] { "src", "tests" }
+        var violations = new[] { "sdk", "src", "tests" }
             .SelectMany(folder => FindForbiddenNamespaceDeclarations(root, Path.Combine(root, folder)))
             .ToList();
 
@@ -41,18 +49,11 @@ public sealed partial class NamespacePurityFacts
 
     private static IEnumerable<string> FindForbiddenNamespaceDeclarations(string root, string folderPath)
     {
-        if (!Directory.Exists(folderPath))
-        {
-            yield break;
-        }
+        if (!Directory.Exists(folderPath)) { yield break; }
 
         foreach (var file in Directory.EnumerateFiles(folderPath, "*.cs", SearchOption.AllDirectories))
         {
-            if (IsBuildArtifact(file))
-            {
-                continue;
-            }
-
+            if (IsBuildArtifact(file)) { continue; }
             var content = File.ReadAllText(file);
             if (DigitalBrainNamespaceDeclarationRegex().IsMatch(content)
                 || LegacyIntoChatOsNamespaceDeclarationRegex().IsMatch(content))
@@ -66,15 +67,10 @@ public sealed partial class NamespacePurityFacts
     public void NoProductionAssemblyDefinesTypesInDigitalBrainOrLegacyIntoChatOsNamespace()
     {
         var violations = new List<string>();
-
         foreach (var type in ProductionArchitecture.Types)
         {
             var assemblyName = type.Assembly.GetName().Name;
-            if (assemblyName is not null && assemblyName.StartsWith("DigitalBrain", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
+            if (assemblyName is not null && assemblyName.StartsWith("DigitalBrain", StringComparison.Ordinal)) { continue; }
             if (string.Equals(type.Namespace, "DigitalBrain", StringComparison.Ordinal)
                 || type.Namespace?.StartsWith("DigitalBrain.", StringComparison.Ordinal) == true
                 || string.Equals(type.Namespace, "IntoChat.OS", StringComparison.Ordinal)
@@ -84,23 +80,47 @@ public sealed partial class NamespacePurityFacts
             }
         }
 
-        Assert.True(
-            violations.Count == 0,
-            "Production assemblies defining types in a DigitalBrain or IntoChat.OS namespace:\n" + string.Join('\n', violations));
+        Assert.True(violations.Count == 0, "Forbidden namespace types:\n" + string.Join('\n', violations));
     }
 
     [Fact]
-    public void ContractsAssemblyContainsZeroNeuronImplementations()
+    public void SdkAssemblyContainsZeroNeuronImplementations()
     {
-        var contractsAssembly = typeof(IntoChat.Brains.IBrain).Assembly;
-        var neuronTypes = contractsAssembly.GetTypes()
+        var sdkAssembly = typeof(IntoChat.Brains.IBrain).Assembly;
+        var neuronTypes = sdkAssembly.GetTypes()
             .Where(static t => t is { IsClass: true, IsAbstract: false } && t.IsDefined(typeof(NeuronAttribute), inherit: false))
             .Select(static t => t.FullName ?? t.Name)
             .ToList();
 
-        Assert.True(
-            neuronTypes.Count == 0,
-            "IntoChat.Contracts must remain pure and declare 0 [Neuron] implementations:\n" + string.Join('\n', neuronTypes));
+        Assert.True(neuronTypes.Count == 0, "sdk/IntoChat must declare 0 [Neuron] implementations:\n" + string.Join('\n', neuronTypes));
+    }
+
+    [Fact]
+    public void CustodyRingZeroAssemblyNeverReferencesHigherRingsOrMcpOrSqlite()
+    {
+        var custodyAssembly = typeof(IMasterKeyCustody).Assembly;
+        var referenced = custodyAssembly.GetReferencedAssemblies()
+            .Select(static r => r.Name ?? string.Empty)
+            .ToList();
+
+        string[] forbidden =
+        [
+            "IntoChat.Persistence",
+            "IntoChat.Provisioning",
+            "IntoChat.BrainHost",
+            "IntoChat.Runtime",
+            "IntoChat.Worker",
+            "IntoChat.Aspire",
+            "IntoChat.UI",
+            "ModelContextProtocol",
+            "Microsoft.Data.Sqlite",
+            "Npgsql",
+        ];
+
+        foreach (var bad in forbidden)
+        {
+            Assert.DoesNotContain(referenced, r => r.StartsWith(bad, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [Fact]
@@ -119,15 +139,10 @@ public sealed partial class NamespacePurityFacts
                 .Where(static t => t is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(t) && t.IsDefined(typeof(ModuleAttribute), inherit: false))
                 .Select(static t => t.FullName ?? t.Name)
                 .ToList();
-            if (modules.Count > 1)
-            {
-                violations.Add($"{asm.GetName().Name}: {string.Join(", ", modules)}");
-            }
+            if (modules.Count > 1) { violations.Add($"{asm.GetName().Name}: {string.Join(", ", modules)}"); }
         }
 
-        Assert.True(
-            violations.Count == 0,
-            "Module assemblies declaring more than one [Module] IModule:\n" + string.Join('\n', violations));
+        Assert.True(violations.Count == 0, "Assemblies declaring more than one [Module] IModule:\n" + string.Join('\n', violations));
     }
 
     [Fact]
@@ -138,9 +153,7 @@ public sealed partial class NamespacePurityFacts
             .Where(relative => Directory.Exists(Path.Combine(root, relative)))
             .ToList();
 
-        Assert.True(
-            existing.Count == 0,
-            "Evicted or retired directories still exist:\n" + string.Join('\n', existing));
+        Assert.True(existing.Count == 0, "Evicted or retired directories still exist:\n" + string.Join('\n', existing));
     }
 
     private static bool IsBuildArtifact(string path)
@@ -151,10 +164,7 @@ public sealed partial class NamespacePurityFacts
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            if (File.Exists(Path.Combine(dir.FullName, SolutionFile)))
-            {
-                return dir.FullName;
-            }
+            if (File.Exists(Path.Combine(dir.FullName, SolutionFile))) { return dir.FullName; }
         }
 
         throw new InvalidOperationException($"{SolutionFile} not found above {AppContext.BaseDirectory}.");

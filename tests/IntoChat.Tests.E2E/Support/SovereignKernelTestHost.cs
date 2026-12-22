@@ -48,7 +48,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -148,7 +147,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         if (isAmnesic)
         {
             await AmnesicHostGate.WaitAsync(ct).ConfigureAwait(false);
-            SqliteConnection.ClearAllPools();
         }
 
         try
@@ -240,7 +238,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         {
             if (isAmnesic)
             {
-                SqliteConnection.ClearAllPools();
                 AmnesicHostGate.Release();
             }
 
@@ -689,7 +686,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         {
             if (_holdsAmnesicGate)
             {
-                SqliteConnection.ClearAllPools();
                 AmnesicHostGate.Release();
             }
         }

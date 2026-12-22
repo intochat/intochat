@@ -1,0 +1,18 @@
+[
+  {
+    "id": "memory:batch-utterances-90s",
+    "source": "calls:live-transcribe",
+    "target": "memory:windowed-buffer",
+    "signalType": "SpeechTranscribed",
+    "baseWeight": 0.95,
+    "isPlastic": true
+  },
+  {
+    "id": "memory:inhibit-per-sentence-llm-call",
+    "source": "calls:live-transcribe",
+    "target": "turn-engine:extract-single-utterance",
+    "signalType": "SpeechTranscribed",
+    "baseWeight": -0.96,
+    "isPlastic": false
+  }
+]

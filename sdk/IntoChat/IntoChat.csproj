@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>IntoChat</PackageId>
+    <Description>The kernel-sandbox process wire, boot/child-environment confinement contracts, release manifest, and shared infrastructure contract.</Description>
+    <NoWarn>$(NoWarn);MEAI001;CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;CA1031;DB0062;DB0064</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
+    <PackageReference Include="QRCoder" />
+    <AdditionalFiles Include="Models/models.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.UI" />
+    <InternalsVisibleTo Include="IntoChat.Custody" />
+    <InternalsVisibleTo Include="IntoChat.Persistence" />
+    <InternalsVisibleTo Include="IntoChat.Provisioning" />
+    <InternalsVisibleTo Include="IntoChat.BrainHost" />
+    <InternalsVisibleTo Include="IntoChat.Runtime" />
+    <InternalsVisibleTo Include="IntoChat.Worker" />
+    <InternalsVisibleTo Include="IntoChat.Aspire" />
+    <InternalsVisibleTo Include="IntoChat.Host" />
+    <InternalsVisibleTo Include="IntoChat.Kernel" />
+    <InternalsVisibleTo Include="IntoChat.Client" />
+    <InternalsVisibleTo Include="IntoChat.SkillVerifier" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
+    <InternalsVisibleTo Include="IntoChat.Architecture.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,115 @@
+using System.Security.Cryptography;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Custody;
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
+using IntoChat.Host.Mesh;
+using IntoChat.Mesh.Domain;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace IntoChat.Mesh;
+
+public sealed partial class MeshModule
+{
+    public const string ManifestName = IMesh.ModuleId;
+
+    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
+        => descriptor with
+        {
+            ContractsAssembly = typeof(IMesh).Assembly,
+            Settings = [Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        };
+
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        var section = ModuleConfiguration.ModuleOptionsSection(ManifestName);
+        _ = services.AddOptions<MeshOptions>().BindConfiguration(section);
+        services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<MeshOptions>>().Value);
+        RegisterShardAndTrustServices(services);
+        RegisterDecentralizedMeshServices(services);
+        RegisterMeshClientAndSupervisors(services);
+    }
+
+    private static void RegisterShardAndTrustServices(IServiceCollection services)
+    {
+        services.TryAddSingleton<IMeshShardStore>(sp =>
+        {
+            var opts = sp.GetRequiredService<MeshOptions>();
+            return !string.IsNullOrWhiteSpace(opts.ShardStorageDirectory)
+                ? new FileSystemMeshShardStore(opts.ShardStorageDirectory, opts.MaxHostedBytesPerPeer)
+                : new InMemoryMeshShardStore(opts.MaxHostedBytesPerPeer);
+        });
+
+        services.TryAddSingleton(sp => new DynamicMeshTrustStore(
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            sp.GetService<IMasterKeyCustody>()));
+
+        services.TryAddSingleton(sp => new PinnedPeerCertificateValidator(
+            sp.GetRequiredService<DynamicMeshTrustStore>().IsTrustedPeerSpki,
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+
+        services.TryAddSingleton(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new CapabilityGrantVerifier(
+                sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                issuerTrustPredicate: trust.IsTrustedGrantIssuer,
+                minimumRevocationEpochLookup: trust.GetMinimumRevocationEpoch);
+        });
+    }
+
+    private static void RegisterDecentralizedMeshServices(IServiceCollection services)
+    {
+        services.TryAddSingleton<ICapabilityChainVerifier>(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new UcanCapabilityChainVerifier(brainId => trust.GetMinimumRevocationEpoch(brainId.Value));
+        });
+
+        services.TryAddSingleton<SystematicReedSolomonCodec>();
+        services.TryAddSingleton<IProofOfStorageVerifier>(sp => sp.GetRequiredService<SystematicReedSolomonCodec>());
+        services.TryAddSingleton<ReciprocityLedger>();
+        services.TryAddSingleton(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new SplitKeyspaceKadRouter(SHA256.HashData(trust.LocalNodeTlsSpki));
+        });
+        services.TryAddSingleton(sp =>
+        {
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            return new TreeKemSharedSpaceCoordinator("default-mesh-space", trust.LocalBrainDid.Value);
+        });
+        services.TryAddSingleton<QuicMeshTransport>();
+        services.TryAddSingleton<FeldmanVssRecovery>();
+        services.TryAddSingleton<CasRepairCoordinator>();
+        services.TryAddSingleton<SovereignCasGarbageCollector>();
+    }
+
+    private static void RegisterMeshClientAndSupervisors(IServiceCollection services)
+    {
+        _ = MeshEgress.AddMeshEgressClient(services, MeshPeerClient.DefaultEgressName, sp =>
+        {
+            var opts = sp.GetRequiredService<MeshOptions>();
+            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
+            var validator = sp.GetRequiredService<PinnedPeerCertificateValidator>();
+            Uri? socksUri = !string.IsNullOrWhiteSpace(opts.Socks5ProxyUri) ? new Uri(opts.Socks5ProxyUri, UriKind.Absolute) : null;
+            return new MeshPeerOptions(trust.EnsureLocalCertificate(), validator.Validate, socksUri, true, true, opts.Tls13Only);
+        });
+
+        services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
+        services.TryAddSingleton<StunHolePuncher>();
+        services.TryAddSingleton<BlindMeshRelay>();
+        services.TryAddSingleton<UserspaceWireGuardTunnelSupervisor>();
+        services.TryAddSingleton<MeshBrainReplicator>();
+        services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
+        services.TryAddSingleton<MeshDirectEnvelopeTransport>();
+        services.TryAddSingleton<LanMeshBeacon>();
+        _ = services.AddHostedService(sp => sp.GetRequiredService<LanMeshBeacon>());
+    }
+}

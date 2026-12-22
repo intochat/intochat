@@ -1,5 +1,5 @@
 {
   "appHost": {
-    "path": "src/IntoChat.AppHost/IntoChat.AppHost.csproj"
+    "path": "src/IntoChat.Aspire/IntoChat.Aspire.csproj"
   }
 }

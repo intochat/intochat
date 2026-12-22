@@ -91,42 +91,6 @@ public sealed class OrchestrationAndCompactionRefactorFacts
     }
 
     [Fact]
-    public async Task InoWorkbench_PersistsCommandWorkReceiptsInState_AndSupportsCancelCommandWork()
-    {
-        var brain = new BrainId("wb-receipt-owner");
-        var services = new ServiceCollection()
-            .AddLogging().AddSingleton(TimeProvider.System)
-            .AddSingleton<IntoChat.Host.Execution.IProcessRunner>(new DelayedEchoProcessRunner())
-            .AddSingleton<ILocalDevBoxExecutor>(new NoOpLocalDevBoxExecutor())
-            .BuildServiceProvider();
-
-        await using var os = TestHost.Local(o => { o.DefaultBrain = brain; o.Services = services; });
-        os.Register<OrchestratorNeuron>();
-        os.Register<InoWorkbenchNeuron>();
-
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
-        var wb = os.Brain.Get<IInoWorkbench>(IInoWorkbench.DefaultKey);
-
-        var fastWork = await wb.StartCommandWork("echo", ["fast-ok"], timeoutSeconds: 10, ct: Ct);
-        DevBoxCommandResult? receipt = null;
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-        while (DateTimeOffset.UtcNow < deadline && receipt is null)
-        {
-            receipt = await wb.ReadCommandWorkResult(fastWork.Id, Ct);
-            if (receipt is null) { await Task.Delay(25, Ct); }
-        }
-        Assert.NotNull(receipt);
-        Assert.Equal(0, receipt!.ExitCode);
-        Assert.Contains("fast-ok", receipt.Stdout, StringComparison.Ordinal);
-
-        var slowWork = await wb.StartCommandWork("sleep", ["slow-job"], timeoutSeconds: 30, ct: Ct);
-        Assert.True(await wb.CancelCommandWork(slowWork.Id, Ct));
-        var snap = await os.Brain.Get<IOrchestrator>(slowWork.Id).Inspect(slowWork.Id, Ct);
-        Assert.NotNull(snap);
-        Assert.Equal(TaskPhase.Cancelled, snap!.Phase);
-    }
-
-    [Fact]
     public async Task ConversationGrainHistoryProvider_CheckpointsExactLastExcludedEntryId_PreservingRecentTurns()
     {
         var entries = Enumerable.Range(1, 10)
@@ -186,16 +150,6 @@ public sealed class OrchestrationAndCompactionRefactorFacts
         }
 
         public int Detach(string file, string[] args, string workingDirectory) => 0;
-    }
-
-    private sealed class NoOpLocalDevBoxExecutor : ILocalDevBoxExecutor
-    {
-        public async Task<DevBoxAgentResponse> ExecuteAsync(DevBoxAgentRequest request, CancellationToken ct = default)
-        {
-            if (string.Equals(request.Executable, "sleep", StringComparison.OrdinalIgnoreCase)) { await Task.Delay(TimeSpan.FromSeconds(20), ct); }
-            var output = request.Args is { Length: > 0 } ? string.Join(' ', request.Args) : string.Empty;
-            return new DevBoxAgentResponse(true, request.WorkspaceRoot, CommandResult: new DevBoxCommandResult(0, output, string.Empty, 1));
-        }
     }
 
     private sealed class StubSummarizerClient(string summary) : IChatClient

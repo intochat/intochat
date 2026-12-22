@@ -25,7 +25,7 @@ if (!skipBuild)
 {
     if (File.Exists(generated)) { File.Delete(generated); }
     var build = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
-    foreach (var argument in (string[])["build", Path.Combine("src", "IntoChat.Kernel", "IntoChat.Kernel.csproj"), "-c", configuration,
+    foreach (var argument in (string[])["build", Path.Combine("src", "IntoChat.Runtime", "IntoChat.Runtime.csproj"), "-c", configuration,
         "--no-incremental", "-p:OpenApiGenerateDocuments=true", "-p:EnableRequestDelegateGenerator=true", "-p:TreatWarningsAsErrors=true"])
     {
         build.ArgumentList.Add(argument);

@@ -70,7 +70,7 @@ public sealed class LayeredCredentialResolverFacts
         Assert.Null(resolvedB.ApiKey);
     }
 
-    private sealed class FakeModuleIntegrations : IModuleIntegrations<AIModule>
+    private sealed class FakeModuleIntegrations : IModuleIntegrations<IntoChat.BrainHost.BrainHostModule>
     {
         private readonly Dictionary<string, (string ApiKey, string? Endpoint)> _ready = new(StringComparer.Ordinal);
 

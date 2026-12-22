@@ -1,0 +1,29 @@
+{
+  "id": {
+    "owner": "hanzhad",
+    "name": "devcontainers"
+  },
+  "version": "1.2.0",
+  "title": "DevContainers Warm Slot Pool",
+  "description": "OCI devcontainer warm slot pool for confined multi-branch coding and sandboxed tool execution.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": false,
+  "ociImage": null,
+  "binaries": [
+    {
+      "rid": "any",
+      "urlOrRelativePath": "https://github.com/hanzhad/agent-devcontainers-orchestrator/releases/download/v1.2.0/devcontainer-orchestrator.sh",
+      "sha256": "b29c6adb105f561baab124bc122081a8515be9347b028984a294b01c77a87840",
+      "executableRelativePath": "devcontainers/devcontainer-orchestrator.sh"
+    }
+  ],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IDevContainerPool"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

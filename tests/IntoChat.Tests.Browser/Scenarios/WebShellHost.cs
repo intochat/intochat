@@ -82,7 +82,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
             ];
             args.AddRange(DefaultDisabledModules.Select(module => $"--{ModuleConfiguration.ModuleSection(module)}:Enabled=false"));
 
-            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_AppHost>([.. args]);
+            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_Aspire>([.. args]);
             _builder.RemoveResources<QdrantResource>();
             _builder.RemoveResources<LiveKitResource>();
             if (_builder.Resources.OfType<ProjectResource>().FirstOrDefault(r => r.Name == "os") is { } kernelResource)

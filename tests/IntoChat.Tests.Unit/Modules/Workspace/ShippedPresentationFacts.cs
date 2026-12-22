@@ -79,7 +79,7 @@ public sealed class ShippedPresentationFacts
     public void AppsModuleRegistersHostedAppTypesForCompiledShippedAppsOnly()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new IntoChat.Host.Modules.ModuleInventory([IntoChat.Apps.ShellModule.Descriptor, WorkspaceModule.Descriptor]));
+        services.AddSingleton(new IntoChat.Host.Modules.ModuleInventory([IntoChat.BrainHost.BrainHostModule.Descriptor]));
         WorkspaceModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider();
 

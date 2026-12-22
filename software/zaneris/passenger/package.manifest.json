@@ -1,0 +1,33 @@
+{
+  "id": {
+    "owner": "zaneris",
+    "name": "passenger"
+  },
+  "version": "1.0.0",
+  "title": "Passenger IDE",
+  "description": "Semantic C# and multi-language IDE exposed over MCP for symbol search, usages, diagnostics, refactoring, and builds.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": {
+    "transport": "Stdio",
+    "commandOrEndpoint": "passenger",
+    "arguments": [
+      "--mcp"
+    ],
+    "environmentSecrets": null
+  },
+  "providesNeuronAliases": [
+    "IPassengerIde"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/engineering.cs"
+  ],
+  "knowledge": [
+    "knowledge/synapses.json"
+  ],
+  "allowedEgressSniHosts": []
+}

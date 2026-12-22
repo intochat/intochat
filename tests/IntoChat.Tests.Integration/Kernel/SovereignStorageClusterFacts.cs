@@ -1,17 +1,19 @@
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Mesh;
-using IntoChat.Mesh;
-using IntoChat.Mesh.Domain;
 using IntoChat.Host.Storage;
 using IntoChat.Host.Strategies;
 using IntoChat.Kernel.Composition.Kernel;
+using IntoChat.Mesh;
+using IntoChat.Mesh.Domain;
+using IntoChat.Modules.Infrastructure.Storage;
+using IntoChat.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Orleans.Storage;
 
 namespace IntoChat.Tests.Integration.Kernel;
 
@@ -22,71 +24,48 @@ public sealed class SovereignStorageClusterFacts : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempRoot))
         {
             Directory.Delete(_tempRoot, recursive: true);
         }
     }
 
+    private SovereignHome CreateAmnesicHome()
+        => new(SovereignPersistenceMode.PortableAmnesic, _tempRoot, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
+
     private SovereignHome CreateDiskHome()
         => new(SovereignPersistenceMode.InstalledMainOs, _tempRoot, IsInMemory: false, MasterKeyCustodyKind.Tpm);
 
-    private static MembershipEntry CreateEntry(SiloAddress addr) => new()
-    {
-        SiloAddress = addr,
-        Status = SiloStatus.Active,
-        HostName = "localhost",
-        SiloName = "silo-a",
-        StartTime = DateTime.UtcNow,
-        IAmAliveTime = DateTime.UtcNow,
-    };
-
     [Fact]
-    public async Task SqliteMembershipTable_SupportsInsertUpdateIAmAliveAndOptimisticConcurrencyAcrossReopen()
+    public async Task InMemoryBrainStateStore_SupportsOptimisticEtagConcurrencyAndClear()
     {
-        var home = CreateDiskHome();
-        var custody = new ConfiguredMasterKeyCustody([.. Enumerable.Range(1, 32).Select(static i => (byte)i)]);
-        var addr = SiloAddress.New(IPAddress.Loopback, 11111, 1);
+        var store = new InMemoryBrainStateStore();
+        var brain = new BrainId("owner");
+        var stamp1 = await store.WriteRecordAsync(brain, "Default", "neuron/owner/a", "state", Encoding.UTF8.GetBytes("{\"v\":1}"), "TestState", new BrainRecordStamp(false, 0, null), Ct);
+        Assert.NotNull(stamp1.ETag);
 
-        using (var store1 = new SqliteBrainStateStore(home, custody))
-        {
-            var table1 = new SqliteMembershipTable(store1);
-            await table1.InitializeMembershipTable(true);
-            var initial = await table1.ReadAll();
-            var entry = CreateEntry(addr);
-            Assert.True(await table1.InsertRow(entry, initial.Version.Next()));
-            Assert.False(await table1.InsertRow(entry, initial.Version.Next()));
+        _ = await Assert.ThrowsAsync<InconsistentStateException>(() =>
+            store.WriteRecordAsync(brain, "Default", "neuron/owner/a", "state", Encoding.UTF8.GetBytes("{\"v\":2}"), "TestState", new BrainRecordStamp(true, 1, "stale-etag"), Ct).AsTask());
 
-            var afterInsert = await table1.ReadAll();
-            var (loadedEntry, rowEtag) = Assert.Single(afterInsert.Members);
-            loadedEntry.IAmAliveTime = loadedEntry.IAmAliveTime.AddMinutes(1);
-            await table1.UpdateIAmAlive(loadedEntry);
-            loadedEntry.Status = SiloStatus.ShuttingDown;
-            Assert.True(await table1.UpdateRow(loadedEntry, rowEtag, afterInsert.Version.Next()));
-            Assert.False(await table1.UpdateRow(loadedEntry, rowEtag, afterInsert.Version.Next()));
-        }
+        var stamp2 = await store.WriteRecordAsync(brain, "Default", "neuron/owner/a", "state", Encoding.UTF8.GetBytes("{\"v\":2}"), "TestState", stamp1, Ct);
+        Assert.NotEqual(stamp1.ETag, stamp2.ETag);
 
-        using var store2 = new SqliteBrainStateStore(home, custody);
-        var reopened = await new SqliteMembershipTable(store2).ReadRow(addr);
-        Assert.Equal(SiloStatus.ShuttingDown, Assert.Single(reopened.Members).Item1.Status);
+        _ = await store.ClearRecordAsync(brain, "Default", "neuron/owner/a", "state", stamp2, Ct);
+        Assert.Null(await store.ReadRecordAsync(brain, "Default", "neuron/owner/a", "state", Ct));
     }
 
     [Fact]
-    public void SovereignStorageHosting_WiresSqliteMembershipForStandalone_AndSkipsAspireDev()
+    public void SovereignStorageHosting_WiresAmnesicInMemoryStores_AndDefersStatefulDiskToPglite()
     {
-        var standaloneServices = new ServiceCollection();
-        _ = standaloneServices.AddSingleton(CreateDiskHome());
-        SovereignStorageHosting.ConfigureSovereignOrleansStores(standaloneServices, new ConfigurationBuilder().Build());
-        Assert.Contains(standaloneServices, static d => d.ServiceType == typeof(IMembershipTable));
+        var amnesicServices = new ServiceCollection();
+        _ = amnesicServices.AddSingleton(CreateAmnesicHome());
+        SovereignStorageHosting.ConfigureSovereignOrleansStores(amnesicServices, new ConfigurationBuilder().Build());
+        Assert.Contains(amnesicServices, static d => d.ServiceType == typeof(IReminderTable));
 
-        var aspireDevServices = new ServiceCollection();
-        _ = aspireDevServices.AddSingleton(CreateDiskHome());
-        var devConfig = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Orleans:Clustering:ProviderType"] = "Development" })
-            .Build();
-        SovereignStorageHosting.ConfigureSovereignOrleansStores(aspireDevServices, devConfig);
-        Assert.DoesNotContain(aspireDevServices, static d => d.ServiceType == typeof(IMembershipTable));
+        var diskServices = new ServiceCollection();
+        _ = diskServices.AddSingleton(CreateDiskHome());
+        SovereignStorageHosting.ConfigureSovereignOrleansStores(diskServices, new ConfigurationBuilder().Build());
+        Assert.DoesNotContain(diskServices, static d => d.ServiceType == typeof(IReminderTable));
     }
 
     [Fact]
@@ -95,9 +74,9 @@ public sealed class SovereignStorageClusterFacts : IDisposable
         Assert.Equal(new Uri("https://cloud.intochat.io/mesh/v1"),
             ContinuousMeshBackupCoordinator.NormalizeMeshEndpointUri(new Uri("https://cloud.intochat.io")));
 
-        var snapshotPath = Path.Combine(_tempRoot, "brain.vault.db");
+        var snapshotPath = Path.Combine(_tempRoot, "brain.vault.pgdump");
         _ = Directory.CreateDirectory(_tempRoot);
-        await File.WriteAllBytesAsync(snapshotPath, Encoding.UTF8.GetBytes("sqlite-vault-checkpoint"), Ct);
+        await File.WriteAllBytesAsync(snapshotPath, Encoding.UTF8.GetBytes("pglite-vault-checkpoint"), Ct);
 
         using var ownerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var peerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -122,8 +101,11 @@ public sealed class SovereignStorageClusterFacts : IDisposable
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Uris.Add(request.RequestUri!);
-            return Task.FromResult(new HttpResponseMessage(request.Method == HttpMethod.Head ? HttpStatusCode.NotFound : HttpStatusCode.OK));
+            if (request.RequestUri is { } uri) { Uris.Add(uri); }
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"accepted\":true}", Encoding.UTF8, "application/json"),
+            });
         }
     }
 }
