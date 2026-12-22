@@ -1,4 +1,3 @@
-using IntoChat.OS.Capabilities;
 using IntoChat.OS.Components;
 
 namespace IntoChat.OS.Units;
