@@ -93,7 +93,7 @@ internal static class EnrollmentEdgeEndpoints
     private static async Task<T> AsDevicesModule<T>(HttpContext http, BrainId brain, Func<IDeviceEnrollment, Task<T>> call)
     {
         var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
-        using (edge.Enter(edge.Module(DevicesModule.ManifestName, brain)))
+        using (edge.Enter(edge.Module(DevicesHosting.ManifestName, brain)))
         {
             return await call(SiloNeurons.Get<IDeviceEnrollment>(http.RequestServices, IDeviceEnrollment.Key(brain.Value)));
         }

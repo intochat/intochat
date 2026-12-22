@@ -106,12 +106,12 @@ internal static partial class LinearRevokeCoordinator
         var refreshRevoked = false;
         if (refresh is { Length: > 0 })
         {
-            var refreshed = await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true);
+            var refreshed = await broker.RevokeTokenAsync(LinearHosting.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true);
             if (refreshed != BrokerRevocation.Revoked) { return new(MapOutcome(refreshed), false); }
             await ForgetRefreshAsync(neuron, pending).ConfigureAwait(true);
             refreshRevoked = true;
         }
-        return new(MapOutcome(await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true)), refreshRevoked);
+        return new(MapOutcome(await broker.RevokeTokenAsync(LinearHosting.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true)), refreshRevoked);
     }
 
     private static async Task ForgetRefreshAsync(LinearWorkspaceNeuron neuron, PendingRevoke pending)
@@ -132,11 +132,11 @@ internal static partial class LinearRevokeCoordinator
 
     private static async Task<(string Id, string? Secret)?> ReadClientAsync(LinearWorkspaceNeuron neuron)
     {
-        if (neuron.Services?.GetService(typeof(IModuleIntegrations<LinearModule>)) is not IModuleIntegrations<LinearModule> integrations) { return null; }
-        var snapshot = await integrations.Get(LinearModule.ManifestName).ReadAsync().ConfigureAwait(true);
-        if (!snapshot.Settings.TryGetValue(LinearModule.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id)) { return null; }
-        var released = snapshot.Status == IntegrationStatus.Ready ? await integrations.Get(LinearModule.ManifestName).ReleaseAsync().ConfigureAwait(true) : null;
-        string? secret = released is not null && released.Values.TryGetValue(LinearModule.ClientSecretField, out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+        if (neuron.Services?.GetService(typeof(IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule>)) is not IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule> integrations) { return null; }
+        var snapshot = await integrations.Get(LinearHosting.ManifestName).ReadAsync().ConfigureAwait(true);
+        if (!snapshot.Settings.TryGetValue(LinearHosting.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id)) { return null; }
+        var released = snapshot.Status == IntegrationStatus.Ready ? await integrations.Get(LinearHosting.ManifestName).ReleaseAsync().ConfigureAwait(true) : null;
+        string? secret = released is not null && released.Values.TryGetValue(LinearHosting.ClientSecretField, out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
         return (id, secret);
     }
 

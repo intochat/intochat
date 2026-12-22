@@ -1,11 +1,13 @@
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.OS.Modules.Web.Aspire.Hosting;
 
-public sealed class WebModuleHosting : ModuleHosting<WebModule>
+public sealed class WebModuleHosting : ModuleHosting<PluginsModule>
 {
+    public override ModuleId Module { get; } = new("webtools");
     public const string SearxngResourceName = "searxng";
     public const string SearxngImage = "docker.io/searxng/searxng";
     public const string SearxngImageTag = "2026.11.14-6ae7c6cb8";

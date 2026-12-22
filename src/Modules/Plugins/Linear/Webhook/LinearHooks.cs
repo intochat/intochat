@@ -14,7 +14,7 @@ internal sealed partial class LinearHookReceiver(IServiceProvider plain, ILogger
     internal static readonly ActivitySource Source = new("IntoChat.OS.Modules.Linear");
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearHookReceiver>.Instance;
 
-    public string Connector => LinearModule.ManifestName;
+    public string Connector => LinearHosting.ManifestName;
 
     public async Task<WebhookOutcome> ReceiveAsync(WebhookDelivery delivery, CancellationToken cancellationToken)
     {

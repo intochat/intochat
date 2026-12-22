@@ -12,24 +12,29 @@ using IntoChat.OS.Host.Connections;
 
 namespace IntoChat.OS.Kernel.Composition.Capabilities;
 
-[Module(Id)]
-public sealed class HttpModule : Module
+public static class HttpConnectionHosting
 {
     public const string Id = "web";
     public const string AuthMethod = "allowed-hosts";
     public const string ClientName = "IntoChat.OS.Kernel.Http";
 
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [Capability.Http.V1],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: [Secret.Named(AuthMethod)]);
-
     public static ConnectorDefinition Connector => new(IHttpConnection.TypeName, "Web (read-only)", [AuthMethod], [])
     {
         Neurons = [typeof(IHttpRead), typeof(IHttpConnection)],
         Signals = [],
+    };
+
+    public static ModuleDescriptor Descriptor { get; } = new(
+        new IntoChat.OS.Modules.Options.ModuleId(Id),
+        typeof(HttpConnectionHosting),
+        [typeof(HttpReadConnection)],
+        [],
+        [])
+    {
+        Provides = [Capability.Http.V1],
+        Secrets = [Secret.Named(AuthMethod)],
+        Connectors = [Connector],
+        ConfigureServicesAction = ConfigureServices,
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -100,7 +105,7 @@ internal sealed class HttpReadConnection(
 
     private static readonly HttpClient FallbackClient = HostBoundHttp.Fallback();
 
-    private HostBoundHttp Http() => new(clients?.CreateClient(HttpModule.ClientName) ?? FallbackClient);
+    private HostBoundHttp Http() => new(clients?.CreateClient(HttpConnectionHosting.ClientName) ?? FallbackClient);
 
     private static Uri Url(string url)
         => Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed : throw new HostNotAllowedException(url);

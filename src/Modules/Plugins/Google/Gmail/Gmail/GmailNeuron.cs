@@ -31,7 +31,7 @@ internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGma
     private IGmailApi Api => ServiceProvider.GetRequiredService<IGmailApi>();
     private IPolicies Policies => Brain.Get<IPolicies>("default");
     private TimeProvider GmailClock => (ServiceProvider as IKeyedServiceProvider ?? ServiceProvider.GetService<IKeyedServiceProvider>())
-        ?.GetKeyedService<TimeProvider>(GmailModule.ClockKey) ?? ServiceProvider.GetService<TimeProvider>() ?? Context.Time;
+        ?.GetKeyedService<TimeProvider>(GmailHosting.ClockKey) ?? ServiceProvider.GetService<TimeProvider>() ?? Context.Time;
     private bool HasAcceptedMailbox => _toolAvailability.AcceptedMailbox;
     private bool HasDraftReceipts => _toolAvailability.DraftReceipts;
     private bool IsGrantReady => !_grantAcceptancePending && Snapshot.GrantGeneration > 0 && Snapshot.Status != ConnectionStatus.Disconnected
@@ -70,7 +70,7 @@ internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGma
 
     async Task<string?> IGmailNeuronContext.ReadPubSubTopicAsync(CancellationToken ct)
     {
-        var integration = await ServiceProvider.GetRequiredService<IModuleIntegrations<GmailModule>>().Get("google-pubsub").ReadAsync(ct).ConfigureAwait(true);
+        var integration = await ServiceProvider.GetRequiredService<IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule>>().Get("google-pubsub").ReadAsync(ct).ConfigureAwait(true);
         return integration.Status == IntegrationStatus.Ready && integration.Settings.TryGetValue("TopicName", out var topic) && !string.IsNullOrWhiteSpace(topic) ? topic : null;
     }
 

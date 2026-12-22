@@ -11,28 +11,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Linear;
 
-[Module(ManifestName)]
-public sealed class LinearModule : Module
+public static class LinearHosting
 {
     public const string ManifestName = "linear";
     public const string ClientIdField = "ClientId";
     public const string ClientSecretField = "ClientSecret";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs:
-        [
-            Need.HttpClient(ManifestName, requestsPerMinute: 120),
-            Need.Webhook("/hooks/linear/{hook}", LinearKeys.TeamNeuronType),
-        ],
-        Settings: [Setting.Of<LinearOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: [])
-    {
-        Auth = new ModuleAuth(ManifestName, []),
-    };
-
-    public static System.Reflection.Assembly? Contracts => typeof(ILinearTeam).Assembly;
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For(ManifestName, "Linear")
         .OffersSetting(ClientIdField)

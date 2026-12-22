@@ -6,7 +6,7 @@ namespace IntoChat.OS.Host.Configuration;
 
 public static class LocalRunDefaults
 {
-    static LocalRunDefaults() => Modules.OsModule.InitializeConfigurationRoot();
+    static LocalRunDefaults() => IntoChatOSHostConventions.EnsureRegistered();
 
     public static IReadOnlyDictionary<string, string?> For(string? topology)
         => IntoChatOSNames.UsesLocalModuleDefaults(topology)

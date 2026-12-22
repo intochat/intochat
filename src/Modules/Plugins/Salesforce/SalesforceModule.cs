@@ -7,20 +7,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Salesforce;
 
-[Module("salesforce")]
-public sealed class SalesforceModule : Module
+public static class SalesforceHosting
 {
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<SalesforceModuleOptions>(ModuleConfiguration.ModuleOptionsSection("salesforce"))],
-        Secrets: [Secret.Named("consumer-key"), Secret.Named("consumer-secret")])
-    {
-        Actions = [new("salesforce.record.write", "write a Salesforce record", null)],
-    };
-
-    public static System.Reflection.Assembly? Contracts => typeof(ISalesforce).Assembly;
+    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } = [new("salesforce.record.write", "write a Salesforce record", null)];
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("salesforce", "Salesforce")
         .RequiresSecret("ConsumerKey")

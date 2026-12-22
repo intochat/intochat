@@ -7,14 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
 
-[Module(ManifestName)]
-public sealed class QdrantModule : IntoChat.OS.Modules.Module
+public static class QdrantHosting
 {
-    internal const string ManifestName = "qdrant";
-
-    public static ModuleManifest Manifest { get; } = new(Provides: [], Requires: [], Needs: [], Settings: [], Secrets: []);
-
-    public static Assembly? Contracts => typeof(IQdrant).Assembly;
+    public const string ManifestName = "qdrant";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

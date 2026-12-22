@@ -4,7 +4,6 @@ using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -32,7 +31,7 @@ public static class IdentityHosting
     {
         if (services.Any(service => service.ServiceType == typeof(IdentityRegistration))) { return; }
         services.AddSingleton<IdentityRegistration>();
-        OsModule.InitializeConfigurationRoot();
+        IntoChatOSHostConventions.EnsureRegistered();
         services.AddForwardedHeadersSetup();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AuthorityNeurons>();

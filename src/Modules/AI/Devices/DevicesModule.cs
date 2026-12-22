@@ -22,21 +22,11 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices;
 
-[IntoChat.OS.Modules.Module(ManifestName)]
-public sealed class DevicesModule : IntoChat.OS.Modules.Module, IHttpModule
+public static class DevicesHosting
 {
-    internal const string ManifestName = "devices";
+    public const string ManifestName = "devices";
 
-    public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: []);
-
-    public static Assembly? Contracts => typeof(IDevice).Assembly;
-
-    public void Configure(IEndpointRouteBuilder endpoints)
+    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         DevicesEndpoints.Map(endpoints);
         EnrollmentEdgeEndpoints.Map(endpoints);

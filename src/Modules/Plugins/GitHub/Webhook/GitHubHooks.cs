@@ -41,7 +41,7 @@ internal sealed partial class GitHubHooks(
         IPublicIngress ingress, GitHubAppRegistration registration, IGitHubHookApi api, TimeProvider clock, ILogger logger, DateTimeOffset? since, CancellationToken ct)
     {
         if (ingress.BaseUrl is not { } baseUrl) { return; }
-        var url = WebhookRoutes.UrlFor(baseUrl, GitHubModule.ManifestName, GitHubHookReceiver.AppHook);
+        var url = WebhookRoutes.UrlFor(baseUrl, GitHubHosting.ManifestName, GitHubHookReceiver.AppHook);
         try
         {
             if (await registration.ReadAppIdAsync(ct).ConfigureAwait(false) is null) { return; }

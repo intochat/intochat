@@ -21,7 +21,7 @@ internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ClickHouse ping failed.")]
     private static partial void WarnPingFailed(ILogger logger, Exception exception);
 
-    public string ProviderName => ClickHouseModule.DriverProviderName;
+    public string ProviderName => ClickHouseHosting.DriverProviderName;
 
     public async Task<ClickHouseQueryResult> QueryAsync(string sql, int maxRows, CancellationToken cancellationToken)
     {

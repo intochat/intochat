@@ -18,18 +18,19 @@ public static class BrainHosting
     public static ISiloBuilder AddIntoChatOS(this ISiloBuilder silo)
         => silo.AddIntoChatOS([]);
 
-    public static ISiloBuilder AddIntoChatOS(this ISiloBuilder silo, IEnumerable<OsModule> modules)
+    public static ISiloBuilder AddIntoChatOS(this ISiloBuilder silo, IEnumerable<IntoChat.OS.Modules.ModuleDescriptor> modules)
     {
         ArgumentNullException.ThrowIfNull(silo);
         var selected = modules.ToArray();
         _ = silo.Services.AddSingleton(provider => new ModuleInventory(selected, provider.GetService<IReadOnlyList<ModuleStatus>>()));
         silo.Services.TryAddSingleton<IntoChat.OS.Host.Http.Surface.IContractAssemblySource>(provider => provider.GetRequiredService<ModuleInventory>());
-        foreach (var module in selected) { module.BindOptions(silo.Services); }
+        foreach (var module in selected) { IntoChat.OS.Modules.ModuleDescriptorBinding.BindOptions(module, silo.Services); }
         _ = silo.Services.AddMachineId();
         silo.Services.TryAddSingleton(provider => new CompiledTypes(
             provider.GetRequiredService<ModuleInventory>(),
-            provider.GetServices<IModuleTypeSource>(),
-            provider.GetServices<IntoChat.OS.Modules.Apps.CompiledAppsRegistration>().Select(registration => registration.Assembly)));
+            provider.GetServices<IModuleTypeSource>()));
+        silo.Services.TryAddSingleton<IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor>>(_ =>
+            [.. selected.SelectMany(static m => m.Actions)]);
         silo.Services.TryAddSingleton(TimeProvider.System);
         silo.Services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
         _ = silo.UseIntoChatDigitalBrainRuntime(TrainingSignalsAndNeurons.RegisterJsonTypes);

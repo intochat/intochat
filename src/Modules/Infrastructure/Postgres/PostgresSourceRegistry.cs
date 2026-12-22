@@ -74,7 +74,7 @@ internal sealed class BrainDatabases(IIntegrationHandle integration, Func<string
     }
 }
 
-internal sealed class PostgresSourceRegistry(IModuleIntegrations<PostgresModule> integrations, IOptions<PostgresModuleOptions> options) : IAsyncDisposable
+internal sealed class PostgresSourceRegistry(IModuleIntegrations<IntoChat.OS.Modules.Infrastructure.InfrastructureModule> integrations, IOptions<PostgresModuleOptions> options) : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<(long Revision, TablePlacement Placement), NpgsqlDataSource> _sources = new();
     private readonly SemaphoreSlim _gate = new(1, 1);

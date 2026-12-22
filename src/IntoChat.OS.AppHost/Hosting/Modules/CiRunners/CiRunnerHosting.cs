@@ -57,12 +57,12 @@ public static class CiRunnerHosting
     }
 }
 
-public sealed class CiRunnerModuleHosting : ModuleHosting<CiRunnerModule>
+public sealed class CiRunnerModuleHosting : ModuleHosting<CiRunnersModule>
 {
     public override void Configure(IntoChatOSBuilder brain)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var section = ModuleConfiguration.ModuleOptionsSection(CiRunnerModule.ManifestName);
+        var section = ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName);
         if (brain.ApplicationBuilder.Configuration[$"{section}:HttpEndpoint"] is { Length: > 0 } endpoint)
         {
             brain.AddProjection(new Variable(ModuleConfiguration.EnvironmentName($"{section}:HttpEndpoint"), endpoint));

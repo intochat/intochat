@@ -159,7 +159,7 @@ internal sealed partial class DeviceNeuron(
     {
         EnsureThisMachine();
         ArgumentNullException.ThrowIfNull(progress);
-        if (Context.Caller is not { Actor: Actor.Kernel or Actor.Module { Id: DevicesModule.ManifestName } })
+        if (Context.Caller is not { Actor: Actor.Kernel or Actor.Module { Id: DevicesHosting.ManifestName } })
         {
             throw new UnauthorizedAccessException("Only the devices module installer may report install progress.");
         }

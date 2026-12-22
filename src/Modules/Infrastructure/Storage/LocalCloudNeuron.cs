@@ -19,8 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
-[Module(Id)]
-public sealed partial class CloudModule : Module
+public static class CloudHosting
 {
     public const string Id = "cloud";
     public const string WorkspaceNeuronType = "local-cloud";
@@ -30,8 +29,6 @@ public sealed partial class CloudModule : Module
         var name = new string([.. (connector ?? string.Empty).Where(static c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')]);
         return "sandbox-" + (name.Length == 0 ? "default" : name);
     }
-
-    public static ModuleManifest Manifest { get; } = new(Provides: [Capability.Storage.V1], Requires: [], Needs: [], Settings: [], Secrets: []);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -101,7 +98,7 @@ internal sealed partial class LocalCloudState
 [Signal("local-cloud.workspace")]
 internal sealed partial record BrainWorkspaceChanged(string Action, int Copied) : Signal;
 
-[Neuron(CloudModule.WorkspaceNeuronType)]
+[Neuron(CloudHosting.WorkspaceNeuronType)]
 internal sealed partial class LocalCloudNeuron(
     IOperations operations,
     BrainWorkspaceRoots? workspaces = null,

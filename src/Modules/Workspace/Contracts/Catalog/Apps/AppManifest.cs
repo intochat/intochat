@@ -23,25 +23,6 @@ public sealed record AppManifest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     AppAgent? Agent = null)
 {
-    public static AppManifest From(ComponentManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        var rawId = manifest.Id.Value ?? string.Empty;
-        var fallbackTitle = rawId.StartsWith("app.", StringComparison.Ordinal) ? rawId["app.".Length..] : rawId;
-        var title = !string.IsNullOrWhiteSpace(manifest.Face?.Title) ? manifest.Face!.Title : fallbackTitle;
-        var operations = manifest.Operations.Select(static op => new AppOperation(op.Name, op.Description)).ToArray();
-        return new AppManifest(
-            title,
-            manifest.Face?.Description ?? string.Empty,
-            operations,
-            [],
-            [],
-            Icon: manifest.Face?.Icon,
-            Dock: manifest.Face?.Dock,
-            Category: manifest.Face?.Category,
-            Launch: manifest.Face?.Maximized == true ? AppLaunch.Maximized : AppLaunch.Windowed);
-    }
-
     public static AppManifest ForSpecialist(
         string title,
         string? description,

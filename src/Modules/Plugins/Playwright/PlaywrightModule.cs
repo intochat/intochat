@@ -7,19 +7,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
-[Module(ManifestName)]
-public sealed class PlaywrightModule : Module
+public static class PlaywrightHosting
 {
-    internal const string ManifestName = "playwright";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<PlaywrightModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: []);
-
-    public static System.Reflection.Assembly? Contracts => typeof(IPlaywright).Assembly;
+    public const string ManifestName = "playwright";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -29,10 +19,7 @@ public sealed class PlaywrightModule : Module
             .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddPlaywright();
     }
-}
 
-internal static class PlaywrightHosting
-{
     public static IServiceCollection AddPlaywright(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

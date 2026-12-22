@@ -1,49 +1,29 @@
 using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Infrastructure;
 using IntoChat.OS.Modules.Postgres.Tables;
 using IntoChat.OS.Modules.Postgres.Tables.Signals;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace IntoChat.OS.Modules.Postgres;
 
-[Module("postgres")]
-public sealed class PostgresModule : IntoChat.OS.Modules.Module, Host.Modules.IOsModule
+public static class PostgresHosting
 {
     public const string ConnectionName = "postgres";
     public const string ProviderName = "Npgsql";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [Need.State("postgres")],
-        Settings: [Setting.Of<PostgresModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ConnectionName))],
-        Secrets: []);
-
-    public static bool RequiresContainer => true;
-    bool Host.Modules.IOsModule.RequiresContainer => RequiresContainer;
-
-    public static System.Reflection.Assembly? Contracts => typeof(IPostgresServer).Assembly;
-    System.Reflection.Assembly? Host.Modules.IOsModule.Contracts => Contracts;
-    void Host.Modules.IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration) => ConfigureServices(services, configuration);
-
-    public static IntegrationSchema Integration => IntegrationSchema.For("postgres", "Postgres").RequiresSecret("ConnectionString").OffersSecret("AdminConnection");
-    public static ConnectorDefinition Connector => new("postgres", "Postgres", ["connection-string"], ["postgres"]) { Neurons = [typeof(IPostgresServer), typeof(ITable)], Signals = [typeof(TableDefined), typeof(RowUpserted), typeof(RowDeleted)] };
-
-    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-        services.AddPostgres();
-    }
-}
-
-internal static class PostgresHosting
-{
     public const string DataSourceKey = "IntoChat.OS.Modules.Postgres";
+
+    public static IntegrationSchema Integration { get; } = IntegrationSchema.For("postgres", "Postgres")
+        .RequiresSecret("ConnectionString")
+        .OffersSecret("AdminConnection");
+
+    public static ConnectorDefinition Connector { get; } = new("postgres", "Postgres", ["connection-string"], ["postgres"])
+    {
+        Neurons = [typeof(IPostgresServer), typeof(ITable)],
+        Signals = [typeof(TableDefined), typeof(RowUpserted), typeof(RowDeleted)],
+    };
 
     public static IServiceCollection AddPostgres(this IServiceCollection services)
     {
@@ -59,7 +39,7 @@ internal static class PostgresHosting
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
         services.TryAddSingleton<ITableStore, TableStore>();
         services.TryAddSingleton(static p => new GuestTables(() => p.GetService<IntoChat.OS.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
-        services.TryAddSingleton(static p => new BrainDatabases(p.GetRequiredService<IModuleIntegrations<PostgresModule>>().Get("postgres")));
+        services.TryAddSingleton(static p => new BrainDatabases(p.GetRequiredService<IModuleIntegrations<InfrastructureModule>>().Get("postgres")));
         services.TryAddSingleton<AppTablesSlot>();
         services.TryAddSingleton<ITablePlacements, TablePlacements>();
         services.TryAddSingleton<ConnectionTableStores>();
@@ -69,7 +49,7 @@ internal static class PostgresHosting
 
     private sealed class PostgresRegistration;
 
-    internal sealed class PostgresHealthCheck(IPostgresProvider provider, IModuleIntegrations<PostgresModule>? integrations = null) : IHealthCheck
+    internal sealed class PostgresHealthCheck(IPostgresProvider provider, IModuleIntegrations<InfrastructureModule>? integrations = null) : IHealthCheck
     {
         public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
         {

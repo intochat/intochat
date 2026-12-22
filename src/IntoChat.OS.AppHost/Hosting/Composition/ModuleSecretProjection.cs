@@ -1,8 +1,6 @@
-using System.Reflection;
 using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Host.Modules;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -12,15 +10,21 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
     private readonly List<(string Variable, IResourceBuilder<ParameterResource> Parameter)> _secrets = [];
     private readonly HashSet<string> _variables = new(StringComparer.OrdinalIgnoreCase);
 
-    public static void Project(IntoChatOSBuilder brain, Type module)
+    public static void Project(IntoChatOSBuilder brain, Type moduleType)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(moduleType);
+        Project(brain, ModuleCatalog.Resolve(moduleType));
+    }
 
-        var schemas = OsModule.ReadSchemas(module);
-        var manifest = module.GetProperty("Manifest", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) as ModuleManifest;
-        var moduleId = module.GetCustomAttribute<ModuleAttribute>()?.Id;
-        if (schemas.Count == 0 && (manifest is null || manifest.Secrets.Count == 0 || string.IsNullOrEmpty(moduleId)))
+    public static void Project(IntoChatOSBuilder brain, ModuleDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        ArgumentNullException.ThrowIfNull(descriptor);
+
+        var schemas = descriptor.Integrations;
+        var moduleId = descriptor.Id.Value;
+        if (schemas.Count == 0 && descriptor.Secrets.Count == 0 && descriptor.ScopedSecrets.Count == 0)
         {
             return;
         }
@@ -31,7 +35,7 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
             brain.AddProjection(state);
         }
 
-        ProjectSchemasAndManifest(state, brain, brain.ApplicationBuilder.Configuration, schemas, manifest, moduleId);
+        ProjectSchemasAndDescriptor(state, brain, brain.ApplicationBuilder.Configuration, schemas, descriptor, moduleId);
     }
 
     public override void Apply<TResource>(IResourceBuilder<TResource> builder)
@@ -43,13 +47,13 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
         }
     }
 
-    private static void ProjectSchemasAndManifest(
+    private static void ProjectSchemasAndDescriptor(
         ModuleSecretProjection state,
         IntoChatOSBuilder brain,
         IConfiguration configuration,
-        IReadOnlyList<IntoChat.OS.Capabilities.Connections.Connectors.IntegrationSchema> schemas,
-        ModuleManifest? manifest,
-        string? moduleId)
+        IReadOnlyList<IntegrationSchema> schemas,
+        ModuleDescriptor descriptor,
+        string moduleId)
     {
         foreach (var schema in schemas)
         {
@@ -59,14 +63,20 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
             }
         }
 
-        if (manifest is null || string.IsNullOrEmpty(moduleId))
+        if (!string.IsNullOrEmpty(moduleId))
         {
-            return;
+            foreach (var secret in descriptor.Secrets)
+            {
+                state.AddSecret(brain, configuration, $"{moduleId}-{secret.Name}".ToLowerInvariant(), $"{ModuleConfiguration.ModuleSection(moduleId)}:Secrets:{secret.Name}");
+            }
         }
 
-        foreach (var secret in manifest.Secrets)
+        foreach (var (scopeId, secrets) in descriptor.ScopedSecrets)
         {
-            state.AddSecret(brain, configuration, $"{moduleId}-{secret.Name}".ToLowerInvariant(), $"{ModuleConfiguration.ModuleSection(moduleId)}:Secrets:{secret.Name}");
+            foreach (var secret in secrets)
+            {
+                state.AddSecret(brain, configuration, $"{scopeId}-{secret.Name}".ToLowerInvariant(), $"{ModuleConfiguration.ModuleSection(scopeId)}:Secrets:{secret.Name}");
+            }
         }
     }
 

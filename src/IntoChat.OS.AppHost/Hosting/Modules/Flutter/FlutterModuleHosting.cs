@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Aspire.Hosting;
@@ -85,8 +86,9 @@ public static class ShellNames
     public const string FlutterWebHostname = "127.0.0.1";
 }
 
-public sealed class FlutterModuleHosting : ModuleHosting<FlutterModule>
+public sealed class FlutterModuleHosting : ModuleHosting<WorkspaceModule>
 {
+    public override ModuleId Module { get; } = new(ShellNames.ModuleId);
     public override void Configure(IntoChatOSBuilder brain)
     {
         var options = brain.GetModuleConfiguration("flutter").GetModuleOptions<FlutterModuleOptions>("flutter").Hosting;

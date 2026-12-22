@@ -201,7 +201,7 @@ internal sealed partial class McpServersBootstrap : IHostedService, IDisposable
     private async Task ReconcileServerAsync(BrainId brain, string name, McpServerOptions serverOptions, CancellationToken cancellationToken)
     {
         var edge = _services.GetService<EdgeAuthority>();
-        using var edgeScope = edge?.Enter(edge.Module(McpModule.ManifestName, brain));
+        using var edgeScope = edge?.Enter(edge.Module(McpHosting.ManifestName, brain));
         var server = _resolveToolConnection(IMcpToolConnection.NeuronIdOf(brain, name));
         var state = await server.ReadState(cancellationToken).ConfigureAwait(false);
         if (!serverOptions.Enabled) { if (state.Connected) { await server.DisconnectServer(cancellationToken).ConfigureAwait(false); } return; }

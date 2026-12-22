@@ -193,7 +193,7 @@ internal sealed partial class DeviceWorker
         {
             var brainId = IntoChatOSNames.DefaultOwnerBrainId;
             var edge = _services.GetService<EdgeAuthority>();
-            using var scope = edge?.Enter(edge.Module(DevicesModule.ManifestName, new BrainId(brainId)));
+            using var scope = edge?.Enter(edge.Module(DevicesHosting.ManifestName, new BrainId(brainId)));
             var link = SiloNeurons.Get<IDeviceLink>(_services, IDeviceLink.Key(brainId));
             _ = await link.Status().ConfigureAwait(false);
         }

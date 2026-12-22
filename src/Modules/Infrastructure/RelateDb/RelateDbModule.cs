@@ -11,15 +11,10 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
-[Module(ManifestName)]
-public sealed class RelateDbModule : IntoChat.OS.Modules.Module
+public static class RelateDbHosting
 {
-    internal const string ManifestName = "relate";
-    internal const string AllowInCloudKey = "IntoChatOS:Modules:relate:AllowInCloud";
-
-    public static ModuleManifest Manifest { get; } = new(Provides: [], Requires: [], Needs: [], Settings: [], Secrets: []);
-
-    public static Assembly? Contracts => typeof(IRelateGraph).Assembly;
+    public const string ManifestName = "relate";
+    public const string AllowInCloudKey = "IntoChatOS:Modules:relate:AllowInCloud";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

@@ -11,7 +11,7 @@ namespace IntoChat.OS.Generators.Neurons;
 public sealed class OsAotPreservationGenerator : IIncrementalGenerator
 {
     internal const string NeuronType = "IntoChat.OS.Neurons.Neuron";
-    internal const string ModuleType = "IntoChat.OS.Modules.Module";
+    internal const string IModuleType = "IntoChat.OS.Modules.IModule";
     internal const string SignalType = "DigitalBrain.Signal";
     internal const string StateAttribute = "IntoChat.OS.StateAttribute";
     internal const string ExportableStateAttribute = "IntoChat.OS.State.ExportableStateAttribute";
@@ -92,7 +92,7 @@ public sealed class OsAotPreservationGenerator : IIncrementalGenerator
             symbol.IsValueType,
             isEnum,
             registerJsonType && !OsAotJsonMetadataEmitter.ImplementsServiceOrGrain(symbol, hasOrleans),
-            OsSymbolHelpers.DerivesFrom(symbol, NeuronType) || OsSymbolHelpers.DerivesFrom(symbol, ModuleType),
+            OsSymbolHelpers.DerivesFrom(symbol, NeuronType) || ImplementsIModule(symbol),
             proxy,
             new EquatableArray<DiscoveredType>(referenced));
     }
@@ -123,10 +123,13 @@ public sealed class OsAotPreservationGenerator : IIncrementalGenerator
     private static bool ShouldKeep(INamedTypeSymbol symbol, bool isContractInterface, bool registerJsonType, bool hasOrleans)
         => isContractInterface
             || registerJsonType
-            || OsSymbolHelpers.DerivesFrom(symbol, ModuleType)
+            || ImplementsIModule(symbol)
             || OsSymbolHelpers.DerivesFrom(symbol, NeuronType)
             || (hasOrleans && HasOrleansRegistrationAttribute(symbol))
             || ImplementsOptionsOrPort(symbol, hasOrleans);
+
+    private static bool ImplementsIModule(INamedTypeSymbol symbol)
+        => symbol.AllInterfaces.Any(static iface => OsSymbolHelpers.FullName(iface) == IModuleType);
 
     private static bool HasOrleansRegistrationAttribute(INamedTypeSymbol symbol)
         => OsSymbolHelpers.HasAttribute(symbol, "Orleans.RegisterConverterAttribute")

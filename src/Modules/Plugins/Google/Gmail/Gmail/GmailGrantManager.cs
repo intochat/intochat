@@ -28,7 +28,7 @@ internal static class GmailGrantManager
         if (context.ClassOf(IConnectionCatalog.TypeName) is not null)
         {
             var connections = await brain.Get<IConnectionRequests>().ListConnections().ConfigureAwait(true);
-            var matched = connections.FirstOrDefault(c => string.Equals(c.Kind, GmailModule.Gmail.Id, StringComparison.OrdinalIgnoreCase)
+            var matched = connections.FirstOrDefault(c => string.Equals(c.Kind, GmailHosting.Gmail.Id, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(c.Account, mailbox, StringComparison.OrdinalIgnoreCase));
             if (matched is not null) { return brain.Get<IGmail>(StripBrainPrefix(brainId, matched.Neuron)); }
         }

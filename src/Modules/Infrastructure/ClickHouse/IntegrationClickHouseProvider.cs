@@ -41,7 +41,7 @@ internal sealed class ConnectionStringClickHouseProvider(string connectionString
 }
 
 internal sealed class IntegrationClickHouseProvider(
-    IModuleIntegrations<ClickHouseModule> integrations,
+    IModuleIntegrations<IntoChat.OS.Modules.Infrastructure.InfrastructureModule> integrations,
     IHttpClientFactory clients,
     ILogger<ClickHouseDriverProvider> logger) : IIntegrationStartup, IDisposable
 {

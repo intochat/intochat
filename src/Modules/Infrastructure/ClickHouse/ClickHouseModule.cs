@@ -12,28 +12,13 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace IntoChat.OS.Modules.ClickHouse;
 
-[Module(ManifestName)]
-public sealed class ClickHouseModule : IntoChat.OS.Modules.Module, Host.Modules.IOsModule
+public static class ClickHouseHosting
 {
-    internal const string ManifestName = "clickhouse";
+    public const string ManifestName = "clickhouse";
     public const string DriverProviderName = "ClickHouse";
 
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [Need.State("clickhouse")],
-        Settings: [Setting.Of<ClickHouseModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: [Secret.Named("connection-string")]);
-
-    public static bool RequiresContainer => true;
-    bool Host.Modules.IOsModule.RequiresContainer => RequiresContainer;
-
-    public static System.Reflection.Assembly? Contracts => typeof(IClickHouse).Assembly;
-    System.Reflection.Assembly? Host.Modules.IOsModule.Contracts => Contracts;
-    void Host.Modules.IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration) => ConfigureServices(services, configuration);
-
-    public static IntegrationSchema Integration => IntegrationSchema.For("clickhouse", "ClickHouse").RequiresSecret("ConnectionString");
-    public static ConnectorDefinition Connector => new("clickhouse", "ClickHouse", ["connection-string"], ["clickhouse"]) { Neurons = [typeof(IClickHouse)], Signals = [] };
+    public static IntegrationSchema Integration { get; } = IntegrationSchema.For("clickhouse", "ClickHouse").RequiresSecret("ConnectionString");
+    public static ConnectorDefinition Connector { get; } = new("clickhouse", "ClickHouse", ["connection-string"], ["clickhouse"]) { Neurons = [typeof(IClickHouse)], Signals = [] };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -50,7 +35,7 @@ public sealed class ClickHouseModule : IntoChat.OS.Modules.Module, Host.Modules.
     }
 }
 
-internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provider, IModuleIntegrations<ClickHouseModule>? integrations = null) : IHealthCheck
+internal sealed class ClickHouseHealthCheck(IntegrationClickHouseProvider provider, IModuleIntegrations<IntoChat.OS.Modules.Infrastructure.InfrastructureModule>? integrations = null) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {

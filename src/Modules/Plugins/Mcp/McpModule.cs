@@ -9,28 +9,17 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Mcp;
 
-[Module(ManifestName)]
-public sealed class McpModule : Module
+public static class McpHosting
 {
-    internal const string ManifestName = "mcp";
+    public const string ManifestName = "mcp";
+
+    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } = [new("mcp.tool.run", "run an MCP tool", null)];
 
     public static ConnectorDefinition Connector => new(ManifestName, "MCP Servers", ["bearer-token"], [])
     {
         Neurons = [typeof(IMcpToolConnection)],
         IsToolServer = true,
     };
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [Capability.Tools.V1],
-        Requires: [],
-        Needs: [Need.HttpClient("mcp", requestsPerMinute: 120)],
-        Settings: [Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: [])
-    {
-        Actions = [new("mcp.tool.run", "run an MCP tool", null)],
-    };
-
-    public static System.Reflection.Assembly? Contracts { get; } = typeof(IMcpToolConnection).Assembly;
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

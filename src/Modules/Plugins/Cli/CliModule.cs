@@ -5,19 +5,9 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Cli;
 
-[Module(ManifestName)]
-public sealed class CliModule : Module
+public static class CliHosting
 {
-    internal const string ManifestName = "cli";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
-
-    public static System.Reflection.Assembly? Contracts { get; } = typeof(ICli).Assembly;
+    public const string ManifestName = "cli";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

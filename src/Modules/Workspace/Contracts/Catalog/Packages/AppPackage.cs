@@ -29,22 +29,6 @@ public sealed record AppPackageNeeds(
     [property: Id(3)] AppCommandSpec[] Commands)
 {
     public static AppPackageNeeds Empty { get; } = new([], [], [], []);
-
-    public static AppPackageNeeds From(ComponentManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        var signals = manifest.Emits
-            .Concat(manifest.Reacts)
-            .Select(static type => type.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias is { Length: > 0 } alias
-                ? alias
-                : type.Name)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        var commands = manifest.Operations
-            .Select(static op => new AppCommandSpec(op.Name, op.Description))
-            .ToArray();
-        return new AppPackageNeeds([], signals, [], commands);
-    }
 }
 
 [GenerateSerializer, Alias("apps.package-source-file")]

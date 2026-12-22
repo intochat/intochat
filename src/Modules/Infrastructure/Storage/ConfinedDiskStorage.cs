@@ -33,7 +33,7 @@ internal sealed partial record ConfinedDiskShape(
         SearchCap: null);
 
     internal static ConfinedDiskShape Workspace(long? maxStorageBytes, Func<string, bool>? hiddenName)
-        => new("Workspace", CloudModule.WorkspaceNeuronType, MaxStorageBytes: maxStorageBytes, HiddenName: hiddenName);
+        => new("Workspace", CloudHosting.WorkspaceNeuronType, MaxStorageBytes: maxStorageBytes, HiddenName: hiddenName);
 }
 
 internal sealed partial class ConfinedDiskStorage : IStorage

@@ -13,43 +13,27 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-[IntoChat.OS.Modules.Module(ManifestName)]
-public sealed class GitHubModule : IntoChat.OS.Modules.Module
+public static class GitHubHosting
 {
-    internal const string ManifestName = "github";
+    public const string ManifestName = "github";
 
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs:
-        [
-            Need.HttpClient("github", requestsPerMinute: 120),
-            Need.Webhook("/hooks/github/{hook}", "github.repo"),
-        ],
-        Settings: [Setting.Of<GitHubModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: [Secret.Named("private-key-pem"), Secret.Named("client-secret"), Secret.Named("webhook-secret")])
-    {
-        Auth = new ModuleAuth("github", []),
-        Actions =
-        [
-            new("github.branch.push", "push a GitHub branch", null),
-            new("github.pull-request.create", "create a GitHub pull request", null),
-            new("github.pull-request.ready", "mark a GitHub pull request ready for review", null),
-            new("github.pull-request.close", "close a GitHub pull request", null),
-            new("github.pull-request.merge", "merge a GitHub pull request", null),
-            new("github.review.reply", "reply to a GitHub review comment", null),
-            new("github.review.submit", "submit a GitHub pull request review", null),
-            new("github.issue.create", "create a GitHub issue", null),
-            new("github.issue.comment", "comment on a GitHub issue or pull request", null),
-            new("github.issue.edit", "edit a GitHub issue", null),
-            new("github.issue.label", "add or remove labels on a GitHub issue", null),
-            new("github.issue.assign", "assign a GitHub issue", null),
-            new("github.issue.close", "close a GitHub issue", null),
-            new("github.issue.reopen", "reopen a GitHub issue", null),
-        ],
-    };
-
-    public static System.Reflection.Assembly? Contracts => typeof(IGitHubRepo).Assembly;
+    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } =
+    [
+        new("github.branch.push", "push a GitHub branch", null),
+        new("github.pull-request.create", "create a GitHub pull request", null),
+        new("github.pull-request.ready", "mark a GitHub pull request ready for review", null),
+        new("github.pull-request.close", "close a GitHub pull request", null),
+        new("github.pull-request.merge", "merge a GitHub pull request", null),
+        new("github.review.reply", "reply to a GitHub review comment", null),
+        new("github.review.submit", "submit a GitHub pull request review", null),
+        new("github.issue.create", "create a GitHub issue", null),
+        new("github.issue.comment", "comment on a GitHub issue or pull request", null),
+        new("github.issue.edit", "edit a GitHub issue", null),
+        new("github.issue.label", "add or remove labels on a GitHub issue", null),
+        new("github.issue.assign", "assign a GitHub issue", null),
+        new("github.issue.close", "close a GitHub issue", null),
+        new("github.issue.reopen", "reopen a GitHub issue", null),
+    ];
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("github", "GitHub")
         .RequiresSecret("PrivateKeyPem")

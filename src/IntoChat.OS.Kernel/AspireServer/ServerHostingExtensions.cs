@@ -26,9 +26,8 @@ public static partial class ServerHostingExtensions
         ConfigureJsonSerialization(builder);
         ConfigureShutdownTimeout(builder);
         var (definition, modules) = ApplyServerBuilder(builder, configure);
-        var neuronModules = BuildNeuronModules(definition, modules);
-        ConfigureClusterAndCapabilities(builder, modules, neuronModules);
-        ConfigureOrleansSilo(builder, definition, modules, neuronModules, startupTimings);
+        ConfigureClusterAndCapabilities(builder, modules);
+        ConfigureOrleansSilo(builder, definition, modules, startupTimings);
         ConfigureSandboxAndComputeServices(builder);
         ConfigureHttpInfrastructure(builder);
         startupTimings.MarkConfigurationCompleted();

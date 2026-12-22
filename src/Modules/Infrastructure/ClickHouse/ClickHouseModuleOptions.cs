@@ -4,14 +4,14 @@ namespace IntoChat.OS.Modules.ClickHouse;
 
 public sealed class ClickHouseModuleOptions : IModuleOptions
 {
-    public string? Provider { get; set; } = ClickHouseModule.DriverProviderName;
+    public string? Provider { get; set; } = ClickHouseHosting.DriverProviderName;
     public string ConnectionName { get; set; } = "clickhouse";
     public string DatabaseName { get; set; } = "intochat_os";
     public ClickHouseResourceOptions Hosting { get; set; } = new();
 
     public ClickHouseModuleOptions WithClickHouse(Action<ClickHouseResourceOptions>? configure = null)
     {
-        Provider = ClickHouseModule.DriverProviderName;
+        Provider = ClickHouseHosting.DriverProviderName;
         Hosting.Enabled = true;
         configure?.Invoke(Hosting);
         return this;
@@ -21,7 +21,7 @@ public sealed class ClickHouseModuleOptions : IModuleOptions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ConnectionName);
         ArgumentException.ThrowIfNullOrWhiteSpace(DatabaseName);
-        if (!string.Equals(Provider, ClickHouseModule.DriverProviderName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Provider, ClickHouseHosting.DriverProviderName, StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException("ClickHouse requires the ClickHouse provider.");
         }

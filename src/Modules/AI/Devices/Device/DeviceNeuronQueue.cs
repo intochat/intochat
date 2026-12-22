@@ -88,7 +88,7 @@ internal sealed partial class DeviceNeuron
 
     private async Task SetRoleAsync(ModelRole role, ModelId model)
     {
-        using var scope = edge?.Enter(edge.Module(DevicesModule.ManifestName, Id.Brain));
+        using var scope = edge?.Enter(edge.Module(DevicesHosting.ManifestName, Id.Brain));
         await ModelCatalog.SetRole(role, model).ConfigureAwait(true);
     }
 

@@ -27,8 +27,8 @@ internal sealed partial class WindowsConsentedFolderRootProvider(
         try
         {
             var edge = services.GetService<EdgeAuthority>();
-            using var scope = edge?.Enter(edge.Module(WindowsModule.ManifestName, new BrainId(brainId)));
-            var connectionKey = ConnectionKeys.For(brainId, WindowsModule.ManifestName, thisMachine.Value);
+            using var scope = edge?.Enter(edge.Module(WindowsHosting.ManifestName, new BrainId(brainId)));
+            var connectionKey = ConnectionKeys.For(brainId, WindowsHosting.ManifestName, thisMachine.Value);
             var windows = SiloNeurons.Get<IWindows>(services, PlainNeuronContracts.IdOf(typeof(IWindows), connectionKey));
             return await windows.Roots().ConfigureAwait(false);
         }

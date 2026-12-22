@@ -14,11 +14,11 @@ namespace IntoChat.OS.Modules.Google.Gmail;
 internal static partial class GmailWebhook
 {
     public static void Map(IEndpointRouteBuilder endpoints)
-        => endpoints.MapPost(GmailModule.WatchPath + "/{brainId}", HandleAsync).WithTags("IntoChat.OS.Kernel").AllowAnonymous();
+        => endpoints.MapPost(GmailHosting.WatchPath + "/{brainId}", HandleAsync).WithTags("IntoChat.OS.Kernel").AllowAnonymous();
 
     private static async Task<IResult> HandleAsync(
         string brainId, HttpRequest request, IGmailPushAuthenticator authenticator,
-        IBrainOwnerDispatch dispatch, IServiceProvider plain, ILogger<GmailModule> logger, CancellationToken ct)
+        IBrainOwnerDispatch dispatch, IServiceProvider plain, ILogger<IntoChat.OS.Modules.Plugins.PluginsModule> logger, CancellationToken ct)
     {
         if (!await authenticator.AuthenticateAsync(request, ct)) { return Results.Unauthorized(); }
         if (!BrainScope.IsValidId(brainId)) { return Results.NotFound(); }
@@ -39,7 +39,7 @@ internal static partial class GmailWebhook
             var catalog = await SiloNeurons.Get<IConnectionCatalog>(plain, IConnectionCatalog.Key(brainId)).Read();
             foreach (var row in catalog.Rows)
             {
-                if (ConnectionKeys.Parse(row.Key).ConnectorId != GmailModule.Gmail.Id) { continue; }
+                if (ConnectionKeys.Parse(row.Key).ConnectorId != GmailHosting.Gmail.Id) { continue; }
                 var outcome = await TryDeliverToConnectionAsync(brainId, row.Key, push, dispatch, plain, logger, ct);
                 accepted |= outcome == GmailPushAcceptance.Accepted;
                 duplicate |= outcome == GmailPushAcceptance.Duplicate;

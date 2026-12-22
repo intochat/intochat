@@ -171,11 +171,7 @@ internal static class HostCapabilityHosting
     private static ModuleDeclarations ResolveDeclarations(IServiceProvider sp)
     {
         var inventory = sp.GetService<ModuleInventory>();
-        if (inventory is null) { return ModuleDeclarations.None; }
-        var manifests = inventory.Modules
-            .Where(static m => m.Type.IsDefined(typeof(ModuleAttribute), inherit: false))
-            .Select(static m => ModuleManifest.Of(m.Type));
-        return new ModuleDeclarations(manifests);
+        return inventory is null ? ModuleDeclarations.None : new ModuleDeclarations(inventory.Modules);
     }
 
     private static void AddKeyedFallback(IServiceCollection services, Type serviceType, string key, Func<IServiceProvider, object?, object> factory)

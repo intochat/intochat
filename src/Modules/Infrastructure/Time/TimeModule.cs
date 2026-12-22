@@ -1,25 +1,14 @@
-using System.Reflection;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Modules.Time;
 
-[Module(ModuleName)]
-public sealed class TimeModule : IntoChat.OS.Modules.Module
+public static class TimeHosting
 {
-    internal const string ModuleName = "time";
-
-    public static Assembly? Contracts => typeof(Reminders.IReminder).Assembly;
+    public const string ModuleName = "time";
 
     public static string MinimumReminderPeriodKey =>
         ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName)) + ":" + nameof(TimeModuleOptions.MinimumReminderPeriod);
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [Need.Reminders],
-        Settings: [Setting.Of<TimeModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName)))],
-        Secrets: []);
 }
 
 public sealed class TimeModuleOptions : IModuleOptions

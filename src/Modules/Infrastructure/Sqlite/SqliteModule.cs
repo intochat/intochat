@@ -10,26 +10,11 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Sqlite;
 
-[Module(GrainType)]
-public sealed class SqliteModule : IntoChat.OS.Modules.Module, Host.Modules.IOsModule
+public static class SqliteHosting
 {
-    internal const string GrainType = "sqlite";
+    public const string GrainType = "sqlite";
 
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [Need.State("sqlite")],
-        Settings: [Setting.Of<SqliteModuleOptions>(ModuleConfiguration.ModuleOptionsSection(GrainType))],
-        Secrets: []);
-
-    public static bool RequiresContainer => false;
-    bool Host.Modules.IOsModule.RequiresContainer => RequiresContainer;
-
-    public static System.Reflection.Assembly? Contracts => typeof(ISqlite).Assembly;
-    System.Reflection.Assembly? Host.Modules.IOsModule.Contracts => Contracts;
-    void Host.Modules.IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration) => ConfigureServices(services, configuration);
-
-    public static ConnectorDefinition Connector => new(GrainType, "SQLite", ["path"], []) { Neurons = [typeof(ISqlite)] };
+    public static ConnectorDefinition Connector { get; } = new(GrainType, "SQLite", ["path"], []) { Neurons = [typeof(ISqlite)] };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -44,7 +29,7 @@ public sealed class SqliteModule : IntoChat.OS.Modules.Module, Host.Modules.IOsM
 [GenerateSerializer, Alias("sqlite.connection-state")]
 internal sealed record SqliteConnectionState : ConnectionState;
 
-[Neuron(SqliteModule.GrainType, State = "sqlite")]
+[Neuron(SqliteHosting.GrainType, State = "sqlite")]
 internal sealed class SqliteNeuron(SqliteProvider provider, IOptions<SqliteModuleOptions> options)
     : ConnectionNeuron<SqliteConnectionState>, ISqlite
 {
@@ -107,7 +92,7 @@ internal sealed class SqliteNeuron(SqliteProvider provider, IOptions<SqliteModul
         (string Brain, string Connector, string Connection) key;
         try { key = Key; }
         catch (ArgumentException) { throw new UnauthorizedAccessException("A canonical connection key is required."); }
-        if (key.Connector != SqliteModule.GrainType || key.Brain != BrainScope.CurrentId())
+        if (key.Connector != SqliteHosting.GrainType || key.Brain != BrainScope.CurrentId())
         {
             throw new UnauthorizedAccessException("The connection belongs to another brain.");
         }

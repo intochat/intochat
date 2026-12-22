@@ -1,18 +1,22 @@
 global using IntoChat.OS.Neurons;
 global using IntoChat.OS.Signals;
 using System.Reflection;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Packages;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -21,22 +25,27 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[IntoChat.OS.Modules.Module("apps")]
-public sealed partial class AppsModule : IntoChat.OS.Modules.Module, IHttpModule
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed partial class WorkspaceModule : IModule
 {
-    internal const string ManifestName = "apps";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps")))],
-        Secrets: []);
+    public const string ManifestName = "workspace";
 
     public static Assembly? Contracts { get; } = typeof(IApp).Assembly;
 
     static partial void ConfigureShellServices(IServiceCollection services, IConfiguration configuration);
     static partial void MapShellEndpoints(IEndpointRouteBuilder endpoints);
+
+    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
+        => descriptor with
+        {
+            ContractsAssembly = Contracts,
+            SubModuleIds = ["apps", "devbox", "diagnostics", "flutter", "ui"],
+            Settings =
+            [
+                Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
+                Setting.Of<FlutterModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("flutter"))),
+            ],
+        };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -46,16 +55,34 @@ public sealed partial class AppsModule : IntoChat.OS.Modules.Module, IHttpModule
         RegisterProtocols();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
-        if (!services.Any(static d => d.ServiceType == typeof(CompiledAppsRegistration)
-            && d.ImplementationInstance is CompiledAppsRegistration reg && reg.Assembly == typeof(AppsModule).Assembly))
-        {
-            services.AddSingleton(new CompiledAppsRegistration(typeof(AppsModule).Assembly));
-        }
-
         ConfigureCatalogAndSandbox(services);
         ConfigureInstallationsAndLifecycle(services);
         ConfigureShellServices(services, configuration);
+        if (LocalRunDefaults.IsEnabled(configuration, DevBoxHosting.ManifestName))
+        {
+            DevBoxHosting.ConfigureServices(services, configuration);
+        }
+
+        if (LocalRunDefaults.IsEnabled(configuration, FlutterHosting.ModuleName))
+        {
+            FlutterHosting.ConfigureServices(services, configuration);
+        }
+
         services.AddNeuronProxies();
+        _ = services.AddModuleEndpoints(endpoints =>
+        {
+            MapEndpoints(endpoints);
+            if (LocalRunDefaults.IsEnabled(configuration, FlutterHosting.ModuleName))
+            {
+                FlutterHosting.MapEndpoints(endpoints);
+            }
+        });
+    }
+
+    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        MapShellEndpoints(endpoints);
     }
 
     private static void RegisterProtocols()
@@ -107,11 +134,5 @@ public sealed partial class AppsModule : IntoChat.OS.Modules.Module, IHttpModule
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<IInstallationStore, InstallationStoreProvider>();
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FeatureBootLifecycle>();
-    }
-
-    public void Configure(IEndpointRouteBuilder endpoints)
-    {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        MapShellEndpoints(endpoints);
     }
 }

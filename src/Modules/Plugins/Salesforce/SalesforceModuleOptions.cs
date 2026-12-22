@@ -20,7 +20,7 @@ public sealed record SalesforceModuleOptions : IModuleOptions
 
     internal Uri ResolveMcpEndpoint()
     {
-        var uri = McpEndpoint ?? SalesforceModule.DefaultMcpEndpoint;
+        var uri = McpEndpoint ?? SalesforceHosting.DefaultMcpEndpoint;
         if (AllowLoopbackMcp && HttpsEndpoint.IsCleanBase(uri, requireHttps: false, allowLoopbackHttp: true, directory: false) && uri.IsLoopback)
         {
             return uri;

@@ -150,7 +150,7 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
     }
 
     private bool IsDevicesModuleCaller()
-        => Context.Caller is { Actor: Actor.Module { Id: DevicesModule.ManifestName }, Brain: var callerBrain }
+        => Context.Caller is { Actor: Actor.Module { Id: DevicesHosting.ManifestName }, Brain: var callerBrain }
             && callerBrain == Id.Brain;
 
     private Task<string> RequireOwnerAsPersonAsync()

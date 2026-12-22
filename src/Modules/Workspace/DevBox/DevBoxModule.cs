@@ -10,19 +10,9 @@ using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
-[Module(ManifestName)]
-public sealed class DevBoxModule : IntoChat.OS.Modules.Module
+public static class DevBoxHosting
 {
-    internal const string ManifestName = "devbox";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
-
-    public static System.Reflection.Assembly? Contracts => null;
+    public const string ManifestName = "devbox";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

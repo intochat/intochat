@@ -28,7 +28,7 @@ internal interface IGitHubRepositoryIndex
 internal static class GitHubHookKeys
 {
     public static readonly HookOwners<IGitHubRepositoryIndex> Owners = new(
-        GitHubModule.ManifestName, IGitHubRepositoryIndex.HookKey, IGitHubRepositoryIndex.HooksKey,
+        GitHubHosting.ManifestName, IGitHubRepositoryIndex.HookKey, IGitHubRepositoryIndex.HooksKey,
         static index => index.Read(), static (index, key) => index.Add(key), static (index, key) => index.Remove(key));
 
     public static string Key(string hook) => $"{IGitHubRepositoryIndex.SystemBrain}/hook/{hook}";

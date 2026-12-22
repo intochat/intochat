@@ -10,21 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Notifications;
 
-[Module(ManifestName)]
-public sealed class NotificationsModule : IntoChat.OS.Modules.Module, IHttpModule
+public static class NotificationsHosting
 {
-    internal const string ManifestName = "notifications";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<NotificationsOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: []);
-
-    public static Assembly? Contracts => typeof(INotificationsInbox).Assembly;
-
-    public void Configure(IEndpointRouteBuilder endpoints) => NotificationsEndpoints.Map(endpoints);
+    public const string ManifestName = "notifications";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

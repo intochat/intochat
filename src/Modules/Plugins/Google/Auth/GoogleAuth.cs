@@ -20,7 +20,7 @@ internal static class GoogleAuth
         ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
         services.AddOptions<GoogleAuthRequirement>(moduleId)
             .Validate<IServiceProvider>((_, provider) => provider.GetService<GoogleAuthRegistration>() is not null,
-                $"{moduleId} requires the {GoogleAuthModule.ModuleName} module")
+                $"{moduleId} requires the {GoogleAuthHosting.ModuleName} module")
             .ValidateOnStart();
     }
 }

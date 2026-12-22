@@ -1,30 +1,21 @@
-using System.Diagnostics.CodeAnalysis;
+using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Kernel.AspireServer;
 
 public sealed class IntoChatOSServerBuilder
 {
-    private readonly Dictionary<string, OsModule> _modules = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ModuleDescriptor> _modules = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Action<IServiceCollection>> _serviceActions = [];
-    private readonly List<Type> _neuronModules = [];
     private ILicenseCheck? _licenseCheck;
 
     internal bool Dashboard { get; private set; }
-    internal IReadOnlyList<Type> NeuronModules => _neuronModules;
 
-    public IntoChatOSServerBuilder AddModule<
-        [DynamicallyAccessedMembers(
-            DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
-            | DynamicallyAccessedMemberTypes.PublicMethods
-            | DynamicallyAccessedMemberTypes.PublicProperties
-            | DynamicallyAccessedMemberTypes.PublicFields)] TModule>()
-        where TModule : class, new()
-        => AddModule(OsModule.FromDigital(typeof(TModule)));
+    public IntoChatOSServerBuilder AddModule<TModule>() where TModule : IModule
+        => AddModule(TModule.Descriptor);
 
-    public IntoChatOSServerBuilder AddModule(OsModule module)
+    public IntoChatOSServerBuilder AddModule(ModuleDescriptor module)
     {
         ArgumentNullException.ThrowIfNull(module);
         var id = module.Id.ToString();
@@ -51,37 +42,27 @@ public sealed class IntoChatOSServerBuilder
         return this;
     }
 
-    public IntoChatOSServerBuilder UseOrleansDashboard() { Dashboard = true; return this; }
-
-    public IntoChatOSServerBuilder AddNeuronModule(Type moduleType)
+    public IntoChatOSServerBuilder UseOrleansDashboard()
     {
-        ArgumentNullException.ThrowIfNull(moduleType);
-        if (!typeof(Module).IsAssignableFrom(moduleType))
-        {
-            throw new ArgumentException($"{moduleType.FullName} is not a DigitalBrain module.", nameof(moduleType));
-        }
-
-        if (!_neuronModules.Contains(moduleType)) { _neuronModules.Add(moduleType); }
+        Dashboard = true;
         return this;
     }
-
-    public IntoChatOSServerBuilder AddNeuronModule<TModule>() where TModule : Module => AddNeuronModule(typeof(TModule));
 
     public ModuleSelection SelectModules(IConfiguration configuration)
     {
         var sections = configuration.GetSection(ModuleConfiguration.ModulesSectionName).GetChildren().ToArray();
         EnsureSelectedModulesRegistered(sections);
-        var disabled = sections.Where(section => section.GetValue<bool?>("Enabled") == false)
-            .Select(section => section.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var disabled = sections.Where(static section => section.GetValue<bool?>("Enabled") == false)
+            .Select(static section => section.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return EvaluateModules(configuration, disabled);
     }
 
     private void EnsureSelectedModulesRegistered(IConfigurationSection[] sections)
     {
-        var registered = _modules.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var section in sections)
         {
-            if (section.GetValue<bool?>("Enabled") == true && !registered.Contains(section.Key))
+            if (section.GetValue<bool?>("Enabled") == true
+                && !_modules.Values.Any(m => m.OwnsId(section.Key)))
             {
                 throw new InvalidOperationException($"Selected module '{section.Key}' is not registered in this server.");
             }
@@ -90,11 +71,16 @@ public sealed class IntoChatOSServerBuilder
 
     private ModuleSelection EvaluateModules(IConfiguration configuration, HashSet<string> disabled)
     {
-        var modules = new List<OsModule>();
+        var modules = new List<ModuleDescriptor>();
         var statuses = new List<ModuleStatus>();
         foreach (var (key, module) in _modules)
         {
-            if (disabled.Contains(key)) { statuses.Add(new ModuleStatus(module.Id, ModuleState.Disabled, null)); continue; }
+            if (disabled.Contains(key))
+            {
+                statuses.Add(new ModuleStatus(module.Id, ModuleState.Disabled, null));
+                continue;
+            }
+
             if (module.LicenseProduct is { } product && Unlicensed(module, product, configuration) is { } reason)
             {
                 if (configuration.GetValue<bool?>(ModuleConfiguration.ModuleSection(key) + ":Required") == true)
@@ -113,7 +99,7 @@ public sealed class IntoChatOSServerBuilder
         return new ModuleSelection([.. modules], [.. statuses]);
     }
 
-    private string? Unlicensed(OsModule module, string product, IConfiguration configuration)
+    private string? Unlicensed(ModuleDescriptor module, string product, IConfiguration configuration)
     {
         var result = _licenseCheck?.Check(module.Id, new LicenseContext(configuration, product))
             ?? new LicenseResult(false, null, null, "missing");
@@ -122,4 +108,4 @@ public sealed class IntoChatOSServerBuilder
     }
 }
 
-public readonly record struct ModuleSelection(OsModule[] Modules, ModuleStatus[] Statuses);
+public readonly record struct ModuleSelection(ModuleDescriptor[] Modules, ModuleStatus[] Statuses);

@@ -120,13 +120,13 @@ internal sealed class ConnectorCatalog(IReadOnlyList<ConnectorDefinition> connec
 
 internal static class IntegrationDiscovery
 {
-    public static IReadOnlyList<IntegrationSchema> Collect(IEnumerable<OsModule> modules)
+    public static IReadOnlyList<IntegrationSchema> Collect(IEnumerable<IntoChat.OS.Modules.ModuleDescriptor> modules)
     {
         var found = new List<IntegrationSchema>();
         var seen = new HashSet<Type>();
         foreach (var module in modules)
         {
-            if (seen.Add(module.Type)) { found.AddRange(Declared(module.Type)); }
+            if (seen.Add(module.ModuleType)) { found.AddRange(module.Integrations); }
         }
 
         var duplicate = found.GroupBy(definition => definition.Id, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
@@ -134,10 +134,6 @@ internal static class IntegrationDiscovery
             ? throw new InvalidOperationException($"Integration '{duplicate.Key}' is declared by more than one module.")
             : found;
     }
-
-    internal static IEnumerable<IntegrationSchema> Declared(
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] Type module)
-        => OsModule.ReadSchemas(module);
 }
 
 internal static class ConnectorDiscovery

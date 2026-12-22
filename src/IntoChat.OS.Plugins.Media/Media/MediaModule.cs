@@ -14,18 +14,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.AI.Media;
 
-[Module(ManifestName)]
-public sealed class MediaModuleHook : IntoChat.OS.Modules.Module
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed partial class MediaModule : IntoChat.OS.Modules.IModule
 {
-    internal const string ManifestName = "ai-media";
+    public const string ManifestName = "ai-media";
     internal const string GeminiHttpClientName = "ai.media.gemini";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

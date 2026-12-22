@@ -23,7 +23,7 @@ internal sealed partial class InstalledAppsNeuron(
         {
             throw new UnauthorizedAccessException($"Caller from brain '{caller.Brain.Value}' may not read apps.installed for brain '{scope}'.");
         }
-        return await ReadTilesAsync(proxies, observer, caller, scope, catalog ?? new FeatureCatalog([typeof(AppsModule).Assembly]), _visibility, logger).ConfigureAwait(true);
+        return await ReadTilesAsync(proxies, observer, caller, scope, catalog ?? new FeatureCatalog([typeof(WorkspaceModule).Assembly]), _visibility, logger).ConfigureAwait(true);
     }
 
     internal static async Task<AppTile[]> ReadTilesAsync(

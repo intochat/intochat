@@ -78,7 +78,7 @@ public static partial class ServerHostingExtensions
         }
     }
 
-    private static (IntoChatOSServerBuilder Definition, OsModule[] Modules) ApplyServerBuilder(
+    private static (IntoChatOSServerBuilder Definition, IntoChat.OS.Modules.ModuleDescriptor[] Modules) ApplyServerBuilder(
         IHostApplicationBuilder builder,
         Action<IntoChatOSServerBuilder> configure)
     {
@@ -97,44 +97,24 @@ public static partial class ServerHostingExtensions
         return (definition, modules);
     }
 
-    private static IReadOnlyList<Type> BuildNeuronModules(IntoChatOSServerBuilder definition, OsModule[] modules)
-        => [.. definition.NeuronModules
-            .Concat(modules.Select(static module => module.Neurons).OfType<Type>())
-            .Append(typeof(AuthorityPlainNeurons))
-            .Append(typeof(LocalVaultModule))
-            .Append(typeof(LocalDirectoryModule))
-            .Distinct()];
-
     private static void ConfigureClusterAndCapabilities(
         IHostApplicationBuilder builder,
-        OsModule[] modules,
-        IReadOnlyList<Type> neuronModules)
+        IntoChat.OS.Modules.ModuleDescriptor[] modules)
     {
-        _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(neuronModules));
-        System.Reflection.Assembly[] signalAssemblies =
-        [
-            .. neuronModules.Select(static module => module.Assembly)
-                .Concat(modules.Select(static module => module.Type.Assembly))
-                .Concat(modules.Select(static module => module.Contracts).OfType<System.Reflection.Assembly>())
-                .Append(typeof(Signal).Assembly)
-                .Append(typeof(IntoChat.OS.Brains.IBrain).Assembly)
-                .Append(typeof(IConnection).Assembly)
-                .Append(typeof(IConnectionRequests).Assembly)
-                .Distinct()
-        ];
+        _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(modules));
         IntoChat.OS.Capabilities.Http.Egress.AddEgressClient(builder.Services, ArtCraftWasmBundleManager.EgressClientName, IntoChat.OS.Capabilities.Http.EgressPolicy.Public);
         builder.Services.TryAddSingleton<IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
         _ = builder.AddKernelCapabilities();
     }
 
     private static void ConfigureOrleansSilo(
-        IHostApplicationBuilder builder, IntoChatOSServerBuilder definition, OsModule[] modules,
-        IReadOnlyList<Type> neuronModules, StartupPhaseTimings startupTimings)
-        => _ = builder.UseOrleans(silo => ConfigureSiloServices(silo, builder, definition, modules, neuronModules, startupTimings));
+        IHostApplicationBuilder builder, IntoChatOSServerBuilder definition, IntoChat.OS.Modules.ModuleDescriptor[] modules,
+        StartupPhaseTimings startupTimings)
+        => _ = builder.UseOrleans(silo => ConfigureSiloServices(silo, builder, definition, modules, startupTimings));
 
     private static void ConfigureSiloServices(
         ISiloBuilder silo, IHostApplicationBuilder builder, IntoChatOSServerBuilder definition,
-        OsModule[] modules, IReadOnlyList<Type> neuronModules, StartupPhaseTimings startupTimings)
+        IntoChat.OS.Modules.ModuleDescriptor[] modules, StartupPhaseTimings startupTimings)
     {
         HostCustodyHosting.AddHostMasterKeyCustody(silo.Services, silo.Configuration);
         SovereignStorageHosting.PreConfigureSiloJournaling(silo);
@@ -153,8 +133,11 @@ public static partial class ServerHostingExtensions
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, IntoChat.OS.Modules.Postgres.Tables.TableStorageHook>());
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.OS.Modules.Microsoft.Windows.WindowsConsentedFolderRootProvider>();
         _ = silo.AddIntoChatOSConnections();
-        foreach (var module in modules) { module.ConfigureServices(silo.Services, silo.Configuration); module.Register(silo.Services); }
-        OsModule.HostIndependents(silo.Services, silo.Configuration, neuronModules, modules);
+        foreach (var module in modules)
+        {
+            module.ConfigureServices(silo.Services, silo.Configuration);
+        }
+
         OrleansAotResponses.Register(silo.Services);
     }
 
