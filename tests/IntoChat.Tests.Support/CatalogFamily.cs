@@ -4,14 +4,13 @@ using IntoChat.Graph;
 using IntoChat.Neurons;
 using IntoChat.State;
 using IntoChat.Testing;
-using IntoChat.Modules.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps;
 
 public static class CatalogFamily
 {
-    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(DiagnosticsModule), typeof(IntoChat.Modules.UI.UiModule)];
+    public static IReadOnlyList<Type> Modules { get; } = [typeof(WorkspaceModule)];
 
     public static IReadOnlyList<Assembly> Assemblies { get; } = [.. Modules.Select(module => module.Assembly).Distinct()];
 

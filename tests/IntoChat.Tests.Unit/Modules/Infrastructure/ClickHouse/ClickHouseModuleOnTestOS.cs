@@ -4,7 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace IntoChat.Modules.ClickHouse;
 
-public sealed class ClickHouseModuleOnTestOS : ModuleOnTestHostFacts<ClickHouseModule>
+public sealed class ClickHouseModuleOnTestOS
 {
     [Fact]
     public async Task InitializeAsyncAndHealthCheckSucceedWhenClickHouseIntegrationIsUnconfigured()
@@ -39,7 +39,7 @@ public sealed class ClickHouseModuleOnTestOS : ModuleOnTestHostFacts<ClickHouseM
         public HttpClient CreateClient(string name) => new();
     }
 
-    private sealed class FakeClickHouseIntegrations(IntegrationStatus status) : IModuleIntegrations<ClickHouseModule>
+    private sealed class FakeClickHouseIntegrations(IntegrationStatus status) : IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule>
     {
         public IIntegrationHandle Get(string integrationId) => new Handle(status);
 

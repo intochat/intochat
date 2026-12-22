@@ -33,7 +33,7 @@ public sealed class ScreenActThroughParentFacts
     public async Task A_child_node_is_acted_on_through_its_parent_with_the_acting_person()
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<SlotDemoApp>().Register<ChatThreadNeuron>();
         var app = new NeuronId(Brain, "app.slotdemo", "default");
         await os.Activate(app);
@@ -52,7 +52,7 @@ public sealed class ScreenActThroughParentFacts
     public async Task A_child_node_whose_parent_disables_it_is_refused_before_the_child_hears_it()
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<DisabledSlotDemoApp>().Register<ChatThreadNeuron>();
         var app = new NeuronId(Brain, "app.disabledslotdemo", "default");
         await os.Activate(app);
@@ -72,7 +72,7 @@ public sealed class ScreenActThroughParentFacts
     public async Task A_generation_the_caller_names_that_is_not_the_screens_is_refused_as_stale()
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<SlotDemoApp>().Register<ChatThreadNeuron>();
         var app = new NeuronId(Brain, "app.slotdemo", "default");
         await os.Activate(app);
@@ -96,7 +96,7 @@ public sealed class ScreenActThroughParentFacts
     public async Task A_key_no_node_has_is_refused_as_an_unknown_node()
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<SlotDemoApp>().Register<ChatThreadNeuron>();
         await os.Activate(new NeuronId(Brain, "app.slotdemo", "default"));
 

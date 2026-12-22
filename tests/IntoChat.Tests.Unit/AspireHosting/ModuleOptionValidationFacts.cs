@@ -5,7 +5,7 @@ using IntoChat.Modules.Validation;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
-public sealed class ModuleOptionValidationFacts
+public sealed partial class ModuleOptionValidationFacts
 {
     [Theory]
     [InlineData("hosting-action")]
@@ -56,9 +56,10 @@ public sealed class ModuleOptionValidationFacts
     }
 
     [IntoChat.Modules.Module("checked")]
-    public sealed class CheckedModule : IntoChat.Modules.Module
+    public sealed partial class CheckedModule : IntoChat.Modules.IModule
     {
-        public static IntoChat.Modules.ModuleManifest Manifest { get; } = new([], [], [], [IntoChat.Modules.Setting.Of<CheckedOptions>(IntoChat.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))], []);
+        private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
+            => descriptor with { Settings = [IntoChat.Modules.Setting.Of<CheckedOptions>(IntoChat.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("checked"))] };
     }
 
     public sealed class CheckedHosting : ModuleHosting<CheckedModule>

@@ -11,15 +11,7 @@ using static IntoChat.UI.Kit;
 namespace IntoChat.Tests.Integration.Social;
 
 [Module("test.room-checklist")]
-internal sealed class TestRoomChecklistModule : Module
-{
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
-}
+internal sealed partial class TestRoomChecklistModule : IModule;
 
 public sealed record ChecklistItem(string Id, string Label, bool Checked, string UpdatedBy = "");
 

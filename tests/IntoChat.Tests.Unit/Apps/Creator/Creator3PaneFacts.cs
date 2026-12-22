@@ -159,7 +159,7 @@ public sealed class Creator3PaneFacts
             .AddSingleton<INeuronProxies>(proxies)
             .BuildServiceProvider();
         await using var os = IntoChat.Testing.TestHost.Local(o => o.Services = services)
-            .Register(typeof(IntoChat.Modules.Flutter.FlutterModule).Assembly);
+            .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var screenDirectory = os.Get<IScreenDirectory>(new NeuronId(new BrainId("test-brain"), IScreenDirectory.TypeName, IScreenDirectory.Key("test-brain")));
 
         var summaries = await screenDirectory.List();

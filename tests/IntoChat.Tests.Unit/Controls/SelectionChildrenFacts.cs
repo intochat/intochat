@@ -52,7 +52,7 @@ public sealed class SelectionChildrenFacts
         using var person = Edge.AsPerson();
         await using var os = TestHost.Local();
         os.RegisterCatalog();
-        os.Register(typeof(CreatorApp).Assembly).Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(CreatorApp).Assembly).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var creator = await os.Install<CreatorApp>();
         await creator.Request("open", new CreatorOpen());
         await os.Idle();

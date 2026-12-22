@@ -8,7 +8,7 @@ public sealed class FlutterFixture : BothRuntimesFixture
 {
     public static TheoryData<NeuronRuntimeKind> Kinds => NeuronRuntimeKinds.Both;
 
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(FlutterModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(IntoChat.Modules.Apps.WorkspaceModule)];
 
     // The controls' [Signal] records live in the contracts assembly, beside the module's.
     protected override void ConfigureSilo(IServiceCollection services)

@@ -77,10 +77,10 @@ public sealed partial class ShippedSkillBundlesFacts
     {
         var services = new ServiceCollection();
         var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
-        IntoChat.Apps.ShippedShellAppsModule.ConfigureServices(services, config);
-        IntoChat.Apps.ShippedShellAppsModule.RegisterServices(services);
-        IntoChat.CreativeStudio.CreativeStudioModule.ConfigureServices(services, config);
-        IntoChat.SoftwareEngineering.SoftwareEngineeringModule.ConfigureServices(services, config);
+        IntoChat.Apps.ShellModule.ConfigureServices(services, config);
+        IntoChat.Apps.ShellModule.RegisterServices(services);
+        IntoChat.Studios.StudiosModule.ConfigureServices(services, config);
+        IntoChat.Studios.StudiosModule.ConfigureServices(services, config);
         ShippedSkillCatalog.Register(services);
         ShippedSkillCatalog.Register(services);
 

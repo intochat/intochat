@@ -14,7 +14,7 @@ public sealed class EngineerScreenFacts
     public async Task EngineerScreenRendersAllFourModesAndHandlesModeSwitching()
     {
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<EngineerScreen>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
@@ -48,7 +48,7 @@ public sealed class EngineerScreenFacts
     public async Task EngineerScreenExposesOneClickWorkspaceOpenWhenUnbound_AndBindsRepositoryOnDispatch()
     {
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<EngineerScreen>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));

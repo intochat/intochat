@@ -16,7 +16,7 @@ public sealed class MarketplaceKnowledgePackFacts
     public async Task MarketplaceGrain_RoundTripsKnowledgePacks_EnforcesAuth_AndRanksByTrust()
     {
         var services = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
             .BuildServiceProvider();
         await using var os = TestHost.Local(o => o.Services = services).RegisterCatalog();
         using var __ = services;

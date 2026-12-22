@@ -5,21 +5,21 @@ using IntoChat.Testing;
 
 namespace IntoChat.Modules.Web;
 
-public sealed class WebModuleOnTestOS : ModuleOnTestHostFacts<WebModule>
+public sealed class WebModuleOnTestOS
 {
     [Fact]
     public async Task ModuleRegistersOnTestOS()
     {
         await using var os = TestHost.Local();
-        os.Register(typeof(WebModule).Assembly);
-        Assert.Equal("webtools", WebModule.ManifestName);
-        Assert.Equal(typeof(IWebSearch).Assembly, WebModule.Contracts);
+        os.Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
+        Assert.Equal("webtools", WebHosting.ManifestName);
+        Assert.Equal(typeof(IWebSearch).Assembly, WebHosting.Contracts);
     }
 
     [Fact]
     public void ManifestDeclaresMeteredHttpClient()
     {
-        Assert.Contains(Need.HttpClient("webtools", requestsPerMinute: 60), WebModule.Manifest.Needs);
+        Assert.Contains(Need.HttpClient("webtools", requestsPerMinute: 60), IntoChat.Modules.Plugins.PluginsModule.Descriptor.Needs);
     }
 
     [Fact]

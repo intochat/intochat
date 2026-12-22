@@ -37,7 +37,4 @@ public sealed class ComponentTableCallerNeuron : Neuron, IComponentTableCaller
 }
 
 [Module("test-component-table-caller")]
-public sealed class ComponentTableCallerModule : Module
-{
-    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
-}
+public sealed partial class ComponentTableCallerModule : IModule;

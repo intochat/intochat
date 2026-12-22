@@ -4,19 +4,19 @@ using IntoChat.Capabilities.Connections.Connectors;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
-public sealed class ModuleSecretProjectionFacts
+public sealed partial class ModuleSecretProjectionFacts
 {
     [IntoChat.Modules.Module("dual-secrets")]
-    private sealed class DualSecretsModule : IntoChat.Modules.Module
+    internal sealed partial class DualSecretsModule : IntoChat.Modules.IModule
     {
         public static IntegrationSchema Integration { get; } = new("dual-oauth", "Dual OAuth", ["ClientId", "ClientSecret"], []);
 
-        public static IntoChat.Modules.ModuleManifest Manifest { get; } = new(
-            Provides: [],
-            Requires: [],
-            Needs: [],
-            Settings: [],
-            Secrets: [IntoChat.Modules.Secret.Named("signing-key")]);
+        private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
+            => descriptor with
+            {
+                Integrations = [Integration],
+                Secrets = [IntoChat.Modules.Secret.Named("signing-key")],
+            };
     }
 
     [Fact]

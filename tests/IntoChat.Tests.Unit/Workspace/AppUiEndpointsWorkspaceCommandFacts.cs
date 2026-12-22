@@ -20,7 +20,7 @@ public sealed class AppUiEndpointsWorkspaceCommandFacts
     [Fact]
     public async Task ExecuteWorkspaceCommand_open_and_close_app_is_idempotent_on_real_WorkspaceNeuron()
     {
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var brainId = new BrainId(Scope);
         var caller = os.Edge.Person(Scope, Scope, brainId);
         using var _ = os.Edge.Enter(caller);
@@ -68,7 +68,7 @@ public sealed class AppUiEndpointsWorkspaceCommandFacts
     [Fact]
     public async Task ExecuteWorkspaceCommand_close_app_unknown_app_returns_200_without_bumping_revision()
     {
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var brainId = new BrainId(Scope);
         var caller = os.Edge.Person(Scope, Scope, brainId);
         using var _ = os.Edge.Enter(caller);

@@ -2,10 +2,9 @@ using IntoChat.Testing;
 using IntoChat.Apps;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Identity;
-using IntoChat.Modules.Postgres;
-using IntoChat.Modules.Web;
+using IntoChat.Modules.Infrastructure;
+using IntoChat.Modules.Plugins;
 using IntoChat.Tests.Support.Fakes;
 
 namespace IntoChat.Tests.Integration.Journeys;
@@ -20,14 +19,11 @@ public static class Journey
     public static readonly Type[] SliceModules =
     [
         typeof(AIModule),
-        typeof(AppsModule),
-        typeof(FlutterModule),
-        typeof(IntoChat.Modules.Diagnostics.DiagnosticsModule),
-        typeof(PostgresModule),
-        typeof(WebModule),
+        typeof(WorkspaceModule),
+        typeof(InfrastructureModule),
+        typeof(PluginsModule),
         typeof(IdentityModule),
-        typeof(ShippedShellAppsModule),
-        typeof(IntoChat.Modules.UI.UiModule),
+        typeof(ShellModule),
         typeof(IntoChat.Tests.Integration.Social.TestRoomChecklistModule),
     ];
 

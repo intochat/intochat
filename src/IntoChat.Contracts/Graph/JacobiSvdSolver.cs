@@ -1,6 +1,6 @@
 namespace IntoChat.Graph;
 
-internal static class JacobiSvdSolver
+public static class JacobiSvdSolver
 {
     public static float[] SolveOrthogonalProcrustes(double[] m, int rows, int cols)
     {

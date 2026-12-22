@@ -1,7 +1,6 @@
 using IntoChat.Aspire.Hosting;
 using IntoChat.CiRunners.Hosting;
 using IntoChat.AppHost;
-using IntoChat.Aspire.Hosting;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;

@@ -31,7 +31,7 @@ public sealed class McpPolicyFacts
         var services = new ServiceCollection()
             .AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine))
             .BuildServiceProvider();
-        var os = TestHost.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);
+        var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
         var id = IMcpToolConnection.NeuronIdOf(new BrainId(brain), Guid.NewGuid().ToString("N"));
         var tool = new ToolDescriptor("echo", "Echo", "", "{\"type\":\"object\"}", false);
         os.SeedStoredState(
@@ -130,7 +130,7 @@ public sealed class McpPolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(ModuleManifest.Of(typeof(McpModule)).Actions, a => a.Name == "mcp.tool.run");
+        var action = Assert.Single(IntoChat.Modules.Plugins.PluginsModule.Descriptor.Actions, a => a.Name == "mcp.tool.run");
         Assert.Equal("run an MCP tool", action.Description);
         Assert.Null(action.AmountUnit);
     }

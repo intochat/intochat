@@ -118,5 +118,3 @@ public sealed class LocalDiskRootFacts
         await Assert.ThrowsAsync<Denied>(() => storage.Stat(idA, TestContext.Current.CancellationToken));
     }
 }
-
-public sealed class LocalDiskModuleOnTestOS : IntoChat.Testing.ModuleOnTestHostFacts<LocalDiskModule>;

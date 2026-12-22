@@ -2,33 +2,30 @@ using IntoChat.Testing;
 
 namespace IntoChat.Tests.Unit.Modules;
 
-// The module floor (ModuleOnTestOSFacts) for every Core module that had no subclass: the build and the
-// ContextBoundaryAnalyzer own the module-reference rules the old ModuleBoundaryFacts scanned for, and the
-// real-runtime floor proves each module still registers its [Neuron] classes and binds its contracts on TestOS.
-public sealed class ComputeFabricModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.ComputeFabric.ComputeFabricModule>;
+public sealed class AIModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.AI.AIModule>;
 
-public sealed class MeshModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Mesh.MeshModule>;
+public sealed class AspireModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Aspire.AspireModule>;
 
-public sealed class AuthorityModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.Identity.AuthorityPlainNeurons>;
+public sealed class BrowserModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Browser.BrowserModule>;
 
-public sealed class CloudModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.LocalDisk.CloudModule>;
+public sealed class CiRunnersModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.CiRunners.CiRunnersModule>;
 
-public sealed class DevBoxModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.Workspace.DevBox.DevBoxModule>;
+public sealed class ComputeFabricModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.ComputeFabric.ComputeFabricModule>;
 
-public sealed class CreativeStudioModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.CreativeStudio.CreativeStudioModule>;
+public sealed class IdentityModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Identity.IdentityModule>;
 
-public sealed class MarkdrawModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Markdraw.MarkdrawModule>;
+public sealed class InfrastructureModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Infrastructure.InfrastructureModule>;
 
-public sealed class ShippedShellAppsModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Apps.ShippedShellAppsModule>;
+public sealed class MediaModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.AI.Media.MediaModule>;
 
-public sealed class QdrantModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.Infrastructure.Qdrant.QdrantModule>;
+public sealed class MeshModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Mesh.MeshModule>;
 
-public sealed class RelateDbModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.RelateDb.RelateDbModule>;
+public sealed class PluginsModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Plugins.PluginsModule>;
 
-public sealed class SqliteModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.Sqlite.SqliteModule>;
+public sealed class ShellModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Apps.ShellModule>;
 
-public sealed class GoogleAuthModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.Google.Auth.GoogleAuthModule>;
+public sealed class StudiosModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Studios.StudiosModule>;
 
-public sealed class MunclyModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Muncly.MunclyModule>;
+public sealed class SystemLifecycleModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.SystemLifecycle.SystemLifecycleModule>;
 
-public sealed class ToolsModuleOnTestOS : ModuleOnTestHostFacts<IntoChat.Modules.Tools.ToolsModule>;
+public sealed class WorkspaceModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Apps.WorkspaceModule>;

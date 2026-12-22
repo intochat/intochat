@@ -29,7 +29,7 @@ public sealed class ChatWorkspaceFacts
     {
         var bundle = ChatWorkspaceNeuron.Bundle;
         Assert.Equal(("ino", "Chat", 1), (bundle.Name, bundle.Manifest.Title, bundle.Manifest.Dock));
-        Assert.Null(typeof(ShippedShellAppsModule).Assembly.GetTypes().FirstOrDefault(static t => t.Name is "InoApp" or "RoomChecklistApp"));
+        Assert.Null(typeof(IntoChat.Apps.ShellModule).Assembly.GetTypes().FirstOrDefault(static t => t.Name is "InoApp" or "RoomChecklistApp"));
 
         var main = new ThreadEntry("main", "Ino", T0, Archived: false, Preview: "Ready", Kind: ThreadKind.DirectAssistant, IsPinned: true);
         var today = new ThreadEntry("session-1", "Quick question", T0.AddMinutes(5), Archived: false, Preview: "Hi", Kind: ThreadKind.DirectAssistant);

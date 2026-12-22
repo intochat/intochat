@@ -214,7 +214,7 @@ public sealed class GalleryAppFacts
     public async Task A_state_the_old_gallery_stored_loads_and_draws(string storedPage, string drawnPage)
     {
         await using var os = TestHost.Local().RegisterCatalog();
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly).Register<SampleTableSource>().Register<GalleryApp>();
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly).Register<SampleTableSource>().Register<GalleryApp>();
         var id = new NeuronId(Brain, "app.gallery", "default");
         os.SeedStoredState(id, $$"""
             {"page":"{{storedPage}}","stylePreset":"cyber-synaptic","barLayout":"split-top","status":"UI Gallery · Charts (IChart)",

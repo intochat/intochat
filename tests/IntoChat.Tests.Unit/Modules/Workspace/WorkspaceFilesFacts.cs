@@ -220,7 +220,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
         var os = TestHost.Local();
         os.RegisterCatalog();
         os.Register(typeof(PhotoCraftStudioScreen).Assembly);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.With<IStorage>(BrainWorkspaceFiles.ConnectionKey(new BrainId(brain)), new ConfinedDiskStorage([new LocalRoot(LocalCloudNeuron.RootId, _workspace)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(),
             shape: ConfinedDiskShape.Workspace(null, WorkspaceNames.IsHiddenOrSecretSegment)));
         return os;

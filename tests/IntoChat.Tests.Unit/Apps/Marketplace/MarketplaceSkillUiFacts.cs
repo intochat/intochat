@@ -29,7 +29,7 @@ public sealed class MarketplaceSkillUiFacts
     public async Task Marketplace_SurfacesShippedSkills_EvalBadges_EntityCompatibility_And_OneClickInstallInhibitShare()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly]));
+        services.AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]));
         services.AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder());
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<ICapabilityCas, MemoryCapabilityCas>();

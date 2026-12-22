@@ -14,7 +14,7 @@ public sealed class FilesContractFacts
         Assert.False(typeof(IFiles).IsDefined(typeof(ShareableAttribute), inherit: false));
         Assert.True(typeof(IFileShares).IsDefined(typeof(ShareableAttribute), inherit: false));
         // files.vfs is gone: no neuron of this assembly is hosted under that type.
-        Assert.DoesNotContain(typeof(FileSharesDefaults).Assembly.GetTypes().Concat(typeof(IntoChat.Modules.Apps.AppsModule).Assembly.GetTypes()),
+        Assert.DoesNotContain(typeof(FileSharesDefaults).Assembly.GetTypes().Concat(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.GetTypes()),
             type => type.GetCustomAttribute<NeuronAttribute>()?.Type == "files.vfs");
     }
 }

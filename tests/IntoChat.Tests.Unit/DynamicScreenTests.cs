@@ -270,7 +270,7 @@ public sealed class DynamicScreenTests
     public async Task DynamicScreenNeuron_Fork_PreservesConsentedBindingsAndOpensWindow()
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", new DigitalBrain.BrainId("owner")));
-        await using var os = IntoChat.Testing.TestHost.Local().Register(typeof(IntoChat.Modules.Flutter.FlutterModule).Assembly);
+        await using var os = IntoChat.Testing.TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var baseScreen = os.Get<IDynamicScreen>(IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(IDynamicScreen), IDynamicScreen.Key("owner", "notes-base")));
         var baseSpec = new ComposedViewSpec(

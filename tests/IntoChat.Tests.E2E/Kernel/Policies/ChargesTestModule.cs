@@ -5,19 +5,12 @@ using IntoChat.Limits;
 namespace IntoChat.Kernel.Tests.E2E.Policies;
 
 [IntoChat.Modules.Module("charges")]
-public sealed class ChargesTestModule : IntoChat.Modules.Module
+public sealed partial class ChargesTestModule : IntoChat.Modules.IModule
 {
     public static readonly ActionDescriptor Charges = new("charges.charge", "charges", "USD");
 
-    public static IntoChat.Modules.ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: [])
-    {
-        Actions = [Charges],
-    };
+    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
+        => descriptor with { Actions = [Charges] };
 }
 
 public sealed record ChargeCount(int Count = 0)

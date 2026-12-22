@@ -74,7 +74,7 @@ public sealed class TableNeuronFacts
     [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
     public async Task ATableDefinedByAComponentNeuronIsOwnedByThatComponentAndSurvivesReactivation(NeuronRuntimeKind kind)
     {
-        ComponentRegistry.Register(typeof(ComponentTableCallerNeuron), new ComponentId("app.customer-researcher"));
+        IntoChat.Components.ComponentOwnerRegistry.Register(typeof(ComponentTableCallerNeuron), new ComponentId("app.customer-researcher"));
 
         await using var os = await JourneyOS.Start(
             kind,

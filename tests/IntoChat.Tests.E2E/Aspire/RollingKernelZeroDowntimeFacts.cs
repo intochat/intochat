@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using IntoChat.Aspire.Hosting;
-using IntoChat.Aspire.Hosting;
 using IntoChat.Tests.E2E.Support;
 using IntoChat.Tests.Support;
 

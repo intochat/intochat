@@ -163,7 +163,7 @@ public sealed class MunclySettingsFacts
     {
         RuntimeHelpers.RunModuleConstructor(typeof(MunclyApp).Assembly.ManifestModule.ModuleHandle);
         var services = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(MunclyApp).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(MunclyApp).Assembly]))
             .BuildServiceProvider();
         return TestHost.Local(o => o.Services = services)
             .RegisterCatalog()

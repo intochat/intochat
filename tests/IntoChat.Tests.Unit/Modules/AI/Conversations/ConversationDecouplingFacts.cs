@@ -71,7 +71,7 @@ public sealed class ConversationDecouplingFacts
     public async Task SessionListProjectionReactsToConversationChangedWithActivityText()
     {
         await using var os = TestHost.Local()
-            .Register(typeof(FlutterModule).Assembly)
+            .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
             .Register<SessionListProjectionNeuron>()
             .Register<StubConversationEmitter>();
 
@@ -92,7 +92,7 @@ public sealed class ConversationDecouplingFacts
     public async Task SessionListProjectionIgnoresChangesWithoutActivityTextOrInvalidSessionIds()
     {
         await using var os = TestHost.Local()
-            .Register(typeof(FlutterModule).Assembly)
+            .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly)
             .Register<SessionListProjectionNeuron>()
             .Register<StubConversationEmitter>();
 

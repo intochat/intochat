@@ -11,7 +11,7 @@ public sealed class DataStudioAppFacts
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> DataStudioOperations
         => ScreenBaseline.Cases(
             typeof(DataStudioApp),
-            os => os.RegisterCatalog().Register(typeof(IntoChat.Modules.UI.UiModule).Assembly));
+            os => os.RegisterCatalog().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly));
 
     [Theory, MemberData(nameof(DataStudioOperations))]
     public Task DataStudioBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
@@ -22,7 +22,7 @@ public sealed class DataStudioAppFacts
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestHost.Local();
         os.RegisterCatalog();
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register(typeof(DataStudioApp).Assembly);
         var screen = os.Get<IScreen>(new NeuronId(new BrainId("test"), "app.data", "default"));
         Assert.NotNull(await screen.Read());

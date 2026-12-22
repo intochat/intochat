@@ -25,7 +25,7 @@ public sealed class SalesforcePolicyFacts
             .AddSingleton<ISalesforceProvider>(provider)
             .AddSingleton<ISecretSealer>(new PassthroughSealer())
             .BuildServiceProvider();
-        var os = TestHost.Local(o => o.Services = services).Register(typeof(SalesforceModule).Assembly);
+        var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
 
         var id = new NeuronId(new BrainId("b"), "salesforce", "connection/salesforce/c1");
         os.SeedStoredState(
@@ -160,7 +160,7 @@ public sealed class SalesforcePolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(ModuleManifest.Of(typeof(SalesforceModule)).Actions, a => a.Name == "salesforce.record.write");
+        var action = Assert.Single(ModuleManifest.Of(typeof(IntoChat.Modules.Plugins.PluginsModule)).Actions, a => a.Name == "salesforce.record.write");
         Assert.Equal("write a Salesforce record", action.Description);
         Assert.Null(action.AmountUnit);
     }

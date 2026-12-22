@@ -8,8 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.Tests.Unit.Modules.Devices;
 
-public sealed class DevicesModuleOnTestOS : ModuleOnTestHostFacts<DevicesModule>;
-
 public sealed class DevicesOptionsFacts
 {
     [Fact]
@@ -45,7 +43,7 @@ public sealed class DevicesOptionsFacts
             })
             .Build();
         var services = new ServiceCollection();
-        DevicesModule.ConfigureServices(services, config);
+        DevicesHosting.ConfigureServices(services, config);
         using var provider = services.BuildServiceProvider();
 
         var resolved = provider.GetRequiredService<IOptions<DevicesOptions>>().Value;
@@ -56,7 +54,7 @@ public sealed class DevicesOptionsFacts
     public void ExplicitDevicesEndpointOverridesLegacyAiKey()
     {
         ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
-        var devicesKey = ModuleConfiguration.ModuleOptionsSection(DevicesModule.ManifestName) + ":Ollama:Endpoint";
+        var devicesKey = ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName) + ":Ollama:Endpoint";
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -65,7 +63,7 @@ public sealed class DevicesOptionsFacts
             })
             .Build();
         var services = new ServiceCollection();
-        DevicesModule.ConfigureServices(services, config);
+        DevicesHosting.ConfigureServices(services, config);
         using var provider = services.BuildServiceProvider();
 
         var resolved = provider.GetRequiredService<IOptions<DevicesOptions>>().Value;

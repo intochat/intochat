@@ -7,7 +7,7 @@ using IntoChat.Modules.Apps.Scripts;
 
 namespace IntoChat.Modules.Apps;
 
-public sealed class AppsModuleOnTestOS : ModuleOnTestHostFacts<AppsModule>
+public sealed class AppsModuleOnTestOS
 {
     [Fact]
     public async Task PortableBrainArchiveRoundTripsSettingsProfileAndUnitsThroughJson()

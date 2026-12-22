@@ -57,15 +57,14 @@ public sealed class FriendsForkConsentFacts
 
     private sealed class SocialConsentFixture : BothRuntimesFixture
     {
-        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlutterModule)];
+        protected override IReadOnlyList<Type> Modules => CatalogFamily.Modules;
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+            WorkspaceModule.ConfigureServices(services, new ConfigurationBuilder().Build());
             services.AddJournalPayloads(typeof(IApp).Assembly);
-            services.AddJournalPayloads(typeof(AppsModule).Assembly);
+            services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
-            services.AddJournalPayloads(typeof(FlutterModule).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.Modules.Flutter.Views.IView).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.Signals.Activated).Assembly);
             services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
