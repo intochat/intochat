@@ -59,7 +59,7 @@ public sealed class CatalogRouteTableFacts
     [Fact]
     public void TheAppsModuleMapsExactlyTheseRoutes()
     {
-        var routes = RouteTable.Of(new AppsModule().Configure, services => services
+        var routes = RouteTable.Of(WorkspaceModule.MapEndpoints, services => services
             .Known<INeuronProxies>()
             .Known<IBrainObserver>()
             .Known<IWebHostEnvironment>());

@@ -22,7 +22,7 @@ public sealed class RelateDbTopologyFacts
         };
         if (allowInCloud is not null)
         {
-            values[RelateDbModule.AllowInCloudKey] = allowInCloud;
+            values[RelateDbHosting.AllowInCloudKey] = allowInCloud;
         }
 
         var configuration = new ConfigurationBuilder()
@@ -30,7 +30,7 @@ public sealed class RelateDbTopologyFacts
             .Build();
         var services = new ServiceCollection();
 
-        RelateDbModule.ConfigureServices(services, configuration);
+        RelateDbHosting.ConfigureServices(services, configuration);
 
         Assert.Equal(registered, services.Any(d => d.ServiceType == typeof(IRelateGraphs)));
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(IRelateGraph));

@@ -49,7 +49,7 @@ public sealed class McpEgressFacts
             .AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = topology })
             .Build();
         var services = new ServiceCollection();
-        McpModule.ConfigureServices(services, configuration);
+        McpHosting.ConfigureServices(services, configuration);
         await using var provider = services.BuildServiceProvider();
 
         HttpMessageHandler handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(McpClientSession.HttpClientName);

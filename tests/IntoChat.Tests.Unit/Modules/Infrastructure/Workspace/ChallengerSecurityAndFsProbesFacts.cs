@@ -127,7 +127,7 @@ public sealed class ChallengerSecurityAndFsProbesFacts : IDisposable
     private static TestHost CreateHost(params string[] roots)
     {
         var services = new ServiceCollection();
-        HostEdgeModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        HostEdgeHosting.ConfigureServices(services, new ConfigurationBuilder().Build());
         _ = services.AddSingleton<IConsentedFolderRootProvider>(new FixedRootsProvider(roots));
         return TestHost.Local(options => options.Services = services.BuildServiceProvider()).Register(typeof(IntoChat.Modules.Infrastructure.InfrastructureModule).Assembly);
     }

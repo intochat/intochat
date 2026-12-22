@@ -333,10 +333,10 @@ public sealed class WebSearchFacts
     {
         Assert.Contains("brave", BrainEntries.WebSearchKeyIds);
         Assert.Contains("tavily", BrainEntries.WebSearchKeyIds);
-        Assert.Contains(WebModule.Integrations, static i => i.Id == "brave");
-        Assert.Contains(WebModule.Integrations, static i => i.Id == "tavily");
-        Assert.Contains(WebModule.Connectors, static c => c.Id == "brave");
-        Assert.Contains(WebModule.Connectors, static c => c.Id == "tavily");
+        Assert.Contains(WebHosting.Integrations, static i => i.Id == "brave");
+        Assert.Contains(WebHosting.Integrations, static i => i.Id == "tavily");
+        Assert.Contains(WebHosting.Connectors, static c => c.Id == "brave");
+        Assert.Contains(WebHosting.Connectors, static c => c.Id == "tavily");
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public sealed class WebSearchFacts
             o.SearxngUrl = searxngUrl;
         });
         services.AddSingleton<IBrainProviderKeys>(new StubBrainKeys(brainKey));
-        services.AddSingleton<IModuleIntegrations<WebModule>>(new StubWebIntegrations(deploymentKey));
+        services.AddSingleton<IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>>(new StubWebIntegrations(deploymentKey));
         var settingsState = new UserSettingsState() with { Variables = variables ?? [] };
         services.AddSingleton(settingsState);
 

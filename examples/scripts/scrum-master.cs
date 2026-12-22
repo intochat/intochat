@@ -1,13 +1,13 @@
-#:project ../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj
-#:project ../../src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj
-#:project ../../src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj
+#:project ../../src/IntoChat.Client/IntoChat.Client.csproj
+#:project ../../src/Modules/Plugins/Contracts/IntoChat.Modules.Plugins.Contracts.csproj
+#:project ../../src/Modules/Infrastructure/Contracts/IntoChat.Modules.Infrastructure.Contracts.csproj
 #:property PublishAot=false
 using System.Text;
-using IntoChat.OS.Client;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Linear.Signals;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Client;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Linear.Signals;
+using IntoChat.Modules.RelateDb;
 
 // Scrum Master skill: keeps Linear issues and [:BLOCKS] relationships synced into RelateDB (Cypher 25),
 // and answers voice/chat sprint & blocker questions with live graph context + Linear MCP tools.

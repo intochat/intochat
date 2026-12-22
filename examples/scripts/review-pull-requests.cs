@@ -1,10 +1,10 @@
-#:project ../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj
-#:project ../../src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj
+#:project ../../src/IntoChat.Client/IntoChat.Client.csproj
+#:project ../../src/Modules/Plugins/Contracts/IntoChat.Modules.Plugins.Contracts.csproj
 #:property PublishAot=false
-using IntoChat.OS.Client;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Microsoft.GitHub;
-using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+using IntoChat.Client;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Microsoft.GitHub;
+using IntoChat.Modules.Microsoft.GitHub.Signals;
 
 // When a pull request opens, gets a new push, or becomes ready for review, an agent reviews its diff and posts once per head commit.
 var repositoryFilter = Environment.GetEnvironmentVariable("REVIEW_REPOSITORY") ?? "";              // "" = every approved repository

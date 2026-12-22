@@ -8,7 +8,7 @@ public sealed class ShellAppFacts
         _ = typeof(IntoChat.Modules.Apps.WorkspaceModule);
         var rows = InstalledModulesNeuron.ListModules();
         var apps = Assert.Single(rows, row => row.Id == "apps");
-        Assert.Equal(nameof(AppsModule), apps.Name);
+        Assert.Equal(nameof(WorkspaceModule), apps.Name);
         var json = InstalledModulesNeuron.Json();
         Assert.Contains("\"id\":\"apps\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"secret\"", json, StringComparison.OrdinalIgnoreCase);

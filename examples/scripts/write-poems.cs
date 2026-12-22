@@ -1,9 +1,9 @@
-#:project ../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj
+#:project ../../src/IntoChat.Client/IntoChat.Client.csproj
 #:property PublishAot=false
-using IntoChat.OS.Client;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Apps.Tasks;
-using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.Client;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Apps.Tasks;
+using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
 // When a task whose title mentions "poem" is created, an agent writes a short poem and this script saves it as a text file.
 using var brain = new Brain("poems");

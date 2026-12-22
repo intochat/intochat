@@ -53,7 +53,7 @@ public sealed class NeuronAliasBootSmokeTests
             })
             .Build();
 
-        DevicesModule.ConfigureServices(services, config);
+        DevicesHosting.ConfigureServices(services, config);
 
         Assert.Contains(services, s => s.ServiceType == typeof(LlamaCppRuntime));
     }
@@ -75,7 +75,7 @@ public sealed class NeuronAliasBootSmokeTests
                 })
                 .Build();
 
-            DevicesModule.ConfigureServices(services, config);
+            DevicesHosting.ConfigureServices(services, config);
 
             Assert.Contains(services, s => s.ServiceType == typeof(LlamaCppRuntime));
         }

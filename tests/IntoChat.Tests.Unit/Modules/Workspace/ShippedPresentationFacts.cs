@@ -79,9 +79,8 @@ public sealed class ShippedPresentationFacts
     public void AppsModuleRegistersHostedAppTypesForCompiledShippedAppsOnly()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new CompiledAppsRegistration(typeof(IntoChat.Apps.Settings.SettingsApp).Assembly));
-        services.AddSingleton(new CompiledAppsRegistration(typeof(IntoChat.Apps.Creator.CreatorApp).Assembly));
-        AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        services.AddSingleton(new IntoChat.Host.Modules.ModuleInventory([IntoChat.Apps.ShellModule.Descriptor, WorkspaceModule.Descriptor]));
+        WorkspaceModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider();
 
         var hosted = provider.GetRequiredService<IntoChat.Host.Kernel.IHostedAppTypes>();

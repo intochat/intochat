@@ -38,11 +38,11 @@ public sealed class MarkdrawComponentFacts : IAsyncDisposable
     public async Task MarkdrawModule_registers_its_compiled_apps_and_resolves_in_FeatureCatalog()
     {
         var services = new ServiceCollection();
-        MarkdrawModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        services.AddSingleton(new IntoChat.Host.Modules.ModuleInventory([IntoChat.Studios.StudiosModule.Descriptor]));
+        IntoChat.Studios.StudiosModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         using var sp = services.BuildServiceProvider();
 
-        var registrations = sp.GetServices<CompiledAppsRegistration>().ToArray();
-        Assert.Contains(registrations, static r => r.Assembly == typeof(MarkdrawApp).Assembly);
+        Assert.Contains(IntoChat.Studios.StudiosModule.Descriptor.Screens, static s => s.ScreenType == typeof(MarkdrawApp));
 
         var catalog = FeatureCatalog.From(sp);
         Assert.NotNull(await catalog.Find(ShippedApps.Publisher, MarkdrawApp.AppName));

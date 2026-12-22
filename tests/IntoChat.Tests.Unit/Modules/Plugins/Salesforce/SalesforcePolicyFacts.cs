@@ -160,7 +160,7 @@ public sealed class SalesforcePolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(ModuleManifest.Of(typeof(IntoChat.Modules.Plugins.PluginsModule)).Actions, a => a.Name == "salesforce.record.write");
+        var action = Assert.Single(IntoChat.Modules.Plugins.PluginsModule.Descriptor.Actions, a => a.Name == "salesforce.record.write");
         Assert.Equal("write a Salesforce record", action.Description);
         Assert.Null(action.AmountUnit);
     }
