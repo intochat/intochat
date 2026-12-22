@@ -49,7 +49,6 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
       -r linux-x64 \
       --self-contained false \
       -p:PublishAot=false \
-      -p:CodeGraphRefresh=false \
       -p:DebugType=none \
       -o /out/silo \
       --nologo \
@@ -58,7 +57,6 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
       -c Release \
       -r linux-x64 \
       --self-contained false \
-      -p:CodeGraphRefresh=false \
       -p:DebugType=none \
       -o /out/unithost \
       --nologo \

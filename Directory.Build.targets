@@ -35,33 +35,5 @@
     <Compile Remove="*.cs;**/*.cs" />
     <ProjectReference Remove="@(ProjectReference)" />
   </ItemGroup>
-
-  <!-- Automatic CodeGraph refresh on AppHost builds (or opt-in via -p:CodeGraphRefresh=true). -->
-  <PropertyGroup>
-    <CodeGraphRefresh Condition="'$(CodeGraphRefresh)' == '' And '$(IsAspireHost)' == 'true'">true</CodeGraphRefresh>
-    <CodeGraphRefresh Condition="'$(CodeGraphRefresh)' == ''">false</CodeGraphRefresh>
-  </PropertyGroup>
-  <Target Name="RefreshCodeGraph"
-          BeforeTargets="Build"
-          Condition="'$(DesignTimeBuild)' != 'true' And '$(MSBuildProjectExtension)' == '.csproj' And '$(CI)' != 'true' And '$(CodeGraphRefresh)' == 'true' And '$(PublishAot)' != 'true'">
-    <PropertyGroup>
-      <_CodeGraphDbExists>$([System.IO.File]::Exists('$([System.IO.Path]::Combine('$(_CodeGraphIndex)', 'codegraph.db'))'))</_CodeGraphDbExists>
-    </PropertyGroup>
-    <Exec Command="$(_CodeGraphCommand) init &quot;$(_CodeGraphRepositoryRoot)&quot;"
-          WorkingDirectory="$(_CodeGraphRepositoryRoot)"
-          Condition="'$(_CodeGraphDbExists)' != 'True'"
-          IgnoreStandardErrorWarningFormat="true"
-          ContinueOnError="WarnAndContinue">
-      <Output TaskParameter="ExitCode" PropertyName="_CodeGraphExitCode" />
-    </Exec>
-    <Exec Command="$(_CodeGraphCommand) sync --quiet &quot;$(_CodeGraphRepositoryRoot)&quot;"
-          WorkingDirectory="$(_CodeGraphRepositoryRoot)"
-          Condition="'$(_CodeGraphDbExists)' == 'True'"
-          IgnoreStandardErrorWarningFormat="true"
-          ContinueOnError="WarnAndContinue">
-      <Output TaskParameter="ExitCode" PropertyName="_CodeGraphExitCode" />
-    </Exec>
-    <Touch Files="$(_CodeGraphStamp)" AlwaysCreate="true" Condition="'$(_CodeGraphExitCode)' == '0'" />
-  </Target>
 </Project>
 

@@ -1,13 +1,8 @@
 **/.git
 **/.github
-**/.codegraph
 **/.vs
 **/.vscode
 **/.idea
-**/.claude
-**/.codex
-**/.grok
-**/.superpowers
 
 artifacts
 !artifacts/prebuilt/**

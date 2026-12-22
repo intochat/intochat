@@ -59,7 +59,7 @@ public sealed class SandboxModuleHosting : IIntoChatOSModuleHosting
         return new HostProcessRequest("dotnet",
         [
             "publish", projectPath, "-c", "Release", "-r", rid, "--no-self-contained", "/t:PublishContainer",
-            "-p:EnableSdkContainerSupport=true", "-p:CodeGraphRefresh=false", "-p:DebugType=none",
+            "-p:EnableSdkContainerSupport=true", "-p:DebugType=none",
             $"-p:ArtifactsPath={sandboxArtifacts}", "--nologo",
         ])
         { WorkingDirectory = repoRoot };

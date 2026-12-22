@@ -119,14 +119,6 @@
     </AssemblyAttribute>
   </ItemGroup>
 
-  <PropertyGroup>
-    <_CodeGraphRepositoryRoot>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory).'))</_CodeGraphRepositoryRoot>
-    <_CodeGraphIndex>$([System.IO.Path]::Combine('$(_CodeGraphRepositoryRoot)', '.codegraph'))</_CodeGraphIndex>
-    <_CodeGraphStamp>$([System.IO.Path]::Combine('$(_CodeGraphIndex)', 'msbuild-refresh.stamp'))</_CodeGraphStamp>
-    <_CodeGraphCommand Condition="'$(_CodeGraphCommand)' == '' And Exists('$(APPDATA)\npm\codegraph.cmd')">&quot;$(APPDATA)\npm\codegraph.cmd&quot;</_CodeGraphCommand>
-    <_CodeGraphCommand Condition="'$(_CodeGraphCommand)' == ''">npx -y @colbymchenry/codegraph@latest</_CodeGraphCommand>
-  </PropertyGroup>
-
   <!-- Framework projects keep their own analyzer level and suppressions without changing either side's settings. -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/'))">
     <AnalysisLevel>latest-recommended</AnalysisLevel>

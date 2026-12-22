@@ -55,7 +55,7 @@ jobs:
           flutter: 'true'
 
       - name: Build IntoChat.OS.Tests.Browser
-        run: dotnet build tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj -c Release -p:CodeGraphRefresh=false -p:TreatWarningsAsErrors=true
+        run: dotnet build tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj -c Release -p:TreatWarningsAsErrors=true
 
       - name: Install Playwright Chromium
         run: pwsh artifacts/bin/IntoChat.OS.Tests.Browser/release/playwright.ps1 install --with-deps chromium

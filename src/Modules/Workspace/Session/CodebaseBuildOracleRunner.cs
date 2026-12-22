@@ -83,7 +83,6 @@ internal sealed partial class CodebaseBuildOracleRunner(
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        psi.Environment["CodeGraphRefresh"] = "false";
         foreach (var arg in args) { psi.ArgumentList.Add(arg); }
         using var proc = Process.Start(psi);
         if (proc is null) { return (-1, "Failed to start dotnet build process."); }
