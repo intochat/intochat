@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
+
 namespace DigitalBrain.Engine;
 
 public static class SignalName
 {
+    private static readonly ConcurrentDictionary<Type, string> Cache = new();
+
     public static string Of<TSignal>() where TSignal : Signal => Format(typeof(TSignal));
 
     public static string Of(Signal signal)
@@ -11,5 +15,5 @@ public static class SignalName
     }
 
     private static string Format(Type type)
-        => (type.FullName ?? type.Name).Replace('+', '.');
+        => Cache.GetOrAdd(type, static t => (t.FullName ?? t.Name).Replace('+', '.'));
 }

@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

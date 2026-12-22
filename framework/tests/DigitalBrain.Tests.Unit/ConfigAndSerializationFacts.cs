@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Serialization;
-using DigitalBrain.Engine.Synapses;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit;

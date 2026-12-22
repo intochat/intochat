@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Placement;

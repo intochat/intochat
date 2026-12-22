@@ -1,7 +1,5 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Runtime;
-using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;

@@ -1,7 +1,5 @@
 using System.Globalization;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Physics;
-using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Placement;
 using DigitalBrain.Runtime.Orleans.Serialization;
@@ -49,7 +47,6 @@ internal sealed class BrainGraphGrain(
     OrleansJsonCodec codec,
     INeuronRuntime neuronRuntime,
     ISignalStream signalStream,
-    IBrainEngine? brainEngine = null,
     IOptions<BrainOptions>? defaultOptions = null) : Grain, IBrainGraphGrain, IAsyncDisposable
 {
     private Brain _brain = null!;
@@ -58,11 +55,9 @@ internal sealed class BrainGraphGrain(
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         _brainId = BrainId.Parse(this.GetPrimaryKeyString(), CultureInfo.InvariantCulture);
-        var options = defaultOptions?.Value ?? new BrainOptions();
         _brain = new Brain(
             _brainId,
-            options,
-            brainEngine ?? new ResonanceEngine(options),
+            defaultOptions?.Value ?? new BrainOptions(),
             neuronRuntime,
             signalStream,
             ownsInfrastructure: false);
@@ -70,14 +65,14 @@ internal sealed class BrainGraphGrain(
         var neurons = await store.LoadNeuronsAsync(_brainId, cancellationToken);
         foreach (var neuron in neurons)
         {
-            _brain.State.RegisterNeuron(neuron.Id, neuron.ThresholdOverride);
+            _brain.RestoreNeuron(neuron.Id, neuron.ThresholdOverride);
         }
 
         var synapses = await store.LoadSynapsesAsync(_brainId, cancellationToken);
         foreach (var record in synapses)
         {
             var decoded = codec.DecodeSynapse(new OrleansTypedPayload(record.TypeName, record.SynapseUtf8));
-            _brain.State.UpsertSynapse(decoded);
+            await _brain.ConnectAsync(decoded, cancellationToken);
         }
 
         await base.OnActivateAsync(cancellationToken);
@@ -87,14 +82,14 @@ internal sealed class BrainGraphGrain(
     {
         var id = ParseOwnedNeuronId(neuronId);
         await store.UpsertNeuronAsync(_brainId, new PersistedNeuronRecord(id, thresholdOverride));
-        _brain.State.RegisterNeuron(id, thresholdOverride);
+        _brain.RestoreNeuron(id, thresholdOverride);
     }
 
     public async Task<bool> UnregisterNeuronAsync(string neuronId)
     {
         var id = ParseOwnedNeuronId(neuronId);
         var deleted = await store.DeleteNeuronAsync(_brainId, id);
-        var removed = _brain.State.UnregisterNeuron(id);
+        var removed = _brain.RemoveRestoredNeuron(id);
         return deleted || removed;
     }
 
@@ -102,27 +97,34 @@ internal sealed class BrainGraphGrain(
     {
         var decoded = codec.DecodeSynapse(synapse);
         await store.UpsertSynapseAsync(_brainId, new PersistedSynapseRecord(decoded.Id, synapse.TypeName, synapse.Utf8Json));
-        _brain.State.UpsertSynapse(decoded);
+        await _brain.ConnectAsync(decoded);
     }
 
     public async Task<bool> DisconnectAsync(string synapseId)
     {
         if (!SynapseId.TryParse(synapseId, CultureInfo.InvariantCulture, out var id)) { return false; }
         var deleted = await store.DeleteSynapseAsync(_brainId, id);
-        var removed = _brain.State.RemoveSynapse(id);
-        return deleted || removed;
+        var existing = await _brain.GetSynapsesAsync();
+        var existed = false;
+        for (var i = 0; i < existing.Count; i++)
+        {
+            if (existing[i].Id == id) { existed = true; break; }
+        }
+
+        await _brain.DisconnectAsync(id);
+        return deleted || existed;
     }
 
-    public Task<OrleansTypedPayload[]> GetSynapsesAsync()
+    public async Task<OrleansTypedPayload[]> GetSynapsesAsync()
     {
-        var synapses = _brain.State.GetSynapses();
+        var synapses = await _brain.GetSynapsesAsync();
         var encoded = new OrleansTypedPayload[synapses.Count];
         for (var i = 0; i < synapses.Count; i++)
         {
             encoded[i] = codec.EncodeSynapse(synapses[i]);
         }
 
-        return Task.FromResult(encoded);
+        return encoded;
     }
 
     public async Task<string> SendAsync(OrleansTypedPayload signal)
@@ -169,10 +171,10 @@ internal sealed class BrainGraphGrain(
     public async Task LearnAsync(string causeId, float valence)
     {
         var cause = CauseId.Parse(causeId, CultureInfo.InvariantCulture);
-        var dirtyIds = await _brain.LearnWithDirtyAsync(cause, Outcome.FromValence(valence));
-        for (var i = 0; i < dirtyIds.Count; i++)
+        var changed = await _brain.LearnAndGetChangedAsync(cause, Outcome.FromValence(valence));
+        for (var i = 0; i < changed.Count; i++)
         {
-            if (!_brain.State.TryGetSynapse(dirtyIds[i], out var synapse) || synapse is null) { continue; }
+            var synapse = changed[i];
             var payload = codec.EncodeSynapse(synapse);
             await store.UpsertSynapseAsync(
                 _brainId,

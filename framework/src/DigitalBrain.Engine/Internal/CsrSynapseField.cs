@@ -1,15 +1,13 @@
-using DigitalBrain.Engine.Synapses;
+namespace DigitalBrain.Engine;
 
-namespace DigitalBrain.Engine.State;
-
-public readonly record struct CsrEdge(
+internal readonly record struct CsrEdge(
     int TargetIndex,
     float Weight,
     SynapseId SynapseId,
     string? SignalType,
     bool IsPlastic);
 
-public sealed class CsrSynapseField
+internal sealed class CsrSynapseField
 {
     private readonly NeuronId[] _neurons;
     private readonly float[] _thresholds;
@@ -71,19 +69,12 @@ public sealed class CsrSynapseField
         var (neuronIndex, byType, thresholds) = IndexNeurons(sortedNeurons, thresholdSelector);
         var rows = new List<CsrEdge>[sortedNeurons.Length];
         for (var i = 0; i < rows.Length; i++) { rows[i] = []; }
-        var external = new List<CsrEdge>();
-        var dynamicList = new List<IResonanceSynapse>();
+        var (external, dynamicList) = (new List<CsrEdge>(), new List<IResonanceSynapse>());
 
         foreach (var synapse in synapses.OrderBy(static s => s.Id.Value, StringComparer.Ordinal))
         {
-            if (synapse is WeightedSynapse weighted)
-            {
-                AddWeightedEdges(brainId, weighted, sortedNeurons.Length, neuronIndex, byType, rows, external);
-            }
-            else if (synapse is IResonanceSynapse dynamicSynapse)
-            {
-                dynamicList.Add(dynamicSynapse);
-            }
+            if (synapse is WeightedSynapse weighted) { AddWeightedEdges(brainId, weighted, sortedNeurons.Length, neuronIndex, byType, rows, external); }
+            else if (synapse is IResonanceSynapse dynamicSynapse) { dynamicList.Add(dynamicSynapse); }
         }
 
         var (rowOffsets, edges, edgeMap) = FlattenRows(rows);

@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using Microsoft.Extensions.DependencyInjection;

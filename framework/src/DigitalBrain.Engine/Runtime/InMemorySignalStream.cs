@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
-namespace DigitalBrain.Engine.Runtime;
+namespace DigitalBrain.Engine;
 
 public sealed class InMemorySignalStream : ISignalStream
 {

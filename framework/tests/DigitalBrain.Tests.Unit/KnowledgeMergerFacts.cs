@@ -1,9 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Knowledge;
-using DigitalBrain.Engine.Serialization;
-using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Testing;
 using Xunit;
 
@@ -41,6 +38,33 @@ public sealed class KnowledgeMergerFacts
 
         var unsatisfied = Assert.Single(report.UnsatisfiedTargets);
         Assert.Equal(new SynapseId("s:missing"), unsatisfied.Id);
+    }
+
+    [Fact]
+    public void KnowledgeMergerExtractDiffAndSelectForRemovalFilterDeterministically()
+    {
+        var brain = new BrainId("diff-brain");
+        var src = new NeuronId(brain, "sensor", "in");
+        var dst = new NeuronId(brain, "motor", "out");
+        var kA = new KnowledgeId("pack:a");
+        var kB = new KnowledgeId("pack:b");
+
+        IReadOnlyList<ISynapse> synapses =
+        [
+            new WeightedSynapse(new SynapseId("s:unchanged"), src, dst, 0.50f, 0f, isPlastic: true, knowledge: kA),
+            new WeightedSynapse(new SynapseId("s:learned-a"), src, dst, 0.50f, 0.15f, isPlastic: true, knowledge: kA),
+            new WeightedSynapse(new SynapseId("stdp:shortcut"), src, dst, 0.40f, 0f, isPlastic: true, knowledge: kA),
+            new WeightedSynapse(new SynapseId("s:learned-b"), src, dst, 0.60f, -0.20f, isPlastic: true, knowledge: kB),
+        ];
+
+        var allDiff = KnowledgeMerger.ExtractDiff(synapses);
+        Assert.Equal(["s:learned-a", "s:learned-b", "stdp:shortcut"], [.. allDiff.Select(static s => s.Id.Value)]);
+
+        var packADiff = KnowledgeMerger.ExtractDiff(synapses, kA);
+        Assert.Equal(["s:learned-a", "stdp:shortcut"], [.. packADiff.Select(static s => s.Id.Value)]);
+
+        var packARemoval = KnowledgeMerger.SelectForRemoval(synapses, kA);
+        Assert.Equal(["s:learned-a", "s:unchanged", "stdp:shortcut"], [.. packARemoval.Select(static id => id.Value)]);
     }
 
     [Fact]

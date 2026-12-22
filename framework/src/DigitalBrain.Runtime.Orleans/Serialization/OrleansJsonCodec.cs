@@ -2,8 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Serialization;
-using DigitalBrain.Engine.Synapses;
 
 namespace DigitalBrain.Runtime.Orleans.Serialization;
 
@@ -63,22 +61,16 @@ public sealed class OrleansJsonRegistry
     }
 
     public JsonSerializerOptions CreateOptions()
-        => new()
+    {
+        var options = new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            TypeInfoResolver = JsonTypeInfoResolver.Combine([.. _resolvers]),
-            Converters =
-            {
-                new BrainIdJsonConverter(),
-                new NeuronIdJsonConverter(),
-                new SynapseIdJsonConverter(),
-                new CauseIdJsonConverter(),
-                new KnowledgeIdJsonConverter(),
-                new NeuronTargetJsonConverter(),
-                new OutcomeJsonConverter()
-            }
+            TypeInfoResolver = JsonTypeInfoResolver.Combine([.. _resolvers])
         };
+        EngineJsonCodec.AddIdConverters(options.Converters);
+        return options;
+    }
 
     internal IReadOnlyDictionary<string, Type> SignalTypesMap => _signalTypes;
     internal IReadOnlyDictionary<string, Type> SynapseTypesMap => _synapseTypes;

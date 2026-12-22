@@ -1,7 +1,4 @@
-using DigitalBrain.Engine.State;
-using DigitalBrain.Engine.Synapses;
-
-namespace DigitalBrain.Engine.Physics;
+namespace DigitalBrain.Engine;
 
 internal static class CausalStdpRule
 {
@@ -70,7 +67,7 @@ internal static class CausalStdpRule
             return updated;
         }
 
-        var created = new WeightedSynapse(shortcutId, (NeuronTarget)u, (NeuronTarget)v, 0f, Math.Clamp(stdpDelta, 1e-4f, 1f), isPlastic: true, signalType: signalType);
+        var created = new WeightedSynapse(shortcutId, (NeuronTarget)u, (NeuronTarget)v, 0f, Math.Clamp(stdpDelta, 0f, 1f), isPlastic: true, signalType: signalType);
         state.UpsertSynapse(created);
         _ = dirty.Add(shortcutId);
         return created;
@@ -93,11 +90,9 @@ internal static class CausalStdpRule
             if (synapses[i] is not WeightedSynapse w || !w.IsPlastic || w.EffectiveWeight <= 0f) { continue; }
             if (!w.Source.Matches(u.NeuronId) || !MatchesAny(w.Target, intermediates)) { continue; }
 
-            var nextEffective = MathF.Max(1e-4f, w.EffectiveWeight - decayAmount);
-            var nextPersonal = nextEffective - w.BaseWeight;
-            if (w.BaseWeight == 0f && nextPersonal == 0f) { nextPersonal = 1e-4f; }
+            var nextEffective = MathF.Max(0f, w.EffectiveWeight - decayAmount);
             var updated = new WeightedSynapse(
-                w.Id, w.Source, w.Target, w.BaseWeight, nextPersonal, w.IsPlastic, w.SignalType, w.Knowledge);
+                w.Id, w.Source, w.Target, w.BaseWeight, nextEffective - w.BaseWeight, w.IsPlastic, w.SignalType, w.Knowledge);
             state.PatchWeightedSynapse(updated);
             _ = dirty.Add(updated.Id);
         }
