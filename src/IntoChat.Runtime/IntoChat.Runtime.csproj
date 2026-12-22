@@ -5,7 +5,7 @@
     <NoWarn>$(NoWarn);CA2007;CS1591;ORLEANSEXP005</NoWarn>
     <IsPackable>true</IsPackable>
     <PackageId>IntoChat.Runtime</PackageId>
-    <Description>The IntoChat operating system runtime: module composition, Orleans micro-silo, PGlite Stage-0 supervision, and HTTP/gRPC/MCP edge.</Description>
+    <Description>The IntoChat operating system runtime: module composition, Orleans micro-silo, embedded PostgreSQL 17 Stage-0 supervision, and HTTP/gRPC/MCP edge.</Description>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == '' And '$(PublishAot)' == 'true'">false</IntoChatOSBundleAzureStorage>
     <IntoChatOSBundleAzureStorage Condition="'$(IntoChatOSBundleAzureStorage)' == ''">true</IntoChatOSBundleAzureStorage>

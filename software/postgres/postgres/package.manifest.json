@@ -1,0 +1,45 @@
+{
+  "id": {
+    "owner": "postgres",
+    "name": "postgres"
+  },
+  "version": "17.5.0",
+  "title": "PostgreSQL 17 Embedded Engine",
+  "description": "Zero-Docker, zero-JS native embedded PostgreSQL 17 engine for local grain state, journal WAL, and DigitalBrain persistence.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": true,
+  "binaries": [
+    {
+      "rid": "win-x64",
+      "urlOrRelativePath": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-windows-amd64/17.5.0/embedded-postgres-binaries-windows-amd64-17.5.0.jar",
+      "sha256": "06ced3b3267c569ffb3f85544aac0075926dd81bf78bd5247abb1aa9fe994d6b",
+      "executableRelativePath": "bin/postgres.exe"
+    },
+    {
+      "rid": "linux-x64",
+      "urlOrRelativePath": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/17.5.0/embedded-postgres-binaries-linux-amd64-17.5.0.jar",
+      "sha256": "646f3269075d1a23904127374e3cdbcef96beb32979fedee25d835877400fcbe",
+      "executableRelativePath": "bin/postgres"
+    },
+    {
+      "rid": "linux-arm64",
+      "urlOrRelativePath": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-arm64v8/17.5.0/embedded-postgres-binaries-linux-arm64v8-17.5.0.jar",
+      "sha256": "e02f27ff50ff2d90b6541d54f3f108505aacd84ea53c2890e976a684bfea2752",
+      "executableRelativePath": "bin/postgres"
+    },
+    {
+      "rid": "osx-arm64",
+      "urlOrRelativePath": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-darwin-arm64v8/17.5.0/embedded-postgres-binaries-darwin-arm64v8-17.5.0.jar",
+      "sha256": "e9d3398e10c2ec926395498b03e75ad1a24eeaed82895e756a7e173b202cf6de",
+      "executableRelativePath": "bin/postgres"
+    }
+  ],
+  "providesNeuronAliases": [
+    "IPostgres"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

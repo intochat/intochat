@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.Host.Configuration;
+using IntoChat.Modules.Infrastructure.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -40,13 +41,14 @@ public static class HostOrleansPostgresExtensions
     public static ISiloBuilder UseIntoChatOrleansPostgres(
         this ISiloBuilder silo,
         string connectionString,
-        bool singleSiloLocal = false)
+        bool singleSiloLocal = false,
+        NpgsqlDataSource? sharedDataSource = null)
     {
         ArgumentNullException.ThrowIfNull(silo);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         RegisterNpgsqlDbProviderFactory();
         ConfigureClusteringAndStorage(silo, connectionString, singleSiloLocal);
-        ConfigureSharedDataSource(silo, connectionString, singleSiloLocal);
+        ConfigureSharedDataSource(silo, connectionString, singleSiloLocal, sharedDataSource);
         return silo;
     }
 
@@ -75,15 +77,15 @@ public static class HostOrleansPostgresExtensions
         });
     }
 
-    private static void ConfigureSharedDataSource(ISiloBuilder silo, string connectionString, bool singleSiloLocal)
+    private static void ConfigureSharedDataSource(ISiloBuilder silo, string connectionString, bool singleSiloLocal, NpgsqlDataSource? sharedDataSource)
     {
-        var dataSource = NpgsqlDataSource.Create(connectionString);
+        var dataSource = sharedDataSource ?? NpgsqlDataSource.Create(connectionString);
         _ = silo.ConfigureServices(services =>
         {
             services.TryAddSingleton(dataSource);
             services.TryAddSingleton<PostgresCommandGate>();
-            services.TryAddSingleton(new IntoChat.Modules.Infrastructure.Storage.PostgresBrainStateStore(connectionString));
-            services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(new PostgresBrainPersistenceStore(dataSource)));
+            services.TryAddSingleton(new PostgresBrainStateStore(dataSource));
+            _ = services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(new PostgresBrainPersistenceStore(dataSource)));
             foreach (var name in SharedStorageNames)
             {
                 _ = services.AddKeyedSingleton<IGrainStorage>(
@@ -93,13 +95,13 @@ public static class HostOrleansPostgresExtensions
 
             if (singleSiloLocal)
             {
-                services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LocalPgliteMaintenanceService>());
+                services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, EmbeddedPostgresMaintenanceService>());
             }
         });
     }
 }
 
-internal sealed class LocalPgliteMaintenanceService(NpgsqlDataSource dataSource, PostgresCommandGate gate) : BackgroundService
+internal sealed class EmbeddedPostgresMaintenanceService(NpgsqlDataSource dataSource, PostgresCommandGate gate) : BackgroundService
 {
     private static readonly TimeSpan MaintenanceInterval = TimeSpan.FromMinutes(15);
 
@@ -124,7 +126,7 @@ internal sealed class LocalPgliteMaintenanceService(NpgsqlDataSource dataSource,
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Trace.TraceWarning("Local PGlite maintenance tick skipped: {0}", ex.Message);
+            Trace.TraceWarning("Embedded Postgres maintenance tick skipped: {0}", ex.Message);
         }
     }
 }

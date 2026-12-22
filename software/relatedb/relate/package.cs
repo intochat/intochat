@@ -12,6 +12,6 @@ public sealed class RelatePackage : ISoftware
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = false,
         ProvidesNeuronAliases = ["IRelate"],
-        Requires = [new SoftwareId("electric-sql", "pglite")],
+        Requires = [new SoftwareId("postgres", "postgres")],
     };
 }

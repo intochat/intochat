@@ -132,9 +132,18 @@ public sealed partial class PostgresBrainStateStore : IBrainJournalMetadataStore
     private async ValueTask EnsureJournalSchemaAsync(CancellationToken ct)
     {
         if (Volatile.Read(ref _journalSchemaReady) == 1) { return; }
-        await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(JournalMetaTableSql, conn);
-        _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        _ = Interlocked.Exchange(ref _journalSchemaReady, 1);
+        await _schemaGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _journalSchemaReady) == 1) { return; }
+            await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand(JournalMetaTableSql, conn);
+            _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            Volatile.Write(ref _journalSchemaReady, 1);
+        }
+        finally
+        {
+            _ = _schemaGate.Release();
+        }
     }
 }

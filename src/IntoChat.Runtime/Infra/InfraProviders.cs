@@ -25,7 +25,7 @@ internal static partial class InfraDatabaseNames
     }
 }
 
-public sealed class LocalPgliteInfraProvider(IConfiguration configuration)
+public sealed class EmbeddedPostgresInfraProvider(IConfiguration configuration)
 {
     public DatabaseEngine Engine => DatabaseEngine.Postgres;
 
@@ -41,7 +41,7 @@ public sealed class LocalPgliteInfraProvider(IConfiguration configuration)
         var dbName = InfraDatabaseNames.Normalize(name);
         var home = configuration["IntoChatOS:Home"]
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
-        var pgDir = Path.Combine(home, "pglite", dbName);
+        var pgDir = Path.Combine(home, "postgres", dbName);
         _ = Directory.CreateDirectory(pgDir);
         var configured = configuration.GetConnectionString("postgres") ?? $"Host=127.0.0.1;Port=5432;Database={dbName};Username=postgres";
         return Task.FromResult(new DatabaseResult(Succeeded: true, Engine: DatabaseEngine.Postgres, ConnectionString: configured));

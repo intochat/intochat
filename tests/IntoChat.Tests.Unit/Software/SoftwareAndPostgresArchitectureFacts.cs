@@ -1,6 +1,5 @@
 using System.Security;
 using System.Text;
-using DigitalBrain;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.Host.Custody;
@@ -8,7 +7,6 @@ using IntoChat.Host.Observability;
 using IntoChat.Host.Persistence;
 using IntoChat.Host.Provisioning;
 using IntoChat.Host.Runtime;
-using IntoChat.Host.Storage;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.Infrastructure.Storage;
@@ -19,7 +17,7 @@ using Npgsql;
 
 namespace IntoChat.Tests.Unit.Software;
 
-public sealed class SoftwareAndPgliteArchitectureFacts : IDisposable
+public sealed class SoftwareAndPostgresArchitectureFacts : IDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "ic-soft-pg-" + Guid.NewGuid().ToString("N"));
@@ -42,7 +40,7 @@ public sealed class SoftwareAndPgliteArchitectureFacts : IDisposable
 
         var discovered = provisioner.Discover(Path.Combine(repoRoot, "software"));
         Assert.True(discovered.Count >= 23, $"Expected >= 23 packages, found {discovered.Count}.");
-        Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "electric-sql/pglite");
+        Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "postgres/postgres");
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "hanzhad/pin-vault");
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "zaneris/passenger" && p.Descriptor.Isolation == SoftwareIsolation.DevContainer);
         Assert.Contains(discovered, static p => p.Descriptor.Id.FullName == "intochat/calculator");
@@ -105,26 +103,30 @@ public sealed class SoftwareAndPgliteArchitectureFacts : IDisposable
     }
 
     [Fact]
-    public async Task LocalPgliteRuntime_BootsInMemoryPgliteAndPersistsOrleansAndBrainState()
+    public async Task EmbeddedPostgresRuntime_BootsNativePostgres17AndPersistsConcurrentOrleansAndBrainState()
     {
         var home = new SovereignHome(SovereignPersistenceMode.PortableAmnesic, _tempDir, IsInMemory: true, MasterKeyCustodyKind.EphemeralRam);
-        await using var pglite = await LocalPgliteRuntime.StartAsync(home, ct: Ct);
-        Assert.True(pglite.IsEmbeddedPglite);
-        await OrleansPostgresSchemaInitializer.EnsureOrleansAndDigitalBrainSchemaAsync(pglite.ConnectionString, Ct);
+        await using var pg = await EmbeddedPostgresRuntime.StartAsync(home, ct: Ct);
+        Assert.True(pg.IsEmbedded);
+        await OrleansPostgresSchemaInitializer.EnsureOrleansAndDigitalBrainSchemaAsync(pg.ConnectionString, Ct);
 
-        var brain = new BrainId("pglite-live");
-        var stateStore = new PostgresBrainStateStore(pglite.ConnectionString);
-        var stamp = await stateStore.WriteRecordAsync(brain, "Default", "neuron/pglite-live/n1", "state", Encoding.UTF8.GetBytes("{\"count\":7}"), "TestState", new BrainRecordStamp(false, 0, null), Ct);
-        var loaded = await stateStore.ReadRecordAsync(brain, "Default", "neuron/pglite-live/n1", "state", Ct);
+        var brain = new BrainId("pg17-live");
+        await using var stateStore = new PostgresBrainStateStore(pg.ConnectionString);
+        var parallelWrites = Enumerable.Range(0, 16).Select(i =>
+            stateStore.WriteRecordAsync(brain, "Default", $"neuron/pg17-live/n{i}", "state", Encoding.UTF8.GetBytes($"{{\"i\":{i}}}"), "TestState", new BrainRecordStamp(false, 0, null), Ct).AsTask());
+        var stamps = await Task.WhenAll(parallelWrites);
+        Assert.Equal(16, stamps.Length);
+
+        var loaded = await stateStore.ReadRecordAsync(brain, "Default", "neuron/pg17-live/n15", "state", Ct);
         Assert.NotNull(loaded);
-        Assert.Equal(stamp.ETag, loaded.Stamp.ETag);
+        Assert.Equal(stamps[15].ETag, loaded.Stamp.ETag);
 
-        await using var ds = NpgsqlDataSource.Create(pglite.ConnectionString);
+        await using var ds = NpgsqlDataSource.Create(pg.ConnectionString);
         var graphPersist = new PostgresBrainPersistenceStore(ds);
         var neuronId = new NeuronId(brain, "calculator", "main");
         await graphPersist.UpsertNeuronAsync(brain, new PersistedNeuronRecord(neuronId, 0.5f), Ct);
         await graphPersist.CommitStreamCursorAsync("stream:a", "sub:1", 99, Ct);
-        Assert.Single(await graphPersist.LoadNeuronsAsync(brain, Ct));
+        _ = Assert.Single(await graphPersist.LoadNeuronsAsync(brain, Ct));
         Assert.Equal(99L, await graphPersist.GetStreamCursorAsync("stream:a", "sub:1", Ct));
     }
 

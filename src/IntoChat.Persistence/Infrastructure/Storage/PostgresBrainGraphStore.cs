@@ -156,12 +156,23 @@ public sealed class PostgresBrainGraphStore(NpgsqlDataSource dataSource) : IBrai
         _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    private readonly SemaphoreSlim _schemaGate = new(1, 1);
+
     private async ValueTask EnsureSchemaAsync(CancellationToken ct)
     {
         if (Volatile.Read(ref _schemaReady) == 1) { return; }
-        await using var conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(SchemaSql, conn);
-        _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        _ = Interlocked.Exchange(ref _schemaReady, 1);
+        await _schemaGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _schemaReady) == 1) { return; }
+            await using var conn = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand(SchemaSql, conn);
+            _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            Volatile.Write(ref _schemaReady, 1);
+        }
+        finally
+        {
+            _ = _schemaGate.Release();
+        }
     }
 }

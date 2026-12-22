@@ -57,10 +57,11 @@ public static class BrainHosting
             return;
         }
 
-        var pglite = LocalPgliteRuntime.StartAsync(home, silo.Configuration).GetAwaiter().GetResult();
-        _ = silo.Services.AddSingleton(pglite);
-        OrleansPostgresSchemaInitializer.EnsureOrleansAndDigitalBrainSchemaAsync(pglite.ConnectionString).GetAwaiter().GetResult();
-        _ = silo.UseIntoChatOrleansPostgres(pglite.ConnectionString, singleSiloLocal: pglite.IsEmbeddedPglite);
+        var embeddedPg = EmbeddedPostgresRuntime.StartAsync(home, silo.Configuration).GetAwaiter().GetResult();
+        var dataSource = Npgsql.NpgsqlDataSource.Create(embeddedPg.ConnectionString);
+        _ = silo.Services.AddSingleton(embeddedPg);
+        OrleansPostgresSchemaInitializer.EnsureOrleansAndDigitalBrainSchemaAsync(dataSource).GetAwaiter().GetResult();
+        _ = silo.UseIntoChatOrleansPostgres(embeddedPg.ConnectionString, singleSiloLocal: embeddedPg.IsEmbedded, sharedDataSource: dataSource);
     }
 
     internal static string? ResolvePostgresConnectionString(IConfiguration configuration)

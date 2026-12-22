@@ -57,9 +57,9 @@ public sealed record SovereignHome(
 
     public string BrainCasDirectory(string brainId) => Path.Combine(BrainDirectory(brainId), "cas");
 
-    public string PgliteDataDir => Path.Combine(RootPath, "pglite");
+    public string PostgresDataDir => Path.Combine(RootPath, "postgres", "data");
 
-    public string PgliteSocketDir => Path.Combine(RootPath, "run");
+    public string PostgresSocketDir => Path.Combine(RootPath, "run");
 
     public static bool IsAmnesicToken(string? rawHome)
         => string.Equals(rawHome?.Trim(), AmnesicToken, StringComparison.OrdinalIgnoreCase)

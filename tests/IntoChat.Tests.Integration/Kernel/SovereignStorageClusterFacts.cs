@@ -55,7 +55,7 @@ public sealed class SovereignStorageClusterFacts : IDisposable
     }
 
     [Fact]
-    public void SovereignStorageHosting_WiresAmnesicInMemoryStores_AndDefersStatefulDiskToPglite()
+    public void SovereignStorageHosting_WiresAmnesicInMemoryStores_AndDefersStatefulDiskToEmbeddedPostgres()
     {
         var amnesicServices = new ServiceCollection();
         _ = amnesicServices.AddSingleton(CreateAmnesicHome());
@@ -76,7 +76,7 @@ public sealed class SovereignStorageClusterFacts : IDisposable
 
         var snapshotPath = Path.Combine(_tempRoot, "brain.vault.pgdump");
         _ = Directory.CreateDirectory(_tempRoot);
-        await File.WriteAllBytesAsync(snapshotPath, Encoding.UTF8.GetBytes("pglite-vault-checkpoint"), Ct);
+        await File.WriteAllBytesAsync(snapshotPath, Encoding.UTF8.GetBytes("postgres-vault-checkpoint"), Ct);
 
         using var ownerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var peerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);

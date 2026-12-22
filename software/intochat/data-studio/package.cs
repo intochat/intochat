@@ -12,7 +12,7 @@ public sealed class DataStudioPackage : ISoftware
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
         ProvidesNeuronAliases = ["IDataStudio"],
-        Requires = [new SoftwareId("electric-sql", "pglite"), new SoftwareId("relatedb", "relate")],
+        Requires = [new SoftwareId("postgres", "postgres"), new SoftwareId("relatedb", "relate")],
         Scripts = ["scripts/data-studio.cs"],
     };
 }

@@ -6,7 +6,7 @@ namespace IntoChat.Kernel.Infra;
 
 [Neuron("os.infra")]
 public sealed class InfraNeuron(
-    LocalPgliteInfraProvider pglite,
+    EmbeddedPostgresInfraProvider embeddedPostgres,
     DockerInfraProvider? docker = null,
     AspireInfraProvider? aspire = null,
     IConfiguration? configuration = null) : Neuron, IInfra
@@ -17,7 +17,7 @@ public sealed class InfraNeuron(
     {
         if (IsSovereign && aspire is null && docker is null)
         {
-            var nativeReady = await pglite.IsAvailableAsync(cancellationToken);
+            var nativeReady = await embeddedPostgres.IsAvailableAsync(cancellationToken);
             return new InfraCapabilities(AspireAttached: false, DockerAvailable: false, SqliteAvailable: nativeReady);
         }
 
@@ -34,7 +34,7 @@ public sealed class InfraNeuron(
         var caps = await Capabilities(cancellationToken);
         if (engine == DatabaseEngine.Sqlite || (engine == DatabaseEngine.Auto && !caps.AspireAttached && !caps.DockerAvailable))
         {
-            return await pglite.CreateDatabaseAsync(name, cancellationToken);
+            return await embeddedPostgres.CreateDatabaseAsync(name, cancellationToken);
         }
 
         if (caps.AspireAttached && aspire is not null)
