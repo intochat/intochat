@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Connections;
 using IntoChat.OS.Modules.Identity.Directory;
@@ -24,28 +23,12 @@ public sealed record SandboxCapabilityBinding<TCapability>(
 
 public static class KernelCapabilities
 {
-    public static void Configure(CapabilityRegistry registry)
-    {
-        ArgumentNullException.ThrowIfNull(registry);
-        if (!registry.Known(Capability.Http.V1))
-        {
-            registry.Register(Capability.Http.V1, typeof(IHttpRead), CapabilityConnectionMode.ManyConnections);
-        }
-        if (!registry.Known(Capability.Tools.V1))
-        {
-            registry.Register(Capability.Tools.V1, typeof(DigitalBrain.Capabilities.Tools.ITool), CapabilityConnectionMode.ManyConnections);
-        }
-    }
-
     public static IHostApplicationBuilder AddKernelCapabilities(this IHostApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        _ = builder.ConfigureCapabilities(Configure);
         builder.Services.TryAddSingleton<ICapabilityConnections, KernelCapabilityConnections>();
         _ = MasterKeyServiceCollectionExtensions.AddOsSecretVaultPort(builder.Services);
-        _ = builder.Services.AddSecretsCapability<LocalVaultPort>(static sp => sp.GetRequiredService<ISecretVaultPort>());
         _ = OsDirectoryHosting.AddOsDirectoryPort(builder.Services);
-        _ = builder.Services.AddIdentityCapability<OsIdentityDirectory>();
         return builder;
     }
 }

@@ -23,7 +23,7 @@ internal sealed class RasterCanvasEntityRouterNeuron(EntityPerceptionService? pe
         var metrics = _perception.InspectImageMetrics(imagePath);
         var normalized = imagePath.Trim().Replace('\\', '/');
         var outputPath = BuildEditedPath(normalized);
-        var studio = Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
+        var studio = Get<IArtCraftStudio>(new DigitalBrain.NeuronId(Id.Brain, DigitalBrain.Contracts.DefaultNeuronTypeAttribute.Of(typeof(IArtCraftStudio)) ?? "artcraft.studio", IArtCraftStudio.StudioKey));
         var studioRes = await studio.EditDocument(
             app: "photocraft",
             documentPath: normalized,

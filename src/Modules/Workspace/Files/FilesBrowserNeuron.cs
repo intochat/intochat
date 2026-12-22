@@ -6,7 +6,6 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -73,10 +72,7 @@ internal sealed class FilesBrowserNeuron : Neuron<FilesBrowserState>, IFilesBrow
     private string AppKey => Id.Brain.Value + "/apps/" + FilesBrowserDefaults.AppName;
 
     private ICapabilityBroker ScopedBroker()
-    {
-        var broker = _broker ?? throw new InvalidOperationException("Storage capability broker is unavailable.");
-        return broker is CapabilityBroker runtime ? runtime.ForApp(AppKey) : broker;
-    }
+        => _broker ?? throw new InvalidOperationException("Storage capability broker is unavailable.");
 
     private FilesQueryService Queries() => new(ScopedBroker());
     private FilesCommandService Commands() => new(ScopedBroker(), _operations ?? throw new InvalidOperationException("Operations service unavailable."));

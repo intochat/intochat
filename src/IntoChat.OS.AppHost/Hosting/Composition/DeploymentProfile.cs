@@ -103,6 +103,8 @@ public sealed record DeploymentProfile
 
 public static class IntoChatOSHome
 {
-    public static string Resolve(IConfiguration configuration) => StateHome.Resolve(configuration,
-        new RuntimeOptions { HomeKey = IntoChatOSNames.HomeKey, DefaultHomeDirectoryName = ".intochat-aspire" }).Path;
+    public static string Resolve(IConfiguration configuration)
+        => !string.IsNullOrWhiteSpace(configuration[IntoChatOSNames.HomeKey])
+            ? Path.GetFullPath(configuration[IntoChatOSNames.HomeKey]!)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat-aspire");
 }

@@ -48,7 +48,7 @@ internal static class SandboxHostSetup
             sp.GetRequiredService<IHttpClientFactory>().CreateClient("SandboxKernel"),
             sp.GetRequiredService<IConfiguration>(),
             sp.GetRequiredService<ILogger<AppSandboxHost>>()));
-        builder.Services.AddSingleton<SandboxScriptCompiler>();
+        builder.Services.AddSingleton(SandboxScriptCompiler.Shared);
         builder.Services.AddSingleton<SandboxRuleExecutor>(sp => new SandboxRuleExecutor(sp.GetRequiredService<SandboxScriptCompiler>()));
         builder.Services.AddSingleton<MSBuildSolutionLoader>();
         builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(

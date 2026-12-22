@@ -153,7 +153,7 @@ public sealed class ConversationDecouplingFacts
         public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
         public Task Edit(EntryId target, string text) => Task.CompletedTask;
         public Task Delete(EntryId target) => Task.CompletedTask;
-        public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
+        public new Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
         public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
     }

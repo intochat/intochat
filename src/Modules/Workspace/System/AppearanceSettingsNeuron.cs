@@ -49,5 +49,5 @@ internal sealed class AppearanceSettingsNeuron(IDevicePreferenceStore? devicePre
     private static string? ReadNonEmpty(IReadOnlyDictionary<string, string> values, string key)
         => values.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : null;
 
-    private IUserSettings UserSettings() => Brain.Get<IUserSettings>(new DigitalBrain.NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey));
+    private IUserSettings UserSettings() => Get<IUserSettings>(new DigitalBrain.NeuronId(Id.Brain, "os.settings", IUserSettings.DefaultKey));
 }

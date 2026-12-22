@@ -105,9 +105,6 @@ public static class OsFakes
             .Add<IGitHubHookApi, FakeGitHub>(github)
             .Configure(services =>
             {
-                DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
-                    services,
-                    typeof(DigitalBrain.Capabilities.Connections.ConnectionUpdated).Assembly);
                 services.TryAddSingleton<GitHubAppRegistration>();
                 services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.OS.Host.Webhooks.IWebhookReceiver, GitHubHookReceiver>());
             });
@@ -161,10 +158,6 @@ public static class OsFakes
             .Configure(services =>
             {
                 AIModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-                DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
-                    services,
-                    typeof(IntoChat.OS.Modules.AI.Agents.IAgentAsk).Assembly,
-                    typeof(IntoChat.OS.Modules.Flutter.Conversations.ConversationChanged).Assembly);
                 services.RemoveAll<BrainKeyAvailability>();
                 services.RemoveAll<IBrainObserver>();
                 services.AddSingleton<IBrainObserver, CompiledBrainObserver>();

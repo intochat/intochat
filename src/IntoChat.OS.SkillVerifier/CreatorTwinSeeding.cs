@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.Roslyn;

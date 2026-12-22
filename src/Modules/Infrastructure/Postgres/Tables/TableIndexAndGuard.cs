@@ -3,6 +3,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
+using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -51,7 +52,7 @@ internal sealed class TableIndexNeuron : Neuron<TableIndexState>, ITableIndex
         finally { _writes.Release(); }
         foreach (var table in State.Tables)
         {
-            await Brain.Get<ITableLifetime>(SiloNeurons.IdOf(typeof(ITableLifetime), table)).Retire(OwnerKey).ConfigureAwait(true);
+            await Brain.Get<ITableLifetime>(PlainNeuronContracts.IdOf(typeof(ITableLifetime), table)).Retire(OwnerKey).ConfigureAwait(true);
         }
     }
 

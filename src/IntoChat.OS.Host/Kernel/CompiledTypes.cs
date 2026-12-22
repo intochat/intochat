@@ -108,14 +108,14 @@ public sealed class CompiledTypes
         {
             foreach (var type in assembly.GetExportedTypes())
             {
-                if (!IsScreenNeuron(type, out var screenType) || aliases.ContainsKey(screenType))
+                if (!IsScreenNeuron(type, out var screenType, out var screenContract) || aliases.ContainsKey(screenType))
                 {
                     continue;
                 }
 
                 if (screens.TryAdd(screenType, (type, provider(assembly))))
                 {
-                    _ = _neurons.TryAdd(screenType, typeof(IScreen));
+                    _ = _neurons.TryAdd(screenType, screenContract);
                 }
             }
         }
@@ -144,18 +144,26 @@ public sealed class CompiledTypes
     private static bool IsNeuron(Type type)
         => PlainNeuronContracts.Is(type) && !type.IsDefined(typeof(DigitalBrain.Access.InternalAttribute), inherit: false);
 
-    private static bool IsScreenNeuron(Type type, out string screenType)
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen neuron interfaces are preserved by AotPreservationGenerator.")]
+    private static bool IsScreenNeuron(Type type, out string screenType, out Type screenContract)
     {
         if (type.IsClass && !type.IsAbstract
-            && typeof(IScreen).IsAssignableFrom(type)
             && !type.IsDefined(typeof(DigitalBrain.Access.InternalAttribute), inherit: false)
             && type.GetCustomAttribute<NeuronAttribute>(inherit: false) is { Type.Length: > 0 } neuron)
         {
-            screenType = neuron.Type;
-            return true;
+            var iface = type.GetInterfaces().FirstOrDefault(static i =>
+                string.Equals(i.FullName, "DigitalBrain.IScreen", StringComparison.Ordinal)
+                || string.Equals(i.FullName, "DigitalBrain.Presentation.IScreen", StringComparison.Ordinal));
+            if (iface is not null)
+            {
+                screenType = neuron.Type;
+                screenContract = iface;
+                return true;
+            }
         }
 
         screenType = string.Empty;
+        screenContract = typeof(object);
         return false;
     }
 
@@ -180,12 +188,17 @@ public sealed class CompiledTypes
             [.. contract.GetInterfaces().Where(IsNeuron).Select(static type => type.FullName!).Order(StringComparer.Ordinal)]);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen neuron interfaces are preserved by AotPreservationGenerator.")]
     private static BrainType ScreenNeuron(Type screenClass, string alias, string provider)
     {
         var description = screenClass.GetCustomAttribute<DescriptionAttribute>()?.Description
             ?? ScreenTitleOf(screenClass)
             ?? screenClass.Name;
-        return new(alias, alias, TypeKind.Neuron, provider, description, MethodsOf(typeof(IScreen)), [typeof(IScreen).FullName!]);
+        var screenContract = screenClass.GetInterfaces().FirstOrDefault(static i =>
+            string.Equals(i.FullName, "DigitalBrain.IScreen", StringComparison.Ordinal)
+            || string.Equals(i.FullName, "DigitalBrain.Presentation.IScreen", StringComparison.Ordinal));
+        var methods = screenContract is not null ? MethodsOf(screenContract) : [];
+        return new(alias, alias, TypeKind.Neuron, provider, description, methods, [screenContract?.FullName ?? "DigitalBrain.IScreen"]);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Title is preserved on IntoChat.OS.UI.ScreenAttribute.")]

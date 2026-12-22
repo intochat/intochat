@@ -139,7 +139,7 @@ internal sealed partial class ReactiveWaitTools(
             entry = await dir.Open(cleanThreadId).WaitAsync(ct).ConfigureAwait(false);
         }
 
-        var convId = entry?.Thread is { } t
+        var convId = entry?.Thread is { IsEmpty: false } t
             ? t
             : (ThreadRef.TryParse(cleanThreadId, out var parsed) ? parsed.ToNeuronId() : ThreadRef.Local(ownBrain, cleanThreadId).ToNeuronId());
         return brain.Get<IConversation>(convId);
@@ -233,7 +233,7 @@ internal sealed partial class ReactiveWaitTools(
     {
         var dir = brain.Get<IThreadDirectory>(new NeuronId(ownBrain, Threads.Type, IThreadDirectory.DefaultKey));
         var entry = await dir.Get(cleanThreadId).WaitAsync(ct).ConfigureAwait(false);
-        var convId = entry?.Thread is { } t
+        var convId = entry?.Thread is { IsEmpty: false } t
             ? t
             : (ThreadRef.TryParse(cleanThreadId, out var parsed) ? parsed.ToNeuronId() : ThreadRef.Local(ownBrain, cleanThreadId).ToNeuronId());
         return brain.Get<IConversation>(convId);

@@ -51,9 +51,8 @@ public static class HostCustodyHosting
 
     private static MasterKeyCustodyKind? ResolveRequestedKind(IServiceCollection services, IConfiguration configuration)
     {
-        var runtimeOptions = RuntimeOptions.Resolve(services);
-        var custodyRaw = configuration[runtimeOptions.CustodyConfigurationKey]
-            ?? configuration[IntoChatOSNames.CustodyConfigurationKey];
+        _ = services;
+        var custodyRaw = configuration[IntoChatOSNames.CustodyConfigurationKey];
         if (Enum.TryParse<MasterKeyCustodyKind>(custodyRaw, ignoreCase: true, out var parsedKind))
         {
             return parsedKind;

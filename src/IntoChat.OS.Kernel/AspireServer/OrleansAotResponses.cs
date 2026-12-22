@@ -170,14 +170,6 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.OS.Host.Primitives.SafeRelativePath>(services);
         AddValue<IntoChat.OS.Modules.Apps.Installations.CapabilityRef>(services);
         AddNullableValue<IntoChat.OS.Modules.Apps.Installations.CapabilityRef>(services);
-        DigitalBrain.Runtime.Orleans.Hosting.OrleansRuntimeAot.AddValueSurrogate<
-            DigitalBrain.Capabilities.Mesh.ShardCid,
-            IntoChat.OS.Contracts.Mesh.ShardCidSurrogate,
-            IntoChat.OS.Contracts.Mesh.ShardCidSurrogateConverter>(services);
-        DigitalBrain.Runtime.Orleans.Hosting.OrleansRuntimeAot.AddValueSurrogate<
-            DigitalBrain.Capabilities.Mesh.CapabilityGrantDecision,
-            IntoChat.OS.Contracts.Mesh.CapabilityGrantDecisionSurrogate,
-            IntoChat.OS.Contracts.Mesh.CapabilityGrantDecisionSurrogateConverter>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]

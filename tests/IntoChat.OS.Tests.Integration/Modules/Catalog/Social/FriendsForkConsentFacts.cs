@@ -4,7 +4,6 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Broker;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Scripting;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps;
@@ -76,7 +75,6 @@ public sealed class FriendsForkConsentFacts
             services.AddJournalPayloads(typeof(DigitalBrain.Signals.Activated).Assembly);
             services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
             services.TryAddSingleton(TimeProvider.System);
-            services.TryAddSingleton<ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
         }
     }
 

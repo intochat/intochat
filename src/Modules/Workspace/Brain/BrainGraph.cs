@@ -34,7 +34,7 @@ public static class BrainGraph
     }
 
     public static string RoleOf(string id, IReadOnlySet<string> units)
-        => DigitalBrain.NeuronId.TryParse(id, out var neuron) ? RoleOf(neuron, units) : Kernel;
+        => DigitalBrain.NeuronId.TryParse(id, null, out var neuron) ? RoleOf(neuron, units) : Kernel;
 
     public static IReadOnlySet<string> UnitsOf(BrainTopology topology)
     {
@@ -43,7 +43,7 @@ public static class BrainGraph
     }
 
     public static bool IsScript(string id, string script)
-        => DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
+        => DigitalBrain.NeuronId.TryParse(id, null, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
 
     public static (string From, string To, string Alias)? ParseEdge(string key)
     {

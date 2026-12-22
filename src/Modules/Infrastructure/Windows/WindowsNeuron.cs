@@ -9,7 +9,6 @@ using DigitalBrain.Errors;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

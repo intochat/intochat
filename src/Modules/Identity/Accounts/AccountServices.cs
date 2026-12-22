@@ -21,9 +21,10 @@ internal sealed class BrainBirths(AuthorityNeurons neurons, EdgeAuthority edge) 
     {
         ArgumentNullException.ThrowIfNull(provision);
         var owner = provision.Member;
-        using (edge.Enter(AccountSession.ForMember(edge, owner)))
+        var scopeId = BrainScope.Create(owner.AccountId, owner.BrainId).Id;
+        using (edge.Enter(edge.Kernel(new BrainId(scopeId))))
         {
-            await neurons.Brain(BrainScope.Create(owner.AccountId, owner.BrainId).Id).Create(new Owner(owner.AccountId));
+            await neurons.Brain(scopeId).Create(new Owner(owner.AccountId));
         }
 
         return owner;

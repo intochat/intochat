@@ -1,55 +1,51 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Runtime.Orleans.Signalling;
+using DigitalBrain;
+using DigitalBrain.Engine;
+using DigitalBrain.Invocation;
 using DigitalBrain.Signals.Watch;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Client;
 
 internal static class PlainSubscription
 {
-    public static IAsyncEnumerable<T> Open<T>(IServiceProvider services, object source, ILogger logger, Func<Task> onSubscribed, CancellationToken cancellationToken)
-        where T : DigitalBrain.Signal
+    public static IAsyncEnumerable<T> Open<T>(
+        IServiceProvider services,
+        object source,
+        ILogger logger,
+        Func<Task> onSubscribed,
+        CancellationToken cancellationToken)
+        where T : Signal
     {
-        var target = source is DigitalBrain.Invocation.NeuronProxy proxy
+        var target = source is NeuronProxy proxy
             ? proxy.Target
             : throw new ArgumentException("Subscribe to a plain neuron obtained from this brain's Get.", nameof(source));
-        var alias = SignalLog.Alias(typeof(T));
+
+        var stream = services.GetRequiredService<ISignalStream>();
         return new WatchStream<T>(async ct =>
         {
-            var session = SiloNeurons.Get<ISessionSynapses>(services, SessionSynapses.For(target.Brain, "client/" + Guid.NewGuid().ToString("N")));
-            try { await session.Subscribe(target, [alias]).WaitAsync(ct).ConfigureAwait(false); }
-            catch { await EndAsync(session, logger, target).ConfigureAwait(false); throw; }
+            var inner = stream.SubscribeAsync<T>(target.Brain, (NeuronTarget)target, ct);
             logger.LogInformation("SubscriptionReady {Source} {SignalType}", target, typeof(T).Name);
-            return (Read<T>(session, target, alias, logger, ct), new Ending(session, logger, target));
+            await Task.CompletedTask;
+            return (Unwrap(inner, ct), NoopDisposable.Instance);
         }, cancellationToken, default, onSubscribed);
     }
 
-    private static async IAsyncEnumerable<T> Read<T>(ISessionSynapses session, DigitalBrain.NeuronId target, string alias, ILogger logger,
-        [EnumeratorCancellation] CancellationToken cancellationToken) where T : DigitalBrain.Signal
+    private sealed class NoopDisposable : IAsyncDisposable
     {
-        long acked = 0;
-        while (true)
+        public static readonly NoopDisposable Instance = new();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private static async IAsyncEnumerable<T> Unwrap<T>(
+        IAsyncEnumerable<Impulse<T>> source,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+        where T : Signal
+    {
+        await foreach (var impulse in source.WithCancellation(cancellationToken))
         {
-            var batch = await session.Next(acked, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (batch is null) { continue; }
-            foreach (var entry in batch.Signals)
-            {
-                if (SignalLog.IsGap(entry)) { logger.LogWarning("SubscriptionMissedSignals {Source} {SignalType} {Gap}", target, typeof(T).Name, entry.Payload.GetRawText()); continue; }
-                if (entry.Alias == alias) { yield return (T)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(entry.Payload, typeof(T))!; }
-            }
-            acked = batch.Number;
+            yield return impulse.Signal;
         }
-    }
-
-    private static async Task EndAsync(ISessionSynapses session, ILogger logger, DigitalBrain.NeuronId target)
-    {
-        try { await session.End().ConfigureAwait(false); }
-        catch (Exception error) { logger.LogWarning(error, "Subscription cleanup failed for {Source}; the session expires after its SessionTtl.", target); }
-    }
-
-    private sealed class Ending(ISessionSynapses session, ILogger logger, DigitalBrain.NeuronId target) : IAsyncDisposable
-    {
-        public async ValueTask DisposeAsync() => await EndAsync(session, logger, target).ConfigureAwait(false);
     }
 }

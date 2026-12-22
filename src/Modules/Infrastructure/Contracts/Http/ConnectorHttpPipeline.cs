@@ -98,11 +98,13 @@ public static class ConnectorJson
             return [];
         }
 
-        return array.EnumerateArray()
-            .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : OptionalString(item, objectPropertyName))
-            .Where(static s => !string.IsNullOrWhiteSpace(s))
-            .Select(static s => s!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        return
+        [
+            .. array.EnumerateArray()
+                .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : OptionalString(item, objectPropertyName))
+                .Where(static s => !string.IsNullOrWhiteSpace(s))
+                .Select(static s => s!)
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
     }
 }

@@ -29,6 +29,7 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
         DigitalBrain.Invocation.RuntimeProtocol.Register(RoslynWireJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         _ = services.AddOptions<RoslynModuleOptions>()
+            .BindConfiguration(ModuleConfiguration.ModuleOptionsSection(ManifestName))
             .Validate(options => !string.IsNullOrWhiteSpace(options.WorkspaceKey), "Roslyn workspace key must not be empty.")
             .ValidateOnStart();
         services.TryAddSingleton<IRoslynSandboxBridge>(static _ =>

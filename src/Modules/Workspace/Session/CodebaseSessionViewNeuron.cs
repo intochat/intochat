@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Workspace.Session;
 [Neuron("codebase.view"), StatelessNeuron]
 internal sealed class CodebaseSessionViewNeuron : Neuron, ICodebaseSessionView
 {
-    private ICodebaseSession Session => Brain.Get<ICodebaseSession>(ICodebaseSession.Key(Id.Brain));
+    private ICodebaseSession Session => Get<ICodebaseSession>(ICodebaseSession.Key(Id.Brain));
 
     public async Task<CodebaseSelection> Selection(CancellationToken cancellationToken = default)
         => (await Session.State(cancellationToken).ConfigureAwait(true)).Selection;

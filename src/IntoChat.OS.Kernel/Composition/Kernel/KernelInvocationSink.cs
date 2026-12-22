@@ -1,65 +1,53 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Components;
 using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Host.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
 public sealed class KernelInvocationSink(
-    IGrainFactory grains,
+    IServiceProvider services,
     string caller,
     Func<NeuronId, RuntimeInvocation, Task>? streamAccess = null,
-    EdgeAuthority? edge = null,
-    IHostedNeuronTypes? types = null) : IInvocationSink
+    EdgeAuthority? edge = null) : IInvocationSink
 {
     public const string CallerKey = "db.caller";
 
     private static readonly ConcurrentDictionary<string, Type> Contracts = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, string?> HostTypes = new(StringComparer.Ordinal);
-
-    private readonly OrleansNeuronDispatcher _dispatcher = new(grains, types);
 
     public static KernelInvocationSink For(IServiceProvider services, string caller)
     {
         ArgumentNullException.ThrowIfNull(services);
         return new(
-            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IGrainFactory>(services),
+            services,
             caller,
-            edge: services.GetService(typeof(EdgeAuthority)) as EdgeAuthority,
-            types: services.GetService(typeof(IHostedNeuronTypes)) as IHostedNeuronTypes);
+            edge: services.GetService<EdgeAuthority>());
     }
 
     internal static void Register(Type contract) => Contracts.TryAdd(NeuronProxy.ContractName(contract), contract);
 
-    public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken) =>
-        DispatchAsync(target, call, static (resolved, stamped, ct) =>
-            OrleansNeuronDispatcher.InvokeAsync(resolved, stamped, continueOnCapturedContext: true, cancellationToken: ct), cancellationToken);
-
-    public Task Post(NeuronId target, RuntimeInvocation call) =>
-        DispatchAsync<JsonElement?>(target, call, static async (resolved, stamped, _) =>
-        {
-            await OrleansNeuronDispatcher.PostAsync(resolved, stamped, continueOnCapturedContext: true).ConfigureAwait(false);
-            return null;
-        }, CancellationToken.None);
-
-    private async Task<T> DispatchAsync<T>(
-        NeuronId target,
-        RuntimeInvocation call,
-        Func<ResolvedNeuronHost, RuntimeInvocation, CancellationToken, Task<T>> send,
-        CancellationToken cancellationToken)
+    public async Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
         using var _ = edge?.EnterInProcess();
-        var resolved = await ResolveHostAsync(target, cancellationToken).ConfigureAwait(true);
         Stamp();
-        return await send(resolved, Stamped(call), cancellationToken).ConfigureAwait(false);
+        var invoker = services.GetRequiredService<IOrleansNeuronInvoker>();
+        return await invoker.InvokeAsync(target, Stamped(call), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task Post(NeuronId target, RuntimeInvocation call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        using var scope = edge?.EnterInProcess();
+        Stamp();
+        var invoker = services.GetRequiredService<IOrleansNeuronInvoker>();
+        _ = await invoker.InvokeAsync(target, Stamped(call), CancellationToken.None).ConfigureAwait(false);
     }
 
     public async IAsyncEnumerable<JsonElement> Stream(NeuronId target, RuntimeInvocation call, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -68,8 +56,21 @@ public sealed class KernelInvocationSink(
         using var _ = edge?.EnterInProcess();
         Stamp();
         if (streamAccess is not null) { await streamAccess(target, call).ConfigureAwait(true); }
-        var resolved = await ResolveHostAsync(target, cancellationToken).ConfigureAwait(true);
-        await foreach (var item in resolved.Host.Stream(Stamped(call), cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(true)) { yield return item; }
+        var invoker = services.GetRequiredService<IOrleansNeuronInvoker>();
+        if (invoker is IOrleansNeuronStreamInvoker streamInvoker)
+        {
+            await foreach (var item in streamInvoker.StreamAsync(target, Stamped(call), cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(true))
+            {
+                yield return item;
+            }
+            yield break;
+        }
+
+        var single = await invoker.InvokeAsync(target, Stamped(call), cancellationToken).ConfigureAwait(true);
+        if (single.HasValue)
+        {
+            yield return single.Value;
+        }
     }
 
     internal static Type? ContractOf(string name)
@@ -80,35 +81,11 @@ public sealed class KernelInvocationSink(
         return found;
     }
 
-    private ValueTask<ResolvedNeuronHost> ResolveHostAsync(NeuronId target, CancellationToken cancellationToken)
-        => _dispatcher.ResolveAsync(
-            target,
-            requireHosted: true,
-            localHostTypeLookup: HostTypeOf,
-            continueOnCapturedContext: true,
-            cancellationToken: cancellationToken);
-
-    internal static string? HostTypeOfLoaded(string type) => HostTypeOf(type);
-
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Neuron] classes are preserved by AotPreservationGenerator across all Kernel and module assemblies.")]
-    private static string? HostTypeOf(string type) => HostTypes.GetOrAdd(type, static name =>
+    internal static string? HostTypeOfLoaded(string type)
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(static a => !a.IsDynamic))
-        {
-            Type[] loaded;
-            try { loaded = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException error) { loaded = [.. error.Types.OfType<Type>()]; }
-            foreach (var candidate in loaded)
-            {
-                if (!candidate.IsAbstract && typeof(Neuron).IsAssignableFrom(candidate)
-                    && candidate.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type == name)
-                {
-                    return OrleansNeuronDispatcher.HostGrainTypeOf(candidate);
-                }
-            }
-        }
-        return null;
-    });
+        _ = type;
+        return "neuron.host";
+    }
 
     private RuntimeInvocation Stamped(RuntimeInvocation call) => string.Equals(call.Behavior, caller, StringComparison.Ordinal) ? call : call with { Behavior = caller };
 

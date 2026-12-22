@@ -51,7 +51,15 @@ internal static partial class RootConsentElevation
     }
 
     public static ConfirmationPlan BuildApprovalCard(string planId, string targetPath, string toolName)
-        => ConfirmationPlan.AskFolderRootConsent(planId, targetPath, toolName, allowReadOnlyOnce: !IsMutatingTool(toolName));
+        => ConfirmationPlan.Ask(
+            planId,
+            $"Allow access to {targetPath}?",
+            !IsMutatingTool(toolName) ? ["Allow once (read-only)", "Allow for folder root"] : ["Allow once", "Allow for folder root"],
+            recommended: 0,
+            body: $"Tool `{toolName}` requested access to `{targetPath}`.",
+            targetLabel: targetPath,
+            kind: "fs.root-consent",
+            subject: toolName);
 
     public static async Task<RootConsentDecision?> TryRequestRootConsentAsync(
         IServiceProvider? services, string brainId, FunctionCallContent call, AIFunctionArguments arguments, CancellationToken ct)
@@ -176,17 +184,9 @@ internal static partial class RootConsentElevation
 
     private static (string? OsStateDir, string? SecretsDir, string? ExtraRoot) ResolveProtectedDirs(IServiceProvider? services)
     {
-        var stateHome = services?.GetService<StateHome>();
         var sovereignHome = services?.GetService<SovereignHome>();
-        var osState = stateHome is { IsInMemory: false, State.Length: > 0 } ? stateHome.State : null;
-        var secrets = stateHome is { IsInMemory: false, Secrets.Length: > 0 } ? stateHome.Secrets : null;
         var sovRoot = sovereignHome is { IsInMemory: false, RootPath.Length: > 0 } ? sovereignHome.RootPath : null;
-        if (sovRoot is not null)
-        {
-            osState ??= sovRoot;
-            secrets ??= Path.Combine(sovRoot, "secrets");
-        }
-        return (osState, secrets, sovRoot);
+        return (sovRoot, sovRoot is not null ? Path.Combine(sovRoot, "secrets") : null, sovRoot);
     }
 
     internal static string? ExtractRequestedPath(string toolName, AIFunctionArguments? arguments)

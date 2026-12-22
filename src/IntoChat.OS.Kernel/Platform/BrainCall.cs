@@ -99,7 +99,7 @@ internal static partial class BrainCall
                 ("requires-claim", "true"), ("capability", e.Decision.Capability.ToString()), ("claim-endpoint", "/identity/claim")),
             BrainMemoryLimitExceededException e => Refused(StatusCode.ResourceExhausted, e.Message, "EPHEMERAL_MEMORY_LIMIT",
                 ("requires-claim", "true"), ("claim-endpoint", "/identity/claim")),
-            BrainUnavailableException or TimeoutException or OrleansException => TranslateUnavailable(error, logger),
+            TimeoutException or OrleansException => TranslateUnavailable(error, logger),
             ArgumentException e => new RpcException(new Status(StatusCode.InvalidArgument, e.Message)),
             UnauthorizedAccessException e => new RpcException(new Status(StatusCode.PermissionDenied, e.Message)),
             KeyNotFoundException e => new RpcException(new Status(StatusCode.NotFound, e.Message)),

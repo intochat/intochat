@@ -292,7 +292,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
 
         await runtime.SeedState(connId, stateJson, ct).ConfigureAwait(false);
 
-        var indexId = SiloNeurons.IdOf(typeof(IGitHubRepositoryIndex), IGitHubRepositoryIndex.Key(installationId));
+        var indexId = DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IGitHubRepositoryIndex), IGitHubRepositoryIndex.Key(installationId));
         using (runtime.Edge.Enter(runtime.Edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
         {
             await runtime.Get<IGitHubRepositoryIndex>(indexId).Add(fullKey).ConfigureAwait(false);

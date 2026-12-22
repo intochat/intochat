@@ -38,7 +38,7 @@ public sealed class FakeConversation : DigitalBrain.Neurons.Neuron<FakeConversat
         => Task.FromResult(State.View ?? new ConversationView(ConvId, 0, [], [], null, [], false, []));
 
     public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
-    public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
+    public new Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
     public Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) => throw new NotSupportedException();
     public Task Stop() => Task.CompletedTask;
     public Task<string> Regenerate(EntryId reply) => throw new NotSupportedException();

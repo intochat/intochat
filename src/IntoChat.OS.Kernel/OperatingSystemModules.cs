@@ -12,7 +12,13 @@ public static partial class OperatingSystemModules
     public const string ModuleMetadataKey = "IntoChat.OS.Module";
 
     [GeneratedModuleRegistry]
-    private static partial IReadOnlyList<Type> BuiltInModuleTypes();
+    private static partial IReadOnlyList<Type> GeneratedBuiltInModuleTypes();
+
+    private static IReadOnlyList<Type> BuiltInModuleTypes()
+        => [.. GeneratedBuiltInModuleTypes()
+            .Append(typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule))
+            .Append(typeof(IntoChat.Mesh.MeshModule))
+            .Distinct()];
 
     public static IReadOnlyList<OsModule> Modules { get; } = BuildCatalog(BuiltInModuleTypes());
 

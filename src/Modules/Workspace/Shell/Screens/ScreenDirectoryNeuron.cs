@@ -55,8 +55,7 @@ internal sealed partial class ScreenDirectoryNeuron(
 
     private string BrainId => _brainOverride ?? Id.Brain.Value;
 
-    private bool UseDirectContextGet => _brainOverride is null
-        && (proxies is null || proxies.GetType().Assembly == typeof(NeuronProxyHosting).Assembly);
+    private bool UseDirectContextGet => _brainOverride is null && proxies is null;
 
     private bool CanResolveContract(NeuronId id, Type contract)
     {

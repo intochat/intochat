@@ -24,7 +24,7 @@ internal sealed class KnowledgePackagerNeuron(IOsKnowledgeIngestor? ingestor = n
         var (result, graph) = _service.InstallWithGraph(archiveBytes, Id.Brain.Value);
         if (result.Succeeded && graph is not null && Context.ClassOf("ai.resonance") is not null)
         {
-            _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).ImportKnowledgeGraph(graph, mountScripts: true, cancellationToken).ConfigureAwait(true);
+            _ = await Get<IResonanceField>(new DigitalBrain.NeuronId(Id.Brain, "ai.resonance", IResonanceField.DefaultKey)).ImportKnowledgeGraph(graph, mountScripts: true, cancellationToken).ConfigureAwait(true);
         }
         return result;
     }
@@ -35,7 +35,7 @@ internal sealed class KnowledgePackagerNeuron(IOsKnowledgeIngestor? ingestor = n
         var (result, removedKnotIds) = _service.UninstallWithKnots(packageId, version);
         if (result.Succeeded && removedKnotIds.Length > 0 && Context.ClassOf("ai.resonance") is not null)
         {
-            _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Inhibit(
+            _ = await Get<IResonanceField>(new DigitalBrain.NeuronId(Id.Brain, "ai.resonance", IResonanceField.DefaultKey)).Inhibit(
                 new KnotInhibition($"ctx:uninstall:{result.ProvenanceTag}", removedKnotIds, -1.0f, $"Uninstalled {result.ProvenanceTag}"),
                 cancellationToken).ConfigureAwait(true);
         }

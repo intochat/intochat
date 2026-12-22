@@ -16,7 +16,7 @@
     <ProjectReference Include="../../src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
-    <ProjectReference Include="../../src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" />
+    <ProjectReference Include="../../src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" Aliases="SkillVerifier" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
     <ProjectReference Include="../../src/Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />

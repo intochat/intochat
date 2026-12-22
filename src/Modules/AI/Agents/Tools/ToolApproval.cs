@@ -2,8 +2,6 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Gating;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.AI;
@@ -14,15 +12,8 @@ namespace IntoChat.OS.Modules.AI.Agents.Tools;
 internal static class ToolApproval
 {
     private static readonly TimeSpan ApprovalTimeout = TimeSpan.FromMinutes(5);
-    private static readonly ConcurrentDictionary<string, byte> TrustedConversations = new(StringComparer.Ordinal);
-    private static readonly string[] ReadOnlyShellPrefixes =
-    [
-        "git status", "git diff", "git log", "git show", "git branch",
-        "dotnet --info", "dotnet --version", "dotnet --list-sdks", "dotnet --list-runtimes",
-        "Airesoft.DisAsm", "dumpbin", "ilspycmd", "where ", "which ", "ls", "dir", "Get-ChildItem", "Get-Content"
-    ];
-
-    public static ISessionWriteTrustHook SessionWriteTrustHook { get; } = new ConversationSessionWriteTrustHook();
+    private static readonly TimeSpan SessionTrustTtl = TimeSpan.FromMinutes(30);
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> TrustedConversations = new(StringComparer.Ordinal);
 
     public static AITool WithApprovalIfNeeded(AIFunction tool, bool readOnly, bool requireApprovalForWrites)
     {
@@ -53,12 +44,19 @@ internal static class ToolApproval
     {
         if (!string.IsNullOrWhiteSpace(conversationKey))
         {
-            _ = TrustedConversations.TryAdd(conversationKey.Trim(), 1);
+            TrustedConversations[conversationKey.Trim()] = DateTimeOffset.UtcNow.Add(SessionTrustTtl);
         }
     }
 
     public static bool HasSessionTrust(string? conversationKey)
-        => !string.IsNullOrWhiteSpace(conversationKey) && TrustedConversations.ContainsKey(conversationKey.Trim());
+    {
+        if (string.IsNullOrWhiteSpace(conversationKey)) { return false; }
+        var key = conversationKey.Trim();
+        if (!TrustedConversations.TryGetValue(key, out var expiresAt)) { return false; }
+        if (expiresAt > DateTimeOffset.UtcNow) { return true; }
+        _ = TrustedConversations.TryRemove(key, out _);
+        return false;
+    }
 
     public static void RevokeSessionTrust(string conversationKey)
     {
@@ -69,19 +67,14 @@ internal static class ToolApproval
     }
 
     public static bool IsReadOnlyShellCommand(string? command)
-    {
-        if (string.IsNullOrWhiteSpace(command)) { return false; }
-        var trimmed = command.Trim();
-        if (trimmed.Contains('>', StringComparison.Ordinal) || trimmed.Contains("&&", StringComparison.Ordinal) || trimmed.Contains(';', StringComparison.Ordinal) || trimmed.Contains('|', StringComparison.Ordinal))
-        {
-            return false;
-        }
+        => ToolApprovalGuards.IsReadOnlyShellCommand(command);
 
-        return ReadOnlyShellPrefixes.Any(prefix => trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-    }
+    public static string? EvaluateHardGuard(AIFunction function, AIFunctionArguments? arguments)
+        => ToolApprovalGuards.EvaluateHardGuard(function.Name, ReadCommandArgument(arguments), ReadStringArgument(arguments, "path"));
 
     public static bool RequiresTierTwoApproval(AIFunction function, AIFunctionArguments? arguments, string? conversationKey)
     {
+        if (EvaluateHardGuard(function, arguments) is not null) { return true; }
         if (HasSessionTrust(conversationKey)) { return false; }
         var name = function.Name;
         if (name is "fs_write" or "fs_edit") { return true; }
@@ -97,15 +90,22 @@ internal static class ToolApproval
         IServiceProvider? services, string brainId, string conversationKey, FunctionCallContent call, AIFunctionArguments? arguments, CancellationToken ct)
     {
         if (ResolveConfirmations(services, new BrainId(brainId)) is not { } confirmations) { return false; }
+        var hardGuardReason = ToolApprovalGuards.EvaluateHardGuard(call.Name, ReadCommandArgument(arguments), ReadStringArgument(arguments, "path"));
+        string[] options = hardGuardReason is not null
+            ? ["Approve once"]
+            : ["Approve once", "Approve for session (this workspace)"];
+        var body = hardGuardReason is not null
+            ? $"{BuildTierTwoSummary(call.Name, arguments)}\n\n[Hard Guard] {hardGuardReason}"
+            : BuildTierTwoSummary(call.Name, arguments);
         var plan = ConfirmationPlan.Ask(
-            $"tier2:{Guid.NewGuid():N}"[..32], $"Approve {call.Name}?", ["Approve once", "Approve for session (this workspace)"],
-            recommended: 0, body: BuildTierTwoSummary(call.Name, arguments), targetLabel: call.Name, kind: "tier2.write-exec", subject: call.Name);
+            $"tier2:{Guid.NewGuid():N}"[..32], $"Approve {call.Name}?", options,
+            recommended: 0, body: body, targetLabel: call.Name, kind: "tier2.write-exec", subject: call.Name);
         var clock = services?.GetService<TimeProvider>() ?? TimeProvider.System;
         using var timeoutCts = new CancellationTokenSource(ApprovalTimeout, clock);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var result = await confirmations.Confirm(plan, linkedCts.Token).ConfigureAwait(false);
         var approved = result is { Approved: true, Skipped: false, Outcome: ConfirmationOutcome.Approved, Approver.IsHuman: true };
-        if (approved && result.SelectedOptionIndex == 1) { GrantSessionTrust(conversationKey); }
+        if (approved && hardGuardReason is null && result.SelectedOptionIndex == 1) { GrantSessionTrust(conversationKey); }
         return approved;
     }
 
@@ -162,11 +162,5 @@ internal static class ToolApproval
             return new AwaitedConfirmations(proxies.Get<IConfirmationRequests>(id), proxies.Get<IConfirmationInbox>(id), policy, services?.GetService<ApprovalWaiters>(), services?.GetService<TimeProvider>());
         }
         catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
-    }
-
-    private sealed class ConversationSessionWriteTrustHook : ISessionWriteTrustHook
-    {
-        public ValueTask<bool> IsSessionTrustedAsync(NeuronId storageNeuron, WritePlan plan, string conversationKey, CancellationToken ct = default)
-            => ValueTask.FromResult(HasSessionTrust(conversationKey));
     }
 }

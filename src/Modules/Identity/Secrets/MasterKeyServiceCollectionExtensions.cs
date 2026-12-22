@@ -5,6 +5,7 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Sealing;
 using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Contracts;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Vault;
 using DigitalBrain.Runtime.Orleans;
@@ -34,7 +35,11 @@ public static class MasterKeyServiceCollectionExtensions
         services.AddOptions<MasterKeyOptions>().BindConfiguration(MasterKeyOptions.SectionName)
             .Validate<IConfiguration>(static (options, config) =>
             {
-                if (IntoChatOSNames.IsSovereignTopology(config[IntoChatOSNames.TopologyKey])) { return true; }
+                if (IntoChatOSNames.IsSovereignTopology(config[IntoChatOSNames.TopologyKey])
+                    || IntoChatOSNames.UsesLocalModuleDefaults(config[IntoChatOSNames.TopologyKey]))
+                {
+                    return true;
+                }
                 var custodyRaw = config[IntoChatOSNames.CustodyConfigurationKey];
                 if (!string.IsNullOrWhiteSpace(custodyRaw)
                     && Enum.TryParse<MasterKeyCustodyKind>(custodyRaw, ignoreCase: true, out var kind)
@@ -59,7 +64,6 @@ public static class MasterKeyServiceCollectionExtensions
                 ? new MasterKeyWrapper(custody)
                 : new MasterKeyWrapper(custody, Encoding.UTF8.GetBytes(master));
         });
-        services.TryAddSingleton<ILegacyBrainKeyReader>(static sp => new BrainStorageLegacyKeyReader(sp.GetService<BrainStorageKeys>()));
         services.TryAddSingleton(static sp => new LocalSecretSealer(
             sp.GetRequiredService<IMasterKeyCustody>(),
             sp.GetRequiredService<MasterKeyWrapper>(),
@@ -86,7 +90,7 @@ public static class MasterKeyServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(sp => new LocalVaultPort(
-            (contract, key) => SiloNeurons.Get(sp, contract, key),
+            (contract, key) => SiloNeurons.Get(sp, contract, PlainNeuronContracts.IdOf(contract, key)),
             sp.GetRequiredService<IMasterKeyCustody>(),
             sp.GetService<IConfiguration>(),
             sp.GetService<EdgeAuthority>(),
@@ -135,12 +139,6 @@ public static class MasterKeyServiceCollectionExtensions
 
         var vault = SiloNeurons.Get<IVault>(services, IVault.Key(owner));
         return await edge.AsKernel(BrainId.Kernel, () => vault.Values()).ConfigureAwait(false);
-    }
-
-    private sealed class BrainStorageLegacyKeyReader(BrainStorageKeys? keys) : ILegacyBrainKeyReader
-    {
-        public Task<byte[]?> TryGetExistingAsync(string brainId, CancellationToken cancellationToken = default)
-            => keys is null ? Task.FromResult<byte[]?>(null) : keys.TryGetExisting(brainId, cancellationToken);
     }
 
     private sealed class EmptyCallerAmbient : ICallerAmbient

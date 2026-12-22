@@ -11,6 +11,7 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
 {
     private readonly IOptions<ArtCraftModuleOptions> _options;
     private readonly NativeFigCraftEngine _nativeFigCraft = new();
+    private readonly NativeGridCraftEngine _nativeGridCraft = new();
     private readonly Backends.IStudio3dBackend[] _backends3d;
     private readonly Backends.IStudio3dDocumentSink? _documentSink;
     private readonly Backends.IProcess3dCommandRunner? _processRunner;
@@ -91,6 +92,10 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
             && NativeCliStudioBackend.TryResolveCliBinary(descriptor.CliBinary, out var cliPath))
         {
             return new NativeCliStudioBackend(Id.Brain, studio, descriptor, cliPath, webPath, _options.Value.WorkspaceMountRoot, _processRunner);
+        }
+        if (string.Equals(studio.Value, "gridcraft", StringComparison.OrdinalIgnoreCase))
+        {
+            return new NativeGridCraftBackend(Id.Brain, studio, descriptor, webPath, _options.Value.WorkspaceMountRoot, _nativeGridCraft);
         }
         throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
     }

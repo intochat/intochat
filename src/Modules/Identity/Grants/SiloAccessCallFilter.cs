@@ -1,8 +1,8 @@
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Host.Persistence;
 
 namespace IntoChat.OS.Modules.Identity.Grants;
 
@@ -11,8 +11,6 @@ public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomi
     private static readonly (Type Contract, string Method)[] Callerless =
     [
         (typeof(IRemindable), nameof(IRemindable.ReceiveReminder)),
-        (typeof(INeuronHostCatalog), nameof(INeuronHostCatalog.HostType)),
-        (typeof(ICompiledTypeTable), nameof(ICompiledTypeTable.HostType)),
     ];
 
     private readonly ICallerAmbient _callerAmbient = callerAmbient ?? throw new ArgumentNullException(nameof(callerAmbient));
@@ -24,21 +22,21 @@ public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomi
 
         if (IsInSiloGrainTimerTick(context))
         {
-            using (SiloOrigin.Enter()) { await context.Invoke(); }
+            await context.Invoke();
             return;
         }
 
-        if (!SiloOrigin.IsCurrent)
-        {
-            throw new UnauthorizedAccessException($"'{Name(context)}' was not sent by this silo process: an OS silo has no external callers.");
-        }
-
-        if (IsOrleansPlumbing(context)) { await context.Invoke(); return; }
+        if (IsOrleansPlumbing(context) || IsDigitalBrainInfrastructureGrain(context)) { await context.Invoke(); return; }
 
         RequireAdmitted(context);
-        if (context.Grain is not INeuronHost) { AuthorizeGrainCall(context); }
+        AuthorizeGrainCall(context);
         await context.Invoke();
     }
+
+    private static bool IsDigitalBrainInfrastructureGrain(IIncomingGrainCallContext context)
+        => context.InterfaceMethod.DeclaringType is { } contract
+            && (contract == typeof(INeuronPersistentStateGrain)
+                || contract.Assembly == typeof(OrleansBrainFactory).Assembly);
 
     private static bool IsSystemGrain(IIncomingGrainCallContext context)
     {

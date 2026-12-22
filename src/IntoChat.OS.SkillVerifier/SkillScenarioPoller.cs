@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;

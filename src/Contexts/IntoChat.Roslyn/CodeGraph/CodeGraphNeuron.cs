@@ -1,5 +1,7 @@
+using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Sandbox.Wire;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
@@ -21,15 +23,27 @@ internal sealed class CodeGraphNeuron(
     private (string[]? AllowedRoots, Dictionary<string, string>? Repositories) ResolveConfig()
     {
         var current = (options ?? services?.GetService(typeof(IOptions<RoslynModuleOptions>)) as IOptions<RoslynModuleOptions>)?.Value;
-        if (current is null)
-        {
-            return (null, null);
-        }
-
-        var roots = current.AllowedRoots is { Length: > 0 } ? current.AllowedRoots : null;
-        var repos = current.Repositories is { Count: > 0 }
+        var roots = current?.AllowedRoots is { Length: > 0 } ? current.AllowedRoots : null;
+        var repos = current?.Repositories is { Count: > 0 }
             ? new Dictionary<string, string>(current.Repositories, StringComparer.OrdinalIgnoreCase)
             : null;
+
+        if ((roots is null || repos is null) && services?.GetService(typeof(IConfiguration)) is IConfiguration config)
+        {
+            var section = config.GetSection(ModuleConfiguration.ModuleOptionsSection(RoslynModule.ManifestName));
+            roots ??= [.. section.GetSection("AllowedRoots").GetChildren().Select(static c => c.Value).Where(static v => !string.IsNullOrWhiteSpace(v))!];
+            if (roots.Length == 0) { roots = null; }
+            if (repos is null)
+            {
+                var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var child in section.GetSection("Repositories").GetChildren())
+                {
+                    if (!string.IsNullOrWhiteSpace(child.Value)) { dict[child.Key] = child.Value; }
+                }
+                if (dict.Count > 0) { repos = dict; }
+            }
+        }
+
         return (roots, repos);
     }
 

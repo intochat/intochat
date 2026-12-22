@@ -1,0 +1,241 @@
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Components;
+using Orleans;
+using Orleans.Runtime;
+
+namespace IntoChat.OS.Host.Runtime;
+
+[GenerateSerializer, Immutable, Alias("db.access.caller")]
+public sealed class HostCallerWire
+{
+    public const byte ActorPerson = 0;
+    public const byte ActorAgent = 1;
+    public const byte ActorApp = 2;
+    public const byte ActorModule = 3;
+    public const byte ActorScheduler = 4;
+    public const byte ActorKernel = 5;
+
+    [Id(0)] public byte Actor;
+    [Id(1)] public string? Principal;
+    [Id(2)] public string? Account;
+    [Id(3)] public string? Name;
+    [Id(4)] public string Brain = string.Empty;
+    [Id(5)] public string? Conversation;
+    [Id(6)] public string? Via;
+    [Id(7)] public bool Inside;
+    [Id(8)] public string? Component;
+
+    public const byte AgencyDirect = 0;
+    public const byte AgencyOwnerSurface = 1;
+    public const byte AgencyDelegated = 2;
+    public const byte AgencyApp = 3;
+    public const byte AgencyPlatform = 4;
+
+    [Id(9)] public byte Standing;
+    [Id(10)] public byte? Agency;
+    [Id(11)] public string? AgencyName;
+    [Id(12)] public bool AgencyOwnerPresentOrigin;
+    [Id(13)] public string[]? AgencyActs;
+}
+
+internal static class HostInProcessCallerScope
+{
+    private const string RequestContextKey = "db.internal.inprocess_scope";
+    private const string EdgeRequestContextKey = "db.internal.edge_scope";
+    private static readonly string ProcessSecretToken = Guid.NewGuid().ToString("N");
+    private static readonly string EdgeSecretToken = Guid.NewGuid().ToString("N");
+    private static readonly AsyncLocal<bool> LocalActive = new();
+    private static readonly AsyncLocal<bool> LocalEdgeActive = new();
+
+    public static bool IsActive => string.Equals(RequestContext.Get(RequestContextKey) as string, ProcessSecretToken, StringComparison.Ordinal);
+
+    public static bool IsEdgeActive => IsActive
+        || string.Equals(RequestContext.Get(EdgeRequestContextKey) as string, EdgeSecretToken, StringComparison.Ordinal);
+
+    public static IDisposable Enter()
+    {
+        var prior = RequestContext.Get(RequestContextKey);
+        var priorLocal = LocalActive.Value;
+        RequestContext.Set(RequestContextKey, ProcessSecretToken);
+        LocalActive.Value = true;
+        return new Scope(RequestContextKey, prior, LocalActive, priorLocal);
+    }
+
+    public static IDisposable EnterEdge()
+    {
+        var prior = RequestContext.Get(EdgeRequestContextKey);
+        var priorLocal = LocalEdgeActive.Value;
+        RequestContext.Set(EdgeRequestContextKey, EdgeSecretToken);
+        LocalEdgeActive.Value = true;
+        return new Scope(EdgeRequestContextKey, prior, LocalEdgeActive, priorLocal);
+    }
+
+    private sealed class Scope(string key, object? prior, AsyncLocal<bool> local, bool priorLocal) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (prior is null) { RequestContext.Remove(key); }
+            else { RequestContext.Set(key, prior); }
+            local.Value = priorLocal;
+        }
+    }
+}
+
+internal sealed class OrleansCallerAmbient : ICallerCarrier
+{
+    internal const string Key = "db.access.caller";
+
+    public static OrleansCallerAmbient Instance { get; } = new();
+
+    public Caller? Current => RequestContext.Get(Key) is HostCallerWire wire ? Read(wire) : null;
+
+    public bool IsKernelActive => HostInProcessCallerScope.IsActive && Current?.Actor is null or Actor.Kernel;
+
+    public IDisposable Enter(Caller? caller)
+    {
+        var previous = RequestContext.Get(Key);
+        Set(caller is null ? null : Write(caller));
+        IDisposable? scope = caller?.Actor is Actor.Kernel or Actor.Module or Actor.Scheduler
+            ? HostInProcessCallerScope.Enter()
+            : caller is not null
+                ? HostInProcessCallerScope.EnterEdge()
+                : null;
+        return new Restore(previous, scope);
+    }
+
+    public IDisposable EnterKernelScope(bool clearCaller)
+    {
+        var scope = HostInProcessCallerScope.Enter();
+        if (!clearCaller) { return scope; }
+        var previous = RequestContext.Get(Key);
+        RequestContext.Remove(Key);
+        return new ClearRestore(scope, previous);
+    }
+
+    internal static Caller? Read(HostCallerWire? wire)
+    {
+        if (wire is null) { return null; }
+        var brain = BrainId.TryParseUserOrSystem(wire.Brain, out var parsed) ? parsed : new BrainId(wire.Brain);
+        var actor = ReadActor(wire);
+        NeuronId? via = string.IsNullOrEmpty(wire.Via) ? null : NeuronId.Parse(wire.Via);
+        ComponentId? component = string.IsNullOrEmpty(wire.Component) ? null : new ComponentId(wire.Component);
+        var standing = Enum.IsDefined(typeof(Standing), (int)wire.Standing) ? (Standing)wire.Standing : Standing.None;
+        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, component, standing: standing, agency: ReadAgency(wire));
+    }
+
+    private static Actor ReadActor(HostCallerWire wire) => wire.Actor switch
+    {
+        0 => new Actor.Person(wire.Principal ?? string.Empty, wire.Account ?? string.Empty),
+        1 => new Actor.Agent(new Actor.Person(wire.Principal ?? string.Empty, wire.Account ?? string.Empty)),
+        2 => new Actor.App(wire.Name ?? string.Empty, new Actor.Person(wire.Principal ?? string.Empty, wire.Account ?? string.Empty)),
+        3 => new Actor.Module(wire.Name ?? string.Empty),
+        4 => new Actor.Scheduler(),
+        5 => new Actor.Kernel(),
+        _ => new Actor.Person(wire.Principal ?? string.Empty, wire.Account ?? string.Empty),
+    };
+
+    private static Agency? ReadAgency(HostCallerWire wire) => wire.Agency switch
+    {
+        HostCallerWire.AgencyDirect => new Agency.Direct(),
+        HostCallerWire.AgencyOwnerSurface when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.OwnerSurface(wire.AgencyName),
+        HostCallerWire.AgencyDelegated when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.Delegated(wire.AgencyName, wire.AgencyOwnerPresentOrigin, wire.AgencyActs ?? []),
+        HostCallerWire.AgencyApp when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.App(wire.AgencyName),
+        HostCallerWire.AgencyPlatform => new Agency.Platform(),
+        _ => null,
+    };
+
+    internal static void ForgetAuthority(HostCallerWire wire)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        wire.Standing = (byte)Standing.None;
+        var person = wire.Actor == HostCallerWire.ActorPerson;
+        wire.Agency = person ? HostCallerWire.AgencyDelegated : null;
+        wire.AgencyName = person ? "cluster-client" : null;
+        wire.AgencyOwnerPresentOrigin = false;
+        wire.AgencyActs = null;
+    }
+
+    internal static void DelegateTo(HostCallerWire wire, string @delegate)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        wire.Agency = HostCallerWire.AgencyDelegated;
+        wire.AgencyName = @delegate;
+        wire.AgencyOwnerPresentOrigin = false;
+        wire.AgencyActs = null;
+    }
+
+    internal static HostCallerWire Write(Caller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var wire = new HostCallerWire
+        {
+            Brain = caller.Brain.Value,
+            Conversation = caller.Conversation,
+            Via = caller.Via?.ToString(),
+            Inside = caller.Inside,
+            Component = caller.Component?.Value,
+            Standing = (byte)caller.Standing,
+        };
+        WriteAgency(wire, caller.Agency);
+        WriteActor(wire, caller.Actor);
+        return wire;
+    }
+
+    private static void WriteAgency(HostCallerWire wire, Agency? agency)
+    {
+        switch (agency)
+        {
+            case Agency.Direct: wire.Agency = HostCallerWire.AgencyDirect; break;
+            case Agency.OwnerSurface surface: wire.Agency = HostCallerWire.AgencyOwnerSurface; wire.AgencyName = surface.Surface; break;
+            case Agency.Delegated delegated:
+                wire.Agency = HostCallerWire.AgencyDelegated;
+                wire.AgencyName = delegated.Delegate;
+                wire.AgencyOwnerPresentOrigin = delegated.OwnerPresentOrigin;
+                wire.AgencyActs = delegated.Acts.Count == 0 ? null : [.. delegated.Acts];
+                break;
+            case Agency.App app: wire.Agency = HostCallerWire.AgencyApp; wire.AgencyName = app.Key; break;
+            case Agency.Platform: wire.Agency = HostCallerWire.AgencyPlatform; break;
+        }
+    }
+
+    private static void WriteActor(HostCallerWire wire, Actor actor)
+    {
+        switch (actor)
+        {
+            case Actor.Person person: wire.Actor = 0; wire.Principal = person.Principal; wire.Account = person.Account; break;
+            case Actor.Agent agent: wire.Actor = 1; wire.Principal = agent.For.Principal; wire.Account = agent.For.Account; break;
+            case Actor.App app: wire.Actor = 2; wire.Name = app.Key; wire.Principal = app.For.Principal; wire.Account = app.For.Account; break;
+            case Actor.Module module: wire.Actor = 3; wire.Name = module.Id; break;
+            case Actor.Scheduler: wire.Actor = 4; break;
+            case Actor.Kernel: wire.Actor = 5; break;
+            default: wire.Actor = 255; break;
+        }
+    }
+
+    private static void Set(HostCallerWire? wire)
+    {
+        if (wire is null) { RequestContext.Remove(Key); }
+        else { RequestContext.Set(Key, wire); }
+    }
+
+    private sealed class Restore(object? previous, IDisposable? scope) : IDisposable
+    {
+        public void Dispose()
+        {
+            scope?.Dispose();
+            if (previous is null) { RequestContext.Remove(Key); }
+            else { RequestContext.Set(Key, previous); }
+        }
+    }
+
+    private sealed class ClearRestore(IDisposable scope, object? previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (previous is null) { RequestContext.Remove(Key); }
+            else { RequestContext.Set(Key, previous); }
+            scope.Dispose();
+        }
+    }
+}

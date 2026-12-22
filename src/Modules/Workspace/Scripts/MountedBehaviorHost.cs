@@ -119,12 +119,25 @@ internal sealed class MountedBehaviorBrain(
     private TaskCompletionSource? _readyTcs;
 
     public BrainId Id => host.BrainId;
+    public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.GetSynapsesAsync(ct); }
+    public ValueTask MountAsync(INeuron neuron, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.MountAsync(neuron, ct); }
+    public ValueTask UnmountAsync(NeuronId id, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.UnmountAsync(id, ct); }
+    public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.ConnectAsync(synapse, ct); }
+    public ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.DisconnectAsync(id, ct); }
+    public ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.SendAsync(signal, ct); }
+    public ValueTask<Impulse<TReply>> AskAsync<TReply>(Signal request, CancellationToken ct = default) where TReply : Signal { using var s = EnterCallerScope(); return host.Brain.AskAsync<TReply>(request, ct); }
+    public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(Signal signal, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.PropagateAsync(signal, ct); }
+    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal { using var s = EnterCallerScope(); return host.Brain.On<TSignal>(ct); }
+    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(NeuronTarget source, CancellationToken ct = default) where TSignal : Signal { using var s = EnterCallerScope(); return host.Brain.On<TSignal>(source, ct); }
+    public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(INeuron source, CancellationToken ct = default) where TSignal : Signal { using var s = EnterCallerScope(); return host.Brain.On<TSignal>(source, ct); }
+    public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default) { using var s = EnterCallerScope(); return host.Brain.LearnAsync(cause, outcome, ct); }
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     public void SetReadySignal(TaskCompletionSource readyTcs) => _readyTcs = readyTcs;
     public IDisposable? EnterCallerScope() => edge is not null && caller is not null ? edge.Enter(caller) : null;
     public T Get<T>() where T : class { EnsureScopedContract(typeof(T)); using var s = EnterCallerScope(); return host.Brain.Get<T>(); }
     public T Get<T>(string key) where T : class { EnsureScopedContract(typeof(T)); using var s = EnterCallerScope(); return host.Brain.Get<T>(key); }
     public T Get<T>(NeuronId id) where T : class { EnsureScopedContract(typeof(T)); using var s = EnterCallerScope(); return host.Brain.Get<T>(id); }
-    public ValueTask Publish<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal { using var s = EnterCallerScope(); return host.Brain.Publish(signal, ct); }
+    public async ValueTask Publish<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal { using var s = EnterCallerScope(); _ = await host.Brain.SendAsync(signal, ct).ConfigureAwait(false); }
 
     public IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(string? from = null, CancellationToken ct = default) where TSignal : Signal
         => StreamTypedAsync<TSignal>(from, ct);

@@ -143,7 +143,7 @@ public sealed class ReminderFacts(TimeFixture fixture)
         }, timeout: TimeSpan.FromSeconds(10), ct: ct);
         var before = await control.NextDeliveryAsync(ct);
 
-        await runtime.Deactivate(id);
+        await runtime.Deactivate(id, ct);
         await CollectIdleActivations(runtime.Services, ct);
         await AsyncWait.EventuallyAsync(() =>
         {

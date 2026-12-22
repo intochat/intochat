@@ -4,7 +4,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel.Testing;
 using IntoChat.OS.Host.Kernel;
@@ -34,7 +33,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
         string[] types = type is null ? await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken) : [type];
         foreach (var each in types)
         {
-            foreach (var instance in await grains.GetGrain<IInstanceDirectory>(InstanceDirectoryKey.Of(brain, each)).List().WaitAsync(cancellationToken))
+            foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{each}").List().WaitAsync(cancellationToken))
             { yield return instance; }
         }
     }
@@ -49,7 +48,7 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
         }
 
         using var asKernel = (services?.GetService(typeof(DigitalBrain.Access.EdgeAuthority)) as DigitalBrain.Access.EdgeAuthority)?.EnterKernel(BrainId.Kernel);
-        return await grains.GetGrain<ICompiledTypeTable>(TypeTableKey.NoBrain).List().WaitAsync(cancellationToken).ConfigureAwait(false);
+        return await grains.GetGrain<ICompiledTypeTable>("_").List().WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<string[]> Brains(CancellationToken cancellationToken = default)
@@ -62,10 +61,13 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
     }
 
     public Task<ObservedWire[]> Wires(CancellationToken cancellationToken = default)
-        => SynapseObservation.List(services, BrainScope.CurrentId(), cancellationToken);
+        => Task.FromResult(Array.Empty<ObservedWire>());
 
-    public IAsyncEnumerable<SignalDelivery> Deliveries(CancellationToken cancellationToken = default)
-        => SynapseObservation.Deliveries(services, BrainScope.CurrentId(), cancellationToken);
+    public async IAsyncEnumerable<SignalDelivery> Deliveries([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
 
     public Task<BrainInstance[]> Running(CancellationToken cancellationToken = default)
         => Task.FromResult(Array.Empty<BrainInstance>());
@@ -76,14 +78,14 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         var brain = BrainScope.CurrentId();
         if (!BrainKey.BelongsTo(key, brain)) { throw new UnauthorizedAccessException($"'{key}' is not in the caller's brain."); }
-        return grains.GetGrain<IInstanceDirectory>(InstanceDirectoryKey.Of(brain, type)).Retire(key).WaitAsync(cancellationToken);
+        return grains.GetGrain<IInstanceDirectory>($"{brain}/{type}").Retire(key).WaitAsync(cancellationToken);
     }
 
     public async Task<System.Text.Json.JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default)
     {
-        var hostType = KernelInvocationSink.HostTypeOfLoaded(id.Type) ?? KernelTestHooks.BrainAffineHost;
-        var host = grains.GetGrain<DigitalBrain.Runtime.Orleans.Hosting.INeuronHost>(Orleans.Runtime.GrainId.Create(hostType, id.ToString()));
-        return await host.InspectState(cancellationToken).ConfigureAwait(false);
+        var stateGrain = grains.GetGrain<IntoChat.OS.Host.Persistence.INeuronPersistentStateGrain>(id.ToString());
+        var envelope = await stateGrain.ReadAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        return envelope?.JsonPayload is { Length: > 0 } json ? System.Text.Json.JsonElement.Parse(json) : null;
     }
 
     public Task<Feature[]> Features(string brain, CancellationToken cancellationToken = default)

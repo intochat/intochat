@@ -325,7 +325,7 @@ public sealed class RoslynSandboxBridgeFacts
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient("SandboxKernel"),
                 sp.GetRequiredService<IConfiguration>(),
                 sp.GetRequiredService<ILogger<AppSandboxHost>>()));
-            builder.Services.AddSingleton<SandboxScriptCompiler>();
+            builder.Services.AddSingleton(_ => SandboxScriptCompiler.Shared);
             builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(
                 loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
                 explicitSandboxRoots: allowedRoots,

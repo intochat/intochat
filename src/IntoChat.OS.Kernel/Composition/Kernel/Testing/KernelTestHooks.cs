@@ -31,7 +31,10 @@ public static class KernelTestHooks
         => (await Grains(services).GetGrain<IManagementGrain>(0).GetActiveGrains(grain.Type, cancellationToken)).Contains(grain);
 
     public static IInvocationSink HostSink(IServiceProvider services, string hostType = BrainAffineHost)
-        => new CallerlessSink(Grains(services), hostType);
+    {
+        _ = hostType;
+        return services.GetRequiredService<IInvocationSink>();
+    }
 
     public static IServiceCollection ShareGrains(this IServiceCollection target, IServiceProvider brain)
     {
@@ -44,22 +47,5 @@ public static class KernelTestHooks
     {
         ArgumentNullException.ThrowIfNull(services);
         return services.GetRequiredService<IGrainFactory>();
-    }
-
-    private sealed class CallerlessSink(IGrainFactory grains, string hostType) : IInvocationSink
-    {
-        private readonly OrleansNeuronDispatcher _dispatcher = new(grains);
-
-        public Task<JsonElement?> Invoke(DigitalBrain.NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
-            => OrleansNeuronDispatcher.InvokeAsync(_dispatcher.ResolveFixedHost(target, hostType), call, continueOnCapturedContext: true, cancellationToken: cancellationToken);
-
-        public Task Post(DigitalBrain.NeuronId target, RuntimeInvocation call)
-            => OrleansNeuronDispatcher.PostAsync(_dispatcher.ResolveFixedHost(target, hostType), call, continueOnCapturedContext: true);
-
-        public async IAsyncEnumerable<JsonElement> Stream(DigitalBrain.NeuronId target, RuntimeInvocation call, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            var resolved = _dispatcher.ResolveFixedHost(target, hostType);
-            await foreach (var item in resolved.Host.Stream(call, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(true)) { yield return item; }
-        }
     }
 }

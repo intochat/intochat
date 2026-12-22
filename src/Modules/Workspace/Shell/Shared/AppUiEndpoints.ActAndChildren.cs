@@ -29,7 +29,7 @@ internal static partial class AppUiEndpoints
         MaxRetryAttempts = 1,
         Delay = TimeSpan.FromMilliseconds(50),
         BackoffType = DelayBackoffType.Constant,
-        ShouldHandle = new PredicateBuilder().Handle<TimeoutException>().Handle<BrainUnavailableException>(),
+        ShouldHandle = new PredicateBuilder().Handle<TimeoutException>(),
     })
     .Build();
 
@@ -177,7 +177,7 @@ internal static partial class AppUiEndpoints
             return ErrorJson(StatusCodes.Status404NotFound, $"{neuron} shows no child '{path}'.", refused.Reason);
         }
         catch (ActivationRefusedException refused) { return ErrorJson(StatusCodes.Status409Conflict, $"{path} of {neuron} refused the read.", refused.Reason); }
-        catch (Exception error) when (error is TimeoutException or BrainUnavailableException)
+        catch (Exception error) when (error is TimeoutException)
         {
             if (logger is not null) { LogChildTransientFailure(logger, error, path, neuron); }
             return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The component is temporarily unavailable. Refresh before retrying.", "TransientUnavailable");

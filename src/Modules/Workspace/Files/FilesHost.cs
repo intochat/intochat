@@ -11,20 +11,25 @@ namespace IntoChat.OS.Modules.Apps;
 
 internal sealed partial class FilesHost(
     IServiceProvider services,
-    DigitalBrain.Kernel.IClusterListeners listeners,
     ILogger<FilesHost> logger) : BackgroundService
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new(StringComparer.Ordinal);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await using var subscription = await listeners.Listen<Activated>(nameof(FilesHost), (publisher, _, _) =>
-        {
-            var brain = publisher.Brain.Value;
-            _ = Task.Run(() => EnsureAsync(brain), CancellationToken.None);
-            return Task.CompletedTask;
-        });
         _ = Task.Run(() => EnsureAsync("owner"), stoppingToken);
+        if (services.GetService<IBrain>() is { } brain)
+        {
+            await foreach (var impulse in brain.On<Activated>(stoppingToken).ConfigureAwait(false))
+            {
+                if (impulse.Source is { } publisher)
+                {
+                    var brainId = publisher.Brain.Value;
+                    _ = Task.Run(() => EnsureAsync(brainId), CancellationToken.None);
+                }
+            }
+            return;
+        }
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var registration = stoppingToken.Register(static state => ((TaskCompletionSource)state!).TrySetResult(), stopped);
         await stopped.Task.ConfigureAwait(false);

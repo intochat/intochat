@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Connections.OAuth;
 using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Connections;
 using IntoChat.OS.Host.Modules;

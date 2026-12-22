@@ -165,7 +165,7 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
     private T? OptionalNeuron<T>(string key) where T : class
     {
         var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+        return type is not null && Context.ClassOf(type) is not null ? Get<T>(key) : null;
     }
 
     private async Task RunAndSetQueryResultAsync(string source, string queryText, string preferredChartKind)

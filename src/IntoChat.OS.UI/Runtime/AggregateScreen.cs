@@ -1,6 +1,5 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;

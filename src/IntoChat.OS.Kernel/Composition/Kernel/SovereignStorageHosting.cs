@@ -2,10 +2,10 @@ using DigitalBrain.Hosting;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Modules;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Azure;
 using DigitalBrain.State;
 using IntoChat.OS.Host.Cluster;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Persistence;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.Infrastructure.Storage;
@@ -24,13 +24,15 @@ namespace IntoChat.OS.Kernel.Composition.Kernel;
 internal static class SovereignStorageHosting
 {
     public static bool IsCloud(IServiceCollection services)
-        => services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ImplementationInstance is CloudProfile);
+    {
+        _ = services;
+        return false;
+    }
 
     public static void PreConfigureSiloJournaling(ISiloBuilder silo)
     {
         ArgumentNullException.ThrowIfNull(silo);
-        if (IsCloud(silo.Services)
-            || silo.Services.Any(static d => d.ServiceType == typeof(SovereignJournalingPreConfigured)))
+        if (silo.Services.Any(static d => d.ServiceType == typeof(SovereignJournalingPreConfigured)))
         {
             return;
         }
@@ -53,7 +55,6 @@ internal static class SovereignStorageHosting
     public static void ConfigureSovereignOrleansStores(IServiceCollection services, IConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (IsCloud(services)) { BindCloudBlobClients(services); return; }
 
         var home = ResolveOrRegisterHome(services, configuration);
         if (services.All(static d => d.ServiceType != typeof(SqliteBrainStateStore)))
@@ -65,7 +66,19 @@ internal static class SovereignStorageHosting
                 new BrainStateDataProtectionRepository(sp.GetRequiredService<SqliteBrainStateStore>()));
         }
 
-        RegisterSqliteGrainStores(services, ResolvePlatformStoreNames(services));
+        if (configuration is not null && !string.IsNullOrWhiteSpace(BrainHosting.ResolvePostgresConnectionString(configuration)))
+        {
+            return;
+        }
+
+        RegisterSqliteGrainStores(services, new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Default",
+            IntoChatOSNames.PlatformGrainStorage,
+            IntoChatOSNames.ClusterGrainStorage,
+            IntoChatOSNames.GrainState,
+            HostOrleansPostgresExtensions.BrainStateStorageName,
+        });
         _ = services.RemoveAll<IReminderTable>();
         _ = services.AddSingleton<IReminderTable>(static sp => new SqliteReminderTable(sp.GetRequiredService<SqliteBrainStateStore>()));
         AddSqliteClusterMembership(services, configuration);
@@ -74,7 +87,8 @@ internal static class SovereignStorageHosting
     public static void AddSqliteClusterMembership(IServiceCollection services, IConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (IsCloud(services) || IsAspireDevelopmentClustering(services, configuration))
+        if (IsAspireDevelopmentClustering(services, configuration)
+            || (configuration is not null && !string.IsNullOrWhiteSpace(BrainHosting.ResolvePostgresConnectionString(configuration))))
         {
             return;
         }
@@ -89,23 +103,6 @@ internal static class SovereignStorageHosting
         => string.Equals(configuration?["Orleans:Clustering:ProviderType"], "Development", StringComparison.OrdinalIgnoreCase)
             || services.Any(static d => d.ServiceType == typeof(IMembershipTable)
                 && d.ImplementationType?.Name.Contains("Development", StringComparison.OrdinalIgnoreCase) == true);
-
-    private static HashSet<string> ResolvePlatformStoreNames(IServiceCollection services)
-    {
-        var stores = new HashSet<string>(StringComparer.Ordinal) { IntoChatOSNames.PlatformGrainStorage };
-        if (services.LastOrDefault(d => d.ServiceType == typeof(TopologyContext) && !d.IsKeyedService)?.ImplementationInstance is not TopologyContext context)
-        {
-            return stores;
-        }
-
-        foreach (var need in context.Modules.SelectMany(static m => m.Needs)
-            .Where(static n => n.Kind == NeedKind.State && !string.IsNullOrWhiteSpace(n.Name) && n.Name != IntoChatOSNames.ClusterGrainStorage))
-        {
-            _ = stores.Add(need.Name!);
-        }
-
-        return stores;
-    }
 
     private static void RegisterSqliteGrainStores(IServiceCollection services, HashSet<string> stores)
     {
@@ -132,22 +129,6 @@ internal static class SovereignStorageHosting
         var home = SovereignHome.Resolve(configuration ?? new ConfigurationBuilder().Build());
         services.AddSingleton(home);
         return home;
-    }
-
-    private static void BindCloudBlobClients(IServiceCollection services)
-    {
-#if INTOCHAT_OS_AZURE_STORAGE
-        services.AddOptions<Orleans.Configuration.AzureBlobStorageOptions>(IntoChatOSNames.PlatformGrainStorage)
-            .Configure<IOptions<OrleansOptions>>(static (options, module) => options.ContainerName = module.Value.GrainStateContainer);
-        services.AddKeyedSingleton(IntoChatOSNames.GrainState, static (sp, _) =>
-            sp.GetRequiredService<CloudStorageAccount>().Blobs());
-        services.AddKeyedSingleton<Azure.Storage.Blobs.BlobContainerClient>(IntoChatOSNames.GrainState, static (sp, _) =>
-            sp.GetRequiredKeyedService<Azure.Storage.Blobs.BlobServiceClient>(IntoChatOSNames.GrainState).GetBlobContainerClient(
-                sp.GetRequiredService<IOptions<OrleansOptions>>().Value.GrainStateContainer));
-#else
-        _ = services;
-        throw new PlatformNotSupportedException("Azure cloud storage is excluded from this build (IntoChatOSBundleAzureStorage=false).");
-#endif
     }
 
     private sealed class SovereignJournalingPreConfigured;

@@ -56,7 +56,9 @@ public static class StagedKernelArtifacts
     public static string ComputeBuildFingerprint(string entryBinaryPath)
     {
         var info = new FileInfo(entryBinaryPath);
-        var input = $"{info.Name}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        var hostInfo = info.DirectoryName is { Length: > 0 } dir ? new FileInfo(Path.Combine(dir, "IntoChat.OS.Host.dll")) : null;
+        var hostStamp = hostInfo is { Exists: true } ? $"|{hostInfo.Length}|{hostInfo.LastWriteTimeUtc.Ticks}" : string.Empty;
+        var input = $"{info.Name}|{info.Length}|{info.LastWriteTimeUtc.Ticks}{hostStamp}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(input));
         return Convert.ToHexStringLower(hash)[..12];
     }

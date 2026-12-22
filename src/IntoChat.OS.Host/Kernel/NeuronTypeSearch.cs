@@ -3,7 +3,6 @@ using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

@@ -2,11 +2,9 @@ using System.Text.Json;
 using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Engine;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
-using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Signals.Watch;
 using Google.Protobuf;
 using Grpc.Core;
@@ -140,15 +138,25 @@ internal sealed partial class NeuronsGrpcService
     {
         try
         {
-            var journal = services.GetService<IBrainJournalWriter>()
-                ?? throw new NotSupportedException("This host cannot watch plain neurons: it registers no brain journal.");
-            var byAlias = GroupWantedSignals(key, wanted);
-            await foreach (var entry in SignalLog.Live(services, id, [.. byAlias.Keys], "watch/" + Guid.NewGuid().ToString("N"), () => ReplaySignalsAsync(journal, id, key, byAlias, writer, ct), ct))
+            var signalStream = services.GetService<ISignalStream>();
+            if (signalStream is null) { return; }
+            var wantedByType = wanted.ToDictionary(static w => w.Type, static w => w.RequestedName);
+            long seq = 0;
+            await foreach (var impulse in signalStream.SubscribeAsync<Signal>(id.Brain, (NeuronTarget)id, ct))
             {
-                if (!SignalLog.IsGap(entry) && byAlias.TryGetValue(entry.Alias, out var items))
+                if (impulse.Source != id) { continue; }
+                var signalType = impulse.Signal.GetType();
+                if (!wantedByType.TryGetValue(signalType, out var requestedName)) { continue; }
+                var encoded = RuntimeProtocol.SerializeToUtf8Bytes(impulse.Signal, signalType);
+                await writer.WriteAsync(new ProtoSignalEnvelope
                 {
-                    await WritePlainItemsAsync(key, id, items, entry, writer, ct);
-                }
+                    Source = key,
+                    Type = string.IsNullOrWhiteSpace(requestedName) ? signalType.Name : requestedName,
+                    Publisher = id.ToString(),
+                    Sequence = ++seq,
+                    Payload = ByteString.CopyFrom(encoded),
+                    ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                }, ct);
             }
         }
         catch (OperationCanceledException ex) { _ = ex; }
@@ -157,72 +165,5 @@ internal sealed partial class NeuronsGrpcService
             logger.LogDebug(error, "A plain watch of {Source} ended with an error", key);
             _ = writer.TryComplete(error);
         }
-    }
-
-    private static Dictionary<string, List<(string RequestedName, Type Type)>> GroupWantedSignals(string key, (string RequestedName, Type Type)[] wanted)
-    {
-        var byAlias = new Dictionary<string, List<(string RequestedName, Type Type)>>(StringComparer.Ordinal);
-        var validCount = 0;
-        foreach (var item in wanted)
-        {
-            if (!typeof(Signal).IsAssignableFrom(item.Type)) { continue; }
-            validCount++;
-            var alias = SignalLog.Alias(item.Type);
-            if (!byAlias.TryGetValue(alias, out var list)) { byAlias[alias] = list = []; }
-            list.Add(item);
-        }
-
-        if (validCount != wanted.Length)
-        {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, $"{key} is a plain neuron: watch its [Signal] types."));
-        }
-
-        return byAlias;
-    }
-
-    private static async Task ReplaySignalsAsync(
-        IBrainJournalWriter journal,
-        NeuronId id,
-        string key,
-        Dictionary<string, List<(string RequestedName, Type Type)>> byAlias,
-        ChannelWriter<ProtoSignalEnvelope> writer,
-        CancellationToken ct)
-    {
-        foreach (var (alias, items) in byAlias)
-        {
-            if (await SignalLog.Newest(journal, id, alias, ct) is { } retained)
-            {
-                await WritePlainItemsAsync(key, id, items, retained, writer, ct);
-            }
-        }
-    }
-
-    private static async Task WritePlainItemsAsync(
-        string key,
-        NeuronId id,
-        List<(string RequestedName, Type Type)> items,
-        SessionSignal entry,
-        ChannelWriter<ProtoSignalEnvelope> writer,
-        CancellationToken ct)
-    {
-        foreach (var (requestedName, type) in items)
-        {
-            await writer.WriteAsync(PlainEnvelope(key, id, type, requestedName, entry), ct);
-        }
-    }
-
-    private static ProtoSignalEnvelope PlainEnvelope(string key, NeuronId id, Type type, string requestedName, SessionSignal entry)
-    {
-        var decoded = RuntimeProtocol.Deserialize(entry.Payload, type);
-        var encoded = RuntimeProtocol.SerializeToUtf8Bytes(decoded, type);
-        return new()
-        {
-            Source = key,
-            Type = string.IsNullOrWhiteSpace(requestedName) ? type.Name : requestedName,
-            Publisher = id.ToString(),
-            Sequence = entry.Sequence,
-            Payload = ByteString.CopyFrom(encoded),
-            ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-        };
     }
 }
