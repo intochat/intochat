@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 

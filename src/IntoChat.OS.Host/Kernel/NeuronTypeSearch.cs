@@ -1,6 +1,6 @@
 using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Kernel;
 using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Kernel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

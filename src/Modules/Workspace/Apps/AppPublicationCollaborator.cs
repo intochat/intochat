@@ -1,8 +1,7 @@
-using DigitalBrain;
 using IntoChat.OS.Access;
-using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps.Rules;
 using IntoChat.OS.Modules.Apps.Signals;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.Modules.Apps;
 

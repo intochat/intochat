@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using IntoChat.OS.Graph;
-using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;
 

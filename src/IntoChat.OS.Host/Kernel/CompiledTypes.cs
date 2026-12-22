@@ -1,11 +1,10 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using DigitalBrain;
 using IntoChat.OS.Contracts;
+using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Neurons;
-using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Host.Kernel;
 

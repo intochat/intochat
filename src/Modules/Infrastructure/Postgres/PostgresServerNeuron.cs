@@ -1,7 +1,7 @@
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Postgres.Tables;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.Postgres;
 

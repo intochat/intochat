@@ -1,7 +1,6 @@
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Configuration;

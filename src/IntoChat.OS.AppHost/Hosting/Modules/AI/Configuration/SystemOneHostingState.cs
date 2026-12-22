@@ -70,7 +70,7 @@ internal sealed class SystemOneHostingState(
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Intochat.OS.slnx")))
+            if (File.Exists(Path.Combine(directory.FullName, "IntoChat.slnx")))
             {
                 return directory.FullName;
             }

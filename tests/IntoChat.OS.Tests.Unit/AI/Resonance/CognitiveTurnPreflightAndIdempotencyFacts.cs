@@ -1,6 +1,7 @@
 using DigitalBrain;
 using IntoChat.OS.Graph;
 using IntoChat.OS.Apps.Skills;
+using IntoChat.Treg;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Behaviors;
@@ -21,11 +22,11 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
             Brain: brain,
             ReplyId: "reply-1",
             ConversationKey: "conversations/c-memo",
-            RecallQuery: "Read IntoChat.OS.slnx and Directory.Build.props",
+            RecallQuery: "Read IntoChat.slnx and Directory.Build.props",
             ResonanceField: countingField);
 
         var provider = new TestableResonanceContextProvider(turn);
-        var messages = new List<ChatMessage> { new(ChatRole.User, "Read IntoChat.OS.slnx and Directory.Build.props") };
+        var messages = new List<ChatMessage> { new(ChatRole.User, "Read IntoChat.slnx and Directory.Build.props") };
 
         var first = await provider.InvokeProvideAsync(messages, TestContext.Current.CancellationToken);
         var second = await provider.InvokeProvideAsync(messages, TestContext.Current.CancellationToken);
@@ -53,9 +54,9 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
             FeatureText: "Feature: Architect\n  Scenario: Clean",
             Sha256: "abc123def456",
             IsMounted: true,
-            SubscribedSignals: ["work.changed"],
-            ScopedContracts: ["ai.work"],
-            ConsentedContracts: ["ai.work"],
+            SubscribedSignals: ["orchestration.changed"],
+            ScopedContracts: ["ai.orchestrator"],
+            ConsentedContracts: ["ai.orchestrator"],
             LastVerification: null,
             PendingRevision: null,
             UpdatedAt: null);
@@ -76,16 +77,22 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
     }
 
     [Fact]
-    public async Task SandboxScriptCompiler_compiles_self_hosting_aspire_e2e_verifier_script_cleanly()
+    public async Task SandboxScriptCompiler_compiles_universal_engineering_skill_scripts_cleanly()
     {
-        var source = SelfHostingFactoryGateScripts.VerifierScript();
-        var compilation = await SandboxScriptCompiler.Shared.CompileBehaviorScriptAsync(
-            "verifier/aspire-e2e-gate",
-            source,
-            TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        var skillDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "skills", "intochat", "engineering"));
+        var bundle = await SkillDirectoryPackager.PackDirectoryAsync(skillDir, ct: ct);
+        Assert.Equal("intochat/engineering", bundle.Manifest.SkillId);
+        Assert.Equal(4, bundle.Scripts.Length);
 
-        Assert.True(compilation.Succeeded, string.Join("; ", compilation.Errors));
-        Assert.Contains("aspire", compilation.Capabilities.ScopedContracts);
+        foreach (var script in bundle.Scripts)
+        {
+            var compilation = await SandboxScriptCompiler.Shared.CompileBehaviorScriptAsync(
+                $"intochat/engineering:{script.ScriptId}",
+                script.Source,
+                ct);
+            Assert.True(compilation.Succeeded, $"{script.ScriptId}: {string.Join("; ", compilation.Errors)}");
+        }
     }
 
     private sealed class TestableResonanceContextProvider(ResonanceTurnContext turn)

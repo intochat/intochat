@@ -1,6 +1,6 @@
 using System.Globalization;
 using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.Session;
 
 namespace IntoChat.OS.Modules.Workspace.Session;
@@ -9,13 +9,13 @@ internal static class CodebaseSessionProjection
 {
     public const int MaxTreeNodes = 400;
 
-    public static CodebaseTaskItem ToItem(WorkSnapshot snapshot)
+    public static CodebaseTaskItem ToItem(Orchestration snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         return new CodebaseTaskItem(
-            snapshot.WorkId, snapshot.Title, snapshot.Owner, snapshot.Key,
-            NormalizePhase(snapshot.Phase), snapshot.Done, snapshot.Total,
-            snapshot.Error, snapshot.BlockedPrompt, snapshot.ConversationKey);
+            snapshot.Id, snapshot.Title, snapshot.Owner, snapshot.Key,
+            NormalizePhase(snapshot.Phase.ToString()), snapshot.DoneSteps, snapshot.TotalSteps,
+            snapshot.Error, snapshot.BlockedQuestion, snapshot.ConversationKey);
     }
 
     public static string NormalizePhase(string? phase)

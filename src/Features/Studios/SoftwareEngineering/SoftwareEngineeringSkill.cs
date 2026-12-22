@@ -76,7 +76,7 @@ public static class SoftwareEngineeringSkill
 
     public static IReadOnlyList<string> RequiredContracts { get; } =
     [
-        "conversation", "ai.memory", "ai.llm", "ai.runtime", "ai.orchestration", "ai.work", "ai.resonance",
+        "conversation", "ai.memory", "ai.llm", "ai.runtime", "ai.orchestration", "ai.orchestrator", "ai.resonance",
         "workspace.files", "relate.graph", "linear.team", "linear.project", "linear.issue",
         "devbox", "devbox.roslyn", "devbox.aspire", "ino.workbench",
     ];
@@ -88,8 +88,8 @@ public static class SoftwareEngineeringSkill
             "Triage small <=2-file fixes to instant delivery; route planned stories through @architect (5 Pillars, Markdraw diagram, disjoint OwnedPaths), @scrum-master (parallel zero-overlap lanes), @developer (Roslyn + <=3 review loops), and @qa (Aspire OTel + Reqnroll gate with [PersonOnly] owner release sign-off).",
             9),
         new(
-            "Reuse-Before-Invention (IWork + ISkill + Graph B)",
-            "NEVER add bespoke compiled orchestration services or non-signal DTOs; ALWAYS search existing contracts (IWork, IDevBox, IRoslynSolution, ISkill, IGitHubRepo) via Roslyn and Graph B first; track every durable workflow through IWork (ai.work) and orchestrate multi-role delivery via live C# reactive skills (swe/intake, swe/architect, swe/scrum-master, swe/developer, swe/qa-release, github/pr-reviewer), distilling verified lessons back into Graph B (ai.resonance).",
+            "Reuse-Before-Invention (IOrchestrator + ISkill + Graph B)",
+            "NEVER add bespoke compiled orchestration services or non-signal DTOs; ALWAYS search existing contracts (IOrchestrator, IDevBox, IRoslynSolution, ISkill, IGitHubRepo) via Roslyn and Graph B first; track every durable workflow through IOrchestrator (ai.orchestrator) and orchestrate multi-role delivery via live C# reactive skills (swe/intake, swe/architect, swe/scrum-master, swe/developer, swe/qa-release, github/pr-reviewer), distilling verified lessons back into Graph B (ai.resonance).",
             10),
     ];
 

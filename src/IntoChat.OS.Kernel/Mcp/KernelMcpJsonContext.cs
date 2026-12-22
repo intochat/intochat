@@ -14,7 +14,7 @@ using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Orchestration;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
@@ -117,23 +117,22 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimeShutdownPayload))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionRequest))]
 [JsonSerializable(typeof(IntoChat.OS.Kernel.RuntimeShutdownEndpoints.RuntimePowerActionResponse))]
-[JsonSerializable(typeof(McpWorkAwaitResult))]
-[JsonSerializable(typeof(McpMissionAwaitResult))]
+[JsonSerializable(typeof(McpOrchestrationAwaitResult))]
 [JsonSerializable(typeof(McpChatTurnAwaitResult))]
-[JsonSerializable(typeof(WorkSnapshot))]
-[JsonSerializable(typeof(MissionSnapshot))]
-[JsonSerializable(typeof(MissionStageSnapshot))]
-[JsonSerializable(typeof(MissionStageSnapshot[]))]
-[JsonSerializable(typeof(WorkspaceLease))]
-[JsonSerializable(typeof(WorkspaceLease[]))]
-[JsonSerializable(typeof(VerificationReceipt))]
+[JsonSerializable(typeof(Orchestration))]
+[JsonSerializable(typeof(Orchestration[]))]
+[JsonSerializable(typeof(OrchestrationTask))]
+[JsonSerializable(typeof(OrchestrationTask[]))]
+[JsonSerializable(typeof(OrchestrationTaskSpec))]
+[JsonSerializable(typeof(OrchestrationTaskPatch))]
+[JsonSerializable(typeof(OrchestrationSteer))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSessionInfo))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSelection))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseTaskItem[]))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseSymbolHit[]))]
 [JsonSerializable(typeof(IntoChat.OS.Modules.Apps.Session.CodebaseTrashResult))]
-[JsonSerializable(typeof(WorkPhaseState))]
-[JsonSerializable(typeof(WorkBlockReason))]
+[JsonSerializable(typeof(TaskPhase))]
+[JsonSerializable(typeof(SteerAction))]
 [JsonSerializable(typeof(CurriculumSplit))]
 [JsonSerializable(typeof(CurriculumEpisode))]
 [JsonSerializable(typeof(CurriculumEpisode[]))]

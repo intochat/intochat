@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using IntoChat.OS.Brains;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Media;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;

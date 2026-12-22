@@ -30,8 +30,8 @@ public sealed class NeuronActivationGrain(
 
     public Task<OrleansTypedPayload[]> ExecuteAsync(
         OrleansTypedPayload[] signals,
-        GrainCancellationToken cancellationToken)
-        => ExecuteCoreAsync(signals, cancellationToken.CancellationToken);
+        CancellationToken cancellationToken)
+        => ExecuteCoreAsync(signals, cancellationToken);
 
     private async Task<OrleansTypedPayload[]> ExecuteCoreAsync(OrleansTypedPayload[] signals, CancellationToken ct)
     {

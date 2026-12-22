@@ -1,5 +1,3 @@
-using IntoChat.OS.Contracts;
-
 namespace IntoChat.OS.Contracts.Infra;
 
 public enum DatabaseEngine

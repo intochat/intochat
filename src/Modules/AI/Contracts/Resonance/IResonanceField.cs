@@ -12,7 +12,7 @@ public interface IResonanceField
     [ReadOnlyCall, Description("Evaluate the Graph B System-1 Gate and resonant Knot topology for an utterance.")]
     Task<ResonanceFieldGateOutcome> EvaluateTurn(string utterance, string modality = "chat", string anchor = "conversations/main", CancellationToken ct = default);
 
-    [Description("Ingest any directory or repository into Graph B as content-addressed Knots, structural ties, and STE-100 Zettel-Knots (tracked via IWork).")]
+    [Description("Ingest any directory or repository into Graph B as content-addressed Knots, structural ties, and STE-100 Zettel-Knots (tracked via IOrchestrator).")]
     Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default);
 
     [Description("Run Counterfactual 32-Foil Sleep Consolidation on this brain's Resonance Field and seal checkpoints.")]
@@ -51,7 +51,7 @@ public interface IResonanceField
         string conversationKey = "conversations/main",
         CancellationToken ct = default);
 
-    [Description("Fast <5s zero-token architectural skeleton X-Ray of any software project (manifests, docs, contracts, recent git commits) plus non-blocking IWork background Teacher Zettel distillation.")]
+    [Description("Fast <5s zero-token architectural skeleton X-Ray of any software project (manifests, docs, contracts, recent git commits) plus non-blocking IOrchestrator background Teacher Zettel distillation.")]
     Task<GiProjectXRayOutcome> StartProjectXRay(
         string rootPath,
         string? projectGoal = null,

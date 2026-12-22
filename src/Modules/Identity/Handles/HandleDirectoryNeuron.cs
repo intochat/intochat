@@ -1,5 +1,5 @@
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.Identity.Handles;
 

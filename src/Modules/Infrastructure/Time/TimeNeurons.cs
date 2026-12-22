@@ -1,7 +1,7 @@
 using IntoChat.OS.Brains;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Time.Reminders.Signals;
 using IntoChat.OS.Modules.Time.Timers.Signals;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Time.Reminders

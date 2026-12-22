@@ -115,7 +115,7 @@ internal sealed record DeploymentSnapshot(
     public static string ProjectPath(string projectName)
     {
         var root = TestHome.RepoRoot();
-        var slnx = XDocument.Load(Path.Combine(root, "Intochat.OS.slnx"));
+        var slnx = XDocument.Load(Path.Combine(root, "IntoChat.slnx"));
         foreach (var project in slnx.Descendants("Project"))
         {
             var rel = project.Attribute("Path")?.Value;
@@ -130,6 +130,6 @@ internal sealed record DeploymentSnapshot(
             }
         }
 
-        throw new FileNotFoundException($"Project '{projectName}' was not found in Intochat.OS.slnx.");
+        throw new FileNotFoundException($"Project '{projectName}' was not found in IntoChat.slnx.");
     }
 }

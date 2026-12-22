@@ -1,9 +1,8 @@
 using System.Text.Json;
-using DigitalBrain;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Voice;

@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.OS.Capabilities.Mesh;
 using IntoChat.OS.Capabilities.Storage;
 using IntoChat.OS.Host.Mesh;

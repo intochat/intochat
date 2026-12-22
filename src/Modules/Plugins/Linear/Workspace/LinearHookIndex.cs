@@ -1,8 +1,7 @@
-using DigitalBrain;
 using IntoChat.OS.Contracts;
+using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Neurons;
 using IntoChat.OS.State;
-using IntoChat.OS.Modules.Hooks;
 
 namespace IntoChat.OS.Modules.Linear;
 

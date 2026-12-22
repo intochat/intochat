@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-toolchain
       - name: Restore dependencies
-        run: dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+        run: dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
       - name: Check no Orleans in core framework packages
         run: |
           status=0
@@ -43,7 +43,7 @@ jobs:
           done
           exit $status
       - name: Format check
-        run: dotnet format whitespace Intochat.OS.slnx --verify-no-changes --no-restore --verbosity minimal
+        run: dotnet format whitespace IntoChat.slnx --verify-no-changes --no-restore --verbosity minimal
 
   build:
     name: build
@@ -55,17 +55,17 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Restore, build solution & verify OpenAPI contract
         run: |
-          dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+          dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
           opt_flag=""
           if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
             opt_flag="-p:Optimize=false"
           fi
-          dotnet build Intochat.OS.slnx -c Release --no-restore $opt_flag -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true -p:IntoChatOSNightly=false
+          dotnet build IntoChat.slnx -c Release --no-restore $opt_flag -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true -p:IntoChatOSNightly=false
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
       - name: Pack packages (full on master/packaging, template-only on PRs)
         run: |
           if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
-            dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
+            dotnet pack IntoChat.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false -p:IntoChatOSNightly=false
           else
             for pkg in DigitalBrain DigitalBrain.Testing DigitalBrain.Testing.Silo DigitalBrain.Runtime.Orleans DigitalBrain.Identity.Local; do
               dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false

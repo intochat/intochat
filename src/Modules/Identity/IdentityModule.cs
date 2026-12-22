@@ -1,5 +1,3 @@
-using IntoChat.OS.Modules;
-
 namespace IntoChat.OS.Modules.Identity;
 
 [Module(Id)]

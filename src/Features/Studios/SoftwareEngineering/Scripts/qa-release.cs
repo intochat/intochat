@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
@@ -13,7 +13,7 @@ using IntoChat.SoftwareEngineering.Contracts;
 const string qaSchema = """{"type":"object","properties":{"summary":{"type":"string"},"releaseNotes":{"type":"string"}}}""";
 await foreach (var ev in Brain.On([typeof(MilestoneReadyForRelease), typeof(ReleaseApproved)], ct: ct))
 {
-    var graph = Brain.Get<IRelateGraph>(IRelateGraph.DefaultKey); var work = Brain.Get<IWork>();
+    var graph = Brain.Get<IRelateGraph>(IRelateGraph.DefaultKey);
     if (ev.Signal is ReleaseApproved approved)
     {
         var db = Brain.Get<IDevBox>(DevBoxKeyCodec.NormalizeDevBoxKey(approved.DevBoxId)); var info = await db.EnsureReady(ct: ct);
@@ -28,7 +28,9 @@ await foreach (var ev in Brain.On([typeof(MilestoneReadyForRelease), typeof(Rele
     }
     var ready = (MilestoneReadyForRelease)ev.Signal;
     var convKey = string.IsNullOrWhiteSpace(ready.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (ready.ConversationId.IndexOf('/') is var sl && sl >= 0 ? ready.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(ready.ConversationId)));
-    var run = await work.Begin("swe:qa", ready.MilestoneSlug, $"QA Release {ready.MilestoneSlug}", 2, convKey, ct);
+    var runId = OrchestrationId.From("swe:qa", ready.MilestoneSlug);
+    var orch = Brain.Get<IOrchestrator>(runId);
+    await orch.Start("swe:qa", ready.MilestoneSlug, $"QA Release {ready.MilestoneSlug}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"QA Release {ready.MilestoneSlug}", TotalSteps: 2)], ct: ct);
     foreach (var id in ready.IssueIds ?? []) { if (!string.IsNullOrWhiteSpace(id)) { await graph.UpsertNodeAsync("Issue", "id", LinearKeys.NormalizeIssueKey(id), new Dictionary<string, object?> { ["milestoneSlug"] = ready.MilestoneSlug }, ct: ct); } }
     var devBoxKey = DevBoxKeyCodec.NormalizeDevBoxKey(ready.DevBoxId); var devBox = Brain.Get<IDevBox>(devBoxKey);
     await devBox.EnsureReady(ct: ct);
@@ -55,10 +57,10 @@ await foreach (var ev in Brain.On([typeof(MilestoneReadyForRelease), typeof(Rele
     var unhandled = logs.Count(static l => l.Message.Contains("Unhandled exception", StringComparison.OrdinalIgnoreCase));
     var conv = Brain.Get<IConversation>(convKey);
     _ = await Brain.Get<ILLM>(ILLM.DefaultKey).ClassifyJson($"Milestone: {ready.MilestoneSlug}, TestExit: {testRun.ExitCode}, ErrorSpans: {errors}, UnhandledLogs: {unhandled}", qaSchema, "Summarize QA release readiness JSON.", cancellationToken: ct);
-    await work.Advance(run.WorkId, 1, ev.Sequence, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1), ct);
     if (testRun.ExitCode != 0 || errors > 0 || unhandled > 0)
     {
-        await work.Fail(run.WorkId, $"Exit={testRun.ExitCode}, Errors={errors}, Unhandled={unhandled}", ct);
+        await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Failed, DoneSteps: 1, Error: $"Exit={testRun.ExitCode}, Errors={errors}, Unhandled={unhandled}"), ct);
         var bug = await Brain.Get<ILinearTeam>(SweExperienceDefaults.DefaultLinearTeam).CreateIssue($"[QA Regression] {ready.MilestoneSlug}: {errors} error OTel span(s)", $"Exit={testRun.ExitCode}, Errors={errors}, Unhandled={unhandled}", milestone: ready.MilestoneSlug, priority: 1, labels: ["bug", "qa"], ct: ct);
         await Brain.Get<ILinearIssue>(LinearKeys.NormalizeIssueKey(bug.Identifier)).Transition("Todo", ct);
         await Brain.Publish(new IssueRefined(bug.Identifier, ready.MilestoneSlug, ["*"], [], devBoxKey), ct);
@@ -72,7 +74,7 @@ await foreach (var ev in Brain.On([typeof(MilestoneReadyForRelease), typeof(Rele
     await devBox.WriteFile("README.md", $"{readme.TrimEnd()}\n\n## Verified Release: {ready.MilestoneSlug}\n- Passed: {passed}, OTel Errors: 0\n".TrimStart(), wt.WorktreeId, ct);
     var sha = await devBox.GitCommit($"chore(release): verify {ready.MilestoneSlug}", wt.WorktreeId, ct);
     foreach (var id in ready.IssueIds ?? []) { if (!string.IsNullOrWhiteSpace(id)) { await Brain.Get<ILinearIssue>(LinearKeys.NormalizeIssueKey(id)).Transition("Done", ct); } }
-    await work.Complete(run.WorkId, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2), ct);
     var card = new UiCardPayload("approvalCard", $"Release {ready.MilestoneSlug} Ready", JsonSerializer.Serialize<Node>(new ApprovalCardNode($"swe-release-{ready.MilestoneSlug}", $"swe-release-{ready.MilestoneSlug}", $"Release {ready.MilestoneSlug} Ready", $"{passed} passed, 0 OTel errors on {releaseBranch}", [new ApprovalRowNode("Branch", ready.MilestoneBranch, releaseBranch), new ApprovalRowNode("Commit", "", sha)], "Verified", "Engineer", "pending", CapabilityLabel: "Release Sign-Off"), JsonSerializerOptions.Web), "app.engineer", "default");
     await conv.PostReply("qa", $"Release `{ready.MilestoneSlug}` verified on `{releaseBranch}` (`{sha}`): {passed} passed, 0 OTel errors.", cards: [card], ct: ct);
     await Brain.Publish(new ReleaseSignOffRequested(ready.MilestoneSlug, releaseBranch, passed, 0, devBoxKey, sha, ready.ConversationId), ct);

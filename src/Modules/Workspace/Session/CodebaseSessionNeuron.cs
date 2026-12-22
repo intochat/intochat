@@ -3,7 +3,7 @@ using IntoChat.OS.Confirmation;
 using IntoChat.OS.Contracts;
 using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
@@ -15,11 +15,8 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.Session;
 
-[Signal("codebase.gi-receipt-attached")]
-internal sealed record CodebaseGiReceiptAttached(string Brain, GiTurnReceipt Receipt) : Signal;
-
-[Signal("codebase.turn-outcome-recorded")]
-internal sealed record CodebaseTurnOutcomeRecorded(string Brain, string Domain, string Action, double Score) : Signal;
+[Signal("codebase.gi-receipt-attached")] internal sealed record CodebaseGiReceiptAttached(string Brain, GiTurnReceipt Receipt) : Signal;
+[Signal("codebase.turn-outcome-recorded")] internal sealed record CodebaseTurnOutcomeRecorded(string Brain, string Domain, string Action, double Score) : Signal;
 
 [Neuron("codebase.session")]
 internal sealed partial class CodebaseSessionNeuron(
@@ -40,7 +37,7 @@ internal sealed partial class CodebaseSessionNeuron(
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey).ConfigureAwait(true);
+        await FollowOptionalAsync<IOrchestrator, OrchestrationChanged>(IOrchestrator.IndexKey).ConfigureAwait(true);
         if (Context.ClassOf(ConfirmationsNeuron.NeuronType) is not null)
         {
             try { await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain)).ConfigureAwait(true); }
@@ -54,7 +51,7 @@ internal sealed partial class CodebaseSessionNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Following {Neuron} ({Key}) is optional.", typeof(TNeuron).Name, key); }
     }
 
-    [On] public Task OnWorkChanged(WorkChanged? changed, CancellationToken ct = default) => changed is null ? Task.CompletedTask : RefreshProjectionAsync("work.changed", ct);
+    [On] public Task OnOrchestrationChanged(OrchestrationChanged? changed, CancellationToken ct = default) => changed is null ? Task.CompletedTask : RefreshProjectionAsync("orchestration.changed", ct);
     public new Task<CodebaseSessionInfo> State(CancellationToken cancellationToken = default) => Task.FromResult(Current);
     public Task<CodebaseSymbolHit[]> Search(string query, int limit = 25, CancellationToken cancellationToken = default) => CodebaseSessionCollaboration.SearchAsync(Ports, Current, query, limit, cancellationToken);
     public Task<CodebaseTaskItem[]> RefreshTasks(CancellationToken cancellationToken = default) => RefreshProjectionAsync("refresh-tasks", cancellationToken);
@@ -125,7 +122,8 @@ internal sealed partial class CodebaseSessionNeuron(
     public async Task<CodebaseTaskItem> CancelTask(string workId, string? reason = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workId);
-        var item = CodebaseSessionProjection.ToItem(await (Ports.Work ?? throw new InvalidOperationException("IWork is not available in this host.")).Cancel(workId.Trim(), reason, cancellationToken).ConfigureAwait(true));
+        var orch = Ports.Orchestrator(workId.Trim()) ?? throw new InvalidOperationException("IOrchestrator is not available in this host.");
+        var item = CodebaseSessionProjection.ToItem(await orch.Steer(new OrchestrationSteer(SteerAction.Cancel, Input: reason), cancellationToken).ConfigureAwait(true));
         await RefreshProjectionAsync("cancel-task", cancellationToken).ConfigureAwait(true);
         await TryForwardTaskOutcomeAsync(item, -1.0, reason ?? "Task cancelled", cancellationToken).ConfigureAwait(true);
         return item;
@@ -134,11 +132,10 @@ internal sealed partial class CodebaseSessionNeuron(
     public async Task<CodebaseTaskItem> CompleteTask(string workId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workId);
-        var work = Ports.Work ?? throw new InvalidOperationException("IWork is not available in this host.");
-        await work.Complete(workId.Trim(), cancellationToken).ConfigureAwait(true);
-        var snapshot = await work.Inspect(workId.Trim(), cancellationToken).ConfigureAwait(true);
+        var orch = Ports.Orchestrator(workId.Trim()) ?? throw new InvalidOperationException("IOrchestrator is not available in this host.");
+        var snapshot = await orch.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), cancellationToken).ConfigureAwait(true);
         await RefreshProjectionAsync("complete-task", cancellationToken).ConfigureAwait(true);
-        var item = snapshot is { } ins ? CodebaseSessionProjection.ToItem(ins) : new CodebaseTaskItem(workId.Trim(), workId.Trim(), "unknown", workId.Trim(), "completed", 0, 0);
+        var item = CodebaseSessionProjection.ToItem(snapshot);
         await TryForwardTaskOutcomeAsync(item, 1.0, "Task completed", cancellationToken).ConfigureAwait(true);
         return item;
     }
@@ -216,8 +213,7 @@ internal sealed partial class CodebaseSessionNeuron(
 
     private string CallerName()
     {
-        try { return CodebaseSessionCollaboration.CallerName(Context.Caller); }
-        catch (InvalidOperationException) { return "unknown"; }
+        try { return CodebaseSessionCollaboration.CallerName(Context.Caller); } catch (InvalidOperationException) { return "unknown"; }
     }
 
     private object? GetOptional(Type contract, string key) => contract switch
@@ -225,15 +221,14 @@ internal sealed partial class CodebaseSessionNeuron(
         _ when contract == typeof(IRoslynSolution) => ResolveTyped<IRoslynSolution>(contract, key),
         _ when contract == typeof(ICodeGraph) => ResolveTyped<ICodeGraph>(contract, key),
         _ when contract == typeof(IInoWorkbench) => ResolveTyped<IInoWorkbench>(contract, key),
-        _ when contract == typeof(IWork) => ResolveTyped<IWork>(contract, key),
+        _ when contract == typeof(IOrchestrator) => ResolveTyped<IOrchestrator>(contract, key),
         _ when contract == typeof(ISourceControlEntity) => ResolveTyped<ISourceControlEntity>(contract, key),
         _ => null,
     };
 
     private T? ResolveTyped<T>(Type contract, string key) where T : class
     {
-        try { var nt = DefaultNeuronTypeAttribute.Of(contract) ?? contract.Name; return Context.ClassOf(nt) is null ? null : Get<T>(new NeuronId(Id.Brain, nt, key)); }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { logger?.LogDebug(ex, "Optional collaborator {Contract} ({Key}) unavailable.", contract.Name, key); return null; }
+        try { var nt = DefaultNeuronTypeAttribute.Of(contract) ?? contract.Name; return Context.ClassOf(nt) is null ? null : Get<T>(new NeuronId(Id.Brain, nt, key)); } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { logger?.LogDebug(ex, "Optional collaborator {Contract} ({Key}) unavailable.", contract.Name, key); return null; }
     }
 
     private async Task<DevBoxRoslynEditResult?> ApplyEditAsync(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct) => Ports.Roslyn is { } r ? await r.ApplyEdits(edits, ct).ConfigureAwait(true) : Ports.Workbench is { } w ? await w.RoslynApplyEdits(edits, worktreeId, ct).ConfigureAwait(true) : null;

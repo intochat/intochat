@@ -1,10 +1,9 @@
 using System.Reflection;
-using DigitalBrain;
 using IntoChat.OS.Kernel;
-using IntoChat.OS.Units;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
+using IntoChat.OS.Units;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 

@@ -181,6 +181,13 @@ public sealed record UnitHostFrameResponse(
 [JsonSerializable(typeof(VerifySkillStepWire))]
 [JsonSerializable(typeof(VerifySkillScenarioWire))]
 [JsonSerializable(typeof(VerifySkillWireResponse))]
+[JsonSerializable(typeof(SandboxSynapseWire))]
+[JsonSerializable(typeof(SandboxSynapseWire[]))]
+[JsonSerializable(typeof(SandboxSignalAckWire))]
+[JsonSerializable(typeof(SandboxAskWireRequest))]
+[JsonSerializable(typeof(SandboxImpulseWire))]
+[JsonSerializable(typeof(SandboxImpulseWire[]))]
+[JsonSerializable(typeof(SandboxLearnWireRequest))]
 public sealed partial class SandboxWireJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]

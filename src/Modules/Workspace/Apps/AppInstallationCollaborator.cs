@@ -1,7 +1,7 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Rules;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps.Rules;
+using IntoChat.OS.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;

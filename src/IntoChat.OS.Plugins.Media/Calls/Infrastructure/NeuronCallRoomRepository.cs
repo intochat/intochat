@@ -1,9 +1,8 @@
-using DigitalBrain;
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 

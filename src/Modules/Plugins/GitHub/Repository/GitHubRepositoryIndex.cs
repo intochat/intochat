@@ -1,6 +1,6 @@
 using IntoChat.OS.Contracts;
-using IntoChat.OS.State;
 using IntoChat.OS.Modules.Hooks;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 

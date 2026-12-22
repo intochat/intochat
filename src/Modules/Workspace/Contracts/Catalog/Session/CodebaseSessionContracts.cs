@@ -22,7 +22,7 @@ public sealed record CodebaseTasksChanged(
     string By) : Signal;
 
 [NeuronAlias("codebase.view"), DefaultNeuronType("codebase.view"), DefaultNeuronKey(DefaultKey)]
-[Description("Read-only view of the brain's codebase session: current selection, IWork tasks, repository tree nodes and the pointed file excerpt.")]
+[Description("Read-only view of the brain's codebase session: current selection, IOrchestrator tasks, repository tree nodes and the pointed file excerpt.")]
 public interface ICodebaseSessionView
 {
     const string DefaultKey = "default";
@@ -74,16 +74,16 @@ public interface ICodebaseSession
     [ReadOnlyCall, Interleaves, Description("Search symbols and files in the open repository through Roslyn and CodeGraph.")]
     Task<CodebaseSymbolHit[]> Search(string query, int limit = 25, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves, Description("Refresh the read-only projection of IWork tasks.")]
+    [ReadOnlyCall, Interleaves, Description("Refresh the read-only projection of IOrchestrator tasks.")]
     Task<CodebaseTaskItem[]> RefreshTasks(CancellationToken cancellationToken = default);
 
     [ReadOnlyCall, Interleaves, Description("Read the lines around the selected line (or the requested line) of the selected file.")]
     Task<CodebaseFileLine[]> ReadLines(int? aroundLine = null, int radius = 20, CancellationToken cancellationToken = default);
 
-    [Description("Cancel a durable work task through IWork.Cancel (requests the work item be cancelled; gated by the work contract's caller rules).")]
+    [Description("Cancel a durable orchestration task through IOrchestrator.Steer (gated by the orchestrator contract's caller rules).")]
     Task<CodebaseTaskItem> CancelTask(string workId, string? reason = null, CancellationToken cancellationToken = default);
 
-    [Description("Complete a durable work task through IWork.Complete (gated by the work contract's caller rules).")]
+    [Description("Complete a durable orchestration task through IOrchestrator.UpdateTask (gated by the orchestrator contract's caller rules).")]
     Task<CodebaseTaskItem> CompleteTask(string workId, CancellationToken cancellationToken = default);
 
     [Description("Ask a person to confirm trashing (removing) the selected or named worktree file. Never deletes without an approved person confirmation; returns a plan id and outcome.")]
@@ -110,7 +110,7 @@ public interface ICodebaseSession
         CancellationToken cancellationToken = default)
         => Task.FromResult(new CodebaseBuildOracleReport(false, -1, [], string.Empty, "Build oracle not implemented in this stub.", null));
 
-    [ReadOnlyCall, Interleaves, Description("Build a 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Aggregates -> Hotspot Files & Call Graph) enriched with active IWork tasks and Graph B Zettels/inhibitions.")]
+    [ReadOnlyCall, Interleaves, Description("Build a 3-tier Codebase Architecture Atlas (Bounded Contexts/Layers -> Modules/Aggregates -> Hotspot Files & Call Graph) enriched with active IOrchestrator tasks and Graph B Zettels/inhibitions.")]
     Task<CodebaseAtlasSnapshot> BuildAtlas(
         string? focusPath = null,
         CancellationToken cancellationToken = default)

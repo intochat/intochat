@@ -1,8 +1,8 @@
+using System.Buffers.Text;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Buffers.Text;
 using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Integrations;

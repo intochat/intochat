@@ -167,7 +167,7 @@ internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? service
         if (expanded.Contains("conversation")) { expanded.Add("threads"); }
         if (expanded.Contains("ai.memory")) { expanded.Add("knowledge.store"); }
         if (expanded.Contains("ai.runtime")) { expanded.UnionWith(["ai.turn", "ai.ask", "ai.llm", "ai.memory", "ai.resonance"]); }
-        if (expanded.Contains("ai.orchestration")) { expanded.Add("ai.work"); }
+        if (expanded.Contains("ai.orchestration")) { expanded.Add("ai.orchestrator"); }
     }
 
     private static Task RunCleanEdgeAsync(Func<Task> work)

@@ -1,8 +1,8 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

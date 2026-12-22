@@ -1,13 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain;
 using DigitalBrain.Engine;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Host.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
 
 namespace IntoChat.OS.Host.Runtime;
 
@@ -93,42 +91,11 @@ public sealed class OrleansDigitalBrainNeuronInvoker(
             $"Neuron '{target}' did not return an RPC reply for '{call.Contract}.{call.Method}'.");
     }
 
-    private static async Task<OrleansTypedPayload[]> ExecuteGrainAsync(
+    private static Task<OrleansTypedPayload[]> ExecuteGrainAsync(
         INeuronActivationGrain grain,
         OrleansTypedPayload encoded,
         CancellationToken cancellationToken)
-    {
-        if (!cancellationToken.CanBeCanceled)
-        {
-            return await grain.ExecuteAsync([encoded]);
-        }
-
-        var gcts = new GrainCancellationTokenSource();
-        using var reg = cancellationToken.Register(() => _ = CancelAndDisposeAsync(gcts));
-        try
-        {
-            return await grain.ExecuteAsync([encoded], gcts.Token).WaitAsync(cancellationToken);
-        }
-        finally
-        {
-            if (!cancellationToken.IsCancellationRequested)
-            {
-                gcts.Dispose();
-            }
-        }
-    }
-
-    private static async Task CancelAndDisposeAsync(GrainCancellationTokenSource gcts)
-    {
-        try
-        {
-            await gcts.Cancel();
-        }
-        finally
-        {
-            gcts.Dispose();
-        }
-    }
+        => grain.ExecuteAsync([encoded], cancellationToken);
 
     internal static JsonElement? DecodeSingleResult(OsNeuronRpcReplySignal reply, NeuronId target, RuntimeInvocation call)
     {

@@ -6,13 +6,13 @@ using IntoChat.OS.Access;
 using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 using IntoChat.OS.Modules.Microsoft.Windows;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 

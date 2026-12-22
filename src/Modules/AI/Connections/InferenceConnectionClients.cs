@@ -1,8 +1,8 @@
 using IntoChat.OS.Access;
 using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

@@ -1,13 +1,14 @@
 using IntoChat.OS.Access;
 using IntoChat.OS.Contracts;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,7 +22,7 @@ namespace IntoChat.OS.Modules.AI.Resonance.Application;
 [Reacts(typeof(IDevBox), typeof(DevBoxGitChanged))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxWorkspaceMutated))]
 [Reacts(typeof(IInoWorkbench), typeof(DevBoxGitChanged))]
-[Reacts(typeof(IWork), typeof(WorkEvent.CodeChanged))]
+[Reacts(typeof(IOrchestrator), typeof(OrchestrationCodeChanged))]
 [Reacts(typeof(IConversation), typeof(TurnSettled))]
 internal sealed partial class ResonanceFieldNeuron(
     BrainResonanceCoordinator? coordinator = null,
@@ -56,7 +57,7 @@ internal sealed partial class ResonanceFieldNeuron(
     { ArgumentNullException.ThrowIfNull(gitChanged); return TryResolveMindHost() is { } mh ? ResonanceQueryService.HandleDevBoxGitChangedAsync(mh, Id.Brain, gitChanged, _logger) : Task.CompletedTask; }
 
     [On]
-    public Task On(WorkEvent.CodeChanged codeChanged)
+    public Task On(OrchestrationCodeChanged codeChanged)
     { ArgumentNullException.ThrowIfNull(codeChanged); return TryResolveMindHost() is { } mh ? ResonanceQueryService.HandleCodeChangedAsync(mh, Id.Brain, codeChanged, _logger) : Task.CompletedTask; }
 
     [On]

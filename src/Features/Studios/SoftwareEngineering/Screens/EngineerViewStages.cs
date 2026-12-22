@@ -84,7 +84,7 @@ internal static class EngineerViewStages
         Rejected? lastRejection,
         Func<string, QueryTableProps, Node> queryTable)
     {
-        var qaRows = runs.Select(static r => new QueryTableRow(r.WorkId, [r.Owner, r.Key, r.Phase, string.Create(CultureInfo.InvariantCulture, $"{r.Done}/{r.Total}")])).ToArray();
+        var qaRows = runs.Select(static r => new QueryTableRow(r.RunId, [r.Owner, r.Key, r.Phase, string.Create(CultureInfo.InvariantCulture, $"{r.Done}/{r.Total}")])).ToArray();
         var subtitle = !string.IsNullOrWhiteSpace(state.ReleaseBranch)
             ? $"Candidate {state.ReleaseBranch} · {state.OTelErrorSpans} error span(s)"
             : (string.IsNullOrWhiteSpace(state.SelectedStoryId) ? "Verification & Work Runs" : $"{state.SelectedStoryId} · Verification & Work Runs");

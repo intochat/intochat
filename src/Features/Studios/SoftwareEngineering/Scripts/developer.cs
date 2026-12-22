@@ -2,6 +2,7 @@ using System.Text.Json;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -14,11 +15,12 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
 {
     var runtime = Brain.Get<IAgentRuntime>();
     var llm = Brain.Get<ILLM>(ILLM.DefaultKey);
-    var work = Brain.Get<IWork>();
     if (ev.Signal is InstantDeliveryRequested instant)
     {
         var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (instant.ConversationId.IndexOf('/') is var sl && sl >= 0 ? instant.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(instant.ConversationId)));
-        var instantRun = await work.Begin("swe:developer", $"instant-{ev.Sequence}", $"Instant fix: {instant.Goal}", 1, convKey, ct);
+        var instantRunId = OrchestrationId.From("swe:developer", $"instant-{ev.Sequence}");
+        var instantOrch = Brain.Get<IOrchestrator>(instantRunId);
+        await instantOrch.Start("swe:developer", $"instant-{ev.Sequence}", $"Instant fix: {instant.Goal}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Instant fix: {instant.Goal}", TotalSteps: 1)], ct: ct);
         var devBox = Brain.Get<IDevBox>(DevBoxKeyCodec.NormalizeDevBoxKey(instant.DevBoxId));
         await devBox.EnsureReady(ct: ct);
         var wt = await devBox.ForkWorktree("feat/instant-fix", "main", ct);
@@ -31,14 +33,16 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             MaxSteps: 8), $"swe:instant:{ev.Sequence}", ct);
         _ = await devBox.Exec("dotnet", ["test"], worktreeId: wt.WorktreeId, ct: ct);
         var sha = await devBox.GitCommit($"fix: {instant.Goal}", wt.WorktreeId, ct);
-        await work.Complete(instantRun.WorkId, ct);
+        await instantOrch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), ct);
         await Brain.Get<IConversation>(convKey).PostReply("developer", $"Instant delivery verified on `feat/instant-fix` (`{sha}`).", ct: ct);
         continue;
     }
 
     var d = (IssueDispatchedToDev)ev.Signal;
     var mainConv = IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main"));
-    var run = await work.Begin("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", SweExperienceDefaults.MaxCodeReviewRounds, mainConv, ct);
+    var runId = OrchestrationId.From("swe:developer", d.LinearIssueId);
+    var orch = Brain.Get<IOrchestrator>(runId);
+    await orch.Start("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", mainConv, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Deliver {d.LinearIssueId}", TotalSteps: SweExperienceDefaults.MaxCodeReviewRounds)], ct: ct);
     var issue = Brain.Get<ILinearIssue>(d.LinearIssueId);
     var issueState = await issue.State(ct);
     await issue.Transition("In Progress", ct);
@@ -80,8 +84,8 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
         feedback = revDoc.RootElement.TryGetProperty("feedback", out var fp) ? fp.GetString() ?? "" : "";
 
         var passed = testRes.ExitCode == 0 && !diags.Any(static x => string.Equals(x.Severity, "Error", StringComparison.OrdinalIgnoreCase)) && approved && !string.IsNullOrWhiteSpace(diff);
-        await work.Advance(run.WorkId, round, ev.Sequence, ct);
-        await work.PublishEvent(run.WorkId, new WorkEvent.CodeChanged(run.WorkId, "swe:developer", mainConv, DateTimeOffset.UtcNow, fence, passed ? $"Round {round} Passed" : $"Round {round} Failed"), ct);
+        await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: round), ct);
+        _ = await Brain.SendAsync(new OrchestrationCodeChanged(runId, "swe:developer", mainConv, DateTimeOffset.UtcNow, fence, passed ? $"Round {round} Passed" : $"Round {round} Failed"), ct);
 
         if (passed)
         {
@@ -89,7 +93,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             var msWt = info.Worktrees?.FirstOrDefault(w => string.Equals(w.BranchName, baseBranch, StringComparison.OrdinalIgnoreCase));
             if (msWt is not null) { _ = await db.Exec("git", ["merge", "--no-ff", branch, "-m", $"Merge {d.LinearIssueId}"], worktreeId: msWt.WorktreeId, ct: ct); }
             await issue.Comment($"Passed build, Roslyn, and review ({round}/{SweExperienceDefaults.MaxCodeReviewRounds}) @ `{sha}`.", ct);
-            await work.Complete(run.WorkId, ct);
+            await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: round), ct);
             try
             {
                 _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Observe(
@@ -101,7 +105,7 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
         }
         if (testRes.ExitCode != 0) { feedback = $"{feedback} Test stderr: {testRes.Stderr}".Trim(); }
     }
-    if (feedback != "DONE") { await work.Fail(run.WorkId, feedback, ct); await issue.Transition("Blocked", ct); await issue.Comment($"Blocked after {SweExperienceDefaults.MaxCodeReviewRounds} rounds: {feedback}", ct); }
+    if (feedback != "DONE") { await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: feedback), ct); await issue.Transition("Blocked", ct); await issue.Comment($"Blocked after {SweExperienceDefaults.MaxCodeReviewRounds} rounds: {feedback}", ct); }
 }
 
 static string ExtractJson(string raw) { var s = (raw ?? "{}").Trim(); var a = s.IndexOf('{'); var b = s.LastIndexOf('}'); return a >= 0 && b >= a ? s[a..(b + 1)] : "{}"; }

@@ -20,6 +20,7 @@
     <PackageReference Include="Pulumi" />
     <PackageReference Include="Pulumi.Automation" />
     <PackageReference Include="Pulumi.AzureNative" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS.Release/IntoChat.OS.Release.csproj" IsAspireProjectResource="false" />

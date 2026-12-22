@@ -135,7 +135,7 @@ public sealed partial class EmittedSignalsFacts
     // A project's folder, looked up by name in the solution.
     private static string ProjectDirectory(string root, string project)
     {
-        var solution = File.ReadAllText(Path.Combine(root, "Intochat.OS.slnx"));
+        var solution = File.ReadAllText(Path.Combine(root, "IntoChat.slnx"));
         var path = Regex.Matches(solution, "Path=\"([^\"]+)\"").Select(match => match.Groups[1].Value)
             .Single(candidate => Path.GetFileName(candidate) == project + ".csproj");
         return Path.GetDirectoryName(Path.Combine(root, path))!;
@@ -145,9 +145,9 @@ public sealed partial class EmittedSignalsFacts
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Intochat.OS.slnx"))) { return directory.FullName; }
+            if (File.Exists(Path.Combine(directory.FullName, "IntoChat.slnx"))) { return directory.FullName; }
         }
-        throw new InvalidOperationException("The repository root (Intochat.OS.slnx) was not found.");
+        throw new InvalidOperationException("The repository root (IntoChat.slnx) was not found.");
     }
     // Sends(new T(...)): the typed signal a button, field or nav item sends (a raw Command is not a typed signal).
     // Sends(new T(...)): the typed signal a button, field or nav item sends.

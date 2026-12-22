@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
@@ -15,9 +16,10 @@ const string schema = """{"type":"object","properties":{"ownedPaths":{"type":"ar
 await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
 {
     var req = ev.Signal;
-    var work = Brain.Get<IWork>();
     var convKey = string.IsNullOrWhiteSpace(req.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (req.ConversationId.IndexOf('/') is var sl && sl >= 0 ? req.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(req.ConversationId)));
-    var run = await work.Begin("swe:architect", req.LinearIssueId, $"Refine {req.LinearIssueId}", 2, convKey, ct);
+    var runId = OrchestrationId.From("swe:architect", req.LinearIssueId);
+    var orch = Brain.Get<IOrchestrator>(runId);
+    await orch.Start("swe:architect", req.LinearIssueId, $"Refine {req.LinearIssueId}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Refine {req.LinearIssueId}", TotalSteps: 2)], ct: ct);
 
     var devBoxId = DevBoxKeyCodec.NormalizeDevBoxKey(req.DevBoxId);
     await Brain.Get<IDevBox>(devBoxId).EnsureReady(ct: ct);
@@ -51,7 +53,7 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
     var milestoneSlug = !string.IsNullOrWhiteSpace(req.MilestoneSlug) ? req.MilestoneSlug.Trim() : issueState.Milestone ?? $"{projectSlug}-mvp";
 
     var raw = await Brain.Get<ILLM>(ILLM.DefaultKey).ClassifyJson($"Issue: {req.LinearIssueId}\nTitle: {issueState.Title}\nGoal: {req.Goal}\nBlockedBy: {string.Join(",", issueState.BlockedBy)}\nRules: {rules}\nRoslyn: {roslynInfo}", schema, "Synthesize 5-Pillar specMarkdown, Gherkin featureSkeleton, disjoint ownedPaths, dependsOn, and mermaid diagram.", cancellationToken: ct);
-    await work.Advance(run.WorkId, 1, ev.Sequence, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1), ct);
 
     var js = (raw ?? "{}").Trim(); var ja = js.IndexOf('{'); var jb = js.LastIndexOf('}');
     using var doc = JsonDocument.Parse(ja >= 0 && jb >= ja ? js[ja..(jb + 1)] : "{}");
@@ -89,8 +91,7 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
         await graph.UpsertRelationshipAsync("Issue", "id", dep, "BLOCKS", "Issue", "id", req.LinearIssueId, ct: ct);
     }
 
-    await work.PublishEvent(run.WorkId, new WorkEvent.ArtifactProduced(run.WorkId, "swe:architect", convKey, DateTimeOffset.UtcNow, "ownedPaths", string.Join('|', ownedPaths)), ct);
-    await work.Complete(run.WorkId, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 2, Summary: $"ownedPaths: {string.Join('|', ownedPaths)}"), ct);
     await Brain.Publish(new IssueRefined(req.LinearIssueId, milestoneSlug, ownedPaths, deps, devBoxId, mermaid, spec, feature), ct);
 }
 

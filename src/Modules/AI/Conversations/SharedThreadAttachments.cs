@@ -1,8 +1,8 @@
 using IntoChat.OS.Invocation;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

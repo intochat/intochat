@@ -1,5 +1,4 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
@@ -8,6 +7,7 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Web;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

@@ -1,9 +1,9 @@
-using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 

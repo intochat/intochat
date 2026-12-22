@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;
 
@@ -12,11 +12,11 @@ internal static class WorkbenchBackgroundRunner
         ILocalDevBoxExecutor localExecutor,
         EdgeAuthority? edge,
         Caller? capturedCaller,
-        IWork workProxy,
+        IOrchestrator orchProxy,
         IInoWorkbench selfProxy,
         ConcurrentDictionary<string, CancellationTokenSource> runningCts,
         ILogger? logger,
-        string workId,
+        string orchestrationId,
         string brainId,
         string workspaceRoot,
         string executable,
@@ -25,35 +25,35 @@ internal static class WorkbenchBackgroundRunner
         int clampedTimeout)
     {
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(clampedTimeout + 10));
-        runningCts[workId] = cts;
+        runningCts[orchestrationId] = cts;
 
         return Task.Run(async () =>
         {
             try
             {
                 var resp = await localExecutor.ExecuteAsync(
-                    new DevBoxAgentRequest(workId, brainId, "ino-wb", "exec", WorkspaceRoot: workspaceRoot,
+                    new DevBoxAgentRequest(orchestrationId, brainId, "ino-wb", "exec", WorkspaceRoot: workspaceRoot,
                         Executable: executable, Args: args, WorkingSubdir: workingSubdir, TimeoutSeconds: clampedTimeout),
                     cts.Token).ConfigureAwait(false);
                 var res = resp.CommandResult ?? new DevBoxCommandResult(resp.Ok ? 0 : 1, string.Empty, resp.Error ?? string.Empty, 0);
-                await PersistAndReportAsync(edge, capturedCaller, selfProxy, workProxy, workId, clampedTimeout, resp, res, logger).ConfigureAwait(false);
+                await PersistAndReportAsync(edge, capturedCaller, selfProxy, orchProxy, orchestrationId, clampedTimeout, resp, res, logger).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 var cancelledRes = new DevBoxCommandResult(130, string.Empty, "Cancelled by caller.", 0, TimedOut: false);
-                await SafeRecordResultAsync(edge, capturedCaller, selfProxy, workId, cancelledRes, logger).ConfigureAwait(false);
-                await SafeCancelAsync(edge, capturedCaller, workProxy, workId, logger).ConfigureAwait(false);
+                await SafeRecordResultAsync(edge, capturedCaller, selfProxy, orchestrationId, cancelledRes, logger).ConfigureAwait(false);
+                await SafeCancelAsync(edge, capturedCaller, orchProxy, orchestrationId, logger).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                logger?.LogDebug(ex, "Background StartCommandWork '{WorkId}' faulted.", workId);
+                logger?.LogDebug(ex, "Background StartCommandWork '{OrchestrationId}' faulted.", orchestrationId);
                 var faultRes = new DevBoxCommandResult(1, string.Empty, ex.Message, 0);
-                await SafeRecordResultAsync(edge, capturedCaller, selfProxy, workId, faultRes, logger).ConfigureAwait(false);
-                await SafeFailAsync(edge, capturedCaller, workProxy, workId, ex.Message, logger).ConfigureAwait(false);
+                await SafeRecordResultAsync(edge, capturedCaller, selfProxy, orchestrationId, faultRes, logger).ConfigureAwait(false);
+                await SafeFailAsync(edge, capturedCaller, orchProxy, orchestrationId, ex.Message, logger).ConfigureAwait(false);
             }
             finally
             {
-                if (runningCts.TryRemove(workId, out var removed))
+                if (runningCts.TryRemove(orchestrationId, out var removed))
                 {
                     removed.Dispose();
                 }
@@ -65,26 +65,25 @@ internal static class WorkbenchBackgroundRunner
         EdgeAuthority? edge,
         Caller? capturedCaller,
         IInoWorkbench selfProxy,
-        IWork workProxy,
-        string workId,
+        IOrchestrator orchProxy,
+        string orchestrationId,
         int timeout,
         DevBoxAgentResponse resp,
         DevBoxCommandResult res,
         ILogger? logger)
     {
-        await SafeRecordResultAsync(edge, capturedCaller, selfProxy, workId, res, logger).ConfigureAwait(false);
+        await SafeRecordResultAsync(edge, capturedCaller, selfProxy, orchestrationId, res, logger).ConfigureAwait(false);
         using var scope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
         if (resp.Ok && res.ExitCode == 0 && !res.TimedOut)
         {
-            await workProxy.Advance(workId, 1, 1, CancellationToken.None).ConfigureAwait(false);
-            await workProxy.Complete(workId, CancellationToken.None).ConfigureAwait(false);
+            await orchProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), CancellationToken.None).ConfigureAwait(false);
             return;
         }
 
         var err = res.TimedOut
             ? $"Timed out after {timeout}s."
             : (!string.IsNullOrWhiteSpace(resp.Error) ? resp.Error : $"Command exited with code {res.ExitCode}.");
-        await workProxy.Fail(workId, err, CancellationToken.None).ConfigureAwait(false);
+        await orchProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: err), CancellationToken.None).ConfigureAwait(false);
     }
 
     private static async Task SafeRecordResultAsync(
@@ -107,30 +106,30 @@ internal static class WorkbenchBackgroundRunner
     }
 
     private static async Task SafeCancelAsync(
-        EdgeAuthority? edge, Caller? capturedCaller, IWork workProxy, string workId, ILogger? logger)
+        EdgeAuthority? edge, Caller? capturedCaller, IOrchestrator orchProxy, string orchestrationId, ILogger? logger)
     {
         try
         {
             using var scope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
-            _ = await workProxy.Cancel(workId, "Cancelled via CancelCommandWork.", CancellationToken.None).ConfigureAwait(false);
+            _ = await orchProxy.Steer(new OrchestrationSteer(SteerAction.Cancel, Input: "Cancelled via CancelCommandWork."), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception inner)
         {
-            logger?.LogDebug(inner, "Recording StartCommandWork cancellation skipped for '{WorkId}'.", workId);
+            logger?.LogDebug(inner, "Recording StartCommandWork cancellation skipped for '{OrchestrationId}'.", orchestrationId);
         }
     }
 
     private static async Task SafeFailAsync(
-        EdgeAuthority? edge, Caller? capturedCaller, IWork workProxy, string workId, string message, ILogger? logger)
+        EdgeAuthority? edge, Caller? capturedCaller, IOrchestrator orchProxy, string orchestrationId, string message, ILogger? logger)
     {
         try
         {
             using var scope = edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null;
-            await workProxy.Fail(workId, message, CancellationToken.None).ConfigureAwait(false);
+            await orchProxy.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: message), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception inner)
         {
-            logger?.LogDebug(inner, "Recording StartCommandWork failure skipped for '{WorkId}'.", workId);
+            logger?.LogDebug(inner, "Recording StartCommandWork failure skipped for '{OrchestrationId}'.", orchestrationId);
         }
     }
 

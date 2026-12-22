@@ -16,23 +16,35 @@ extension _ChatThreadViewWork on _ChatThreadViewState {
       convKey.isNotEmpty &&
       (convKey == activeId || convKey == 'conversations/$activeId');
 
+  String _normalizePhase(dynamic raw) {
+    if (raw is String) return raw.toLowerCase();
+    if (raw is int) {
+      const names = ['queued', 'running', 'blocked', 'paused', 'completed', 'failed', 'cancelled'];
+      if (raw >= 0 && raw < names.length) return names[raw];
+    }
+    return '';
+  }
+
   void _applyWorkSnapshot(Map<String, dynamic> event) {
-    final phase = event['phase'] as String? ?? '';
-    final done = (event['done'] as num?)?.toInt() ?? 0;
-    final total = (event['total'] as num?)?.toInt() ?? 0;
-    final title = event['title'] as String?;
-    final blockedPrompt = event['blockedPrompt'] as String?;
+    final map = event['orchestration'] is Map
+        ? Map<String, dynamic>.from(event['orchestration'] as Map)
+        : event;
+    final phase = _normalizePhase(map['phase']);
+    final done = (map['doneSteps'] as num?)?.toInt() ?? 0;
+    final total = (map['totalSteps'] as num?)?.toInt() ?? 0;
+    final title = map['title'] as String?;
+    final blockedQuestion = map['blockedQuestion'] as String?;
     if (phase == 'running' || phase == 'blocked') {
       _workActive = true;
-      _workId = event['workId'] as String?;
+      _workId = map['id'] as String?;
       _workDone = done;
       _workTotal = total;
       _workProgress = phase == 'running'
           ? (total > 0 && done > 0 ? (done / total).clamp(0.0, 1.0) : null)
           : (total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0);
       _workTitle = phase == 'blocked'
-          ? (blockedPrompt != null && blockedPrompt.isNotEmpty
-                ? 'Blocked: $blockedPrompt'
+          ? (blockedQuestion != null && blockedQuestion.isNotEmpty
+                ? 'Blocked: $blockedQuestion'
                 : (title != null ? 'Blocked: $title' : 'Blocked'))
           : title;
     } else {
@@ -51,9 +63,8 @@ extension _ChatThreadViewWork on _ChatThreadViewState {
     }
     _updateState(() => _cancellingWork = true);
     try {
-      await session.callNeuron('ai.work', 'default', 'Cancel', [
-        workId,
-        'Stopped by user',
+      await session.callNeuron('ai.orchestrator', workId, 'Steer', [
+        {'action': 'Cancel', 'input': 'Stopped by user'},
       ]);
       if (mounted) _updateState(_resetWorkProgress);
     } catch (_) {
@@ -70,10 +81,10 @@ extension _ChatThreadViewWork on _ChatThreadViewState {
     }
     try {
       final res = await session.callNeuron(
-        'ai.work',
-        'default',
-        'List',
-        const [],
+        'ai.orchestrator',
+        'index',
+        'Active',
+        const [false],
       );
       if (!mounted || widget.controller.activeThreadId != expectedThreadId) {
         return;
@@ -84,7 +95,7 @@ extension _ChatThreadViewWork on _ChatThreadViewState {
           final item = runs[i];
           if (item is! Map) continue;
           final map = Map<String, dynamic>.from(item);
-          final phase = map['phase'] as String? ?? '';
+          final phase = _normalizePhase(map['phase']);
           if (_matchesActiveThread(
                 map['conversationKey'] as String? ?? '',
                 expectedThreadId,
@@ -109,17 +120,20 @@ extension _ChatThreadViewWork on _ChatThreadViewState {
     }
     unawaited(_hydrateActiveWork());
     _workProgressSub = session
-        .watchSignal('ai.work', 'default', 'work.changed')
+        .watchSignal('ai.orchestrator', 'index', 'orchestration.changed')
         .listen((event) {
           if (!mounted) return;
+          final map = event['orchestration'] is Map
+              ? Map<String, dynamic>.from(event['orchestration'] as Map)
+              : event;
           final activeId = widget.controller.activeThreadId;
-          final convKey = event['conversationKey'] as String? ?? '';
+          final convKey = map['conversationKey'] as String? ?? '';
           if (activeId != null &&
               convKey.isNotEmpty &&
               !_matchesActiveThread(convKey, activeId)) {
             return;
           }
-          _updateState(() => _applyWorkSnapshot(event));
+          _updateState(() => _applyWorkSnapshot(map));
         });
   }
 

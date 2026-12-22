@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using DigitalBrain;
 using IntoChat.OS.Invocation;
 using IntoChat.OS.Neurons;
 
@@ -73,7 +72,8 @@ internal static class OsNeuronMethodInvoker
         foreach (var iface in neuronType.GetInterfaces())
         {
             if (string.Equals(iface.FullName, contractName, StringComparison.Ordinal)
-                || string.Equals(iface.Name, contractName, StringComparison.Ordinal))
+                || string.Equals(iface.Name, contractName, StringComparison.Ordinal)
+                || string.Equals(NeuronAliases.Of(iface), contractName, StringComparison.Ordinal))
             {
                 return iface;
             }

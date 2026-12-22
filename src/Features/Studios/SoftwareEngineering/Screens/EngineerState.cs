@@ -24,7 +24,7 @@ public sealed record EngineerStoryItem(
 
 [GenerateSerializer, Alias("swe.engineer-work")]
 public sealed record EngineerWorkItem(
-    [property: Id(0)] string WorkId,
+    [property: Id(0)] string RunId,
     [property: Id(1)] string Owner,
     [property: Id(2)] string Key,
     [property: Id(3)] string Title,

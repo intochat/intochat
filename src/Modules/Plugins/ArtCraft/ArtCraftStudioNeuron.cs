@@ -1,5 +1,5 @@
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Tools;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 

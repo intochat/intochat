@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Modules.AI;
 

@@ -5,17 +5,18 @@ using IntoChat.OS.Access;
 using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Components;
 using IntoChat.OS.Contracts;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Rules;
 using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Infrastructure.Workspace;
 using IntoChat.OS.Modules.Web;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -54,6 +55,9 @@ internal static class AgentTools
         new(typeof(IFiles).FullName!, nameof(IFiles.Open)),
         new(typeof(IFiles).FullName!, nameof(IFiles.Write)),
         new(typeof(IInoWorkbench).FullName!, nameof(IInoWorkbench.DelegateMission)),
+        new(typeof(IOrchestrator).FullName!, nameof(IOrchestrator.Active)),
+        new(typeof(IOrchestrator).FullName!, nameof(IOrchestrator.Inspect)),
+        new(typeof(IOrchestrator).FullName!, nameof(IOrchestrator.Steer)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Read)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Write)),
         new(typeof(IWorkspaceFs).FullName!, nameof(IWorkspaceFs.Edit)),

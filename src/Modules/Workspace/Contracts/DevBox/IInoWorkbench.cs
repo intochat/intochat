@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;
 
@@ -123,15 +123,15 @@ public interface IInoWorkbench
     [Description("Run a build, test, or verification command (e.g. 'dotnet', 'dart', 'flutter', 'git') inside an isolated worktree.")]
     Task<DevBoxCommandResult> RunCommand(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 300, CancellationToken ct = default);
 
-    [Description("Start a durable IWork-backed background command (up to 900s, bypassing the 100s grain turn limit) inside a worktree or checkout; await completion reactively via work_await or ISignalWatch on WorkChanged, then read output with ReadCommandWorkResult.")]
-    Task<WorkSnapshot> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
+    [Description("Start a durable IOrchestrator-backed background command (up to 900s, bypassing the 100s grain turn limit) inside a worktree or checkout; await completion reactively via orchestration_await or ISignalWatch on OrchestrationChanged, then read output with ReadCommandWorkResult.")]
+    Task<Orchestration> StartCommandWork(string executable, string[] args, string? workingSubdir = null, string? worktreeId = null, int timeoutSeconds = 900, CancellationToken ct = default)
         => throw new NotSupportedException();
 
-    [ReadOnlyCall, Interleaves, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork workId.")]
+    [ReadOnlyCall, Interleaves, Description("Read the captured DevBoxCommandResult of a completed StartCommandWork orchestrationId.")]
     Task<DevBoxCommandResult?> ReadCommandWorkResult(string workId, CancellationToken ct = default)
         => Task.FromResult<DevBoxCommandResult?>(null);
 
-    [Description("Cancel an active StartCommandWork background execution by workId and mark its IWork item cancelled.")]
+    [Description("Cancel an active StartCommandWork background execution by orchestrationId and steer its IOrchestrator to Cancelled.")]
     Task<bool> CancelCommandWork(string workId, CancellationToken ct = default)
         => Task.FromResult(false);
 
@@ -150,7 +150,7 @@ public interface IInoWorkbench
     Task<int> PruneStaleWorktrees(CancellationToken ct = default)
         => Task.FromResult(0);
 
-    [Description("Delegate a multi-file (>=3 files) software engineering feature, architectural refactor, or creative campaign to the mounted specialist pipeline ('software-engineering' / '@architect' -> '@scrum-master' -> '@developer' -> '@qa', or 'creative-studio' / '@creative-director') tracked durably by IWork.")]
+    [Description("Delegate a multi-file (>=3 files) software engineering feature, architectural refactor, or creative campaign to the mounted specialist pipeline ('software-engineering' / '@architect' -> '@scrum-master' -> '@developer' -> '@qa', or 'creative-studio' / '@creative-director') tracked durably by IOrchestrator.")]
     [CoreTool]
     Task<InoDelegatedMissionResult> DelegateMission(
         string goal,

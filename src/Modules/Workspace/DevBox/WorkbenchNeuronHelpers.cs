@@ -1,7 +1,6 @@
-using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
@@ -112,21 +111,25 @@ internal static class WorkbenchNeuronHelpers
 
     public static async Task<string?> TryBeginWorkAsync(IBrain brain, Func<string, bool> hasClass, string key, string title, ILogger? logger, CancellationToken ct)
     {
-        if (!hasClass("ai.work")) { return null; }
-        try { return (await brain.Get<IWork>(IWork.DefaultKey).Begin("ino.workbench", key, title, 1, "system/ino-workbench", ct).ConfigureAwait(false)).WorkId; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Optional IWork.Begin skipped."); return null; }
+        if (!hasClass("ai.orchestrator")) { return null; }
+        try
+        {
+            var id = OrchestrationId.From("ino.workbench", key).Value;
+            return (await brain.Get<IOrchestrator>(id).Start("ino.workbench", key, title, "system/ino-workbench", ct: ct).ConfigureAwait(false)).Id;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Optional IOrchestrator.Start skipped."); return null; }
     }
 
     public static async Task TryFinishWorkAsync(IBrain brain, Func<string, bool> hasClass, string? workId, bool ok, string? err, ILogger? logger, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(workId) || !hasClass("ai.work")) { return; }
+        if (string.IsNullOrWhiteSpace(workId) || !hasClass("ai.orchestrator")) { return; }
         try
         {
-            var work = brain.Get<IWork>(IWork.DefaultKey);
-            if (ok) { await work.Advance(workId, 1, 1, ct).ConfigureAwait(false); await work.Complete(workId, ct).ConfigureAwait(false); }
-            else { await work.Fail(workId, err ?? "Workbench command failed.", ct).ConfigureAwait(false); }
+            var orch = brain.Get<IOrchestrator>(workId);
+            if (ok) { await orch.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), ct).ConfigureAwait(false); }
+            else { await orch.UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Failed, Error: err ?? "Workbench command failed."), ct).ConfigureAwait(false); }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Optional IWork finish skipped."); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Optional IOrchestrator finish skipped."); }
     }
 
     public static async Task<DevBoxCommandResult> RunCommandAsync(
@@ -196,18 +199,18 @@ internal static class WorkbenchNeuronHelpers
 
     public static async Task PublishCommitSignalsAsync(
         string grainKey, IBrain brain, Func<string, bool> hasClass, Func<DevBoxGitChanged, Task> publishGit,
+        Func<OrchestrationCodeChanged, Task> publishCodeChanged,
         TimeProvider clock, ILogger? logger, InoWorktreeSession session, string msg, InoWorktreeCommitResult res, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         await publishGit(new DevBoxGitChanged(grainKey, res.PushedToRemote ? "commit-and-push" : "git-commit", session.BranchName, res.CommitSha, session.WorktreeId, now)).ConfigureAwait(false);
         var workId = await TryBeginWorkAsync(brain, hasClass, $"commit:{session.WorktreeId}:{res.CommitSha[..Math.Min(12, res.CommitSha.Length)]}", $"Commit {session.BranchName}", logger, ct).ConfigureAwait(false);
-        if (workId is null || !hasClass("ai.work")) { return; }
+        if (workId is null || !hasClass("ai.orchestrator")) { return; }
         try
         {
-            var work = brain.Get<IWork>(IWork.DefaultKey);
-            await work.PublishEvent(workId, new WorkEvent.CodeChanged(workId, "ino.workbench", "system/ino-workbench", now, res.ChangedFiles, msg.Trim(), res.CommitSha), ct).ConfigureAwait(false);
-            await work.Complete(workId, ct).ConfigureAwait(false);
+            await publishCodeChanged(new OrchestrationCodeChanged(workId, "ino.workbench", "system/ino-workbench", now, res.ChangedFiles, msg.Trim(), res.CommitSha)).ConfigureAwait(false);
+            await brain.Get<IOrchestrator>(workId).UpdateTask(new OrchestrationTaskPatch(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Optional IWork CodeChanged skipped for '{WorkId}'.", workId); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger?.LogDebug(ex, "Optional IOrchestrator CodeChanged skipped for '{WorkId}'.", workId); }
     }
 }

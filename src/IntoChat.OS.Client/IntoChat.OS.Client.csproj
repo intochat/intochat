@@ -15,6 +15,7 @@
     <Protobuf Include="../IntoChat.OS.Kernel/Platform/neurons.proto" GrpcServices="Client" Access="Internal" Link="Platform/neurons.proto" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />

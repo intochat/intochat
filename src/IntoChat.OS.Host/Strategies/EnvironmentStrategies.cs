@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Custody;
 using IntoChat.OS.State;
-using IntoChat.OS.Host.Configuration;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

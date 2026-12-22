@@ -1,4 +1,3 @@
-using IntoChat.OS.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 

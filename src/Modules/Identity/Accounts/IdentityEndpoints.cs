@@ -1,9 +1,9 @@
 using System.Security.Claims;
+using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.External;
 using Microsoft.AspNetCore.Builder;

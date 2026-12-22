@@ -1,7 +1,5 @@
 using System.Text;
-using DigitalBrain;
 using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -10,6 +8,7 @@ using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

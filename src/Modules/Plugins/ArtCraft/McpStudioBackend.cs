@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using DigitalBrain;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
 using IBrain = DigitalBrain.IBrain;

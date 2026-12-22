@@ -827,15 +827,12 @@ function Test-BuildGates {
 
     Push-Location $repoRoot
     try {
-        & dotnet build framework/DigitalBrain.slnx -c Release --nologo | Out-Null
-        Add-Check 'dotnet build framework/DigitalBrain.slnx' ($LASTEXITCODE -eq 0) "Exit $LASTEXITCODE"
-
-        & dotnet build Intochat.OS.slnx -c Release -p:IntoChatOSNightly=false --nologo | Out-Null
-        Add-Check 'dotnet build Intochat.OS.slnx' ($LASTEXITCODE -eq 0) "Exit $LASTEXITCODE"
+        & dotnet build IntoChat.slnx -c Release -p:IntoChatOSNightly=false --nologo | Out-Null
+        Add-Check 'dotnet build IntoChat.slnx' ($LASTEXITCODE -eq 0) "Exit $LASTEXITCODE"
 
         if ($TargetPhase -ge 6) {
-            & dotnet format Intochat.OS.slnx --verify-no-changes --no-restore | Out-Null
-            Add-Check 'dotnet format Intochat.OS.slnx --verify-no-changes' ($LASTEXITCODE -eq 0) "Exit $LASTEXITCODE"
+            & dotnet format IntoChat.slnx --verify-no-changes --no-restore | Out-Null
+            Add-Check 'dotnet format IntoChat.slnx --verify-no-changes' ($LASTEXITCODE -eq 0) "Exit $LASTEXITCODE"
         }
     } finally {
         Pop-Location

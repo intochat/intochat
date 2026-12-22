@@ -1,5 +1,4 @@
 using System.Reflection;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
 

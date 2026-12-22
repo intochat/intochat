@@ -1,5 +1,4 @@
 using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.Configuration;

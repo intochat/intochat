@@ -1,4 +1,4 @@
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
@@ -83,9 +83,10 @@ await foreach (var ev in Brain.On([typeof(IssueRefined), typeof(StoryPrOpened), 
     if (byId.Count > 0 && byId.Values.All(static x => x.Status is "Built" or "In Review" or "Done") && !string.Equals(msCheck.Rows.FirstOrDefault()?.GetValueOrDefault("emitted")?.ToString(), "true", StringComparison.OrdinalIgnoreCase))
     {
         await graph.UpsertNodeAsync("Milestone", "slug", milestone, new Dictionary<string, object?> { ["releaseEmitted"] = "true" }, ct: ct);
-        var work = Brain.Get<IWork>();
-        var msRun = await work.Begin("swe:milestone", milestone, $"Milestone {milestone} Ready", 1, IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")), ct);
-        await work.Complete(msRun.WorkId, ct);
+        var msRunId = OrchestrationId.From("swe:milestone", milestone);
+        var orch = Brain.Get<IOrchestrator>(msRunId);
+        await orch.Start("swe:milestone", milestone, $"Milestone {milestone} Ready", IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")), [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Milestone {milestone} Ready", TotalSteps: 1)], ct: ct);
+        await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: 1), ct);
         await Brain.Publish(new MilestoneReadyForRelease(milestone, $"milestone/{milestone}", devBoxId, [.. byId.Keys.Order(StringComparer.OrdinalIgnoreCase)]), ct);
     }
 }

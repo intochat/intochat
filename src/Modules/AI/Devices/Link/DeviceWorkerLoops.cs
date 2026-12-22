@@ -1,6 +1,6 @@
 using IntoChat.OS.Access;
-using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

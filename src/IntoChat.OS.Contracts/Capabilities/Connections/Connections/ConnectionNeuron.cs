@@ -1,9 +1,9 @@
-using IntoChat.OS.Neurons;
 using IntoChat.OS.Brains;
 using IntoChat.OS.Capabilities.Connections.Catalog;
 using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Capabilities.Connections.Sealing;
 using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Capabilities.Connections;
 

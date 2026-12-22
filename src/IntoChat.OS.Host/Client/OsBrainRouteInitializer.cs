@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Host.Http;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Client;

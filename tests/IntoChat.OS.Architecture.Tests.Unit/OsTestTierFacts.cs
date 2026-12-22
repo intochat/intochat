@@ -7,7 +7,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 
 public sealed class OsTestTierFacts
 {
-    private const string SolutionFile = "Intochat.OS.slnx";
+    private const string SolutionFile = "IntoChat.slnx";
 
     [Fact]
     public void UnitTierDoesNotReferenceClusterHostAspireTestingOrPlaywright()

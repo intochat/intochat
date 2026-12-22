@@ -1,6 +1,5 @@
 using IntoChat.OS.Capabilities.Connections.Connectors;
 using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Postgres.Tables;
 using IntoChat.OS.Modules.Postgres.Tables.Signals;

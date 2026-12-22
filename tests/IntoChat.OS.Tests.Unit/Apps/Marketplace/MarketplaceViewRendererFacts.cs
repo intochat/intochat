@@ -68,7 +68,7 @@ public sealed class MarketplaceViewRendererFacts
     public void Render_ExperienceDetail_ShowsSingleSelectedFileInsteadOfStackedCodeWall()
     {
         var bundle = new ExperienceBundle(
-            new ExperienceManifest("into-chat/software-engineering", "into-chat", "1.0.0", "Software Engineering", "Autonomous SWE skills", "code-2", "Experience", ["engineer"], ["IWork"], "abcdef0123456789", 2, 2, 0),
+            new ExperienceManifest("into-chat/software-engineering", "into-chat", "1.0.0", "Software Engineering", "Autonomous SWE skills", "code-2", "Experience", ["engineer"], ["IOrchestrator"], "abcdef0123456789", 2, 2, 0),
             [new ExperienceBehaviorScript("swe/intake", "// intake script", "111"), new ExperienceBehaviorScript("swe/architect", "// architect script", "222")],
             [new ExperienceFeatureFile("swe-intake.feature", "Feature: Intake"), new ExperienceFeatureFile("swe-delivery.feature", "Feature: Delivery")],
             []);

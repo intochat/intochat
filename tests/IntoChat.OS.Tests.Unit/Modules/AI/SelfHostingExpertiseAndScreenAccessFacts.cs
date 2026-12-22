@@ -5,7 +5,7 @@ using IntoChat.OS.Graph;
 using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps;
@@ -81,7 +81,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
                 o.DefaultBrain = brain;
                 o.Services = sp;
             });
-            os.Register<WorkNeuron>();
+            os.Register<OrchestratorNeuron>();
             os.Register<ResonanceFieldNeuron>();
 
             using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
@@ -146,9 +146,9 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
             Modality: KnotModality.StablePattern,
             ContentCasSha256: null,
             EnvironmentAnchor: "architecture/reactive",
-            TiedKnotIds: ["knot:iwork", "knot:signalwatch", "knot:stream", "knot:await", "tool:ai_work_list"],
+            TiedKnotIds: ["knot:iorchestrator", "knot:signalwatch", "knot:stream", "knot:await", "tool:ai_orchestrator_active"],
             OutcomeScore: 1.20f,
-            Summary: "Reactive SignalWatch & HeldSynapse invariant: always await IWork or ISignalWatch streams instead of polling."), Ct);
+            Summary: "Reactive SignalWatch & HeldSynapse invariant: always await IOrchestrator or ISignalWatch streams instead of polling."), Ct);
 
         await field.Inhibit(new KnotInhibition(
             TriggerKnotId: "zettel:reactive-signalwatch-invariant",
@@ -156,7 +156,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
             Weight: -1.0f,
             Reason: "Retired polling anti-pattern in favor of reactive SignalWatch."), Ct);
 
-        var pack = await field.PrepareTurn("Should we poll grain state or await IWork and SignalWatch streams?", "conversations/main", ct: Ct);
+        var pack = await field.PrepareTurn("Should we poll grain state or await IOrchestrator and SignalWatch streams?", "conversations/main", ct: Ct);
         Assert.NotNull(pack.ExpertiseInstructionsBlock);
         Assert.Contains("zettel:reactive-signalwatch-invariant", pack.ExpertiseInstructionsBlock!, StringComparison.Ordinal);
         Assert.DoesNotContain("zettel:legacy-pollloop-antipattern", pack.ExpertiseInstructionsBlock!, StringComparison.Ordinal);
@@ -176,7 +176,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         Assert.Contains("ui_screens_act", toolNames);
         Assert.Contains("apps_installed_list", toolNames);
         Assert.Contains("apps_app2_replace", toolNames);
-        Assert.Contains("ai_work_list", toolNames);
+        Assert.Contains("ai_orchestrator_active", toolNames);
         Assert.Contains("ai_resonance_start_project_x_ray", toolNames);
         Assert.Contains("ai_resonance_export_experience_expertise", toolNames);
         Assert.Contains("ai_brain_memory_search_memory", toolNames);
@@ -311,10 +311,10 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
             },
             {
               "knotId": "zettel:senior-csharp-orleans-turn-safety-and-xray",
-              "summary": "Orleans Turn Safety + X-Ray (Senior C#/Neuron): inside [Neuron] grains never use ConfigureAwait(false) (DB0050 analyzer) and never block a grain turn >5s on bulk LLM calls. Do a <5s synchronous skeleton X-Ray (ai_resonance_start_project_x_ray) then offload heavy distillation to IWork background work and await reactively via ISignalWatch.",
+              "summary": "Orleans Turn Safety + X-Ray (Senior C#/Neuron): inside [Neuron] grains never use ConfigureAwait(false) (DB0050 analyzer) and never block a grain turn >5s on bulk LLM calls. Do a <5s synchronous skeleton X-Ray (ai_resonance_start_project_x_ray) then offload heavy distillation to IOrchestrator background work and await reactively via ISignalWatch.",
               "modality": "StablePattern",
               "environmentAnchor": "experience/shared",
-              "tiedKnotIds": ["knot:orleans", "knot:neuron", "knot:db0050", "knot:iwork", "knot:xray", "knot:reactive", "tool:ai_resonance_start_project_x_ray", "tool:ai_work_list"],
+              "tiedKnotIds": ["knot:orleans", "knot:neuron", "knot:db0050", "knot:iorchestrator", "knot:xray", "knot:reactive", "tool:ai_resonance_start_project_x_ray", "tool:ai_orchestrator_active"],
               "qualityScore": 1.2
             }
           ],
@@ -361,7 +361,7 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
             Assert.Contains("ino_workbench_roslyn_diagnostics", afterContractsPack.PreferredTools);
 
             var afterTurnSafetyPack = await blankField.PrepareTurn(
-                "How do we enforce DB0050 Orleans neuron turn safety alongside <5s Project X-Ray and IWork reactive waits?",
+                "How do we enforce DB0050 Orleans neuron turn safety alongside <5s Project X-Ray and IOrchestrator reactive waits?",
                 conversationKey: "conversations/main",
                 ct: Ct);
             Assert.NotNull(afterTurnSafetyPack.ExpertiseInstructionsBlock);

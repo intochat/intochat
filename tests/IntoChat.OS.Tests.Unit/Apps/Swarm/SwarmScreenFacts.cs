@@ -1,10 +1,9 @@
 using DigitalBrain;
 using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.Apps.Swarm;
 using IntoChat.OS.Testing;
 using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Swarm;
-using IntoChat.OS.Modules.Apps.Swarm;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Swarm;
 
@@ -14,92 +13,82 @@ public sealed class SwarmScreenFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task SwarmScreen_RendersAllFourTabs_AndDeterministicallyReplaysGraphBySeq()
+    public async Task SwarmScreen_RendersAllFourTabs_WithOrchestrationsTasksAndGraph()
     {
         await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-        os.Register<WorkNeuron>();
-        os.Register<SwarmBoardNeuron>();
+        os.Register<OrchestratorNeuron>();
         os.Register<SwarmScreenNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
-        var work = os.Get<IWork>(new NeuronId(OwnerBrain, "ai.work", IWork.DefaultKey));
-        var root = await work.Begin("swarm", "root-1", "Ship Swarm UI", 2, "conversations/main", Ct);
+        var id = OrchestrationId.From("swarm", "root-1").Value;
+        var orch = os.Get<IOrchestrator>(new NeuronId(OwnerBrain, "ai.orchestrator", id));
+        await orch.Start(
+            "swarm",
+            "root-1",
+            "Ship Swarm UI",
+            "conversations/main",
+            [
+                new OrchestrationTaskSpec("t1", "Build Screen", "worker", OwnedPaths: ["src/Modules/Workspace"]),
+                new OrchestrationTaskSpec("t2", "Verify Screen", "verifier", DependsOn: ["t1"]),
+            ],
+            ct: Ct);
 
-        var board = os.Get<ISwarmBoard>(new NeuronId(OwnerBrain, "ai.swarm-board", ISwarmBoard.DefaultKey));
-        await board.Initialize(new SwarmGoal(root.WorkId, "Ship Swarm UI", "conversations/main"), Ct);
-        await board.UpsertMember(new SwarmMember("coordinator", "lead", "neon-low", "working"), Ct);
-        await board.UpsertMember(new SwarmMember("worker-a", "worker", "neon-low", "waiting"), Ct);
-        await board.Post("coordinator", ["worker-a"], "brief", "Build SwarmScreenNeuron", root.WorkId, Ct);
-        await board.Post("worker-a", ["coordinator"], "result", "[done] SwarmScreenNeuron built", root.WorkId, Ct);
-
-        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", ISwarmBoard.DefaultKey));
+        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", "default"));
         var overview = await screen.Open();
         Assert.NotNull(overview);
         Assert.Contains("Ship Swarm UI", System.Text.Json.JsonSerializer.Serialize(overview), StringComparison.Ordinal);
 
-        await screen.Dispatch(new Command(".", "swarm.ui.select-tab", RuntimeProtocol.SerializeToElement(new SwarmSelectTab("board"), typeof(SwarmSelectTab))));
-        var boardView = await screen.Read();
-        Assert.Contains("[done] SwarmScreenNeuron built", System.Text.Json.JsonSerializer.Serialize(boardView), StringComparison.Ordinal);
+        await screen.Dispatch(new Command(".", "swarm.ui.select-tab", RuntimeProtocol.SerializeToElement(new SwarmSelectTab("orchestrations"), typeof(SwarmSelectTab))));
+        var orchJson = System.Text.Json.JsonSerializer.Serialize(await screen.Read());
+        Assert.Contains("Ship Swarm UI", orchJson, StringComparison.Ordinal);
 
-        await screen.Dispatch(new Command(".", "swarm.ui.select-tab", RuntimeProtocol.SerializeToElement(new SwarmSelectTab("members"), typeof(SwarmSelectTab))));
-        var membersView = await screen.Read();
-        Assert.Contains("worker-a", System.Text.Json.JsonSerializer.Serialize(membersView), StringComparison.Ordinal);
+        await screen.Dispatch(new Command(".", "swarm.ui.select-tab", RuntimeProtocol.SerializeToElement(new SwarmSelectTab("tasks"), typeof(SwarmSelectTab))));
+        var tasksJson = System.Text.Json.JsonSerializer.Serialize(await screen.Read());
+        Assert.Contains("Build Screen", tasksJson, StringComparison.Ordinal);
 
         await screen.Dispatch(new Command(".", "swarm.ui.select-tab", RuntimeProtocol.SerializeToElement(new SwarmSelectTab("graph"), typeof(SwarmSelectTab))));
-        var liveGraphJson = System.Text.Json.JsonSerializer.Serialize(await screen.Read());
-        Assert.Contains("worker-a to @coordinator", liveGraphJson, StringComparison.Ordinal);
-
-        // Scrub back to Seq #1: edge #2 (worker-a to @coordinator) must disappear deterministically
-        await screen.Dispatch(new Command(".", "swarm.ui.scrub", RuntimeProtocol.SerializeToElement(new SwarmScrubSeq(1), typeof(SwarmScrubSeq))));
-        var replayedGraphJson = System.Text.Json.JsonSerializer.Serialize(await screen.Read());
-        Assert.Contains("Replay #1", replayedGraphJson, StringComparison.Ordinal);
-        Assert.Contains("coordinator to @worker-a", replayedGraphJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("worker-a to @coordinator", replayedGraphJson, StringComparison.Ordinal);
+        var graphJson = System.Text.Json.JsonSerializer.Serialize(await screen.Read());
+        Assert.Contains("t1 -> t2", graphJson, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task SwarmScreen_WhenIdle_ShowsCalmEmptyStateWithoutPlaceholderChrome()
+    public async Task SwarmScreen_WhenIdle_ShowsCalmEmptyState()
     {
         await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-        os.Register<WorkNeuron>();
-        os.Register<SwarmBoardNeuron>();
+        os.Register<OrchestratorNeuron>();
         os.Register<SwarmScreenNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
-        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", ISwarmBoard.DefaultKey));
+        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", "default"));
         var idleJson = System.Text.Json.JsonSerializer.Serialize(await screen.Open());
 
         Assert.Contains("Idle", idleJson, StringComparison.Ordinal);
-        Assert.Contains("No active swarm runs", idleJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Views", idleJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Warm Paper pill tabs", idleJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("Live Activity", idleJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("0 / 0", idleJson, StringComparison.Ordinal);
+        Assert.Contains("No active orchestrations", idleJson, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task SwarmScreen_WithOnlyActiveWork_ShowsLiveWorkInOverview()
+    public async Task SwarmScreen_WithActiveOrchestration_ShowsLiveInOverview()
     {
         await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-        os.Register<WorkNeuron>();
-        os.Register<SwarmBoardNeuron>();
+        os.Register<OrchestratorNeuron>();
         os.Register<SwarmScreenNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
 
-        var work = os.Get<IWork>(new NeuronId(OwnerBrain, "ai.work", IWork.DefaultKey));
-        await work.Begin("ino", "turn-1", "Draft weekly summary", 3, "conversations/main", Ct);
+        var id = OrchestrationId.From("ino", "turn-1").Value;
+        var orch = os.Get<IOrchestrator>(new NeuronId(OwnerBrain, "ai.orchestrator", id));
+        await orch.Start("ino", "turn-1", "Draft weekly summary", "conversations/main", ct: Ct);
 
-        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", ISwarmBoard.DefaultKey));
+        var screen = os.Get<IScreen>(new NeuronId(OwnerBrain, "app.swarm", "default"));
         var overviewJson = System.Text.Json.JsonSerializer.Serialize(await screen.Open());
 
         Assert.Contains("Live", overviewJson, StringComparison.Ordinal);
         Assert.Contains("Draft weekly summary", overviewJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("No active swarm runs", overviewJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("No active orchestrations", overviewJson, StringComparison.Ordinal);
     }
 }

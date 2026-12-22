@@ -14,6 +14,13 @@ service Neurons {
   rpc StreamBrainActivity (StreamBrainActivityRequest) returns (stream BrainActivityFrameProto);
   // Inspects a single brain node, edge, behavior script, memory item, or trace causal chain with vault secret redaction.
   rpc InspectBrainElement (InspectBrainElementRequest) returns (InspectBrainElementReply);
+  rpc GetSynapses (BrainScopeRequest) returns (SynapsesReply);
+  rpc ConnectSynapse (ConnectSynapseRequest) returns (SynapseProto);
+  rpc DisconnectSynapse (DisconnectSynapseRequest) returns (DisconnectSynapseReply);
+  rpc SendSignal (SendSignalRequest) returns (SendSignalReply);
+  rpc AskSignal (AskSignalRequest) returns (BrainImpulseProto);
+  rpc PropagateSignal (SendSignalRequest) returns (stream BrainImpulseProto);
+  rpc LearnOutcome (LearnOutcomeRequest) returns (LearnOutcomeReply);
 }
 
 message FollowRequest {
@@ -175,4 +182,73 @@ message InspectBrainElementReply {
   string csharp_source = 6;
   string feature_source = 7;
   repeated CausalHopProto causal_chain = 8;
+}
+
+message BrainScopeRequest {
+  string brain_id = 1;
+}
+
+message SynapseProto {
+  string id = 1;
+  string source_type = 2;
+  string source_key = 3;
+  string target_type = 4;
+  string target_key = 5;
+  float base_weight = 6;
+  float personal_delta = 7;
+  bool is_plastic = 8;
+  string signal_type = 9;
+  string knowledge_id = 10;
+}
+
+message SynapsesReply {
+  repeated SynapseProto synapses = 1;
+}
+
+message ConnectSynapseRequest {
+  string brain_id = 1;
+  SynapseProto synapse = 2;
+}
+
+message DisconnectSynapseRequest {
+  string brain_id = 1;
+  string synapse_id = 2;
+}
+
+message DisconnectSynapseReply {
+  bool disconnected = 1;
+}
+
+message SendSignalRequest {
+  string brain_id = 1;
+  string signal_name = 2;
+  string payload_json = 3;
+}
+
+message SendSignalReply {
+  string cause_id = 1;
+}
+
+message AskSignalRequest {
+  string brain_id = 1;
+  string request_signal_name = 2;
+  string request_payload_json = 3;
+  string expected_reply_signal_name = 4;
+}
+
+message BrainImpulseProto {
+  string cause_id = 1;
+  string source_neuron_id = 2;
+  string signal_name = 3;
+  string payload_json = 4;
+}
+
+message LearnOutcomeRequest {
+  string brain_id = 1;
+  string cause_id = 2;
+  float valence = 3;
+}
+
+message LearnOutcomeReply {
+  bool learned = 1;
 }

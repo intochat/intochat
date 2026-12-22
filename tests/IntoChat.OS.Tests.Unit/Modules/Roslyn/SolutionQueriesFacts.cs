@@ -29,7 +29,7 @@ public sealed class SolutionQueriesFacts
 
         var map = await SymbolQueryService.MapAsync(
             workspace.CurrentSolution,
-            Path.Combine(root, "IntoChat.OS.slnx"),
+            Path.Combine(root, "IntoChat.slnx"),
             new MapQuery(),
             TestContext.Current.CancellationToken);
 

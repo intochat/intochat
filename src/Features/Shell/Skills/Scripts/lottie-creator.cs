@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -58,14 +58,15 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         : routed.Text.Trim();
 
     var (archetype, width, height) = ResolveArchetype(brief);
-    var work = Brain.Get<IWork>();
-    var workRun = await work.Begin("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}", $"Lottie Creator ({archetype})", 4, routed.Id.Value, ct);
+    var runId = OrchestrationId.From("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}");
+    var orch = Brain.Get<IOrchestrator>(runId);
+    await orch.Start("intochat/lottie-creator", $"{archetype}:{routed.EntryId.Value}", $"Lottie Creator ({archetype})", routed.Id.Value, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Lottie Creator ({archetype})", TotalSteps: 4)], ct: ct);
 
     var plan = await Brain.Get<ILLM>().Ask(
         $"Design a {width}x{height} @ 60fps {archetype} .lottie animation plan for EffectCraft (comp.new + batch commands + file.exportLottie) for: {brief}",
         "You are @lottie-creator. Produce a concise layer breakdown, palette, and 60fps EffectCraft batch animation spec.",
         cancellationToken: ct);
-    await work.Advance(workRun.WorkId, 1, 1, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1), ct);
 
     var studio = Brain.Get<IArtCraftStudio>();
     await studio.Open("effectcraft", ct);
@@ -103,7 +104,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         },
         JsonSerializerOptions.Web);
     var batchResult = await studio.RunTool("effectcraft", "batch", batchArgs, ct);
-    await work.Advance(workRun.WorkId, 2, 2, ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 2), ct);
 
     var exportArgs = JsonSerializer.Serialize(
         new
@@ -134,5 +135,6 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             Summary: summary),
         ct);
 
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, allOk ? TaskPhase.Completed : TaskPhase.Failed, DoneSteps: 4, Summary: summary), ct);
     await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply("lottie-creator", summary, ct: ct);
 }

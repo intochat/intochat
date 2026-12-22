@@ -18,7 +18,7 @@ using ProtoSignalEnvelope = IntoChat.OS.Kernel.Platform.Proto.SignalEnvelope;
 
 namespace IntoChat.OS.Client;
 
-public sealed class NeuronsEdge : IDisposable
+public sealed partial class NeuronsEdge : IDisposable
 {
     private readonly GrpcChannel _channel;
     private readonly ProtoNeurons.NeuronsClient _client;

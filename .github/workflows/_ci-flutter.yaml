@@ -47,6 +47,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-toolchain
       - run: |
-          dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+          dotnet restore IntoChat.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
           dotnet build tests/IntoChat.OS.Architecture.Tests.Unit/IntoChat.OS.Architecture.Tests.Unit.csproj -c Release --no-restore -p:CodeGraphRefresh=false -p:DebugType=none
           dotnet test --test-modules "artifacts/bin/IntoChat.OS.Architecture.Tests.Unit/release/IntoChat.OS.Architecture.Tests.Unit.dll" --max-parallel-test-modules 8

@@ -1,8 +1,7 @@
 using System.Reflection;
-using IntoChat.OS.Modules;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.State;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Routing;
