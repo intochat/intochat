@@ -1,172 +1,67 @@
 using System;
-using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 namespace DigitalBrain.Analyzers;
 
 internal static class Rules
 {
-    private const string Category = "DigitalBrain";
-
-    public static readonly DiagnosticDescriptor ModuleShape = new(
-        "DB0001", "Module class needs [Module] and a public static ModuleManifest Manifest",
-        "'{0}' derives from DigitalBrain.Module and must {1}",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor OrleansOnIdentity = new(
-        "DB0003", "Orleans attribute on a DigitalBrain identity type",
-        "'{0}' carries the Orleans attribute '{1}'; Orleans attributes belong to the runtime, not to DigitalBrain types",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
+    public static readonly DiagnosticDescriptor PillarPurity = new(
+        "DB0003",
+        "Transport serialization attribute on a DigitalBrain domain type",
+        "'{0}' carries '{1}'; keep Signal, INeuron, and ISynapse contracts free of Orleans transport attributes",
+        "DigitalBrain",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor TurnContinuation = new(
-        "DB0050", "ConfigureAwait(false) inside a neuron turn",
-        "'{0}' leaves the neuron's turn with ConfigureAwait(false); await on the turn (a bare await or ConfigureAwait(true))",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor DirectNullLogger = new(
-        "DB0030", "Direct NullLogger usage drops production telemetry",
-        "'{0}' logs directly to NullLogger or hardcodes a NullLogger member; inject ILogger<T> via DI (use 'logger ?? NullLogger<T>.Instance' only as an optional fallback)",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor ShareableContract = new(
-        "DB0031", "Cross-brain contract interface requires [Shareable]",
-        "Contract interface or member '{0}' violates [Shareable] contract rules",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor ReentrancyJustification = new(
-        "DB0032", "Neuron reentrancy requires explicit Justification",
-        "Neuron class '{0}' is marked [Reentrant] without a Justification of at least 10 characters explaining why concurrent turn interleaving is safe",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor CallCycle = new(
-        "DB0033", "Synchronous contract call cycle detected",
-        "Synchronous contract invocation cycle detected: {0}. Blocking calls across turns will cause actor deadlocks; use asynchronous signals or [OneWayCall].",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
-        customTags: [WellKnownDiagnosticTags.CompilationEnd]);
-
-    public static readonly DiagnosticDescriptor CustodyAndStatePath = new(
-        "DB0052", "Raw KeyFileMachineKeyProtector or unguarded temporary path in custody or secret sealer",
-        "'{0}' {1}",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor ZeroComments = new(
-        "DB0060", "Hand-written comments are disallowed",
-        "Remove comment in '{0}'; express intent through clear names, types, and .spec.md files",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor FileLength = new(
-        "DB0061", "Source file exceeds 250 lines",
-        "File '{0}' has {1} lines, exceeding the 250-line limit",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor MethodLength = new(
-        "DB0062", "Method exceeds 30 lines",
-        "'{0}' spans {1} lines, exceeding the 30-line limit",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor SealedTestClass = new(
-        "DB0063", "Test class must be sealed",
-        "Test class '{0}' contains [Fact] or [Theory] methods and must be declared sealed",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor SuppressionAndEmptyCatch = new(
-        "DB0064", "Pragma warning disable or empty catch block",
-        "Remove '{0}'; do not suppress warnings with #pragma or leave catch blocks empty",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
-
-    public const string SignalType = "DigitalBrain.Signal";
-    public const string NeuronInterface = "DigitalBrain.INeuron";
-    public const string SynapseInterface = "DigitalBrain.ISynapse";
-    public const string NeuronType = "DigitalBrain.Neurons.Neuron";
-    public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";
-    public const string TurnBoundAttribute = "DigitalBrain.Kernel.TurnBoundAttribute";
-    public const string ModuleAttribute = "DigitalBrain.Modules.ModuleAttribute";
-    public const string ModuleType = "DigitalBrain.Modules.Module";
-    public const string ManifestType = "DigitalBrain.Modules.ModuleManifest";
-    public const string StateAttribute = "DigitalBrain.StateAttribute";
-
-    public static readonly ImmutableHashSet<string> IdentityAttributes = ImmutableHashSet.Create(
-        "DigitalBrain.Neurons.NeuronAttribute", "DigitalBrain.NeuronAttribute",
-        "DigitalBrain.SignalAttribute",
-        "DigitalBrain.Modules.ModuleAttribute", "DigitalBrain.ModuleAttribute");
-
-    public static readonly ImmutableHashSet<string> SchedulingAttributes = ImmutableHashSet.Create(
-        "DigitalBrain.Contracts.ReadOnlyCallAttribute", "DigitalBrain.ReadOnlyCallAttribute",
-        "DigitalBrain.Contracts.OneWayCallAttribute", "DigitalBrain.OneWayCallAttribute",
-        "DigitalBrain.Contracts.InterleavesAttribute", "DigitalBrain.InterleavesAttribute",
-        "DigitalBrain.Neurons.InterleavesWhenAttribute", "DigitalBrain.InterleavesWhenAttribute",
-        "DigitalBrain.Contracts.CallTimeoutAttribute", "DigitalBrain.CallTimeoutAttribute",
-        "DigitalBrain.Neurons.ReentrantAttribute", "DigitalBrain.ReentrantAttribute");
+        "DB0050",
+        "ConfigureAwait(false) inside a neuron or grain turn",
+        "'{0}' leaves the actor turn with ConfigureAwait(false); use a bare await or ConfigureAwait(true)",
+        "DigitalBrain",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 
     public static string FullName(INamedTypeSymbol? type)
-    {
-        if (type is null) { return string.Empty; }
-        return type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() + "." + type.MetadataName : type.MetadataName;
-    }
+        => type?.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat) ?? string.Empty;
 
     public static bool Implements(INamedTypeSymbol type, string interfaceFullName)
     {
+        if (string.Equals(FullName(type), interfaceFullName, StringComparison.Ordinal)) { return true; }
         foreach (var iface in type.AllInterfaces)
         {
-            if (MatchesTypeOrLegacyName(FullName(iface.OriginalDefinition), interfaceFullName))
-            {
-                return true;
-            }
+            if (string.Equals(FullName(iface), interfaceFullName, StringComparison.Ordinal)) { return true; }
         }
+
         return false;
     }
 
-    public static bool DerivesFrom(INamedTypeSymbol type, string fullName)
+    public static bool DerivesFrom(INamedTypeSymbol type, string baseFullName)
     {
-        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        for (var cur = type; cur is not null; cur = cur.BaseType)
         {
-            if (MatchesTypeOrLegacyName(FullName(current), fullName))
-            {
-                return true;
-            }
+            if (string.Equals(FullName(cur), baseFullName, StringComparison.Ordinal)) { return true; }
         }
+
         return false;
     }
 
-    public static bool IsOrDerivesFrom(ITypeSymbol? type, string fullName)
+    public static bool HasAttributeNamed(INamedTypeSymbol type, string shortAttributeName)
     {
-        for (var current = type as INamedTypeSymbol; current is not null; current = current.BaseType)
+        foreach (var attr in type.GetAttributes())
         {
-            if (MatchesTypeOrLegacyName(FullName(current.OriginalDefinition), fullName))
-            {
-                return true;
-            }
+            if (string.Equals(attr.AttributeClass?.Name, shortAttributeName, StringComparison.Ordinal)) { return true; }
         }
+
         return false;
     }
 
-    private static bool MatchesTypeOrLegacyName(string name, string fullName)
-        => name == fullName || name == fullName + "`1"
-            || (fullName.StartsWith("DigitalBrain.", StringComparison.Ordinal)
-                && (name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1)
-                    || name == "DigitalBrain." + fullName.Substring(fullName.LastIndexOf('.') + 1) + "`1"));
-
-    public static bool Has(ISymbol symbol, string attribute)
+    public static bool IsOrleansAttribute(INamedTypeSymbol? attributeClass)
     {
-        foreach (var data in symbol.GetAttributes())
+        for (var ns = attributeClass?.ContainingNamespace; ns is not null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
         {
-            var name = FullName(data.AttributeClass);
-            if (name == attribute || (attribute.StartsWith("DigitalBrain.", StringComparison.Ordinal) && name == "DigitalBrain." + attribute.Substring(attribute.LastIndexOf('.') + 1)))
-            {
-                return true;
-            }
+            if (string.Equals(ns.Name, "Orleans", StringComparison.Ordinal)) { return true; }
         }
+
         return false;
-    }
-
-    public static Location LocationOf(AttributeData data, ISymbol fallback)
-        => data.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? fallback.Locations[0];
-
-    public static bool IsOrleans(INamedTypeSymbol? attribute)
-    {
-        var ns = attribute?.ContainingNamespace;
-        if (ns is null || ns.IsGlobalNamespace) { return false; }
-        while (!ns.ContainingNamespace.IsGlobalNamespace) { ns = ns.ContainingNamespace; }
-        return ns.Name == "Orleans";
     }
 }
