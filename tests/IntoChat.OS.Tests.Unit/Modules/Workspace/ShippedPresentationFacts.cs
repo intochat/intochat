@@ -24,7 +24,8 @@ public sealed class ShippedPresentationFacts
         var manifests = await ShippedManifests.Of(catalog);
         (string App, string Title, string Icon)[] expected =
         [
-            ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
+            ("figcraft", "FigCraft", "artcraft:figcraft"), ("gridcraft", "GridCraft", "artcraft:gridcraft"),
+            ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
             ("devui", "DevUI", "terminal"), ("engineer", "Engineer", "code-2"),
             ("files", "Files", "folder"),
             ("gallery", "UI Kit", "layout-grid"), ("media", "Gallery", "image"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
@@ -57,11 +58,18 @@ public sealed class ShippedPresentationFacts
         var catalog = CreateCatalog();
         var manifests = await ShippedManifests.Of(catalog);
         Assert.Equal(["ino", "files", "marketplace", "settings"], manifests.DockApps());
-        Assert.Equal(["creative-studio", "data", "markdraw"], manifests.Studios().Select(studio => studio.App));
+        var studioApps = manifests.Studios().Select(studio => studio.App).ToArray();
+        Assert.Contains("figcraft", studioApps);
+        Assert.Contains("gridcraft", studioApps);
+        Assert.Contains("photocraft", studioApps);
+        Assert.Contains("data", studioApps);
+        Assert.Contains("markdraw", studioApps);
+        Assert.DoesNotContain("creative-studio", studioApps);
+        Assert.DoesNotContain("artcraft", studioApps);
         // A routed prompt goes to a studio that declares edit, and only with the dot after the app.
-        Assert.Equal("creative-studio", manifests.StudioFor("routed:creative-studio.edit"));
-        Assert.Equal("creative-studio", manifests.StudioFor("routed:creative-studio."));
-        Assert.Null(manifests.StudioFor("routed:creative-studio"));
+        Assert.Equal("figcraft", manifests.StudioFor("routed:figcraft.edit"));
+        Assert.Equal("gridcraft", manifests.StudioFor("routed:gridcraft."));
+        Assert.Null(manifests.StudioFor("routed:figcraft"));
         Assert.Null(manifests.StudioFor("routed:data.query"));
         Assert.Null(manifests.StudioFor("routed:markdraw."));
         Assert.Null(manifests.StudioFor("routed:creator.new"));

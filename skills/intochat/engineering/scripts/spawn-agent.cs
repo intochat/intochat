@@ -15,7 +15,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Implement requested change" : req.Text.Trim();
     var convKey = IConversation.KeyOf(req.Id);
-    var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"agent-{ev.Sequence}" : req.EntryId.Value;
+    var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"agent-{ev.Cause}" : req.EntryId.Value;
     var runId = OrchestrationId.From("engineering:spawn-agent", runKey);
     var orch = Brain.Get<IOrchestrator>(runId);
     await orch.Start(
@@ -29,7 +29,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var workbench = Brain.Get<IInoWorkbench>();
     var wt = await workbench.PrepareWorktree(goal, ct: ct);
     var cause = await Brain.SendAsync(new OrchestrationCodeChanged(runId, "engineering:spawn-agent", convKey, DateTimeOffset.UtcNow, [], $"Prepared worktree {wt.WorktreeId}"), ct);
-    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1, CauseId: cause.Value, WorktreeId: wt.WorktreeId), ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1, CauseId: cause.ToString(), WorktreeId: wt.WorktreeId), ct);
 
     var step = await Brain.Get<IAgentRuntime>().ExecuteBoundedStepAsync(
         new AgentAskRequest(
@@ -41,7 +41,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             MaxSteps: 10),
         $"eng:{runKey}",
         ct);
-    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 2, CauseId: cause.Value, WorktreeId: wt.WorktreeId), ct);
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 2, CauseId: cause.ToString(), WorktreeId: wt.WorktreeId), ct);
 
     var diags = await workbench.RoslynDiagnostics(worktreeId: wt.WorktreeId, ct: ct);
     var diagErrors = diags.Count(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase));
@@ -56,7 +56,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
             passed ? TaskPhase.Completed : TaskPhase.Failed,
             DoneSteps: 3,
             Summary: summary,
-            CauseId: cause.Value,
+            CauseId: cause.ToString(),
             WorktreeId: wt.WorktreeId,
             Error: passed ? null : summary),
         ct);

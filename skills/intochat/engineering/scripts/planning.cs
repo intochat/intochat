@@ -16,7 +16,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 
     var goal = string.IsNullOrWhiteSpace(req.Text) ? "Decompose engineering task" : req.Text.Trim();
     var convKey = IConversation.KeyOf(req.Id);
-    var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"plan-{ev.Sequence}" : req.EntryId.Value;
+    var runKey = string.IsNullOrWhiteSpace(req.EntryId.Value) ? $"plan-{ev.Cause}" : req.EntryId.Value;
     var runId = OrchestrationId.From("engineering:plan", runKey);
     var raw = await Brain.Get<ILLM>().ClassifyJson(
         $"Decompose into disjoint owned-path tasks: {goal}",

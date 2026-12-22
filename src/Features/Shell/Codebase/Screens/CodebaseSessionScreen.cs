@@ -129,10 +129,11 @@ public sealed partial class CodebaseSessionScreen : WorkbenchScreenBase<Codebase
     }
 
     [On]
-    public Task OnRefresh(CodebaseRefresh refresh, CancellationToken ct = default)
+    public async Task OnRefresh(CodebaseRefresh refresh, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(refresh);
-        return RefreshAsync("Refreshed", ct);
+        if (Session is { } session) { _ = await session.RefreshTasks(ct).ConfigureAwait(true); }
+        await RefreshAsync("Refreshed", ct).ConfigureAwait(true);
     }
 
     [On]

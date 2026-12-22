@@ -89,11 +89,25 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   static const _pinnedIds = ['notes', 'codebase', 'files', 'marketplace'];
   static const _studioIds = [
-    'figcraft',
-    'filmcraft',
     'photocraft',
-    'artcraft',
+    'filmcraft',
+    'vectorcraft',
+    'lightcraft',
+    'effectcraft',
+    'designcraft',
+    'soundcraft',
+    'deckcraft',
+    'figcraft',
+    'pdfcraft',
+    'wordcraft',
+    'cadcraft',
     'gridcraft',
+    'texturecraft',
+    'materialcraft',
+    'solidcraft',
+    'markdraw',
+    'data',
+    'blender',
   ];
 
   static String _plainName(SmartAppTileSpec spec) =>
@@ -102,7 +116,6 @@ class _CommandPaletteState extends State<CommandPalette> {
         'vault' => 'Secret Vault',
         'creator' => 'Skill & Pack Builder',
         'notes' || 'rec' => 'Notes & Recorder',
-        'figcraft' => 'FigCraft & Creative Studios',
         _ => spec.name,
       };
 
@@ -113,21 +126,39 @@ class _CommandPaletteState extends State<CommandPalette> {
         'files' => 'Browse local and encrypted workspace files',
         'figcraft' => 'Design UI kits, mockups, and visual assets',
         'filmcraft' => 'Edit video timelines and trim clips',
-        'photocraft' => 'Retouch and compose images',
-        'artcraft' => 'Paint and illustrate on an infinite canvas',
+        'photocraft' => 'Retouch and compose layered images',
+        'vectorcraft' => 'Vector illustration and Bézier artboards',
+        'lightcraft' => 'RAW photo development and color grading',
+        'effectcraft' => 'Motion graphics and VFX compositing',
+        'designcraft' => 'Page layout and editorial publishing',
+        'soundcraft' => 'Multi-track audio editing and mastering',
+        'deckcraft' => 'Presentations and executive slide decks',
+        'pdfcraft' => 'PDF editing, organization, and redaction',
+        'wordcraft' => 'Rich documents and word processing',
+        'cadcraft' => 'Parametric 2D/3D CAD drafting',
         'gridcraft' => 'Spreadsheets, tables, and live data models',
+        'texturecraft' => '3D PBR texture painting',
+        'materialcraft' => 'Procedural PBR material graphs',
+        'solidcraft' => '3D modeling, sculpting, and scenes',
+        'markdraw' => 'Architecture diagrams and visual canvases',
+        'data' => 'SQL analytics, tables, and charts',
         'marketplace' => 'Install apps, skills, and knowledge packs',
         'vault' => 'Hardware-locked API keys and credentials',
         'creator' => 'Author and package reusable skills and packs',
         'settings' => 'Models, Memory, Companion, and Secret Vault',
         'ino' || 'chat' => 'Chat with Ino and manage sessions',
-        _ => '${spec.category} tool',
+        _ => (spec.description ?? '').trim().isNotEmpty
+            ? spec.description!.trim()
+            : '${spec.category} tool',
       };
 
-  static String _sectionForApp(String id) {
-    final lower = id.trim().toLowerCase();
+  static String _sectionForApp(SmartAppTileSpec spec) {
+    final lower = spec.id.trim().toLowerCase();
     if (_pinnedIds.contains(lower)) return 'Pinned';
-    if (_studioIds.contains(lower)) return 'Studios';
+    final cat = spec.category.trim().toLowerCase();
+    if (_studioIds.contains(lower) || cat == 'studio' || cat == 'studios') {
+      return 'Studios';
+    }
     return 'System';
   }
 

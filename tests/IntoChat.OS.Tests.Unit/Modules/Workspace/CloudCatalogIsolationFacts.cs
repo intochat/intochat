@@ -23,7 +23,8 @@ public sealed class CloudCatalogIsolationFacts
         var tiles = await List(Guest, Edge.Guest(Guest, Guest, new BrainId(Guest)), new() { ["IntoChatOS:DeveloperMode"] = "true" });
 
         Assert.DoesNotContain(tiles, tile => Hidden.Contains(tile.Id));
-        Assert.Contains(tiles, tile => tile.Id == "creative-studio");
+        Assert.Contains(tiles, tile => tile.Id == "figcraft");
+        Assert.Contains(tiles, tile => tile.Id == "gridcraft");
     }
 
     [Fact]
@@ -32,7 +33,8 @@ public sealed class CloudCatalogIsolationFacts
         var tiles = await List("alice", Edge.Person("alice", "alice", new BrainId("alice")), new() { ["IntoChatOS:Topology"] = "cloud" });
 
         Assert.DoesNotContain(tiles, tile => Hidden.Contains(tile.Id));
-        Assert.Contains(tiles, tile => tile.Id == "creative-studio");
+        Assert.Contains(tiles, tile => tile.Id == "figcraft");
+        Assert.Contains(tiles, tile => tile.Id == "gridcraft");
     }
 
     [Fact]
@@ -87,13 +89,13 @@ public sealed class CloudCatalogIsolationFacts
     {
         using var entered = Edge.Enter(caller);
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(FigCraftStudioScreen).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.ManifestModule.ModuleHandle);
 
         var sp = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly, typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(FigCraftStudioScreen).Assembly, typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly]))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp);

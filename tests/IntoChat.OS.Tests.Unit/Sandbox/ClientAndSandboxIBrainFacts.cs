@@ -14,8 +14,11 @@ namespace IntoChat.OS.Tests.Unit.Sandbox;
 
 public sealed class ClientAndSandboxIBrainFacts
 {
-    private sealed record PingSignal(string Message) : Signal;
-    private sealed record PongSignal(string Reply) : Signal;
+    [Signal("test.brain-edge.ping")]
+    public sealed record PingSignal(string Message) : Signal;
+
+    [Signal("test.brain-edge.pong")]
+    public sealed record PongSignal(string Reply) : Signal;
 
     private sealed class EchoNeuron(NeuronId id) : INeuron
     {

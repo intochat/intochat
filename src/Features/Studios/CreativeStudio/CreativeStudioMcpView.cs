@@ -44,7 +44,6 @@ internal static class CreativeStudioMcpView
         var items = new List<Node>();
         if (!standaloneStudioWindow)
         {
-            items.Add(NavItem($"switch-studio-{ArtCraftCatalog.HubId}", "All Studios", "grid", "switch-studio", selected: string.Equals(descriptor.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase), command: Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId))));
             foreach (var group in CreativeStudioView.CraftCategories)
             {
                 items.Add(SectionHeader(group.Title));
@@ -54,10 +53,6 @@ internal static class CreativeStudioMcpView
                     items.Add(NavItem($"switch-studio-{s.Id}", s.Title, s.Icon, "switch-studio", selected: string.Equals(s.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase), command: Sends(new CreativeStudioSwitchStudio(s.Id))));
                 }
             }
-        }
-        else
-        {
-            items.Add(NavItem("open-artcraft-hub", "ArtCraft Suite Hub ↗", "grid", "open-hub", selected: false, command: null));
         }
 
         AppendLayerSidebarItems(items, state, layers);

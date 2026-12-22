@@ -31,7 +31,7 @@ public sealed class OsNeuronTurnDispatcher : INeuronTurnDispatcher
             {
                 if (incoming is OsNeuronRpcInvokeSignal rpc)
                 {
-                    reply = await OsNeuronMethodInvoker.InvokeRpcAsync(neuron, rpc, ct);
+                    reply = await OsNeuronMethodInvoker.InvokeRpcAsync(neuron, rpc, context?.Services, ct);
                 }
                 else
                 {

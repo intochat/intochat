@@ -109,8 +109,12 @@ internal static class OrchestratorDomain
     private static OrchestrationTask SteerTask(OrchestrationTask task, OrchestrationSteer steer, DateTimeOffset now)
         => steer.Action switch
         {
-            SteerAction.Pause when task.Phase is TaskPhase.Running or TaskPhase.Queued => task with { Phase = TaskPhase.Paused },
-            SteerAction.Resume when task.Phase == TaskPhase.Paused => task with { Phase = TaskPhase.Running, StartedAt = task.StartedAt ?? now },
+            SteerAction.Pause when task.Phase is TaskPhase.Running or TaskPhase.Queued or TaskPhase.Blocked => task with { Phase = TaskPhase.Paused },
+            SteerAction.Resume when task.Phase == TaskPhase.Paused => task with
+            {
+                Phase = string.IsNullOrWhiteSpace(task.Question) ? TaskPhase.Running : TaskPhase.Blocked,
+                StartedAt = task.StartedAt ?? now,
+            },
             SteerAction.Unblock when task.Phase == TaskPhase.Blocked => task with
             {
                 Phase = TaskPhase.Running,

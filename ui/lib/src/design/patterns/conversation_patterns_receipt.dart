@@ -279,6 +279,11 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
     final pathIcon = r.usedSystemOneFastPath
         ? LucideIcons.zap
         : LucideIcons.cpu;
+    final pillFg = r.usedSystemOneFastPath ? c.done : c.textBody;
+    final pillBg = r.usedSystemOneFastPath ? c.doneBg : c.surfaceElevated;
+    final pillBorder = r.usedSystemOneFastPath
+        ? c.done.withValues(alpha: 0.35)
+        : c.borderStrong;
     final hasTurnKey = r.turnId.isNotEmpty;
 
     return CompositedTransformTarget(
@@ -301,23 +306,23 @@ class _GiReceiptMicroPillState extends State<_GiReceiptMicroPill> {
               onTap: _portal.toggle,
               child: Container(
                 key: hasTurnKey ? ValueKey('gi-receipt:${r.turnId}') : null,
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
-                  color: c.surfaceSunk,
+                  color: pillBg,
                   borderRadius: BorderRadius.circular(UiRadius.pill),
-                  border: Border.all(color: c.borderHairline),
+                  border: Border.all(color: pillBorder),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(pathIcon, size: 10.5, color: c.textMuted),
-                    const SizedBox(width: 3),
+                    Icon(pathIcon, size: 11, color: pillFg),
+                    const SizedBox(width: 3.5),
                     Text(
                       pathLabel,
                       style: UiType.tabularStyle(
                         11,
-                        weight: FontWeight.w500,
-                        color: c.textMuted,
+                        weight: FontWeight.w600,
+                        color: pillFg,
                       ),
                     ),
                   ],

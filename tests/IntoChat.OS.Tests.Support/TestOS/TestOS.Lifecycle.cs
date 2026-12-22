@@ -60,6 +60,10 @@ public sealed partial class TestOS
     {
         ArgumentNullException.ThrowIfNull(json);
         _seededState[id] = json;
+        if (_ownedProvider is not null)
+        {
+            StateStore.Write(id, json);
+        }
     }
 
     public Task AdoptPolicy(object? a, object? b = null, object? c = null, CancellationToken ct = default)
@@ -95,7 +99,13 @@ public sealed partial class TestOS
         => AsyncEnumerable.Empty<SignalDelivery>();
 
     Task<JsonElement?> IBrainObserver.State(NeuronId id, CancellationToken ct)
-        => Task.FromResult<JsonElement?>(null);
+    {
+        ct.ThrowIfCancellationRequested();
+        var json = StateStore.Read(id) ?? (_seededState.TryGetValue(id, out var seeded) ? seeded : null);
+        if (string.IsNullOrWhiteSpace(json)) { return Task.FromResult<JsonElement?>(null); }
+        using var doc = JsonDocument.Parse(json);
+        return Task.FromResult<JsonElement?>(doc.RootElement.Clone());
+    }
 }
 
 public sealed class TestJournal(BrainId brain)

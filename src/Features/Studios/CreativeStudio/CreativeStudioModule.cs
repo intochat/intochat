@@ -25,6 +25,11 @@ public sealed class CreativeStudioModule : IntoChat.OS.Modules.Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         StudioSkillRegistration.Register(services, CreativeStudioSkill.Bundle);
-        services.AddEgressClient(ArtCraftWasmBundleManager.EgressClientName, EgressPolicy.Public);
+        _ = services.AddEgressClient(ArtCraftWasmBundleManager.EgressClientName, EgressPolicy.Public);
+        if (!services.Any(static d => d.ServiceType == typeof(CompiledAppsRegistration)
+            && d.ImplementationInstance is CompiledAppsRegistration reg && reg.Assembly == typeof(CreativeStudioModule).Assembly))
+        {
+            _ = services.AddSingleton(new CompiledAppsRegistration(typeof(CreativeStudioModule).Assembly));
+        }
     }
 }

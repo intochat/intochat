@@ -42,24 +42,26 @@ public readonly record struct OrchestrationId
     public override string ToString() => Value ?? string.Empty;
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<TaskPhase>))]
 public enum TaskPhase
 {
-    Queued = 0,
-    Running = 1,
-    Blocked = 2,
-    Paused = 3,
-    Completed = 4,
-    Failed = 5,
-    Cancelled = 6,
+    [JsonStringEnumMemberName("queued")] Queued = 0,
+    [JsonStringEnumMemberName("running")] Running = 1,
+    [JsonStringEnumMemberName("blocked")] Blocked = 2,
+    [JsonStringEnumMemberName("paused")] Paused = 3,
+    [JsonStringEnumMemberName("completed")] Completed = 4,
+    [JsonStringEnumMemberName("failed")] Failed = 5,
+    [JsonStringEnumMemberName("cancelled")] Cancelled = 6,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<SteerAction>))]
 public enum SteerAction
 {
-    Pause = 0,
-    Resume = 1,
-    Unblock = 2,
-    Prioritize = 3,
-    Cancel = 4,
+    [JsonStringEnumMemberName("pause")] Pause = 0,
+    [JsonStringEnumMemberName("resume")] Resume = 1,
+    [JsonStringEnumMemberName("unblock")] Unblock = 2,
+    [JsonStringEnumMemberName("prioritize")] Prioritize = 3,
+    [JsonStringEnumMemberName("cancel")] Cancel = 4,
 }
 
 [GenerateSerializer, Alias("ai.orchestration.task-spec")]

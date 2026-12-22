@@ -78,7 +78,7 @@ Future<void> _testGroupsAndStripsPrefix(WidgetTester tester) async {
   await tester.pump();
   expect(find.text('Codebase'), findsOneWidget);
   expect(find.text('Files'), findsOneWidget);
-  expect(find.text('FigCraft & Creative Studios'), findsOneWidget);
+  expect(find.text('FigCraft'), findsOneWidget);
   expect(find.text('Marketplace'), findsOneWidget);
   expect(find.text('Open Codebase'), findsNothing);
   expect(find.text('Open Files'), findsNothing);

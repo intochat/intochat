@@ -80,7 +80,7 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
     public async Task SandboxScriptCompiler_compiles_universal_engineering_skill_scripts_cleanly()
     {
         var ct = TestContext.Current.CancellationToken;
-        var skillDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "skills", "intochat", "engineering"));
+        var skillDir = LocateRepoPath("skills", "intochat", "engineering");
         var bundle = await SkillDirectoryPackager.PackDirectoryAsync(skillDir, ct: ct);
         Assert.Equal("intochat/engineering", bundle.Manifest.SkillId);
         Assert.Equal(4, bundle.Scripts.Length);
@@ -93,6 +93,18 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
                 ct);
             Assert.True(compilation.Succeeded, $"{script.ScriptId}: {string.Join("; ", compilation.Errors)}");
         }
+    }
+
+    private static string LocateRepoPath(params string[] relativeSegments)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "IntoChat.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        var root = dir?.FullName ?? throw new DirectoryNotFoundException("Could not locate IntoChat.slnx root.");
+        return Path.Combine([root, .. relativeSegments]);
     }
 
     private sealed class TestableResonanceContextProvider(ResonanceTurnContext turn)

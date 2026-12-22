@@ -17,8 +17,8 @@ public sealed partial class ShippedSkillBundlesFacts
     {
         var all = ShippedSkillCatalog.MicroModels;
         Assert.Equal(5, all.Count);
-        Assert.Equal(6, ShippedSkillCatalog.CapabilityPacks.Count);
-        Assert.Equal(11, ShippedSkillCatalog.All.Count);
+        Assert.Equal(2, ShippedSkillCatalog.CapabilityPacks.Count);
+        Assert.Equal(7, ShippedSkillCatalog.All.Count);
 
         AssertExpectedMicroModelIds(all);
         foreach (var bundle in all)
@@ -86,10 +86,10 @@ public sealed partial class ShippedSkillBundlesFacts
 
         using var sp = services.BuildServiceProvider();
         var skills = sp.GetServices<ShippedSkillRegistration>().ToArray();
-        Assert.Equal(13, skills.Length);
-        Assert.Equal(13, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(9, skills.Length);
+        Assert.Equal(9, skills.Select(static s => s.Bundle.Manifest.SkillId).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(5, skills.Count(static s => s.Bundle.CompiledHeads.Length > 0));
-        Assert.Equal(8, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
+        Assert.Equal(4, skills.Count(static s => s.Bundle.CompiledHeads.Length == 0));
 
         AssertGuardianDigestBackwardCompatibility();
     }

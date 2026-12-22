@@ -167,13 +167,13 @@ public sealed class OsAppsMixStyleFacts
     {
         // Code-first verification of all flagship shell apps without committed static views/*/open.json dumps.
         AssertStructuredMixStyles(
-            "CreativeStudio:PhotoCraft",
-            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.CreativeStudioApp>(
+            "PhotoCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.PhotoCraftStudioScreen>(
                 IntoChat.CreativeStudio.CreativeStudioAppState.For("photocraft", "mcp")),
             expectedMinStyles: 1);
         AssertStructuredMixStyles(
-            "CreativeStudio:FilmCraft",
-            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.CreativeStudioApp>(
+            "FilmCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.FilmCraftStudioScreen>(
                 IntoChat.CreativeStudio.CreativeStudioAppState.For("filmcraft", "mcp")),
             expectedMinStyles: 1);
         AssertStructuredMixStyles(

@@ -1,7 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using IntoChat.OS.Access;
 using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Neurons;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Host.Runtime;
 
@@ -10,6 +13,7 @@ internal static class OsNeuronMethodInvoker
     public static async Task<OsNeuronRpcReplySignal> InvokeRpcAsync(
         Neuron target,
         OsNeuronRpcInvokeSignal rpc,
+        IServiceProvider? services,
         CancellationToken ct)
     {
         try
@@ -17,6 +21,21 @@ internal static class OsNeuronMethodInvoker
             var contractType = ResolveTargetType(target.GetType(), rpc.Call.Contract);
             var shaped = RuntimeProtocol.Shape(rpc.Call.Arguments);
             var arranged = NeuronBinder.Arrange(contractType, rpc.Call.Method, shaped);
+            if (services is not null)
+            {
+                var stages = services.GetServices<IAccessAdmissionStage>();
+                var descriptor = CallCatalog.GetOrCreate(contractType).Candidates(rpc.Call.Method)
+                    .FirstOrDefault(d => d.Method == arranged.Method);
+                var accessCall = new AccessCall(
+                    contractType,
+                    arranged.Method.Name,
+                    descriptor?.Access ?? OperationAccess.Owner,
+                    descriptor?.ReadOnly ?? false);
+                foreach (var stage in stages)
+                {
+                    await stage.AdmitAsync(rpc.Target, accessCall, ct);
+                }
+            }
             var args = NeuronBinder.DeserializeArguments(arranged, ct);
 
             var rawResult = arranged.Method.Invoke(target, args);

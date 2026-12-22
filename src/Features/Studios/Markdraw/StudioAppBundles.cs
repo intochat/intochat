@@ -21,8 +21,6 @@ internal static class StudioAppBundles
 
     private static void RegisterCoreStudios()
     {
-        CompiledAppBundles.Register(typeof(CreativeStudioApp), static () => CreativeStudioApp.Bundle);
-        CompiledAppBundles.Register(typeof(ArtCraftHubScreen), static () => ArtCraftHubScreen.Bundle);
         CompiledAppBundles.Register(typeof(BlenderCompartmentScreen), static () => BlenderCompartmentScreen.Bundle);
         CompiledAppBundles.Register(typeof(CreatorApp), static () => CreatorApp.Bundle);
         CompiledAppBundles.Register(typeof(DataStudioApp), static () => DataStudioApp.Bundle);

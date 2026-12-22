@@ -50,7 +50,7 @@ public sealed class SwarmScreenFacts
 
         await screen.Dispatch(new Command(".", "swarm.ui.select-tab", RuntimeProtocol.SerializeToElement(new SwarmSelectTab("graph"), typeof(SwarmSelectTab))));
         var graphJson = System.Text.Json.JsonSerializer.Serialize(await screen.Read());
-        Assert.Contains("t1 -> t2", graphJson, StringComparison.Ordinal);
+        Assert.Contains("t1 to t2", graphJson, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -205,8 +205,7 @@ bool isDeveloperOrOnDemandApp(String appId, {ServerAppManifest? manifest}) {
   final norm = normalizeOsAppId(appId);
   final entry = manifest?.entryFor(norm);
   if (entry != null) return entry.hidden;
-  return craftStudioAppIds.contains(norm) ||
-      developerHiddenAppIds.contains(norm);
+  return developerHiddenAppIds.contains(norm);
 }
 
 String calmSurfaceForApp(String appId, {ServerAppManifest? manifest}) {

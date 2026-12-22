@@ -137,6 +137,11 @@ internal static class CompiledApps
         var extra = overlay.Manifest;
         var merged = baseManifest with
         {
+            Title = string.IsNullOrWhiteSpace(component.Face?.Title) && !string.IsNullOrWhiteSpace(extra.Title) ? extra.Title : baseManifest.Title,
+            Icon = string.IsNullOrWhiteSpace(baseManifest.Icon) ? extra.Icon : baseManifest.Icon,
+            Category = string.IsNullOrWhiteSpace(component.Face?.Category) && !string.IsNullOrWhiteSpace(extra.Category) ? extra.Category : baseManifest.Category,
+            Dock = baseManifest.Dock ?? extra.Dock,
+            Launch = component.Face is null ? extra.Launch : baseManifest.Launch,
             Description = string.IsNullOrWhiteSpace(baseManifest.Description) ? extra.Description : baseManifest.Description,
             Operations = extra.Operations.Length > 0 ? extra.Operations : baseManifest.Operations,
             Settings = extra.Settings.Length > 0 ? extra.Settings : baseManifest.Settings,

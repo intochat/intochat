@@ -13,14 +13,14 @@ namespace IntoChat.OS.Apps.Tests.Unit.PhotoCraft;
 // result the screen shows; the screen never runs the command some other way. The retired native-linux mode reads as mcp.
 public sealed class StudioEngineDoorFacts
 {
-    private const string Refusal = "App 'creative-studio' requires a valid grant or binding to access 'apps.artcraft-engine'.";
+    private const string Refusal = "Studio requires a valid grant or binding to access 'apps.artcraft-engine'.";
 
     private static TestOS RefusingTheEngine()
     {
         var services = new ServiceCollection().AddSingleton<IAccessAdmissionStage>(new RefuseEngine()).BuildServiceProvider();
         var os = TestOS.Local(options => options.Services = services);
         os.RegisterCatalog();
-        os.Register(typeof(CreativeStudioApp).Assembly);
+        os.Register(typeof(PhotoCraftStudioScreen).Assembly);
         return os;
     }
 
@@ -28,7 +28,7 @@ public sealed class StudioEngineDoorFacts
     public async Task ARefusedEngineCallIsWhatPhotoCraftShowsAndNothingRunsAroundIt()
     {
         await using var os = RefusingTheEngine();
-        var installed = await os.Install<CreativeStudioApp>();
+        var installed = await os.Install<PhotoCraftStudioScreen>();
 
         await installed.Request("apply-preset", new CreativeStudioApplyPreset("cutout", "photocraft", "/work/portrait.png", "mcp"));
 
@@ -42,7 +42,7 @@ public sealed class StudioEngineDoorFacts
     public async Task ARefusedEngineCallIsWhatFilmCraftShows()
     {
         await using var os = RefusingTheEngine();
-        var installed = await os.Install<CreativeStudioApp>();
+        var installed = await os.Install<FilmCraftStudioScreen>();
 
         await installed.Request("run-command", new CreativeStudioRunCommand("sequence.exportMp4", null, "filmcraft", "/work/clip.fcproj", "mcp"));
 
@@ -54,16 +54,17 @@ public sealed class StudioEngineDoorFacts
     public async Task NativeLinuxReadsAsMcpWithoutRewritingTheStoredValue()
     {
         Assert.Equal(ArtCraftEngineRunner.McpMode, ArtCraftEngineRunner.NormalizeMode("native-linux"));
-        Assert.Equal(CreativeStudioModes.McpMode, CreativeStudioAppState.For("artcraft", "native-linux").ExecutionMode);
+        Assert.Equal(CreativeStudioModes.McpMode, CreativeStudioAppState.For("photocraft", "native-linux").ExecutionMode);
 
         // A stored screen state still naming native-linux renders the mcp view and leaves the value as it was.
         await using var os = TestOS.Local();
         os.RegisterCatalog();
-        os.Register(typeof(CreativeStudioApp).Assembly);
-        var film = await os.Install<CreativeStudioApp>();
+        os.Register(typeof(PhotoCraftStudioScreen).Assembly);
+        var photo = await os.Install<PhotoCraftStudioScreen>();
+        var film = await os.Install<FilmCraftStudioScreen>();
 
         var stored = CreativeStudioAppState.For("photocraft", "mcp") with { ExecutionMode = "native-linux" };
-        var json = JsonSerializer.Serialize(film.App.PreviewView(stored), IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(IntoChat.OS.UI.View)));
+        var json = JsonSerializer.Serialize(photo.App.PreviewView(stored), IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(IntoChat.OS.UI.View)));
         Assert.Contains("\"kind\":\"appShell\"", json, StringComparison.Ordinal);
         Assert.Contains("MCP Server (photocraft-mcp)", json, StringComparison.Ordinal);
         Assert.DoesNotContain("mode-native-linux", json, StringComparison.Ordinal);

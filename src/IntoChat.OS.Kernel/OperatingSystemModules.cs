@@ -100,11 +100,18 @@ public static partial class OperatingSystemModules
     {
         ArgumentNullException.ThrowIfNull(server);
         var selected = modules ?? Modules;
-        foreach (var module in selected) { _ = server.AddModule(module); }
-        _ = server.AddNeuronModule(typeof(IntoChat.OS.Apps.ShippedShellAppsModule));
-        _ = server.AddNeuronModule(typeof(IntoChat.CreativeStudio.CreativeStudioModule));
-        _ = server.AddNeuronModule(typeof(IntoChat.Markdraw.MarkdrawModule));
-        _ = server.AddNeuronModule(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule));
+        OsModule[] builtInFeatures =
+        [
+            OsModule.FromDigital(typeof(IntoChat.OS.Apps.ShippedShellAppsModule)),
+            OsModule.FromDigital(typeof(IntoChat.CreativeStudio.CreativeStudioModule)),
+            OsModule.FromDigital(typeof(IntoChat.Markdraw.MarkdrawModule)),
+            OsModule.FromDigital(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule)),
+        ];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var module in selected.Concat(builtInFeatures))
+        {
+            if (seen.Add(module.Id.ToString())) { _ = server.AddModule(module); }
+        }
         _ = server.ConfigureServices(services => { _ = services.AddMeteredHttpPipelines(selected); _ = services.AddOperatingSystemApps(); });
         return server;
     }

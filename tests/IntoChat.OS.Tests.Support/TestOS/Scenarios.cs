@@ -38,13 +38,13 @@ namespace IntoChat.OS.Testing.Scenarios
     public sealed class RunNeuron : IntoChat.OS.Neurons.Neuron<ScenarioRunState>, IRun
     {
         public Task Start(string scenario, string driver)
-            => Save(new ScenarioRunState(scenario, driver, 0, null), []);
+            => Store(new ScenarioRunState(scenario, driver, 0, null));
 
         public Task Step(int index, ScenarioStep step, string outcome, string? shown, string? evidenceRef)
             => Save(State with { Steps = State.Steps + 1 }, [new StepTaken(index, step, outcome, shown, evidenceRef)]);
 
         public Task Finish(RunVerdict verdict)
-            => Save(State with { Verdict = verdict }, []);
+            => Store(State with { Verdict = verdict });
 
         public Task<ScenarioRunState> Read() => Task.FromResult(State);
     }

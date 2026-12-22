@@ -112,24 +112,24 @@
     "primaryKnotId": "zettel:arch-durable-work-and-reactive-waits",
     "modality": "StablePattern",
     "contentCasSha256": "intochat-constitution-v1-06",
-    "environmentAnchor": "architecture/work",
+    "environmentAnchor": "architecture/orchestration",
     "tiedKnotIds": [
-      "knot:iwork",
-      "knot:work",
+      "knot:iorchestrator",
+      "knot:orchestration",
       "knot:reactive",
       "knot:signalwatch",
       "knot:mcp",
       "knot:yarp",
       "knot:await",
-      "tool:ai_work_begin",
-      "tool:ai_work_list",
+      "tool:ai_orchestrator_start",
+      "tool:ai_orchestrator_active",
       "tool:ino_workbench_start_command_work",
       "tool:ino_workbench_read_command_work_result",
-      "ref:src/Modules/AI/Contracts/Memory/IWork.cs",
+      "ref:src/Modules/AI/Contracts/Orchestration/IOrchestrator.cs",
       "ref:src/IntoChat.OS.Kernel/Mcp/Tools/ReactiveWaitTools.cs"
     ],
     "outcomeScore": 1.15,
-    "summary": "Track all multi-step jobs, builds, ingestions, and agent turns through IWork (ai.work, key 'default'). Await completion reactively via ISignalWatch (work_await, chat_wait_turn, chat_ask_and_wait) with zero polling; YARP FrontActivityTimeout is 30 minutes."
+    "summary": "Track all multi-step jobs, builds, ingestions, and agent turns through IOrchestrator (ai.orchestrator, key 'index' or keyed OrchestrationId). Await completion reactively via ISignalWatch (orchestration_await, chat_wait_turn, chat_ask_and_wait) with zero polling; YARP FrontActivityTimeout is 30 minutes."
   },
   {
     "primaryKnotId": "zettel:arch-workbench-worktree-discipline",
@@ -244,6 +244,6 @@
       "ref:src/IntoChat.OS.Core/Contexts/Workspace/Marketplace/AppInstaller.cs"
     ],
     "outcomeScore": 1.15,
-    "summary": "SkillBundle unifies calibrated Venn micro-models, UI ScreenAppKeys, BDD-verified C# ISkill scripts, OwnerRules, and generalized Graph B Zettel-Knots into one SHA-256-verified Marketplace unit. On unfamiliar repos, call ai_resonance_start_project_x_ray for a <5s architectural skeleton plus async IWork distillation."
+    "summary": "SkillBundle unifies calibrated Venn micro-models, UI ScreenAppKeys, BDD-verified C# ISkill scripts, OwnerRules, and generalized Graph B Zettel-Knots into one SHA-256-verified Marketplace unit. On unfamiliar repos, call ai_resonance_start_project_x_ray for a <5s architectural skeleton plus async IOrchestrator distillation."
   }
 ]

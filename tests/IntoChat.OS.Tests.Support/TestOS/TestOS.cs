@@ -34,51 +34,36 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         _journaledSignals = new JournalingSignalStream(Signals, RecordJournalImpulse);
         Edge = new EdgeAuthority(TestCallerAmbient.Instance);
         IntoChat.OS.Brains.CallerAdmission.Register(TestCallerAmbient.Instance);
-        _serviceCollection.AddLogging();
-        _serviceCollection.AddSingleton<TimeProvider>(Clock);
-        _serviceCollection.AddSingleton(Clock);
-        _serviceCollection.AddSingleton<ICallerAmbient>(TestCallerAmbient.Instance);
-        _serviceCollection.AddSingleton(Edge);
-        _serviceCollection.AddSingleton<ISignalStream>(_journaledSignals);
-        _serviceCollection.AddSingleton(Signals);
-        _serviceCollection.AddNeuronProxies();
-        _serviceCollection.Replace(ServiceDescriptor.Singleton<IOrleansNeuronInvoker>(sp =>
-            new LocalDigitalBrainNeuronInvoker(
-                Services,
-                sp.GetRequiredService<OsNeuronTypeCatalog>(),
-                sp.GetRequiredService<InMemoryNeuronRuntime>(),
-                _journaledSignals)));
+        _ = _serviceCollection.AddLogging()
+            .AddSingleton<TimeProvider>(Clock)
+            .AddSingleton(Clock)
+            .AddSingleton<ICallerAmbient>(TestCallerAmbient.Instance)
+            .AddSingleton(Edge)
+            .AddSingleton<ISignalStream>(_journaledSignals)
+            .AddSingleton(Signals)
+            .AddNeuronProxies()
+            .Replace(ServiceDescriptor.Singleton<IOrleansNeuronInvoker>(sp =>
+                new LocalDigitalBrainNeuronInvoker(
+                    Services,
+                    sp.GetRequiredService<OsNeuronTypeCatalog>(),
+                    sp.GetRequiredService<InMemoryNeuronRuntime>(),
+                    _journaledSignals)));
     }
 
     public TestOSOptions Options { get; }
-
     public TestClock Clock { get; }
-
     public InMemorySignalStream Signals { get; }
-
     public ICallerAmbient Callers { get; } = TestCallerAmbient.Instance;
-
     public EdgeAuthority Edge { get; }
-
+    public ServiceProvider OwnedServices { get { _ = EnsureProvider(); return _ownedProvider!; } }
     public IServiceProvider Services => EnsureProvider();
-
-    public INeuronProxies Proxies => EnsureProvider().GetRequiredService<INeuronProxies>();
-
-    public InMemoryNeuronRuntime Runtime => EnsureProvider().GetRequiredService<InMemoryNeuronRuntime>();
-
-    public InMemoryNeuronStateStore StateStore => EnsureProvider().GetRequiredService<InMemoryNeuronStateStore>();
-
-    public OsNeuronTypeCatalog Catalog => EnsureProvider().GetRequiredService<OsNeuronTypeCatalog>();
-
-    public TestBrainHost BrainHost => _brainHost ??= TestBrainHost.Create(
-        Options.DefaultBrain.Value,
-        neuronRuntime: Runtime,
-        signalStream: _journaledSignals);
-
-    public DigitalBrain.Engine.Brain EngineBrain => BrainHost.Brain;
-
+    public INeuronProxies Proxies => OwnedServices.GetRequiredService<INeuronProxies>();
+    public InMemoryNeuronRuntime Runtime => OwnedServices.GetRequiredService<InMemoryNeuronRuntime>();
+    public InMemoryNeuronStateStore StateStore => OwnedServices.GetRequiredService<InMemoryNeuronStateStore>();
+    public OsNeuronTypeCatalog Catalog => OwnedServices.GetRequiredService<OsNeuronTypeCatalog>();
+    public TestBrainHost BrainHost => _brainHost ??= TestBrainHost.Create(Options.DefaultBrain.Value, neuronRuntime: Runtime, signalStream: _journaledSignals);
+    public Brain EngineBrain => BrainHost.Brain;
     public TestOSBrain Brain => _defaultBrain ??= ForBrain(Options.DefaultBrain);
-
     public IReadOnlyCollection<Exception> Failures => _failures;
 
     public static TestOS Local(Action<TestOSOptions>? configure = null)
@@ -212,10 +197,10 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     }
 
     public Task<System.Text.Json.JsonElement?> InvokeLocalAsync(NeuronId target, RuntimeInvocation call, CancellationToken ct = default)
-        => EnsureProvider().GetRequiredService<IInvocationSink>().Invoke(target, call, ct);
+        => OwnedServices.GetRequiredService<IInvocationSink>().Invoke(target, call, ct);
 
     public Task PostLocalAsync(NeuronId target, RuntimeInvocation call)
-        => EnsureProvider().GetRequiredService<IInvocationSink>().Post(target, call);
+        => OwnedServices.GetRequiredService<IInvocationSink>().Post(target, call);
 
     public Task Idle() => WaitUntilQuietAsync(CancellationToken.None).AsTask();
 
@@ -248,8 +233,14 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
             catalog.RegisterNeuron(name, clrType);
         }
 
-        _effectiveServices = Options.Services is { } fallback
-            ? new CompositeServiceProvider(_ownedProvider, fallback)
+        var store = _ownedProvider.GetRequiredService<InMemoryNeuronStateStore>();
+        foreach (var (id, json) in _seededState)
+        {
+            store.Write(id, json);
+        }
+
+        _effectiveServices = Options.Services is { } overrides
+            ? new CompositeServiceProvider(overrides, _ownedProvider)
             : _ownedProvider;
         return _effectiveServices;
     }

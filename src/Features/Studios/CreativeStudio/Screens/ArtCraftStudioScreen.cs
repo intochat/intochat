@@ -9,13 +9,13 @@ namespace IntoChat.CreativeStudio.Screens;
 
 public abstract class ArtCraftStudioScreen(
     string studioId,
-    ILogger logger,
+    ILogger? logger = null,
     IEgress? egress = null,
     IArtCraftWebBundleStore? bundleStore = null)
     : AggregateScreen<CreativeStudioAppState>, INavigatedTo<string>
 {
     private readonly string _studioId = ArtCraftCatalog.Get(studioId).Id;
-    private readonly ILogger _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ILogger _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
     public string StudioId => _studioId;
     public ArtCraftAppDescriptor Descriptor => ArtCraftCatalog.Get(_studioId);
@@ -29,6 +29,7 @@ public abstract class ArtCraftStudioScreen(
             d.Id,
             d.WebReleaseVersion ?? "1.0.0",
             description: d.Description,
+            studio: true,
             operations:
             [
                 new("open", $"Open {d.Title} on a workspace document ({string.Join(", ", d.SupportedExtensions)})."),

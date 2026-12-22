@@ -60,7 +60,7 @@ public sealed record AppBundle(
         var type = typeof(TApp);
         var componentId = new ComponentId("app." + name);
         var component = ComponentManifests.Of(type) ?? ComponentManifests.Of(componentId);
-        var baseManifest = component is not null ? AppManifest.From(component) : FromScreenAttribute(type, name);
+        var baseManifest = component is { Face: not null } ? AppManifest.From(component) : FromScreenAttribute(type, name);
         var manifest = baseManifest with
         {
             Description = !string.IsNullOrWhiteSpace(description) ? description : baseManifest.Description,
