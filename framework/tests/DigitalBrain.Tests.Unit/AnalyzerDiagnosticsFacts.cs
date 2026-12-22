@@ -4,7 +4,6 @@ using DigitalBrain.Analyzers.Neurons;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Xunit;
 
 namespace DigitalBrain.Tests.Unit;
 

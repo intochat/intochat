@@ -4,7 +4,6 @@ using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 
