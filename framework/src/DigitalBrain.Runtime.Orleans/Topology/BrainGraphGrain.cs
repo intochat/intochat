@@ -28,11 +28,20 @@ internal interface IBrainGraphGrain : IGrainWithStringKey
     [Alias("SendAsync")]
     Task<string> SendAsync(OrleansTypedPayload signal);
 
+    [Alias("SendCancellableAsync")]
+    Task<string> SendAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken);
+
     [Alias("AskAsync")]
     Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType);
 
+    [Alias("AskCancellableAsync")]
+    Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType, GrainCancellationToken cancellationToken);
+
     [Alias("PropagateAsync")]
     Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal);
+
+    [Alias("PropagateCancellableAsync")]
+    Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken);
 
     [Alias("LearnAsync")]
     Task LearnAsync(string causeId, float valence);
@@ -127,19 +136,36 @@ internal sealed class BrainGraphGrain(
         return encoded;
     }
 
-    public async Task<string> SendAsync(OrleansTypedPayload signal)
+    public Task<string> SendAsync(OrleansTypedPayload signal) => SendCoreAsync(signal, CancellationToken.None);
+
+    public Task<string> SendAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken)
+        => SendCoreAsync(signal, cancellationToken.CancellationToken);
+
+    public Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType)
+        => AskCoreAsync(request, expectedReplyType, CancellationToken.None);
+
+    public Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType, GrainCancellationToken cancellationToken)
+        => AskCoreAsync(request, expectedReplyType, cancellationToken.CancellationToken);
+
+    public Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal)
+        => PropagateCoreAsync(signal, CancellationToken.None);
+
+    public Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal, GrainCancellationToken cancellationToken)
+        => PropagateCoreAsync(signal, cancellationToken.CancellationToken);
+
+    private async Task<string> SendCoreAsync(OrleansTypedPayload signal, CancellationToken ct)
     {
         var decoded = codec.DecodeSignal(signal);
-        var cause = await _brain.SendAsync(decoded);
+        var cause = await _brain.SendAsync(decoded, ct);
         return cause.ToString();
     }
 
-    public async Task<OrleansWireImpulse> AskAsync(OrleansTypedPayload request, string expectedReplyType)
+    private async Task<OrleansWireImpulse> AskCoreAsync(OrleansTypedPayload request, string expectedReplyType, CancellationToken ct)
     {
         var decoded = codec.DecodeSignal(request);
         Impulse<Signal>? reply = null;
 
-        await foreach (var impulse in _brain.PropagateAsync(decoded))
+        await foreach (var impulse in _brain.PropagateAsync(decoded, ct))
         {
             if (reply is null && impulse.Source is not null && MatchesReplyType(impulse.Signal, expectedReplyType))
             {
@@ -156,11 +182,11 @@ internal sealed class BrainGraphGrain(
         return EncodeWireImpulse(reply.Value);
     }
 
-    public async Task<OrleansWireImpulse[]> PropagateAsync(OrleansTypedPayload signal)
+    private async Task<OrleansWireImpulse[]> PropagateCoreAsync(OrleansTypedPayload signal, CancellationToken ct)
     {
         var decoded = codec.DecodeSignal(signal);
         var list = new List<OrleansWireImpulse>();
-        await foreach (var impulse in _brain.PropagateAsync(decoded))
+        await foreach (var impulse in _brain.PropagateAsync(decoded, ct))
         {
             list.Add(EncodeWireImpulse(impulse));
         }

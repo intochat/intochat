@@ -163,6 +163,26 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         Assert.Equal(0.35f, options.DefaultThreshold);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_WhenCancelled_CancelsGrainTurnPromptly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var brainId = new BrainId($"brain-cancel-{Guid.NewGuid():N}");
+        await using var brain = Factory.CreateBrain(brainId);
+        var slowId = new NeuronId(brainId, "slow", "s1");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await brain.MountAsync(new SlowNeuron(slowId, started, cancelled), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(new SynapseId("ext-slow"), NeuronTarget.All, slowId, 0.9f), ct);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var askTask = brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("wait"), cts.Token).AsTask();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        cts.Cancel();
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => askTask);
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+    }
+
     private static async Task<List<Impulse<TSignal>>> ReadCountAsync<TSignal>(
         IAsyncEnumerable<Impulse<TSignal>> stream,
         int count,
@@ -201,6 +221,19 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         {
             await Task.CompletedTask;
             onFire();
+            yield break;
+        }
+    }
+
+    private sealed class SlowNeuron(NeuronId id, TaskCompletionSource started, TaskCompletionSource cancelled) : INeuron
+    {
+        public NeuronId Id => id;
+
+        public async IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            _ = started.TrySetResult();
+            try { await Task.Delay(TimeSpan.FromSeconds(30), ct); }
+            catch (OperationCanceledException) { _ = cancelled.TrySetResult(); throw; }
             yield break;
         }
     }

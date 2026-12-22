@@ -48,7 +48,28 @@ public sealed class OrleansNeuronRuntime(
         ct.ThrowIfCancellationRequested();
         var encoded = EncodeSignals(signals);
         var grain = grainFactory.GetGrain<INeuronActivationGrain>(id.ToString());
-        var response = await grain.ExecuteAsync(encoded).WaitAsync(ct);
+        OrleansTypedPayload[] response;
+        if (ct.CanBeCanceled)
+        {
+            var gcts = new GrainCancellationTokenSource();
+            using var reg = ct.Register(() => _ = CancelAndDisposeAsync(gcts));
+            try
+            {
+                response = await grain.ExecuteAsync(encoded, gcts.Token).WaitAsync(ct);
+            }
+            finally
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    gcts.Dispose();
+                }
+            }
+        }
+        else
+        {
+            response = await grain.ExecuteAsync(encoded).WaitAsync(ct);
+        }
+
         return DecodeSignals(response);
     }
 
@@ -81,5 +102,17 @@ public sealed class OrleansNeuronRuntime(
         }
 
         return decoded;
+    }
+
+    private static async Task CancelAndDisposeAsync(GrainCancellationTokenSource gcts)
+    {
+        try
+        {
+            await gcts.Cancel();
+        }
+        finally
+        {
+            gcts.Dispose();
+        }
     }
 }

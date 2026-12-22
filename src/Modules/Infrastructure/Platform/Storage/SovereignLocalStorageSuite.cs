@@ -1,4 +1,6 @@
+using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Persistence;
 using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.Infrastructure.Storage;
@@ -54,10 +56,12 @@ public sealed class SovereignLocalStorageSuite : IBrainStorageSuite
         services.TryAddSingleton(sp => new SovereignGraphBCsrStore(Home, sp.GetService<IMasterKeyCustody>()));
         services.TryAddSingleton(new SqliteBrainGraphStore(Home));
         services.TryAddSingleton(new SqliteTableStore(Home));
+        services.TryAddSingleton(new SqliteBrainPersistenceStore(Home));
         services.TryAddSingleton<StorageMigrationDetector>();
         services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp => sp.GetRequiredService<SqliteBrainStateStore>()));
         services.Replace(ServiceDescriptor.Singleton<IBrainVectorStore>(static sp => sp.GetRequiredService<SlabBrainVectorStore>()));
         services.Replace(ServiceDescriptor.Singleton<IBrainCasStore>(sp => new SealedCasBlobStore(Home, sp.GetService<IMasterKeyCustody>())));
+        services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(static sp => sp.GetRequiredService<SqliteBrainPersistenceStore>()));
         services.TryAddSingleton<IBrainGraphStore>(static sp => sp.GetRequiredService<SqliteBrainGraphStore>());
     }
 }

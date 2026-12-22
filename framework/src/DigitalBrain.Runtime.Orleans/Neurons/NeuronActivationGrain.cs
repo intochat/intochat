@@ -25,12 +25,21 @@ public sealed class NeuronActivationGrain(
         await MountCoreAsync(neuron, CancellationToken.None);
     }
 
-    public async Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals)
+    public Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals)
+        => ExecuteCoreAsync(signals, CancellationToken.None);
+
+    public Task<OrleansTypedPayload[]> ExecuteAsync(
+        OrleansTypedPayload[] signals,
+        GrainCancellationToken cancellationToken)
+        => ExecuteCoreAsync(signals, cancellationToken.CancellationToken);
+
+    private async Task<OrleansTypedPayload[]> ExecuteCoreAsync(OrleansTypedPayload[] signals, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (_mounted is null)
         {
             var neuron = ResolveOrThrow();
-            await MountCoreAsync(neuron, CancellationToken.None);
+            await MountCoreAsync(neuron, ct);
         }
 
         var decoded = new Signal[signals.Length];
@@ -40,7 +49,7 @@ public sealed class NeuronActivationGrain(
         }
 
         var emitted = new List<OrleansTypedPayload>();
-        await foreach (var signal in _mounted!.ProcessAsync(decoded, CancellationToken.None))
+        await foreach (var signal in _mounted!.ProcessAsync(decoded, ct))
         {
             emitted.Add(codec.EncodeSignal(signal));
         }

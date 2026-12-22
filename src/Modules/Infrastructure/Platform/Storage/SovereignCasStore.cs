@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using DigitalBrain;
+using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Persistence;
 using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.Extensions.DependencyInjection;
@@ -174,9 +176,11 @@ public static class SovereignStorageSuites
             services.TryAddSingleton(sp => new SqliteBrainStateStore(home, sp.GetService<IMasterKeyCustody>()));
             services.TryAddSingleton(sp => new SlabBrainVectorStore(home, sp.GetService<IMasterKeyCustody>()));
             services.TryAddSingleton(sp => new SovereignGraphBCsrStore(home, sp.GetService<IMasterKeyCustody>()));
+            services.TryAddSingleton(new SqliteBrainPersistenceStore(home));
             services.Replace(ServiceDescriptor.Singleton<IBrainStateStore>(static sp => sp.GetRequiredService<SqliteBrainStateStore>()));
             services.Replace(ServiceDescriptor.Singleton<IBrainVectorStore>(static sp => sp.GetRequiredService<SlabBrainVectorStore>()));
             services.Replace(ServiceDescriptor.Singleton<IBrainCasStore>(sp => new SealedCasBlobStore(home, sp.GetService<IMasterKeyCustody>())));
+            services.Replace(ServiceDescriptor.Singleton<IBrainPersistenceStore>(static sp => sp.GetRequiredService<SqliteBrainPersistenceStore>()));
         }
     }
 }
