@@ -1,7 +1,5 @@
 using System.Globalization;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Runtime;
-using DigitalBrain.Engine.Synapses;
 using Xunit;
 
 namespace DigitalBrain.Testing;
@@ -18,11 +16,10 @@ public sealed class TestBrainHost : IAsyncDisposable
     public static TestBrainHost Create(
         string brainId = "test-brain",
         BrainOptions? options = null,
-        IBrainEngine? engine = null,
         INeuronRuntime? neuronRuntime = null,
         ISignalStream? signalStream = null)
     {
-        var brain = new Brain(new BrainId(brainId), options, engine, neuronRuntime, signalStream);
+        var brain = new Brain(new BrainId(brainId), options, neuronRuntime, signalStream);
         return new TestBrainHost(brain);
     }
 

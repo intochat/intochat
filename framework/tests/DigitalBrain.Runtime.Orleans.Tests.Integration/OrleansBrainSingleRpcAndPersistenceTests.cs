@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Serialization;
-using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using Microsoft.Extensions.DependencyInjection;

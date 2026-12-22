@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace DigitalBrain.Engine.Serialization;
+namespace DigitalBrain.Engine;
 
 public interface ICanonicalSignal
 {

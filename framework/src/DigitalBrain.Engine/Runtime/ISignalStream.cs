@@ -1,4 +1,4 @@
-namespace DigitalBrain.Engine.Runtime;
+namespace DigitalBrain.Engine;
 
 public interface ISignalStream : IAsyncDisposable
 {

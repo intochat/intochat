@@ -1,10 +1,23 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 
-namespace DigitalBrain.Engine.Runtime;
+namespace DigitalBrain.Engine;
 
 public sealed class InMemoryNeuronRuntime : INeuronRuntime
 {
     private readonly ConcurrentDictionary<NeuronId, MountedSlot> _slots = new();
+
+    public bool TryGetMountedNeuron(NeuronId id, [NotNullWhen(true)] out INeuron? neuron)
+    {
+        if (_slots.TryGetValue(id, out var slot))
+        {
+            neuron = slot.Neuron;
+            return true;
+        }
+
+        neuron = null;
+        return false;
+    }
 
     public async ValueTask MountAsync(INeuron neuron, CancellationToken ct = default)
     {

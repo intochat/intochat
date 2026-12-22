@@ -1,6 +1,4 @@
 using DigitalBrain.Engine;
-using DigitalBrain.Engine.Physics;
-using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Placement;
@@ -80,7 +78,6 @@ public static class OrleansDigitalBrainExtensions
         services.TryAddSingleton<OrleansJsonCodec>();
         services.TryAddSingleton<OrleansNeuronRegistry>();
         services.TryAddSingleton<IBrainPersistenceStore, InMemoryBrainPersistenceStore>();
-        services.TryAddSingleton<IBrainEngine>(sp => new ResonanceEngine(sp.GetRequiredService<IOptions<BrainOptions>>().Value));
         services.TryAddSingleton<INeuronRuntime, OrleansNeuronRuntime>();
         services.TryAddSingleton<ISignalStream, OrleansSignalStream>();
         services.TryAddSingleton<OrleansBrainFactory>();

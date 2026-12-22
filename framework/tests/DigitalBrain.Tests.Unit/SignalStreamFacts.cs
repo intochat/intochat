@@ -1,4 +1,4 @@
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 using DigitalBrain.Testing;
 using Xunit;
 

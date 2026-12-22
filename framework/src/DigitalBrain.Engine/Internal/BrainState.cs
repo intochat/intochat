@@ -1,13 +1,12 @@
-using DigitalBrain.Engine.Synapses;
+namespace DigitalBrain.Engine;
 
-namespace DigitalBrain.Engine.State;
-
-public sealed class BrainState
+internal sealed class BrainState
 {
     private readonly Lock _gate = new();
     private readonly BrainOptions _options;
     private readonly Dictionary<NeuronId, float?> _neurons = [];
     private readonly Dictionary<SynapseId, ISynapse> _synapses = [];
+    private readonly Dictionary<(NeuronTarget Target, string SignalType), int> _wiredAccepted = [];
     private readonly CausalMemory _causalMemory;
     private CsrSynapseField? _field;
     private bool _csrDirty = true;
@@ -18,7 +17,7 @@ public sealed class BrainState
         BrainId = brainId;
         _options = options ?? new BrainOptions();
         _options.Validate();
-        _causalMemory = new CausalMemory(_options.Learning.MaxRetainedCauses);
+        _causalMemory = new CausalMemory(_options.Learning.MaxRetainedCauses, _options.Learning.EnableCausalShortcuts);
     }
 
     public BrainId BrainId { get; }
@@ -49,7 +48,9 @@ public sealed class BrainState
         ArgumentNullException.ThrowIfNull(synapse);
         lock (_gate)
         {
+            if (_synapses.TryGetValue(synapse.Id, out var existing)) { AdjustWiredAcceptedUnsafe(existing, -1); }
             _synapses[synapse.Id] = synapse;
+            AdjustWiredAcceptedUnsafe(synapse, 1);
             _csrDirty = true;
         }
     }
@@ -58,9 +59,10 @@ public sealed class BrainState
     {
         lock (_gate)
         {
-            var removed = _synapses.Remove(id);
-            if (removed) { _csrDirty = true; }
-            return removed;
+            if (!_synapses.Remove(id, out var existing)) { return false; }
+            AdjustWiredAcceptedUnsafe(existing, -1);
+            _csrDirty = true;
+            return true;
         }
     }
 
@@ -71,29 +73,12 @@ public sealed class BrainState
 
     public IReadOnlyList<ISynapse> GetSynapses()
     {
-        lock (_gate)
-        {
-            return [.. _synapses.Values.OrderBy(static s => s.Id.Value, StringComparer.Ordinal)];
-        }
+        lock (_gate) { return [.. _synapses.Values.OrderBy(static s => s.Id.Value, StringComparer.Ordinal)]; }
     }
 
-    public IReadOnlyList<NeuronId> GetNeurons()
+    public IReadOnlySet<NeuronId> GetMountedNeurons()
     {
-        lock (_gate)
-        {
-            var list = _neurons.Keys.ToList();
-            list.Sort(static (a, b) =>
-            {
-                var cmp = StringComparer.Ordinal.Compare(a.Type, b.Type);
-                return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Key, b.Key);
-            });
-            return list;
-        }
-    }
-
-    public float? GetThresholdOverride(NeuronId id)
-    {
-        lock (_gate) { return _neurons.TryGetValue(id, out var ov) ? ov : null; }
+        lock (_gate) { return new HashSet<NeuronId>(_neurons.Keys); }
     }
 
     public void PatchWeightedSynapse(WeightedSynapse updated)
@@ -102,10 +87,7 @@ public sealed class BrainState
         lock (_gate)
         {
             _synapses[updated.Id] = updated;
-            if (!_csrDirty && _field is not null)
-            {
-                _field.PatchWeight(updated.Id, updated.EffectiveWeight);
-            }
+            if (!_csrDirty && _field is not null) { _field.PatchWeight(updated.Id, updated.EffectiveWeight); }
         }
     }
 
@@ -125,18 +107,19 @@ public sealed class BrainState
         int hopDepth,
         float hopScale,
         ReadOnlySpan<ActivatedTarget> targets,
-        ReadOnlySpan<(SynapseId SynapseId, int TargetIdx, float Contribution)> eligibility,
+        ReadOnlySpan<(SynapseId SynapseId, int TargetIdx, float PreDrive)> eligibility,
         CsrSynapseField field)
     {
         lock (_gate)
         {
             var trace = _causalMemory.GetOrCreateTrace(cause);
             if (hopDepth == 0) { trace.Reset(); }
+            var trackShortcuts = _options.Learning.EnableCausalShortcuts;
             for (var i = 0; i < targets.Length; i++)
             {
                 var target = targets[i];
                 if (!field.TryGetIndex(target.NeuronId, out var targetIndex)) { continue; }
-                trace.RecordScheduled(hopDepth, target, targetIndex, hopScale, eligibility);
+                trace.RecordScheduled(hopDepth, target, targetIndex, hopScale, eligibility, trackShortcuts);
             }
         }
     }
@@ -148,9 +131,21 @@ public sealed class BrainState
         ReadOnlySpan<Signal> incoming,
         IReadOnlyList<Signal> emitted)
     {
+        lock (_gate) { _causalMemory.RecordNeuronExecution(cause, hopDepth, neuronId, incoming, emitted); }
+    }
+
+    public void RecordSubBrainCause(CauseId cause, IBrain region, CauseId childCause)
+    {
+        lock (_gate) { _causalMemory.GetOrCreateTrace(cause).RecordSubBrainCause(region, childCause); }
+    }
+
+    public IReadOnlyList<(IBrain Region, CauseId ChildCause)> GetSubBrainCauses(CauseId cause)
+    {
         lock (_gate)
         {
-            _causalMemory.RecordNeuronExecution(cause, hopDepth, neuronId, incoming, emitted);
+            return _causalMemory.TryGetTrace(cause, out var trace) && trace is not null && trace.SubBrainCauses.Count > 0
+                ? [.. trace.SubBrainCauses]
+                : [];
         }
     }
 
@@ -163,19 +158,20 @@ public sealed class BrainState
     {
         lock (_gate)
         {
-            if (_causalMemory.HasObservedAcceptance(target, signalType)) { return true; }
-            foreach (var synapse in _synapses.Values)
-            {
-                if (synapse is WeightedSynapse w
-                    && w.Target.Matches(target)
-                    && string.Equals(w.SignalType, signalType, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return _causalMemory.HasObservedAcceptance(target, signalType)
+                || _wiredAccepted.ContainsKey((new NeuronTarget(target.Type, target.Key), signalType))
+                || _wiredAccepted.ContainsKey((new NeuronTarget(target.Type, null), signalType))
+                || _wiredAccepted.ContainsKey((NeuronTarget.All, signalType));
         }
+    }
+
+    private void AdjustWiredAcceptedUnsafe(ISynapse synapse, int delta)
+    {
+        if (synapse is not WeightedSynapse { SignalType: { } signalType } w) { return; }
+        var key = (w.Target, signalType);
+        var next = _wiredAccepted.GetValueOrDefault(key) + delta;
+        if (next <= 0) { _ = _wiredAccepted.Remove(key); }
+        else { _wiredAccepted[key] = next; }
     }
 
     private float ResolveThresholdUnsafe(NeuronId id)

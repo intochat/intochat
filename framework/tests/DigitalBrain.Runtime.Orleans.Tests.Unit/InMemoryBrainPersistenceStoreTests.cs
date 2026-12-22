@@ -1,4 +1,4 @@
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using Xunit;

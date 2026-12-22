@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DigitalBrain.Engine.Serialization;
+namespace DigitalBrain.Engine;
 
 public static class CauseHasher
 {

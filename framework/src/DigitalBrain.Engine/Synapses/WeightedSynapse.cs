@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Engine.Synapses;
+namespace DigitalBrain.Engine;
 
 public sealed record WeightedSynapse : ISynapse
 {
@@ -30,7 +30,6 @@ public sealed record WeightedSynapse : ISynapse
         if (id.IsEmpty) { throw new ArgumentException("SynapseId cannot be empty.", nameof(id)); }
         if (!float.IsFinite(baseWeight) || baseWeight < -1f || baseWeight > 1f) { throw new ArgumentOutOfRangeException(nameof(baseWeight)); }
         if (!float.IsFinite(personalDelta) || personalDelta < -2f || personalDelta > 2f) { throw new ArgumentOutOfRangeException(nameof(personalDelta)); }
-        if (baseWeight == 0f && personalDelta == 0f) { throw new ArgumentException("Requires non-zero BaseWeight or PersonalDelta.", nameof(baseWeight)); }
     }
 
     public SynapseId Id { get; }
@@ -45,6 +44,31 @@ public sealed record WeightedSynapse : ISynapse
     [JsonIgnore]
     public float EffectiveWeight => Math.Clamp(BaseWeight + PersonalDelta, -1f, 1f);
 
+    public static WeightedSynapse Pin<TSignal>(
+        SynapseId id,
+        NeuronTarget source,
+        NeuronTarget target,
+        KnowledgeId? knowledge = null) where TSignal : Signal
+        => new(id, source, target, baseWeight: 1f, personalDelta: 0f, isPlastic: false, signalType: SignalName.Of<TSignal>(), knowledge: knowledge);
+
+    public static WeightedSynapse Plastic<TSignal>(
+        SynapseId id,
+        NeuronTarget source,
+        NeuronTarget target,
+        float baseWeight,
+        float personalDelta = 0f,
+        KnowledgeId? knowledge = null) where TSignal : Signal
+        => new(id, source, target, baseWeight, personalDelta, isPlastic: true, signalType: SignalName.Of<TSignal>(), knowledge: knowledge);
+
+    public static WeightedSynapse Inhibit<TSignal>(
+        SynapseId id,
+        NeuronTarget source,
+        NeuronTarget target,
+        float inhibitoryWeight = -0.90f,
+        bool isPlastic = false,
+        KnowledgeId? knowledge = null) where TSignal : Signal
+        => new(id, source, target, baseWeight: -MathF.Abs(inhibitoryWeight), personalDelta: 0f, isPlastic: isPlastic, signalType: SignalName.Of<TSignal>(), knowledge: knowledge);
+
     public static WeightedSynapse For<TSignal>(
         SynapseId id,
         NeuronTarget source,
@@ -55,21 +79,14 @@ public sealed record WeightedSynapse : ISynapse
         KnowledgeId? knowledge = null) where TSignal : Signal
         => new(id, source, target, baseWeight, personalDelta, isPlastic, SignalName.Of<TSignal>(), knowledge);
 
-    public WeightedSynapse Adapt(Outcome outcome, float contribution, float learningRate)
+    public WeightedSynapse Adapt(Outcome outcome, float eligibility, float learningRate)
     {
-        if (!IsPlastic || !float.IsFinite(contribution) || !float.IsFinite(learningRate) || learningRate <= 0f)
+        if (!IsPlastic || !float.IsFinite(eligibility) || eligibility <= 0f || !float.IsFinite(learningRate) || learningRate <= 0f)
         {
             return this;
         }
 
-        var delta = outcome.Valence * contribution * learningRate;
-        var nextEffective = Math.Clamp(EffectiveWeight + delta, -1f, 1f);
-        var nextPersonal = nextEffective - BaseWeight;
-        if (BaseWeight == 0f && nextPersonal == 0f)
-        {
-            nextPersonal = MathF.CopySign(1e-4f, delta != 0f ? delta : 1f);
-        }
-
-        return new WeightedSynapse(Id, Source, Target, BaseWeight, nextPersonal, IsPlastic, SignalType, Knowledge);
+        var nextEffective = Math.Clamp(EffectiveWeight + (outcome.Valence * eligibility * learningRate), -1f, 1f);
+        return new WeightedSynapse(Id, Source, Target, BaseWeight, nextEffective - BaseWeight, IsPlastic, SignalType, Knowledge);
     }
 }

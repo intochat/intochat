@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 
 namespace DigitalBrain.Examples.Calculator;
 

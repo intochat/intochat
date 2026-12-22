@@ -1,24 +1,30 @@
-namespace DigitalBrain.Engine.State;
+namespace DigitalBrain.Engine;
 
-public readonly record struct CausalHopActivation(
+internal readonly record struct ActiveImpulse(Impulse<Signal> Impulse, float Activation);
+
+internal readonly record struct ActivatedTarget(NeuronId NeuronId, float Activation, ReadOnlyMemory<Signal> Signals);
+
+internal readonly record struct CausalHopActivation(
     NeuronId NeuronId,
     int HopDepth,
     float Activation,
     IReadOnlySet<string> IncomingSignalTypes,
     IReadOnlySet<string> EmittedSignalTypes);
 
-public sealed class CauseTrace
+internal sealed class CauseTrace
 {
     private readonly List<HashSet<string>> _emittedSets = [];
 
     public Dictionary<SynapseId, float> Eligibility { get; } = [];
     public List<CausalHopActivation> Activations { get; } = [];
+    public List<(IBrain Region, CauseId ChildCause)> SubBrainCauses { get; } = [];
 
     public void Reset()
     {
         Eligibility.Clear();
         Activations.Clear();
         _emittedSets.Clear();
+        SubBrainCauses.Clear();
     }
 
     public void RecordScheduled(
@@ -26,14 +32,18 @@ public sealed class CauseTrace
         ActivatedTarget target,
         int targetIndex,
         float hopScale,
-        ReadOnlySpan<(SynapseId SynapseId, int TargetIdx, float Contribution)> eligibility)
+        ReadOnlySpan<(SynapseId SynapseId, int TargetIdx, float PreDrive)> eligibility,
+        bool trackShortcuts)
     {
         for (var i = 0; i < eligibility.Length; i++)
         {
             var entry = eligibility[i];
             if (entry.TargetIdx != targetIndex) { continue; }
-            Eligibility[entry.SynapseId] = Eligibility.GetValueOrDefault(entry.SynapseId) + (entry.Contribution * hopScale);
+            var delta = entry.PreDrive * target.Activation * hopScale;
+            Eligibility[entry.SynapseId] = Eligibility.GetValueOrDefault(entry.SynapseId) + delta;
         }
+
+        if (!trackShortcuts) { return; }
 
         var incoming = new HashSet<string>(StringComparer.Ordinal);
         var span = target.Signals.Span;
@@ -52,23 +62,27 @@ public sealed class CauseTrace
             if (act.HopDepth != hopDepth || act.NeuronId != neuronId) { continue; }
             var set = _emittedSets[i];
             for (var s = 0; s < emitted.Count; s++) { _ = set.Add(SignalName.Of(emitted[s])); }
-
             return;
         }
     }
+
+    public void RecordSubBrainCause(IBrain region, CauseId childCause)
+        => SubBrainCauses.Add((region, childCause));
 }
 
-public sealed class CausalMemory
+internal sealed class CausalMemory
 {
     private readonly int _maxRetainedCauses;
+    private readonly bool _enableCausalShortcuts;
     private readonly Dictionary<CauseId, CauseTrace> _traces = [];
     private readonly Queue<CauseId> _order = new();
     private readonly Dictionary<NeuronId, HashSet<string>> _acceptedSignalTypes = [];
 
-    public CausalMemory(int maxRetainedCauses)
+    public CausalMemory(int maxRetainedCauses, bool enableCausalShortcuts)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRetainedCauses);
         _maxRetainedCauses = maxRetainedCauses;
+        _enableCausalShortcuts = enableCausalShortcuts;
     }
 
     public CauseTrace GetOrCreateTrace(CauseId cause)
@@ -95,6 +109,7 @@ public sealed class CausalMemory
         ReadOnlySpan<Signal> incoming,
         IReadOnlyList<Signal> emitted)
     {
+        if (!_enableCausalShortcuts) { return; }
         if (_traces.TryGetValue(cause, out var trace))
         {
             trace.RecordEmitted(hopDepth, neuronId, emitted);

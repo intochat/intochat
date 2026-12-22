@@ -1,20 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Engine.Synapses;
 
-namespace DigitalBrain.Engine.Serialization;
+namespace DigitalBrain.Engine;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     Converters =
     [
-        typeof(BrainIdJsonConverter),
-        typeof(NeuronIdJsonConverter),
-        typeof(SynapseIdJsonConverter),
-        typeof(CauseIdJsonConverter),
-        typeof(KnowledgeIdJsonConverter),
+        typeof(ParsableJsonConverter<BrainId>),
+        typeof(ParsableJsonConverter<NeuronId>),
+        typeof(ParsableJsonConverter<SynapseId>),
+        typeof(ParsableJsonConverter<CauseId>),
+        typeof(ParsableJsonConverter<KnowledgeId>),
         typeof(NeuronTargetJsonConverter),
         typeof(OutcomeJsonConverter)
     ])]
@@ -44,21 +43,24 @@ public sealed class EngineJsonCodec
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            TypeInfoResolver = JsonTypeInfoResolver.Combine(resolvers),
-            Converters =
-            {
-                new BrainIdJsonConverter(),
-                new NeuronIdJsonConverter(),
-                new SynapseIdJsonConverter(),
-                new CauseIdJsonConverter(),
-                new KnowledgeIdJsonConverter(),
-                new NeuronTargetJsonConverter(),
-                new OutcomeJsonConverter()
-            }
+            TypeInfoResolver = JsonTypeInfoResolver.Combine(resolvers)
         };
+        AddIdConverters(Options.Converters);
     }
 
     public JsonSerializerOptions Options { get; }
+
+    public static void AddIdConverters(IList<JsonConverter> converters)
+    {
+        ArgumentNullException.ThrowIfNull(converters);
+        converters.Add(new ParsableJsonConverter<BrainId>());
+        converters.Add(new ParsableJsonConverter<NeuronId>());
+        converters.Add(new ParsableJsonConverter<SynapseId>());
+        converters.Add(new ParsableJsonConverter<CauseId>());
+        converters.Add(new ParsableJsonConverter<KnowledgeId>());
+        converters.Add(new NeuronTargetJsonConverter());
+        converters.Add(new OutcomeJsonConverter());
+    }
 
     public string Serialize<T>(T value)
         => JsonSerializer.Serialize(value, (JsonTypeInfo<T>)Options.GetTypeInfo<T>());

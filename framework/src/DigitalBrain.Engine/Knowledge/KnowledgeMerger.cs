@@ -1,52 +1,61 @@
-using DigitalBrain.Engine.Synapses;
-
-namespace DigitalBrain.Engine.Knowledge;
-
-public enum MergeResolutionPolicy
-{
-    PreferPersonalDelta,
-    PreferIncomingBase,
-    InhibitorySafetyWins
-}
-
-public sealed record SynapseConflict(
-    SynapseId SynapseId,
-    WeightedSynapse Current,
-    WeightedSynapse Incoming,
-    bool OppositePolarity,
-    float WeightDelta);
-
-public sealed record KnowledgeMergeReport(
-    IReadOnlyList<WeightedSynapse> UnsatisfiedTargets,
-    IReadOnlyList<WeightedSynapse> Added,
-    IReadOnlyList<WeightedSynapse> Rebased,
-    IReadOnlyList<SynapseConflict> Conflicts,
-    IReadOnlyList<WeightedSynapse> MergedSynapses);
+namespace DigitalBrain.Engine;
 
 public static class KnowledgeMerger
 {
     public static KnowledgeMergeReport Merge(
         IReadOnlyList<ISynapse> currentSynapses,
         IReadOnlyList<WeightedSynapse> incomingSynapses,
-        IReadOnlySet<NeuronId> mountedNeurons,
+        IReadOnlySet<NeuronId>? mountedNeurons = null,
         float conflictThreshold = 0.25f,
         MergeResolutionPolicy policy = MergeResolutionPolicy.PreferPersonalDelta)
     {
         ArgumentNullException.ThrowIfNull(currentSynapses);
         ArgumentNullException.ThrowIfNull(incomingSynapses);
-        ArgumentNullException.ThrowIfNull(mountedNeurons);
         if (!float.IsFinite(conflictThreshold) || conflictThreshold <= 0f) { throw new ArgumentOutOfRangeException(nameof(conflictThreshold)); }
 
         var (byId, byRoute, merged) = IndexCurrentSynapses(currentSynapses);
         var (unsatisfied, added, rebased, conflicts) = (new List<WeightedSynapse>(), new List<WeightedSynapse>(), new List<WeightedSynapse>(), new List<SynapseConflict>());
         foreach (var incoming in incomingSynapses.OrderBy(static s => s.Id.Value, StringComparer.Ordinal))
         {
-            if (!MatchesAnyMounted(incoming.Target, mountedNeurons)) { unsatisfied.Add(incoming); continue; }
+            if (mountedNeurons is not null && !MatchesAnyMounted(incoming.Target, mountedNeurons)) { unsatisfied.Add(incoming); continue; }
             if (!TryFindExisting(incoming, byId, byRoute, out var current)) { added.Add(incoming); merged[incoming.Id] = incoming; continue; }
             ProcessMatch(current, incoming, conflictThreshold, policy, rebased, conflicts, merged);
         }
 
         return new KnowledgeMergeReport(unsatisfied, added, rebased, conflicts, [.. merged.Values.OrderBy(static s => s.Id.Value, StringComparer.Ordinal)]);
+    }
+
+    public static IReadOnlyList<WeightedSynapse> ExtractDiff(IReadOnlyList<ISynapse> synapses, KnowledgeId? knowledge = null)
+    {
+        ArgumentNullException.ThrowIfNull(synapses);
+        var diff = new List<WeightedSynapse>();
+        for (var i = 0; i < synapses.Count; i++)
+        {
+            if (synapses[i] is not WeightedSynapse w) { continue; }
+            if (knowledge is not null && w.Knowledge != knowledge) { continue; }
+            if (w.PersonalDelta != 0f || w.Id.Value.StartsWith("stdp:", StringComparison.Ordinal))
+            {
+                diff.Add(w);
+            }
+        }
+
+        diff.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Id.Value, b.Id.Value));
+        return diff;
+    }
+
+    public static IReadOnlyList<SynapseId> SelectForRemoval(IReadOnlyList<ISynapse> synapses, KnowledgeId knowledge)
+    {
+        ArgumentNullException.ThrowIfNull(synapses);
+        if (knowledge.IsEmpty) { throw new ArgumentException("KnowledgeId cannot be empty.", nameof(knowledge)); }
+
+        var ids = new List<SynapseId>();
+        for (var i = 0; i < synapses.Count; i++)
+        {
+            if (synapses[i] is WeightedSynapse w && w.Knowledge == knowledge) { ids.Add(w.Id); }
+        }
+
+        ids.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.Value, b.Value));
+        return ids;
     }
 
     private static (
@@ -135,19 +144,15 @@ public static class KnowledgeMerger
             incoming.Knowledge ?? current.Knowledge);
 
     private static WeightedSynapse RebasePreservingPersonal(WeightedSynapse current, WeightedSynapse incoming)
-    {
-        var personal = current.PersonalDelta;
-        if (incoming.BaseWeight == 0f && personal == 0f) { personal = 1e-4f; }
-        return new WeightedSynapse(
+        => new(
             current.Id,
             current.Source,
             current.Target,
             incoming.BaseWeight,
-            personal,
+            current.PersonalDelta,
             current.IsPlastic || incoming.IsPlastic,
             current.SignalType,
             incoming.Knowledge ?? current.Knowledge);
-    }
 
     private static bool MatchesAnyMounted(NeuronTarget target, IReadOnlySet<NeuronId> mountedNeurons)
     {

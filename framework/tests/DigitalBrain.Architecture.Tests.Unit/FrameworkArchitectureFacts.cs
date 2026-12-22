@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using DigitalBrain.Engine.Serialization;
-using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Engine;
 using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
@@ -131,21 +130,35 @@ public sealed class FrameworkArchitectureFacts
         Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse[])));
     }
 
+    private static readonly string[] ForbiddenEngineTypes =
+    [
+        "BrainState",
+        "CsrSynapseField",
+        "CsrEdge",
+        "CausalMemory",
+        "CauseTrace",
+        "CausalHopActivation",
+        "ResonanceEngine",
+        "CausalStdpRule",
+        "IBrainEngine",
+        "CompositeBrainEngine",
+        "HebbianPlasticityEngine",
+        "HexagonalGridPlasticity",
+        "JacobiSvdSolver",
+    ];
+
     [Fact]
-    public void DigitalBrainEngineHasZeroHallucinatedOfflineMlOrDuplicateEngineTypes()
+    public void DigitalBrainEngineHasFlatPublicNamespaceZeroLeakedInternalsAndZeroInternalsVisibleTo()
     {
-        var exportedTypes = typeof(DigitalBrain.Engine.Brain).Assembly.GetExportedTypes();
+        var assembly = typeof(Brain).Assembly;
+        var exportedTypes = assembly.GetExportedTypes();
+        Assert.NotEmpty(exportedTypes);
+        Assert.All(exportedTypes, static t => Assert.Equal("DigitalBrain.Engine", t.Namespace));
         Assert.DoesNotContain(exportedTypes, static t =>
             t.Name.StartsWith("Procrustes", StringComparison.Ordinal)
             || t.Name.StartsWith("Venn", StringComparison.Ordinal)
-            || t.Name is "CompositeBrainEngine" or "HebbianPlasticityEngine" or "HexagonalGridPlasticity" or "JacobiSvdSolver");
-
-        var engineMethods = typeof(DigitalBrain.Engine.IBrainEngine)
-            .GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance)
-            .Select(static m => m.Name)
-            .OrderBy(static n => n, StringComparer.Ordinal)
-            .ToArray();
-        Assert.Equal(["EvaluateStep", "Learn"], engineMethods);
+            || ForbiddenEngineTypes.Contains(t.Name, StringComparer.Ordinal));
+        Assert.Empty(assembly.GetCustomAttributes<InternalsVisibleToAttribute>());
     }
 
     private static string[] GetSourceFiles(string dir)

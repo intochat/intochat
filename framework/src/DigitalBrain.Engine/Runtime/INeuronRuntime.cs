@@ -1,4 +1,6 @@
-namespace DigitalBrain.Engine.Runtime;
+using System.Diagnostics.CodeAnalysis;
+
+namespace DigitalBrain.Engine;
 
 public interface INeuronRuntime : IAsyncDisposable
 {
@@ -10,4 +12,10 @@ public interface INeuronRuntime : IAsyncDisposable
         NeuronId id,
         ReadOnlyMemory<Signal> signals,
         CancellationToken ct = default);
+
+    bool TryGetMountedNeuron(NeuronId id, [NotNullWhen(true)] out INeuron? neuron)
+    {
+        neuron = null;
+        return false;
+    }
 }
