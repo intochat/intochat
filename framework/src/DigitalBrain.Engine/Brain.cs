@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain.Engine.Runtime;
+using DigitalBrain.Engine.Serialization;
 using DigitalBrain.Engine.Thinking;
 
 namespace DigitalBrain.Engine;
@@ -10,6 +11,7 @@ public sealed class Brain : IBrain
     private readonly IBrainEngine _engine;
     private readonly INeuronRuntime _runtime;
     private readonly ISignalStream _stream;
+    private readonly EngineJsonCodec? _codec;
     private readonly bool _ownsInfrastructure;
     private int _disposed;
 
@@ -19,7 +21,8 @@ public sealed class Brain : IBrain
         IBrainEngine? engine = null,
         INeuronRuntime? neuronRuntime = null,
         ISignalStream? signalStream = null,
-        bool ownsInfrastructure = true)
+        bool ownsInfrastructure = true,
+        EngineJsonCodec? codec = null)
     {
         if (id.IsEmpty) { throw new ArgumentException("Brain requires a valid BrainId.", nameof(id)); }
         Id = id;
@@ -28,6 +31,7 @@ public sealed class Brain : IBrain
         _engine = engine ?? new ResonanceBrainEngine(_options);
         _runtime = neuronRuntime ?? new InMemoryNeuronRuntime();
         _stream = signalStream ?? new InMemorySignalStream();
+        _codec = codec;
         _ownsInfrastructure = ownsInfrastructure;
     }
 
@@ -63,7 +67,7 @@ public sealed class Brain : IBrain
     public async ValueTask<CauseId> SendAsync(Signal signal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        var cause = CauseId.FromSignal(signal);
+        var cause = CauseHasher.FromSignal(signal, _codec);
         await foreach (var _ in PropagateCoreAsync(cause, signal, ct))
         {
         }
@@ -76,7 +80,7 @@ public sealed class Brain : IBrain
         CancellationToken ct = default) where TReply : Signal
     {
         ArgumentNullException.ThrowIfNull(request);
-        var cause = CauseId.FromSignal(request);
+        var cause = CauseHasher.FromSignal(request, _codec);
         Impulse<TReply>? reply = null;
 
         await foreach (var impulse in PropagateCoreAsync(cause, request, ct))
@@ -88,13 +92,13 @@ public sealed class Brain : IBrain
         }
 
         return reply ?? throw new InvalidOperationException(
-            $"Propagation for '{SignalTypes.Of(request)}' completed without emitting '{SignalTypes.Of<TReply>()}'.");
+            $"Propagation for '{SignalName.Of(request)}' completed without emitting '{SignalName.Of<TReply>()}'.");
     }
 
     public IAsyncEnumerable<Impulse<Signal>> PropagateAsync(Signal signal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        return PropagateCoreAsync(CauseId.FromSignal(signal), signal, ct);
+        return PropagateCoreAsync(CauseHasher.FromSignal(signal, _codec), signal, ct);
     }
 
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(CancellationToken ct = default) where TSignal : Signal
@@ -108,7 +112,10 @@ public sealed class Brain : IBrain
     public IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
         INeuron source,
         CancellationToken ct = default) where TSignal : Signal
-        => _stream.SubscribeAsync<TSignal>(Id, NeuronTarget.Of(source), ct);
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return _stream.SubscribeAsync<TSignal>(Id, (NeuronTarget)source.Id, ct);
+    }
 
     public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default)
         => _engine.LearnAsync(cause, outcome, ct);

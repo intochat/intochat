@@ -45,6 +45,16 @@ public sealed record WeightedSynapse : ISynapse
     [JsonIgnore]
     public float EffectiveWeight => Math.Clamp(BaseWeight + PersonalDelta, -1f, 1f);
 
+    public static WeightedSynapse For<TSignal>(
+        SynapseId id,
+        NeuronTarget source,
+        NeuronTarget target,
+        float baseWeight,
+        float personalDelta = 0f,
+        bool isPlastic = false,
+        KnowledgeId? knowledge = null) where TSignal : Signal
+        => new(id, source, target, baseWeight, personalDelta, isPlastic, SignalName.Of<TSignal>(), knowledge);
+
     public WeightedSynapse Adapt(Outcome outcome, float contribution, float learningRate)
     {
         if (!IsPlastic || !float.IsFinite(contribution) || !float.IsFinite(learningRate) || learningRate <= 0f)

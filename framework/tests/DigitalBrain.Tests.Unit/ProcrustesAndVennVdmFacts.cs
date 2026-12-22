@@ -48,7 +48,8 @@ public sealed class ProcrustesAndVennVdmFacts
     public void VennVdmCompilesCalibratedHeadRoutesInDistributionAndAbstainsOnOod(VennHeadKind kind)
     {
         var brainId = new BrainId("venn-unit");
-        var (tA, tB) = (NeuronTarget.Of(new NeuronId(brainId, "branch", "a")), NeuronTarget.Of(new NeuronId(brainId, "branch", "b")));
+        NeuronTarget tA = new NeuronId(brainId, "branch", "a");
+        NeuronTarget tB = new NeuronId(brainId, "branch", "b");
         var synapse = VennVdmBrainEngine.CompileHead(
             new SynapseId($"venn:{kind}"),
             NeuronTarget.All,
@@ -83,7 +84,7 @@ public sealed class ProcrustesAndVennVdmFacts
         await host.Brain.MountAsync(vennNeuron, ct);
         await host.Brain.MountAsync(resNeuron, ct);
 
-        var cases = BuildTwoClusterCases(NeuronTarget.Of(vennNeuron.Id), NeuronTarget.Of(resNeuron.Id), countPerCluster: 15);
+        var cases = BuildTwoClusterCases(vennNeuron.Id, resNeuron.Id, countPerCluster: 15);
         var vennSynapse = VennVdmBrainEngine.CompileHead(
             new SynapseId("comp:venn"),
             NeuronTarget.All,
@@ -91,7 +92,7 @@ public sealed class ProcrustesAndVennVdmFacts
             cases,
             abstentionThreshold: 0.5f);
         await host.Brain.ConnectAsync(vennSynapse, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("comp:res"), NeuronTarget.All, NeuronTarget.Of(resNeuron.Id), 0.8f, signalType: SignalTypes.Of<VectorProbeSignal>()), ct);
+        await host.Brain.ConnectAsync(WeightedSynapse.For<VectorProbeSignal>(new SynapseId("comp:res"), NeuronTarget.All, resNeuron.Id, 0.8f), ct);
 
         var wave = await host.PropagateAndRecordAsync(new VectorProbeSignal(CreateBasisVector(0)), ct);
         var branches = wave.Where(static i => i.Source is not null).Select(static i => ((RoutedSignal)i.Signal).Branch).OrderBy(static b => b, StringComparer.Ordinal).ToArray();

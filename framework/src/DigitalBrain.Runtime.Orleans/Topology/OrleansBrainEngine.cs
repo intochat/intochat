@@ -58,14 +58,14 @@ public sealed class OrleansBrainEngine(
         ct.ThrowIfCancellationRequested();
         if (impulses.IsEmpty) { return ReadOnlyMemory<ActivatedTarget>.Empty; }
         var encoded = EncodeImpulses(impulses);
-        var targets = await GetGrain().StepAsync(cause.Value, encoded, hopDepth, maxFrontier).WaitAsync(ct);
+        var targets = await GetGrain().StepAsync(cause.ToString(), encoded, hopDepth, maxFrontier).WaitAsync(ct);
         return DecodeTargets(targets);
     }
 
     public ValueTask LearnAsync(CauseId cause, Outcome outcome, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return new ValueTask(GetGrain().LearnAsync(cause.Value, outcome.Valence).WaitAsync(ct));
+        return new ValueTask(GetGrain().LearnAsync(cause.ToString(), outcome.Valence).WaitAsync(ct));
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -80,7 +80,7 @@ public sealed class OrleansBrainEngine(
         {
             var item = span[i];
             encoded[i] = new OrleansActiveImpulse(
-                item.Impulse.Cause.Value,
+                item.Impulse.Cause.ToString(),
                 item.Impulse.Source?.ToString(),
                 codec.EncodeSignal(item.Impulse.Signal),
                 item.Activation);

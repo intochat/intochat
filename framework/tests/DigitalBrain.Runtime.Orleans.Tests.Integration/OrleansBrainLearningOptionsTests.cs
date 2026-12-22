@@ -30,7 +30,7 @@ public sealed class OrleansBrainLearningOptionsTests(OrleansClusterFixture fixtu
 
         await brain.MountAsync(new EchoNeuron(neuronId), ct);
         await brain.ConnectAsync(
-            new WeightedSynapse(synapseId, NeuronTarget.All, NeuronTarget.Of(neuronId), 0.5f, isPlastic: true, signalType: SignalTypes.Of<IntegrationAskSignal>()),
+            WeightedSynapse.For<IntegrationAskSignal>(synapseId, NeuronTarget.All, neuronId, 0.5f, isPlastic: true),
             ct);
 
         var cause = await brain.SendAsync(new IntegrationAskSignal("go"), ct);
@@ -40,9 +40,11 @@ public sealed class OrleansBrainLearningOptionsTests(OrleansClusterFixture fixtu
         return synapse.PersonalDelta;
     }
 
-    private sealed class EchoNeuron(NeuronId id) : NeuronBase(id)
+    private sealed class EchoNeuron(NeuronId id) : INeuron
     {
-        public override async IAsyncEnumerable<Signal> ProcessAsync(
+        public NeuronId Id => id;
+
+        public async IAsyncEnumerable<Signal> ProcessAsync(
             ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {

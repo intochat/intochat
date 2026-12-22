@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using DigitalBrain.Engine;
 using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Serialization;
 
@@ -20,7 +21,7 @@ public sealed class OrleansSignalStream(
         var encoded = codec.EncodeSignal(impulse.Signal);
         var item = new OrleansStreamItem(
             0L,
-            impulse.Cause.Value,
+            impulse.Cause.ToString(),
             impulse.Source?.ToString(),
             encoded.TypeName,
             encoded.Utf8Json);
@@ -32,7 +33,7 @@ public sealed class OrleansSignalStream(
         NeuronTarget source,
         [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        var grain = GetTopicGrain(brainId, SignalTypes.Of<TSignal>());
+        var grain = GetTopicGrain(brainId, SignalName.Of<TSignal>());
         var channel = CreateChannel();
         var observer = new TopicObserver(channel.Writer);
         var observerRef = grainFactory.CreateObjectReference<ISignalTopicObserver>(observer);

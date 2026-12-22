@@ -64,6 +64,5 @@ public sealed class OrleansAttributeAnalyzer : DiagnosticAnalyzer
         => attributes.Any(data => Rules.IdentityAttributes.Contains(Rules.FullName(data.AttributeClass)))
             || Rules.Implements(type, Rules.NeuronInterface)
             || Rules.Implements(type, Rules.SynapseInterface)
-            || Rules.DerivesFrom(type, Rules.NeuronBaseType)
             || Rules.DerivesFrom(type, Rules.SignalType);
 }

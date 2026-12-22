@@ -37,7 +37,7 @@ public sealed class InMemoryBrainPersistenceStoreTests
         var target = new NeuronId(brainId, "motor", "m1");
         var synapseId = new SynapseId("s-1");
 
-        var adapted = new WeightedSynapse(synapseId, NeuronTarget.All, NeuronTarget.Of(target), 0.5f, isPlastic: true)
+        var adapted = new WeightedSynapse(synapseId, NeuronTarget.All, target, 0.5f, isPlastic: true)
             .Adapt(Outcome.FromValence(0.8f), 1.0f, 0.2f);
         var encoded = codec.EncodeSynapse(adapted);
         await store.UpsertSynapseAsync(brainId, new PersistedSynapseRecord(synapseId, encoded.TypeName, encoded.Utf8Json), ct);

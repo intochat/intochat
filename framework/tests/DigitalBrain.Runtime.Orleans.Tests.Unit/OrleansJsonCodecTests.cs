@@ -55,9 +55,9 @@ public sealed class OrleansJsonCodecTests
         var target = new NeuronId(brain, "motor", "m1");
         ISynapse[] synapses =
         [
-            new WeightedSynapse(new SynapseId("s-w"), NeuronTarget.All, NeuronTarget.Of(target), 0.75f),
-            new WeightedSynapse(new SynapseId("s-p"), NeuronTarget.OfType("sensor"), NeuronTarget.OfAddress("motor", "m1"), 0.5f, 0.12f, isPlastic: true),
-            new UnitBlockSynapse(new SynapseId("s-v"), NeuronTarget.All, NeuronTarget.Of(target)),
+            new WeightedSynapse(new SynapseId("s-w"), NeuronTarget.All, target, 0.75f),
+            new WeightedSynapse(new SynapseId("s-p"), NeuronTarget.OfType("sensor"), new NeuronTarget("motor", "m1"), 0.5f, 0.12f, isPlastic: true),
+            new UnitBlockSynapse(new SynapseId("s-v"), NeuronTarget.All, target),
         ];
 
         var decoded = synapses.Select(s => codec.DecodeSynapse(codec.EncodeSynapse(s))).ToArray();
@@ -68,7 +68,7 @@ public sealed class OrleansJsonCodecTests
         Assert.True(learning.IsPlastic);
         Assert.Equal(0.12f, learning.PersonalDelta);
         Assert.Equal(NeuronTarget.OfType("sensor"), learning.Source);
-        Assert.Equal(NeuronTarget.OfAddress("motor", "m1"), learning.Target);
+        Assert.Equal(new NeuronTarget("motor", "m1"), learning.Target);
         _ = Assert.IsType<UnitBlockSynapse>(decoded[2]);
     }
 
@@ -94,9 +94,11 @@ public sealed class OrleansJsonCodecTests
         Assert.False(registry.TryResolve(adhoc.Id, sp, out _));
     }
 
-    private sealed class ProbeNeuron(NeuronId id) : NeuronBase(id)
+    private sealed class ProbeNeuron(NeuronId id) : INeuron
     {
-        public override async IAsyncEnumerable<Signal> ProcessAsync(
+        public NeuronId Id => id;
+
+        public async IAsyncEnumerable<Signal> ProcessAsync(
             ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {

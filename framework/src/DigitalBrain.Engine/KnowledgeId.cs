@@ -1,33 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace DigitalBrain.Engine;
 
-public sealed class KnowledgeIdJsonConverter : JsonConverter<KnowledgeId>
-{
-    public override KnowledgeId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            throw new JsonException("Expected a JSON string token for KnowledgeId.");
-        }
-
-        var text = reader.GetString();
-        return KnowledgeId.TryParse(text, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed
-            : throw new JsonException($"'{text}' is not a valid KnowledgeId.");
-    }
-
-    public override void Write(Utf8JsonWriter writer, KnowledgeId value, JsonSerializerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString());
-    }
-}
-
-[JsonConverter(typeof(KnowledgeIdJsonConverter))]
 public readonly record struct KnowledgeId : IParsable<KnowledgeId>
 {
     public KnowledgeId(string value)
@@ -38,7 +12,6 @@ public readonly record struct KnowledgeId : IParsable<KnowledgeId>
 
     public string Value { get; }
 
-    [JsonIgnore]
     public bool IsEmpty => string.IsNullOrEmpty(Value);
 
     public static bool IsValid([NotNullWhen(true)] string? value)

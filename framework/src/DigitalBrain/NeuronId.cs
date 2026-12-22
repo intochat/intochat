@@ -1,0 +1,65 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace DigitalBrain;
+
+public readonly record struct NeuronId : IParsable<NeuronId>
+{
+    public NeuronId(BrainId brain, string type, string key)
+    {
+        if (brain.IsEmpty) { throw new ArgumentException("NeuronId requires a valid BrainId.", nameof(brain)); }
+        if (!IsValidType(type)) { throw new ArgumentException("Invalid NeuronId type.", nameof(type)); }
+        if (!IsValidKey(key)) { throw new ArgumentException("Invalid NeuronId key.", nameof(key)); }
+        Brain = brain;
+        Type = type;
+        Key = key;
+    }
+
+    public BrainId Brain { get; }
+
+    public string Type { get; }
+
+    public string Key { get; }
+
+    public bool IsEmpty => Brain.IsEmpty;
+
+    public static NeuronId Parse(string s, IFormatProvider? provider = null)
+        => TryParse(s, provider, out var id) ? id : throw new FormatException($"'{s}' is not a valid NeuronId.");
+
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out NeuronId result)
+    {
+        result = default;
+        if (string.IsNullOrWhiteSpace(s)) { return false; }
+        var first = s.IndexOf('/');
+        var second = first > 0 ? s.IndexOf('/', first + 1) : -1;
+        if (second <= first + 1 || second >= s.Length - 1) { return false; }
+
+        var brainText = s[..first];
+        var typeText = s[(first + 1)..second];
+        var keyText = s[(second + 1)..];
+        if (!BrainId.TryParse(brainText, provider, out var brain)
+            || !IsValidType(typeText)
+            || !IsValidKey(keyText))
+        {
+            return false;
+        }
+
+        result = new NeuronId(brain, typeText, keyText);
+        return true;
+    }
+
+    public override string ToString() => IsEmpty ? string.Empty : $"{Brain.Value}/{Type}/{Key}";
+
+    internal static bool IsValidType([NotNullWhen(true)] string? value)
+        => !string.IsNullOrWhiteSpace(value)
+            && value.Length <= 128
+            && !value.Contains('/', StringComparison.Ordinal)
+            && !BrainId.ContainsControl(value);
+
+    internal static bool IsValidKey([NotNullWhen(true)] string? value)
+        => !string.IsNullOrWhiteSpace(value)
+            && value.Length <= 256
+            && !value.StartsWith('/')
+            && !value.EndsWith('/')
+            && !value.Contains("//", StringComparison.Ordinal)
+            && !BrainId.ContainsControl(value);
+}

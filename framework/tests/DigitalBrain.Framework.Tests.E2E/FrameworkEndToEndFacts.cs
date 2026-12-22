@@ -24,9 +24,9 @@ public sealed class FrameworkEndToEndFacts
         await host.Brain.MountAsync(classifier, ct);
         await host.Brain.MountAsync(responder, ct);
 
-        var head = CompileIntentHead(NeuronTarget.Of(classifier.Id), NeuronTarget.Of(responder.Id));
+        var head = CompileIntentHead(classifier.Id, responder.Id);
         await host.Brain.ConnectAsync(head, ct);
-        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("e2e:c->r"), NeuronTarget.Of(classifier.Id), NeuronTarget.Of(responder.Id), 0.85f, isPlastic: true), ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("e2e:c->r"), classifier.Id, responder.Id, 0.85f, isPlastic: true), ct);
 
         using var subCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var observedTask = ObserveFirstAsync(host.Brain.On<FinalAnswerSignal>(responder, subCts.Token));

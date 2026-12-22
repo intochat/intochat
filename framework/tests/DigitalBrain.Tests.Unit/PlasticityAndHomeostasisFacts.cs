@@ -35,7 +35,7 @@ public sealed class PlasticityAndHomeostasisFacts
 
         Assert.Equal((1, 0, 0, 1), (nA.ActivationCount - before.Item1, nB.ActivationCount - before.Item2, nC.ActivationCount - before.Item3, nD.ActivationCount - before.Item4));
         var synapses = await host.Brain.GetSynapsesAsync(ct);
-        Assert.Contains(synapses.OfType<WeightedSynapse>(), s => s.Source == NeuronTarget.Of(nA.Id) && s.Target == NeuronTarget.Of(nD.Id) && s.EffectiveWeight >= options.DefaultThreshold);
+        Assert.Contains(synapses.OfType<WeightedSynapse>(), s => s.Source == nA.Id && s.Target == nD.Id && s.EffectiveWeight >= options.DefaultThreshold);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class PlasticityAndHomeostasisFacts
         Assert.InRange(meanDegree, 1f, 6f);
 
         var center = new NeuronId(host.Brain.Id, "grid", "2_2");
-        Assert.InRange(synapses.Count(s => s.Source == NeuronTarget.Of(center) && s.EffectiveWeight > 0f), 1, 6);
+        Assert.InRange(synapses.Count(s => s.Source == center && s.EffectiveWeight > 0f), 1, 6);
     }
 
     private static async ValueTask<Dictionary<NeuronId, float[]>> MountFiveByFiveGridAsync(Brain brain, CancellationToken ct)
@@ -90,10 +90,10 @@ public sealed class PlasticityAndHomeostasisFacts
         await brain.MountAsync(nC, ct);
         await brain.MountAsync(nD, ct);
 
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("in:a"), NeuronTarget.All, NeuronTarget.Of(nA.Id), 0.95f, isPlastic: false, signalType: SignalTypes.Of<StartSignal>()), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:ab"), NeuronTarget.Of(nA.Id), NeuronTarget.Of(nB.Id), 0.85f, isPlastic: true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:bc"), NeuronTarget.Of(nB.Id), NeuronTarget.Of(nC.Id), 0.85f, isPlastic: true), ct);
-        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:cd"), NeuronTarget.Of(nC.Id), NeuronTarget.Of(nD.Id), 0.85f, isPlastic: true), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<StartSignal>(new SynapseId("in:a"), NeuronTarget.All, nA.Id, 0.95f, isPlastic: false), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:ab"), nA.Id, nB.Id, 0.85f, isPlastic: true), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:bc"), nB.Id, nC.Id, 0.85f, isPlastic: true), ct);
+        await brain.ConnectAsync(new WeightedSynapse(new SynapseId("c:cd"), nC.Id, nD.Id, 0.85f, isPlastic: true), ct);
         return (nA, nB, nC, nD);
     }
 }
