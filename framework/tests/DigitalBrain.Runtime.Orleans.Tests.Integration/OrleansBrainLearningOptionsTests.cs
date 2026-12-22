@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 

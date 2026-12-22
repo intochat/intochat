@@ -1,8 +1,6 @@
 using System.Net;
 using DigitalBrain.Runtime.Orleans.Placement;
-using Orleans.Runtime;
 using Orleans.Runtime.Placement;
-using Xunit;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 

@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Engine;
-using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
 

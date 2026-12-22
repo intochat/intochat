@@ -6,7 +6,6 @@ using DigitalBrain.Runtime.Orleans.Serialization;
 using DigitalBrain.Runtime.Orleans.Topology;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 
