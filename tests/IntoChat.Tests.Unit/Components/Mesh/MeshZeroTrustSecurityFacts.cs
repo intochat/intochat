@@ -209,7 +209,7 @@ public sealed class MeshZeroTrustSecurityFacts
     public void KernelDiscoversMeshModuleInComponentCatalog()
     {
         var mesh = Assert.Single(OperatingSystemModules.Modules, m => m.Id.ToString() == "mesh");
-        Assert.Equal(typeof(MeshModule), mesh.Type);
+        Assert.Equal(typeof(MeshModule), mesh.ModuleType);
         Assert.Contains(typeof(MeshModule).Assembly, OperatingSystemModules.ComponentAssemblies);
     }
 

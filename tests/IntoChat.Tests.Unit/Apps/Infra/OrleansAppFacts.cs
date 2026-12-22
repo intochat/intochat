@@ -32,8 +32,8 @@ public sealed class OrleansAppFacts
             .ToArray();
         Assert.Empty(devUiFields);
 
-        var manifest = IntoChat.Components.ComponentManifests.All.Single(m => m.Id.Value == "app.devui");
-        Assert.Equal("Developer", manifest.Face?.Category);
+        var screen = IntoChat.Apps.ShellModule.Descriptor.Screens.Single(s => s.NeuronType == "app.devui");
+        Assert.Equal("Developer", screen.Category);
     }
 
     [Fact]

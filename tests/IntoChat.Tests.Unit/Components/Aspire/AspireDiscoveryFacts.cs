@@ -12,14 +12,14 @@ public sealed class AspireDiscoveryFacts
     {
         var aspire = Assert.Single(OperatingSystemModules.Modules, module => module.Id.ToString() == "aspire");
 
-        Assert.Equal(typeof(AspireModule), aspire.Type);
-        Assert.Equal("IntoChat.Components.Aspire", aspire.Type.Assembly.GetName().Name);
-        Assert.True(OperatingSystemModules.DeclaresModule(aspire.Type.Assembly));
-        Assert.Same(typeof(IAspire).Assembly, aspire.Contracts);
-        Assert.Equal("IntoChat.Aspire.Contracts", aspire.Contracts!.GetName().Name);
-        Assert.True(aspire.LoadsUnder("local"));
+        Assert.Equal(typeof(AspireModule), aspire.ModuleType);
+        Assert.Equal("IntoChat.Modules.Aspire", aspire.ModuleType.Assembly.GetName().Name);
+        Assert.True(OperatingSystemModules.DeclaresModule(aspire.ModuleType.Assembly));
+        Assert.Same(typeof(IAspire).Assembly, aspire.ContractsAssembly);
+        Assert.Equal("IntoChat.Modules.Aspire.Contracts", aspire.ContractsAssembly!.GetName().Name);
+        Assert.True(aspire.SupportsTopology("local"));
         Assert.False(aspire.RequiresContainer);
-        Assert.Contains(OperatingSystemModules.InProcessModules, module => module.Type == typeof(AspireModule));
+        Assert.Contains(OperatingSystemModules.InProcessModules, module => module.ModuleType == typeof(AspireModule));
         Assert.Contains(typeof(AspireModule).Assembly, OperatingSystemModules.ComponentAssemblies);
     }
 

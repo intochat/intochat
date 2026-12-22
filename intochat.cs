@@ -9,34 +9,31 @@ using IntoChat.LocalSetup;
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
 var appHost = Path.Combine(root, "src", "IntoChat.AppHost", "IntoChat.AppHost.csproj");
 
-switch (args)
+Task<int>? directStep = args switch
 {
-    case [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, args[0], LauncherStepFlags.Translate(stepArgs, LauncherStepFlags.PackageValues, LauncherStepFlags.PackageSwitches));
-
-    case [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.PackageOsStepName, LauncherStepFlags.Translate(pkgOsArgs, LauncherStepFlags.PackageOsValues));
-
-    case ["verify-os-iso" or ReleasePipelineExtensions.VerifyReproducibleOsStepName, .. var reproArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyReproducibleOsStepName, LauncherStepFlags.Translate(reproArgs, LauncherStepFlags.BootValues, LauncherStepFlags.BootSwitches));
-
-    case [ReleasePipelineExtensions.BootVmStepName, .. var vmArgs]:
-        return await RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.BootVmStepName, LauncherStepFlags.Translate(vmArgs, LauncherStepFlags.BootValues, LauncherStepFlags.BootSwitches));
-
-    case ["test-mesh-vms", .. var meshArgs]:
-        return await RunMeshVmTestsAsync(root, meshArgs);
-
-    case ["gi-scorecard", .. var giArgs]:
-        return await GiScorecardCommand.RunAsync(giArgs, Console.Out);
-
-    case ["ensure-local-models", .. var ensureModelArgs]:
-        return await IntoChat.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None);
-
-    case ["ensure-companions", .. var compArgs]:
-        return await IntoChat.Release.Distribution.CompanionToolchainBootstrap.RunCliAsync(root, compArgs, Console.Out, CancellationToken.None);
-
-    case ["skill", .. var skillArgs]:
-        return await IntoChat.Modules.Apps.SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, CancellationToken.None);
+    [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs] =>
+        RunAspirePipelineStepAsync(root, appHost, args[0], LauncherStepFlags.Translate(stepArgs, LauncherStepFlags.PackageValues, LauncherStepFlags.PackageSwitches)),
+    [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs] =>
+        RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.PackageOsStepName, LauncherStepFlags.Translate(pkgOsArgs, LauncherStepFlags.PackageOsValues)),
+    ["verify-os-iso" or ReleasePipelineExtensions.VerifyReproducibleOsStepName, .. var reproArgs] =>
+        RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.VerifyReproducibleOsStepName, LauncherStepFlags.Translate(reproArgs, LauncherStepFlags.BootValues, LauncherStepFlags.BootSwitches)),
+    [ReleasePipelineExtensions.BootVmStepName, .. var vmArgs] =>
+        RunAspirePipelineStepAsync(root, appHost, ReleasePipelineExtensions.BootVmStepName, LauncherStepFlags.Translate(vmArgs, LauncherStepFlags.BootValues, LauncherStepFlags.BootSwitches)),
+    ["test-mesh-vms", .. var meshArgs] =>
+        RunMeshVmTestsAsync(root, meshArgs),
+    ["gi-scorecard", .. var giArgs] =>
+        GiScorecardCommand.RunAsync(giArgs, Console.Out),
+    ["ensure-local-models", .. var ensureModelArgs] =>
+        IntoChat.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None),
+    ["ensure-companions", .. var compArgs] =>
+        IntoChat.Release.Distribution.CompanionToolchainBootstrap.RunCliAsync(root, compArgs, Console.Out, CancellationToken.None),
+    ["skill", .. var skillArgs] =>
+        IntoChat.Modules.Apps.SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, CancellationToken.None),
+    _ => null,
+};
+if (directStep is not null)
+{
+    return await directStep;
 }
 
 return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>

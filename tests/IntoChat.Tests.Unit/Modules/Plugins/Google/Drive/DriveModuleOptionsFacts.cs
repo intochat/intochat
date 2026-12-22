@@ -23,8 +23,8 @@ public sealed class DriveModuleOptionsFacts
         new DriveModuleOptions().Validate();
         new DriveModuleOptions { Endpoint = new("http://127.0.0.1:49152/drive/") }.Validate();
         Assert.Equal("https://www.googleapis.com/auth/drive.readonly", DriveScopes.Read);
-        Assert.Equal([DriveScopes.Read], Assert.Single(DriveModule.Connector.OAuthMethods).Scopes);
-        Assert.Equal("google-drive", DriveModule.Connector.Id);
+        Assert.Equal([DriveScopes.Read], Assert.Single(DriveHosting.Connector.OAuthMethods).Scopes);
+        Assert.Equal("google-drive", DriveHosting.Connector.Id);
         Assert.False(DriveScopes.GrantsWrite(DriveScopes.Read));
         Assert.True(DriveScopes.GrantsWrite(DriveScopes.Read + " " + DriveScopes.Write));
         Assert.True(DriveScopes.GrantsWrite(DriveScopes.Files));

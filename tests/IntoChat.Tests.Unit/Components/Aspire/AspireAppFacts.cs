@@ -42,31 +42,26 @@ public sealed class AspireAppFacts
         => IntoChat.Tests.TestEdge.Authority.Enter(
             IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", TestBrain));
 
-    private static IEnumerable<Assembly> RegisteredBy(params Action<IServiceCollection, IConfiguration>[] modules)
-    {
-        var services = new ServiceCollection();
-        var configuration = new ConfigurationBuilder().Build();
-        foreach (var configure in modules) { configure(services, configuration); }
-        return services.BuildServiceProvider().GetServices<CompiledAppsRegistration>().Select(registration => registration.Assembly).ToArray();
-    }
+    private static IEnumerable<Assembly> RegisteredBy(params IntoChat.Modules.ModuleDescriptor[] descriptors)
+        => new IntoChat.Host.Modules.ModuleInventory(descriptors).ModuleAssemblies();
 
     private static FeatureCatalog DefaultCatalog()
         => new(RegisteredBy(
-            AppsModule.ConfigureServices,
-            ShippedShellAppsModule.ConfigureServices,
-            AspireModule.ConfigureServices,
-            IntoChat.Studios.StudiosModule.ConfigureServices,
-            IntoChat.SystemLifecycle.SystemLifecycleModule.ConfigureServices));
+            IntoChat.Modules.Apps.WorkspaceModule.Descriptor,
+            IntoChat.Apps.ShellModule.Descriptor,
+            AspireModule.Descriptor,
+            IntoChat.Studios.StudiosModule.Descriptor,
+            IntoChat.SystemLifecycle.SystemLifecycleModule.Descriptor));
 
     [Fact]
     public async Task TheAspireAppIsShippedOnceViaCanonicalAppsCatalogWithoutDuplicateModuleRegistration()
     {
-        var byAspireOnly = RegisteredBy(AspireModule.ConfigureServices);
-        var byAppsOnly = RegisteredBy(AppsModule.ConfigureServices);
+        var byAspireOnly = RegisteredBy(AspireModule.Descriptor);
+        var byAppsOnly = RegisteredBy(IntoChat.Modules.Apps.WorkspaceModule.Descriptor);
         Assert.Single(byAspireOnly, typeof(AspireModule).Assembly);
         Assert.DoesNotContain(typeof(AspireModule).Assembly, byAppsOnly);
 
-        var byCombined = await new FeatureCatalog(RegisteredBy(AppsModule.ConfigureServices, AspireModule.ConfigureServices)).Bundles();
+        var byCombined = await new FeatureCatalog(RegisteredBy(IntoChat.Modules.Apps.WorkspaceModule.Descriptor, AspireModule.Descriptor)).Bundles();
         Assert.Contains(("os", "aspire"), byCombined.Keys);
         Assert.Equal(typeof(AspireApp).AssemblyQualifiedName, byCombined[("os", "aspire")].CompiledType);
     }
@@ -160,8 +155,8 @@ public sealed class AspireAppFacts
             .Where(static f => !f.IsDefined(typeof(CompilerGeneratedAttribute), false))
             .ToArray();
         Assert.Empty(aspireFields);
-        var manifest = IntoChat.Components.ComponentManifests.All.Single(m => m.Id.Value == "app.aspire");
-        Assert.Equal("Developer", manifest.Face?.Category);
+        var screen = AspireModule.Descriptor.Screens.Single(s => s.NeuronType == "app.aspire");
+        Assert.Equal("Developer", screen.Category);
     }
 
     [Fact]

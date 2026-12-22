@@ -173,7 +173,7 @@ public sealed class ActReachesEveryHostFacts
     private static async Task<TestHost> SandboxedOnTestOS()
     {
         RecordingApp.Requests.Clear();
-        var os = TestHost.Local().RegisterModule<FlutterModule>();
+        var os = TestHost.Local().RegisterModule<IntoChat.Modules.Apps.WorkspaceModule>();
         os.Register<RecordingApp>();
         using (Edge.AsPerson()) { await os.Get<IView>(TasksView).Publish(1, Sandboxed); }
         return os;

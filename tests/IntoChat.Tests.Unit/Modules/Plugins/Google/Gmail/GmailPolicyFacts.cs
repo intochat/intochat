@@ -25,10 +25,10 @@ public sealed class GmailPolicyFacts
         var api = new FakeGmailApi();
         var services = new ServiceCollection()
             .AddSingleton(TimeProvider.System)
-            .AddKeyedSingleton(GmailModule.ClockKey, TimeProvider.System)
+            .AddKeyedSingleton(GmailHosting.ClockKey, TimeProvider.System)
             .AddSingleton<IGmailApi>(api)
             .AddSingleton<ISecretSealer>(new PassthroughSealer())
-            .AddSingleton<IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
+            .AddSingleton<IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>>(new FakeIntegrations())
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
         var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
@@ -213,7 +213,7 @@ public sealed class GmailPolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(ModuleManifest.Of(typeof(IntoChat.Modules.Plugins.PluginsModule)).Actions, a => a.Name == "gmail.draft.create");
+        var action = Assert.Single(IntoChat.Modules.Plugins.PluginsModule.Descriptor.Actions, a => a.Name == "gmail.draft.create");
         Assert.Equal("create a mail draft", action.Description);
         Assert.Null(action.AmountUnit);
     }
@@ -225,10 +225,10 @@ public sealed class GmailPolicyFacts
         var api = new FakeGmailApi();
         var inner = new ServiceCollection()
             .AddSingleton<TimeProvider>(clock)
-            .AddKeyedSingleton<TimeProvider>(GmailModule.ClockKey, clock)
+            .AddKeyedSingleton<TimeProvider>(GmailHosting.ClockKey, clock)
             .AddSingleton<IGmailApi>(api)
             .AddSingleton<ISecretSealer>(new PassthroughSealer())
-            .AddSingleton<IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
+            .AddSingleton<IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>>(new FakeIntegrations())
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
         var nonKeyed = new NonKeyedServiceProvider(inner);

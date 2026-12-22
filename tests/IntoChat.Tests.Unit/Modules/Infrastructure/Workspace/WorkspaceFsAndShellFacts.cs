@@ -139,7 +139,7 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     private static (TestHost Host, ServiceProvider Services) CreateHost(params string[] roots)
     {
         var services = new ServiceCollection();
-        HostEdgeModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        HostEdgeHosting.ConfigureServices(services, new ConfigurationBuilder().Build());
         _ = services.AddSingleton<IConsentedFolderRootProvider>(new FixedRootsProvider(roots));
         var provider = services.BuildServiceProvider();
         var os = TestHost.Local(options => options.Services = provider).Register(typeof(IntoChat.Modules.Infrastructure.InfrastructureModule).Assembly);

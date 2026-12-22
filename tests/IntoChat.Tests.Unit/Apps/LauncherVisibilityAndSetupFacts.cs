@@ -80,9 +80,9 @@ public sealed class LauncherVisibilityAndSetupFacts
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Apps.Data.DataStudioApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SystemLifecycle.Screens.OsInstallerApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
-        CompiledAppBundles.Register(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
-        CompiledAppBundles.Register(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
-        CompiledAppBundles.Register(typeof(BareContractProbeScreen), static () => BareContractProbeScreen.Bundle);
+        CompiledApps.Register(typeof(DependentProbeScreen), static () => DependentProbeScreen.Bundle);
+        CompiledApps.Register(typeof(ConcreteDependentProbeScreen), static () => ConcreteDependentProbeScreen.Bundle);
+        CompiledApps.Register(typeof(BareContractProbeScreen), static () => BareContractProbeScreen.Bundle);
 
         // When a dependency contract is unhosted, dependent compiled apps (DependentProbeScreen, BareContractProbeScreen) are excluded.
         var unhostedDepCatalog = new FeatureCatalog(

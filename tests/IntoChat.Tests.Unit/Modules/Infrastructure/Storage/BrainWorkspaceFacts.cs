@@ -139,7 +139,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
     {
         Seed(Path.Combine(LegacyFolder, "work", "a.txt"), "legacy a");
         await using var os = Host();
-        var sandbox = new NeuronId(Brain, "local-cloud", CloudModule.SandboxKey("github"));
+        var sandbox = new NeuronId(Brain, "local-cloud", CloudHosting.SandboxKey("github"));
         using (os.Edge.Enter(os.Edge.Kernel(Brain)))
         {
             var storage = os.Get<IStorage>(sandbox);

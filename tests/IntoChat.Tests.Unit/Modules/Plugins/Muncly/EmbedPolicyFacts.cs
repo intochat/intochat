@@ -120,7 +120,7 @@ public sealed class EmbedPolicyFacts
             .Build();
         var services = new ServiceCollection();
         services.AddLogging();
-        MunclyModule.ConfigureServices(services, configuration);
+        MunclyHosting.ConfigureServices(services, configuration);
         return services.BuildServiceProvider();
     }
 
