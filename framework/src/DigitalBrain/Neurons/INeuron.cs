@@ -6,8 +6,6 @@ public interface INeuron
 
     float? Threshold => null;
 
-    Embedding? Meaning => null;
-
     ValueTask OnActivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
     ValueTask OnDeactivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
@@ -15,15 +13,13 @@ public interface INeuron
     IAsyncEnumerable<Signal> ReactAsync(IReadOnlyList<SignalEnvelope> stimuli, CancellationToken ct = default);
 }
 
-public abstract class NeuronBase(NeuronId id, float? threshold = null, Embedding? meaning = null) : INeuron
+public abstract class NeuronBase(NeuronId id, float? threshold = null) : INeuron
 {
     public NeuronId Id { get; } = id.IsEmpty
         ? throw new ArgumentException("NeuronBase requires a valid NeuronId.", nameof(id))
         : id;
 
     public float? Threshold { get; } = threshold;
-
-    public Embedding? Meaning { get; } = meaning;
 
     public virtual ValueTask OnActivatedAsync(CancellationToken ct = default) => ValueTask.CompletedTask;
 
@@ -34,7 +30,7 @@ public abstract class NeuronBase(NeuronId id, float? threshold = null, Embedding
 
 public readonly record struct NeuronDescriptor
 {
-    public NeuronDescriptor(NeuronId id, float effectiveThreshold, Embedding? meaning = null)
+    public NeuronDescriptor(NeuronId id, float effectiveThreshold)
     {
         if (id.IsEmpty) { throw new ArgumentException("NeuronDescriptor requires a valid NeuronId.", nameof(id)); }
         if (!float.IsFinite(effectiveThreshold) || effectiveThreshold <= 0f || effectiveThreshold >= 1f)
@@ -44,18 +40,15 @@ public readonly record struct NeuronDescriptor
 
         Id = id;
         EffectiveThreshold = effectiveThreshold;
-        Meaning = meaning;
     }
 
     public NeuronId Id { get; }
 
     public float EffectiveThreshold { get; }
 
-    public Embedding? Meaning { get; }
-
     public static NeuronDescriptor FromNeuron(INeuron neuron, float defaultThreshold)
     {
         ArgumentNullException.ThrowIfNull(neuron);
-        return new NeuronDescriptor(neuron.Id, neuron.Threshold ?? defaultThreshold, neuron.Meaning);
+        return new NeuronDescriptor(neuron.Id, neuron.Threshold ?? defaultThreshold);
     }
 }

@@ -1,118 +1,59 @@
 # DigitalBrain
 
-DigitalBrain is the open-source C# framework for building AI-native reactive apps out of neurons, signals and synapses. [IntoChat](../README.md) is a distribution built on it.
+DigitalBrain is a minimal, Native-AOT-compatible C# framework built around four irreducible domain pillars:
 
-## Quick start
+- **`IBrain`** — Addressable reactive graph (`BrainId`), managing mounted neurons, synapse topology, wave propagation, streams, and reward learning.
+- **`INeuron`** — Addressable compute unit (`NeuronId(BrainId, Type, Key)`, `Threshold`, `ReactAsync`) activated on demand.
+- **`ISynapse`** — Typed edge (`string Id`, `NeuronTarget Source`, `NeuronTarget Target`, `Evaluate`, `Adapt`) connecting external stimuli and neuron outputs to target neurons, with optional gating/veto (`SynapseEffect.Block`) and Hebbian adaptation.
+- **`Signal`** — Immutable typed event (`public abstract record Signal;`) carried inside `SignalEnvelope` and emitted to subscribers as `BrainEvent<TSignal>`.
 
-```bash
-dotnet new install DigitalBrain.Templates
-dotnet new digitalbrain-app -n MyApp
-cd MyApp
-dotnet test --project MyApp.Tests.Unit/MyApp.Tests.Unit.csproj
-```
+## Packages (`framework/DigitalBrain.slnx`)
 
-A module starts from the second template. Its id is required:
+| Package | Purpose |
+|---|---|
+| `DigitalBrain` | Core 4-pillar kernel (`IBrain`, `INeuron`, `ISynapse`, `Signal`), wave propagation, Hebbian learning, in-memory graph and streams. Zero Orleans dependency, `IsAotCompatible=true`. |
+| `DigitalBrain.Runtime.Orleans` | Distributed Orleans runtime: `BrainGraphGrain`, `NeuronActivationGrain`, `SignalTopicGrain`, brain-affine placement, and `IBrainPersistenceStore`. `IsAotCompatible=true`. |
+| `DigitalBrain.Testing` | Deterministic test host (`TestBrainHost`), `DelegateNeuron`, and wave/learning assertion helpers. |
+| `DigitalBrain.Analyzers` | Roslyn analyzers (`DB0001`, `DB0003`, `DB0030`–`DB0033`, `DB0050`, `DB0052`, `DB0060`–`DB0064`) and source generators (`ModuleRegistryGenerator`, `AotPreservationGenerator`). |
 
-```bash
-dotnet new digitalbrain-module -n MyModule --ModuleId acme.weather
-```
+> Legacy IntoChat-coupled packages (`DigitalBrain.Identity.Local` and `DigitalBrain.Runtime.Http`) are isolated from `framework/DigitalBrain.slnx` and remain in `Intochat.OS.slnx` while `src/` completes migration. See [docs/src-coupling.md](docs/src-coupling.md).
 
-[Getting started](docs/getting-started.md) walks through the generated files.
-
-## Example
-
-A screen is a neuron that keeps a state and renders one view from it. Each `[On]` method reacts to one signal.
+## Quick Example (`Calculator`)
 
 ```csharp
-[Signal("calculator.press")]
-public sealed record CalculatorPress(string Key = "0") : Signal;
+public sealed record CalculateRequested(double Left, CalculatorOp Operation, double Right) : Signal;
+public sealed record CalculationCompleted(double Result) : Signal;
 
-[Neuron("app.calculator")]
-public sealed class CalculatorScreen : Screen<CalculatorState>
+public sealed record DivideByZeroVetoSynapse(
+    string Id,
+    NeuronTarget Source,
+    NeuronTarget Target) : ISynapse
 {
-    protected override View Render(CalculatorState state)
-        => new("Calculator", new Column([new Text(state.Display)]));
-
-    [On]
-    public Task Clear(CalculatorClear signal) => Show(new CalculatorState());
-
-    [On]
-    public async Task Press(CalculatorPress signal)
-    {
-        var (pending, divisor) = State.Pending(signal.Key);
-        await Check(nameof(Press), new DivisorNotZero(pending, divisor)).ConfigureAwait(true);
-        await Show(State.Apply(signal.Key)).ConfigureAwait(true);
-    }
+    public SynapseEffect Evaluate(in SynapseContext context)
+        => context.Stimulus.Payload is CalculateRequested { Operation: CalculatorOp.Divide, Right: 0d }
+            ? SynapseEffect.Block
+            : SynapseEffect.None;
 }
 ```
 
-Trimmed from [`examples/Calculator/CalculatorScreen.cs`](examples/Calculator/CalculatorScreen.cs).
-
-The test runs the screen in the test process, with no host and no network:
+Mount `CalculatorNeuron`, wire a routing `Synapse` plus the `DivideByZeroVetoSynapse`, and stimulate through `TestBrainHost`:
 
 ```csharp
-await using var os = TestOS.Local();
-os.Register(typeof(CalculatorScreen).Assembly);
+await using var host = TestBrainHost.Create("calc-test");
+await CalculatorBrainWiring.MountCalculatorAsync(host.Brain);
 
-var screen = os.Get<IScreen>(new NeuronId(new BrainId("test"), "app.calculator", "default"));
+var reply = await host.Brain.AskAsync<CalculationCompleted>(
+    new CalculateRequested(7d, CalculatorOp.Add, 5d));
 
-await screen.Request<CalculatorPress>(new("7"));
-await screen.Request<CalculatorPress>(new("+"));
-await screen.Request<CalculatorPress>(new("5"));
-await screen.Request<CalculatorPress>(new("="));
-await os.Idle();
-
-var view = await screen.Read();
-Assert.NotNull(view);
-var presented = PresentedView.From(view);
-Assert.Contains("12", presented.Texts);
+Assert.Equal(12d, reply.Result);
 ```
 
-Trimmed from [`examples/Calculator.Tests.Unit/CalculatorFacts.cs`](examples/Calculator.Tests.Unit/CalculatorFacts.cs).
-
-## Core vocabulary
-
-| Concept | Type or attribute | Purpose |
-|---|---|---|
-| Neuron | `[Neuron]`, `Neuron<TState>` | An addressable unit with a `NeuronId` (brain, type, key). It runs one turn at a time. `Save` stores the next state and its signals together. |
-| Signal | `[Signal]`, `Signal` | An immutable typed fact a neuron publishes. The alias is frozen. |
-| Reaction | `[On]` | A method that runs when a signal arrives. |
-| Wire | `IWires`, `Wire` | A durable route that carries one signal type from one neuron to another. |
-| Synapse | `[Synapse]`, `[State]` | Behavior: a pure function over one state record, fed by signals along wires. |
-| Screen | `Screen<TState>`, `IScreen` | A neuron whose state has one stored view. `Render` builds the view, `Show` saves the state and the view together. |
-| Rule | `Rule` | A named invariant. `Check` refuses the turn when a rule is broken. |
-| Module | `[Module]`, `Module`, `ModuleManifest` | A unit of code that declares `Provides`, `Requires`, `Needs`, `Settings` and `Secrets`. |
-| Capability | `[Capability]`, `CapabilityId` | A versioned contract such as `storage@1` that a module provides and other code requires. |
-| Test kit | `TestOS`, `ScreenBaseline` | `TestOS.Local()` hosts neurons in the test process. `ScreenBaseline` gives one test row per `[On]` reaction of a screen. |
-
-## Packages
-
-| Package | Holds |
-|---|---|
-| `DigitalBrain` | Neurons, signals, synapses, brains, screens, rules and modules. No Orleans. |
-| `DigitalBrain.UI` | The view model: `View`, `Column`, `Row`, `Text`, `Field`, `Button`, `Collection`, `Entry` and more. |
-| `DigitalBrain.Analyzers` | Build-time rules for modules, screens and neurons. |
-| `DigitalBrain.Simulation` | `TestOS`: neurons on an in-memory journal and a clock that moves only when told. No test framework. |
-| `DigitalBrain.Testing` | `ScreenBaseline`, `ViewFixtures`, the capability conformance kits and `SiloHost`. |
-| `DigitalBrain.Testing.Silo` | `BothRuntimesFixture`: one fact body on `TestOS` and on the in-process silo. |
-| `DigitalBrain.Templates` | The `digitalbrain-app` and `digitalbrain-module` templates. |
-| `DigitalBrain.Runtime.Orleans` | The Orleans runtime: topology, storage, reminders, hosting. |
-| `DigitalBrain.Runtime.Orleans.Azure` | The cloud topology on Azure storage and Key Vault. |
-| `DigitalBrain.Runtime.Http` | The HTTP edge for modules on ASP.NET Core. No Orleans. |
-| `DigitalBrain.Runtime.Synapses` | Compiles synapse source to assemblies and loads them. No Orleans. |
-| `DigitalBrain.Identity.Local` | Local single-owner identity, secrets vault and connections. No Orleans. |
-| `DigitalBrain.Graph` | PageRank and walks over a small graph a host builds itself (`GraphCompute`). |
-| `DigitalBrain.Capabilities.Storage` | The `storage@1` contract. |
-| `DigitalBrain.Capabilities.Secrets` | The `secrets@1` contract. |
-| `DigitalBrain.Capabilities.Identity` | The `identity@1` contract. |
-| `DigitalBrain.Capabilities.Connections` | The connections contract. |
-| `DigitalBrain.Capabilities.Compute` | The compute contract: costs, funding and metering. |
-| `DigitalBrain.Capabilities.Http` | The `http@1` contract. |
-| `DigitalBrain.Capabilities.Tools` | The `tool@1` contract. |
+See [`examples/Calculator/CalculatorBrain.cs`](examples/Calculator/CalculatorBrain.cs) and [`examples/Calculator.Tests.Unit/CalculatorFacts.cs`](examples/Calculator.Tests.Unit/CalculatorFacts.cs).
 
 ## Documentation
 
-- [Framework documentation](docs/README.md)
+- [Architecture & API Guide](docs/README.md)
+- [`src/` Coupling & Migration Inventory](docs/src-coupling.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## License

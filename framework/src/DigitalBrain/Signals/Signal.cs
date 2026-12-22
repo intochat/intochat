@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 
 namespace DigitalBrain;
@@ -7,20 +6,6 @@ public abstract record Signal;
 
 public static class SignalTypes
 {
-    private static readonly ConcurrentDictionary<Type, string> Cache = new();
-
-    public static void Register<TSignal>(string alias) where TSignal : Signal
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
-        var type = typeof(TSignal);
-        var existing = Cache.GetOrAdd(type, alias);
-        if (!string.Equals(existing, alias, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"Signal type '{type.Name}' is already registered as '{existing}' and cannot be re-registered as '{alias}'.");
-        }
-    }
-
     public static string Of<TSignal>() where TSignal : Signal => Resolve(typeof(TSignal));
 
     public static string Of(Signal signal)
@@ -29,8 +14,7 @@ public static class SignalTypes
         return Resolve(signal.GetType());
     }
 
-    private static string Resolve(Type type)
-        => Cache.GetOrAdd(type, static t => (t.FullName ?? t.Name).Replace('+', '.'));
+    private static string Resolve(Type type) => (type.FullName ?? type.Name).Replace('+', '.');
 }
 
 public sealed record SignalEnvelope

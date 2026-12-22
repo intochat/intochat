@@ -1,6 +1,5 @@
 <Solution>
   <Folder Name="/framework/examples/">
-    <Project Path="framework/examples/Calculator.Tests.Integration/Calculator.Tests.Integration.csproj" />
     <Project Path="framework/examples/Calculator.Tests.Unit/Calculator.Tests.Unit.csproj" />
     <Project Path="framework/examples/Calculator/Calculator.csproj" />
   </Folder>
@@ -9,14 +8,12 @@
     <Project Path="framework/src/DigitalBrain.Identity.Local/DigitalBrain.Identity.Local.csproj" />
     <Project Path="framework/src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />
     <Project Path="framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
-    <Project Path="framework/src/DigitalBrain.Testing.Silo/DigitalBrain.Testing.Silo.csproj" />
     <Project Path="framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <Project Path="framework/src/DigitalBrain/DigitalBrain.csproj" />
   </Folder>
   <Folder Name="/framework/tests/">
     <Project Path="framework/tests/DigitalBrain.Architecture.Tests.Unit/DigitalBrain.Architecture.Tests.Unit.csproj" />
     <Project Path="framework/tests/DigitalBrain.Framework.Tests.E2E/DigitalBrain.Framework.Tests.E2E.csproj" />
-    <Project Path="framework/tests/DigitalBrain.Runtime.Http.Tests.Integration/DigitalBrain.Runtime.Http.Tests.Integration.csproj" />
     <Project Path="framework/tests/DigitalBrain.Runtime.Orleans.Tests.Integration/DigitalBrain.Runtime.Orleans.Tests.Integration.csproj" />
     <Project Path="framework/tests/DigitalBrain.Runtime.Orleans.Tests.Unit/DigitalBrain.Runtime.Orleans.Tests.Unit.csproj" />
     <Project Path="framework/tests/DigitalBrain.Tests.Unit/DigitalBrain.Tests.Unit.csproj" />

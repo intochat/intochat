@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Streams;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,15 +25,15 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 
         await brain.MountAsync(new RelayNeuron(sensorId, static s => new IntegrationMidSignal($"{((IntegrationAskSignal)s.Payload).Text}->mid")), ct);
         await brain.MountAsync(new RelayNeuron(motorId, static s => new IntegrationReplySignal($"{((IntegrationMidSignal)s.Payload).Text}->reply")), ct);
-        await brain.ConnectAsync(new Synapse(new SynapseId("ext-sensor"), NeuronTarget.All, NeuronTarget.Of(sensorId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
-        await brain.ConnectAsync(new Synapse(new SynapseId("sensor-motor"), NeuronTarget.Of(sensorId), NeuronTarget.Of(motorId), 0.9f, signalType: SignalTypes.Of<IntegrationMidSignal>()), ct);
+        await brain.ConnectAsync(new Synapse("ext-sensor", NeuronTarget.All, NeuronTarget.Of(sensorId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(new Synapse("sensor-motor", NeuronTarget.Of(sensorId), NeuronTarget.Of(motorId), 0.9f, signalType: SignalTypes.Of<IntegrationMidSignal>()), ct);
 
         var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("ping"), ct: ct);
         Assert.Equal("ping->mid->reply", reply.Text);
     }
 
     [Fact]
-    public async Task VetoSynapse_BlocksTargetNeuron()
+    public async Task BlockSynapse_BlocksTargetNeuron()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-veto-{Guid.NewGuid():N}");
@@ -41,8 +42,8 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         var fired = false;
 
         await brain.MountAsync(new ImportedNeuron(importedId, () => fired = true), ct);
-        await brain.ConnectAsync(new Synapse(new SynapseId("ext-imp"), NeuronTarget.All, NeuronTarget.Of(importedId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
-        await brain.ConnectAsync(new VetoSynapse(new SynapseId("owner-veto"), NeuronTarget.All, NeuronTarget.Of(importedId), SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(new Synapse("ext-imp", NeuronTarget.All, NeuronTarget.Of(importedId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brain.ConnectAsync(new IntegrationBlockSynapse("owner-veto", NeuronTarget.All, NeuronTarget.Of(importedId), SignalTypes.Of<IntegrationAskSignal>()), ct);
 
         await foreach (var _ in brain.StimulateAsync(new IntegrationAskSignal("blocked"), ct: ct)) { }
 
@@ -71,31 +72,59 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task OpenBrainAsync_HydratesPersistedSynapsesAndLearnedDeltasAcrossInstances()
+    public async Task OnStream_LivePushAndConcurrentAppendsPreserveSequenceWithoutLoss()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var brainId = new BrainId($"brain-stream-live-{Guid.NewGuid():N}");
+        await using var brain = Factory.CreateBrain(brainId);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
+
+        await using var reader = brain.On<IntegrationNoteSignal>(ct: cts.Token).GetAsyncEnumerator(cts.Token);
+        var firstRead = reader.MoveNextAsync().AsTask();
+        await brain.PublishAsync(new IntegrationNoteSignal("warmup"), cts.Token);
+        Assert.True(await firstRead);
+        Assert.Equal(1L, reader.Current.Cursor);
+
+        var publishes = Enumerable.Range(1, 15).Select(i => brain.PublishAsync(new IntegrationNoteSignal($"n-{i}"), cts.Token).AsTask());
+        await Task.WhenAll(publishes);
+
+        var received = new List<BrainEvent<IntegrationNoteSignal>> { reader.Current };
+        while (received.Count < 16 && await reader.MoveNextAsync()) { received.Add(reader.Current); }
+
+        Assert.Equal(16, received.Count);
+        for (var i = 0; i < received.Count; i++) { Assert.Equal(i + 1L, received[i].Cursor); }
+    }
+
+    [Fact]
+    public async Task OpenBrainAsync_HydratesPersistedSynapsesAndRoutesStimuliAcrossInstances()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-persist-{Guid.NewGuid():N}");
         var motorId = new NeuronId(brainId, "motor", "m1");
-        var synapseId = new SynapseId("plastic-1");
+        const string synapseId = "plastic-1";
         float expectedDelta;
 
         await using (var brain1 = Factory.CreateBrain(brainId))
         {
-            await brain1.MountAsync(new RelayNeuron(motorId, static _ => new IntegrationReplySignal("ok")), ct);
+            await brain1.MountAsync(new RelayNeuron(motorId, static s => new IntegrationReplySignal($"ok:{((IntegrationAskSignal)s.Payload).Text}")), ct);
             await brain1.ConnectAsync(new Synapse(synapseId, NeuronTarget.All, NeuronTarget.Of(motorId), 0.5f, canLearn: true, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
 
             const string traceId = "trace-plastic-1";
             await foreach (var _ in brain1.StimulateAsync(new IntegrationAskSignal("go"), new StimulusOptions(TraceId: traceId), ct)) { }
 
             await brain1.LearnAsync(traceId, 0.8f, ct);
-            var learned = Assert.IsType<Synapse>(Assert.Single(brain1.GetSynapses(), s => s.Id == synapseId));
+            var learned = Assert.IsType<Synapse>(Assert.Single(await brain1.GetSynapsesAsync(ct), s => s.Id == synapseId));
             Assert.True(learned.LearnedDelta > 0f);
             expectedDelta = learned.LearnedDelta;
         }
 
         await using var brain2 = await Factory.OpenBrainAsync(brainId, ct: ct);
-        var reloaded = Assert.IsType<Synapse>(Assert.Single(brain2.GetSynapses(), s => s.Id == synapseId));
+        var reloaded = Assert.IsType<Synapse>(Assert.Single(await brain2.GetSynapsesAsync(ct), s => s.Id == synapseId));
         Assert.Equal(expectedDelta, reloaded.LearnedDelta);
+
+        var reply = await brain2.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal("after-open"), ct: ct);
+        Assert.Equal("ok:after-open", reply.Text);
     }
 
     [Fact]
@@ -109,7 +138,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
 
         var neuronB = new NeuronId(brainIdB, "motor", "b1");
         await brainB.MountAsync(new RelayNeuron(neuronB, static s => new IntegrationReplySignal($"b:{((IntegrationAskSignal)s.Payload).Text}")), ct);
-        await brainB.ConnectAsync(new Synapse(new SynapseId("s-b"), NeuronTarget.All, NeuronTarget.Of(neuronB), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+        await brainB.ConnectAsync(new Synapse("s-b", NeuronTarget.All, NeuronTarget.Of(neuronB), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
 
         await brainA.DisposeAsync();
 
@@ -136,11 +165,30 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
+    public async Task FactoryNeuron_UnmountReturnsTrueAndInvokesOnDeactivatedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var brainId = new BrainId($"brain-factory-unmount-{Guid.NewGuid():N}");
+        await using var brain = Factory.CreateBrain(brainId);
+        var neuronId = new NeuronId(brainId, "counted", "u1");
+        var counter = fixture.SiloServices.GetRequiredService<FactoryConstructionCounter>();
+        var runtime = fixture.SiloServices.GetRequiredService<INeuronRuntime>();
+
+        await brain.MountAsync(new CountedFactoryNeuron(neuronId), ct);
+        Assert.Equal(1, counter.GetCount(neuronId));
+        Assert.Equal(0, counter.GetDeactivationCount(neuronId));
+
+        Assert.True(await runtime.UnmountAsync(neuronId, ct));
+        Assert.Equal(1, counter.GetDeactivationCount(neuronId));
+        Assert.False(await runtime.UnmountAsync(neuronId, ct));
+    }
+
+    [Fact]
     public void SiloServices_RegistersBrainOptionsViaIOptions()
     {
         var options = fixture.SiloServices.GetRequiredService<IOptions<BrainOptions>>().Value;
         _ = options.Validate();
-        Assert.Equal(0.25f, options.DefaultThreshold);
+        Assert.Equal(0.35f, options.DefaultThreshold);
     }
 
     private static async Task<List<BrainEvent<TSignal>>> ReadCountAsync<TSignal>(

@@ -18,16 +18,6 @@ internal static class Rules
         "'{0}' carries the Orleans attribute '{1}'; Orleans attributes belong to the runtime, not to DigitalBrain types",
         Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor SignalLoop = new(
-        "DB0013", "Signal loop inside a Neuron or App",
-        "'{0}' loops over a {1} stream; use an [On] reaction and Context.Wires.Ensure",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor BareInvariant = new(
-        "DB0040", "Bare exception for an invariant inside a neuron or app",
-        "'{0}' throws {1} with a message; express the invariant as a Rule and call Check",
-        Category, DiagnosticSeverity.Warning, isEnabledByDefault: false);
-
     public static readonly DiagnosticDescriptor TurnContinuation = new(
         "DB0050", "ConfigureAwait(false) inside a neuron turn",
         "'{0}' leaves the neuron's turn with ConfigureAwait(false); await on the turn (a bare await or ConfigureAwait(true))",
@@ -54,19 +44,9 @@ internal static class Rules
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
-    public static readonly DiagnosticDescriptor BrainGetContract = new(
-        "DB0034", "IBrain.Get<T> and IBrain.On<T> require valid contract or signal types",
-        "'{0}' passes invalid type argument '{1}' to 'IBrain.{2}': {3}",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor CustodyAndStatePath = new(
         "DB0052", "Raw KeyFileMachineKeyProtector or unguarded temporary path in custody or secret sealer",
         "'{0}' {1}",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor ContextBoundary = new(
-        "DB0053", "Context names an implementation type of a context the DAG does not allow",
-        "'{0}' names '{2}' from context '{1}'; cross a context boundary through a */Contracts assembly or a [Signal], never another Contexts/<Name> implementation",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor ZeroComments = new(
@@ -104,25 +84,7 @@ internal static class Rules
     public const string ModuleAttribute = "DigitalBrain.Modules.ModuleAttribute";
     public const string ModuleType = "DigitalBrain.Modules.Module";
     public const string ManifestType = "DigitalBrain.Modules.ModuleManifest";
-    public const string SynapseAttribute = "DigitalBrain.SynapseAttribute";
     public const string StateAttribute = "DigitalBrain.StateAttribute";
-    public const string CapabilityAttribute = "DigitalBrain.CapabilityAttribute";
-    public const string TickType = "DigitalBrain.Time.Tick";
-
-    public static class SynapseReasons
-    {
-        public const string GateNeedsSignal = "gate needs a signal";
-        public const string AtMostOneSignal = "at most one signal";
-        public const string StateRecord = "state record";
-        public const string ViewTakesOnlyState = "view takes only the state";
-        public const string PublicStatic = "public static";
-        public const string UnknownParameter = "not a signal, the state or CancellationToken";
-        public const string SignalFitsParameter = "declared signal type must be assignable to the signal parameter";
-        public const string Schedule = "schedule";
-        public const string EveryNeedsTick = "every needs a Tick reaction";
-        public const string AliasNeedsEnvelope = "alias reaction takes a SignalEnvelope, not a signal type";
-        public const string AnswerNeedsAnswered = "Answer parameter needs a synchronous reaction to Answered";
-    }
 
     public static readonly ImmutableHashSet<string> IdentityAttributes = ImmutableHashSet.Create(
         "DigitalBrain.Neurons.NeuronAttribute", "DigitalBrain.NeuronAttribute",

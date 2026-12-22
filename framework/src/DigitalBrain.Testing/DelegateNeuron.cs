@@ -8,18 +8,16 @@ public sealed class DelegateNeuron : NeuronBase
     public DelegateNeuron(
         NeuronId id,
         Func<SignalEnvelope, IEnumerable<Signal>> syncHandler,
-        float? threshold = null,
-        Embedding? meaning = null)
-        : this(id, WrapSync(syncHandler), threshold, meaning)
+        float? threshold = null)
+        : this(id, WrapSync(syncHandler), threshold)
     {
     }
 
     public DelegateNeuron(
         NeuronId id,
         Func<IReadOnlyList<SignalEnvelope>, CancellationToken, IAsyncEnumerable<Signal>> asyncHandler,
-        float? threshold = null,
-        Embedding? meaning = null)
-        : base(id, threshold, meaning)
+        float? threshold = null)
+        : base(id, threshold)
     {
         ArgumentNullException.ThrowIfNull(asyncHandler);
         _handler = asyncHandler;

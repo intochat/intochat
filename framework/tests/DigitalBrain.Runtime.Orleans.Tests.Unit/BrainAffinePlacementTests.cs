@@ -9,33 +9,60 @@ namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 public sealed class BrainAffinePlacementTests
 {
     [Fact]
-    public async Task OnAddActivation_CoLocatesAllNeuronsAndFieldGrainOfSameBrain()
+    public async Task OnAddActivation_CoLocatesAllNeuronsBrainGraphGrainAndSignalTopicGrainOfSameBrain()
     {
         var director = new BrainAffinePlacementDirector();
         var silos = CreateSilos(5);
         var context = new StubPlacementContext(silos);
         var strategy = new BrainAffinePlacementStrategy();
 
-        var fieldTarget = CreateTarget("brain-alpha");
+        var graphTarget = CreateTarget("brain-alpha");
+        var topicTarget = CreateTarget("brain-alpha:test.sig@1");
         var neuronOne = CreateTarget("brain-alpha/cortex/planner");
         var neuronTwo = CreateTarget("brain-alpha/memory/hippocampus");
         var neuronThree = CreateTarget("brain-alpha/motor/responder");
 
-        var fieldSilo = await director.OnAddActivation(strategy, fieldTarget, context);
+        var graphSilo = await director.OnAddActivation(strategy, graphTarget, context);
+        var topicSilo = await director.OnAddActivation(strategy, topicTarget, context);
         var siloOne = await director.OnAddActivation(strategy, neuronOne, context);
         var siloTwo = await director.OnAddActivation(strategy, neuronTwo, context);
         var siloThree = await director.OnAddActivation(strategy, neuronThree, context);
 
-        Assert.Equal(fieldSilo, siloOne);
-        Assert.Equal(fieldSilo, siloTwo);
-        Assert.Equal(fieldSilo, siloThree);
+        Assert.Equal(graphSilo, topicSilo);
+        Assert.Equal(graphSilo, siloOne);
+        Assert.Equal(graphSilo, siloTwo);
+        Assert.Equal(graphSilo, siloThree);
     }
 
     [Fact]
-    public void BrainOf_ExtractsBrainPrefixFromCompoundAndBareKeys()
+    public void BrainOf_ExtractsBrainPrefixFromSlashColonAndBareKeys()
     {
         Assert.Equal("brain-alpha", BrainAffinePlacementDirector.BrainOf("brain-alpha/cortex/n1"));
+        Assert.Equal("brain-alpha", BrainAffinePlacementDirector.BrainOf("brain-alpha:test.sig@1"));
         Assert.Equal("brain-alpha", BrainAffinePlacementDirector.BrainOf("brain-alpha"));
+    }
+
+    [Fact]
+    public async Task OnAddActivation_EmptySilosThrowsOrleansException()
+    {
+        var director = new BrainAffinePlacementDirector();
+        var context = new StubPlacementContext([]);
+        var target = CreateTarget("brain-alpha");
+
+        _ = await Assert.ThrowsAsync<OrleansException>(() =>
+            director.OnAddActivation(new BrainAffinePlacementStrategy(), target, context));
+    }
+
+    [Fact]
+    public async Task OnAddActivation_SingleSiloReturnsFastPath()
+    {
+        var director = new BrainAffinePlacementDirector();
+        var silos = CreateSilos(1);
+        var context = new StubPlacementContext(silos);
+        var target = CreateTarget("brain-alpha");
+
+        var selected = await director.OnAddActivation(new BrainAffinePlacementStrategy(), target, context);
+        Assert.Equal(silos[0], selected);
     }
 
     private static SiloAddress[] CreateSilos(int count)

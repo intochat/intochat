@@ -53,6 +53,11 @@ public sealed class AotPreservationGenerator : IIncrementalGenerator
 
         var hasOrleans = compilation.ReferencedAssemblyNames.Any(
             static a => string.Equals(a.Name, "Microsoft.Orleans.Serialization", StringComparison.OrdinalIgnoreCase));
+        return BuildInspectedItem(symbol, compilation, hasOrleans);
+    }
+
+    private static InspectedItem? BuildInspectedItem(INamedTypeSymbol symbol, Compilation compilation, bool hasOrleans)
+    {
         var isEnum = symbol.TypeKind == TypeKind.Enum;
         var isContractInterface = symbol.TypeKind == TypeKind.Interface && IsNeuronContract(symbol);
         var isDataRecordOrDto = !isContractInterface && IsDataRecordOrDto(symbol, hasOrleans);
@@ -121,7 +126,7 @@ public sealed class AotPreservationGenerator : IIncrementalGenerator
             || Rules.Has(symbol, "DigitalBrain.Contracts.DefaultNeuronKeyAttribute")
             || Rules.Has(symbol, "DigitalBrain.Contracts.ConnectionContractAttribute")
             || Rules.Has(symbol, "DigitalBrain.Contracts.EntityContractAttribute")
-            || Rules.Has(symbol, Rules.CapabilityAttribute);
+            || Rules.Has(symbol, "DigitalBrain.CapabilityAttribute");
 
     private static bool ImplementsOptionsOrPort(INamedTypeSymbol symbol, bool hasOrleans)
     {

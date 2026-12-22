@@ -8,12 +8,8 @@
     <Description>Pure 4-pillar Decentralized General Intelligence kernel: IBrain, INeuron, ISynapse, and Signal.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Numerics.Tensors" />
-  </ItemGroup>
-  <ItemGroup>
     <InternalsVisibleTo Include="DigitalBrain.Tests.Unit" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans" />
-    <InternalsVisibleTo Include="DigitalBrain.Testing" />
     <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Integration" />
   </ItemGroup>
 </Project>

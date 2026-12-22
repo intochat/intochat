@@ -27,11 +27,11 @@ public sealed class OrleansNeuronRegistry
         _instances[neuron.Id] = neuron;
     }
 
-    public bool TryGet(NeuronId id, [NotNullWhen(true)] out INeuron? neuron)
-        => _instances.TryGetValue(id, out neuron);
-
-    public bool CanResolve(NeuronId id)
-        => _instances.ContainsKey(id) || _factories.ContainsKey(id.Type);
+    public bool HasFactory(string neuronType)
+    {
+        ArgumentNullException.ThrowIfNull(neuronType);
+        return _factories.ContainsKey(neuronType);
+    }
 
     public bool TryResolve(NeuronId id, IServiceProvider services, [NotNullWhen(true)] out INeuron? neuron)
     {

@@ -19,15 +19,7 @@ public sealed class NeuronSurface
     private readonly INeuronContractSearch? _search;
     private readonly IContractAssemblySource? _assemblies;
     private readonly ICallerAmbient? _callers;
-    private readonly IRuntimeInvocationDispatcher? _dispatcher;
     private readonly IReadOnlySet<string>? _allowed;
-
-    public NeuronSurface(IRuntimeInvocationDispatcher dispatcher, IReadOnlySet<string>? allowed = null)
-    {
-        ArgumentNullException.ThrowIfNull(dispatcher);
-        _dispatcher = dispatcher;
-        _allowed = allowed;
-    }
 
     [ActivatorUtilitiesConstructor]
     public NeuronSurface(
@@ -36,7 +28,6 @@ public sealed class NeuronSurface
         INeuronContractSearch? search = null,
         IContractAssemblySource? assemblies = null,
         ICallerAmbient? callers = null,
-        IRuntimeInvocationDispatcher? dispatcher = null,
         IReadOnlySet<string>? allowed = null)
     {
         _proxies = proxies;
@@ -44,7 +35,6 @@ public sealed class NeuronSurface
         _search = search;
         _assemblies = assemblies;
         _callers = callers;
-        _dispatcher = dispatcher;
         _allowed = allowed;
     }
 
@@ -124,15 +114,6 @@ public sealed class NeuronSurface
         return NeuronSurfaceResolver.ResolveId(entry, resolved, normalizedKey).ToString();
     }
 
-    public async Task<JsonElement?> Call(string brainId, string contract, string key, string method, string arguments, CancellationToken ct)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        ArgumentException.ThrowIfNullOrWhiteSpace(method);
-        var dispatcher = _dispatcher ?? throw new NotSupportedException("This surface has no IRuntimeInvocationDispatcher.");
-        var arranged = NeuronSurfaceResolver.Arrange(LoadedContracts.Find(contract, _assemblies), method, arguments);
-        return await dispatcher.DispatchAsync(brainId, new RuntimeInvocation(Contract: contract, Key: key, Method: method, Arguments: arranged.Arguments, Behavior: string.Empty), ct).ConfigureAwait(false);
-    }
-
     public async Task<JsonElement?> Call(string contract, string key, string method, string arguments, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -167,7 +148,7 @@ public sealed class NeuronSurface
     }
 
     private NeuronSurface WithAllowed(IReadOnlySet<string> allowed)
-        => new(_proxies, _observer, _search, _assemblies, _callers, _dispatcher, allowed);
+        => new(_proxies, _observer, _search, _assemblies, _callers, allowed);
 
     private IBrainObserver RequireObserver() => _observer ?? throw new NotSupportedException("This host registers no IBrainObserver.");
 

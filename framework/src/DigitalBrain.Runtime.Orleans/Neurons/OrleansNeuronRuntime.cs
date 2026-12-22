@@ -13,22 +13,32 @@ public sealed class OrleansNeuronRuntime(
     {
         ArgumentNullException.ThrowIfNull(neuron);
         ct.ThrowIfCancellationRequested();
-        registry.Register(neuron);
         var grain = grainFactory.GetGrain<INeuronActivationGrain>(neuron.Id.ToString());
-        await grain.ActivateMountedAsync();
+        if (registry.HasFactory(neuron.Id.Type))
+        {
+            await grain.ActivateAsync().WaitAsync(ct);
+            return;
+        }
+
+        registry.Register(neuron);
+        try
+        {
+            await grain.ActivateAsync().WaitAsync(ct);
+        }
+        catch
+        {
+            _ = registry.Unregister(neuron.Id);
+            throw;
+        }
     }
 
     public async ValueTask<bool> UnmountAsync(NeuronId id, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (!registry.Unregister(id))
-        {
-            return false;
-        }
-
         var grain = grainFactory.GetGrain<INeuronActivationGrain>(id.ToString());
-        await grain.DeactivateMountedAsync();
-        return true;
+        var deactivated = await grain.DeactivateAsync().WaitAsync(ct);
+        var unregistered = registry.Unregister(id);
+        return deactivated || unregistered;
     }
 
     public async IAsyncEnumerable<Signal> DispatchAsync(
@@ -37,10 +47,11 @@ public sealed class OrleansNeuronRuntime(
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(stimuli);
+        ct.ThrowIfCancellationRequested();
         var array = stimuli as SignalEnvelope[] ?? [.. stimuli];
         var payload = codec.Encode(array);
         var grain = grainFactory.GetGrain<INeuronActivationGrain>(targetId.ToString());
-        var response = await grain.ReactAsync(payload);
+        var response = await grain.ReactAsync(payload).WaitAsync(ct);
         var emitted = codec.Decode<Signal[]>(response);
         foreach (var signal in emitted)
         {

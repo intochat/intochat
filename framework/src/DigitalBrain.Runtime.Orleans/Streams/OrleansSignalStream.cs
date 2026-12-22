@@ -1,21 +1,15 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using DigitalBrain.Streams;
-using Microsoft.Extensions.DependencyInjection;
-using Orleans.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Streams;
 
 public sealed class OrleansSignalStream(
-    IServiceProvider services,
-    IBrainPersistenceStore store,
+    IGrainFactory grainFactory,
     OrleansJsonCodec codec) : ISignalStream
 {
-    public const string PersistentStreamProviderName = "DigitalBrainPersistentStreams";
-
     public async ValueTask<long> AppendAsync(
         SignalStreamTopic topic,
         SignalEnvelope envelope,
@@ -23,11 +17,8 @@ public sealed class OrleansSignalStream(
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ct.ThrowIfCancellationRequested();
-        var utf8 = codec.Serialize(envelope);
-        var sequence = await store.AppendSignalWalAsync(topic, utf8, envelope.OccurredAt, ct);
-        var stream = GetPersistentStream(topic);
-        await stream.OnNextAsync(new SequencedOrleansPayload(sequence, utf8));
-        return sequence;
+        var payload = codec.Encode(envelope);
+        return await GetTopicGrain(topic).AppendAsync(payload).WaitAsync(ct);
     }
 
     public async IAsyncEnumerable<SequencedSignalEnvelope> ReadAsync(
@@ -36,28 +27,21 @@ public sealed class OrleansSignalStream(
         long? resumeAfterCursor = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var startAfter = await ResolveStartCursorAsync(topic, durableSubscriptionId, resumeAfterCursor, ct);
-        var channel = Channel.CreateBounded<SequencedOrleansPayload>(
-            new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
-        var handle = await GetPersistentStream(topic).SubscribeAsync(new ChannelStreamObserver(channel.Writer));
+        var grain = GetTopicGrain(topic);
+        var startAfter = await ResolveStartCursorAsync(grain, durableSubscriptionId, resumeAfterCursor, ct);
+        var channel = CreateChannel();
+        var observerRef = grainFactory.CreateObjectReference<ISignalTopicObserver>(new TopicObserver(channel.Writer));
+        var subscribed = false;
         try
         {
-            var lastYielded = startAfter;
-            await foreach (var replayed in ReplayWalAsync(topic, startAfter, ct))
+            var snapshot = await grain.SubscribeAsync(observerRef, startAfter).WaitAsync(ct);
+            subscribed = true;
+            await foreach (var item in ReadSubscribedAsync(grain, snapshot, durableSubscriptionId, startAfter, channel.Reader, ct))
             {
-                lastYielded = replayed.Cursor;
-                yield return replayed;
-                await AutoCommitAsync(topic, durableSubscriptionId, replayed.Cursor, ct);
-            }
-            await foreach (var live in channel.Reader.ReadAllAsync(ct))
-            {
-                if (live.Sequence <= lastYielded) { continue; }
-                lastYielded = live.Sequence;
-                yield return new SequencedSignalEnvelope(live.Sequence, codec.Deserialize<SignalEnvelope>(live.Utf8Json));
-                await AutoCommitAsync(topic, durableSubscriptionId, live.Sequence, ct);
+                yield return item;
             }
         }
-        finally { await SafeUnsubscribeAsync(handle, channel.Writer); }
+        finally { await CleanupObserverAsync(grain, observerRef, subscribed, channel.Writer); }
     }
 
     public ValueTask CommitCursorAsync(
@@ -65,95 +49,166 @@ public sealed class OrleansSignalStream(
         string subscriptionId,
         long cursor,
         CancellationToken ct = default)
-        => store.CommitStreamCursorAsync(topic, subscriptionId, cursor, ct);
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
+        ArgumentOutOfRangeException.ThrowIfNegative(cursor);
+        ct.ThrowIfCancellationRequested();
+        return new ValueTask(GetTopicGrain(topic).CommitCursorAsync(subscriptionId, cursor).WaitAsync(ct));
+    }
 
     public ValueTask<long?> GetCommittedCursorAsync(
         SignalStreamTopic topic,
         string subscriptionId,
         CancellationToken ct = default)
-        => store.GetStreamCursorAsync(topic, subscriptionId, ct);
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
+        ct.ThrowIfCancellationRequested();
+        return new ValueTask<long?>(GetTopicGrain(topic).GetCommittedCursorAsync(subscriptionId).WaitAsync(ct));
+    }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private ValueTask AutoCommitAsync(SignalStreamTopic topic, string? subscriptionId, long cursor, CancellationToken ct)
-        => string.IsNullOrWhiteSpace(subscriptionId)
-            ? ValueTask.CompletedTask
-            : CommitCursorAsync(topic, subscriptionId, cursor, ct);
+    private static Channel<SequencedOrleansPayload> CreateChannel()
+        => Channel.CreateBounded<SequencedOrleansPayload>(new BoundedChannelOptions(1024)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
 
-    private IAsyncStream<SequencedOrleansPayload> GetPersistentStream(SignalStreamTopic topic)
+    private async IAsyncEnumerable<SequencedSignalEnvelope> ReadSubscribedAsync(
+        ISignalTopicGrain grain,
+        StreamSubscriptionSnapshot snapshot,
+        string? durableSubscriptionId,
+        long startAfter,
+        ChannelReader<SequencedOrleansPayload> reader,
+        [EnumeratorCancellation] CancellationToken ct)
     {
-        var provider = services.GetRequiredKeyedService<IStreamProvider>(PersistentStreamProviderName);
-        var streamId = StreamId.Create($"digitalbrain.signals.{topic.SignalType}", topic.Brain.Value);
-        return provider.GetStream<SequencedOrleansPayload>(streamId);
+        var lastYielded = startAfter;
+        foreach (var item in snapshot.Replay)
+        {
+            if (item.Cursor <= lastYielded) { continue; }
+            lastYielded = item.Cursor;
+            yield return ToEnvelope(item);
+            await AutoCommitAsync(grain, durableSubscriptionId, item.Cursor, ct);
+        }
+
+        await foreach (var item in ReadLiveAsync(grain, durableSubscriptionId, lastYielded, reader, ct))
+        {
+            yield return item;
+        }
     }
 
-    private async ValueTask<long> ResolveStartCursorAsync(
-        SignalStreamTopic topic,
+    private async IAsyncEnumerable<SequencedSignalEnvelope> ReadLiveAsync(
+        ISignalTopicGrain grain,
+        string? durableSubscriptionId,
+        long lastYielded,
+        ChannelReader<SequencedOrleansPayload> reader,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach (var live in reader.ReadAllAsync(ct))
+        {
+            if (live.Cursor <= lastYielded) { continue; }
+            if (live.Cursor > lastYielded + 1)
+            {
+                await foreach (var missed in DrainGapAsync(grain, lastYielded, live.Cursor, ct))
+                {
+                    lastYielded = missed.Cursor;
+                    yield return missed;
+                    await AutoCommitAsync(grain, durableSubscriptionId, missed.Cursor, ct);
+                }
+            }
+
+            if (live.Cursor <= lastYielded) { continue; }
+            lastYielded = live.Cursor;
+            yield return ToEnvelope(live);
+            await AutoCommitAsync(grain, durableSubscriptionId, live.Cursor, ct);
+        }
+    }
+
+    private ISignalTopicGrain GetTopicGrain(SignalStreamTopic topic)
+        => grainFactory.GetGrain<ISignalTopicGrain>(topic.ToString());
+
+    private SequencedSignalEnvelope ToEnvelope(SequencedOrleansPayload item)
+        => new(item.Cursor, codec.Deserialize<SignalEnvelope>(item.Utf8Json));
+
+    private static ValueTask AutoCommitAsync(
+        ISignalTopicGrain grain,
+        string? subscriptionId,
+        long cursor,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(subscriptionId)) { return ValueTask.CompletedTask; }
+        ct.ThrowIfCancellationRequested();
+        return new ValueTask(grain.CommitCursorAsync(subscriptionId, cursor).WaitAsync(ct));
+    }
+
+    private static async ValueTask<long> ResolveStartCursorAsync(
+        ISignalTopicGrain grain,
         string? durableSubscriptionId,
         long? resumeAfterCursor,
         CancellationToken ct)
     {
-        if (resumeAfterCursor is not null) { return resumeAfterCursor.Value; }
+        if (resumeAfterCursor is { } cursor)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cursor, nameof(resumeAfterCursor));
+            return cursor;
+        }
+
         if (!string.IsNullOrWhiteSpace(durableSubscriptionId))
         {
-            var committed = await store.GetStreamCursorAsync(topic, durableSubscriptionId, ct);
+            var committed = await grain.GetCommittedCursorAsync(durableSubscriptionId).WaitAsync(ct);
             if (committed is not null) { return committed.Value; }
         }
 
         return 0L;
     }
 
-    private async IAsyncEnumerable<SequencedSignalEnvelope> ReplayWalAsync(
-        SignalStreamTopic topic,
-        long startAfter,
+    private async IAsyncEnumerable<SequencedSignalEnvelope> DrainGapAsync(
+        ISignalTopicGrain grain,
+        long afterCursor,
+        long upToCursor,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var cursor = startAfter;
-        while (true)
+        var cursor = afterCursor;
+        while (cursor + 1 < upToCursor)
         {
-            var batch = await store.ReadSignalWalAsync(topic, cursor, 256, ct);
-            if (batch.Count == 0) { yield break; }
+            var batch = await grain.ReadAfterAsync(cursor, 256).WaitAsync(ct);
+            if (batch.Length == 0) { yield break; }
             foreach (var entry in batch)
             {
-                var envelope = codec.Deserialize<SignalEnvelope>(entry.EnvelopeUtf8);
-                cursor = entry.Sequence;
-                yield return new SequencedSignalEnvelope(entry.Sequence, envelope);
+                if (entry.Cursor >= upToCursor) { yield break; }
+                cursor = entry.Cursor;
+                yield return ToEnvelope(entry);
             }
 
-            if (batch.Count < 256) { yield break; }
+            if (batch.Length < 256) { yield break; }
         }
     }
 
-    private static async ValueTask SafeUnsubscribeAsync(
-        StreamSubscriptionHandle<SequencedOrleansPayload> handle,
+    private async ValueTask CleanupObserverAsync(
+        ISignalTopicGrain grain,
+        ISignalTopicObserver observerRef,
+        bool subscribed,
         ChannelWriter<SequencedOrleansPayload> writer)
     {
         _ = writer.TryComplete();
         try
         {
-            await handle.UnsubscribeAsync();
+            if (subscribed) { await grain.UnsubscribeAsync(observerRef); }
         }
         catch (Exception ex) when (ex is OrleansException or ObjectDisposedException or OperationCanceledException)
         {
             Debug.WriteLine(ex.Message);
         }
+        finally { grainFactory.DeleteObjectReference<ISignalTopicObserver>(observerRef); }
     }
 
-    private sealed class ChannelStreamObserver(
-        ChannelWriter<SequencedOrleansPayload> writer) : IAsyncObserver<SequencedOrleansPayload>
+    private sealed class TopicObserver(ChannelWriter<SequencedOrleansPayload> writer) : ISignalTopicObserver
     {
-        public Task OnNextAsync(SequencedOrleansPayload item, StreamSequenceToken? token = null)
-            => writer.WriteAsync(item).AsTask();
-
-        public Task OnCompletedAsync()
+        public Task OnSignalAsync(SequencedOrleansPayload item)
         {
-            _ = writer.TryComplete();
-            return Task.CompletedTask;
-        }
-
-        public Task OnErrorAsync(Exception ex)
-        {
-            _ = writer.TryComplete(ex);
+            _ = writer.TryWrite(item);
             return Task.CompletedTask;
         }
     }

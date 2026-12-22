@@ -3,7 +3,7 @@ using Orleans.Runtime.Placement;
 
 namespace DigitalBrain.Runtime.Orleans.Placement;
 
-[Serializable, GenerateSerializer, Immutable, SuppressReferenceTracking, Alias("digitalbrain.brain-affine-placement")]
+[GenerateSerializer, Immutable, SuppressReferenceTracking, Alias("digitalbrain.brain-affine-placement")]
 public sealed class BrainAffinePlacementStrategy : PlacementStrategy;
 
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
@@ -25,8 +25,8 @@ public sealed class BrainAffinePlacementDirector : IPlacementDirector
     public static string BrainOf(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var slash = key.IndexOf('/', StringComparison.Ordinal);
-        return slash < 0 ? key : key[..slash];
+        var separator = key.AsSpan().IndexOfAny('/', ':');
+        return separator < 0 ? key : key[..separator];
     }
 
     public static ulong ComputeWeight(string brainId, string siloAddress)
