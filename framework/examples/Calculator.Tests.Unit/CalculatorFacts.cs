@@ -16,8 +16,10 @@ public sealed class CalculatorFacts
         await using var host = TestBrainHost.Create("calc-unit");
         _ = await CalculatorBrainWiring.MountCalculatorAsync(host.Brain, ct);
 
-        var reply = await host.Brain.AskAsync<CalculationCompleted>(new CalculateRequested(left, op, right), ct: ct);
-        Assert.Equal(expected, reply.Result);
+        var reply = await host.Brain.AskAsync<CalculationCompleted>(new CalculateRequested(left, op, right), ct);
+        Assert.Equal(expected, reply.Signal.Result);
+        await host.Brain.LearnAsync(reply.Cause, Outcome.Success, ct);
+        await host.Brain.AssertPersonalDeltaPositiveAsync(new SynapseId("calc:route"), ct);
     }
 
     [Fact]
@@ -27,7 +29,7 @@ public sealed class CalculatorFacts
         await using var host = TestBrainHost.Create("calc-veto");
         _ = await CalculatorBrainWiring.MountCalculatorAsync(host.Brain, ct);
 
-        var wave = await host.StimulateAndRecordAsync(new CalculateRequested(10, CalculatorOp.Divide, 0), ct: ct);
-        Assert.DoesNotContain(wave, static e => e.Payload is CalculationCompleted);
+        var wave = await host.PropagateAndRecordAsync(new CalculateRequested(10, CalculatorOp.Divide, 0), ct);
+        Assert.DoesNotContain(wave, static i => i.Signal is CalculationCompleted);
     }
 }

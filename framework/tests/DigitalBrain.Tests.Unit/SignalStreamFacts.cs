@@ -1,157 +1,62 @@
-using System.Runtime.CompilerServices;
-using DigitalBrain.Neurons;
-using DigitalBrain.Streams;
+using DigitalBrain.Engine.Synapses;
+using DigitalBrain.Testing;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit;
 
 public sealed class SignalStreamFacts
 {
-    [Fact]
-    public async Task DurableCursorResumesWithoutLossAndWaitBackpressureDeliversAll()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var options = InMemorySignalStreamOptions.Default with { MaxRetainedPerTopic = 64, SubscriberBufferCapacity = 16, BackpressureMode = StreamBackpressureMode.Wait };
-        await using var stream = new InMemorySignalStream(options);
-        var topic = new SignalStreamTopic(new BrainId("stream-brain"), SignalTypes.Of<PingSignal>());
-        const string subId = "consumer-1";
-
-        var cursor1 = await stream.AppendAsync(topic, CreateEnvelope("m1"), ct);
-        _ = await stream.AppendAsync(topic, CreateEnvelope("m2"), ct);
-        _ = await stream.AppendAsync(topic, CreateEnvelope("m3"), ct);
-
-        await stream.CommitCursorAsync(topic, subId, cursor1, ct);
-        Assert.Equal(cursor1, await stream.GetCommittedCursorAsync(topic, subId, ct));
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(5));
-        var resumed = new List<string>();
-        await foreach (var item in stream.ReadAsync(topic, subId, ct: cts.Token))
-        {
-            resumed.Add(((PingSignal)item.Envelope.Payload).Label);
-            if (resumed.Count == 2) { break; }
-        }
-
-        Assert.Equal(["m2", "m3"], resumed);
-    }
+    private sealed record TriggerSignal(string Value) : Signal;
+    private sealed record OutputSignal(string Origin) : Signal;
 
     [Fact]
-    public async Task ExplicitResumeAfterCursorReplaysOnlyLaterSignals()
+    public async Task BrainWideNeuronIdTypeAndInstanceStreamsCoexistCleanly()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var stream = new InMemorySignalStream();
-        var topic = new SignalStreamTopic(new BrainId("replay-brain"), SignalTypes.Of<PingSignal>());
+        await using var host = TestBrainHost.Create("stream-coexist");
+        var alpha = new DelegateNeuron(new NeuronId(host.Brain.Id, "alpha", "1"), static _ => [new OutputSignal("alpha")]);
+        var beta = new DelegateNeuron(new NeuronId(host.Brain.Id, "beta", "1"), static _ => [new OutputSignal("beta")]);
+        await host.Brain.MountAsync(alpha, ct);
+        await host.Brain.MountAsync(beta, ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:a"), NeuronTarget.All, NeuronTarget.Of(alpha.Id), 0.9f), ct);
+        await host.Brain.ConnectAsync(new WeightedSynapse(new SynapseId("s:b"), NeuronTarget.All, NeuronTarget.Of(beta.Id), 0.9f), ct);
 
-        var c1 = await stream.AppendAsync(topic, CreateEnvelope("first"), ct);
-        _ = await stream.AppendAsync(topic, CreateEnvelope("second"), ct);
+        using var subCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var allTask = CollectAsync(host.Brain.On<OutputSignal>(subCts.Token), 2);
+        var byIdTask = CollectAsync(host.Brain.On<OutputSignal>(alpha.Id, subCts.Token), 1);
+        var byTypeTask = CollectAsync(host.Brain.On<OutputSignal>(NeuronTarget.OfType("beta"), subCts.Token), 1);
+        var byInstanceTask = CollectAsync(host.Brain.On<OutputSignal>(alpha, subCts.Token), 1);
 
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(5));
-        var labels = new List<string>();
-        await foreach (var item in stream.ReadAsync(topic, resumeAfterCursor: c1, ct: cts.Token))
-        {
-            labels.Add(((PingSignal)item.Envelope.Payload).Label);
-            break;
-        }
-
-        Assert.Equal(["second"], labels);
+        _ = await host.Brain.SendAsync(new TriggerSignal("go"), ct);
+        await AssertStreamsAsync(allTask, byIdTask, byTypeTask, byInstanceTask, ct);
+        subCts.Cancel();
     }
 
-    [Fact]
-    public async Task SlowSubscriberDoesNotBlockFastSubscriber()
+    private static async Task AssertStreamsAsync(
+        Task<List<Impulse<OutputSignal>>> allTask,
+        Task<List<Impulse<OutputSignal>>> byIdTask,
+        Task<List<Impulse<OutputSignal>>> byTypeTask,
+        Task<List<Impulse<OutputSignal>>> byInstanceTask,
+        CancellationToken ct)
     {
-        var ct = TestContext.Current.CancellationToken;
-        var options = InMemorySignalStreamOptions.Default with { SubscriberBufferCapacity = 1, BackpressureMode = StreamBackpressureMode.Wait };
-        await using var stream = new InMemorySignalStream(options);
-        var topic = new SignalStreamTopic(new BrainId("slow-fast-brain"), SignalTypes.Of<PingSignal>());
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(5));
-
-        await using var slow = stream.ReadAsync(topic, ct: cts.Token).GetAsyncEnumerator(cts.Token);
-        await using var fast = stream.ReadAsync(topic, ct: cts.Token).GetAsyncEnumerator(cts.Token);
-        var slowFirst = slow.MoveNextAsync().AsTask();
-        var fastFirst = fast.MoveNextAsync().AsTask();
-        _ = await stream.AppendAsync(topic, CreateEnvelope("m1"), cts.Token);
-        Assert.True(await slowFirst);
-        Assert.True(await fastFirst);
-
-        _ = await stream.AppendAsync(topic, CreateEnvelope("m2"), cts.Token);
-        Assert.True(await fast.MoveNextAsync());
-
-        var blockedAppend = stream.AppendAsync(topic, CreateEnvelope("m3"), cts.Token).AsTask();
-        Assert.True(await fast.MoveNextAsync());
-        Assert.Equal("m3", ((PingSignal)fast.Current.Envelope.Payload).Label);
-        Assert.False(blockedAppend.IsCompleted);
-
-        Assert.True(await slow.MoveNextAsync());
-        _ = await blockedAppend;
-        Assert.True(await slow.MoveNextAsync());
+        var timeout = TimeSpan.FromSeconds(5);
+        Assert.Equal(2, (await allTask.WaitAsync(timeout, ct)).Count);
+        Assert.Equal("alpha", Assert.Single(await byIdTask.WaitAsync(timeout, ct)).Signal.Origin);
+        Assert.Equal("beta", Assert.Single(await byTypeTask.WaitAsync(timeout, ct)).Signal.Origin);
+        Assert.Equal("alpha", Assert.Single(await byInstanceTask.WaitAsync(timeout, ct)).Signal.Origin);
     }
 
-    [Fact]
-    public async Task ConcurrentMountAsyncDeactivatesReplacedNeuronWithoutLeaking()
+    private static async Task<List<Impulse<OutputSignal>>> CollectAsync(
+        IAsyncEnumerable<Impulse<OutputSignal>> stream,
+        int expectedCount)
     {
-        var ct = TestContext.Current.CancellationToken;
-        await using var runtime = new InMemoryNeuronRuntime();
-        var id = new NeuronId(new BrainId("mount-race"), "worker", "n1");
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = new LifecycleProbeNeuron(id, entered, gate);
-        var second = new LifecycleProbeNeuron(id);
-
-        var mount1 = runtime.MountAsync(first, ct).AsTask();
-        await entered.Task.WaitAsync(ct);
-        var mount2 = runtime.MountAsync(second, ct).AsTask();
-        _ = gate.TrySetResult();
-        await Task.WhenAll(mount1, mount2);
-
-        await foreach (var _ in runtime.DispatchAsync(id, [CreateEnvelope("ping")], ct)) { }
-
-        Assert.Equal(1, first.ActivatedCount);
-        Assert.Equal(1, first.DeactivatedCount);
-        Assert.Equal(0, first.ReactCount);
-        Assert.Equal(1, second.ActivatedCount);
-        Assert.Equal(0, second.DeactivatedCount);
-        Assert.Equal(1, second.ReactCount);
-
-        await runtime.DisposeAsync();
-        Assert.Equal(1, second.DeactivatedCount);
-    }
-
-    private static SignalEnvelope CreateEnvelope(string label)
-        => new(Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), null, DateTimeOffset.UtcNow, null, new PingSignal(label));
-
-    private sealed class LifecycleProbeNeuron(
-        NeuronId id,
-        TaskCompletionSource? entered = null,
-        TaskCompletionSource? gate = null) : NeuronBase(id)
-    {
-        public int ActivatedCount { get; private set; }
-
-        public int DeactivatedCount { get; private set; }
-
-        public int ReactCount { get; private set; }
-
-        public override async ValueTask OnActivatedAsync(CancellationToken ct = default)
+        var items = new List<Impulse<OutputSignal>>(expectedCount);
+        await foreach (var item in stream)
         {
-            ActivatedCount++;
-            _ = entered?.TrySetResult();
-            if (gate is not null) { await gate.Task.WaitAsync(ct); }
+            items.Add(item);
+            if (items.Count >= expectedCount) { break; }
         }
 
-        public override ValueTask OnDeactivatedAsync(CancellationToken ct = default)
-        {
-            DeactivatedCount++;
-            return ValueTask.CompletedTask;
-        }
-
-        public override async IAsyncEnumerable<Signal> ReactAsync(
-            IReadOnlyList<SignalEnvelope> stimuli,
-            [EnumeratorCancellation] CancellationToken ct = default)
-        {
-            ReactCount++;
-            await Task.CompletedTask;
-            yield break;
-        }
+        return items;
     }
 }

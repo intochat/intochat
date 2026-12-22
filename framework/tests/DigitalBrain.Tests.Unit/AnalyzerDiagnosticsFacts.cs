@@ -11,19 +11,22 @@ namespace DigitalBrain.Tests.Unit;
 public sealed class AnalyzerDiagnosticsFacts
 {
     [Fact]
-    public async Task TurnContinuationAnalyzerFlagsConfigureAwaitFalseInNeuronReactAsync()
+    public async Task TurnContinuationAnalyzerFlagsConfigureAwaitFalseInNeuronProcessAsync()
     {
         const string source = """
+            using System;
             using System.Collections.Generic;
             using System.Runtime.CompilerServices;
             using System.Threading;
             using System.Threading.Tasks;
             using DigitalBrain;
 
-            public sealed class BadNeuron(NeuronId id) : NeuronBase(id)
+            public sealed class BadNeuron(NeuronId id) : INeuron
             {
-                public override async IAsyncEnumerable<Signal> ReactAsync(
-                    IReadOnlyList<SignalEnvelope> stimuli,
+                public NeuronId Id { get; } = id;
+
+                public async IAsyncEnumerable<Signal> ProcessAsync(
+                    ReadOnlyMemory<Signal> signals,
                     [EnumeratorCancellation] CancellationToken ct = default)
                 {
                     await Task.Delay(1, ct).ConfigureAwait(false);
@@ -37,7 +40,7 @@ public sealed class AnalyzerDiagnosticsFacts
     }
 
     [Fact]
-    public async Task OrleansAttributeAnalyzerFlagsGenerateSerializerOnSignalAndNeuron()
+    public async Task OrleansAttributeAnalyzerFlagsGenerateSerializerOnSignal()
     {
         const string source = """
             using DigitalBrain;
@@ -67,7 +70,7 @@ public sealed class AnalyzerDiagnosticsFacts
             .Where(static a => !a.IsDynamic && !string.IsNullOrWhiteSpace(a.Location))
             .Select(static a => MetadataReference.CreateFromFile(a.Location))
             .Cast<MetadataReference>()
-            .Append(MetadataReference.CreateFromFile(typeof(Brain).Assembly.Location));
+            .Append(MetadataReference.CreateFromFile(typeof(IBrain).Assembly.Location));
 
         var compilation = CSharpCompilation.Create(
             "AnalyzerTestAssembly",

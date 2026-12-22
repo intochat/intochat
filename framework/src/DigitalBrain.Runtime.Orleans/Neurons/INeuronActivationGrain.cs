@@ -8,8 +8,8 @@ public interface INeuronActivationGrain : IGrainWithStringKey
     [Alias("ActivateAsync")]
     Task ActivateAsync();
 
-    [Alias("ReactAsync")]
-    Task<OrleansUtf8Payload> ReactAsync(OrleansUtf8Payload stimuliPayload);
+    [Alias("ExecuteAsync")]
+    Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals);
 
     [Alias("DeactivateAsync")]
     Task<bool> DeactivateAsync();

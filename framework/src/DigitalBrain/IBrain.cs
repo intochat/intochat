@@ -1,12 +1,5 @@
 namespace DigitalBrain;
 
-public sealed record BrainEvent<TSignal>(
-    long Cursor,
-    NeuronId? Publisher,
-    string TraceId,
-    DateTimeOffset OccurredAt,
-    TSignal Signal) where TSignal : Signal;
-
 public interface IBrain : IAsyncDisposable
 {
     BrainId Id { get; }
@@ -19,44 +12,33 @@ public interface IBrain : IAsyncDisposable
 
     ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default);
 
-    ValueTask DisconnectAsync(string synapseId, CancellationToken ct = default);
+    ValueTask DisconnectAsync(SynapseId id, CancellationToken ct = default);
 
-    async ValueTask PublishAsync<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
-    {
-        await foreach (var _ in StimulateAsync([signal], ct: ct)) { }
-    }
-
-    ValueTask<TReply> AskAsync<TReply>(
-        Signal request,
-        StimulusOptions? options = null,
-        CancellationToken ct = default) where TReply : Signal;
-
-    IAsyncEnumerable<SignalEnvelope> StimulateAsync(
-        Signal stimulus,
-        StimulusOptions? options = null,
-        CancellationToken ct = default)
-        => StimulateAsync([stimulus], options, ct);
-
-    IAsyncEnumerable<SignalEnvelope> StimulateAsync(
-        IReadOnlyList<Signal> stimuli,
-        StimulusOptions? options = null,
+    ValueTask<CauseId> SendAsync(
+        Signal signal,
         CancellationToken ct = default);
 
-    IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
-        NeuronTarget? sourceFilter = null,
-        string? subscriptionId = null,
-        long? resumeAfterCursor = null,
+    ValueTask<Impulse<TReply>> AskAsync<TReply>(
+        Signal request,
+        CancellationToken ct = default) where TReply : Signal;
+
+    IAsyncEnumerable<Impulse<Signal>> PropagateAsync(
+        Signal signal,
+        CancellationToken ct = default);
+
+    IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
         CancellationToken ct = default) where TSignal : Signal;
 
-    IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(
-        NeuronId sourceNeuron,
-        string? subscriptionId = null,
-        long? resumeAfterCursor = null,
-        CancellationToken ct = default) where TSignal : Signal
-        => On<TSignal>(NeuronTarget.Of(sourceNeuron), subscriptionId, resumeAfterCursor, ct);
+    IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
+        NeuronTarget source,
+        CancellationToken ct = default) where TSignal : Signal;
+
+    IAsyncEnumerable<Impulse<TSignal>> On<TSignal>(
+        INeuron source,
+        CancellationToken ct = default) where TSignal : Signal;
 
     ValueTask LearnAsync(
-        string traceId,
-        float reward,
+        CauseId cause,
+        Outcome outcome,
         CancellationToken ct = default);
 }

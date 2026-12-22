@@ -1,5 +1,4 @@
-using System.Runtime.CompilerServices;
-using DigitalBrain.Neurons;
+using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Serialization;
 
 namespace DigitalBrain.Runtime.Orleans.Neurons;
@@ -41,23 +40,16 @@ public sealed class OrleansNeuronRuntime(
         return deactivated || unregistered;
     }
 
-    public async IAsyncEnumerable<Signal> DispatchAsync(
-        NeuronId targetId,
-        IReadOnlyList<SignalEnvelope> stimuli,
-        [EnumeratorCancellation] CancellationToken ct = default)
+    public async ValueTask<IReadOnlyList<Signal>> ExecuteAsync(
+        NeuronId id,
+        ReadOnlyMemory<Signal> signals,
+        CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(stimuli);
         ct.ThrowIfCancellationRequested();
-        var array = stimuli as SignalEnvelope[] ?? [.. stimuli];
-        var payload = codec.Encode(array);
-        var grain = grainFactory.GetGrain<INeuronActivationGrain>(targetId.ToString());
-        var response = await grain.ReactAsync(payload).WaitAsync(ct);
-        var emitted = codec.Decode<Signal[]>(response);
-        foreach (var signal in emitted)
-        {
-            ct.ThrowIfCancellationRequested();
-            yield return signal;
-        }
+        var encoded = EncodeSignals(signals);
+        var grain = grainFactory.GetGrain<INeuronActivationGrain>(id.ToString());
+        var response = await grain.ExecuteAsync(encoded).WaitAsync(ct);
+        return DecodeSignals(response);
     }
 
     public async ValueTask DisposeAsync()
@@ -66,5 +58,28 @@ public sealed class OrleansNeuronRuntime(
         {
             _ = await UnmountAsync(id, CancellationToken.None);
         }
+    }
+
+    private OrleansTypedPayload[] EncodeSignals(ReadOnlyMemory<Signal> signals)
+    {
+        var span = signals.Span;
+        var encoded = new OrleansTypedPayload[span.Length];
+        for (var i = 0; i < span.Length; i++)
+        {
+            encoded[i] = codec.EncodeSignal(span[i]);
+        }
+
+        return encoded;
+    }
+
+    private Signal[] DecodeSignals(OrleansTypedPayload[] payloads)
+    {
+        var decoded = new Signal[payloads.Length];
+        for (var i = 0; i < payloads.Length; i++)
+        {
+            decoded[i] = codec.DecodeSignal(payloads[i]);
+        }
+
+        return decoded;
     }
 }

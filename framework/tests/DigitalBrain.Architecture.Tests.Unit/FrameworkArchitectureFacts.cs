@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using DigitalBrain.Serialization;
+using DigitalBrain.Engine.Serialization;
+using DigitalBrain.Engine.Synapses;
 using Xunit;
 
 namespace DigitalBrain.Architecture.Tests.Unit;
@@ -15,40 +16,56 @@ public sealed class FrameworkArchitectureFacts
         "Microsoft.Extensions.",
     ];
 
+    private static readonly string[] ForbiddenCoreLeaks =
+    [
+        "WaveOptions",
+        "Threshold",
+        "NeuronTurn",
+        "SynapseContext",
+        "SynapseEffect",
+    ];
+
     [Fact]
     public void DigitalBrainHasZeroForbiddenAssemblyReferences()
     {
-        var referenced = typeof(Brain).Assembly.GetReferencedAssemblies();
+        var referenced = typeof(IBrain).Assembly.GetReferencedAssemblies();
         var violations = referenced
             .Select(static a => a.Name ?? string.Empty)
             .Where(static name => ForbiddenPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-                || string.Equals(name, "System.Numerics.Tensors", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(name, "System.Numerics.Tensors", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "DigitalBrain.Engine", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
         Assert.Empty(violations);
     }
 
     [Fact]
-    public void DigitalBrainSourceFilesRespectLengthFileCountAndZeroCommentRules()
+    public void DigitalBrainCoreHasExactlyFivePureFilesWithZeroEngineLeaks()
     {
-        var coreDir = LocateFrameworkCoreDirectory();
-        var csFiles = Directory.GetFiles(coreDir, "*.cs", SearchOption.AllDirectories)
-            .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
+        var coreDir = LocateFrameworkSrcDirectory("DigitalBrain");
+        var csFiles = GetSourceFiles(coreDir);
+        Assert.Equal(5, csFiles.Length);
 
-        Assert.NotEmpty(csFiles);
-        Assert.True(csFiles.Length <= 17, $"Expected <= 17 core .cs files, found {csFiles.Length}.");
         foreach (var file in csFiles)
         {
             var lines = File.ReadAllLines(file);
             Assert.True(lines.Length <= 240, $"{Path.GetFileName(file)} has {lines.Length} lines (max 240).");
             Assert.DoesNotContain(lines, static l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("/*", StringComparison.Ordinal));
+            var text = string.Join('\n', lines);
+            foreach (var leak in ForbiddenCoreLeaks)
+            {
+                Assert.DoesNotContain(leak, text, StringComparison.Ordinal);
+            }
         }
+
+        var extensionTypes = typeof(IBrain).Assembly.GetExportedTypes()
+            .Where(static t => t.Name.EndsWith("Extensions", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Empty(extensionTypes);
     }
 
     [Fact]
-    public void SignalIsAnEmptyAbstractRecordAndEveryPublicSynapseIsRegisteredInJsonContext()
+    public void SignalIsAnEmptyAbstractRecordAndNeuronTargetIsValueType()
     {
         Assert.True(typeof(Signal).IsAbstract);
         var declaredProps = typeof(Signal).GetProperties(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance);
@@ -60,31 +77,46 @@ public sealed class FrameworkArchitectureFacts
             .Where(static m => m.Name is not ("Equals" or "GetHashCode" or "ToString" or "<Clone>$"))
             .ToArray();
         Assert.Empty(customMethods);
-
-        var synapses = typeof(Brain).Assembly.GetExportedTypes()
-            .Where(static t => t.IsClass && !t.IsAbstract && typeof(ISynapse).IsAssignableFrom(t))
-            .ToArray();
-
-        Assert.NotEmpty(synapses);
-        foreach (var type in synapses)
-        {
-            Assert.NotNull(DigitalBrainJsonContext.Default.GetTypeInfo(type));
-        }
+        Assert.True(typeof(NeuronTarget).IsValueType);
     }
 
     [Fact]
-    public void NeuronTargetIsValueType() => Assert.True(typeof(NeuronTarget).IsValueType);
+    public void DigitalBrainEngineFilesObeyHygieneAndRegisterSynapsesInJsonContext()
+    {
+        foreach (var projectName in new[] { "DigitalBrain.Engine", "DigitalBrain.Runtime.Orleans", "DigitalBrain.Testing" })
+        {
+            var dir = LocateFrameworkSrcDirectory(projectName);
+            var csFiles = GetSourceFiles(dir);
+            Assert.NotEmpty(csFiles);
+            foreach (var file in csFiles)
+            {
+                var lines = File.ReadAllLines(file);
+                Assert.True(lines.Length <= 240, $"{projectName}/{Path.GetFileName(file)} has {lines.Length} lines (max 240).");
+                Assert.DoesNotContain(lines, static l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("/*", StringComparison.Ordinal));
+            }
+        }
 
-    private static string LocateFrameworkCoreDirectory()
+        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse)));
+        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse[])));
+        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(VennSynapse)));
+        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(VennSynapse[])));
+    }
+
+    private static string[] GetSourceFiles(string dir)
+        => [.. Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories)
+            .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))];
+
+    private static string LocateFrameworkSrcDirectory(string projectName)
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
-            var candidate = Path.Combine(current.FullName, "framework", "src", "DigitalBrain");
+            var candidate = Path.Combine(current.FullName, "framework", "src", projectName);
             if (Directory.Exists(candidate)) { return candidate; }
             current = current.Parent;
         }
 
-        throw new DirectoryNotFoundException("Could not locate framework/src/DigitalBrain from test base directory.");
+        throw new DirectoryNotFoundException($"Could not locate framework/src/{projectName} from test base directory.");
     }
 }

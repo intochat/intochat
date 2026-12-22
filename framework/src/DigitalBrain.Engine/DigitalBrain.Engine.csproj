@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageId>DigitalBrain.Engine</PackageId>
+    <Description>Neural physics, KnowledgeId layering, CSR Signed Resonance, Hebbian plasticity, and unified Brain runtime for DigitalBrain.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DigitalBrain\DigitalBrain.csproj" />
+  </ItemGroup>
+</Project>

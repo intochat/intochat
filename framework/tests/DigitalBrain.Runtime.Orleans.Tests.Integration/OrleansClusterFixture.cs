@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Hosting;
@@ -18,18 +19,20 @@ public sealed record IntegrationReplySignal(string Text) : Signal;
 public sealed record IntegrationNoteSignal(string Text) : Signal;
 
 public sealed record IntegrationBlockSynapse(
-    string Id,
+    SynapseId Id,
     NeuronTarget Source,
     NeuronTarget Target,
-    string SignalType) : ISynapse
+    string SignalType) : IResonanceSynapse
 {
-    public SynapseEffect Evaluate(in SynapseContext context)
-        => string.Equals(context.Stimulus.SignalType, SignalType, StringComparison.Ordinal)
-            ? SynapseEffect.Block
-            : SynapseEffect.None;
+    public ResonanceSynapseEffect Evaluate(in ResonanceSynapseContext context)
+        => string.Equals(SignalTypes.Of(context.Impulse.Signal), SignalType, StringComparison.Ordinal)
+            ? ResonanceSynapseEffect.Block
+            : ResonanceSynapseEffect.None;
 }
 
-[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(IntegrationAskSignal))]
 [JsonSerializable(typeof(IntegrationMidSignal))]
 [JsonSerializable(typeof(IntegrationReplySignal))]
@@ -47,11 +50,12 @@ public sealed class DigitalBrainTestSiloConfigurator : ISiloConfigurator
                 configureRegistry: static registry =>
                 {
                     _ = registry
-                        .RegisterSignal<IntegrationAskSignal>("test.int.ask@1", IntegrationTestSignalJsonContext.Default)
-                        .RegisterSignal<IntegrationMidSignal>("test.int.mid@1", IntegrationTestSignalJsonContext.Default)
-                        .RegisterSignal<IntegrationReplySignal>("test.int.reply@1", IntegrationTestSignalJsonContext.Default)
-                        .RegisterSignal<IntegrationNoteSignal>("test.int.note@1", IntegrationTestSignalJsonContext.Default)
-                        .RegisterSynapse<IntegrationBlockSynapse>("test.int.block@1", IntegrationTestSignalJsonContext.Default);
+                        .AddResolver(IntegrationTestSignalJsonContext.Default)
+                        .RegisterSignal<IntegrationAskSignal>()
+                        .RegisterSignal<IntegrationMidSignal>()
+                        .RegisterSignal<IntegrationReplySignal>()
+                        .RegisterSignal<IntegrationNoteSignal>()
+                        .RegisterSynapse<IntegrationBlockSynapse>();
                 })
             .AddDigitalBrainNeuron("counted", static (sp, id) =>
             {
@@ -79,14 +83,14 @@ public sealed class FactoryConstructionCounter
 
 public sealed class CountedFactoryNeuron(NeuronId id, Action<NeuronId>? onDeactivated = null) : NeuronBase(id)
 {
-    public override async IAsyncEnumerable<Signal> ReactAsync(
-        IReadOnlyList<SignalEnvelope> stimuli,
+    public override async IAsyncEnumerable<Signal> ProcessAsync(
+        ReadOnlyMemory<Signal> signals,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         await Task.CompletedTask;
-        foreach (var stimulus in stimuli)
+        for (var i = 0; i < signals.Length; i++)
         {
-            yield return new IntegrationReplySignal($"counted:{((IntegrationAskSignal)stimulus.Payload).Text}");
+            yield return new IntegrationReplySignal($"counted:{((IntegrationAskSignal)signals.Span[i]).Text}");
         }
     }
 

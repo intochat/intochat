@@ -1,23 +1,23 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Persistence;
 
 public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
 {
-    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<NeuronId, NeuronDescriptor>> _neurons = new();
-    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<string, PersistedSynapseRecord>> _synapses = new();
-    private readonly ConcurrentDictionary<(SignalStreamTopic Topic, string SubscriptionId), long> _cursors = new();
+    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<NeuronId, PersistedNeuronRecord>> _neurons = new();
+    private readonly ConcurrentDictionary<BrainId, ConcurrentDictionary<SynapseId, PersistedSynapseRecord>> _synapses = new();
+    private readonly ConcurrentDictionary<(string TopicKey, string SubscriptionId), long> _cursors = new();
 
-    public ValueTask UpsertNeuronAsync(BrainId brainId, NeuronDescriptor neuron, CancellationToken ct = default)
+    public ValueTask UpsertNeuronAsync(BrainId brainId, PersistedNeuronRecord neuron, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(neuron);
         if (neuron.Id.IsEmpty)
         {
-            throw new ArgumentException("NeuronDescriptor requires a valid NeuronId.", nameof(neuron));
+            throw new ArgumentException("PersistedNeuronRecord requires a valid NeuronId.", nameof(neuron));
         }
 
-        var table = _neurons.GetOrAdd(brainId, static _ => new ConcurrentDictionary<NeuronId, NeuronDescriptor>());
+        var table = _neurons.GetOrAdd(brainId, static _ => new ConcurrentDictionary<NeuronId, PersistedNeuronRecord>());
         table[neuron.Id] = neuron;
         return ValueTask.CompletedTask;
     }
@@ -28,10 +28,10 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
         return ValueTask.FromResult(_neurons.TryGetValue(brainId, out var table) && table.TryRemove(neuronId, out _));
     }
 
-    public ValueTask<IReadOnlyList<NeuronDescriptor>> LoadNeuronsAsync(BrainId brainId, CancellationToken ct = default)
+    public ValueTask<IReadOnlyList<PersistedNeuronRecord>> LoadNeuronsAsync(BrainId brainId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<IReadOnlyList<NeuronDescriptor>>(
+        return ValueTask.FromResult<IReadOnlyList<PersistedNeuronRecord>>(
             _neurons.TryGetValue(brainId, out var table) ? [.. table.Values] : []);
     }
 
@@ -39,18 +39,21 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(record);
-        ArgumentException.ThrowIfNullOrWhiteSpace(record.SynapseId);
-        var table = _synapses.GetOrAdd(
-            brainId,
-            static _ => new ConcurrentDictionary<string, PersistedSynapseRecord>(StringComparer.Ordinal));
-        table[record.SynapseId] = record;
+        if (record.Id.IsEmpty)
+        {
+            throw new ArgumentException("PersistedSynapseRecord requires a valid SynapseId.", nameof(record));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(record.TypeName);
+        var table = _synapses.GetOrAdd(brainId, static _ => new ConcurrentDictionary<SynapseId, PersistedSynapseRecord>());
+        table[record.Id] = record;
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask<bool> DeleteSynapseAsync(BrainId brainId, string synapseId, CancellationToken ct = default)
+    public ValueTask<bool> DeleteSynapseAsync(BrainId brainId, SynapseId synapseId, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (string.IsNullOrEmpty(synapseId)) { return ValueTask.FromResult(false); }
+        if (synapseId.IsEmpty) { return ValueTask.FromResult(false); }
         return ValueTask.FromResult(_synapses.TryGetValue(brainId, out var table) && table.TryRemove(synapseId, out _));
     }
 
@@ -62,28 +65,30 @@ public sealed class InMemoryBrainPersistenceStore : IBrainPersistenceStore
     }
 
     public ValueTask CommitStreamCursorAsync(
-        SignalStreamTopic topic,
+        string topicKey,
         string subscriptionId,
         long cursor,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(topicKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
         ArgumentOutOfRangeException.ThrowIfNegative(cursor);
         _ = _cursors.AddOrUpdate(
-            (topic, subscriptionId),
+            (topicKey, subscriptionId),
             cursor,
             (_, existing) => cursor > existing ? cursor : existing);
         return ValueTask.CompletedTask;
     }
 
     public ValueTask<long?> GetStreamCursorAsync(
-        SignalStreamTopic topic,
+        string topicKey,
         string subscriptionId,
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(topicKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
-        return ValueTask.FromResult(_cursors.TryGetValue((topic, subscriptionId), out var cursor) ? cursor : (long?)null);
+        return ValueTask.FromResult(_cursors.TryGetValue((topicKey, subscriptionId), out var cursor) ? cursor : (long?)null);
     }
 }

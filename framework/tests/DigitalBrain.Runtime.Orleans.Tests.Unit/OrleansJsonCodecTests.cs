@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
-using DigitalBrain.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -10,12 +10,14 @@ namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 
 public sealed record UnitProbeSignal(string Text) : Signal;
 
-public sealed record UnitBlockSynapse(string Id, NeuronTarget Source, NeuronTarget Target) : ISynapse
+public sealed record UnitBlockSynapse(SynapseId Id, NeuronTarget Source, NeuronTarget Target) : IResonanceSynapse
 {
-    public SynapseEffect Evaluate(in SynapseContext context) => SynapseEffect.Block;
+    public ResonanceSynapseEffect Evaluate(in ResonanceSynapseContext context) => ResonanceSynapseEffect.Block;
 }
 
-[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(UnitProbeSignal))]
 [JsonSerializable(typeof(UnitBlockSynapse))]
 public sealed partial class UnitTestSignalJsonContext : JsonSerializerContext;
@@ -24,34 +26,25 @@ public sealed class OrleansJsonCodecTests
 {
     private static OrleansJsonCodec CreateCodec()
     {
-        var registry = new DigitalBrainJsonRegistry()
-            .RegisterSignal<UnitProbeSignal>("test.unit.probe@1", UnitTestSignalJsonContext.Default)
-            .RegisterSynapse<UnitBlockSynapse>("test.unit.block@1", UnitTestSignalJsonContext.Default);
-        return new OrleansJsonCodec(registry.CreateJsonSerializerOptions());
+        var registry = new OrleansJsonRegistry()
+            .AddResolver(UnitTestSignalJsonContext.Default)
+            .RegisterSignal<UnitProbeSignal>()
+            .RegisterSynapse<UnitBlockSynapse>();
+        return new OrleansJsonCodec(registry);
     }
 
     [Fact]
-    public void EncodeDecode_RoundTripsPolymorphicSignalEnvelope()
+    public void EncodeDecode_RoundTripsPolymorphicSignal()
     {
         var codec = CreateCodec();
-        var brain = new BrainId("brain-codec");
-        var neuron = new NeuronId(brain, "sensor", "s1");
-        var envelope = new SignalEnvelope(
-            "sig-1",
-            "trace-1",
-            null,
-            DateTimeOffset.UnixEpoch,
-            neuron,
-            new UnitProbeSignal("hello"));
+        var signal = new UnitProbeSignal("hello");
 
-        var payload = codec.Encode(envelope);
-        var roundTripped = codec.Decode<SignalEnvelope>(payload);
+        var payload = codec.EncodeSignal(signal);
+        var decoded = codec.DecodeSignal(payload);
 
-        Assert.Equal(envelope.Id, roundTripped.Id);
-        Assert.Equal(envelope.TraceId, roundTripped.TraceId);
-        Assert.Equal(envelope.Publisher, roundTripped.Publisher);
-        var typed = Assert.IsType<UnitProbeSignal>(roundTripped.Payload);
+        var typed = Assert.IsType<UnitProbeSignal>(decoded);
         Assert.Equal("hello", typed.Text);
+        Assert.Equal("hello", codec.DecodeSignal<UnitProbeSignal>(payload.Utf8Json).Text);
     }
 
     [Fact]
@@ -62,19 +55,18 @@ public sealed class OrleansJsonCodecTests
         var target = new NeuronId(brain, "motor", "m1");
         ISynapse[] synapses =
         [
-            new Synapse("s-w", NeuronTarget.All, NeuronTarget.Of(target), 0.75f),
-            new Synapse("s-p", NeuronTarget.OfType("sensor"), NeuronTarget.OfAddress("motor", "m1"), 0.5f, 0.12f, canLearn: true),
-            new UnitBlockSynapse("s-v", NeuronTarget.All, NeuronTarget.Of(target)),
+            new WeightedSynapse(new SynapseId("s-w"), NeuronTarget.All, NeuronTarget.Of(target), 0.75f),
+            new WeightedSynapse(new SynapseId("s-p"), NeuronTarget.OfType("sensor"), NeuronTarget.OfAddress("motor", "m1"), 0.5f, 0.12f, isPlastic: true),
+            new UnitBlockSynapse(new SynapseId("s-v"), NeuronTarget.All, NeuronTarget.Of(target)),
         ];
 
-        var payload = codec.Encode(synapses);
-        var decoded = codec.Decode<ISynapse[]>(payload);
+        var decoded = synapses.Select(s => codec.DecodeSynapse(codec.EncodeSynapse(s))).ToArray();
 
         Assert.Equal(3, decoded.Length);
-        _ = Assert.IsType<Synapse>(decoded[0]);
-        var learning = Assert.IsType<Synapse>(decoded[1]);
-        Assert.True(learning.CanLearn);
-        Assert.Equal(0.12f, learning.LearnedDelta);
+        _ = Assert.IsType<WeightedSynapse>(decoded[0]);
+        var learning = Assert.IsType<WeightedSynapse>(decoded[1]);
+        Assert.True(learning.IsPlastic);
+        Assert.Equal(0.12f, learning.PersonalDelta);
         Assert.Equal(NeuronTarget.OfType("sensor"), learning.Source);
         Assert.Equal(NeuronTarget.OfAddress("motor", "m1"), learning.Target);
         _ = Assert.IsType<UnitBlockSynapse>(decoded[2]);
@@ -104,8 +96,8 @@ public sealed class OrleansJsonCodecTests
 
     private sealed class ProbeNeuron(NeuronId id) : NeuronBase(id)
     {
-        public override async IAsyncEnumerable<Signal> ReactAsync(
-            IReadOnlyList<SignalEnvelope> stimuli,
+        public override async IAsyncEnumerable<Signal> ProcessAsync(
+            ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
             await Task.CompletedTask;
