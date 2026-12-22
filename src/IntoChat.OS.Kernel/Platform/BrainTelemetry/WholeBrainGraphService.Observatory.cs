@@ -2,7 +2,6 @@ using DigitalBrain;
 using IntoChat.OS.Access;
 using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
@@ -43,7 +42,7 @@ public sealed partial class WholeBrainGraphService
 
     private async Task<string> ReadPinVaultStatusAsync(CancellationToken ct)
     {
-        if (_services.GetService<PinVaultStatusReader>() is not { } reader) { return "Unavailable"; }
+        if (_services.GetService<IPinVaultStatusReader>() is not { } reader) { return "Unavailable"; }
         var snapshot = await ReadOptionalAsync<PinVaultStatusSnapshot?>(
             TimeSpan.FromMilliseconds(200),
             async token => await reader.ReadAsync(token).ConfigureAwait(false),

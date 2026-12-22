@@ -22,43 +22,31 @@
     <Project Path="src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <Project Path="src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <Project Path="src/IntoChat.OS.Generators/IntoChat.OS.Generators.csproj" />
-    <Project Path="src/Contexts/IntoChat.Mesh/IntoChat.Mesh.csproj" />
-    <Project Path="src/Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
     <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
-    <Project Path="src/IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" />
     <Project Path="src/IntoChat.OS.Release/IntoChat.OS.Release.csproj" />
     <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <Project Path="src/IntoChat.OS.SkillVerifier/IntoChat.OS.SkillVerifier.csproj" />
     <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
   </Folder>
-  <Folder Name="/src/Components/Aspire/">
-    <Project Path="src/Components/Aspire/Contracts/IntoChat.Aspire.Contracts.csproj" />
-    <Project Path="src/Components/Aspire/IntoChat.Components.Aspire.csproj" />
-  </Folder>
-  <Folder Name="/src/Components/CiRunners/">
-    <Project Path="src/Components/CiRunners/IntoChat.Components.CiRunners.csproj" />
-  </Folder>
-  <Folder Name="/src/Components/ComputeFabric/">
-    <Project Path="src/Components/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
-    <Project Path="src/Components/ComputeFabric/IntoChat.Components.ComputeFabric.csproj" />
-  </Folder>
-  <Folder Name="/src/Components/Mesh/">
-    <Project Path="src/Components/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
-  </Folder>
-  <Folder Name="/src/Components/SystemLifecycle/">
-    <Project Path="src/Components/SystemLifecycle/IntoChat.Components.SystemLifecycle.csproj" />
-  </Folder>
-  <Folder Name="/src/Features/Shell/">
-    <Project Path="src/Features/Shell/IntoChat.Features.Shell.csproj" />
-  </Folder>
-  <Folder Name="/src/Features/Studios/">
-    <Project Path="src/Features/Studios/IntoChat.Features.Studios.csproj" />
-  </Folder>
   <Folder Name="/src/Modules/AI/">
     <Project Path="src/Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <Project Path="src/Modules/AI/Generators/IntoChat.OS.Modules.AI.Generators.csproj" />
     <Project Path="src/Modules/AI/IntoChat.OS.Modules.AI.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Aspire/">
+    <Project Path="src/Modules/Aspire/Contracts/IntoChat.Aspire.Contracts.csproj" />
+    <Project Path="src/Modules/Aspire/IntoChat.Components.Aspire.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Browser/">
+    <Project Path="src/Modules/Browser/IntoChat.Browser.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/CiRunners/">
+    <Project Path="src/Modules/CiRunners/IntoChat.Components.CiRunners.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/ComputeFabric/">
+    <Project Path="src/Modules/ComputeFabric/Contracts/IntoChat.ComputeFabric.Contracts.csproj" />
+    <Project Path="src/Modules/ComputeFabric/IntoChat.Components.ComputeFabric.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
@@ -68,9 +56,25 @@
     <Project Path="src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <Project Path="src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Media/">
+    <Project Path="src/Modules/Media/IntoChat.OS.Plugins.Media.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Mesh/">
+    <Project Path="src/Modules/Mesh/Contracts/IntoChat.Mesh.Contracts.csproj" />
+    <Project Path="src/Modules/Mesh/IntoChat.Mesh.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Plugins/">
     <Project Path="src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <Project Path="src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Shell/">
+    <Project Path="src/Modules/Shell/IntoChat.Features.Shell.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Studios/">
+    <Project Path="src/Modules/Studios/IntoChat.Features.Studios.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/SystemLifecycle/">
+    <Project Path="src/Modules/SystemLifecycle/IntoChat.Components.SystemLifecycle.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Workspace/">
     <Project Path="src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />

@@ -1,5 +1,4 @@
 using System.Reflection;
-using IntoChat.OS.Capabilities;
 using IntoChat.OS.Modules;
 using IntoChat.OS.Neurons;
 

@@ -82,12 +82,12 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
-    <ProjectReference Include="../Components/ComputeFabric/IntoChat.Components.ComputeFabric.csproj" />
-    <ProjectReference Include="../Components/SystemLifecycle/IntoChat.Components.SystemLifecycle.csproj" />
-    <ProjectReference Include="../Features/Shell/IntoChat.Features.Shell.csproj" />
-    <ProjectReference Include="../Features/Studios/IntoChat.Features.Studios.csproj" />
-    <ProjectReference Include="../Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
-    <ProjectReference Include="../Contexts/IntoChat.Mesh/IntoChat.Mesh.csproj" />
+    <ProjectReference Include="../Modules/ComputeFabric/IntoChat.Components.ComputeFabric.csproj" />
+    <ProjectReference Include="../Modules/SystemLifecycle/IntoChat.Components.SystemLifecycle.csproj" />
+    <ProjectReference Include="../Modules/Shell/IntoChat.Features.Shell.csproj" />
+    <ProjectReference Include="../Modules/Studios/IntoChat.Features.Studios.csproj" />
+    <ProjectReference Include="../Modules/Browser/IntoChat.Browser.csproj" />
+    <ProjectReference Include="../Modules/Mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
     <ProjectReference Include="../Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
@@ -95,7 +95,7 @@
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
-    <ProjectReference Include="../IntoChat.OS.Plugins.Media/IntoChat.OS.Plugins.Media.csproj" />
+    <ProjectReference Include="../Modules/Media/IntoChat.OS.Plugins.Media.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>

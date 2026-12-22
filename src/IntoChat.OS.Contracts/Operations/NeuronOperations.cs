@@ -23,7 +23,7 @@ public sealed partial class NeuronOperationsQuery(IServiceProvider services, Bra
     internal static IOperationNeuron ResolveNeuron(IServiceProvider services, BrainId brain, OperationId id)
     {
         var proxies = services.GetService(typeof(INeuronProxies)) as INeuronProxies;
-        return proxies?.Get<IOperationNeuron>(new NeuronId(brain, OperationNeuron.NeuronType, id.Value))
+        return proxies?.Get<IOperationNeuron>(new NeuronId(brain, IOperationNeuron.NeuronType, id.Value))
             ?? throw new InvalidOperationException("No INeuronProxies registered to resolve IOperationNeuron.");
     }
 }

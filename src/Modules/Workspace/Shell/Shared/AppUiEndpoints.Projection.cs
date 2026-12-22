@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using IntoChat.OS.Access;
-using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.Modules.Flutter.Workspace;
@@ -29,7 +28,7 @@ internal static partial class AppUiEndpoints
 
     internal static async Task<IResult> ReadDesktopProjection(
         INeuronProxies brain, string scope, CancellationToken ct, Caller? caller,
-        ILogger? logger = null, PinVaultStatusReader? pinVaultReader = null,
+        ILogger? logger = null, IPinVaultStatusReader? pinVaultReader = null,
         FeatureCatalog? catalog = null, IConfiguration? configuration = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 }) { throw new UnauthorizedAccessException("Only a signed-in person reads the desktop projection."); }
@@ -165,7 +164,7 @@ internal static partial class AppUiEndpoints
         }
     }
 
-    private static async Task<PinVaultStatusSnapshot?> ReadOptionalPinVaultAsync(PinVaultStatusReader? reader, Caller caller, ILogger? logger, CancellationToken ct)
+    private static async Task<PinVaultStatusSnapshot?> ReadOptionalPinVaultAsync(IPinVaultStatusReader? reader, Caller caller, ILogger? logger, CancellationToken ct)
     {
         if (reader is null || GuestSurface.Is(caller)) { return null; }
         try { return await reader.ReadAsync(ct).ConfigureAwait(false); }

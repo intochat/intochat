@@ -23,7 +23,7 @@ public sealed class SovereignGraphBCsrStore : IGraphBCsrStore
 
     public SovereignHome Home => _home;
 
-    public async ValueTask SaveArenaSnapshotAsync(BrainId brain, ResonanceArena arena, CancellationToken ct = default)
+    public async ValueTask SaveArenaSnapshotAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(arena);
         ct.ThrowIfCancellationRequested();
@@ -45,7 +45,7 @@ public sealed class SovereignGraphBCsrStore : IGraphBCsrStore
         await CustodySealedFileStore.WriteAtomicAsync(_home.BrainGraphBCsrPath(brainId), onDisk, ct).ConfigureAwait(false);
     }
 
-    public async ValueTask<bool> TryHydrateArenaAsync(BrainId brain, ResonanceArena arena, CancellationToken ct = default)
+    public async ValueTask<bool> TryHydrateArenaAsync(BrainId brain, IGraphBCsrSerializable arena, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(arena);
         ct.ThrowIfCancellationRequested();

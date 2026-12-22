@@ -135,3 +135,37 @@ public interface ICredentialVault
 
     ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default);
 }
+
+public sealed record PinVaultAddEntrySpec(
+    string EntryName,
+    string ReceiverExecutable,
+    IReadOnlyList<string> ReceiverArguments,
+    string? Kind = null,
+    string? Description = null,
+    IReadOnlyList<string>? Tags = null,
+    string? Expects = null,
+    string? ReceiverTarget = null);
+
+public sealed record PinVaultCommandResult(
+    bool Succeeded,
+    int ExitCode,
+    string Summary);
+
+public interface IPinVaultStatusReader
+{
+    void InvalidateCache();
+
+    ValueTask<PinVaultStatusSnapshot> ReadAsync(CancellationToken ct = default, bool forceRefresh = false);
+}
+
+public interface IPinVaultProvisioner
+{
+    Task<PinVaultCommandResult> AddEntryFromBytesAsync(
+        PinVaultAddEntrySpec spec,
+        ReadOnlyMemory<byte> secretBytes,
+        CancellationToken ct = default);
+
+    Task<PinVaultCommandResult> MigrateLegacyEntriesAsync(string? entryName = null, CancellationToken ct = default);
+
+    Task<PinVaultCommandResult> UnlockWithGuiAsync(string? entryName = null, CancellationToken ct = default);
+}

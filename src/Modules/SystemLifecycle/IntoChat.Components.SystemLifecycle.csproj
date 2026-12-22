@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <PackageId>IntoChat.OS.Components.SystemLifecycle</PackageId>
+    <Description>Sovereign OS A/B dm-verity and Velopack desktop update appliers, Ed25519 manifest verification, NVMe bare-metal installer, and update cache endpoints.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="**/*.spec.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="..\Mesh\Contracts\IntoChat.Mesh.Contracts.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS.Contracts\IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS.Host\IntoChat.OS.Host.csproj" />
+    <ProjectReference Include="..\..\IntoChat.OS.UI\IntoChat.OS.UI.csproj" />
+    <ProjectReference Include="..\Infrastructure\Contracts\IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
+    <ProjectReference Include="..\Identity\Contracts\IntoChat.OS.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Workspace\Contracts\IntoChat.OS.Modules.Workspace.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

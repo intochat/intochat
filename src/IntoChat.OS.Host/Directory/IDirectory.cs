@@ -54,3 +54,13 @@ public interface IDirectory
 
 [Signal("identity.directory-changed")]
 public sealed record DirectoryChanged(string Scope) : Signal;
+
+public sealed record DirectoryBrainSnapshot
+{
+    public string BrainId { get; init; } = "";
+    public string? AccountId { get; init; }
+    public Member[] Members { get; init; } = [];
+    public Grant[] Grants { get; init; } = [];
+    public bool OwnerProvisioned { get; init; }
+    public BrainKind Kind { get; init; }
+}

@@ -5,7 +5,7 @@ using System.Runtime.Intrinsics;
 
 namespace IntoChat.OS.Contracts.Decisions;
 
-internal static class VectorKernels
+public static class VectorKernels
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)

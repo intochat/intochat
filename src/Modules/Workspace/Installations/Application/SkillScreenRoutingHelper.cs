@@ -61,7 +61,7 @@ internal static class SkillScreenRoutingHelper
             var padded = $"<{raw}>";
             for (var i = 0; i <= padded.Length - 3; i++) { AccumulateFeature(weights, padded.Substring(i, 3), 0.75f); }
         }
-        SimdOutcomeSlab.NormalizeInPlace(weights);
+        VectorKernels.NormalizeInPlace(weights);
         return weights;
     }
 
