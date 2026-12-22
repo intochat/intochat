@@ -1,10 +1,9 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Modules;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 
 namespace IntoChat.OS.Modules.Identity.Connections;

@@ -1,8 +1,8 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Testing;
 
-namespace DigitalBrain.Runtime.Http.Tests.Integration;
+namespace IntoChat.OS.Host.Http.Tests.Integration;
 
 internal sealed class CutStream(Stream inner) : Stream
 {

@@ -1,8 +1,8 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Cryptography;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Cryptography;
+using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Host.Custody;
 
@@ -114,7 +114,7 @@ public sealed class DpapiUserMasterKeyCustody : IHostMasterKeyCustody
         var dir = Path.GetDirectoryName(_keyFilePath);
         if (!string.IsNullOrWhiteSpace(dir))
         {
-            _ = Directory.CreateDirectory(dir);
+            _ = System.IO.Directory.CreateDirectory(dir);
         }
 
         var sealedBytes = _protect(created);

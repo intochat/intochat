@@ -1,14 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Signals;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -48,14 +45,14 @@ public static class OsAppsHosting
         _ = services.AddSingleton(new CompiledAppsRegistration(typeof(SettingsApp).Assembly, [typeof(SettingsApp)]));
         _ = services.AddSingleton(new CompiledAppsRegistration(typeof(IntoChat.OS.Apps.Creator.CreatorApp).Assembly));
         services.TryAddSingleton<OsDefaults>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<DigitalBrain.Brains.ICreationHandler, OsDefaults>(provider => provider.GetRequiredService<OsDefaults>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.OS.Brains.ICreationHandler, OsDefaults>(provider => provider.GetRequiredService<OsDefaults>()));
         return services;
     }
 }
 
 internal sealed class OsDefaults(
     IIntoChatOSBrains brains, AppInstaller installer, IOptions<OsAppsOptions> options, ILogger<OsDefaults> logger,
-    ICapabilityBroker capabilities, FeatureCatalog catalog, FeatureLoader loader) : DigitalBrain.Brains.ICreationHandler
+    ICapabilityBroker capabilities, FeatureCatalog catalog, FeatureLoader loader) : IntoChat.OS.Brains.ICreationHandler
 {
     public async Task Created(string brainId, Created created, CancellationToken cancellationToken)
     {

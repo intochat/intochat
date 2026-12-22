@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Text;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Infrastructure.Workspace;

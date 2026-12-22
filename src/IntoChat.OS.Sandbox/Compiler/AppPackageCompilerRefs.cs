@@ -7,7 +7,6 @@ using System.Text;
 using DigitalBrain;
 using IntoChat.OS.Host.Surface;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace IntoChat.OS.Modules.Apps;
 

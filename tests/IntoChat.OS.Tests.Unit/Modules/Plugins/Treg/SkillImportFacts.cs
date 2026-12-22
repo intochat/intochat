@@ -1,11 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Controls;
-using IntoChat.OS.Modules.Apps.Agents;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
@@ -207,7 +204,7 @@ public sealed class SkillImportFacts
             memory_scope: isolated
             allowed_contracts:
               - "IntoChat.OS.Modules.Apps.IData"
-              - "DigitalBrain.Capabilities.Secrets.ISecretVault"
+              - "IntoChat.OS.Capabilities.Secrets.ISecretVault"
             tool_sources: ["other-brain/connection/mcp/sql"]
             ---
 
@@ -255,14 +252,14 @@ public sealed class SkillImportFacts
         var services = new ServiceCollection();
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<DigitalBrain.Kernel.IBrainObserver>(_ => osRef!);
-        services.AddSingleton<DigitalBrain.Neurons.INeuronProxies>(_ => osRef!.Proxies);
+        services.AddSingleton<IntoChat.OS.Kernel.IBrainObserver>(_ => osRef!);
+        services.AddSingleton<IntoChat.OS.Neurons.INeuronProxies>(_ => osRef!.Proxies);
         await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider());
         osRef = os;
         os.RegisterCatalog();
         os.Register<AppNeuron>();
 
-        using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        using var person = os.Edge.Enter(IntoChat.OS.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), IntoChat.OS.Access.Standing.Owner));
 
         var firstApp = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/first-bot"));
         var firstManifest = AppManifest.ForSpecialist(
@@ -293,7 +290,7 @@ public sealed class SkillImportFacts
         os.RegisterCatalog();
         os.Register<AppNeuron>();
 
-        using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        using var person = os.Edge.Enter(IntoChat.OS.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), IntoChat.OS.Access.Standing.Owner));
 
         var file = new SkillFile("skills/rea-marketing/SKILL.md", ReaMarketingSkillMarkdown);
         var appId = SkillImport.AppIdOf(file);
@@ -352,10 +349,10 @@ public sealed class SkillImportFacts
 
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
-        public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
+        public Task Invite(AccountId friend, BrainId? friendBrain = null, IntoChat.OS.Components.Role role = IntoChat.OS.Components.Role.Editor) => Task.CompletedTask;
         public Task RemoveMember(AccountId account) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
-        public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Units.PublishedView> Act(string screenType, string screenKey, IntoChat.OS.UI.Command command) => throw new NotSupportedException();
         public Task Here() => Task.CompletedTask;
         public Task Leave() => Task.CompletedTask;
         public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;

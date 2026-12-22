@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public readonly record struct ShardCid
 {
@@ -147,5 +147,5 @@ public interface IMeshQuoteCollector
 [JsonSerializable(typeof(MeshComputeStreamDelta))]
 [JsonSerializable(typeof(ConfidentialAttestationChallenge))]
 [JsonSerializable(typeof(ConfidentialEnclaveQuoteBundle))]
-[JsonSerializable(typeof(DigitalBrain.Invocation.BrainEnvelope))]
+[JsonSerializable(typeof(IntoChat.OS.Invocation.BrainEnvelope))]
 public sealed partial class MeshJsonContext : JsonSerializerContext;

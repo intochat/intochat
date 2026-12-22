@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using Microsoft.Extensions.DependencyInjection;

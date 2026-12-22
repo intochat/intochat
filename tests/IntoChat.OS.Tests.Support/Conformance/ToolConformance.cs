@@ -1,8 +1,8 @@
 using System.Text.Json;
-using DigitalBrain.Capabilities.Tools;
+using IntoChat.OS.Capabilities.Tools;
 using Xunit;
 
-namespace DigitalBrain.Testing.Conformance.Tools;
+namespace IntoChat.OS.Testing.Conformance.Tools;
 
 public sealed record ToolSubject(ITool Tool, string SampleTool, JsonElement SampleArgs);
 

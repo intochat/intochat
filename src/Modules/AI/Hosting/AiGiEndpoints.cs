@@ -1,9 +1,8 @@
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Http;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;

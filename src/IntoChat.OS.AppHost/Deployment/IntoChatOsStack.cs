@@ -1,4 +1,4 @@
-using DigitalBrain.Deployment.Pulumi;
+using IntoChat.OS.Deployment.Pulumi;
 using Pulumi;
 using Pulumi.AzureNative.ContainerRegistry;
 using Pulumi.AzureNative.KeyVault;
@@ -40,7 +40,7 @@ public static class IntoChatOsStack
         return DeployContainerApps(options, naming, rg, osId, sandboxId, devboxId, log, storage, registry, registryServer, keyVault, vaultUri, normalizedSecrets, writtenSecrets, tags);
     }
 
-    private static (IntoChatOsStackResources Resources, Dictionary<string, object?> Outputs) DeployContainerApps(IntoChatOsStackOptions options, DeploymentNaming naming, ResourceGroup rg, Pulumi.AzureNative.ManagedIdentity.UserAssignedIdentity osId, Pulumi.AzureNative.ManagedIdentity.UserAssignedIdentity? sandboxId, Pulumi.AzureNative.ManagedIdentity.UserAssignedIdentity? devboxId, Pulumi.AzureNative.OperationalInsights.Workspace log, StorageAccountDeployment storage, Registry? registry, Input<string>? registryServer, Vault keyVault, Output<string> vaultUri, Dictionary<string, string?> normalizedSecrets, IReadOnlyDictionary<string, Secret> writtenSecrets, Dictionary<string, string> tags)
+    private static (IntoChatOsStackResources Resources, Dictionary<string, object?> Outputs) DeployContainerApps(IntoChatOsStackOptions options, DeploymentNaming naming, ResourceGroup rg, global::Pulumi.AzureNative.ManagedIdentity.UserAssignedIdentity osId, global::Pulumi.AzureNative.ManagedIdentity.UserAssignedIdentity? sandboxId, global::Pulumi.AzureNative.ManagedIdentity.UserAssignedIdentity? devboxId, global::Pulumi.AzureNative.OperationalInsights.Workspace log, StorageAccountDeployment storage, Registry? registry, Input<string>? registryServer, Vault keyVault, Output<string> vaultUri, Dictionary<string, string?> normalizedSecrets, IReadOnlyDictionary<string, Secret> writtenSecrets, Dictionary<string, string> tags)
     {
         var osRefs = BuildOsSecretReferences(options, vaultUri, normalizedSecrets, writtenSecrets);
         var sandboxRefs = options.IncludeSandbox ? IntoChatOsStackApps.BuildSecretReferences([new(IntoChatOsIntegrations.SandboxEnrollKeySecretName, IntoChatOsIntegrations.SandboxEnrollKeyEnvVarName, TargetAppScope.SandboxOnly)], vaultUri, normalizedSecrets, writtenSecrets, options.ExistingVaultSecretNames) : [];
@@ -113,14 +113,14 @@ public static class IntoChatOsStack
     }
 
     private static Dictionary<string, object?> BuildOutputs(
-        Pulumi.AzureNative.Resources.ResourceGroup rg,
+        global::Pulumi.AzureNative.Resources.ResourceGroup rg,
         Vault keyVault,
         Output<string> vaultUri,
         StorageAccountDeployment storage,
-        Pulumi.AzureNative.App.ManagedEnvironment acaEnv,
-        Pulumi.AzureNative.App.ContainerApp osApp,
-        Pulumi.AzureNative.App.ContainerApp? sandboxApp,
-        Pulumi.AzureNative.App.ContainerApp? devboxApp,
+        global::Pulumi.AzureNative.App.ManagedEnvironment acaEnv,
+        global::Pulumi.AzureNative.App.ContainerApp osApp,
+        global::Pulumi.AzureNative.App.ContainerApp? sandboxApp,
+        global::Pulumi.AzureNative.App.ContainerApp? devboxApp,
         Input<string>? registryServer)
         => new(StringComparer.Ordinal)
         {

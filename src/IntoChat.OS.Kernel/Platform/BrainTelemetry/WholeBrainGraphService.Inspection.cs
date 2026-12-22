@@ -2,18 +2,15 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Graph;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 

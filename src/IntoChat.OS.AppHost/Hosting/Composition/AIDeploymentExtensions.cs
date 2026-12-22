@@ -1,5 +1,4 @@
-using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Aspire.Hosting;

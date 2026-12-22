@@ -1,10 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigitalBrain;
-using DigitalBrain.Confirmation;
-using DigitalBrain.State;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Views;
 using Microsoft.Extensions.Logging;

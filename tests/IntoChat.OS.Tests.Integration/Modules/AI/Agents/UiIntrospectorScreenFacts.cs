@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Workspace;
@@ -38,7 +37,7 @@ public sealed class IntrospectSiloPanel : Screen<IntrospectSiloState>
 }
 
 [Module("test-introspect-screens")]
-public sealed class IntrospectScreensModule : DigitalBrain.Modules.Module
+public sealed class IntrospectScreensModule : IntoChat.OS.Modules.Module
 {
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }

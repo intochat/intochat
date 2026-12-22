@@ -4,7 +4,7 @@ using Pulumi.AzureNative.Authorization;
 using Pulumi.AzureNative.Consumption;
 using Pulumi.AzureNative.Consumption.Inputs;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public static class CostGuardrailsFactory
 {

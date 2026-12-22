@@ -1,4 +1,4 @@
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Infrastructure.HostEdge;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.Workspace;

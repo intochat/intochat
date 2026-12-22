@@ -1,5 +1,5 @@
 using System.Globalization;
-using DigitalBrain.Deployment.Pulumi;
+using IntoChat.OS.Deployment.Pulumi;
 using Pulumi;
 using Pulumi.AzureNative.App;
 using Pulumi.AzureNative.Authorization;

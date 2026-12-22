@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Installations;
@@ -213,7 +212,7 @@ internal sealed partial class SkillPackagerNeuron(
         await File.WriteAllBytesAsync(resolved, bytes, ct).ConfigureAwait(true);
     }
 
-    private ICapabilityCas ResolveCas() => cas ?? services?.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services?.GetService<DigitalBrain.State.IBrainCasStore>());
+    private ICapabilityCas ResolveCas() => cas ?? services?.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services?.GetService<IntoChat.OS.State.IBrainCasStore>());
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ISkill read skipped for '{SkillId}'.")]
     private static partial void LogOptionalSkillReadSkipped(ILogger logger, Exception ex, string skillId);

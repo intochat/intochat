@@ -2,13 +2,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
@@ -68,7 +64,7 @@ internal static partial class SandboxEdgeEndpoints
         }
 
         var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
-        var edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
+        var edge = services.GetService<IntoChat.OS.Access.EdgeAuthority>();
         using var scope = edge is not null && caller is not null ? edge.Enter(caller) : null;
         var rawStream = InvokePreparedContract(identity, request, contract, arranged, services, ct);
         if (rawStream is null)

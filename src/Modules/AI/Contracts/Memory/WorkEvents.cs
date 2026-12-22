@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

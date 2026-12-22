@@ -1,43 +1,43 @@
 namespace IntoChat.OS.Apps.Creator;
 
-[DigitalBrain.Signal("creator.open")]
+[IntoChat.OS.Signal("creator.open")]
 public sealed record CreatorOpen(string? Input = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.select")]
+[IntoChat.OS.Signal("creator.select")]
 public sealed record CreatorSelect(string? Key = null, string? Value = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.trace")]
+[IntoChat.OS.Signal("creator.trace")]
 public sealed record CreatorTrace(string? TraceId = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.replay")]
+[IntoChat.OS.Signal("creator.replay")]
 public sealed record CreatorReplay(string? Cursor = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.scenario")]
+[IntoChat.OS.Signal("creator.scenario")]
 public sealed record CreatorScenario(string? Alias = null, string? Name = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.share")]
+[IntoChat.OS.Signal("creator.share")]
 public sealed record CreatorShare(string? Alias = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.run")]
+[IntoChat.OS.Signal("creator.run")]
 public sealed record CreatorRun(string? RunId = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.approve")]
+[IntoChat.OS.Signal("creator.approve")]
 public sealed record CreatorApprove(string? ApprovalId = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.reject")]
+[IntoChat.OS.Signal("creator.reject")]
 public sealed record CreatorReject(string? ApprovalId = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.revoke-script")]
+[IntoChat.OS.Signal("creator.revoke-script")]
 public sealed record CreatorRevokeScript(string? Name = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.pack-skill")]
+[IntoChat.OS.Signal("creator.pack-skill")]
 public sealed record CreatorPackSkill(
     string? SkillId = null,
     string? Version = null,
     bool PublishToMarketplace = false) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.refresh-observatory")]
+[IntoChat.OS.Signal("creator.refresh-observatory")]
 public sealed record CreatorRefreshObservatory : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.toggle-telemetry")]
+[IntoChat.OS.Signal("creator.toggle-telemetry")]
 public sealed record CreatorToggleTelemetryDrawer(bool? Show = null) : DigitalBrain.Signal;

@@ -1,5 +1,5 @@
 using System.Reflection;
-using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Host.Orleans;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

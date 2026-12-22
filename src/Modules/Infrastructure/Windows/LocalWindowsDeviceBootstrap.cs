@@ -1,10 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -66,7 +66,7 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
 
         var edge = services.GetService<EdgeAuthority>();
         var hasHumanUser = edge?.Current is { Actor: Actor.Person person, Brain.Value: var currentBrain }
-            && !DigitalBrain.Capabilities.AppPrincipal.IsApp(person.Principal)
+            && !IntoChat.OS.Capabilities.AppPrincipal.IsApp(person.Principal)
             && string.Equals(currentBrain, brainId, StringComparison.Ordinal);
         using var edgeScope = hasHumanUser ? null : edge?.Enter(edge.Module(WindowsModule.ManifestName, new BrainId(brainId)));
         var key = ConnectionKeys.For(brainId, WindowsModule.ManifestName, thisMachine.Value);
@@ -135,7 +135,7 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
             return true;
         }
         catch (OperationCanceledException) { return true; }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or DigitalBrain.Errors.ServiceUnavailableException)
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or IntoChat.OS.Errors.ServiceUnavailableException)
         {
             if (attempt == maxAttempts && logger is not null) { WarnAutoEnrollExhausted(logger, thisMachine.Value, maxAttempts, error); }
             else if (logger is not null) { DebugAutoEnrollDeferred(logger, attempt, error); }

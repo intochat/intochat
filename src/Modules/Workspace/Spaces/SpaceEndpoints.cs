@@ -1,12 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

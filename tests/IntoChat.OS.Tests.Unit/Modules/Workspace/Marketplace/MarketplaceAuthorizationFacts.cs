@@ -1,13 +1,10 @@
 using System.Reflection;
-using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 using IntoChat.CreativeStudio;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans.Runtime;
 using Orleans.Serialization.Invocation;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Unit.Marketplace;

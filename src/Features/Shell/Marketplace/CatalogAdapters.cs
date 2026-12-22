@@ -1,6 +1,4 @@
 using System.Globalization;
-using DigitalBrain.UI;
-using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Marketplace;
 

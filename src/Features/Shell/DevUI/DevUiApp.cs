@@ -1,9 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

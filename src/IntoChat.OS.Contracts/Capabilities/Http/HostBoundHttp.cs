@@ -1,0 +1,104 @@
+using System.Text;
+using System.Text.Json;
+
+namespace IntoChat.OS.Capabilities.Http;
+
+public sealed record FetchedText(Uri FinalUrl, string? MediaType, string Text);
+
+public sealed class HostBoundHttp(HttpClient client)
+{
+    public const int MaxRedirects = 5;
+    public const int MaxBytes = 1 << 20;
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
+    private long _totalRequests;
+    private long _totalBytesRead;
+
+    public long TotalRequests => Interlocked.Read(ref _totalRequests);
+
+    public long TotalBytesRead => Interlocked.Read(ref _totalBytesRead);
+
+    public static HttpClient Fallback()
+    {
+        var client = Egress.PublicOnly.Client(nameof(HostBoundHttp));
+        client.Timeout = Timeout;
+        return client;
+    }
+
+    public async Task<JsonElement> GetJson(Uri url, IReadOnlyList<string> allowed, CancellationToken ct)
+    {
+        var text = await GetText(url, allowed, ct).ConfigureAwait(false);
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException error) { throw new HttpRequestException($"{url.Host} did not return JSON", error); }
+    }
+
+    public async Task<string> GetText(Uri url, IReadOnlyList<string> allowed, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentNullException.ThrowIfNull(allowed);
+        var fetched = await Fetch(url, hop =>
+        {
+            RequireNamedIfLiteral(hop, allowed);
+            HttpHosts.Require(hop, allowed);
+        }, ct).ConfigureAwait(false);
+        return fetched.Text;
+    }
+
+    public Task<FetchedText> GetPublic(Uri url, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return Fetch(url, HttpHosts.RequirePublic, ct);
+    }
+
+    private Task<FetchedText> Fetch(Uri url, Action<Uri> validateHop, CancellationToken ct)
+        => Egress.Follow(client, url, hop =>
+        {
+            validateHop(hop);
+            Interlocked.Increment(ref _totalRequests);
+            return true;
+        }, MaxRedirects, async (final, response) =>
+        {
+            response.EnsureSuccessStatusCode();
+            var text = await Read(response, ct).ConfigureAwait(false);
+            return new FetchedText(final, response.Content.Headers.ContentType?.MediaType, text);
+        }, ct);
+
+    private static void RequireNamedIfLiteral(Uri url, IReadOnlyList<string> allowed)
+    {
+        if (!url.IsAbsoluteUri || url.HostNameType is not (UriHostNameType.IPv4 or UriHostNameType.IPv6))
+        {
+            return;
+        }
+        var host = url.IdnHost.Trim('[', ']');
+        if (!allowed.Any(entry => string.Equals(entry.Trim().Trim('[', ']'), host, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new HostNotAllowedException(url.Host);
+        }
+    }
+
+    private async Task<string> Read(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.Content.Headers.ContentLength is > MaxBytes)
+        {
+            throw new HttpRequestException($"The response is larger than {MaxBytes} bytes.");
+        }
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var buffer = new byte[MaxBytes + 1];
+        var total = 0;
+        int read;
+        while (total < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(total), ct).ConfigureAwait(false)) > 0)
+        {
+            total += read;
+        }
+        if (total > MaxBytes)
+        {
+            throw new HttpRequestException($"The response is larger than {MaxBytes} bytes.");
+        }
+        Interlocked.Add(ref _totalBytesRead, total);
+        return Encoding.UTF8.GetString(buffer, 0, total);
+    }
+}

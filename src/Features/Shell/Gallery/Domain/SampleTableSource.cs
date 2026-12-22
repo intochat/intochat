@@ -1,7 +1,4 @@
 using System.Globalization;
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
 
 namespace IntoChat.OS.Apps.Gallery;
 

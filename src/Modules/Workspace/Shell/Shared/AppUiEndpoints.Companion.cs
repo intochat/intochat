@@ -1,8 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 

@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Directory;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Directory;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;

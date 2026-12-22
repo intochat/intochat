@@ -1,10 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Storage;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Storage;
+using IntoChat.OS.Host.Http.Surface;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;

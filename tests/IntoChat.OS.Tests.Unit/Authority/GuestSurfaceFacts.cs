@@ -1,9 +1,7 @@
 using DigitalBrain;
 using System.Net;
-using System.Net.Http.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
 using IntoChat.OS.Kernel.Mcp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -11,11 +9,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
-using IntoChat.OS.Modules.Identity.Rules;
 
 namespace IntoChat.OS.Tests.Unit.Authority;
 
@@ -177,10 +174,10 @@ public sealed class GuestSurfaceFacts
         });
         app.UseAccountSession();
         app.MapGet("/brains/{brainId}/door", Probe).WithMetadata(GuestSurface.Door.Instance);
-        app.MapGet("/brains/{brainId}/brain-door", Probe).WithMetadata(DigitalBrain.Runtime.Http.BrainRouteGroups.GuestBrainDoor.Instance);
+        app.MapGet("/brains/{brainId}/brain-door", Probe).WithMetadata(IntoChat.OS.Host.Http.BrainRouteGroups.GuestBrainDoor.Instance);
         app.MapGet("/brains/{brainId}/brain-closed", Probe)
-            .WithMetadata(DigitalBrain.Runtime.Http.BrainRouteGroups.GuestBrainDoor.Instance)
-            .WithMetadata(DigitalBrain.Runtime.Http.BrainRouteGroups.GuestClosed.Instance);
+            .WithMetadata(IntoChat.OS.Host.Http.BrainRouteGroups.GuestBrainDoor.Instance)
+            .WithMetadata(IntoChat.OS.Host.Http.BrainRouteGroups.GuestClosed.Instance);
         app.MapGet("/brains/{brainId}/shut", Probe);
         await app.StartAsync(Ct);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -215,7 +212,7 @@ public sealed class GuestSurfaceFacts
     [InlineData("screen_act")]
     public async Task Mcp_StampsAGuestAsTheAgent_ForAGuestTool(string tool)
     {
-        await using var os = DigitalBrain.Testing.TestOS.Local();
+        await using var os = IntoChat.OS.Testing.TestOS.Local();
 
         var stamped = GuestMcp(os).Stamp(tool);
 
@@ -236,13 +233,13 @@ public sealed class GuestSurfaceFacts
     [InlineData("")]
     public async Task Mcp_RefusesAGuest_AnyOtherTool(string tool)
     {
-        await using var os = DigitalBrain.Testing.TestOS.Local();
+        await using var os = IntoChat.OS.Testing.TestOS.Local();
 
         var refused = Assert.Throws<UnauthorizedAccessException>(() => GuestMcp(os).Stamp(tool));
         Assert.StartsWith("A guest session cannot use", refused.Message, StringComparison.Ordinal);
     }
 
-    private static McpCaller GuestMcp(DigitalBrain.Kernel.IBrainObserver kernel)
+    private static McpCaller GuestMcp(IntoChat.OS.Kernel.IBrainObserver kernel)
     {
         var http = new DefaultHttpContext { RequestServices = EdgeServices, User = AccountSession.SessionUser(IntoChat.OS.Tests.TestEdge.Authority.Person(Guest, Guest, new BrainId(Guest))) };
         return new McpCaller(new HttpContextAccessor { HttpContext = http }, Options.Create(new AuthOptions { Posture = IdentityPosture.Secured }), kernel, IntoChat.OS.Tests.TestEdge.Authority);

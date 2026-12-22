@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -54,7 +54,7 @@ public sealed class CloudEdgeHost : IAsyncLifetime
     public async Task<Code> MintAsync()
     {
         var edge = Host.Services.GetRequiredService<EdgeAuthority>();
-        using (edge.Enter(DigitalBrain.Testing.TestCallers.Stand(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(Brain)), Standing.Owner)))
+        using (edge.Enter(IntoChat.OS.Testing.TestCallers.Stand(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(Brain)), Standing.Owner)))
         {
             return await Host.Services.GetRequiredService<INeuronProxies>().Get<IDeviceEnrollment>(IDeviceEnrollment.Key(Brain)).Mint();
         }

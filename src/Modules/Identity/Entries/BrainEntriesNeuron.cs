@@ -1,8 +1,8 @@
 using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Sealing;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Sealing;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;

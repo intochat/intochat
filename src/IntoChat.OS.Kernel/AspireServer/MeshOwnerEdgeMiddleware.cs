@@ -1,9 +1,9 @@
 using System.Security.Claims;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Presentation;
 using IntoChat.OS.Modules.Identity.Accounts;

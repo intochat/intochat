@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Scenarios.UserActivity;
 

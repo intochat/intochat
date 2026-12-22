@@ -2,6 +2,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />

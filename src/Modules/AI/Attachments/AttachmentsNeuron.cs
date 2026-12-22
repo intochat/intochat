@@ -1,5 +1,5 @@
 using System.Globalization;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using Microsoft.Data.Sqlite;
 
 namespace IntoChat.OS.Modules.AI.Attachments;

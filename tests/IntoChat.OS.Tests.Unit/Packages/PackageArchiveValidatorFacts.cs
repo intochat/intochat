@@ -5,7 +5,6 @@ using System.Text.Json;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Packages;
 using Org.BouncyCastle.Crypto.Parameters;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Packages;
 

@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Kernel;
 using Grpc.Core;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Resonance;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 

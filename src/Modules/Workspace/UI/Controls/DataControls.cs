@@ -1,11 +1,10 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
+using IntoChat.OS.Units;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.UI.Controls;

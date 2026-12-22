@@ -1,12 +1,6 @@
-using DigitalBrain.Testing;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Viewport;
 using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.Runtime;
-using TestOS = DigitalBrain.Testing.TestOS;
-using Xunit;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -124,7 +118,7 @@ public sealed class WorkspaceWindowsFacts
         using var person = Edge.AsPerson("owner");
         await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
 
-        var ws = os.Get<IWorkspace>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
+        var ws = os.Get<IWorkspace>(IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
 
         var figcraftState = await ws.OpenWindow("figcraft");
         Assert.Contains(figcraftState.Windows, w => w.Tabs.Any(t => t.Id == "figcraft"));
@@ -142,7 +136,7 @@ public sealed class WorkspaceWindowsFacts
         using var person = Edge.AsPerson("owner");
         await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
 
-        var ws = os.Get<IWorkspace>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
+        var ws = os.Get<IWorkspace>(IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
         var initial = await ws.Read();
         Assert.NotNull(initial);
 
@@ -168,7 +162,7 @@ public sealed class WorkspaceWindowsFacts
         using var person = Edge.AsPerson("owner");
         await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
 
-        var ws = os.Get<IWorkspace>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
+        var ws = os.Get<IWorkspace>(IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
         var initial = await ws.Read();
 
         var state = await ws.Show("owner/apps/creator", "op-show", initial.Revision);
@@ -184,7 +178,7 @@ public sealed class WorkspaceWindowsFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", brain));
         await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
 
-        var ws = os.Get<IWorkspace>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
+        var ws = os.Get<IWorkspace>(IntoChat.OS.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
         var initial = await ws.Read();
 
         using (os.Edge.Enter(os.Edge.Person("alice", "acct", brain)))
@@ -194,7 +188,7 @@ public sealed class WorkspaceWindowsFacts
         }
 
         var foreignKey = IntoChat.OS.Host.Primitives.AppRef.Of(brain, "other").Key;
-        using (os.Edge.Enter(os.Edge.App(foreignKey, new DigitalBrain.Access.Actor.Person("alice", "acct"), brain)))
+        using (os.Edge.Enter(os.Edge.App(foreignKey, new IntoChat.OS.Access.Actor.Person("alice", "acct"), brain)))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 ws.Apply(new WorkspaceUpdate([], null, []), "foreign-app", initial.Revision));

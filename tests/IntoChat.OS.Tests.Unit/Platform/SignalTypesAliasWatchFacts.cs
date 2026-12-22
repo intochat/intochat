@@ -1,12 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Tests.Unit.Platform;
 

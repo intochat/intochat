@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 [JsonConverter(typeof(JsonStringEnumConverter<KnotKind>))]
 public enum KnotKind : byte

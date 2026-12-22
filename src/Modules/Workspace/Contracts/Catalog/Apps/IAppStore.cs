@@ -1,5 +1,3 @@
-using DigitalBrain.Units;
-
 namespace IntoChat.OS.Modules.Apps;
 
 public sealed record GalleryEntry(
@@ -71,15 +69,15 @@ public sealed record AppDetail(
     string Status,
     string? Reason);
 
-[DigitalBrain.Contracts.NeuronAlias("apps.store"), DigitalBrain.Contracts.DefaultNeuronType("apps.store")]
+[IntoChat.OS.Contracts.NeuronAlias("apps.store"), IntoChat.OS.Contracts.DefaultNeuronType("apps.store")]
 public interface IAppStore
 {
-    [DigitalBrain.Access.Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
+    [IntoChat.OS.Access.Public, IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
     Task<AppInstallOutcome> Get(string publisher, string name);
     Task<AppInstallOutcome> Install(AppInstallRequest request);
     Task<AppInstallOutcome> Update(UpdateRequest request);
     Task<AppInstallOutcome> Remove(string name);
-    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<AppDetail?> Describe(AppRef reference);
+    [IntoChat.OS.Contracts.ReadOnlyCall, IntoChat.OS.Contracts.Interleaves] Task<AppDetail?> Describe(AppRef reference);
     static string Key(string brainId) => $"{brainId}/{Relative}";
     const string Relative = "apps/store";
 }

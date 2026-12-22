@@ -1,9 +1,8 @@
 using System.ComponentModel;
 using System.Security;
 using System.Text.Json;
-using DigitalBrain.Operations;
-using DigitalBrain.Identity.Local.Machine;
-using Microsoft.Extensions.Logging;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Host.Machine;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 
@@ -23,7 +22,7 @@ internal sealed class LocalOperationDriverLifetime(MachineId? machine, ILocalPro
             if (pid <= 0) { return null; }
             var process = processes.Observe(pid);
             return process is { Alive: true, StartedUtcTicks: > 0 } && process.StartedUtcTicks <= DateTime.MaxValue.Ticks
-                ? System.Text.Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(new Token(1, id, space, pid, process.StartedUtcTicks), typeof(Token))) : null;
+                ? System.Text.Encoding.UTF8.GetString(IntoChat.OS.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(new Token(1, id, space, pid, process.StartedUtcTicks), typeof(Token))) : null;
         }
         catch (Exception error) when (Unavailable(error))
         {
@@ -37,7 +36,7 @@ internal sealed class LocalOperationDriverLifetime(MachineId? machine, ILocalPro
         if (string.IsNullOrWhiteSpace(token) || token.Length > 2048) { return null; }
         try
         {
-            var saved = DigitalBrain.Invocation.RuntimeProtocol.Deserialize(System.Text.Encoding.UTF8.GetBytes(token), typeof(Token)) as Token;
+            var saved = IntoChat.OS.Invocation.RuntimeProtocol.Deserialize(System.Text.Encoding.UTF8.GetBytes(token), typeof(Token)) as Token;
             if (saved is not { Version: 1, ProcessId: > 0, StartedUtcTicks: > 0 }
                 || saved.StartedUtcTicks > DateTime.MaxValue.Ticks || string.IsNullOrWhiteSpace(saved.Machine)
                 || string.IsNullOrWhiteSpace(saved.Namespace) || saved.Machine != machine?.Value || saved.Namespace != processes.Namespace)

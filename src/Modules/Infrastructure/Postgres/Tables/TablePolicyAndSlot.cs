@@ -3,11 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Components;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Units;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Components;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Units;
 using IntoChat.OS.Host.Primitives;
 using Microsoft.Extensions.DependencyInjection;
 

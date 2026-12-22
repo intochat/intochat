@@ -1,6 +1,5 @@
 using ClickHouse.Driver;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
 

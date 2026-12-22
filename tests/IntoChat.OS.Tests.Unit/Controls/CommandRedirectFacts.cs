@@ -1,12 +1,10 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;

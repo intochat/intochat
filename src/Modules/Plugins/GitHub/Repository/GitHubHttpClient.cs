@@ -1,11 +1,10 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;

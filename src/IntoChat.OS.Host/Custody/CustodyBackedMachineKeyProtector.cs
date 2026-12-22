@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Host.Custody;
 

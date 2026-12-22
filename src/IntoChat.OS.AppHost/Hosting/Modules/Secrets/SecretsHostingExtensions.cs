@@ -1,5 +1,3 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 

@@ -1,11 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections.Broker;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Modules;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Connections.Broker;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Modules;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -133,9 +133,9 @@ internal static class HostCapabilityHosting
         services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
         services.TryAddSingleton(new EdgeAuthority(OrleansCallerAmbient.Instance));
         services.TryAddSingleton<HostCallerEdgeFilter>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<Orleans.IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<Orleans.IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
-        DigitalBrain.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IIncomingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<global::Orleans.IOutgoingGrainCallFilter, HostCallerEdgeFilter>(static sp => sp.GetRequiredService<HostCallerEdgeFilter>()));
+        IntoChat.OS.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
 
         services.TryAddSingleton<HostCapabilityRegistry>();
         AddKeyedFallback(services, typeof(IIdentity), Capability.Identity.V1Id, static (sp, _) =>
@@ -217,7 +217,7 @@ internal static class HostCapabilityHosting
         public Task<bool> IsRegistered(string principalId, CancellationToken cancellationToken) => throw Denied();
         public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName, CancellationToken cancellationToken) => throw Denied();
         public Task<BrainProvision?> CompleteRegistration(string principalId, CancellationToken cancellationToken) => throw Denied();
-        public Task<IReadOnlyList<DigitalBrain.Capabilities.Identity.BrainEntry>> BrainsOf(string principalId, CancellationToken cancellationToken) => throw Denied();
+        public Task<IReadOnlyList<IntoChat.OS.Capabilities.Identity.BrainEntry>> BrainsOf(string principalId, CancellationToken cancellationToken) => throw Denied();
         public Task<BrainKind> KindOf(string brainScopeId, CancellationToken cancellationToken) => throw Denied();
         public Task<bool> BrainExists(string brainScopeId, CancellationToken cancellationToken) => throw Denied();
         public Task<Member?> Membership(string brainScopeId, string principalId, CancellationToken cancellationToken) => throw Denied();

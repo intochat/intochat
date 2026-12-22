@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
 

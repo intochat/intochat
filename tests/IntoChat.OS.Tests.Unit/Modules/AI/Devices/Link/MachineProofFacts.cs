@@ -1,7 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Modules.Devices.Link;
 
 namespace IntoChat.OS.Modules.Devices.Link.Tests.Unit;
 

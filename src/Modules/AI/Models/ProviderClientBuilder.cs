@@ -1,11 +1,8 @@
-using System.ClientModel;
 using System.Collections.Immutable;
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
@@ -14,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using OpenAI;
 
 namespace IntoChat.OS.Modules.AI.Models;
 

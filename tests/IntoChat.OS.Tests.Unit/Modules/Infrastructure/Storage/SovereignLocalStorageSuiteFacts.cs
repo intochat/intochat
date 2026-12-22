@@ -1,7 +1,7 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;

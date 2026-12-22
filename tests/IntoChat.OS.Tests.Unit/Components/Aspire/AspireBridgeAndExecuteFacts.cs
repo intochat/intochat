@@ -2,10 +2,10 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Bridge;
 using IntoChat.Aspire.Domain;
@@ -169,7 +169,7 @@ public sealed class AspireBridgeAndExecuteFacts
         var aspire = os.Get<IAspire>(aspireId);
         var feed = os.Get<IAspireFeed>(aspireId);
 
-        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", brain), DigitalBrain.Access.Standing.Owner)))
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Testing.TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", brain), IntoChat.OS.Access.Standing.Owner)))
         {
             Assert.True((await aspire.Resources()).Connected);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => feed.Changed([new AspireResourceChanged("web-searxng", "web-searxng", "Exited", null)]));
@@ -216,7 +216,7 @@ public sealed class AspireBridgeAndExecuteFacts
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
 
         // ConsoleLog resolves single instance and returns empty for replicated model name.
-        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", brain), DigitalBrain.Access.Standing.Owner)))
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Testing.TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", brain), IntoChat.OS.Access.Standing.Owner)))
         {
             Assert.Equal(["line-1", "line-2"], await aspire.ConsoleLog("web-searxng", 10));
             Assert.Empty(await aspire.ConsoleLog("worker", 10));
@@ -238,7 +238,7 @@ public sealed class AspireBridgeAndExecuteFacts
         }
 
         store.SetConnected(false);
-        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", brain), DigitalBrain.Access.Standing.Owner)))
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Testing.TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("p", "p", brain), IntoChat.OS.Access.Standing.Owner)))
         {
             await inbox.Resolve(pending.Confirmation!, approve: true);
         }

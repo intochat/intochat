@@ -1,17 +1,10 @@
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Orleans;
 
 namespace IntoChat.OS.Apps.Marketplace;
 

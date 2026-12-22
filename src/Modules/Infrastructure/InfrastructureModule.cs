@@ -1,7 +1,7 @@
 using System.Reflection;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Modules;
-using DigitalBrain.State;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Modules;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Storage;
@@ -19,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Modules.Infrastructure;
 
 [Module(ManifestName)]
-public sealed class InfrastructureModule : DigitalBrain.Modules.Module
+public sealed class InfrastructureModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "infrastructure";
 

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.Notifications;
 

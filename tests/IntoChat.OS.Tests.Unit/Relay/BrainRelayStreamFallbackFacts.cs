@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Authentication;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 
-namespace DigitalBrain.Tests.Unit.Invocation;
+namespace IntoChat.OS.Tests.Unit.Invocation;
 
 public sealed class BrainRelayStreamFallbackFacts
 {

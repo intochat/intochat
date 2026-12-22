@@ -1,8 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -12,7 +12,6 @@ using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 using CallParticipant = IntoChat.OS.Modules.AI.Calls.Domain.Participant;
 
 namespace IntoChat.OS.Tests.Integration.Modules.AI.Calls;

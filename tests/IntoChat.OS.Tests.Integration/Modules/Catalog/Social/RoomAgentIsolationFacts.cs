@@ -1,13 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Components;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Components;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Tests.Integration.Social;
 using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Tests.Integration.Journeys;
@@ -42,8 +39,8 @@ public sealed class RoomAgentIsolationFacts
         {
             typeof(IData),
             typeof(ISecrets),
-            typeof(DigitalBrain.Confirmation.IConfirmationInbox),
-            typeof(DigitalBrain.IScreen),
+            typeof(IntoChat.OS.Confirmation.IConfirmationInbox),
+            typeof(IntoChat.OS.UI.IScreen),
         };
 
         foreach (var forbidden in forbiddenPrivateContracts)

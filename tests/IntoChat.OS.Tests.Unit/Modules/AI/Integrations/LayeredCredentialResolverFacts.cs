@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Integrations;
 

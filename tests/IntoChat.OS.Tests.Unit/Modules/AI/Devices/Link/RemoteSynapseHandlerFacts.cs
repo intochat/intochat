@@ -1,9 +1,8 @@
 using IntoChat.OS.Modules.Apps.Flows;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Modules.Devices.Link;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -14,7 +13,7 @@ namespace IntoChat.OS.Modules.Devices.Tests.Unit.Link;
 // record, caller cancellation propagated, and exactly one terminal chunk per stream.
 public sealed class RemoteSynapseHandlerFacts : IDisposable
 {
-    private readonly DigitalBrain.Testing.TempDirectory _root = new("intochat-synapse-handler-facts-");
+    private readonly IntoChat.OS.Testing.TempDirectory _root = new("intochat-synapse-handler-facts-");
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero));
     private readonly RecordingLogger _logger = new();
 

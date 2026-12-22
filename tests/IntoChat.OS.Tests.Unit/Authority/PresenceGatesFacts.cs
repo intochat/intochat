@@ -1,8 +1,8 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Identity.Accounts;

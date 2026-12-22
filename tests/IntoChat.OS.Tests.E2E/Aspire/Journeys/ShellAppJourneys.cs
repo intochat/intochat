@@ -1,13 +1,9 @@
 using System.Net;
-using System.Net.Http.Json;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using System.Xml.Linq;
-using DigitalBrain.Testing.Views;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Aspire.Journeys;
 

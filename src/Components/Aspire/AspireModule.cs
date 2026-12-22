@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.Aspire.Screens;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Aspire;
 
-[DigitalBrain.Modules.Module(ManifestName)]
-public sealed class AspireModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed class AspireModule : IntoChat.OS.Modules.Module
 {
 #pragma warning disable CA2255
     [ModuleInitializer]
@@ -19,11 +19,11 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
 #pragma warning restore CA2255
     internal const string ManifestName = "aspire";
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],
-        Settings: [DigitalBrain.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        Settings: [IntoChat.OS.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Secrets: []);
 
     public static System.Reflection.Assembly? Contracts => typeof(IAspire).Assembly;

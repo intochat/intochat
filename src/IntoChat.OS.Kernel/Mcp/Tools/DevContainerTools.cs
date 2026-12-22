@@ -3,8 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using DigitalBrain;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Workspace.DevBox;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

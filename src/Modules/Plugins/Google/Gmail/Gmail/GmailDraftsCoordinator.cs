@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Limits;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Limits;
 using IntoChat.OS.Modules.Plugins;
 using Microsoft.Extensions.Logging;
 

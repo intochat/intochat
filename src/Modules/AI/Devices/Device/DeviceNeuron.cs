@@ -1,8 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Errors;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Errors;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Link;

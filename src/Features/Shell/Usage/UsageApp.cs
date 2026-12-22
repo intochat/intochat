@@ -1,11 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static IntoChat.OS.UI.Kit;

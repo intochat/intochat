@@ -1,6 +1,3 @@
-using IntoChat.OS.Modules.Apps;
-using Xunit;
-
 namespace IntoChat.OS.Modules.Apps.Tests.Unit;
 
 public sealed class InoFileWriteRulesFacts
@@ -21,9 +18,9 @@ public sealed class InoFileWriteRulesFacts
     [InlineData("a|b.txt")]
     public void AnythingButAPlainFileNameIsRefused(string? name) => Assert.NotNull(InoFileWriteRules.Check(name, "hi"));
 
-    private static DigitalBrain.Capabilities.Storage.Item Root(string id, string name) =>
-        new(new DigitalBrain.Capabilities.Storage.ItemId(id), name, DigitalBrain.Capabilities.Storage.ItemKind.Folder, null, null,
-            DigitalBrain.Capabilities.Storage.ItemFlags.Read | DigitalBrain.Capabilities.Storage.ItemFlags.Write);
+    private static IntoChat.OS.Capabilities.Storage.Item Root(string id, string name) =>
+        new(new IntoChat.OS.Capabilities.Storage.ItemId(id), name, IntoChat.OS.Capabilities.Storage.ItemKind.Folder, null, null,
+            IntoChat.OS.Capabilities.Storage.ItemFlags.Read | IntoChat.OS.Capabilities.Storage.ItemFlags.Write);
 
     [Fact]
     public void TheDocumentsRootWinsOverAnOlderFirstRoot()

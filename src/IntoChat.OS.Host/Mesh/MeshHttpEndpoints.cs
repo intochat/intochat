@@ -1,12 +1,12 @@
 using System.Text.Json;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Invocation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace DigitalBrain.Runtime.Http.Mesh;
+namespace IntoChat.OS.Host.Mesh;
 
 public static class MeshHttpEndpoints
 {

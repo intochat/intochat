@@ -1,10 +1,8 @@
-using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

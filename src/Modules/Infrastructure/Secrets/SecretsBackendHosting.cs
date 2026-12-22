@@ -1,9 +1,8 @@
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Vault;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;

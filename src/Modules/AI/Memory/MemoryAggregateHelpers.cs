@@ -1,4 +1,4 @@
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

@@ -1,12 +1,12 @@
 using System.Reflection;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Modules.Time;
 
 [Module(ModuleName)]
-public sealed class TimeModule : DigitalBrain.Modules.Module
+public sealed class TimeModule : IntoChat.OS.Modules.Module
 {
     internal const string ModuleName = "time";
 

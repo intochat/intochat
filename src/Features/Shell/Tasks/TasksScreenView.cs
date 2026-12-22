@@ -1,10 +1,7 @@
 using System.Globalization;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Tasks;

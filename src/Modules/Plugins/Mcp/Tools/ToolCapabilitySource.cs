@@ -1,10 +1,9 @@
 using System.Collections.Frozen;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.Playwright;

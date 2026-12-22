@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 

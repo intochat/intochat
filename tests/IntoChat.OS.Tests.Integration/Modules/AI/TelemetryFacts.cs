@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using IntoChat.OS.Modules.AI;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,7 +25,7 @@ public sealed class TelemetryFacts
         };
         ActivitySource.AddActivityListener(listener);
         using var services = new ServiceCollection()
-            .AddSingleton(Options.Create(new AIOptions { Telemetry = new() { EnableSensitiveData = enabled } }))
+            .AddSingleton(global::Microsoft.Extensions.Options.Options.Create(new AIOptions { Telemetry = new() { EnableSensitiveData = enabled } }))
             .BuildServiceProvider();
         // No request scope, identity, profile or classification: the host setting is sufficient,
         // including for a singleton client used repeatedly by background application neurons.

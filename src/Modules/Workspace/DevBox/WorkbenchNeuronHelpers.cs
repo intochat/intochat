@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;

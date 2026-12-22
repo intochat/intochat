@@ -1,4 +1,4 @@
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

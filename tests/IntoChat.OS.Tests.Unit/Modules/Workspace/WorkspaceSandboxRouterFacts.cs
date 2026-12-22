@@ -198,7 +198,7 @@ public sealed class WorkspaceSandboxRouterFacts
 
     private static HttpSandboxRuntimeBridge Bridge(out ServiceProvider provider)
     {
-        var options = Options.Create(new SandboxOptions { TokenSigningMaterial = "router-facts-signing-material", TokenTtlMinutes = 15 });
+        var options = global::Microsoft.Extensions.Options.Options.Create(new SandboxOptions { TokenSigningMaterial = "router-facts-signing-material", TokenTtlMinutes = 15 });
         var services = new ServiceCollection();
         services.AddHttpClient();
         services.AddSingleton(options);

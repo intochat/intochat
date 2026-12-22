@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;

@@ -1,10 +1,8 @@
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Operations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Confirmation;
 
-namespace DigitalBrain.Runtime.Http.Storage;
+namespace IntoChat.OS.Host.Http.Storage;
 
 public sealed class ParkedOverwrite
 {

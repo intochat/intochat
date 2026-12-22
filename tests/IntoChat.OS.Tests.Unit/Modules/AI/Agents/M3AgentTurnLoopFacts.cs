@@ -1,11 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI;
@@ -15,11 +13,9 @@ using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Agents;
 

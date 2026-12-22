@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 
 namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
 

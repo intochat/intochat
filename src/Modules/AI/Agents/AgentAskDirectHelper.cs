@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;

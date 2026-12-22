@@ -1,10 +1,9 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

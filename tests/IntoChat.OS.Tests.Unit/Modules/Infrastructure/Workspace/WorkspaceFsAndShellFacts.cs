@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Infrastructure.HostEdge;
 using IntoChat.OS.Modules.Infrastructure.Workspace;

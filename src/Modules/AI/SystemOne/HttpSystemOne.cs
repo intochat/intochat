@@ -1,8 +1,7 @@
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.SystemOne;
 using Microsoft.Extensions.Options;

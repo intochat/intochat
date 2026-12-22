@@ -1,9 +1,9 @@
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Modules.Google.Auth;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,13 +11,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 
-[DigitalBrain.Modules.Module(ModuleName)]
-public sealed class DriveModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ModuleName)]
+public sealed class DriveModule : IntoChat.OS.Modules.Module
 {
     public const string ModuleName = DriveScopes.Connector;
 
     public static ModuleManifest Manifest { get; } = new(
-        Provides: [DigitalBrain.Capabilities.Capability.Storage.V1],
+        Provides: [IntoChat.OS.Capabilities.Capability.Storage.V1],
         Requires: [],
         Needs: [],
         Settings: [Setting.Of<DriveModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ModuleName))],

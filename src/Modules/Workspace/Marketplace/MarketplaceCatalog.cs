@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.Apps.Installations;
 
 namespace IntoChat.OS.Modules.Apps;

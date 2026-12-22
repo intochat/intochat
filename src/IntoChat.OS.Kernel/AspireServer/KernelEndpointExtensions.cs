@@ -1,8 +1,6 @@
-using DigitalBrain.Runtime.Http.Mesh;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Presentation;
-using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Modules;
@@ -13,15 +11,9 @@ using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.Identity;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Hosting;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.AspireServer;
 
@@ -57,7 +49,7 @@ public static partial class ServerHostingExtensions
 
     private static MeshOptions? ResolveAndApplyMeshIsolation(WebApplication app)
     {
-        var meshSection = app.Configuration.GetSection(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName));
+        var meshSection = app.Configuration.GetSection(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName));
         var meshOptions = app.Services.GetService<MeshOptions>();
         if (meshSection["Enabled"] is null)
         {

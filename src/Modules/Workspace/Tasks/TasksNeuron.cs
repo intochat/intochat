@@ -1,6 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Confirmation;
 
 namespace IntoChat.OS.Modules.Apps.Tasks;
 

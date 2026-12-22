@@ -63,7 +63,7 @@ public sealed class WindowsAppContainerRunner : ConfinedProcessRunnerBase
     private ConfinedProcessSession StartWindowsSession(ConfinementSpec spec)
     {
         var (workDir, tempDir) = (Path.GetFullPath(spec.WorkingDirectory), CreateSessionTempDirectory(spec.SandboxId, createAppDataSubdirs: true));
-        Directory.CreateDirectory(workDir);
+        System.IO.Directory.CreateDirectory(workDir);
         var unicodeEnvBlock = BuildUnicodeEnvironmentBlock(BuildCleanEnvironmentDictionary(spec, tempDir));
         var commandLineText = FormatCommandLine(spec.ExecutablePath, spec.Arguments);
         var jobHost = WindowsJobObjectHost.Create(spec);

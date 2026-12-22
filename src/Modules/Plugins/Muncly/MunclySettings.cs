@@ -1,10 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

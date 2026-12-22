@@ -1,11 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.AspireServer;
 
@@ -85,15 +83,15 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Postgres.PostgresIsolation>(services);
         AddEnum<IntoChat.OS.Modules.Web.SearchProvider>(services);
         AddEnum<IntoChat.OS.Host.Boot.SovereignBootMode>(services);
-        AddEnum<DigitalBrain.Identity.Local.Custody.MasterKeyCustodyKind>(services);
+        AddEnum<IntoChat.OS.Host.Custody.MasterKeyCustodyKind>(services);
         AddEnum<IntoChat.ComputeFabric.ComputePriority>(services);
         AddEnum<IntoChat.ComputeFabric.ComputeBackendKind>(services);
         AddEnum<IntoChat.SystemLifecycle.OsSlot>(services);
         AddEnum<IntoChat.SystemLifecycle.SystemUpdatePhase>(services);
         AddEnum<IntoChat.SystemLifecycle.OsInstallPhase>(services);
         AddEnum<IntoChat.SystemLifecycle.OsInstallLayoutMode>(services);
-        AddEnum<DigitalBrain.Graph.KnotModality>(services);
-        AddNullableValue<DigitalBrain.Graph.KnotModality>(services);
+        AddEnum<IntoChat.OS.Graph.KnotModality>(services);
+        AddNullableValue<IntoChat.OS.Graph.KnotModality>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
@@ -147,7 +145,16 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.OS.Modules.Apps.Session.CodebaseSelectionKind>(services);
         AddEnum<IntoChat.OS.Modules.Apps.SkillVisibility>(services);
         AddNullableValue<IntoChat.OS.Modules.Apps.SkillVisibility>(services);
-        AddEnum<DigitalBrain.Capabilities.Mesh.CapabilityGrantFailure>(services);
+        AddEnum<IntoChat.OS.Capabilities.Mesh.CapabilityGrantFailure>(services);
+        AddEnum<IntoChat.OS.Capabilities.Connections.ConnectionProbeOutcome>(services);
+        AddEnum<IntoChat.OS.Capabilities.Connections.ConnectionStatus>(services);
+        AddEnum<IntegrationStatus>(services);
+        AddEnum<IntoChat.OS.Capabilities.Identity.BrainKind>(services);
+        AddEnum<IntoChat.OS.Capabilities.Identity.CallDenial>(services);
+        AddEnum<IntoChat.OS.Capabilities.Identity.GrantMode>(services);
+        AddEnum<IntoChat.OS.Capabilities.Identity.MemberRole>(services);
+        AddEnum<IntoChat.OS.Capabilities.Secrets.SecretStatus>(services);
+        AddEnum<IntoChat.OS.UI.AppLaunch>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]
@@ -170,6 +177,10 @@ internal static partial class OrleansAotResponses
         AddNullableValue<IntoChat.OS.Host.Primitives.SafeRelativePath>(services);
         AddValue<IntoChat.OS.Modules.Apps.Installations.CapabilityRef>(services);
         AddNullableValue<IntoChat.OS.Modules.Apps.Installations.CapabilityRef>(services);
+        AddValue<IntoChat.OS.Capabilities.Mesh.CapabilityGrantDecision>(services);
+        AddNullableValue<IntoChat.OS.Capabilities.Mesh.CapabilityGrantDecision>(services);
+        AddValue<IntoChat.OS.Capabilities.Mesh.ShardCid>(services);
+        AddNullableValue<IntoChat.OS.Capabilities.Mesh.ShardCid>(services);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Pre-registers closed Orleans codecs, copiers, and activators for Native AOT.")]

@@ -1,11 +1,8 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.UI;
+using IntoChat.OS.Modules.Apps;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.CreativeStudio.Screens;

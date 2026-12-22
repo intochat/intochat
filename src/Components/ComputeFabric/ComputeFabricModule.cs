@@ -1,10 +1,9 @@
 using System.Net;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.ComputeFabric.Domain;
 using IntoChat.ComputeFabric.Domain.Backends;
 using IntoChat.OS.Host.Devices;

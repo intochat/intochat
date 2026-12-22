@@ -1,4 +1,4 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps.DevBox;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;

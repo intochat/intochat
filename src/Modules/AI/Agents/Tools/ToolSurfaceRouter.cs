@@ -1,8 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

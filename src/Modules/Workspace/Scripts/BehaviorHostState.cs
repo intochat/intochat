@@ -1,5 +1,3 @@
-using IntoChat.OS.Modules.Apps.Scripts;
-
 namespace IntoChat.OS.Modules.Apps.Scripts;
 
 [GenerateSerializer, Alias("scripts.persisted-cursor")]

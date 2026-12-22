@@ -1,6 +1,5 @@
 using System.Threading.Channels;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps.Signals;
@@ -56,7 +55,7 @@ internal sealed partial class AppMenuHost(
     {
         if (!Host.Primitives.AppRef.TryParse(key, out var appRef)) { return; }
         var brain = appRef.Brain.Value;
-        var edge = plain.GetService<DigitalBrain.Access.EdgeAuthority>();
+        var edge = plain.GetService<IntoChat.OS.Access.EdgeAuthority>();
         using var module = edge?.Enter(edge.Module("ai.app-menu", appRef.Brain));
         if (!_scanned.Contains(brain)) { await Scan(brain, key, version, cancellationToken); return; }
         var name = appRef.Name;

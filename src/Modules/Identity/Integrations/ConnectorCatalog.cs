@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Host.Modules;
 using Microsoft.Extensions.Logging;
 

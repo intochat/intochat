@@ -5,8 +5,6 @@ using Azure.Storage.Blobs;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;

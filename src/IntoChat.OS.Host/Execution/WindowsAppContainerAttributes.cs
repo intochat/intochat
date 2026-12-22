@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
 namespace IntoChat.OS.Host.Execution;

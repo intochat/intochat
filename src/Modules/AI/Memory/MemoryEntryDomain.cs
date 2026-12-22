@@ -1,6 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Rules;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.State;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Modules.AI.Memory;

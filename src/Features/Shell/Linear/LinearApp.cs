@@ -1,13 +1,9 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

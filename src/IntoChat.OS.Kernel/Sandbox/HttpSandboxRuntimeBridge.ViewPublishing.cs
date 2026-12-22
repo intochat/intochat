@@ -1,11 +1,9 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.UI;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Views;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
@@ -38,7 +36,7 @@ internal sealed partial class HttpSandboxRuntimeBridge
         var identityClient = _services.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
         var stamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
             .ResolveOrFallbackStampAsync(identityClient, brainId, cancellationToken).ConfigureAwait(false);
-        var edge = _services.GetService<DigitalBrain.Access.EdgeAuthority>();
+        var edge = _services.GetService<IntoChat.OS.Access.EdgeAuthority>();
         using var inProc = edge?.EnterInProcess();
         using var callerScope = edge?.Enter(stamp.ToAppCaller(edge, appRef.Key));
         var viewId = new NeuronId(brainId, IntoChat.OS.Modules.Flutter.UIVocabulary.ViewType, appRef.ViewPath);

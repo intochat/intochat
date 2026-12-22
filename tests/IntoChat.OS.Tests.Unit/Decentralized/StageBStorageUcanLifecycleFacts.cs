@@ -1,11 +1,10 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.SystemLifecycle;
 using IntoChat.SystemLifecycle.Domain;
 using Org.BouncyCastle.Crypto.Parameters;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Decentralized;
 

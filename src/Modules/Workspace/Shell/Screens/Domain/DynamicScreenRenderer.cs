@@ -1,4 +1,4 @@
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;

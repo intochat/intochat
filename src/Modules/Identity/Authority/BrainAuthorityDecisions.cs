@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Directory;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Directory;
 using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Modules.Identity.Authority;

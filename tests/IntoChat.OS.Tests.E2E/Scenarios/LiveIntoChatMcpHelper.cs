@@ -1,10 +1,9 @@
 using System.Text.Json;
-using DigitalBrain.Brains;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Boot.Contracts;
 using IntoChat.OS.Client;
 using IntoChat.OS.Kernel.Tests.E2E.Aspire;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 

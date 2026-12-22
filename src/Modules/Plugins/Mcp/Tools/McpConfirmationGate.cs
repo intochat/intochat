@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
 using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.Mcp;

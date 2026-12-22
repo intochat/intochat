@@ -1,9 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Rules;
+using IntoChat.OS.Access;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps.Rules;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;

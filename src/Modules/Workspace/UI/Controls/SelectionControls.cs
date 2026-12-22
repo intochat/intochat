@@ -1,9 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using TreeViewNode = DigitalBrain.UI.Controls.TreeView;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
+using TreeViewNode = IntoChat.OS.UI.Controls.TreeView;
 
 namespace IntoChat.OS.Modules.UI.Controls;
 

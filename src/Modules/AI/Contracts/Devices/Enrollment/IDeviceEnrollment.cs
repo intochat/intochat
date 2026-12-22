@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using IntoChat.OS.Runtime;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Devices;
 

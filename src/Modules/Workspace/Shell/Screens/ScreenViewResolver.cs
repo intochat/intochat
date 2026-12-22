@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Components;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Host.Kernel;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;

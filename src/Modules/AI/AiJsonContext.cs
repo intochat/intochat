@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Contracts.Decisions;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -8,9 +7,7 @@ using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.AI.Swarm;
-using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Behaviors;

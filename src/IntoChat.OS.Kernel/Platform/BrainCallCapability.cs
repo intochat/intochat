@@ -1,20 +1,16 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Reflection;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Contracts.Integrations;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Platform;
 
@@ -150,7 +146,7 @@ internal static partial class BrainCall
         Type[] types =
         [
             typeof(IConnection), typeof(IConnectionInbound), typeof(IConnectionCatalog), typeof(IConnectionRequests),
-            typeof(IIntegration), typeof(ISecretVaultPort), typeof(DigitalBrain.Identity.Local.Directory.IDirectory),
+            typeof(IIntegration), typeof(ISecretVaultPort), typeof(IntoChat.OS.Host.Directory.IDirectory),
         ];
         var map = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach (var type in types)

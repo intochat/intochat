@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
 using IntoChat.CiRunners;
 using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Modules.AI.Resonance;

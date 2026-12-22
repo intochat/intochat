@@ -3,13 +3,11 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Testing.Orleans;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Modules;
@@ -34,7 +32,6 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Tests.Integration.Modules.Roslyn;
 
@@ -74,7 +71,7 @@ public sealed class RoslynSandboxBridgeFacts
             var httpAccessor = new HttpContextAccessor { HttpContext = httpContext };
             var mcpCaller = ActivatorUtilities.CreateInstance<McpCaller>(harness.KernelServices, httpAccessor);
             var mcpTools = new CodeGraphTools(
-                harness.KernelServices.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>(),
+                harness.KernelServices.GetRequiredService<IntoChat.OS.Neurons.INeuronProxies>(),
                 mcpCaller,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<CodeGraphTools>.Instance);
             var mcpSearch = await mcpTools.Search("sample-repo", "ComputeTotal", limit: 10, Ct);
@@ -127,7 +124,7 @@ public sealed class RoslynSandboxBridgeFacts
                 using IntoChat.OS.Modules.AI.Memory;
 
                 var mem = Brain.Get<IMemory>();
-                await foreach (var _ in Brain.On<DigitalBrain.Time.Tick>(ct: ct))
+                await foreach (var _ in Brain.On<IntoChat.OS.Time.Tick>(ct: ct))
                 {
                     await mem.CaptureEpisode("compiler-test", "ok", importance: 3);
                 }
@@ -270,7 +267,7 @@ public sealed class RoslynSandboxBridgeFacts
                 Assert.True(await UnixSocketReadinessProbe.WaitUntilListeningAsync(kernelSock, TimeSpan.FromSeconds(15), ct));
                 Assert.True(await UnixSocketReadinessProbe.WaitUntilListeningAsync(workerSock, TimeSpan.FromSeconds(15), ct));
 
-                var scope = DigitalBrain.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+                var scope = IntoChat.OS.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
                 return new RoslynSandboxHarness(sandboxApp, kernelApp, rootDir, sampleRepoDir, scope, siloPort);
             }
             catch

@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Limits;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Limits;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Salesforce.Signals;
 using Microsoft.Extensions.Logging;
@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Salesforce;
 
-[DigitalBrain.Neurons.Neuron("salesforce", State = "salesforce")]
+[IntoChat.OS.Neurons.Neuron("salesforce", State = "salesforce")]
 internal sealed partial class SalesforceNeuron(
     ISalesforceProvider provider,
     TimeProvider time,

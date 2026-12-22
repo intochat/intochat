@@ -1,16 +1,14 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Testing.Orleans;
+using IntoChat.OS.Testing;
 using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -22,6 +20,7 @@ using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Composition.Machine;
 using IntoChat.OS.Kernel.Platform.Proto;
 using ProtoCallRequest = IntoChat.OS.Kernel.Platform.Proto.CallRequest;
+using ProtoNeurons = IntoChat.OS.Kernel.Platform.Proto.Neurons;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
@@ -37,7 +36,6 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Integration.Security;
@@ -55,7 +53,7 @@ public sealed class UnixSocketEdgeFacts
 
         // 1. Missing presence proof on Owner UDS (native HTTP/2 h2c) -> Unauthenticated
         using var unauthenticatedChannel = CreateUnixGrpcChannel(nativeGrpcSocketPath);
-        var unauthenticatedClient = new Neurons.NeuronsClient(unauthenticatedChannel);
+        var unauthenticatedClient = new ProtoNeurons.NeuronsClient(unauthenticatedChannel);
         var unauthEx = await Assert.ThrowsAsync<RpcException>(() =>
             unauthenticatedClient.CallAsync(
                 new ProtoCallRequest
@@ -71,7 +69,7 @@ public sealed class UnixSocketEdgeFacts
 
         // 2. Valid per-boot PresenceProof on Owner UDS -> Unary Call, ReadState, and streaming StreamBrainActivity succeed over native HTTP/2 UDS!
         using var ownerChannel = CreateUnixGrpcChannel(nativeGrpcSocketPath);
-        var ownerClient = new Neurons.NeuronsClient(ownerChannel);
+        var ownerClient = new ProtoNeurons.NeuronsClient(ownerChannel);
         var presenceHeaders = new Metadata
         {
             { PresenceProof.HeaderName, harness.PresenceToken },
@@ -361,7 +359,7 @@ public sealed class UnixSocketEdgeFacts
                 edgeHttpClient.BaseAddress = new Uri("http://localhost", UriKind.Absolute);
 
                 var presenceToken = kernelApp.Services.GetRequiredService<IPresenceProof>().Token;
-                var scope = DigitalBrain.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+                var scope = IntoChat.OS.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
                 await AsyncWait.EventuallyAsync(
                     async () =>

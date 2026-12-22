@@ -1,10 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Errors;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Errors;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Postgres.Tables.Signals;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -44,7 +44,7 @@ internal sealed partial class TableNeuron(
     private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
     private TablePlacement Pinned => State.Placement ?? TablePlacement.Shared;
 
-    protected override Task AdmitSynapse(DigitalBrain.Kernel.SynapseRequest request)
+    protected override Task AdmitSynapse(IntoChat.OS.Kernel.SynapseRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Subscriber.Brain != Id.Brain) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }

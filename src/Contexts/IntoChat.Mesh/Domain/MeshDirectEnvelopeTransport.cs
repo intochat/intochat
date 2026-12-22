@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Host.Mesh;
 
 namespace IntoChat.Mesh.Domain;
 

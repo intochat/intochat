@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.ComputeFabric.Domain;

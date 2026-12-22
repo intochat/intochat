@@ -1,6 +1,5 @@
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 

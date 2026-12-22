@@ -1,12 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -144,10 +141,10 @@ public sealed class ConversationDecouplingFacts
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
         public Task<ConversationView> Read(long? sinceRevision = null) => throw new NotSupportedException();
-        public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
+        public Task Invite(AccountId friend, BrainId? friendBrain = null, IntoChat.OS.Components.Role role = IntoChat.OS.Components.Role.Editor) => Task.CompletedTask;
         public Task RemoveMember(AccountId account) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
-        public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Units.PublishedView> Act(string screenType, string screenKey, IntoChat.OS.UI.Command command) => throw new NotSupportedException();
         public Task Here() => Task.CompletedTask;
         public Task Leave() => Task.CompletedTask;
         public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;

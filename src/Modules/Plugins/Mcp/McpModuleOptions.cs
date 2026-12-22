@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 
 namespace IntoChat.OS.Modules.Mcp;

@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI;

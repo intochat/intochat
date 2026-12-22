@@ -1,6 +1,5 @@
 using System.ComponentModel;
-using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Infrastructure.Workspace;
 

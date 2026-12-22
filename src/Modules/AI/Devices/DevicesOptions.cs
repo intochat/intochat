@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.Devices;

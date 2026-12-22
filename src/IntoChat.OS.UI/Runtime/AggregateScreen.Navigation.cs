@@ -1,8 +1,7 @@
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Units;
 using IntoChat.OS.UI.Dispatch;
 
 namespace IntoChat.OS.UI;
@@ -91,7 +90,7 @@ public abstract partial class AggregateScreenBase<TState>
     {
         if (departure.Force) { return true; }
         var guardRule = navigableFrom.CanNavigateFrom(departure);
-        if (guardRule is null || Rules.Judge("navigate-from", guardRule) is not { } rejected)
+        if (guardRule is null || IntoChat.OS.Rules.Rules.Judge("navigate-from", guardRule) is not { } rejected)
         {
             return true;
         }

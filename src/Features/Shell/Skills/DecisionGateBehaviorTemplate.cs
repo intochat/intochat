@@ -25,7 +25,7 @@ internal static class DecisionGateBehaviorTemplate
 
         return $$"""
         using System;
-        using DigitalBrain.Graph;
+        using IntoChat.OS.Graph;
         using IntoChat.OS.Modules.AI.Decisions;
         using IntoChat.OS.Modules.AI.Resonance;
         {{extraUsings}}

@@ -1,25 +1,19 @@
 using System.Reflection;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Components;
-using DigitalBrain.Graph;
-using DigitalBrain.Hosting;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Invocation;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.State;
-using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Hosting;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Strategies;
@@ -36,9 +30,7 @@ using IntoChat.OS.Modules.AI.Perception;
 using IntoChat.OS.Modules.AI.Pricing;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -49,8 +41,8 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI;
 
-[DigitalBrain.Modules.Module(ModuleName)]
-public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
+[IntoChat.OS.Modules.Module(ModuleName)]
+public sealed class AIModule : IntoChat.OS.Modules.Module, IHttpModule
 {
     public static Assembly? Contracts { get; } = typeof(IAgentContext).Assembly;
     public static IntegrationSchema[] Integrations => AiIntegrations.All;

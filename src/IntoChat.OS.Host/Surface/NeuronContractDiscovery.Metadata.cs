@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Host.Surface;
 

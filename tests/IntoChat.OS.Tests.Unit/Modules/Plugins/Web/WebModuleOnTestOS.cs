@@ -1,7 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Contracts;
-using DigitalBrain.Modules;
-using DigitalBrain.Testing;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Modules.Web;
 

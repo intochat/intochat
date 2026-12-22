@@ -1,12 +1,10 @@
 using System.Diagnostics;
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
@@ -195,6 +193,6 @@ internal static class ResonanceContextTelemetryHelper
         var proxies = turn?.ScopedServices?.GetService<INeuronProxies>();
         if (turn is null || proxies is null) { return null; }
         try { return proxies.Get<TContract>(new NeuronId(turn.Brain, neuronType, key)); }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
     }
 }

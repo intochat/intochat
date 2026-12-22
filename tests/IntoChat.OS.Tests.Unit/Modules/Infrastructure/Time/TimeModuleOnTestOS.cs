@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Time.Reminders;
 using IntoChat.OS.Modules.Time.Reminders.Signals;
 using IntoChat.OS.Modules.Time.Timers;
@@ -16,7 +16,7 @@ public sealed class TimeModuleOnTestOS : ModuleOnTestOSFacts<TimeModule>
         Assert.True(TimerNeuron.MaximumDelay > TimeSpan.FromDays(40));
         Assert.Equal(TimeSpan.FromSeconds(1), TimerNeuron.DefaultMinimumProductionPeriod);
         Assert.EndsWith(":Modules:time:Options:MinimumReminderPeriod", TimeModule.MinimumReminderPeriodKey, StringComparison.Ordinal);
-        Assert.Equal(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("time") + ":MinimumReminderPeriod", TimeModule.MinimumReminderPeriodKey);
+        Assert.Equal(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("time") + ":MinimumReminderPeriod", TimeModule.MinimumReminderPeriodKey);
     }
 
     [Fact]

@@ -1,23 +1,18 @@
 using IntoChat.OS.Tests;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Limits;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Testing;
-using DigitalBrain.Units;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps.Approvals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Xunit;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Approvals;
 
-[DigitalBrain.Modules.Module("test.approvals-facts")]
-public sealed class ApprovalsFactsModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module("test.approvals-facts")]
+public sealed class ApprovalsFactsModule : IntoChat.OS.Modules.Module
 {
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }
@@ -28,8 +23,8 @@ public interface IPlanRaiser
     Task Raise(string planId, ConfirmationAction action, string title, string body, string target);
 }
 
-[DigitalBrain.Neurons.Neuron(Alias), StatelessNeuron]
-public sealed class PlanRaiser(IConfirmations? confirmations = null) : DigitalBrain.Neurons.Neuron, IPlanRaiser
+[IntoChat.OS.Neurons.Neuron(Alias), StatelessNeuron]
+public sealed class PlanRaiser(IConfirmations? confirmations = null) : IntoChat.OS.Neurons.Neuron, IPlanRaiser
 {
     public const string Alias = "test.plan-raiser";
 
@@ -49,8 +44,8 @@ public interface IPlanResolver
 }
 
 // A neuron answering a plan through the inbox, as a flow step or a synapse would.
-[DigitalBrain.Neurons.Neuron(Alias), StatelessNeuron]
-public sealed class PlanResolver : DigitalBrain.Neurons.Neuron, IPlanResolver
+[IntoChat.OS.Neurons.Neuron(Alias), StatelessNeuron]
+public sealed class PlanResolver : IntoChat.OS.Neurons.Neuron, IPlanResolver
 {
     public const string Alias = "test.plan-resolver";
 

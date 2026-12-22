@@ -1,8 +1,8 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

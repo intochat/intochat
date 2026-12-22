@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.Postgres.Tables;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -77,7 +77,7 @@ public sealed class PostgresFaultInjectionFacts
     public async Task HealthCheckReturnsHealthyWithoutPingingWhenIntegrationIsUnconfigured()
     {
         var integrations = new FakeIntegrations(IntegrationStatus.Unconfigured);
-        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        var options = global::Microsoft.Extensions.Options.Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
         await using var registry = new PostgresSourceRegistry(integrations, options);
         var provider = new IntegrationPostgresProvider(registry, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgresProvider>.Instance);
         var healthCheck = new PostgresHosting.PostgresHealthCheck(provider, integrations);
@@ -91,7 +91,7 @@ public sealed class PostgresFaultInjectionFacts
     public async Task HealthCheckReturnsDegradedWithoutThrowingWhenIntegrationIsPartial()
     {
         var integrations = new FakeIntegrations(IntegrationStatus.Partial);
-        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        var options = global::Microsoft.Extensions.Options.Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
         await using var registry = new PostgresSourceRegistry(integrations, options);
         var provider = new IntegrationPostgresProvider(registry, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgresProvider>.Instance);
         var healthCheck = new PostgresHosting.PostgresHealthCheck(provider, integrations);
@@ -105,7 +105,7 @@ public sealed class PostgresFaultInjectionFacts
     public void RegistryDoesNotThrowOnConstructionWhenUnconfigured()
     {
         var integrations = new FakeIntegrations(IntegrationStatus.Unconfigured);
-        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        var options = global::Microsoft.Extensions.Options.Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
 
         // Instantiation must never throw even if unconfigured or unreachable
         var registry = new PostgresSourceRegistry(integrations, options);
@@ -116,7 +116,7 @@ public sealed class PostgresFaultInjectionFacts
     public async Task RegistryThrowsPostgresUnavailableExceptionOnFirstAccessWhenUnconfigured()
     {
         var integrations = new FakeIntegrations(IntegrationStatus.Unconfigured);
-        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        var options = global::Microsoft.Extensions.Options.Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
         var registry = new PostgresSourceRegistry(integrations, options);
 
         var ex = await Assert.ThrowsAsync<PostgresUnavailableException>(() => registry.Get(TablePlacement.Shared, TestContext.Current.CancellationToken));
@@ -127,7 +127,7 @@ public sealed class PostgresFaultInjectionFacts
     public async Task RegistryThrowsPostgresUnavailableExceptionWhenHandleReadThrowsNpgsqlException()
     {
         var integrations = new FaultyIntegrations(new NpgsqlException("Connection refused"));
-        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        var options = global::Microsoft.Extensions.Options.Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
         var registry = new PostgresSourceRegistry(integrations, options);
 
         var ex = await Assert.ThrowsAsync<PostgresUnavailableException>(() => registry.Get(TablePlacement.Shared, TestContext.Current.CancellationToken));
@@ -138,7 +138,7 @@ public sealed class PostgresFaultInjectionFacts
     public async Task RegistryDisposesSourcesOfASupersededRevision()
     {
         var integrations = new RotatingIntegrations();
-        var registry = new PostgresSourceRegistry(integrations, Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" }));
+        var registry = new PostgresSourceRegistry(integrations, global::Microsoft.Extensions.Options.Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" }));
         var ct = TestContext.Current.CancellationToken;
 
         var first = await registry.Get(TablePlacement.Shared, ct);

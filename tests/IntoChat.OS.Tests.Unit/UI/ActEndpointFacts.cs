@@ -1,12 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Flutter;
 using Microsoft.AspNetCore.Http;
-using Xunit;
 using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.UI;

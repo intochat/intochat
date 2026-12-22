@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Aspire.Journeys;
 

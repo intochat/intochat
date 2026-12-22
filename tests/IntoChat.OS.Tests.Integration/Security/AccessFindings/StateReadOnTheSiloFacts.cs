@@ -1,15 +1,13 @@
 using System.Buffers.Binary;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
 using Google.Protobuf;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Boot.Contracts;
 
@@ -97,7 +95,7 @@ public sealed class StateReadOnTheSiloFacts
         var edge = host.Services.GetRequiredService<EdgeAuthority>();
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(host.Scope))))
         {
-            await DigitalBrain.Runtime.Orleans.Hosting.SiloNeurons.Get<IFriends>(host.Services, FriendsDefaults.Id(host.Scope)).Mint();
+            await IntoChat.OS.Host.Orleans.SiloNeurons.Get<IFriends>(host.Services, FriendsDefaults.Id(host.Scope)).Mint();
         }
     }
 

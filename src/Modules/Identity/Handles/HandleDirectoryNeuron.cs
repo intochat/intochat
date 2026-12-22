@@ -1,4 +1,4 @@
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 
 namespace IntoChat.OS.Modules.Identity.Handles;
@@ -33,7 +33,7 @@ public sealed class HandleDirectoryNeuron : Neuron<HandleState>, IHandleDirector
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         if (Context.Caller is { } caller
-            && caller.Actor is not DigitalBrain.Access.Actor.Kernel
+            && caller.Actor is not IntoChat.OS.Access.Actor.Kernel
             && !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException(

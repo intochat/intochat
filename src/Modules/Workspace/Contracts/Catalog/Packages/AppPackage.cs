@@ -1,9 +1,8 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Components;
+using IntoChat.OS.Components;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Modules.Apps;

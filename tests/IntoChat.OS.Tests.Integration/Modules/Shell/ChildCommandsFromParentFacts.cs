@@ -1,11 +1,10 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
-using Xunit;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.Flutter.Tests;
 
@@ -60,7 +59,7 @@ public sealed class GuardProbeMeddlerScreen : Screen<GuardProbeState>
 }
 
 [Module("guard-probe")]
-public sealed class GuardProbeModule : DigitalBrain.Modules.Module
+public sealed class GuardProbeModule : IntoChat.OS.Modules.Module
 {
     public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
 }

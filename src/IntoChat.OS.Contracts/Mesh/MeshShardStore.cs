@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public sealed class MeshQuotaExceededException(string message) : InvalidOperationException(message);
 

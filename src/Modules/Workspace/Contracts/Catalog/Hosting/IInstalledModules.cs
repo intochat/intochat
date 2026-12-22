@@ -1,9 +1,9 @@
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Contracts.NeuronAlias("apps.installed-modules"), DigitalBrain.Contracts.DefaultNeuronType("apps.installed-modules")]
+[IntoChat.OS.Contracts.NeuronAlias("apps.installed-modules"), IntoChat.OS.Contracts.DefaultNeuronType("apps.installed-modules")]
 public interface IInstalledModules
 {
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<InstalledModule[]> List();
 }
 

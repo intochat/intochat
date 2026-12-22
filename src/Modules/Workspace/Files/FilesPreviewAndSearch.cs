@@ -1,8 +1,8 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Runtime.Http.Storage;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Host.Http.Storage;
 
 namespace IntoChat.OS.Modules.Apps;
 

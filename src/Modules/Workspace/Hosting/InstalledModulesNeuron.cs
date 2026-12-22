@@ -1,15 +1,14 @@
 using System.Text;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Components;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Workspace.DevBox;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
 [Neuron("apps.installed-modules")]
-internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IInstalledModules
+internal sealed class InstalledModulesNeuron : IntoChat.OS.Neurons.Neuron, IInstalledModules
 {
     public Task<InstalledModule[]> List() => Task.FromResult(ListModules());
 

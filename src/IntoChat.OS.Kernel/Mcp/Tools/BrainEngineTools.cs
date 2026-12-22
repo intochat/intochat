@@ -5,8 +5,6 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Serialization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

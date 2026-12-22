@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

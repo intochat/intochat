@@ -1,17 +1,14 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Testing.Orleans;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel;
@@ -492,7 +489,7 @@ public sealed class SandboxEndToEndIntegrationFacts
                 kernelClient = new HttpClient { BaseAddress = new Uri(kernelUrl, UriKind.Absolute) };
                 var presence = kernelApp.Services.GetRequiredService<IPresenceProof>();
                 kernelClient.DefaultRequestHeaders.Add(IntoChat.OS.Boot.Contracts.PresenceProof.HeaderName, presence.Token);
-                var scope = DigitalBrain.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+                var scope = IntoChat.OS.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
                 await AsyncWait.EventuallyAsync(
                     async () =>
@@ -628,5 +625,5 @@ public sealed class SandboxEndToEndIntegrationFacts
     }
 
     private static void DeleteDirectoryIfPresent(string path)
-        => DigitalBrain.Testing.TempDirectory.DeleteIfPresent(path);
+        => IntoChat.OS.Testing.TempDirectory.DeleteIfPresent(path);
 }

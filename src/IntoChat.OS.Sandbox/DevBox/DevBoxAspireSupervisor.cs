@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Sandbox.Wire;
 using Yarp.ReverseProxy.Forwarder;

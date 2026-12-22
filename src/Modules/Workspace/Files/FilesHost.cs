@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

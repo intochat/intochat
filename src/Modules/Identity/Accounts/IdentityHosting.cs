@@ -1,10 +1,9 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Identity.Authority;

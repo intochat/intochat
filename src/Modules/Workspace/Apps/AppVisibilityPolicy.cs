@@ -1,4 +1,4 @@
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;

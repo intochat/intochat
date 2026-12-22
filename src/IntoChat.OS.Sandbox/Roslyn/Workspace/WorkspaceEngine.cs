@@ -1,5 +1,4 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 

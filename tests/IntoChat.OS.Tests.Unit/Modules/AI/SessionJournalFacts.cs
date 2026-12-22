@@ -1,6 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
-using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Memory;
 
 namespace IntoChat.OS.Modules.AI.Tests.Unit;

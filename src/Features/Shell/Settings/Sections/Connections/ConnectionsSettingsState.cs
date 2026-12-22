@@ -1,7 +1,5 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Rules;
+using IntoChat.OS.Capabilities.Connections.Catalog;
 
 namespace IntoChat.OS.Apps.Settings.Sections;
 

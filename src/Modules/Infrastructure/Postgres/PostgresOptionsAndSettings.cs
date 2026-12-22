@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Options;
 using Npgsql;
 
 namespace IntoChat.OS.Modules.Postgres;

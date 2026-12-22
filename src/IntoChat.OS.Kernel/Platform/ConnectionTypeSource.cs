@@ -1,7 +1,5 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Kernel;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.Kernel;
 

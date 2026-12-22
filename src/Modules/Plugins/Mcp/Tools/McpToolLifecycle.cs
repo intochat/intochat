@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 

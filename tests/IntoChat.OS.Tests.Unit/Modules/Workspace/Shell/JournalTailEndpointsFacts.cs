@@ -1,15 +1,14 @@
 using System.Net;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Units;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using TestOS = DigitalBrain.Testing.TestOS;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -80,8 +79,8 @@ public sealed class JournalTailEndpointsFacts
     {
         public bool Allowed { get; set; }
 
-        public ValueTask<DigitalBrain.Capabilities.Identity.Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<DigitalBrain.Capabilities.Identity.Member?>(Allowed ? new DigitalBrain.Capabilities.Identity.Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner, DisplayName = principalId } : null);
+        public ValueTask<IntoChat.OS.Capabilities.Identity.Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IntoChat.OS.Capabilities.Identity.Member?>(Allowed ? new IntoChat.OS.Capabilities.Identity.Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = IntoChat.OS.Capabilities.Identity.MemberRole.Owner, DisplayName = principalId } : null);
     }
 
     private sealed class TestOSBrain(TestOS os) : INeuronProxies

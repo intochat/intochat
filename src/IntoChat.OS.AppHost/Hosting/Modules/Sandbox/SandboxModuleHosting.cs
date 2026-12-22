@@ -1,10 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 

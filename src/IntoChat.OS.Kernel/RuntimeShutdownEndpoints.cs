@@ -1,12 +1,8 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Host.Boot;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Routing;
 
 namespace IntoChat.OS.Kernel;
 

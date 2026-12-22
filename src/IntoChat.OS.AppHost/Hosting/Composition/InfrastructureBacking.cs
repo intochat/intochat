@@ -1,5 +1,4 @@
-using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.AppHost.Hosting.Modules.Secrets;
 using IntoChat.OS.Host.Cluster;
 using IntoChat.OS.Host.Configuration;

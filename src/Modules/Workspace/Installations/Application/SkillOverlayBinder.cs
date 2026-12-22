@@ -1,11 +1,8 @@
-using DigitalBrain;
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;

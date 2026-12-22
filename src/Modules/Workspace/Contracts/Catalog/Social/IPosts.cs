@@ -1,6 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.Social;
 

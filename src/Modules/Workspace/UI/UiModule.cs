@@ -1,9 +1,9 @@
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 
 namespace IntoChat.OS.Modules.UI;
 
-[DigitalBrain.Modules.Module(ModuleName)]
-public sealed class UiModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ModuleName)]
+public sealed class UiModule : IntoChat.OS.Modules.Module
 {
     internal const string ModuleName = "ui";
 

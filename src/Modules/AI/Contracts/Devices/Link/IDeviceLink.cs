@@ -1,6 +1,5 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
-using IntoChat.OS.Runtime;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 

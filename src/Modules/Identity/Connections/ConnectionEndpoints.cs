@@ -1,9 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Host.Http;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;

@@ -1,10 +1,9 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
 [Neuron("ai.runtime"), StatelessNeuron]
-internal sealed class AgentRuntimeNeuron : DigitalBrain.Neurons.Neuron, IAgentRuntime
+internal sealed class AgentRuntimeNeuron : IntoChat.OS.Neurons.Neuron, IAgentRuntime
 {
     public Task<AgentTurnOutcome> ExecuteConversationTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
         => Brain.Get<IAgentTurnEngine>(IAgentTurnEngine.DefaultKey).ExecuteTurnAsync(request, ct);

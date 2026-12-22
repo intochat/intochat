@@ -1,8 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.AI.Models;

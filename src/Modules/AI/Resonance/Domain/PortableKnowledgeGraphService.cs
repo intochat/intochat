@@ -1,9 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.Scripts;

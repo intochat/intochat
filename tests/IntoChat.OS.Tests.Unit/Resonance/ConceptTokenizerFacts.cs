@@ -1,12 +1,11 @@
 using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Host.Custody;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Resonance;
 

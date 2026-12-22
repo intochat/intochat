@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using System.Text;
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Entities;
 using IntoChat.OS.Modules.AI.Memory;
 

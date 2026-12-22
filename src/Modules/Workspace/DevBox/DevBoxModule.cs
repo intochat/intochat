@@ -1,6 +1,6 @@
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Invocation;
-using DigitalBrain.Modules;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -12,7 +12,7 @@ using Microsoft.Extensions.Hosting;
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
 [Module(ManifestName)]
-public sealed class DevBoxModule : DigitalBrain.Modules.Module
+public sealed class DevBoxModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "devbox";
 

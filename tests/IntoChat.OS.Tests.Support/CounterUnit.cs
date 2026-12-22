@@ -1,12 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.Flutter;
 

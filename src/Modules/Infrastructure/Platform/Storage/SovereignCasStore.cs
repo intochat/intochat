@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

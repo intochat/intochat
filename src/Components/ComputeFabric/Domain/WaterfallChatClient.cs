@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
 using Microsoft.Extensions.AI;

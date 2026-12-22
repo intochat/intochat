@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.Muncly;
 using IntoChat.Muncly.Screens;
 using IntoChat.OS.Apps.Settings;

@@ -1,4 +1,4 @@
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Catalog;

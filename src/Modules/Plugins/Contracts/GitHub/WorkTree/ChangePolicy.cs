@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Security;
 using System.Text.RegularExpressions;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 

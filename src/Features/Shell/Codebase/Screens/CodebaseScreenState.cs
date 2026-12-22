@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using DigitalBrain;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Session;
 

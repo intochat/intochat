@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Tests.Integration.Journeys;
@@ -107,7 +107,7 @@ public sealed class PostAudienceFacts
         await using var os = await Journey.Start(
             NeuronRuntimeKind.TestOS,
             fakes => fakes.Configure(services => services.AddSingleton<IFriendCheck>(
-                host => new YesWhile(everyone, new FriendsFriendCheck(host.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>())))),
+                host => new YesWhile(everyone, new FriendsFriendCheck(host.GetRequiredService<IntoChat.OS.Neurons.INeuronProxies>())))),
             Ct);
         var (alice, bob, mallory) = (os.Person("alice"), os.Person("bob"), os.Person("mallory"));
         await alice.Befriend(bob, Ct);

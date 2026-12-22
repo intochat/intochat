@@ -1,16 +1,15 @@
 using DigitalBrain;
 using IntoChat.OS.Host.Configuration;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Capabilities.Storage.Gating;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Gating;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Operations;
 using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
@@ -122,7 +121,7 @@ internal sealed partial class LocalCloudNeuron(
     private ConfinedDiskStorage Engine => new([new LocalRoot(RootId, Root())], operations, forPath: null, coordinator,
         ConfinedDiskShape.Workspace(State.MaxStorageBytes, WorkspaceNames.IsHiddenOrSecretSegment), _logger);
 
-    private StorageUploadSessions Uploads => _uploads ??= new(() => Engine, () => DigitalBrain.Access.UploadScope.Of(Context.Caller), Context.Time);
+    private StorageUploadSessions Uploads => _uploads ??= new(() => Engine, () => IntoChat.OS.Access.UploadScope.Of(Context.Caller), Context.Time);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {

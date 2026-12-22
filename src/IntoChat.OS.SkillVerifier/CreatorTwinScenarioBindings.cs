@@ -1,6 +1,6 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Testing.Bdd;
+using IntoChat.OS.Testing.Bdd;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using Microsoft.Extensions.Logging.Abstractions;

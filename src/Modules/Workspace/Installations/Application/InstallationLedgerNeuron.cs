@@ -1,7 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps.Installations;
 
 namespace IntoChat.OS.Modules.Apps;

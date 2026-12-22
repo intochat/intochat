@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;

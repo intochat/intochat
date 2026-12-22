@@ -3,12 +3,10 @@ using System.Text;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Workspace.Entities;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.CodeAnalysis;
@@ -46,6 +44,7 @@ internal sealed partial class InProcessRoslynCompiler : IBehaviorScriptCompiler
         global using System.Threading;
         global using System.Threading.Tasks;
         global using DigitalBrain;
+        global using IntoChat.OS;
         global using static DigitalBrainScriptBootstrap;
         """;
 
@@ -153,7 +152,7 @@ internal sealed partial class InProcessRoslynCompiler : IBehaviorScriptCompiler
         _ = typeof(ISourceControlEntity).Assembly;
         _ = typeof(IBrain).Assembly;
         _ = typeof(IBehaviorHost).Assembly;
-        _ = typeof(DigitalBrain.Graph.KnotModality).Assembly;
+        _ = typeof(IntoChat.OS.Graph.KnotModality).Assembly;
 
         var byName = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
         if (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is string tpa)

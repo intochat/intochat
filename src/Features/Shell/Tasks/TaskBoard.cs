@@ -1,4 +1,4 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps.Tasks;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 

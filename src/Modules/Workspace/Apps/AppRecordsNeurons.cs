@@ -1,7 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Apps.Signals;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
 
 namespace IntoChat.OS.Modules.Apps;
 

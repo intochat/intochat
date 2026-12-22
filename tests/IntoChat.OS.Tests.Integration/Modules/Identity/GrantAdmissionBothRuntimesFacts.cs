@@ -1,16 +1,14 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Grants;
 using IntoChat.OS.Modules.Postgres.Tables;
 using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Integration.Modules.Identity;
 

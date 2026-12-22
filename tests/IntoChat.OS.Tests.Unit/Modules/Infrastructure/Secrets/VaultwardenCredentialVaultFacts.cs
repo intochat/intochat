@@ -2,7 +2,6 @@ using System.Net;
 using System.Text;
 using IntoChat.OS.Modules.Infrastructure.Secrets;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.Secrets;
 

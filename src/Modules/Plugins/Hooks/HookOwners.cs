@@ -1,10 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Webhooks;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Orleans;
 
 namespace IntoChat.OS.Modules.Hooks;
 

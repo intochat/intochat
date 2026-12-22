@@ -1,6 +1,5 @@
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Cluster;
-using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Kernel.Composition.Cluster;
 
@@ -40,7 +39,7 @@ internal sealed class ClusterNeuron(IClusterMembershipFeed membership) : Neuron,
     }
 }
 
-[DigitalBrain.Contracts.NeuronAlias("orleans.cluster-membership-receiver"), DigitalBrain.Contracts.DefaultNeuronType("orleans.cluster")]
+[IntoChat.OS.Contracts.NeuronAlias("orleans.cluster-membership-receiver"), IntoChat.OS.Contracts.DefaultNeuronType("orleans.cluster")]
 public interface IClusterMembershipReceiver
 {
     Task MembershipChanged(Guid activation, ClusterSnapshot? snapshot);

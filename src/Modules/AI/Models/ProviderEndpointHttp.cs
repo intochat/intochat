@@ -1,5 +1,5 @@
 using System.ClientModel.Primitives;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using OpenAI;
 
 namespace IntoChat.OS.Modules.AI.Models;

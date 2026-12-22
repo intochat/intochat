@@ -1,10 +1,9 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Resonance;
 

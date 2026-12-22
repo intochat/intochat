@@ -1,5 +1,5 @@
-using DigitalBrain.Modules.Validation;
-using DigitalBrain.Rules;
+using IntoChat.OS.Modules.Validation;
+using IntoChat.OS.Rules;
 using MimeKit;
 
 namespace IntoChat.OS.Modules.Google.Gmail;

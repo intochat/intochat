@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.Logging;
 

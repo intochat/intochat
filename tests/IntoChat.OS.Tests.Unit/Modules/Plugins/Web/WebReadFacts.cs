@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.DependencyInjection;
 

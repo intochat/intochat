@@ -1,12 +1,11 @@
 using System.Reflection;
-using DigitalBrain.Access;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;
 

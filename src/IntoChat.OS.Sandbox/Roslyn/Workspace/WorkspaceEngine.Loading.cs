@@ -1,6 +1,3 @@
-using Microsoft.CodeAnalysis;
-using Microsoft.Extensions.Logging;
-
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
 internal sealed partial class WorkspaceEngine

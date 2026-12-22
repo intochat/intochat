@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;

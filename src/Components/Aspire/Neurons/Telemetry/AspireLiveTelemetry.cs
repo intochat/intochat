@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 
 namespace IntoChat.Aspire;
 

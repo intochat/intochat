@@ -1,8 +1,8 @@
-﻿using System.Collections.Concurrent;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Testing.Conformance.Storage;
+using System.Collections.Concurrent;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Testing.Conformance.Storage;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class FakeStorage(string label = "Fake storage", Quota? quota = null, ItemFlags flags = InMemoryStorage.AllFlags, TimeProvider? time = null)
     : InMemoryStorage(label, quota, flags, null, time, "fake"), IStorage

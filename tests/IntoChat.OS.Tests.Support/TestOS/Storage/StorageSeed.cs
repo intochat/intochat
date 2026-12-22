@@ -1,8 +1,8 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 
-namespace DigitalBrain.Testing.Conformance.Storage;
+namespace IntoChat.OS.Testing.Conformance.Storage;
 
 public sealed record SeedEntry(string Path, ItemKind Kind, ReadOnlyMemory<byte> Bytes);
 

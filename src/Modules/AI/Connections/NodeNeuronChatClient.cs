@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Connections;

@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Confirmation;
 using IntoChat.OS.Modules.Apps.Session;
 using Microsoft.Extensions.Logging;
 

@@ -1,8 +1,6 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using IntoChat.SystemLifecycle.Domain;

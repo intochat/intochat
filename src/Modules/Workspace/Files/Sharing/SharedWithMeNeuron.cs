@@ -1,7 +1,6 @@
-using DigitalBrain.Neurons;
-using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.State;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

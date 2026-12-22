@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Rules;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Rules;
 using IntoChat.Mesh;
-using IntoChat.OS.Contracts;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Infrastructure.Cloud;

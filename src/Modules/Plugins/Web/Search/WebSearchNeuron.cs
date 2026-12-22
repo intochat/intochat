@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;

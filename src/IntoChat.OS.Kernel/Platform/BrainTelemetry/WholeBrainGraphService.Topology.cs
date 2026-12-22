@@ -1,8 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.Apps;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;
 

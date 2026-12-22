@@ -1,6 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;

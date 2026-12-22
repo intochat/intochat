@@ -1,6 +1,6 @@
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
@@ -17,7 +17,7 @@ internal interface IGmailMailboxIndex
 [ExportableState]
 internal sealed record GmailMailboxIndexState { public string[] Keys { get; init; } = []; }
 
-[DigitalBrain.Signal("gmail.mailbox-index-changed")]
+[IntoChat.OS.Signal("gmail.mailbox-index-changed")]
 internal sealed record GmailMailboxIndexChanged(string[] Keys) : DigitalBrain.Signal;
 
 [Neuron(Type, State = "gmail-mailbox-index")]

@@ -1,8 +1,7 @@
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;

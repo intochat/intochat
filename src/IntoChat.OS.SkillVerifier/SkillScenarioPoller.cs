@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Bdd;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Bdd;
 using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.SkillVerifier;

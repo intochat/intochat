@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;

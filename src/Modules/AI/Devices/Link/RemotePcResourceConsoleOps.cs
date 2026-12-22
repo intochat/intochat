@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Confirmation;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 

@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 

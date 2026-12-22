@@ -1,8 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.Mesh.Domain;
 using IntoChat.Mesh.Neurons;
 using Microsoft.Extensions.Logging;

@@ -1,11 +1,10 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Models;

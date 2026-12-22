@@ -1,14 +1,13 @@
 using System.Collections.Concurrent;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Azure;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Vault;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Infrastructure.Secrets;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -116,7 +115,7 @@ public sealed class VaultBackendConformanceFacts
 
         var systemBrain = new BrainId("system");
         var vault = testOs.Get<IVault>(new NeuronId(systemBrain, IVault.Type, "alice"));
-        DigitalBrain.Capabilities.Secrets.SecretRef stored;
+        IntoChat.OS.Capabilities.Secrets.SecretRef stored;
         using (testOs.Edge.EnterKernel(systemBrain))
         {
             stored = await vault.Set("provider-c", "Provider C", "dummy-value-eee-eee");

@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Kernel.AspireServer;

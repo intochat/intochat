@@ -1,20 +1,17 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using DigitalBrain.Testing;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
 

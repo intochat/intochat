@@ -1,6 +1,5 @@
 using IntoChat.OS.Modules.Infrastructure.Storage;
 using Microsoft.Data.Sqlite;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Decentralized;
 

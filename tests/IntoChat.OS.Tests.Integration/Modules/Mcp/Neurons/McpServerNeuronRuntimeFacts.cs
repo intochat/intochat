@@ -1,5 +1,5 @@
 using IntoChat.OS.Tests;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Modules.Mcp.Tests.Integration;
 

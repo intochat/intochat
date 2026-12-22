@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed class FakeSet
 {

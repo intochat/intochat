@@ -124,6 +124,10 @@
     </ItemGroup>
   </Target>
   <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
+  </ItemGroup>
+  <ItemGroup>
     <Protobuf Include="Platform/neurons.proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

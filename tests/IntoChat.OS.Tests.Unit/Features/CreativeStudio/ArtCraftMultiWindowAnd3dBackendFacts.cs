@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Gallery;
@@ -12,7 +12,6 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.ArtCraft.Backends;
 using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Features.CreativeStudio;

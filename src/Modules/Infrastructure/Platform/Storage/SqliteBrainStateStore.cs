@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Strategies;
 using Microsoft.Data.Sqlite;
 

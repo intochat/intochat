@@ -1,18 +1,12 @@
-using System.Text.Json;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Http.Surface;
 using Google.Protobuf;
 using Grpc.Core;
-using IntoChat.OS.Kernel.Mcp;
 using IntoChat.OS.Kernel.Platform.BrainTelemetry;
 using IntoChat.OS.Kernel.Platform.Proto;
-using IntoChat.OS.Modules.Apps.Scripts;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using CallRequest = IntoChat.OS.Kernel.Platform.Proto.CallRequest;
 using ProtoSignalEnvelope = IntoChat.OS.Kernel.Platform.Proto.SignalEnvelope;
 

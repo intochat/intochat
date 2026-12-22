@@ -1,7 +1,6 @@
 using System.Buffers.Text;
-using System.Net.Http.Json;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Compute;
 using IntoChat.OS.Modules.Google.Auth;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;

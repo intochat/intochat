@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
 
@@ -39,7 +37,7 @@ internal sealed partial class FileAttachmentStore
 {
     private readonly string _rootDir;
     private readonly TimeProvider _clock;
-    private readonly DigitalBrain.State.IBrainCasStore? _cas;
+    private readonly IntoChat.OS.State.IBrainCasStore? _cas;
     private readonly bool _inMemoryOnly;
     private readonly ConcurrentDictionary<string, StoredAttachmentMetadata> _memoryMeta = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte[]> _fallbackMemoryBlobs = new(StringComparer.Ordinal);
@@ -47,7 +45,7 @@ internal sealed partial class FileAttachmentStore
     public FileAttachmentStore(
         IConfiguration? configuration = null,
         TimeProvider? clock = null,
-        DigitalBrain.State.IBrainCasStore? cas = null)
+        IntoChat.OS.State.IBrainCasStore? cas = null)
         : this(
             ResolveRootDirectory(configuration),
             clock,
@@ -59,7 +57,7 @@ internal sealed partial class FileAttachmentStore
     internal FileAttachmentStore(
         string rootDir,
         TimeProvider? clock = null,
-        DigitalBrain.State.IBrainCasStore? cas = null,
+        IntoChat.OS.State.IBrainCasStore? cas = null,
         bool inMemoryOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDir);

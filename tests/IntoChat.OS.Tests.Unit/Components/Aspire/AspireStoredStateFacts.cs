@@ -1,7 +1,6 @@
 using System.Reflection;
 using IntoChat.Aspire;
 using IntoChat.OS.Host.Kernel;
-using Orleans;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 

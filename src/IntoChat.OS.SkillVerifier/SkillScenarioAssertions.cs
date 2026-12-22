@@ -1,9 +1,8 @@
-using DigitalBrain.Kernel;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Bdd;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Bdd;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 

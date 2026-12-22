@@ -1,18 +1,13 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
-using DigitalBrain.Brains;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Tests.Support;
 using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
-using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Aspire;

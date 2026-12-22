@@ -1,4 +1,4 @@
-namespace DigitalBrain.Capabilities.Mesh;
+namespace IntoChat.OS.Capabilities.Mesh;
 
 public enum ShardProtectionMode
 {

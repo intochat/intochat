@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Contracts;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
@@ -142,7 +141,7 @@ public interface IConversation
     Task Pin(string screenType, string screenKey = "default");
 
     [Shared]
-    Task<PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command);
+    Task<PublishedView> Act(string screenType, string screenKey, IntoChat.OS.UI.Command command);
 
     [Shared, ReadOnlyCall]
     Task Here();

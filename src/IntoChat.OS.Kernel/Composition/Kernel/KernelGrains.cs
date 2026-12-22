@@ -1,14 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.State;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Kernel.Composition.Kernel;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using CompositionKernel = IntoChat.OS.Kernel.Composition.Kernel.OsKernel;
 using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;

@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using IntoChat.ComputeFabric;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.ComputeFabric.Domain;
 using IntoChat.ComputeFabric.Domain.Backends;
 using IntoChat.OS.Host.Devices;

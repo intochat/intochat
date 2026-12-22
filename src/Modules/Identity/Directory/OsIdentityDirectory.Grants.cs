@@ -1,7 +1,6 @@
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Rules;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -57,7 +56,7 @@ public sealed partial class OsIdentityDirectory
         return BrainAuthorityDecisions.Authorize(caller, request, ReadAuthorizationSnapshotAsync);
     }
 
-    private async Task<DigitalBrain.Identity.Local.Directory.DirectoryBrainSnapshot> ReadAuthorizationSnapshotAsync(string brain, string grantsBrain)
+    private async Task<IntoChat.OS.Host.Directory.DirectoryBrainSnapshot> ReadAuthorizationSnapshotAsync(string brain, string grantsBrain)
     {
         var snapshot = await AsPlatform(() => Directory.SnapshotOf(brain)).ConfigureAwait(false);
         if (!string.Equals(grantsBrain, brain, StringComparison.Ordinal))

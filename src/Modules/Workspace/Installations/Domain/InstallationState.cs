@@ -19,7 +19,7 @@ public sealed record InstallationChange(
     [property: Id(4)] string? Version = null,
     [property: Id(5)] string? Digest = null);
 
-[DigitalBrain.Signal("apps.installation-changed")]
+[IntoChat.OS.Signal("apps.installation-changed")]
 public sealed record InstallationChanged(
     CapabilityRef Id,
     CapabilityKind Kind,
@@ -28,7 +28,7 @@ public sealed record InstallationChanged(
     string? CasHash,
     string? Version = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("apps.installation-faulted")]
+[IntoChat.OS.Signal("apps.installation-faulted")]
 public sealed record InstallationFaulted(
     CapabilityRef Id,
     CapabilityKind Kind,

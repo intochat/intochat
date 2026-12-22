@@ -1,11 +1,7 @@
-using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Web;
-using IntoChat.OS.UI;
-using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings.Model
 {

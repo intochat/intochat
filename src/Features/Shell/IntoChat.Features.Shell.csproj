@@ -17,6 +17,8 @@
     <AdditionalFiles Include="**/*.spec.md" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>

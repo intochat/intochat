@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -7,7 +7,7 @@ public sealed record InoDataState(string? ConnectedDatabase, InoCard[] Charts)
     public InoDataState() : this(null, []) { }
 }
 
-[DigitalBrain.Signal("ino.data.changed")]
+[IntoChat.OS.Signal("ino.data.changed")]
 public sealed record InoDataChanged(long Revision) : DigitalBrain.Signal;
 
 [NeuronAlias("data", Formerly = ["ino.data", "IntoChat.OS.Modules.Apps.IInoData"]), DefaultNeuronType("ino.data"), DefaultNeuronKey(DefaultKey)]
@@ -19,6 +19,6 @@ public interface IData
 
     Task<InoToolResult> Chart(string spec);
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     Task<InoDataState> Read();
 }

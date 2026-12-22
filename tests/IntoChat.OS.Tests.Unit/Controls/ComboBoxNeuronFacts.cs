@@ -1,5 +1,5 @@
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;

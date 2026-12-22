@@ -1,7 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Units;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Units;
 
 namespace IntoChat.OS.Modules.Apps.Approvals;
 

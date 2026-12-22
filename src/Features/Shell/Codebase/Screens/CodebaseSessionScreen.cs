@@ -1,12 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.Apps.Session;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.Modules.Workspace.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

@@ -14,7 +14,7 @@ public sealed record FolderEntry(
     [property: Id(3)] long SizeBytes,
     [property: Id(4)] DateTimeOffset ModifiedUtc);
 
-[DigitalBrain.Signal("windows.file-changed")]
+[IntoChat.OS.Signal("windows.file-changed")]
 public sealed record FileChanged(
     string Slot,
     string Kind,
@@ -71,7 +71,7 @@ public sealed record NotificationItem(
     [property: Id(9)] DateTimeOffset CreatedUtc,
     [property: Id(10)] DateTimeOffset? ReadUtc);
 
-[DigitalBrain.Signal("notifications.sent")]
+[IntoChat.OS.Signal("notifications.sent")]
 public sealed record NotificationSent(
     string NotificationId,
     string SourceApp,

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Link;
 
 namespace IntoChat.OS.Modules.Devices.Link.Tests.Unit;
 

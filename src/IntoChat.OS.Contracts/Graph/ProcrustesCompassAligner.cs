@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 public sealed class ProcrustesCompassAligner
 {

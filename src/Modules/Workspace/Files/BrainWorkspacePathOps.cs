@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 using IntoChat.OS.Host.Primitives;
 using Polly;
 

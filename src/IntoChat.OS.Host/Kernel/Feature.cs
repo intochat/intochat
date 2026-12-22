@@ -1,5 +1,3 @@
-using DigitalBrain.Kernel;
-
 namespace IntoChat.OS.Host.Kernel;
 
 [GenerateSerializer, Alias("kernel.feature")]

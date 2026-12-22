@@ -1,11 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Modules.Flutter.Screens;
-using TestOS = DigitalBrain.Testing.TestOS;
-using Xunit;
+using TestOS = IntoChat.OS.Testing.TestOS;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -87,7 +86,7 @@ public sealed class ScreenActThroughParentFacts
         await os.Idle();
 
         Assert.False(stale.Accepted);
-        Assert.Contains(DigitalBrain.Units.ActivationRefusedException.Stale, stale.Message, StringComparison.Ordinal);
+        Assert.Contains(IntoChat.OS.Units.ActivationRefusedException.Stale, stale.Message, StringComparison.Ordinal);
         Assert.True(current.Accepted, current.Message);
         var submitted = Assert.Single(os.Journal(Brain).Signals(thread).Select(entry => entry.Signal).OfType<Submitted>());
         Assert.Equal("again", submitted.Values["text"]);
@@ -104,7 +103,7 @@ public sealed class ScreenActThroughParentFacts
         var acted = await Directory(os).Act("slotdemo", "conversation/nothing-here");
 
         Assert.False(acted.Accepted);
-        Assert.Contains(DigitalBrain.Units.ActivationRefusedException.UnknownNode, acted.Message, StringComparison.Ordinal);
+        Assert.Contains(IntoChat.OS.Units.ActivationRefusedException.UnknownNode, acted.Message, StringComparison.Ordinal);
     }
 
     private static IScreenDirectory Directory(TestOS os)

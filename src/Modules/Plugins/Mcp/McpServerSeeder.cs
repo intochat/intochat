@@ -1,8 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using IntoChat.OS.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Plugins;
 using Microsoft.Extensions.DependencyInjection;

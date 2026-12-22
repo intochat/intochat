@@ -84,7 +84,7 @@ public sealed class NginxProxyFacts(NginxProxyFacts.Fixture fixture) : IClassFix
             }
             finally
             {
-                DigitalBrain.Testing.TempDirectory.DeleteIfPresent(TempDir);
+                IntoChat.OS.Testing.TempDirectory.DeleteIfPresent(TempDir);
             }
         }
     }

@@ -1,15 +1,12 @@
 using DigitalBrain;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.Aspire.Screens;
-using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
 using Microsoft.Extensions.Configuration;
 using Orleans.Configuration;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.AI.Resonance;
 

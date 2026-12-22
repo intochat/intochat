@@ -140,7 +140,7 @@ internal static partial class SkillPackagerHelpers
             if (!zettels.Any(z => string.Equals(z.KnotId, zettelId, StringComparison.OrdinalIgnoreCase) || string.Equals(z.EnvironmentAnchor, screenAnchor, StringComparison.OrdinalIgnoreCase)))
             {
                 zettels.Add(new(zettelId, $"{(hasSpecRef ? "ComposedViewSpec" : "DynamicScreen")} screen '{screenKey}' for {title}: {summary}",
-                    DigitalBrain.Graph.KnotModality.StablePattern, screenAnchor, [skillAnchor, screenAnchor], 0.96f));
+                    IntoChat.OS.Graph.KnotModality.StablePattern, screenAnchor, [skillAnchor, screenAnchor], 0.96f));
             }
             var ruleId = $"rule:screen:{SanitizeFilePart(screenKey)}";
             if (!rules.Any(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase)))

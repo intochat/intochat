@@ -1,11 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Kernel;
 
 namespace IntoChat.OS.Tests.Unit;
 

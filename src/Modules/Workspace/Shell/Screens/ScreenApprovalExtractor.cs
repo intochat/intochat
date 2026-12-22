@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Confirmation;
+using IntoChat.OS.Confirmation;
 using IntoChat.OS.Modules.Apps.Approvals;
 using Microsoft.Extensions.Logging;
 

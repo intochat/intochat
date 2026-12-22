@@ -1,6 +1,7 @@
 using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using IntoChat.OS.Host.Kernel;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orleans.Serialization;
 
-namespace DigitalBrain.Runtime.Orleans.Hosting;
+namespace IntoChat.OS.Host.Orleans;
 
 public static class IntoChatDigitalBrainRuntimeExtensions
 {
@@ -100,7 +101,7 @@ public static class IntoChatDigitalBrainRuntimeExtensions
             var grainFactory = sp.GetService<IGrainFactory>();
             var codec = sp.GetService<OrleansJsonCodec>();
             var signalStream = sp.GetService<ISignalStream>();
-            var heldSynapses = sp.GetService<DigitalBrain.Kernel.IHeldSynapses>();
+            var heldSynapses = sp.GetService<IntoChat.OS.Kernel.IHeldSynapses>();
             if (grainFactory is not null && codec is not null)
             {
                 return new OrleansDigitalBrainNeuronInvoker(grainFactory, codec, signalStream, heldSynapses);

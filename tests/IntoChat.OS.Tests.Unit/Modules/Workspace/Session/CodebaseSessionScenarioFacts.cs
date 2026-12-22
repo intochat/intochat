@@ -1,9 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Scenarios;
-using DigitalBrain.UI;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Scenarios;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Codebase;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Modules.AI.Memory;

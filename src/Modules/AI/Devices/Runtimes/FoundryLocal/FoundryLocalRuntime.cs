@@ -1,4 +1,3 @@
-using System.ClientModel;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using IntoChat.OS.Host.Devices;
@@ -7,7 +6,6 @@ using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices;
 

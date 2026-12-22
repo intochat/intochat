@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.State;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Scripts;

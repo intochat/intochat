@@ -8,6 +8,8 @@
     <Description>The AI context's published contracts: agents, memory, models, inference, media, voice, devices, device link, enrollment and connected-compute routing.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <!-- KnownModels is generated from the one model catalog (ModelsGenerator). -->

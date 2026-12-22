@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;

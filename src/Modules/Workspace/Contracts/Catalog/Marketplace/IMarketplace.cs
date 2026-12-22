@@ -1,6 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Graph;
-using Orleans;
+using IntoChat.OS.Access;
+using IntoChat.OS.Graph;
 using Orleans.Concurrency;
 using Orleans.Metadata;
 

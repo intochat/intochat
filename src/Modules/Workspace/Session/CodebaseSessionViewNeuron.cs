@@ -1,4 +1,3 @@
-using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps.Session;
 
 namespace IntoChat.OS.Modules.Workspace.Session;

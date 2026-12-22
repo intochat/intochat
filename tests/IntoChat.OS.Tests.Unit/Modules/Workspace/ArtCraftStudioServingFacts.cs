@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;

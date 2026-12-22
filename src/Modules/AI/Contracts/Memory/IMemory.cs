@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -23,7 +23,7 @@ public sealed record MemoryExpansion(string Ref, string Scope, string Kind, stri
 public sealed record MemoryTranscriptEntry(string EntryId, string Speaker, DateTimeOffset At, string Text);
 public sealed record MemoryTranscript(string ConversationId, string TurnId, MemoryTranscriptEntry[] Entries, bool Truncated);
 
-[DigitalBrain.Signal("ai.memory.changed")]
+[IntoChat.OS.Signal("ai.memory.changed")]
 public sealed record MemoryChanged(long Revision, int EpisodeCount, int FactCount) : DigitalBrain.Signal
 {
     public int NoteCount { get; init; }

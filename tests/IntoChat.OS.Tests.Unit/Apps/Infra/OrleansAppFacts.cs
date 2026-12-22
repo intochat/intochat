@@ -2,18 +2,13 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
-using IntoChat.OS.Apps;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.DevUI;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI;
-using IntoChat.OS.UI;
-using Xunit;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Infra;
 
@@ -37,7 +32,7 @@ public sealed class OrleansAppFacts
             .ToArray();
         Assert.Empty(devUiFields);
 
-        var manifest = DigitalBrain.Components.ComponentManifests.All.Single(m => m.Id.Value == "app.devui");
+        var manifest = IntoChat.OS.Components.ComponentManifests.All.Single(m => m.Id.Value == "app.devui");
         Assert.Equal("Developer", manifest.Face?.Category);
     }
 
@@ -94,7 +89,7 @@ public sealed class OrleansAppFacts
         Assert.Contains("/orleans#/silos", silosView!.View.GetRawText(), StringComparison.Ordinal);
 
         var grainArgsJson = JsonSerializer.Serialize(
-            new BrowserNavArgs(GrainFilter: "DigitalBrain.Neurons.AgentNeuron"),
+            new BrowserNavArgs(GrainFilter: "IntoChat.OS.Neurons.AgentNeuron"),
             RuntimeProtocol.OptionsFor(typeof(BrowserNavArgs)));
         await screen.Request(new UiNavigateTo(
             ArgsJson: grainArgsJson,
@@ -104,8 +99,8 @@ public sealed class OrleansAppFacts
 
         var grainView = await screen.Open();
         var grainWire = grainView!.View.GetRawText();
-        Assert.Contains("/orleans#/grains/DigitalBrain.Neurons.AgentNeuron", grainWire, StringComparison.Ordinal);
-        Assert.Contains("Grain: DigitalBrain.Neurons.AgentNeuron", grainWire, StringComparison.Ordinal);
+        Assert.Contains("/orleans#/grains/IntoChat.OS.Neurons.AgentNeuron", grainWire, StringComparison.Ordinal);
+        Assert.Contains("Grain: IntoChat.OS.Neurons.AgentNeuron", grainWire, StringComparison.Ordinal);
         Assert.Contains("\"transition\":\"fade-through\"", grainWire, StringComparison.Ordinal);
 
         var badGrainJson = JsonSerializer.Serialize(
@@ -115,13 +110,13 @@ public sealed class OrleansAppFacts
         await os.Idle();
         var badGrainWire = (await screen.Open())!.View.GetRawText();
         Assert.Contains("invalid_grain_filter", badGrainWire, StringComparison.Ordinal);
-        Assert.Contains("/orleans#/grains/DigitalBrain.Neurons.AgentNeuron", badGrainWire, StringComparison.Ordinal);
+        Assert.Contains("/orleans#/grains/IntoChat.OS.Neurons.AgentNeuron", badGrainWire, StringComparison.Ordinal);
 
         await screen.Click("devui:clear-filter");
         await os.Idle();
         var clearedWire = (await screen.Open())!.View.GetRawText();
         Assert.Contains("/orleans#/grains", clearedWire, StringComparison.Ordinal);
-        Assert.DoesNotContain("/orleans#/grains/DigitalBrain.Neurons.AgentNeuron", clearedWire, StringComparison.Ordinal);
+        Assert.DoesNotContain("/orleans#/grains/IntoChat.OS.Neurons.AgentNeuron", clearedWire, StringComparison.Ordinal);
 
         var installed = await os.Install<DevUiApp>();
         Assert.True(await installed.App.TryNavigateFromAsync(new NavigationDeparture("app.engineer"), Ct));

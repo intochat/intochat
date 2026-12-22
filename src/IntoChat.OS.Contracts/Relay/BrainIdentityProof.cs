@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public static class GenesisBrainId
 {

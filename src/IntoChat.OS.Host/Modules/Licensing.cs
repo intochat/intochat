@@ -1,4 +1,4 @@
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Host.Modules;

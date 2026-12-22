@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -126,7 +125,7 @@ public static class ServiceDefaultsExtensions
             .AddMeter("Microsoft.Extensions.AI")
             .AddMeter("Microsoft.Extensions.AI.*")
             .AddMeter("Microsoft.Orleans")
-            .AddMeter(DigitalBrain.Access.AuthorityShadow.MeterName);
+            .AddMeter(IntoChat.OS.Access.AuthorityShadow.MeterName);
 
     private static void ConfigureTracing<TBuilder>(TBuilder builder, TracerProviderBuilder tracing, Sampler sampler)
         where TBuilder : IHostApplicationBuilder
@@ -136,7 +135,7 @@ public static class ServiceDefaultsExtensions
             .AddSource(builder.Environment.ApplicationName)
             .AddSource(ProductTelemetryPrefix)
             .AddSource($"{ProductTelemetryPrefix}.*")
-            .AddSource("DigitalBrain.Signals")
+            .AddSource("IntoChat.OS.Signals")
             .AddSource("Experimental.Microsoft.Extensions.AI")
             .AddSource("Experimental.Microsoft.Extensions.AI.*")
             .AddSource("Microsoft.Extensions.AI")

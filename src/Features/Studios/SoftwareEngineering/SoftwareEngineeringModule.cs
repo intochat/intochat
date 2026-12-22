@@ -1,5 +1,5 @@
-using DigitalBrain.Invocation;
-using DigitalBrain.Modules;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Modules;
 using IntoChat.Features.Studios.Shared;
 using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -7,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.SoftwareEngineering;
 
-[DigitalBrain.Modules.Module(ManifestName)]
-public sealed class SoftwareEngineeringModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ManifestName)]
+public sealed class SoftwareEngineeringModule : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "software-engineering";
 

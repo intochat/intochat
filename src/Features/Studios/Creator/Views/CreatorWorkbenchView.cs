@@ -1,7 +1,6 @@
 using System.Globalization;
-using DigitalBrain.UI;
-using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.UI;
+using IntoChat.OS.Modules.Behaviors;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Creator;

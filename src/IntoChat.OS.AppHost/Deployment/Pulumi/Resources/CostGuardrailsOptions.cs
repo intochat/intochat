@@ -1,8 +1,7 @@
-using Pulumi;
 using Pulumi.AzureNative.Authorization;
 using Pulumi.AzureNative.Consumption;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record CostGuardrailsOptions
 {

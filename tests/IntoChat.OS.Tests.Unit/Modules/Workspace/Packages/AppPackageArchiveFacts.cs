@@ -100,7 +100,7 @@ public sealed class AppPackageArchiveFacts
         Assert.Equal(0, host.MountCount);
 
         // 2. Disallowed executable file rejected
-        var exeZipBytes = BuildRawZip(("payload.exe", "MZ"), ("Unit.cs", "[DigitalBrain.State(\"bad\")] public record S;"));
+        var exeZipBytes = BuildRawZip(("payload.exe", "MZ"), ("Unit.cs", "[IntoChat.OS.State(\"bad\")] public record S;"));
         var exeResult = await AppPackageArchive.ImportZipAsync(exeZipBytes, host, ct: Ct);
         Assert.False(exeResult.Succeeded);
         Assert.Equal(0, host.MountCount);

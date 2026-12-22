@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
-using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Testing.Conformance.Storage;
 using IntoChat.OS.Kernel.Composition.Capabilities;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Capabilities;

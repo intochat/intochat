@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using DigitalBrain.Cryptography;
+using IntoChat.OS.Cryptography;
 using IntoChat.OS.Host.Custody.Tpm2;
 
 namespace IntoChat.OS.Tests.Integration.Custody;

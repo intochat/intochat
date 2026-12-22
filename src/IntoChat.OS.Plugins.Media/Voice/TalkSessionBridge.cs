@@ -1,15 +1,13 @@
 using System.Net.WebSockets;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;

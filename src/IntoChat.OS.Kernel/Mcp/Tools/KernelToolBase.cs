@@ -1,8 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;

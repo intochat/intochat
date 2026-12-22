@@ -1,8 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using Orleans;
-using Orleans.Runtime;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
 
 namespace IntoChat.OS.Host.Runtime;
 

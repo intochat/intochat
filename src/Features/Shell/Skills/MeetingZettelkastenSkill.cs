@@ -1,4 +1,4 @@
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Apps.Skills;
@@ -55,7 +55,7 @@ internal static class MeetingZettelkastenSkill
     private static string BuildCallAndOnboardingDistillerScript() => """
         using System;
         using DigitalBrain;
-        using DigitalBrain.Graph;
+        using IntoChat.OS.Graph;
         using IntoChat.OS.Modules.AI.Memory;
         using IntoChat.OS.Modules.AI.Resonance;
         using IntoChat.OS.Modules.Flutter.Conversations;

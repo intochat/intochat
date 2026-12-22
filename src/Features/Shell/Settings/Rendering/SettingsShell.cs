@@ -1,7 +1,5 @@
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings;

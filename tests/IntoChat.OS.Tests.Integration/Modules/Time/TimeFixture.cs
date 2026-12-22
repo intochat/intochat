@@ -1,4 +1,4 @@
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 [assembly: AssemblyFixture(typeof(IntoChat.OS.Modules.Time.Tests.TimeFixture))]

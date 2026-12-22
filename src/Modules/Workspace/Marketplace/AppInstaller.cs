@@ -1,10 +1,7 @@
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities;
 using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;

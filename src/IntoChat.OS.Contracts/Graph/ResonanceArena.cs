@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 public sealed class ResonanceArena(ResonanceParameters? parameters = null)
 {

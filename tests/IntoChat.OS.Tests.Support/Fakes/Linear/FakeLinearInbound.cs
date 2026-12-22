@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Linear;
 

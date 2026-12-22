@@ -1,13 +1,10 @@
 using System.IO.Compression;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Directory;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Host.Directory;
+using IntoChat.OS.Host.Vault;
+using IntoChat.OS.Invocation;
 using IntoChat.ComputeFabric.Domain;
 using IntoChat.ComputeFabric.Domain.Backends;
 using IntoChat.OS.Host.Client;
@@ -33,17 +30,11 @@ using IntoChat.OS.Modules.Identity.Hosting;
 using IntoChat.OS.Modules.Infrastructure.Secrets;
 using IntoChat.OS.OrleansHost;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.ResponseCompression;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
-using Orleans.Hosting;
 using Orleans.Serialization;
 using Orleans.Storage;
 
@@ -63,13 +54,13 @@ public static partial class ServerHostingExtensions
     {
         RuntimeProtocol.Register(KernelMcpJsonContext.Default);
         RuntimeProtocol.Register(BrainRelayJsonContext.Default);
-        RuntimeProtocol.Register(DigitalBrain.Capabilities.Mesh.MeshJsonContext.Default);
+        RuntimeProtocol.Register(IntoChat.OS.Capabilities.Mesh.MeshJsonContext.Default);
         _ = builder.Services.ConfigureHttpJsonOptions(static options =>
         {
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, KernelMcpJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(1, SandboxWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(2, SandboxEdgeJsonContext.Default);
-            options.SerializerOptions.TypeInfoResolverChain.Insert(3, DigitalBrain.Capabilities.Mesh.MeshJsonContext.Default);
+            options.SerializerOptions.TypeInfoResolverChain.Insert(3, IntoChat.OS.Capabilities.Mesh.MeshJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Add(RuntimeProtocol.Json.TypeInfoResolver!);
         });
     }
@@ -126,12 +117,12 @@ public static partial class ServerHostingExtensions
                 .Concat(modules.Select(static module => module.Type.Assembly))
                 .Concat(modules.Select(static module => module.Contracts).OfType<System.Reflection.Assembly>())
                 .Append(typeof(Signal).Assembly)
-                .Append(typeof(DigitalBrain.Brains.IBrain).Assembly)
+                .Append(typeof(IntoChat.OS.Brains.IBrain).Assembly)
                 .Append(typeof(IConnection).Assembly)
                 .Append(typeof(IConnectionRequests).Assembly)
                 .Distinct()
         ];
-        DigitalBrain.Capabilities.Http.Egress.AddEgressClient(builder.Services, ArtCraftWasmBundleManager.EgressClientName, DigitalBrain.Capabilities.Http.EgressPolicy.Public);
+        IntoChat.OS.Capabilities.Http.Egress.AddEgressClient(builder.Services, ArtCraftWasmBundleManager.EgressClientName, IntoChat.OS.Capabilities.Http.EgressPolicy.Public);
         builder.Services.TryAddSingleton<IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
         _ = builder.AddKernelCapabilities();
     }
@@ -170,7 +161,7 @@ public static partial class ServerHostingExtensions
     private static void RegisterSiloTelemetryAndCustody(ISiloBuilder silo, StartupPhaseTimings startupTimings)
     {
         silo.Services.TryAddSingleton<BrainActivityHub>();
-        _ = silo.Services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainActivityTap>(
+        _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Kernel.IBrainActivityTap>(
             static sp => sp.GetRequiredService<BrainActivityHub>()));
         silo.Services.TryAddSingleton<WholeBrainGraphService>();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(ServerHostingExtensions).Assembly));
@@ -200,7 +191,7 @@ public static partial class ServerHostingExtensions
     private static void ConfigureSandboxAndComputeServices(IHostApplicationBuilder builder)
     {
         _ = builder.Services.Configure<SandboxOptions>(
-            builder.Configuration.GetSection(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(SandboxOptions.SectionName)));
+            builder.Configuration.GetSection(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(SandboxOptions.SectionName)));
         _ = builder.Services.AddHttpClient("SandboxWorker");
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);

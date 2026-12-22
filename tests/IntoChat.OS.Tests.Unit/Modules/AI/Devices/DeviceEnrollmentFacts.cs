@@ -1,12 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Testing;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Identity.Codes;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Runtime;
 using IntoChat.OS.Tests;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -176,7 +174,7 @@ public sealed class DeviceEnrollmentFacts
 
         // A person as the edge stands them: the owner in their own brain, a member in anyone else's.
         public IDisposable AsPerson(string account, string? brain = null)
-            => TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            => TestEdge.Authority.Enter(IntoChat.OS.Testing.TestCallers.Stand(
                 TestEdge.Authority.Person(account, account, new BrainId(brain ?? account)),
                 brain is null || brain == account ? Standing.Owner : Standing.Member));
 
@@ -194,11 +192,11 @@ public sealed class DeviceEnrollmentFacts
             [
                 edge.VerifiedRemotePerson(brain, brain, here),
                 edge.RelayedPerson(brain, brain, here),
-                DigitalBrain.Testing.TestCallers.With(edge.Person(brain, brain, here), Standing.Owner, Agency.Delegated.Undeclared("flow")),
+                IntoChat.OS.Testing.TestCallers.With(edge.Person(brain, brain, here), Standing.Owner, Agency.Delegated.Undeclared("flow")),
                 edge.Person(brain, brain, here),
                 edge.ActingIn(edge.VerifiedRemotePerson(brain, brain, elsewhere), here),
                 edge.ActingIn(edge.RelayedPerson(brain, brain, elsewhere), here),
-                edge.ActingIn(DigitalBrain.Testing.TestCallers.Stand(edge.Person(brain, brain, elsewhere), Standing.Owner), here),
+                edge.ActingIn(IntoChat.OS.Testing.TestCallers.Stand(edge.Person(brain, brain, elsewhere), Standing.Owner), here),
             ];
         }
 

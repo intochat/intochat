@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 using IntoChat.Mesh;
 
 namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;

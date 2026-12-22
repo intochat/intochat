@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DigitalBrain.Invocation;
+namespace IntoChat.OS.Invocation;
 
 public static class BrainKeyRotationSigner
 {

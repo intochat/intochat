@@ -1,20 +1,16 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Broker;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Broker;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Connections;
 using IntoChat.OS.Modules.Identity.Directory;
 using IntoChat.OS.Modules.Identity.Secrets;
 using IntoChat.OS.Modules.LocalDisk;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using StorageV1 = DigitalBrain.Capabilities.Storage.IStorage;
+using StorageV1 = IntoChat.OS.Capabilities.Storage.IStorage;
 
 namespace IntoChat.OS.Kernel.Composition.Capabilities;
 
@@ -187,7 +183,7 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
         return true;
     }
 
-    private DigitalBrain.Access.EdgeAuthority Edge => services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>();
+    private IntoChat.OS.Access.EdgeAuthority Edge => services.GetRequiredService<IntoChat.OS.Access.EdgeAuthority>();
     private IConnectionRequests Requests(BrainId brain) => SiloNeurons.Get<IConnectionRequests>(plain, IConnectionRequests.Key(brain.Value));
 
     private StorageV1 BindStorage(string key, string connector, string? sandboxBadge = null)

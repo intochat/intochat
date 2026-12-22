@@ -1,7 +1,5 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Pipelines;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Release;
 using Microsoft.Extensions.Configuration;

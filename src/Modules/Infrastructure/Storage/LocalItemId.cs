@@ -1,6 +1,6 @@
 using System.Text;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.LocalDisk;

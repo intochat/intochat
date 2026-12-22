@@ -60,7 +60,7 @@ public static class PinVaultReceiverEndpoint
             return Path.Combine(resolvedHome.RootPath, "run", "pin-receiver.sock");
         }
 
-        if (Directory.Exists("/run/intochat"))
+        if (System.IO.Directory.Exists("/run/intochat"))
         {
             return "/run/intochat/pin-receiver.sock";
         }

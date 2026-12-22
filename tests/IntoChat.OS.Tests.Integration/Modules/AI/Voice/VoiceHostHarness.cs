@@ -1,20 +1,17 @@
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Modules.Configuration;
 #pragma warning disable MEAI001 // Integration test harness for MEAI voice endpoints.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Testing;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Testing.Orleans;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Composition.Machine;
-using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -173,7 +170,7 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
     }
 
     private static void TryDeleteDirectory(string path)
-        => DigitalBrain.Testing.TempDirectory.DeleteIfPresent(path);
+        => IntoChat.OS.Testing.TempDirectory.DeleteIfPresent(path);
 }
 
 internal sealed class StubVoiceClients : IVoiceClients

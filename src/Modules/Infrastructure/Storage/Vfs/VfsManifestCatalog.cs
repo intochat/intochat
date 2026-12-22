@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.LocalDisk;
 

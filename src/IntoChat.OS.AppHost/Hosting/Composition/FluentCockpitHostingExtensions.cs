@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using IntoChat.Mesh.Hosting;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Boot;

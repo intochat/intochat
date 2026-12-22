@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat.OS" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AdditionalFiles Include="**/*.spec.md" />
   </ItemGroup>
 

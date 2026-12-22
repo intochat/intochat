@@ -1,10 +1,8 @@
-using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
 using ContractState = IntoChat.OS.Modules.Flutter.Conversations.ConversationState;
 

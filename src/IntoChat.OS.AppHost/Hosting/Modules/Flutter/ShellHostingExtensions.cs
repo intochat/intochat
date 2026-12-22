@@ -1,4 +1,3 @@
-using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;

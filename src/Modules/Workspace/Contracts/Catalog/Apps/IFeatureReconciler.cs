@@ -1,6 +1,6 @@
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Contracts.NeuronAlias("apps.reconciler"), DigitalBrain.Contracts.DefaultNeuronType("apps.reconciler")]
+[IntoChat.OS.Contracts.NeuronAlias("apps.reconciler"), IntoChat.OS.Contracts.DefaultNeuronType("apps.reconciler")]
 public interface IFeatureReconciler
 {
     Task Reconcile(CancellationToken ct = default);

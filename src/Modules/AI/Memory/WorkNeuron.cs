@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using Orleans;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

@@ -1,4 +1,4 @@
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.UI;
 

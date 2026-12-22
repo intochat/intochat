@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Cryptography;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Cryptography;
+using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Host.Custody;
 
@@ -114,8 +114,8 @@ public sealed class LinuxUserKeyringCustody : IHostMasterKeyCustody
 
     private static void EnsureOwnerDirectory(string directory)
         => _ = OperatingSystem.IsWindows()
-            ? Directory.CreateDirectory(directory)
-            : Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            ? System.IO.Directory.CreateDirectory(directory)
+            : System.IO.Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
     private static void EnforceOwnerOnlyPermissions(string path)
     {

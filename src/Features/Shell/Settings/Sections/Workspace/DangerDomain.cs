@@ -1,10 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings.Sections;
 

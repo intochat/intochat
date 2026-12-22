@@ -171,12 +171,12 @@ public static class StorageEncryptionVerifier
 
     private static string? ReadMapperDmUuid(string mapperName)
     {
-        if (!Directory.Exists("/sys/block"))
+        if (!System.IO.Directory.Exists("/sys/block"))
         {
             return null;
         }
 
-        foreach (var dmDir in Directory.GetDirectories("/sys/block", "dm-*"))
+        foreach (var dmDir in System.IO.Directory.GetDirectories("/sys/block", "dm-*"))
         {
             var nameFile = Path.Combine(dmDir, "dm", "name");
             var uuidFile = Path.Combine(dmDir, "dm", "uuid");

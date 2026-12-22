@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Rules;
+using IntoChat.OS.Access;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;

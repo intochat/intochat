@@ -3,10 +3,9 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Rules;
+using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

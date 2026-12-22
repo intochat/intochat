@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Infrastructure.Workspace;

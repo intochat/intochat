@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Memory;

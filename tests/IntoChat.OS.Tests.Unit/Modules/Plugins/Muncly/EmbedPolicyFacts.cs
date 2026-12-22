@@ -1,5 +1,5 @@
 using System.Net;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.Muncly;
 using IntoChat.Muncly.Screens;
 using IntoChat.OS.Host.Configuration;

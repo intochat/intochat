@@ -1,11 +1,11 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Operations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.StaticFiles;
 
-namespace DigitalBrain.Runtime.Http.Storage;
+namespace IntoChat.OS.Host.Http.Storage;
 
 public sealed class StorageContentGateway(
     Func<BrainId, string, CancellationToken, Task<IStorage>> storageResolver,

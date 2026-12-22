@@ -1,10 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Components;
-using DigitalBrain.Neurons;
-using DigitalBrain.Operations;
-using DigitalBrain.State;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Components;
+using IntoChat.OS.Operations;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -203,7 +200,7 @@ internal sealed partial class FileSharesNeuron(IServiceProvider services, ILogge
     private async Task<T> Files<T>(Func<BrainWorkspaceFiles, Task<T>> work)
     {
         using var module = PersonActs.AsFilesModule(services, Id.Brain);
-        return await work(new BrainWorkspaceFiles(services.GetRequiredService<DigitalBrain.Capabilities.ICapabilityBroker>(), Id.Brain));
+        return await work(new BrainWorkspaceFiles(services.GetRequiredService<IntoChat.OS.Capabilities.ICapabilityBroker>(), Id.Brain));
     }
 
     private SharedEntry Entry(WorkspaceShare share, string path, Item item)

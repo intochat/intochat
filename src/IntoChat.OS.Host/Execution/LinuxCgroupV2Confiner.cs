@@ -1,5 +1,5 @@
 using System.Globalization;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -88,7 +88,7 @@ public static class LinuxCgroupV2Confiner
             return null;
         }
 
-        if (!Directory.Exists(cgroupRoot) || !File.Exists(Path.Combine(cgroupRoot, "cgroup.controllers")))
+        if (!System.IO.Directory.Exists(cgroupRoot) || !File.Exists(Path.Combine(cgroupRoot, "cgroup.controllers")))
         {
             return null;
         }
@@ -98,7 +98,7 @@ public static class LinuxCgroupV2Confiner
 
     internal static void TryRemoveCgroup(string cgroupPath, ILogger logger)
     {
-        if (string.IsNullOrWhiteSpace(cgroupPath) || !Directory.Exists(cgroupPath))
+        if (string.IsNullOrWhiteSpace(cgroupPath) || !System.IO.Directory.Exists(cgroupPath))
         {
             return;
         }
@@ -125,12 +125,12 @@ public static class LinuxCgroupV2Confiner
         try
         {
             var sliceDir = PathConfinement.ResolveUnder(cgroupRoot, SliceName, refuseLinks: true);
-            Directory.CreateDirectory(sliceDir);
+            System.IO.Directory.CreateDirectory(sliceDir);
             TryEnableSubtreeControllers(cgroupRoot, log);
             TryEnableSubtreeControllers(sliceDir, log);
 
             var leafDir = PathConfinement.ResolveUnder(sliceDir, sanitizedLeaf, refuseLinks: true);
-            Directory.CreateDirectory(leafDir);
+            System.IO.Directory.CreateDirectory(leafDir);
             WriteControllerLimits(leafDir, limits, log);
 
             var procsFile = PathConfinement.ResolveUnder(leafDir, "cgroup.procs", refuseLinks: true);
@@ -187,12 +187,12 @@ public static class LinuxCgroupV2Confiner
     {
         try
         {
-            if (!Directory.Exists(cgroupPath))
+            if (!System.IO.Directory.Exists(cgroupPath))
             {
                 return true;
             }
 
-            Directory.Delete(cgroupPath, recursive: false);
+            System.IO.Directory.Delete(cgroupPath, recursive: false);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

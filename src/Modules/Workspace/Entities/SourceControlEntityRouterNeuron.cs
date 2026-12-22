@@ -1,9 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.GitHub;
-using IntoChat.OS.Modules.Workspace.DevBox;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

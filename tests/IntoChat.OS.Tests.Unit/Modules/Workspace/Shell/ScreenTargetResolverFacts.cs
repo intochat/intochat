@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Screens;
@@ -130,7 +130,7 @@ public sealed class ScreenTargetResolverFacts
         public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
         public Task<Guid> CurrentBuildAttempt() => throw new NotSupportedException();
         public Task<string?> BuildFlow() => throw new NotSupportedException();
-        public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, DigitalBrain.Units.InstallStatus status, string sentence) => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, IntoChat.OS.Units.InstallStatus status, string sentence) => throw new NotSupportedException();
         public Task Progress(string state, string detail) => throw new NotSupportedException();
         public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
         public Task<AppBundle> Export() => throw new NotSupportedException();
@@ -150,10 +150,10 @@ public sealed class ScreenTargetResolverFacts
         public Task<DynamicScreenComposeResult> ComposeDsl(string dsl, string? screenId = null) => throw new NotSupportedException();
         public Task<DynamicScreenComposeResult> Fork(string sourceScreenId, string? newTitle = null, ComposedViewSpec? overrideSpec = null) => throw new NotSupportedException();
         public Task<ComposedViewSpec?> ReadSpec() => Task.FromResult(spec);
-        public Task<DigitalBrain.Units.PublishedView?> Open() => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
-        public Task<DigitalBrain.Units.PublishedView?> Read(string? alias = null) => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
+        public Task<IntoChat.OS.Units.PublishedView?> Open() => Task.FromResult<IntoChat.OS.Units.PublishedView?>(null);
+        public Task<IntoChat.OS.Units.PublishedView?> Read(string? alias = null) => Task.FromResult<IntoChat.OS.Units.PublishedView?>(null);
         public Task Request(string signal, System.Text.Json.JsonElement? args = null) => Task.CompletedTask;
-        public Task<DigitalBrain.Units.PublishedView?> ReadChild(string path) => Task.FromResult<DigitalBrain.Units.PublishedView?>(null);
-        public Task Dispatch(DigitalBrain.UI.Command command) => Task.CompletedTask;
+        public Task<IntoChat.OS.Units.PublishedView?> ReadChild(string path) => Task.FromResult<IntoChat.OS.Units.PublishedView?>(null);
+        public Task Dispatch(IntoChat.OS.UI.Command command) => Task.CompletedTask;
     }
 }

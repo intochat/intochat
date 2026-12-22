@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 

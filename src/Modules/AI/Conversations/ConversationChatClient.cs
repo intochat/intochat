@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using DigitalBrain;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Signals.Watch;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;

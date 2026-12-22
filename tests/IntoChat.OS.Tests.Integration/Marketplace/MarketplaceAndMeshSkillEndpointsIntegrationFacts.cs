@@ -5,9 +5,9 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Modules.Apps;
@@ -16,7 +16,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Orleans;
 
 namespace IntoChat.OS.Tests.Integration.Marketplace;
 

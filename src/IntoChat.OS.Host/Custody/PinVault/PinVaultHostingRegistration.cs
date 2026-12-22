@@ -43,11 +43,11 @@ public static class PinVaultHostingRegistration
     {
         ArgumentNullException.ThrowIfNull(services);
         RegisterServices(services, configuration);
-        services.TryAddSingleton<DigitalBrain.Capabilities.Secrets.ExternalSecretResolver>(ResolveFromCredentialVaults);
+        services.TryAddSingleton<IntoChat.OS.Capabilities.Secrets.ExternalSecretResolver>(ResolveFromCredentialVaults);
         return services;
     }
 
-    private static DigitalBrain.Capabilities.Secrets.ExternalSecretResolver ResolveFromCredentialVaults(IServiceProvider sp)
+    private static IntoChat.OS.Capabilities.Secrets.ExternalSecretResolver ResolveFromCredentialVaults(IServiceProvider sp)
         => async (referenceUri, ct) =>
         {
             var vaultRef = new VaultSecretRef(referenceUri);

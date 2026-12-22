@@ -1,5 +1,4 @@
 using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Client;
 

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.Aspire;
 
@@ -25,7 +25,7 @@ public sealed record AspireTelemetrySnapshot(
     int ErrorLogCount,
     int ErrorSpanCount);
 
-[DigitalBrain.Signal("aspire.telemetry.changed")]
+[IntoChat.OS.Signal("aspire.telemetry.changed")]
 public sealed record AspireTelemetryChanged(int LogCount, int TraceCount) : DigitalBrain.Signal;
 
 [NeuronAlias("aspire", Formerly = ["IntoChat.OS.Modules.Microsoft.Aspire.IAspire"]), DefaultNeuronType("aspire")]

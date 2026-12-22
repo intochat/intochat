@@ -1,11 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using SelectCommand = DigitalBrain.UI.Commands.Select;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using SelectCommand = IntoChat.OS.UI.Commands.Select;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;

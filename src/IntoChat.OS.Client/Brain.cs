@@ -1,10 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using Grpc.Core;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Polly;
 using ProtoSignalEnvelope = IntoChat.OS.Kernel.Platform.Proto.SignalEnvelope;

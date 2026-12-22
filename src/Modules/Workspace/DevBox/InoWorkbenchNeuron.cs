@@ -1,17 +1,13 @@
 using System.Collections.Concurrent;
 using System.Security;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;

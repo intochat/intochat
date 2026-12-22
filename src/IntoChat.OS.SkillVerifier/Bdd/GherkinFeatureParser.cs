@@ -1,7 +1,7 @@
 using Gherkin;
 using Gherkin.Ast;
 
-namespace DigitalBrain.Testing.Bdd;
+namespace IntoChat.OS.Testing.Bdd;
 
 internal static class GherkinFeatureParser
 {

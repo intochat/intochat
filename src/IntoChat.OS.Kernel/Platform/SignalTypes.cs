@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Kernel;
 
 namespace IntoChat.OS.Kernel.Platform;
 

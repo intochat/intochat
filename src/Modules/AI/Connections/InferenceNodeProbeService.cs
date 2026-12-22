@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Runtimes.OpenAiCompat;

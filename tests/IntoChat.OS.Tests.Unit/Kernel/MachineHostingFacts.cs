@@ -1,4 +1,4 @@
-using DigitalBrain.Identity.Local.Machine;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Kernel.Composition.Machine;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 internal static class ResonanceWavePropagator
 {

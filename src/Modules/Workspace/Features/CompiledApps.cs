@@ -1,7 +1,6 @@
 using System.Reflection;
-using DigitalBrain.Components;
+using IntoChat.OS.Components;
 using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Swarm;
 
 namespace IntoChat.OS.Modules.Apps;

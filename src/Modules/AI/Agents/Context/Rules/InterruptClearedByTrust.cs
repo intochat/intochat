@@ -1,4 +1,4 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;
 

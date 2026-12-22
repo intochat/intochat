@@ -1,16 +1,14 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.Sockets;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Onboarding;
 using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Tests;
 using IntoChat.OS.Tests.Support.Fakes.Devices;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -77,7 +75,7 @@ public sealed class DevicesOnboardingEndpointsFacts : IDisposable
 
     private static async Task<WebApplication> BuildTestAppAsync(int port, SubscriptionOnboardingProbe probe, IDevice device)
     {
-        var ownerCaller = DigitalBrain.Testing.TestCallers.Stand(TestEdge.Authority.Person("owner", "owner", new BrainId("owner")), Standing.Owner);
+        var ownerCaller = IntoChat.OS.Testing.TestCallers.Stand(TestEdge.Authority.Person("owner", "owner", new BrainId("owner")), Standing.Owner);
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
         builder.Services.AddSingleton(probe);

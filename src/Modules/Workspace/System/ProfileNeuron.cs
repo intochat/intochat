@@ -1,11 +1,10 @@
-using DigitalBrain.Components;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("os.profile")]
-public sealed partial class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans.IGrainFactory? grains = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
+[IntoChat.OS.Neurons.Neuron("os.profile")]
+public sealed partial class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans.IGrainFactory? grains = null) : IntoChat.OS.Neurons.Neuron<ProfileState>, IProfile
 {
     public Task<ProfileState> Read() => Task.FromResult(State);
 

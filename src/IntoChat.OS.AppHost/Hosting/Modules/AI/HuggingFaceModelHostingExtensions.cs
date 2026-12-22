@@ -1,6 +1,3 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-
 namespace IntoChat.OS.AppHost.Hosting.Modules.AI;
 
 public static class HuggingFaceModelHostingExtensions

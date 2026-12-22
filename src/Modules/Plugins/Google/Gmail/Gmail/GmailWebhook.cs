@@ -1,8 +1,8 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

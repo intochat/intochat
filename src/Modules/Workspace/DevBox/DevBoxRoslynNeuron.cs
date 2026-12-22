@@ -1,6 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Apps.DevBox;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;

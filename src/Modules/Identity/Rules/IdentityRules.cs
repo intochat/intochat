@@ -1,4 +1,4 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Modules.Identity.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.Rules;

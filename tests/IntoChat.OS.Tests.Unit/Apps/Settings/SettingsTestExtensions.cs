@@ -1,11 +1,10 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
-using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 using IntoChat.OS.UI;
+using IntoChat.OS.Units;
+using IntoChat.OS.Apps.Settings;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Settings;
 
@@ -14,7 +13,7 @@ internal static class SettingsTestExtensions
     public static TestOS RegisterSettingsSubScreens(this TestOS os) => os;
 
     public static TestOS RegisterConnectionCatalog(this TestOS os)
-        => os.Register<DigitalBrain.Capabilities.Connections.Catalog.ConnectionCatalogNeuron>();
+        => os.Register<IntoChat.OS.Capabilities.Connections.Catalog.ConnectionCatalogNeuron>();
 
     public static string NormalizeChildTargetPath(string targetPath)
     {
@@ -68,7 +67,7 @@ internal static class SettingsTestExtensions
         var b = brain ?? new BrainId("local");
         var normalizedPath = NormalizeChildTargetPath(targetPath);
         var alias = command.GetType().GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias;
-        using (settings.OS.Edge.Enter(TestCallers.Stand(settings.OS.Edge.Person("local", "local", b), DigitalBrain.Access.Standing.Owner)))
+        using (settings.OS.Edge.Enter(TestCallers.Stand(settings.OS.Edge.Person("local", "local", b), IntoChat.OS.Access.Standing.Owner)))
         {
             await settings.Screen.Dispatch(new Command(normalizedPath, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
         }

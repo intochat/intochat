@@ -1,12 +1,9 @@
 using IntoChat.OS.Tests;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Time.Reminders;
 using IntoChat.OS.Modules.Time.Reminders.Signals;
-using IntoChat.OS.Modules.Time.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
-using Orleans;
-using Orleans.Runtime;
 using DB = DigitalBrain;
 
 namespace IntoChat.OS.Modules.Time.Tests.Integration;

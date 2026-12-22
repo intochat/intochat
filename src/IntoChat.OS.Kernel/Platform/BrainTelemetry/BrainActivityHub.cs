@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Caching;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Caching;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Platform.Proto;
 
 namespace IntoChat.OS.Kernel.Platform.BrainTelemetry;

@@ -1,9 +1,9 @@
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.Google.Auth;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -13,8 +13,8 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
-[DigitalBrain.Modules.Module("gmail")]
-public sealed class GmailModule : DigitalBrain.Modules.Module, IHttpModule
+[IntoChat.OS.Modules.Module("gmail")]
+public sealed class GmailModule : IntoChat.OS.Modules.Module, IHttpModule
 {
     public static ModuleManifest Manifest { get; } = new(
         Provides: [],

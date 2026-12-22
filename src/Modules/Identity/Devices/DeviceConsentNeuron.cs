@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Identity.Contracts.Devices;
 
 namespace IntoChat.OS.Modules.Identity.Devices;

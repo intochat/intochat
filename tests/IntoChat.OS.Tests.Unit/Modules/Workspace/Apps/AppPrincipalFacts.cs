@@ -1,15 +1,14 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Directory;
-using IntoChat.OS.Modules.Identity.Grants;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -30,7 +29,7 @@ public sealed class AppPrincipalFacts
     public async Task ShippedInstallUnderKernelOnEphemeralBrain_EmitsZeroWarnings_AndCreatesNoDurableMembershipRows()
     {
         var logs = new RecordingLoggerProvider();
-        var ephemeral = new EphemeralBrainRegistry(TimeProvider.System, Options.Create(new EphemeralBrainOptions()));
+        var ephemeral = new EphemeralBrainRegistry(TimeProvider.System, global::Microsoft.Extensions.Options.Options.Create(new EphemeralBrainOptions()));
         var record = ephemeral.Mint();
 
         await using var harness = await CreateHarnessAsync(logs, ephemeral);
@@ -48,11 +47,11 @@ public sealed class AppPrincipalFacts
         Assert.DoesNotContain(logs.Entries, e => e.Level >= LogLevel.Warning && e.Category.Contains("AppNeuron", StringComparison.Ordinal));
         Assert.Null(await harness.Identity.Membership(record.BrainId, AppPrincipal.Id(appKey)));
 
-        var directoryId = new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Directory.IDirectory.Type, "main");
-        var stateJson = await ((DigitalBrain.Kernel.IBrainObserver)harness.Os).State(directoryId, Ct);
+        var directoryId = new NeuronId(new BrainId("system"), IntoChat.OS.Host.Directory.IDirectory.Type, "main");
+        var stateJson = await ((IntoChat.OS.Kernel.IBrainObserver)harness.Os).State(directoryId, Ct);
         if (stateJson is not null)
         {
-            var state = stateJson.Value.Deserialize<DigitalBrain.Identity.Local.Directory.DirectoryState>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            var state = stateJson.Value.Deserialize<IntoChat.OS.Host.Directory.DirectoryState>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
             Assert.DoesNotContain(state.Brains, b => b.BrainId == record.BrainId);
         }
     }
@@ -158,17 +157,17 @@ public sealed class AppPrincipalFacts
         var services = new ServiceCollection();
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
+        services.AddSingleton(global::Microsoft.Extensions.Options.Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
         services.AddSingleton<AuthorityMirror>();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
 
         var sp = services.BuildServiceProvider();
         var os = TestOS.Local(o => o.Services = sp)
             .Register<AppNeuron>()
-            .Register<DigitalBrain.Identity.Local.Directory.DirectoryNeuron>();
+            .Register<IntoChat.OS.Host.Directory.DirectoryNeuron>();
 
-        var directoryId = new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Directory.IDirectory.Type, "main");
-        var directory = os.Get<DigitalBrain.Identity.Local.Directory.IDirectory>(directoryId);
+        var directoryId = new NeuronId(new BrainId("system"), IntoChat.OS.Host.Directory.IDirectory.Type, "main");
+        var directory = os.Get<IntoChat.OS.Host.Directory.IDirectory>(directoryId);
         var port = new OsIdentityDirectory(() => directory, TimeProvider.System, os.Callers, os.Edge, ephemeral);
         IIdentityClient identityClient = port;
         var bound = new BoundIdentity(port, os.Callers);

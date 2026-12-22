@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace IntoChat.OS.Sandbox;
 
 internal static class SandboxConsoleLog

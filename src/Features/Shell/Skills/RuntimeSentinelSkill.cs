@@ -1,4 +1,4 @@
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Resonance;
 
 namespace IntoChat.OS.Apps.Skills;
@@ -101,7 +101,7 @@ public static class RuntimeSentinelSkill
     private static string MissionLearnerScript() => """
         using System;
         using DigitalBrain;
-        using DigitalBrain.Graph;
+        using IntoChat.OS.Graph;
         using IntoChat.OS.Modules.AI.Decisions;
         using IntoChat.OS.Modules.AI.Orchestration;
         using IntoChat.OS.Modules.AI.Resonance;

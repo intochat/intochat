@@ -1,5 +1,4 @@
-using DigitalBrain.Testing;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;

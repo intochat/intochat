@@ -21,7 +21,7 @@ public static class SandboxAdmittedReferences
         "IntoChat.OS.AppHost",
         "IntoChat.OS.Sandbox",
         "DigitalBrain.Runtime.Orleans",
-        "DigitalBrain.Identity",
+        "IntoChat.OS.Identity",
     ];
 
     private static readonly FrozenSet<string> ExactAllowed = FrozenSet.ToFrozenSet(

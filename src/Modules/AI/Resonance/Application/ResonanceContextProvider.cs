@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Decisions;
 using IntoChat.OS.Modules.AI.Entities;

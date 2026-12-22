@@ -1,5 +1,5 @@
 using System.IO.Compression;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.Apps;
 

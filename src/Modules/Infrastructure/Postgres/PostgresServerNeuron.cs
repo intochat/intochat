@@ -1,6 +1,6 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Postgres.Tables;
 
 namespace IntoChat.OS.Modules.Postgres;

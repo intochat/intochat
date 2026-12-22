@@ -1,11 +1,9 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw;
@@ -14,7 +12,6 @@ using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Tests.Unit.UI;
 

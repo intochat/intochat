@@ -1,8 +1,6 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Devices;

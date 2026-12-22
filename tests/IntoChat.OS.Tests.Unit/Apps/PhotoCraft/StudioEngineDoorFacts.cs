@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Testing;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Modules.Apps;
@@ -63,7 +63,7 @@ public sealed class StudioEngineDoorFacts
         var film = await os.Install<CreativeStudioApp>();
 
         var stored = CreativeStudioAppState.For("photocraft", "mcp") with { ExecutionMode = "native-linux" };
-        var json = JsonSerializer.Serialize(film.App.PreviewView(stored), DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(DigitalBrain.UI.View)));
+        var json = JsonSerializer.Serialize(film.App.PreviewView(stored), IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(IntoChat.OS.UI.View)));
         Assert.Contains("\"kind\":\"appShell\"", json, StringComparison.Ordinal);
         Assert.Contains("MCP Server (photocraft-mcp)", json, StringComparison.Ordinal);
         Assert.DoesNotContain("mode-native-linux", json, StringComparison.Ordinal);

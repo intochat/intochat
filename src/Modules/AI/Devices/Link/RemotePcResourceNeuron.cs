@@ -1,6 +1,6 @@
 using System.Text.Json;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Devices.Link;

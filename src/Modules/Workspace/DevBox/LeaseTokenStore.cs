@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Connections.Sealing;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Connections.Sealing;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Host.Custody.Ephemeral;
 using IntoChat.OS.Modules.Apps;
 

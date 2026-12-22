@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.Modules.AI.Resonance.Domain;

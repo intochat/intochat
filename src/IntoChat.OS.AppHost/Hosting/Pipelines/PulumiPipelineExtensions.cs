@@ -1,6 +1,5 @@
 using System.Collections;
-using Aspire.Hosting;
-using DigitalBrain.Deployment.Pulumi;
+using IntoChat.OS.Deployment.Pulumi;
 using IntoChat.OS.Deployment;
 using Microsoft.Extensions.Configuration;
 

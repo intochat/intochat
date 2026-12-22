@@ -1,6 +1,5 @@
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Packages;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Packages;
 

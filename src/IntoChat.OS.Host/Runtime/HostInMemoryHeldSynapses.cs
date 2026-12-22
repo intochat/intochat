@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
 using DigitalBrain;
-using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
 
 namespace IntoChat.OS.Host.Runtime;
 

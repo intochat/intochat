@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Integrations;
 
 namespace IntoChat.OS.Modules.Integrations.Tests.Unit;
 

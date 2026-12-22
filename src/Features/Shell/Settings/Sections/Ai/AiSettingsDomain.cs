@@ -1,14 +1,11 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Rules;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Rules;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
@@ -203,7 +200,7 @@ public sealed partial class ModelsSettingsDomain(
     {
         try
         {
-            var key = DigitalBrain.Capabilities.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
+            var key = IntoChat.OS.Capabilities.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
             if (secretRef is not null && secretBinder is not null) { await secretBinder.BindBearerEndpointAsync(brain, IInferenceConnection.ConnectorId, key, url, displayTitle, secretRef, probe: true); }
             else { await turn.Brain.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, slug)).ConfigureNode(new InferenceNodeConfig(url, displayTitle, InferenceNodeKind.RemoteCluster)); }
 

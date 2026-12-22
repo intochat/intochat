@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Capabilities.Mesh;
 using IntoChat.Mesh;
 using IntoChat.OS.Kernel;
 

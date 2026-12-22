@@ -15,7 +15,7 @@ internal static class SelfHostingFactoryScripts
     private static string ResearchHeader() => """
         using System;
         using DigitalBrain;
-        using DigitalBrain.Graph;
+        using IntoChat.OS.Graph;
         using IntoChat.OS.Modules.AI.Decisions;
         using IntoChat.OS.Modules.AI.Entities;
         using IntoChat.OS.Modules.AI.Orchestration;

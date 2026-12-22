@@ -2,7 +2,6 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Decisions;
 using Microsoft.Extensions.AI;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Decisions;
 

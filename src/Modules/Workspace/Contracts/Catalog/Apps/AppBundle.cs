@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Components;
+using IntoChat.OS.Components;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -80,12 +80,12 @@ public sealed record AppBundle(
     private static void RegisterOperations(
         Type type, string name, ComponentId componentId, ComponentManifest? component, AppOperation[] operations)
     {
-        var signalMap = DigitalBrain.Kernel.ScreenSignals.For(type);
+        var signalMap = IntoChat.OS.UI.ScreenSignals.For(type);
         var specs = operations.Select(op =>
         {
             var alias = op.Name.Contains('.', StringComparison.Ordinal) ? op.Name : $"{name}.{op.Name}";
             var signalType = signalMap.GetValueOrDefault(alias) ?? signalMap.GetValueOrDefault(op.Name);
-            var paramsJson = signalType is not null ? DigitalBrain.Contracts.ToolSchemas.SchemaJsonOf(signalType) : null;
+            var paramsJson = signalType is not null ? IntoChat.OS.Contracts.ToolSchemas.SchemaJsonOf(signalType) : null;
             return new OperationSpec(op.Name, op.Description, signalType, paramsJson, signalType is not null ? alias : null);
         }).ToArray();
         ComponentManifests.Register(type, new ComponentManifest(componentId, Face: component?.Face, Operations: specs));

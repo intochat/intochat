@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Modules.Apps;
 
@@ -154,11 +154,11 @@ public sealed class DataStudioAppFacts
 
     private static TestOS WithSales()
     {
-        var storage = new DigitalBrain.Testing.Conformance.Storage.InMemoryStorage("Workspace");
+        var storage = new IntoChat.OS.Testing.Conformance.Storage.InMemoryStorage("Workspace");
         storage.AddFile(storage.Root, "sales.csv", "Region,Amount\nNorth,1200\nSouth,800\nEast,350\n"u8.ToArray());
         var os = TestOS.Local();
         os.RegisterCatalog();
-        os.With<DigitalBrain.Capabilities.Storage.IStorage>(BrainWorkspaceFiles.ConnectionKey(Local), storage);
+        os.With<IntoChat.OS.Capabilities.Storage.IStorage>(BrainWorkspaceFiles.ConnectionKey(Local), storage);
         return os;
     }
 

@@ -1,11 +1,9 @@
-using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using Microsoft.Extensions.DependencyInjection;

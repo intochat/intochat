@@ -1,6 +1,6 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Connections.Features;
 
@@ -165,12 +165,12 @@ public static class UnixSocketEndpointPreparer
     {
         if (OperatingSystem.IsWindows())
         {
-            Directory.CreateDirectory(parentDir);
+            System.IO.Directory.CreateDirectory(parentDir);
             return;
         }
 
         const UnixFileMode ownerDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        Directory.CreateDirectory(parentDir, ownerDir);
+        System.IO.Directory.CreateDirectory(parentDir, ownerDir);
         File.SetUnixFileMode(parentDir, ownerDir);
     }
 

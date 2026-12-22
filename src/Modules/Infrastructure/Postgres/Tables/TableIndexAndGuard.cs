@@ -1,13 +1,11 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.State;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 
 namespace IntoChat.OS.Modules.Postgres.Tables;
 

@@ -1,6 +1,6 @@
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Components;
-using DigitalBrain.Modules;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Components;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -9,7 +9,6 @@ using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Modules.AI.Media;
 
 [Module(ManifestName)]
-public sealed class MediaModuleHook : DigitalBrain.Modules.Module
+public sealed class MediaModuleHook : IntoChat.OS.Modules.Module
 {
     internal const string ManifestName = "ai-media";
     internal const string GeminiHttpClientName = "ai.media.gemini";

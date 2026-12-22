@@ -1,7 +1,5 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Integration.Security.AccessFindings;
@@ -30,7 +28,7 @@ public sealed class AccessFindingsHttpRouteFacts(Gate20EdgeApprovalWallFacts.Edg
         var path = "/work/proof-" + Guid.NewGuid().ToString("N")[..8] + ".txt";
 
         using var locate = await host.Client.GetAsync($"/brains/{host.Scope}/workspace/item?path={Uri.EscapeDataString(path)}", Ct);
-        using var content = await host.Client.GetAsync(DigitalBrain.Runtime.Http.Storage.StorageContentEndpoints.ContentPath(host.Scope, host.Scope + "/local-cloud/main", "ld:x"), Ct);
+        using var content = await host.Client.GetAsync(IntoChat.OS.Host.Http.Storage.StorageContentEndpoints.ContentPath(host.Scope, host.Scope + "/local-cloud/main", "ld:x"), Ct);
         using var put = new HttpRequestMessage(HttpMethod.Put, $"/artifacts/bytes?path={Uri.EscapeDataString(path)}&actor=attacker")
         {
             Content = new StringContent("secret-artifact-body", Encoding.UTF8, "text/plain"),

@@ -3,7 +3,7 @@ using Pulumi.AzureNative.Storage;
 using Pulumi.AzureNative.Storage.Inputs;
 using FileShare = Pulumi.AzureNative.Storage.FileShare;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record StorageAccountDeployment(StorageAccount Account, FileShare? WorkspacesShare, Output<string> PrimaryKey);
 

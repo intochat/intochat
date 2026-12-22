@@ -1,6 +1,4 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Inference;
 
 namespace IntoChat.OS.Modules.AI.Models;
 

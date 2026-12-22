@@ -1,9 +1,8 @@
-using System.Net.Http.Json;
 using DigitalBrain;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Tests.Browser.Scenarios;
 using Microsoft.Playwright;
 
 namespace IntoChat.OS.Tests.Browser.Scripts;

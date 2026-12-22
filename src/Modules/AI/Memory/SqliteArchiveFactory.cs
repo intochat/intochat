@@ -1,4 +1,3 @@
-using DigitalBrain;
 using IntoChat.OS.Modules.AI.Attachments;
 
 namespace IntoChat.OS.Modules.AI.Memory;

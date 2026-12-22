@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 
 namespace IntoChat.OS.Modules.AI.Perception;
 

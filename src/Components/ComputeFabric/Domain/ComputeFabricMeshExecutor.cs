@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 
 namespace IntoChat.ComputeFabric.Domain;
 

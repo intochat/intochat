@@ -1,16 +1,17 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using DigitalBrain.Access;
 using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Orleans;
 using IntoChat.OS.Host.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
 {
@@ -32,7 +33,8 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         Signals = new InMemorySignalStream();
         _journaledSignals = new JournalingSignalStream(Signals, RecordJournalImpulse);
         Edge = new EdgeAuthority(TestCallerAmbient.Instance);
-        DigitalBrain.Brains.CallerAdmission.Register(TestCallerAmbient.Instance);
+        IntoChat.OS.Brains.CallerAdmission.Register(TestCallerAmbient.Instance);
+        _serviceCollection.AddLogging();
         _serviceCollection.AddSingleton<TimeProvider>(Clock);
         _serviceCollection.AddSingleton(Clock);
         _serviceCollection.AddSingleton<ICallerAmbient>(TestCallerAmbient.Instance);

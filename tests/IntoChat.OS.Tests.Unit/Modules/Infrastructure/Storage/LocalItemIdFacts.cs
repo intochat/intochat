@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.LocalDisk.Tests.Unit;
 
@@ -56,7 +56,7 @@ public sealed class LocalDiskRootFacts
     [Fact]
     public void PrepareAcceptsARealFolderAndRefusesWindows()
     {
-        using var temp = new DigitalBrain.Testing.TempDirectory("localdisk-root-");
+        using var temp = new IntoChat.OS.Testing.TempDirectory("localdisk-root-");
         var folder = PathConfinement.Normalize(temp.Path);
         Assert.Equal(folder, LocalDiskRoots.Prepare(folder));
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -69,7 +69,7 @@ public sealed class LocalDiskRootFacts
     [Fact]
     public async Task OpenWriteRefusesWritesExceedingMaxWriteBytes()
     {
-        using var temp = new DigitalBrain.Testing.TempDirectory("localdisk-quota-");
+        using var temp = new IntoChat.OS.Testing.TempDirectory("localdisk-quota-");
         var folder = PathConfinement.Normalize(temp.Path);
         var rootId = Guid.NewGuid().ToString("N");
         var storage = new ConfinedDiskStorage([new LocalRoot(rootId, folder)]);
@@ -91,8 +91,8 @@ public sealed class LocalDiskRootFacts
     [Fact]
     public async Task DynamicRootSupplierReflectsAddedAndRevokedRootsWithoutRebuildingEngine()
     {
-        using var first = new DigitalBrain.Testing.TempDirectory("confined-dyn-a-");
-        using var second = new DigitalBrain.Testing.TempDirectory("confined-dyn-b-");
+        using var first = new IntoChat.OS.Testing.TempDirectory("confined-dyn-a-");
+        using var second = new IntoChat.OS.Testing.TempDirectory("confined-dyn-b-");
         var rootA = PathConfinement.Normalize(first.Path);
         var rootB = PathConfinement.Normalize(second.Path);
         var fileA = Path.Combine(rootA, "a.txt");
@@ -119,4 +119,4 @@ public sealed class LocalDiskRootFacts
     }
 }
 
-public sealed class LocalDiskModuleOnTestOS : DigitalBrain.Testing.ModuleOnTestOSFacts<LocalDiskModule>;
+public sealed class LocalDiskModuleOnTestOS : IntoChat.OS.Testing.ModuleOnTestOSFacts<LocalDiskModule>;

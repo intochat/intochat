@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Flutter.Conversations;

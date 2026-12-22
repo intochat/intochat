@@ -1,4 +1,3 @@
-using DigitalBrain.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Gallery;

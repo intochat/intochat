@@ -1,9 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using DigitalBrain.Access;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
-using Microsoft.Extensions.Logging;
+using IntoChat.OS.Access;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Neurons;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

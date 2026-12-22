@@ -1,6 +1,4 @@
-using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Modules.Salesforce;
-using Xunit;
+using IntoChat.OS.Host.Http.Surface;
 
 namespace IntoChat.OS.Modules.Salesforce.Tests.Integration;
 

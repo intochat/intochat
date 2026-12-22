@@ -29,7 +29,7 @@ internal sealed partial class BehaviorScriptSemanticInspector
         {
             if (string.Equals(AppPackageCompiler.FullTypeName(baseType), NeuronBaseFullName, StringComparison.Ordinal))
             {
-                errors.Add($"Behavior scripts cannot inherit from DigitalBrain.Neurons.Neuron ('{symbol.Name}').");
+                errors.Add($"Behavior scripts cannot inherit from IntoChat.OS.Neurons.Neuron ('{symbol.Name}').");
                 break;
             }
         }

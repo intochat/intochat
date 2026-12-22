@@ -1,13 +1,11 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Access;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
@@ -197,7 +195,7 @@ public sealed class InoAiArchitectureRefactorFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             deniedAsk.AskAgent(new AgentAskRequest(
                 Prompt: "Read secrets",
-                Contracts: ["DigitalBrain.Capabilities.Secrets.ISecretVault"]),
+                Contracts: ["IntoChat.OS.Capabilities.Secrets.ISecretVault"]),
                 Ct));
 
         var ask = os.Get<IAgentAsk>(new NeuronId(brain, "ai.ask", "focus-step-1"));

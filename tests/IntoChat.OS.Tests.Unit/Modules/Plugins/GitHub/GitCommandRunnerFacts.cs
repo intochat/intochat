@@ -2,7 +2,6 @@ using System.Text;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using Microsoft.Extensions.Logging.Abstractions;
-using Xunit;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Tests.Unit;
 

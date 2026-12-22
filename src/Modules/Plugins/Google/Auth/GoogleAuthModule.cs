@@ -1,16 +1,16 @@
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Google.Auth;
 
-[DigitalBrain.Modules.Module(ModuleName)]
-public sealed class GoogleAuthModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module(ModuleName)]
+public sealed class GoogleAuthModule : IntoChat.OS.Modules.Module
 {
     public const string ModuleName = "google-auth";
 

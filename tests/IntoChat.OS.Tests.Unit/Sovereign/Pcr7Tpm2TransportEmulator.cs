@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using DigitalBrain.Cryptography;
+using IntoChat.OS.Cryptography;
 using IntoChat.OS.Host.Custody.Tpm2;
 
 namespace IntoChat.OS.Tests.Unit.Sovereign;

@@ -3,7 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Modules.Validation;
+using IntoChat.OS.Modules.Validation;
 using IntoChat.OS.Modules.Plugins;
 
 namespace IntoChat.OS.Modules.Google.Gmail;

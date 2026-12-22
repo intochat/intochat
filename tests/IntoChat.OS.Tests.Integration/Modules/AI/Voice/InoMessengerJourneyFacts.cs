@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;

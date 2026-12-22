@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Workspace;
 
@@ -22,5 +22,5 @@ public interface IWorkspace
     Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino") => throw new NotSupportedException();
     Task<WorkspaceState> SetPinned(string appId, bool pinned) => throw new NotSupportedException();
     Task<WorkspaceState> ToggleFavourite(string windowId) => throw new NotSupportedException();
-    [DigitalBrain.Contracts.ReadOnlyCall] Task<WorkspaceState> Read();
+    [IntoChat.OS.Contracts.ReadOnlyCall] Task<WorkspaceState> Read();
 }

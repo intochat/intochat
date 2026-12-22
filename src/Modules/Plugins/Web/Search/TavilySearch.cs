@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 

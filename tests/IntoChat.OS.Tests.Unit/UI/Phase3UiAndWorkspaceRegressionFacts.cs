@@ -1,14 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.UI;
 using Microsoft.AspNetCore.Http;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.UI;
 
@@ -294,7 +292,7 @@ public sealed class Phase3UiAndWorkspaceRegressionFacts
         var vaultCard = Assert.IsType<Card>(roundTrippedVault);
         Assert.Equal("Seal OpenAI key", vaultCard.Title);
         Assert.Contains(
-            vaultCard.Children.OfType<DigitalBrain.UI.Row>().SelectMany(r => r.Children).OfType<DigitalBrain.UI.Text>(),
+            vaultCard.Children.OfType<IntoChat.OS.UI.Row>().SelectMany(r => r.Children).OfType<IntoChat.OS.UI.Text>(),
             t => t.Value == "secret://••••••••");
     }
 }

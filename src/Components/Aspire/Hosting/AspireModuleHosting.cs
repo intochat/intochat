@@ -1,10 +1,7 @@
 using System.Globalization;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Yarp;
 using Aspire.Hosting.Yarp.Transforms;
-using DigitalBrain.Modules.Configuration;
-using IntoChat.OS;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.ServiceDefaults;

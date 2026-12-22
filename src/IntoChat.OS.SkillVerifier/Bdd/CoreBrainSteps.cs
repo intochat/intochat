@@ -1,8 +1,8 @@
 using System.Globalization;
-using DigitalBrain.Kernel;
+using IntoChat.OS.Kernel;
 using Reqnroll;
 
-namespace DigitalBrain.Testing.Bdd;
+namespace IntoChat.OS.Testing.Bdd;
 
 [Binding]
 public sealed class CoreBrainSteps(TestOsBddContext context)

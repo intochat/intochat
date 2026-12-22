@@ -1,12 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Cryptography;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Identity.Local.Vault;
-using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Cryptography;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Vault;
 using IntoChat.OS.Modules.Devices.Link;
 
 namespace IntoChat.OS.Tests.Unit.Custody;

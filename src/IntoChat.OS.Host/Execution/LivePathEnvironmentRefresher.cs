@@ -128,7 +128,7 @@ public static class LivePathEnvironmentRefresher
         }
 
         var dir = raw.Trim().Trim('"');
-        if (dir.Length > 0 && seen.Add(dir) && (!requireExisting || Directory.Exists(dir)))
+        if (dir.Length > 0 && seen.Add(dir) && (!requireExisting || System.IO.Directory.Exists(dir)))
         {
             dirs.Add(dir);
         }

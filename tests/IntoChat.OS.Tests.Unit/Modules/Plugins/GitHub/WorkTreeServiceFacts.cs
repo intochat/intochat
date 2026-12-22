@@ -18,7 +18,7 @@ public sealed class WorkTreeServiceFacts : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose()
-        => DigitalBrain.Testing.TempDirectory.DeleteIfPresent(_root);
+        => IntoChat.OS.Testing.TempDirectory.DeleteIfPresent(_root);
 
     private (string BareOriginPath, string SourceCheckoutPath, string HomeDir) CreateBareOriginAndDirtyCheckout(string initialStashNote = "precious-local-stash")
     {

@@ -1,9 +1,7 @@
-using DigitalBrain.Graph;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Agents;

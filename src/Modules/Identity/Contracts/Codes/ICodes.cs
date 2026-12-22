@@ -1,7 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using IntoChat.OS.Runtime;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Codes;
 
@@ -15,7 +14,7 @@ public enum CodePurpose
 public sealed record CodeTarget(BrainId Brain, string Reference, DateTimeOffset ExpiresAt);
 
 [NeuronAlias("circles.invite-key"), DefaultNeuronType("circles.invite-key"), Internal]
-[DigitalBrain.Brains.GuestDenied]
+[IntoChat.OS.Brains.GuestDenied]
 public interface ICodeKey
 {
     const string Type = "circles.invite-key";
@@ -26,7 +25,7 @@ public interface ICodeKey
 }
 
 [NeuronAlias("circles.invite-code"), DefaultNeuronType("circles.invite-code"), Internal]
-[DigitalBrain.Brains.GuestDenied]
+[IntoChat.OS.Brains.GuestDenied]
 public interface ICodeIndex
 {
     const string Type = "circles.invite-code";

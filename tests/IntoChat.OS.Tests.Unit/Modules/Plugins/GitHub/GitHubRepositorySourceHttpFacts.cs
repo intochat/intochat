@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Testing;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Tests.Unit;
 

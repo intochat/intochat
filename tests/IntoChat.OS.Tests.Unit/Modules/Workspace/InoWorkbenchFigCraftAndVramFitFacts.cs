@@ -1,12 +1,9 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Devices;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;

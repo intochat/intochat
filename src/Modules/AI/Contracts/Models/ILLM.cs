@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.AI.Inference;
 
 namespace IntoChat.OS.Modules.AI.Models;

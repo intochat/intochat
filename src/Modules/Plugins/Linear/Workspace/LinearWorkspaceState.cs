@@ -1,5 +1,5 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Secrets;
 
 namespace IntoChat.OS.Modules.Linear;
 

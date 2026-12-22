@@ -1,11 +1,9 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 

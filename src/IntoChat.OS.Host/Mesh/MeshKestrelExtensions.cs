@@ -1,13 +1,12 @@
 using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
-using DigitalBrain.Capabilities.Mesh;
-using Microsoft.AspNetCore.Builder;
+using IntoChat.OS.Capabilities.Mesh;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
-namespace DigitalBrain.Runtime.Http.Mesh;
+namespace IntoChat.OS.Host.Mesh;
 
 public static class MeshKestrelExtensions
 {

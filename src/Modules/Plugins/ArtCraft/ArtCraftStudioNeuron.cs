@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -23,7 +22,7 @@ internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio
         Backends.IStudio3dDocumentSink? documentSink = null,
         Backends.IProcess3dCommandRunner? processRunner = null)
     {
-        _options = options ?? Options.Create(new ArtCraftModuleOptions());
+        _options = options ?? global::Microsoft.Extensions.Options.Options.Create(new ArtCraftModuleOptions());
         _backends3d = backends3d?.ToArray() ?? [];
         _documentSink = documentSink;
         _processRunner = processRunner;

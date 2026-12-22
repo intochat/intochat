@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Brains;
-using DigitalBrain.Runtime.Http;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Brains;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +17,7 @@ internal sealed partial class OsBrainRouteInitializer(
         var scope = BrainScope.Create(accountId, brainId).Id;
         var creating = _created.GetOrAdd(scope, _ => new Lazy<Task>(() =>
         {
-            var brain = brains.Get<DigitalBrain.Brains.IBrain>(DigitalBrain.Brains.IBrain.Key(scope));
+            var brain = brains.Get<IntoChat.OS.Brains.IBrain>(IntoChat.OS.Brains.IBrain.Key(scope));
             return brain.Create(new Owner(accountId));
         }));
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }

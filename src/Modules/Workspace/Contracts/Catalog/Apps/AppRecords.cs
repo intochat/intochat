@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -15,9 +15,9 @@ public interface IInoRecords
     const string Key = "apps/ino/records";
     const int MaxLinksKept = 200;
 
-    [DigitalBrain.Contracts.ReadOnlyCall] Task<InoRecords> Read();
+    [IntoChat.OS.Contracts.ReadOnlyCall] Task<InoRecords> Read();
     Task Write(InoRecords records);
 }
 
-[DigitalBrain.Signal("apps.ino-records-changed")]
+[IntoChat.OS.Signal("apps.ino-records-changed")]
 public sealed record InoRecordsChanged : DigitalBrain.Signal;

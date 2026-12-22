@@ -1,7 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Contracts;
+using IntoChat.OS;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.CiRunners;
 

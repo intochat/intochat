@@ -1,10 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
-using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.Logging;
 using Pulumi.Automation;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record PulumiAspireOptions
 {

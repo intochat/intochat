@@ -1,4 +1,4 @@
-using DigitalBrain.Kernel;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Host.Kernel;

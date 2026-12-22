@@ -1,10 +1,10 @@
 using System.Reflection;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Http.Storage;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Testing;
+using IntoChat.OS.Access;
+using IntoChat.OS.Host.Http.Storage;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;

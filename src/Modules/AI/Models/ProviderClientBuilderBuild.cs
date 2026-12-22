@@ -1,6 +1,5 @@
 using System.ClientModel;
-using DigitalBrain;
-using DigitalBrain.Brains;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.AI.Clients;
 using IntoChat.OS.Modules.AI.Connections;
 using Microsoft.Extensions.AI;

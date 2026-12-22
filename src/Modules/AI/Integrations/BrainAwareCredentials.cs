@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 

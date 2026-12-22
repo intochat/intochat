@@ -1,4 +1,4 @@
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
 

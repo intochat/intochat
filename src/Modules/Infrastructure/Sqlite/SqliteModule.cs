@@ -1,9 +1,9 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.Sqlite;
 
 [Module(GrainType)]
-public sealed class SqliteModule : DigitalBrain.Modules.Module, Host.Modules.IOsModule
+public sealed class SqliteModule : IntoChat.OS.Modules.Module, Host.Modules.IOsModule
 {
     internal const string GrainType = "sqlite";
 

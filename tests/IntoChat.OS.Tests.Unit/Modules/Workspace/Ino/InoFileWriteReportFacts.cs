@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Operations;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +18,8 @@ public interface IOpDonePump
     Task Emit(string operation, OperationResult result);
 }
 
-[DigitalBrain.Neurons.Neuron(Alias)]
-public sealed class OpDonePump : DigitalBrain.Neurons.Neuron<OpPumpState>, IOpDonePump
+[IntoChat.OS.Neurons.Neuron(Alias)]
+public sealed class OpDonePump : IntoChat.OS.Neurons.Neuron<OpPumpState>, IOpDonePump
 {
     public const string Alias = "test.op-done-pump";
     public Task Emit(string operation, OperationResult result)

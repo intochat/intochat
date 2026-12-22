@@ -1,7 +1,6 @@
 using System.Text.Json;
 using IntoChat.OS.Modules.Apps.Packages;
 using IntoChat.OS.Modules.Apps.Tools;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Packages;
 

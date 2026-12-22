@@ -1,12 +1,11 @@
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Identity.Codes;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Runtime;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

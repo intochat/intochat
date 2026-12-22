@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.SystemLifecycle.Domain;

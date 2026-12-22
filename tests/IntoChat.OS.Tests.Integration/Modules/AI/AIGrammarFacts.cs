@@ -1,6 +1,5 @@
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Configuration;
-using Xunit;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 

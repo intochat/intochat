@@ -1,10 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Signals.Watch;
 using IntoChat.OS.Modules.AI.Orchestration;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 

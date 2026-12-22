@@ -1,8 +1,8 @@
-﻿using System.Globalization;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
+using System.Globalization;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
 
-namespace DigitalBrain.Testing.Conformance.Storage;
+namespace IntoChat.OS.Testing.Conformance.Storage;
 
 public partial class InMemoryStorage
 {

@@ -2,11 +2,11 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace DigitalBrain.Runtime.Http.Storage;
+namespace IntoChat.OS.Host.Http.Storage;
 
 public sealed record UploadTicket(string Brain, string Storage, string Folder, string Name, string? PlanId, DateTimeOffset Expires)
 {
-    public const string Purpose = "DigitalBrain.Runtime.Http.Storage.UploadTicket";
+    public const string Purpose = "IntoChat.OS.Host.Http.Storage.UploadTicket";
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
     public string Protect(IDataProtector protector)

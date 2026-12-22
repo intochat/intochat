@@ -1,6 +1,6 @@
 using Pulumi;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record IntegrationRequirement(
     string IntegrationId,

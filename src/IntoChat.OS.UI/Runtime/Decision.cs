@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using DigitalBrain;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 
 namespace IntoChat.OS.UI;
 
@@ -121,7 +120,7 @@ public static class Decision
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         ArgumentNullException.ThrowIfNull(rules);
-        var rejected = Rules.Judge(operation, rules);
+        var rejected = IntoChat.OS.Rules.Rules.Judge(operation, rules);
         return rejected is null ? null : new DecisionRefusal(rejected);
     }
 
@@ -134,7 +133,7 @@ public static class Decision
         ArgumentNullException.ThrowIfNull(first);
         var op = NormalizeOperationName(operation);
         ReadOnlySpan<Rule> span = second is null ? [first] : third is null ? [first, second] : [first, second, third];
-        var rejected = Rules.Judge(op, span);
+        var rejected = IntoChat.OS.Rules.Rules.Judge(op, span);
         return rejected is null ? null : new DecisionRefusal(rejected);
     }
 

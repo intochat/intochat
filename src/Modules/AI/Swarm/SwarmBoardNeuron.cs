@@ -1,5 +1,5 @@
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Swarm;
 

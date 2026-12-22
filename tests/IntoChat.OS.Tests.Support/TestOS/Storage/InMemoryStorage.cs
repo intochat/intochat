@@ -1,9 +1,9 @@
-﻿using System.Globalization;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
-using SortKey = DigitalBrain.Capabilities.Storage.SortKey;
+using System.Globalization;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Operations;
+using SortKey = IntoChat.OS.Capabilities.Storage.SortKey;
 
-namespace DigitalBrain.Testing.Conformance.Storage;
+namespace IntoChat.OS.Testing.Conformance.Storage;
 
 public partial class InMemoryStorage : IStorage
 {

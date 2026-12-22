@@ -1,16 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Access;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.State;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 

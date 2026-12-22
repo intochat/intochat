@@ -1,8 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Invocation;
 
 namespace IntoChat.OS.Modules.Identity.Grants;
 
@@ -66,6 +65,6 @@ public sealed class GrantAccessAdmissionStage(
         }
 
         return !CapabilityGrantPolicy.IsSecretContract(target, call)
-            && call.Contract != typeof(DigitalBrain.Capabilities.Connections.IConnection);
+            && call.Contract != typeof(IntoChat.OS.Capabilities.Connections.IConnection);
     }
 }

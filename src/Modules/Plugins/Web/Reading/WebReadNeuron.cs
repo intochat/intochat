@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;

@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
 
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
 

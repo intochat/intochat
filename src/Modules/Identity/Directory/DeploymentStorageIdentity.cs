@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain.Identity.Local.Vault;
+using IntoChat.OS.Host.Vault;
 using IntoChat.OS.Modules.Identity.Secrets;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;

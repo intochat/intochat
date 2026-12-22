@@ -1,17 +1,15 @@
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Limits;
-using DigitalBrain.Modules;
-using DigitalBrain.Rules;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Limits;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Policies;
 
-[DigitalBrain.Modules.Module("charges")]
-public sealed class ChargesTestModule : DigitalBrain.Modules.Module
+[IntoChat.OS.Modules.Module("charges")]
+public sealed class ChargesTestModule : IntoChat.OS.Modules.Module
 {
     public static readonly ActionDescriptor Charges = new("charges.charge", "charges", "USD");
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static IntoChat.OS.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs: [],
@@ -37,8 +35,8 @@ public interface ICharges
     Task<int> Charge(decimal amount, CancellationToken ct = default);
 }
 
-[DigitalBrain.Neurons.Neuron("charges")]
-public sealed class ChargesNeuron : DigitalBrain.Neurons.Neuron<ChargeCount>, ICharges
+[IntoChat.OS.Neurons.Neuron("charges")]
+public sealed class ChargesNeuron : IntoChat.OS.Neurons.Neuron<ChargeCount>, ICharges
 {
     public async Task<int> Charge(decimal amount, CancellationToken ct = default)
     {

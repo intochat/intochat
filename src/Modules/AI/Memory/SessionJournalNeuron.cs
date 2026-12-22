@@ -1,8 +1,7 @@
 using System.Globalization;
-using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using static IntoChat.OS.Modules.AI.Memory.SessionJournalHelpers;
 
 namespace IntoChat.OS.Modules.AI.Memory;

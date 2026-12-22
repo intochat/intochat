@@ -1,9 +1,8 @@
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Host.Http.Webhooks;
 using IntoChat.OS.Host.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

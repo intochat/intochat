@@ -1,14 +1,12 @@
 using System.Text.Json.Serialization;
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Connections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Settings.Sections;
 

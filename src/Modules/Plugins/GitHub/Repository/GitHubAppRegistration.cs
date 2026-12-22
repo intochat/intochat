@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Connections.Integrations;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 

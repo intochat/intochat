@@ -1,22 +1,18 @@
 using DigitalBrain;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Context.Signals;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("ino.presence")]
+[IntoChat.OS.Neurons.Neuron("ino.presence")]
 internal sealed partial class PresenceNeuron(
     ISignalHistory history,
-    ILogger<PresenceNeuron> logger) : DigitalBrain.Neurons.Neuron<Presence>, IPresence
+    ILogger<PresenceNeuron> logger) : IntoChat.OS.Neurons.Neuron<Presence>, IPresence
 {
     private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(2);
     private const string WindowTimer = "presence.window";

@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Signals.Watch;
 using IntoChat.OS.Modules.Apps.Signals;
 
 namespace IntoChat.OS.Modules.Apps;

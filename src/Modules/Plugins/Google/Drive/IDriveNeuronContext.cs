@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Storage;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Storage;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 

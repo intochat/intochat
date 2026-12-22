@@ -1,14 +1,12 @@
-using DigitalBrain.Capabilities.Http;
-using IntoChat.OS.Tests;
+using IntoChat.OS.Capabilities.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigitalBrain;
-using DigitalBrain.Limits;
-using DigitalBrain.Modules;
-using DigitalBrain.Neurons;
-using DigitalBrain.Rules;
-using DigitalBrain.Testing;
+using IntoChat.OS.Limits;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Rules;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -47,7 +45,7 @@ public sealed class McpPolicyFacts
                     Tools = [tool],
                     ProbedAt = DateTimeOffset.UtcNow,
                 },
-                DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(McpToolConnectionState))));
+                IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(McpToolConnectionState))));
 
         return Task.FromResult((os, os.Get<IMcpToolConnection>(id), brain));
     }

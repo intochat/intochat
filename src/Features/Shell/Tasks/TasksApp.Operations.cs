@@ -1,15 +1,9 @@
 using System.Globalization;
-using DigitalBrain;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
-using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Tasks;
 using Microsoft.Extensions.Logging;
-using CardMoved = DigitalBrain.UI.Commands.CardMoved;
-using RowSelected = DigitalBrain.UI.Commands.RowSelected;
-using SelectionChanged = DigitalBrain.UI.Commands.SelectionChanged;
+using CardMoved = IntoChat.OS.UI.Commands.CardMoved;
+using RowSelected = IntoChat.OS.UI.Commands.RowSelected;
+using SelectionChanged = IntoChat.OS.UI.Commands.SelectionChanged;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.OS.Apps.Tasks;

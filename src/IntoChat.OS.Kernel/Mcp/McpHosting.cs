@@ -1,26 +1,20 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Signals.Watch;
-using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.Http.Surface;
+using IntoChat.OS.Signals.Watch;
+using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Edge;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol;
-using ModelContextProtocol.Server;
 
 namespace IntoChat.OS.Kernel.Mcp;
 
@@ -102,7 +96,7 @@ public static class McpHosting
 
         try
         {
-            _ = await proxies.Get<DigitalBrain.Brains.IBrain>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
+            _ = await proxies.Get<IntoChat.OS.Brains.IBrain>(new BrainId(brainId)).Read().WaitAsync(http.RequestAborted).ConfigureAwait(false);
             return null;
         }
         catch (InvalidOperationException)

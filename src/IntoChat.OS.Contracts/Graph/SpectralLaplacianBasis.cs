@@ -1,4 +1,4 @@
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 public sealed record SpectralDecomposition(
     float[] NormalizedEigenvalues,

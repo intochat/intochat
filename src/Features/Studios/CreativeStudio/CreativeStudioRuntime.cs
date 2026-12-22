@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Contracts;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Capabilities.Http;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;

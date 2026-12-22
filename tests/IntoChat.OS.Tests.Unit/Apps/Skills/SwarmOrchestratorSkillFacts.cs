@@ -1,7 +1,5 @@
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Scripts;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Skills;
 

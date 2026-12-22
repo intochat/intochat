@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Compute;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.AI.Pricing;

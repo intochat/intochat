@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;

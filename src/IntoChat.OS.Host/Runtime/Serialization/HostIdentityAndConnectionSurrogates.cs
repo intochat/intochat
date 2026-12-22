@@ -1,7 +1,6 @@
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Integrations;
-using Orleans;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Integrations;
 
 namespace IntoChat.OS.Host.Runtime.Serialization;
 

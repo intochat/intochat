@@ -1,7 +1,6 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Secrets;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Secrets;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Identity.Hosting;
 
@@ -17,7 +16,7 @@ public static class ConnectionsHosting
         services.TryAddSingleton<ISecretRedactor, SecretRedactor>();
         services.TryAddSingleton<IConnectionBindings, NoConnectionBindings>();
         services.TryAddSingleton(NeuronTypeSearch.Create);
-        services.TryAddSingleton<DigitalBrain.Runtime.Http.Surface.INeuronContractSearch>(sp => sp.GetRequiredService<NeuronTypeSearch>());
+        services.TryAddSingleton<IntoChat.OS.Host.Http.Surface.INeuronContractSearch>(sp => sp.GetRequiredService<NeuronTypeSearch>());
         return services;
     }
 

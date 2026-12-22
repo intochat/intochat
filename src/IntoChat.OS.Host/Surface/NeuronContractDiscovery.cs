@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using DigitalBrain.Access;
-using DigitalBrain.Caching;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Caching;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Host.Surface;
 
@@ -17,7 +17,7 @@ public static partial class NeuronContractDiscovery
     public static bool IsAuthorityOrInternal(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return string.Equals(type.Namespace, "DigitalBrain.Confirmation", StringComparison.Ordinal)
+        return string.Equals(type.Namespace, "IntoChat.OS.Confirmation", StringComparison.Ordinal)
             || HasRestrictedAccess(type)
             || DeclaresExplicitNonPublicAccess(type);
     }

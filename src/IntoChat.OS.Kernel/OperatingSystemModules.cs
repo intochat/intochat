@@ -1,6 +1,5 @@
 using System.Reflection;
-using DigitalBrain.Components;
-using DigitalBrain.Modules;
+using IntoChat.OS.Modules;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Http;
@@ -79,7 +78,7 @@ public static partial class OperatingSystemModules
 
     private static bool IsProductModule(Type type)
     {
-        if (!typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type) || type.GetCustomAttribute<ModuleAttribute>() is null) { return false; }
+        if (!typeof(IntoChat.OS.Modules.Module).IsAssignableFrom(type) || type.GetCustomAttribute<ModuleAttribute>() is null) { return false; }
         if (type == typeof(Composition.OrleansModule)
             || type == typeof(Composition.Capabilities.HttpModule)
             || type == typeof(IntoChat.OS.Modules.Identity.IdentityModule))

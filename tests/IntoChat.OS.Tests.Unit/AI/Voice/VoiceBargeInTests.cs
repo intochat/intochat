@@ -3,7 +3,6 @@ using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.AI.Voice;
 

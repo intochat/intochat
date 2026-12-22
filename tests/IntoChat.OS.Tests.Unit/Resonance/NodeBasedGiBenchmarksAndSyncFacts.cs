@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
-using System.Text;
 using DigitalBrain;
-using DigitalBrain.Graph;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.State;
 using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
@@ -77,7 +76,7 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
             SovereignPersistenceMode.PortableAmnesic,
             Path.Combine(Path.GetTempPath(), "ic-gi-bench2-" + Guid.NewGuid().ToString("N")),
             IsInMemory: true,
-            DigitalBrain.Identity.Local.Custody.MasterKeyCustodyKind.EphemeralRam);
+            IntoChat.OS.Host.Custody.MasterKeyCustodyKind.EphemeralRam);
         var brain = new BrainId("owner");
         var vectors = new SlabBrainVectorStore(amnesicHome);
         var coordinator = new BrainResonanceCoordinator(vectors);

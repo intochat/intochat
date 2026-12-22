@@ -1,5 +1,3 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using IntoChat.Aspire.Hosting;
 using IntoChat.CiRunners.Hosting;
 using IntoChat.OS.AppHost;

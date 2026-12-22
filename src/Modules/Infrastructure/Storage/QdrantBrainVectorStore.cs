@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.State;
+using IntoChat.OS.State;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
 

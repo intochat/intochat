@@ -1,18 +1,11 @@
 using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Storage;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Tests.Unit.UI;
 

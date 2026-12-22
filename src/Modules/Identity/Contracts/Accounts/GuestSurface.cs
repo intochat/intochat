@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Access;
+using IntoChat.OS.Access;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
 

@@ -1,6 +1,3 @@
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-
 namespace IntoChat.OS.Aspire.Hosting;
 
 public sealed record BrainBrowserAnnotation(string Endpoint, string Path = "/", string? ReadySelector = null) : IResourceAnnotation;

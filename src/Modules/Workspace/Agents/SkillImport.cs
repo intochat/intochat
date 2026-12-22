@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 

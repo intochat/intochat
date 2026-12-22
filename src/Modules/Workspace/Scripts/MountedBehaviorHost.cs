@@ -1,11 +1,9 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using DigitalBrain.Scripting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
 using IntoChat.OS.Host.Surface;
 using Microsoft.Extensions.Logging;
 

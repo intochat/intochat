@@ -1,6 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Modules.AI.Decisions;
@@ -11,7 +11,6 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Workspace.Entities;
 using IntoChat.OS.Tests.E2E.Support;

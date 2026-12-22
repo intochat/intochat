@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 

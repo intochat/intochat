@@ -1,15 +1,15 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Capabilities.Storage.Gating;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Operations;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Gating;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Host.Machine;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Conformance.Storage;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection;
 

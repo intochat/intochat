@@ -1,9 +1,7 @@
-using DigitalBrain.Testing;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Testing;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.Mcp;
 
 namespace IntoChat.OS.Modules.Salesforce.Tests.Unit;
 

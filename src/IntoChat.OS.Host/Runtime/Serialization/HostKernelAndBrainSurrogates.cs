@@ -1,12 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Compute;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Invocation;
-using DigitalBrain.Kernel;
-using Orleans;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Compute;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Kernel;
 using Orleans.Serialization.Cloning;
 
 namespace IntoChat.OS.Host.Runtime.Serialization;

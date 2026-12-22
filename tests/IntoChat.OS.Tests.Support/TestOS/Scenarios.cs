@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace DigitalBrain.Testing.Scenarios
+namespace IntoChat.OS.Testing.Scenarios
 {
     public sealed record UiScenario(string Name, string AppId, IReadOnlyList<ScenarioStep> Steps);
 
@@ -34,8 +34,8 @@ namespace DigitalBrain.Testing.Scenarios
         Task<ScenarioRunState> Read();
     }
 
-    [DigitalBrain.Neurons.Neuron("test.run")]
-    public sealed class RunNeuron : DigitalBrain.Neurons.Neuron<ScenarioRunState>, IRun
+    [IntoChat.OS.Neurons.Neuron("test.run")]
+    public sealed class RunNeuron : IntoChat.OS.Neurons.Neuron<ScenarioRunState>, IRun
     {
         public Task Start(string scenario, string driver)
             => Save(new ScenarioRunState(scenario, driver, 0, null), []);
@@ -126,7 +126,7 @@ namespace DigitalBrain.Testing.Scenarios
     }
 }
 
-namespace DigitalBrain.Testing.Conformance
+namespace IntoChat.OS.Testing.Conformance
 {
     public abstract class ConformanceHarness<TSubject> : IAsyncDisposable
     {

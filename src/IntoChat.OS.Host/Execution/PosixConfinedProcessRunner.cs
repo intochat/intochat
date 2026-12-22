@@ -20,7 +20,7 @@ public sealed class PosixConfinedProcessRunner : ConfinedProcessRunnerBase
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.ExecutablePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.WorkingDirectory);
 
-        Directory.CreateDirectory(spec.WorkingDirectory);
+        System.IO.Directory.CreateDirectory(spec.WorkingDirectory);
         var tempDir = CreateSessionTempDirectory(spec.SandboxId, createAppDataSubdirs: false);
         try
         {

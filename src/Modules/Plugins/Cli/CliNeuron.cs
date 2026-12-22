@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.Cli;
 

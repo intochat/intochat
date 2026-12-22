@@ -1,6 +1,6 @@
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Host.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

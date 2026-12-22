@@ -1,7 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.Host.Http.Surface;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

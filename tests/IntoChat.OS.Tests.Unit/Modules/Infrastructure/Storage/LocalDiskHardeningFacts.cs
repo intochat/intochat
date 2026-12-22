@@ -1,11 +1,11 @@
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Operations;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Operations;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Conformance.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.LocalDisk.Tests.Unit;

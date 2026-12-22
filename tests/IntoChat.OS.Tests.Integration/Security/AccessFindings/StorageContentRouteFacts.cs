@@ -1,10 +1,8 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain.Runtime.Http.Storage;
+using IntoChat.OS.Host.Http.Storage;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Boot.Contracts;
 
@@ -132,15 +130,15 @@ public sealed class StorageContentRouteFacts(StorageContentRouteFacts.Kernel ker
     {
         var path = NewPath();
         var brain = new DigitalBrain.BrainId(Host.Scope);
-        var edge = Host.Services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>();
-        var files = Host.Services.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>().Get<IntoChat.OS.Modules.Apps.IWorkspaceFiles>(IntoChat.OS.Modules.Apps.WorkspaceFilesDefaults.Id(brain));
+        var edge = Host.Services.GetRequiredService<IntoChat.OS.Access.EdgeAuthority>();
+        var files = Host.Services.GetRequiredService<IntoChat.OS.Neurons.INeuronProxies>().Get<IntoChat.OS.Modules.Apps.IWorkspaceFiles>(IntoChat.OS.Modules.Apps.WorkspaceFilesDefaults.Id(brain));
         IntoChat.OS.Modules.Apps.WorkspaceFile written;
         // Grant the studio app access to workspace.files explicitly (least-privilege AccessGate).
-        var grant = DigitalBrain.Capabilities.Identity.Grant.Tuple(
+        var grant = IntoChat.OS.Capabilities.Identity.Grant.Tuple(
             $"brain:{Host.Scope}",
             $"app:{IntoChat.OS.Host.Primitives.AppRef.Of(brain, "data").Key}",
             $"workspace.files/{Host.Scope}/*",
-            DigitalBrain.Capabilities.Identity.GrantRelations.Run) with
+            IntoChat.OS.Capabilities.Identity.GrantRelations.Run) with
         { Id = "grant-storage-route-data-" + Guid.NewGuid().ToString("N")[..8] };
         using (var grantReq = new HttpRequestMessage(HttpMethod.Post, $"/brains/{Host.Scope}/grants") { Content = JsonContent.Create(grant) })
         {
@@ -150,7 +148,7 @@ public sealed class StorageContentRouteFacts(StorageContentRouteFacts.Kernel ker
         }
 
         // As a studio screen calls it: the app, for the person who uses it.
-        var owner = new DigitalBrain.Access.Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin);
+        var owner = new IntoChat.OS.Access.Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin);
         using (edge.Enter(edge.App(IntoChat.OS.Host.Primitives.AppRef.Of(brain, "data").Key, owner, brain)))
         {
             written = await files.Write(path, Encoding.UTF8.GetBytes("written by a screen"));

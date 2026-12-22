@@ -1,4 +1,4 @@
-using DigitalBrain.Operations;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

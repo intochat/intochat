@@ -1,5 +1,5 @@
 using System.Collections.Frozen;
-using DigitalBrain.UI.Commands;
+using IntoChat.OS.UI.Commands;
 
 namespace IntoChat.OS.Apps.Gallery;
 

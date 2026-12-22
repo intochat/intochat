@@ -1,12 +1,12 @@
-using DigitalBrain.Capabilities;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Operations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron("ino.data")]
+[IntoChat.OS.Neurons.Neuron("ino.data")]
 internal sealed partial class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBroker? broker = null)
-    : DigitalBrain.Neurons.Neuron<InoDataState>, IData
+    : IntoChat.OS.Neurons.Neuron<InoDataState>, IData
 {
     private const string Database = "workspace-files";
     private long _revision;

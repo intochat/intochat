@@ -1,17 +1,15 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.State;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Orleans;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Apps.Installations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
-using Idn = DigitalBrain.Capabilities.Identity;
+using Idn = IntoChat.OS.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Apps;
 

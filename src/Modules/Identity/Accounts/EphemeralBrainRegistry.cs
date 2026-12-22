@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
-using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Directory;
+using IntoChat.OS.Brains;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Directory;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Options;

@@ -1,4 +1,4 @@
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 public sealed record PreflightValidationOptions
 {

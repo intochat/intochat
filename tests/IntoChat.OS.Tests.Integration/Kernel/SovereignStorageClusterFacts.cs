@@ -2,9 +2,9 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.Runtime.Http.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Mesh;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.OS.Host.Storage;
@@ -12,8 +12,6 @@ using IntoChat.OS.Host.Strategies;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans;
-using Orleans.Runtime;
 
 namespace IntoChat.OS.Tests.Integration.Kernel;
 
@@ -113,7 +111,7 @@ public sealed class SovereignStorageClusterFacts : IDisposable
         Assert.Contains(handler.Uris, static u => u.AbsolutePath.Contains("/mesh/v1/", StringComparison.Ordinal));
     }
 
-    private sealed class StaticHttpEgress(HttpMessageHandler handler) : DigitalBrain.Capabilities.Http.IEgress
+    private sealed class StaticHttpEgress(HttpMessageHandler handler) : IntoChat.OS.Capabilities.Http.IEgress
     {
         public HttpClient Client(string name) => new(handler, disposeHandler: false);
     }

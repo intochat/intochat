@@ -4,9 +4,6 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Prompts;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Agents;
-using IntoChat.OS.Modules.Apps.Trace;
-using Xunit;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Voice;
 

@@ -1,4 +1,4 @@
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Ino;

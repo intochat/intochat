@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using DigitalBrain.UI;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Creator;

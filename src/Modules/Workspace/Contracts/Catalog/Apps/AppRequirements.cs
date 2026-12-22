@@ -71,7 +71,7 @@ public sealed record AppRequirements(
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (var id in ids ?? [])
         {
-            if (!DigitalBrain.Capabilities.CapabilityId.TryParse(id, out var parsed) || parsed.ToString() != id)
+            if (!IntoChat.OS.Capabilities.CapabilityId.TryParse(id, out var parsed) || parsed.ToString() != id)
             {
                 throw new InvalidDataException($"Required capability '{id}' is not a capability id: a lowercase name, '@', then a major version such as storage@1.");
             }

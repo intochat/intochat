@@ -1,16 +1,12 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Errors;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
-using DigitalBrain.Units;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Viewport;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using Microsoft.AspNetCore.Http;
-using Xunit;
-using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Modules.Flutter;
 
@@ -27,7 +23,7 @@ public sealed class AppUiScreenEndpointsFacts
                 new Button(key, "ClickMe", new Command(".", emitSignal, null)),
                 new Conversation("btn-alien-thread", [], new ComposerNode("btn-alien", new Command("alien", "test.alien", null)))
             ]));
-        var json = JsonSerializer.SerializeToElement(view, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
+        var json = JsonSerializer.SerializeToElement(view, IntoChat.OS.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
         return new PublishedView(alias, generation, json);
     }
 
@@ -47,7 +43,7 @@ public sealed class AppUiScreenEndpointsFacts
 
         public Task Request(string signal, JsonElement? args = null) => Task.CompletedTask;
         public Task<PublishedView?> ReadChild(string path) => Task.FromException<PublishedView?>(new ActivationRefusedException(ActivationRefusedException.UnknownChild));
-        public Task Dispatch(DigitalBrain.UI.Command command) => Task.CompletedTask;
+        public Task Dispatch(IntoChat.OS.UI.Command command) => Task.CompletedTask;
     }
 
     private sealed class ScreenBrain : INeuronProxies

@@ -1,8 +1,6 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Surface;
+using IntoChat.OS.Host.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;

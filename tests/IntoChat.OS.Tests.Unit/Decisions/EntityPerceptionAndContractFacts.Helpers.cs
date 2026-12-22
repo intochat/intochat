@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Apps.Skills;
 using IntoChat.OS.Contracts.Decisions;
 using IntoChat.OS.Modules.AI.Decisions;
@@ -12,7 +12,6 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Modules.Workspace.Entities;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Decisions;
 

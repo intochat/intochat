@@ -1,5 +1,4 @@
-using DigitalBrain;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Neurons;
 
 namespace IntoChat.OS.Modules.Cli;
 
@@ -33,7 +32,7 @@ public sealed partial class AntigravityNeuron(IExternalAgent agent) : Neuron<Ant
         return reply;
     }
 
-    [DigitalBrain.Contracts.ReadOnlyCall]
+    [IntoChat.OS.Contracts.ReadOnlyCall]
     public Task<string?> CurrentConversationId(CancellationToken ct = default)
         => Task.FromResult(State.ConversationId);
 

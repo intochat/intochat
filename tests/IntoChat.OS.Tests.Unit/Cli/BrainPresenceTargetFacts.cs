@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using IntoChat.OS.Client;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Tests.Unit.Cli;

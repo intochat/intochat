@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;

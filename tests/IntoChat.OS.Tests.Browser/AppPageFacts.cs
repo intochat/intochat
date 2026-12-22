@@ -49,7 +49,7 @@ public sealed class AppPageFacts(WarmBrowserFixture sharedBrowser)
     }
 
     private static PlaywrightSessionProvider Provider(string origin)
-        => new(Options.Create(new PlaywrightModuleOptions { AppOrigins = [origin] }));
+        => new(global::Microsoft.Extensions.Options.Options.Create(new PlaywrightModuleOptions { AppOrigins = [origin] }));
 
     private static int FreePort()
     {

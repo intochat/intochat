@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;

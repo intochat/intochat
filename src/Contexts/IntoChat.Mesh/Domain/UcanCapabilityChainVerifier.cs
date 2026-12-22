@@ -1,5 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Mesh;
+using IntoChat.OS.Capabilities.Mesh;
 
 namespace IntoChat.Mesh.Domain;
 

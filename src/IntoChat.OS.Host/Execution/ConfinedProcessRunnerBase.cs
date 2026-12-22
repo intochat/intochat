@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -92,11 +91,11 @@ public abstract class ConfinedProcessRunnerBase : IConfinedProcessRunner
     {
         var sanitized = SanitizeSandboxId(sandboxId);
         var tempDir = Path.Combine(Path.GetTempPath(), "intochat-sandbox", $"{sanitized}-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
+        System.IO.Directory.CreateDirectory(tempDir);
         if (createAppDataSubdirs)
         {
-            Directory.CreateDirectory(Path.Combine(tempDir, "appdata"));
-            Directory.CreateDirectory(Path.Combine(tempDir, "localappdata"));
+            System.IO.Directory.CreateDirectory(Path.Combine(tempDir, "appdata"));
+            System.IO.Directory.CreateDirectory(Path.Combine(tempDir, "localappdata"));
         }
 
         return tempDir;
@@ -104,7 +103,7 @@ public abstract class ConfinedProcessRunnerBase : IConfinedProcessRunner
 
     internal static void TryPurgeDirectory(string directory, ILogger? logger)
     {
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        if (string.IsNullOrWhiteSpace(directory) || !System.IO.Directory.Exists(directory))
         {
             return;
         }
@@ -123,7 +122,7 @@ public abstract class ConfinedProcessRunnerBase : IConfinedProcessRunner
 
     internal static async ValueTask TryPurgeDirectoryAsync(string directory, ILogger? logger)
     {
-        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        if (string.IsNullOrWhiteSpace(directory) || !System.IO.Directory.Exists(directory))
         {
             return;
         }
@@ -151,12 +150,12 @@ public abstract class ConfinedProcessRunnerBase : IConfinedProcessRunner
     {
         try
         {
-            if (!Directory.Exists(directory))
+            if (!System.IO.Directory.Exists(directory))
             {
                 return true;
             }
 
-            Directory.Delete(directory, recursive: true);
+            System.IO.Directory.Delete(directory, recursive: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

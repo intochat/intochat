@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
-namespace DigitalBrain.Graph;
+namespace IntoChat.OS.Graph;
 
 internal static class GraphVectorMath
 {

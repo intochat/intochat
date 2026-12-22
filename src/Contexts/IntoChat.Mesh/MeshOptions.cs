@@ -1,5 +1,4 @@
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.Mesh;
 

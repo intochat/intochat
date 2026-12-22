@@ -2,8 +2,8 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Channels;
 using DigitalBrain;
-using DigitalBrain.Contracts;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Invocation;
 
 namespace IntoChat.OS.Sandbox;
 

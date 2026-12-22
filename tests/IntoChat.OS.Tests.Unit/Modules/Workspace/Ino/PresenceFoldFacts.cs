@@ -1,6 +1,5 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Testing;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Context.Signals;
@@ -23,8 +22,8 @@ public interface IFakeConversation : IConversation
     Task<RecordedPost[]> Posted();
 }
 
-[DigitalBrain.Neurons.Neuron(IConversation.Type)]
-public sealed class FakeConversation : DigitalBrain.Neurons.Neuron<FakeConversationState>, IFakeConversation
+[IntoChat.OS.Neurons.Neuron(IConversation.Type)]
+public sealed class FakeConversation : IntoChat.OS.Neurons.Neuron<FakeConversationState>, IFakeConversation
 {
     private ConversationId ConvId
         => ConversationId.Parse(Id.Key.StartsWith("conversations/", StringComparison.Ordinal) ? Id.Key["conversations/".Length..] : Id.Key);
@@ -45,10 +44,10 @@ public sealed class FakeConversation : DigitalBrain.Neurons.Neuron<FakeConversat
     public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null)
         => Save(State with { Posts = [.. State.Posts, new RecordedPost(text, id, visibility)] }, new ConversationChanged(ConvId, State.Posts.Length + 1));
     public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
-    public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => throw new NotSupportedException();
+    public Task Invite(AccountId friend, BrainId? friendBrain = null, IntoChat.OS.Components.Role role = IntoChat.OS.Components.Role.Editor) => throw new NotSupportedException();
     public Task RemoveMember(AccountId account) => throw new NotSupportedException();
     public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
-    public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();
+    public Task<IntoChat.OS.Units.PublishedView> Act(string screenType, string screenKey, IntoChat.OS.UI.Command command) => throw new NotSupportedException();
     public Task Here() => Task.CompletedTask;
     public Task Leave() => Task.CompletedTask;
     public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
@@ -61,8 +60,8 @@ public sealed record FakeContextState(ContextEntry[] Entries)
     public FakeContextState() : this([]) { }
 }
 
-[DigitalBrain.Neurons.Neuron("agent-context")]
-public sealed class FakeAgentContext : DigitalBrain.Neurons.Neuron<FakeContextState>, IAgentContext
+[IntoChat.OS.Neurons.Neuron("agent-context")]
+public sealed class FakeAgentContext : IntoChat.OS.Neurons.Neuron<FakeContextState>, IAgentContext
 {
     public Task Set(ContextEntry entry)
     {

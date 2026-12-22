@@ -1,5 +1,5 @@
 using System.Text.Json;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Infrastructure.Contracts.Http;

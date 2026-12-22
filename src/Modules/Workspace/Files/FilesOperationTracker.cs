@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Operations;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Operations;
 
 namespace IntoChat.OS.Modules.Apps;
 

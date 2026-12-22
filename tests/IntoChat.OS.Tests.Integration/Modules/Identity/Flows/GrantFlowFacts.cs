@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Capabilities.Identity;
-using DigitalBrain.Identity.Local.Directory;
-using DigitalBrain.Testing;
+using IntoChat.OS.Capabilities.Identity;
+using IntoChat.OS.Host.Directory;
+using IntoChat.OS.Testing;
 
 namespace IntoChat.OS.Authority.Tests.Flows;
 

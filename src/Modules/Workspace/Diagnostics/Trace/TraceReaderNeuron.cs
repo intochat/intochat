@@ -2,9 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals;
+using IntoChat.OS.Kernel;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Trace;
@@ -41,7 +39,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<
         ArgumentNullException.ThrowIfNull(journaled);
         var type = journaled.Signal.GetType();
         string payload;
-        try { payload = Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
+        try { payload = Encoding.UTF8.GetString(IntoChat.OS.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(journaled.Signal, type)); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
             if (logger is not null) { WarnSerializingTracePayload(logger, error); }

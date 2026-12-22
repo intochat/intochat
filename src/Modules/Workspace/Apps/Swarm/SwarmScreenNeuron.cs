@@ -1,12 +1,9 @@
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Invocation;
-using DigitalBrain.Neurons;
-using DigitalBrain.Signals;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.UI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Swarm;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Apps.Swarm;

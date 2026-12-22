@@ -1,4 +1,4 @@
-using DigitalBrain.Rules;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.AI.Connections;
 using Microsoft.Extensions.Logging;

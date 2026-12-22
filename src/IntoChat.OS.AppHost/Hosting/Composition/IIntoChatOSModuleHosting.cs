@@ -1,6 +1,4 @@
-using DigitalBrain.Modules.Options;
-using IntoChat.OS;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Aspire.Hosting;
 

@@ -1,4 +1,4 @@
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Boot.Contracts;
 
 namespace IntoChat.OS.Host.Execution;
@@ -80,7 +80,7 @@ public sealed class GpuNamespaceJailManager
         ct.ThrowIfCancellationRequested();
 
         var normalizedModels = PathConfinement.Normalize(topology.VerifiedModelsReadOnlyPath);
-        if (Directory.Exists(normalizedModels))
+        if (System.IO.Directory.Exists(normalizedModels))
         {
             PathConfinement.RequireNoLinks(normalizedModels);
         }
@@ -123,7 +123,7 @@ public sealed class GpuNamespaceJailManager
     private static string ValidateModelsPath(string verifiedModelsReadOnlyPath)
     {
         var normalizedModels = PathConfinement.Normalize(verifiedModelsReadOnlyPath);
-        if (Directory.Exists(normalizedModels))
+        if (System.IO.Directory.Exists(normalizedModels))
         {
             _ = PathConfinement.Resolve([normalizedModels], normalizedModels);
             PathConfinement.RequireNoLinks(normalizedModels);

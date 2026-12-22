@@ -1,9 +1,7 @@
-using DigitalBrain.Identity.Local.Machine;
+using IntoChat.OS.Host.Machine;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Sandbox.Wire;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 

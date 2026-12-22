@@ -6,13 +6,13 @@ public sealed record SandboxDeploymentResult(
     string[] DiscoveredSignals,
     string[] DiscoveredSchedules,
     string[] DiscoveredCommands,
-    DigitalBrain.UI.View? InitialView);
+    IntoChat.OS.UI.View? InitialView);
 
 public sealed record SandboxDispatchResult(
     bool Handled,
     string? ResultJson,
     string? UpdatedStateJson,
-    DigitalBrain.UI.View? UpdatedView,
+    IntoChat.OS.UI.View? UpdatedView,
     string? Error,
     string? ExecutionTarget = null,
     string? ExecutedByMachineId = null);

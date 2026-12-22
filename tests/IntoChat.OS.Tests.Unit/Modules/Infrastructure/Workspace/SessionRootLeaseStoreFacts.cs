@@ -1,6 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Storage.Confinement;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.Infrastructure.HostEdge;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Time.Testing;

@@ -23,9 +23,9 @@ internal sealed class AppPackageCompiler
         global using System.Threading;
         global using System.Threading.Tasks;
         global using DigitalBrain;
-        global using DigitalBrain.Rules;
-        global using DigitalBrain.Time;
-        global using DigitalBrain.UI;
+        global using IntoChat.OS;
+        global using IntoChat.OS.Rules;
+        global using IntoChat.OS.Time;
         global using IntoChat.OS.UI;
         global using static IntoChat.OS.UI.Kit;
         global using IntoChat.OS.Modules.AI.Memory;

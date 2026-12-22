@@ -1,10 +1,10 @@
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.Testing.Conformance.Tools;
+using IntoChat.OS.Testing;
+using IntoChat.OS.Testing.Conformance.Tools;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Mcp.Tests.Unit;
@@ -43,7 +43,7 @@ public sealed class McpToolConformanceFacts : ToolConformance<IMcpToolConnection
         }
     }
 
-    private sealed class ScopedTool(IMcpToolConnection inner, BrainId brain) : DigitalBrain.Capabilities.Tools.ITool
+    private sealed class ScopedTool(IMcpToolConnection inner, BrainId brain) : IntoChat.OS.Capabilities.Tools.ITool
     {
         public async Task<IReadOnlyList<string>> List()
         {

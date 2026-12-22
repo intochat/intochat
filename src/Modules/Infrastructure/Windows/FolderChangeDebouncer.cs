@@ -65,7 +65,7 @@ internal sealed partial class FolderChangeDebouncer
         {
             await _publish(item.BrainId, signal, ct).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or DigitalBrain.Errors.ServiceUnavailableException)
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or IntoChat.OS.Errors.ServiceUnavailableException)
         {
             WarnPublishFailed(_logger, item.BrainId, item.Slot, item.RelativePath, error);
         }

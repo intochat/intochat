@@ -2,7 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace DigitalBrain.Testing;
+namespace IntoChat.OS.Testing;
 
 public static class TestServiceCollectionExtensions
 {

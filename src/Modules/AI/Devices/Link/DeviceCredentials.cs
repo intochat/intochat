@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 

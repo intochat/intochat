@@ -13,7 +13,7 @@ using KvSkuArgs = Pulumi.AzureNative.KeyVault.Inputs.SkuArgs;
 using KvSkuFamily = Pulumi.AzureNative.KeyVault.SkuFamily;
 using KvSkuName = Pulumi.AzureNative.KeyVault.SkuName;
 
-namespace DigitalBrain.Deployment.Pulumi;
+namespace IntoChat.OS.Deployment.Pulumi;
 
 internal static class ResourceTagHelper
 {

@@ -1,8 +1,6 @@
-using DigitalBrain;
-using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
-using IntoChat.OS.UI;
+using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using static IntoChat.OS.Modules.AI.Memory.WorkingMemoryHelpers;
 
 namespace IntoChat.OS.Modules.AI.Memory;

@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
 using DigitalBrain.Engine;
-using DigitalBrain.Invocation;
-using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Signals.Watch;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

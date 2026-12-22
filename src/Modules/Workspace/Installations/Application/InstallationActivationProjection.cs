@@ -1,8 +1,6 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Access;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.Apps.Installations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -69,7 +67,7 @@ internal sealed partial class InstallationActivationProjection(
         if (migratedSet.Contains(LegacyExperiencesMigrationKey)) { return; }
         var state = await ReadLegacyExperienceStateAsync(ct).ConfigureAwait(true);
         if (state is null) { return; }
-        var cas = services.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services.GetService<DigitalBrain.State.IBrainCasStore>());
+        var cas = services.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services.GetService<IntoChat.OS.State.IBrainCasStore>());
         var newlyMigrated = new List<string> { LegacyExperiencesMigrationKey };
         foreach (var record in state.Installed ?? [])
         {

@@ -1,9 +1,3 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Neurons;
-using DigitalBrain.Operations;
-using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Social;

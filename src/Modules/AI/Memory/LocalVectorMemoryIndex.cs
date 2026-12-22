@@ -2,11 +2,10 @@ using System.Collections.Concurrent;
 using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.OS.Contracts.Decisions;
-using DigitalBrain.Graph;
-using DigitalBrain.Identity.Local.Custody;
-using DigitalBrain.State;
+using IntoChat.OS.Graph;
+using IntoChat.OS.Host.Custody;
+using IntoChat.OS.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

@@ -1,7 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Operations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Components;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
 

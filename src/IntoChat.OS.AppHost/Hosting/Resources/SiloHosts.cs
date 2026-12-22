@@ -1,5 +1,3 @@
-using Aspire.Hosting.ApplicationModel;
-
 namespace IntoChat.OS.Aspire.Hosting;
 
 internal sealed record BrainSiloAnnotation(IntoChatOSBuilder Brain) : IResourceAnnotation;

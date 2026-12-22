@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using DigitalBrain.Identity.Local.Custody;
+using IntoChat.OS.Host.Custody;
 
 namespace IntoChat.OS.Host.Storage;
 
@@ -51,7 +51,7 @@ internal static class CustodySealedFileStore
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(dir))
         {
-            Directory.CreateDirectory(dir);
+            System.IO.Directory.CreateDirectory(dir);
         }
 
         var tmp = path + ".tmp";

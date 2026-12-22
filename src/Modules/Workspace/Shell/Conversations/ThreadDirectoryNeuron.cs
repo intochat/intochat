@@ -1,11 +1,7 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Operations;
-using DigitalBrain.State;
+using IntoChat.OS.Operations;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Notifications;
-using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;

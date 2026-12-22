@@ -1,6 +1,6 @@
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 using IntoChat.ComputeFabric.Domain;
 using IntoChat.OS.Host.Custody.PinVault;
 using IntoChat.OS.Host.Execution;

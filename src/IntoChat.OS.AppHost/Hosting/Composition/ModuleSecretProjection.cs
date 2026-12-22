@@ -1,9 +1,7 @@
 using System.Reflection;
-using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules;
+using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Host.Modules;
 using Microsoft.Extensions.Configuration;
 
@@ -49,7 +47,7 @@ internal sealed class ModuleSecretProjection : IntoChatOSModuleProjection
         ModuleSecretProjection state,
         IntoChatOSBuilder brain,
         IConfiguration configuration,
-        IReadOnlyList<DigitalBrain.Capabilities.Connections.Connectors.IntegrationSchema> schemas,
+        IReadOnlyList<IntoChat.OS.Capabilities.Connections.Connectors.IntegrationSchema> schemas,
         ModuleManifest? manifest,
         string? moduleId)
     {

@@ -1,5 +1,5 @@
 using System.Net.WebSockets;
-using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Capabilities.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 

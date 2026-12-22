@@ -1,10 +1,10 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Testing;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using DigitalBrain.UI.Controls;
-using DigitalBrain.Units;
+using IntoChat.OS.Testing;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using IntoChat.OS.UI.Controls;
+using IntoChat.OS.Units;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Modules.Apps;
@@ -136,7 +136,7 @@ public sealed class GalleryAppFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var gallery = await Gallery(os, GalleryPages.First);
 
-        await Send(gallery, GalleryPages.Nav, new DigitalBrain.UI.Commands.Select("form"));
+        await Send(gallery, GalleryPages.Nav, new IntoChat.OS.UI.Commands.Select("form"));
 
         Assert.Equal("form", gallery.App.State.Page);
     }
@@ -198,7 +198,7 @@ public sealed class GalleryAppFacts
     [Fact]
     public void The_gallery_keeps_its_id_title_icon_and_dock_place()
     {
-        var neuron = typeof(GalleryApp).GetCustomAttributes(typeof(DigitalBrain.Neurons.NeuronAttribute), false).Cast<DigitalBrain.Neurons.NeuronAttribute>().Single();
+        var neuron = typeof(GalleryApp).GetCustomAttributes(typeof(IntoChat.OS.Neurons.NeuronAttribute), false).Cast<IntoChat.OS.Neurons.NeuronAttribute>().Single();
         var screen = typeof(GalleryApp).GetCustomAttributes(typeof(IntoChat.OS.UI.ScreenAttribute), false).Cast<IntoChat.OS.UI.ScreenAttribute>().Single();
         Assert.Equal("app.gallery", neuron.Type);
         Assert.Equal(("app.gallery", "UI Kit", "layout-grid", "Developer", -1), (screen.Alias, screen.Title, screen.Icon, screen.Category, screen.Dock));
@@ -284,7 +284,7 @@ public sealed class GalleryAppFacts
             foreach (var command in Commands(view.View).Where(command => command.GetProperty("target").GetString() == "."))
             {
                 var signal = command.GetProperty("signal").GetString()!;
-                Assert.True(DigitalBrain.Kernel.ScreenSignals.Find(typeof(GalleryApp), signal) is not null, $"Page '{page.Id}' sends '{signal}', which the Gallery does not handle.");
+                Assert.True(IntoChat.OS.UI.ScreenSignals.Find(typeof(GalleryApp), signal) is not null, $"Page '{page.Id}' sends '{signal}', which the Gallery does not handle.");
                 checkedCommands++;
             }
         }

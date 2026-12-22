@@ -1,6 +1,6 @@
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Invocation;
+using IntoChat.OS.Invocation;
 using IntoChat.OS.Host.Cluster;
 
 namespace IntoChat.OS.Modules.Microsoft.Orleans.Tests.Unit;

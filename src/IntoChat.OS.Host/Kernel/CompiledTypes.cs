@@ -2,10 +2,9 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using DigitalBrain;
-using DigitalBrain.Brains;
-using DigitalBrain.Contracts;
-using DigitalBrain.Kernel;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Kernel;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Host.Kernel;
@@ -45,7 +44,7 @@ public sealed class CompiledTypes
         _screenTypes = new HashSet<string>(screens.Keys, StringComparer.Ordinal);
 
         Entries = BuildEntries(aliases, screens, visible, modules, [.. sources], provider);
-        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(DigitalBrain.Brains.IBrain).Assembly }.Concat(_neurons.Values.Select(static type => type.Assembly)).Distinct()];
+        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(IntoChat.OS.Brains.IBrain).Assembly }.Concat(_neurons.Values.Select(static type => type.Assembly)).Distinct()];
     }
 
     public BrainType[] Entries { get; }
@@ -71,8 +70,9 @@ public sealed class CompiledTypes
     private static Type[] CollectVisibleTypes(Assembly[] contractAssemblies)
         => [.. contractAssemblies.SelectMany(static assembly => assembly.GetExportedTypes())
             .Concat([
-                typeof(DigitalBrain.Confirmation.ConfirmationRequested),
-                typeof(DigitalBrain.Confirmation.ConfirmationResolved),
+                typeof(IntoChat.OS.ViewChanged),
+                typeof(IntoChat.OS.Confirmation.ConfirmationRequested),
+                typeof(IntoChat.OS.Confirmation.ConfirmationResolved),
                 typeof(IntoChat.Sdk.NotificationSent),
             ])
             .Distinct()];
@@ -142,18 +142,18 @@ public sealed class CompiledTypes
         => PlainNeuronContracts.Is(contract) ? PlainNeuronContracts.TypeOf(contract) : stillGrainType(contract);
 
     private static bool IsNeuron(Type type)
-        => PlainNeuronContracts.Is(type) && !type.IsDefined(typeof(DigitalBrain.Access.InternalAttribute), inherit: false);
+        => PlainNeuronContracts.Is(type) && !type.IsDefined(typeof(IntoChat.OS.Access.InternalAttribute), inherit: false);
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Screen neuron interfaces are preserved by AotPreservationGenerator.")]
     private static bool IsScreenNeuron(Type type, out string screenType, out Type screenContract)
     {
         if (type.IsClass && !type.IsAbstract
-            && !type.IsDefined(typeof(DigitalBrain.Access.InternalAttribute), inherit: false)
+            && !type.IsDefined(typeof(IntoChat.OS.Access.InternalAttribute), inherit: false)
             && type.GetCustomAttribute<NeuronAttribute>(inherit: false) is { Type.Length: > 0 } neuron)
         {
             var iface = type.GetInterfaces().FirstOrDefault(static i =>
-                string.Equals(i.FullName, "DigitalBrain.IScreen", StringComparison.Ordinal)
-                || string.Equals(i.FullName, "DigitalBrain.Presentation.IScreen", StringComparison.Ordinal));
+                string.Equals(i.FullName, "IntoChat.OS.UI.IScreen", StringComparison.Ordinal)
+                || string.Equals(i.FullName, "IntoChat.OS.UI.IScreen", StringComparison.Ordinal));
             if (iface is not null)
             {
                 screenType = neuron.Type;
@@ -195,10 +195,10 @@ public sealed class CompiledTypes
             ?? ScreenTitleOf(screenClass)
             ?? screenClass.Name;
         var screenContract = screenClass.GetInterfaces().FirstOrDefault(static i =>
-            string.Equals(i.FullName, "DigitalBrain.IScreen", StringComparison.Ordinal)
-            || string.Equals(i.FullName, "DigitalBrain.Presentation.IScreen", StringComparison.Ordinal));
+            string.Equals(i.FullName, "IntoChat.OS.UI.IScreen", StringComparison.Ordinal)
+            || string.Equals(i.FullName, "IntoChat.OS.UI.IScreen", StringComparison.Ordinal));
         var methods = screenContract is not null ? MethodsOf(screenContract) : [];
-        return new(alias, alias, TypeKind.Neuron, provider, description, methods, [screenContract?.FullName ?? "DigitalBrain.IScreen"]);
+        return new(alias, alias, TypeKind.Neuron, provider, description, methods, [screenContract?.FullName ?? "IntoChat.OS.UI.IScreen"]);
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "ScreenAttribute.Title is preserved on IntoChat.OS.UI.ScreenAttribute.")]

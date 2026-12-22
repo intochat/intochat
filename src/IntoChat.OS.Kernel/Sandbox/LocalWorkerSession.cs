@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Http;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 

@@ -1,12 +1,5 @@
-using System.Net.Http.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Kernel;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Directory;
 using Microsoft.Extensions.DependencyInjection;
-using Orleans;
 
 namespace IntoChat.OS.Tests.Integration.Security.AccessFindings;
 
@@ -67,19 +60,19 @@ public sealed class AccessFindingsUngatedGrainFacts(Gate20EdgeApprovalWallFacts.
         var host = fixture.Host;
         Orleans.Runtime.RequestContext.Clear();
 
-        var directory = DigitalBrain.Runtime.Orleans.Hosting.SiloNeurons.Get<DigitalBrain.Identity.Local.Directory.IDirectory>(
+        var directory = IntoChat.OS.Host.Orleans.SiloNeurons.Get<IntoChat.OS.Host.Directory.IDirectory>(
             host.Services,
-            DigitalBrain.Identity.Local.Directory.IDirectory.Key);
+            IntoChat.OS.Host.Directory.IDirectory.Key);
 
         // SHOULD hold: an unstamped call cannot grant itself membership of a brain with any role.
         await Assert.ThrowsAsync<UnauthorizedAccessException>(
-            () => directory.EnsureMember(new DigitalBrain.Capabilities.Identity.Member
+            () => directory.EnsureMember(new IntoChat.OS.Capabilities.Identity.Member
             {
                 AccountId = host.Scope,
                 BrainId = host.Scope,
                 PrincipalId = "attacker",
                 DisplayName = "Attacker",
-                Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
+                Role = IntoChat.OS.Capabilities.Identity.MemberRole.Owner,
             }));
     }
 

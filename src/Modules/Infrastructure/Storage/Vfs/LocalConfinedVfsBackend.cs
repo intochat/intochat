@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Operations;
+using IntoChat.OS.Capabilities.Storage;
+using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Operations;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.Logging;

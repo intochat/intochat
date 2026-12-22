@@ -2,14 +2,11 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
-using System.Text.Json;
 using System.Threading.Channels;
-using DigitalBrain.Access;
-using DigitalBrain.Components;
-using DigitalBrain.Invocation;
-using DigitalBrain.Testing;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Testing;
 
-namespace DigitalBrain.Tests.Unit.Invocation;
+namespace IntoChat.OS.Tests.Unit.Invocation;
 
 internal sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle)
     : HttpMessageHandler

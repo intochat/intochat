@@ -1,10 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
-using DigitalBrain.Graph;
-using DigitalBrain.Neurons;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
+using IntoChat.OS.Graph;
 using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
 using IntoChat.OS.Modules.Behaviors;
 using Microsoft.Extensions.AI;
 

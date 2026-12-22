@@ -1,7 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Contracts;
 
-namespace DigitalBrain.Capabilities.Tools;
+namespace IntoChat.OS.Capabilities.Tools;
 
 [Capability("tool", 1), NeuronAlias("tool")]
 public interface ITool

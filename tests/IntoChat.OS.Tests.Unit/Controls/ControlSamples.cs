@@ -1,8 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
-using SelectCommand = DigitalBrain.UI.Commands.Select;
-using DigitalBrain.UI.Controls;
+using IntoChat.OS.UI;
+using IntoChat.OS.UI.Commands;
+using SelectCommand = IntoChat.OS.UI.Commands.Select;
+using IntoChat.OS.UI.Controls;
 using IntoChat.OS.Modules.UI.Controls;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;

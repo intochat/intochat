@@ -1,11 +1,10 @@
 using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Requests;
-using DigitalBrain.Components;
-using DigitalBrain.Confirmation;
-using DigitalBrain.Runtime.Orleans.Hosting;
-using DigitalBrain.Units;
+using IntoChat.OS.Access;
+using IntoChat.OS.Capabilities.Connections;
+using IntoChat.OS.Capabilities.Connections.Requests;
+using IntoChat.OS.Components;
+using IntoChat.OS.Confirmation;
+using IntoChat.OS.Units;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Rules;
@@ -16,7 +15,7 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[DigitalBrain.Neurons.Neuron(AppGrainType.Name, State = "app2")]
+[IntoChat.OS.Neurons.Neuron(AppGrainType.Name, State = "app2")]
 internal sealed partial class AppNeuron(
     TimeProvider clock,
     IOptions<AppsOptions> options,
@@ -25,7 +24,7 @@ internal sealed partial class AppNeuron(
     IMarketplace? marketplace = null,
     IHostedAppTypes? hostedAppTypes = null,
     IServiceProvider? services = null)
-    : DigitalBrain.Neurons.Neuron<AppState>, IApp
+    : IntoChat.OS.Neurons.Neuron<AppState>, IApp
 {
     private const int MaxHistory = 3;
     internal const int MaxActivity = 50;
@@ -93,7 +92,7 @@ internal sealed partial class AppNeuron(
     internal Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId) => Lifecycle.SaveManifestAsync(manifest, operationId);
     public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => Lifecycle.ConfigureAsync(settings, connections);
 
-    [DigitalBrain.Neurons.On]
+    [IntoChat.OS.Neurons.On]
     public Task OnConfirmationResolved(ConfirmationResolved resolved)
     {
         ArgumentNullException.ThrowIfNull(resolved);

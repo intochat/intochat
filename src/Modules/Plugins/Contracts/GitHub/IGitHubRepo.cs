@@ -1,5 +1,5 @@
-using DigitalBrain.Access;
-using DigitalBrain.Contracts;
+using IntoChat.OS.Access;
+using IntoChat.OS.Contracts;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -25,7 +25,7 @@ public interface IGitHubRepo
     Task PushBranch(string branch, string expectedCommitSha, CancellationToken ct = default);
 }
 
-[DigitalBrain.Access.Internal, DefaultNeuronType("github.repo")]
+[IntoChat.OS.Access.Internal, DefaultNeuronType("github.repo")]
 public interface IGitHubRepoSync
 {
     [OneWayCall]

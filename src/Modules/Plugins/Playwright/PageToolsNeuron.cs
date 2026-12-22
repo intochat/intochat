@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Neurons;
-using DigitalBrain.State;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.State;
 using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Logging;

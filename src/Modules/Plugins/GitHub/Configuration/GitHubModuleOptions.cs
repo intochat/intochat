@@ -1,5 +1,5 @@
-using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Modules.Options;
+using IntoChat.OS.Modules.Configuration;
+using IntoChat.OS.Modules.Options;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 

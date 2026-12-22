@@ -5,7 +5,7 @@ using System.Runtime.ExceptionServices;
 using System.Text.RegularExpressions;
 using Reqnroll;
 
-namespace DigitalBrain.Testing.Bdd;
+namespace IntoChat.OS.Testing.Bdd;
 
 internal static partial class BddBindingInvoker
 {

@@ -1,6 +1,5 @@
-using DigitalBrain.Capabilities.Identity;
-using Orleans;
-using IdentityBrainEntry = DigitalBrain.Capabilities.Identity.BrainEntry;
+using IntoChat.OS.Capabilities.Identity;
+using IdentityBrainEntry = IntoChat.OS.Capabilities.Identity.BrainEntry;
 
 namespace IntoChat.OS.Host.Runtime.Serialization;
 

@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.UI;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
+using IntoChat.OS.UI;
 using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Decisions;

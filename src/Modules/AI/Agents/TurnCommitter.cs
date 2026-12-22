@@ -1,9 +1,6 @@
 using System.Text;
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Access;
+using IntoChat.OS.Neurons;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.AI.Resonance.Application;
 using IntoChat.OS.Modules.Apps.Session;

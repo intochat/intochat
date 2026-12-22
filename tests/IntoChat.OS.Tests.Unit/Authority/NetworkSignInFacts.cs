@@ -1,6 +1,4 @@
-using DigitalBrain.Capabilities;
-using DigitalBrain.Capabilities.Identity;
-using IntoChat.OS.Kernel;
+using IntoChat.OS.Capabilities.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;

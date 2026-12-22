@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
-using DigitalBrain.Invocation;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Invocation;
+using IntoChat.OS.Rules;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.UI;
 

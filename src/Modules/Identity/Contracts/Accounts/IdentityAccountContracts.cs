@@ -1,4 +1,4 @@
-using DigitalBrain.Brains;
+using IntoChat.OS.Brains;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;

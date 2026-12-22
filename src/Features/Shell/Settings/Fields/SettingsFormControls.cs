@@ -1,12 +1,9 @@
 using System.Globalization;
-using DigitalBrain.Rules;
-using DigitalBrain.UI;
+using IntoChat.OS.Rules;
 using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings.Fields;
