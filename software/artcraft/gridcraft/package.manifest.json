@@ -1,0 +1,33 @@
+{
+  "id": {
+    "owner": "artcraft",
+    "name": "gridcraft"
+  },
+  "version": "1.0.0",
+  "title": "GridCraft",
+  "description": "Spreadsheet engine and MCP server for Excel-compatible workbooks, formulas, and pivot analysis.",
+  "isolation": "OsNativeSandbox",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": {
+    "transport": "Stdio",
+    "commandOrEndpoint": "gridcraft",
+    "arguments": [
+      "--mcp"
+    ],
+    "environmentSecrets": null
+  },
+  "providesNeuronAliases": [
+    "IGridCraft"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/grid.cs"
+  ],
+  "knowledge": [
+    "knowledge/synapses.json"
+  ],
+  "allowedEgressSniHosts": []
+}

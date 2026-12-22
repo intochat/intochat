@@ -1,0 +1,33 @@
+{
+  "id": {
+    "owner": "artcraft",
+    "name": "photocraft"
+  },
+  "version": "1.0.0",
+  "title": "PhotoCraft",
+  "description": "Layered raster image editor exposed over MCP for non-destructive adjustments, masks, and exports.",
+  "isolation": "OsNativeSandbox",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": {
+    "transport": "Stdio",
+    "commandOrEndpoint": "photocraft",
+    "arguments": [
+      "--mcp"
+    ],
+    "environmentSecrets": null
+  },
+  "providesNeuronAliases": [
+    "IPhotoCraft"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/photo.cs"
+  ],
+  "knowledge": [
+    "knowledge/synapses.json"
+  ],
+  "allowedEgressSniHosts": []
+}

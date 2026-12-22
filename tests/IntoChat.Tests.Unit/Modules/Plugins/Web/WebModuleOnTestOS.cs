@@ -19,7 +19,7 @@ public sealed class WebModuleOnTestOS
     [Fact]
     public void ManifestDeclaresMeteredHttpClient()
     {
-        Assert.Contains(Need.HttpClient("webtools", requestsPerMinute: 60), IntoChat.Modules.Plugins.PluginsModule.Descriptor.Needs);
+        Assert.Contains(Need.HttpClient("webtools", requestsPerMinute: 60), IntoChat.Provisioning.ProvisioningModule.Descriptor.Needs);
     }
 
     [Fact]

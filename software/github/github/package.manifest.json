@@ -1,0 +1,34 @@
+{
+  "id": {
+    "owner": "github",
+    "name": "github"
+  },
+  "version": "1.0.0",
+  "title": "GitHub",
+  "description": "GitHub MCP integration with pull-request review scripts and SNI-allowlisted egress.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": {
+    "transport": "StreamableHttp",
+    "commandOrEndpoint": "https://api.githubcopilot.com/mcp/",
+    "arguments": [],
+    "environmentSecrets": {
+      "GITHUB_TOKEN": "vault:github/token"
+    }
+  },
+  "providesNeuronAliases": [
+    "IGitHubWorkspace"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/github-pr.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": [
+    "api.github.com",
+    "api.githubcopilot.com"
+  ]
+}

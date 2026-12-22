@@ -1,0 +1,24 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "tasks"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Tasks",
+  "description": "Declarative IntoChat.UI Kanban and QueryTable task board bound to chat signals.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "ITasksBoard"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/tasks-app.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

@@ -27,37 +27,33 @@ public sealed class IntoChatClientFacts
     private static readonly Uri KernelUri = new("http://kernel.test:8080", UriKind.Absolute);
 
     [Fact]
-    public void AppLoadContextAdmitsModuleContractsButNoModuleImplementation()
+    public void AppLoadContextAdmitsSdkAssembliesAndRefusesAllRuntimeRingImplementations()
     {
-        var modules = Directory.EnumerateFiles(AppContext.BaseDirectory, "IntoChat.Modules.*.dll")
-            .Select(path => Path.GetFileNameWithoutExtension(path)!)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        Assert.Contains("IntoChat.Modules.Infrastructure", modules);
+        Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat"));
+        Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.UI"));
         Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.Contracts"));
 
-        var wrong = modules.Where(name => AppLoadContext.IsAssemblyAllowed(name) != ShouldAdmit(name))
-            .Select(name => $"{name}: {(AppLoadContext.IsAssemblyAllowed(name) ? "admitted" : "refused")}")
-            .ToArray();
-        Assert.True(wrong.Length == 0, string.Join(Environment.NewLine, wrong));
+        string[] runtimeRings =
+        [
+            "IntoChat.Custody",
+            "IntoChat.Persistence",
+            "IntoChat.Provisioning",
+            "IntoChat.BrainHost",
+            "IntoChat.Runtime",
+            "IntoChat.Worker",
+            "IntoChat.Aspire",
+        ];
 
-        static bool ShouldAdmit(string name)
-            => name.EndsWith(".Contracts", StringComparison.Ordinal) && !name.StartsWith("IntoChat.Modules.Identity", StringComparison.Ordinal);
+        foreach (var ring in runtimeRings)
+        {
+            Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, ring + ".dll")), $"Expected {ring}.dll in test output");
+            Assert.False(AppLoadContext.IsAssemblyAllowed(ring), $"{ring} must not be admitted to the sandbox");
+        }
     }
 
     [Fact]
     public void AppLoadContextRefusesComponentAssemblies()
     {
-        var components = Directory.EnumerateFiles(AppContext.BaseDirectory, "IntoChat.Components.*.dll")
-            .Select(path => Path.GetFileNameWithoutExtension(path)!)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        Assert.Contains("IntoChat.Components.Aspire", components);
-
-        foreach (var name in components)
-        {
-            Assert.False(AppLoadContext.IsAssemblyAllowed(name), $"{name} is admitted to the sandbox");
-        }
         Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat.Aspire.Contracts"));
         Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Aspire"));
         Assert.False(AppLoadContext.IsAssemblyAllowed("IntoChat.Aspire.Contracts.Extra"));
@@ -77,7 +73,7 @@ public sealed class IntoChatClientFacts
         var alc = new AppLoadContext("test-sandbox-alc");
         try
         {
-            var osAssembly = alc.LoadFromAssemblyName(new AssemblyName("IntoChat.Contracts"));
+            var osAssembly = alc.LoadFromAssemblyName(new AssemblyName("IntoChat"));
             Assert.Same(typeof(IntoChat.Code).Assembly, osAssembly);
 
             Assert.True(AppLoadContext.IsAssemblyAllowed("IntoChat"));
@@ -129,14 +125,15 @@ public sealed class IntoChatClientFacts
         var alc = new AppLoadContext("test-sandbox-ai-contracts");
         try
         {
-            var ai = alc.LoadFromAssemblyName(new AssemblyName("IntoChat.Modules.AI.Contracts"));
-            Assert.Same(typeof(IntoChat.Modules.Devices.IDevice).Assembly, ai);
-            Assert.Same(typeof(IntoChat.Modules.Web.IWebSearch).Assembly, alc.LoadFromAssemblyName(new AssemblyName("IntoChat.Modules.Plugins.Contracts")));
-
-            Assert.Same(typeof(IntoChat.Modules.AI.Models.IModelInference), ai.GetType("IntoChat.Modules.AI.Models.IModelInference", throwOnError: true));
+            var sdk = alc.LoadFromAssemblyName(new AssemblyName("IntoChat"));
+            var ui = alc.LoadFromAssemblyName(new AssemblyName("IntoChat.UI"));
+            Assert.Same(typeof(IntoChat.Modules.Devices.IDevice).Assembly, sdk);
+            Assert.Same(typeof(IntoChat.Modules.Web.IWebSearch).Assembly, sdk);
+            Assert.Same(typeof(IntoChat.UI.Node).Assembly, ui);
+            Assert.Same(typeof(IntoChat.Modules.AI.Models.IModelInference), sdk.GetType("IntoChat.Modules.AI.Models.IModelInference", throwOnError: true));
             Assert.Same(
                 typeof(IntoChat.Modules.AI.Models.IModelInference),
-                Type.GetType("IntoChat.Modules.AI.Models.IModelInference, IntoChat.Modules.AI.Contracts", throwOnError: true));
+                Type.GetType("IntoChat.Modules.AI.Models.IModelInference, IntoChat", throwOnError: true));
         }
         finally
         {
@@ -184,9 +181,9 @@ public sealed class IntoChatClientFacts
                 }
             }
 
-            if (path == "/edge/sandbox/signals")
+            if (path is "/edge/sandbox/signals" or "/edge/sandbox/brain/send")
             {
-                return new HttpResponseMessage(HttpStatusCode.OK);
+                return JsonResponse(new SandboxSignalAckWire(true, "sample.signal", CauseId.New().ToString()));
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -223,7 +220,7 @@ public sealed class IntoChatClientFacts
             Assert.Equal("sample-app", req.AppKey);
         });
 
-        var signalCall = Assert.Single(handler.Requests, r => r.Uri.AbsolutePath == "/edge/sandbox/signals");
+        var signalCall = Assert.Single(handler.Requests, r => r.Uri.AbsolutePath is "/edge/sandbox/signals" or "/edge/sandbox/brain/send");
         var signalPayload = JsonSerializer.Deserialize<SandboxSignalRequest>(signalCall.Body, JsonSerializerOptions.Web)!;
         Assert.Equal("sample.signal", signalPayload.SignalName);
         Assert.Contains("ok", signalPayload.PayloadJson, StringComparison.Ordinal);

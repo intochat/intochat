@@ -1,0 +1,18 @@
+[
+  {
+    "id": "gridcraft:inspect-before-formula-write",
+    "source": "turn-engine",
+    "target": "gridcraft:inspect_sheets->write_range",
+    "signalType": "WorkbookOpenRequested",
+    "baseWeight": 0.90,
+    "isPlastic": true
+  },
+  {
+    "id": "gridcraft:inhibit-blind-overwrite",
+    "source": "turn-engine",
+    "target": "gridcraft:overwrite_workbook_without_read",
+    "signalType": "WorkbookOpenRequested",
+    "baseWeight": -0.88,
+    "isPlastic": false
+  }
+]

@@ -1,16 +1,23 @@
 #!/usr/bin/env -S dotnet --
-#:project src/IntoChat.AppHost/IntoChat.AppHost.csproj
+#:project src/IntoChat.Aspire/IntoChat.Aspire.csproj
+#:property AssemblyName=IntoChat.Launcher
+#:property PackageId=IntoChat.Launcher
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 using System.Diagnostics;
 using IntoChat.Aspire.Hosting;
+using IntoChat.Host.Provisioning;
 using IntoChat.LocalSetup;
+using IntoChat.Software;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
-var appHost = Path.Combine(root, "src", "IntoChat.AppHost", "IntoChat.AppHost.csproj");
+var runtimeProject = Path.Combine(root, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj");
+var appHost = Path.Combine(root, "src", "IntoChat.Aspire", "IntoChat.Aspire.csproj");
 
 Task<int>? directStep = args switch
 {
+    ["software", "list"] => Task.FromResult(ListSoftwarePackages(root)),
+    ["inspect", var targetId] => Task.FromResult(InspectSoftwarePackage(root, targetId)),
     [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs] =>
         RunAspirePipelineStepAsync(root, appHost, args[0], LauncherStepFlags.Translate(stepArgs, LauncherStepFlags.PackageValues, LauncherStepFlags.PackageSwitches)),
     [ReleasePipelineExtensions.PackageOsStepName, .. var pkgOsArgs] =>
@@ -36,9 +43,12 @@ if (directStep is not null)
     return await directStep;
 }
 
+var useAspire = args.Any(static a => string.Equals(a, "--aspire", StringComparison.OrdinalIgnoreCase));
+var filteredArgs = args.Where(static a => !string.Equals(a, "--aspire", StringComparison.OrdinalIgnoreCase)).ToArray();
+
 return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
 {
-    var command = LauncherCommand.Parse(args);
+    var command = LauncherCommand.Parse(filteredArgs);
     if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
     var modelHooks = new PreflightModelHooks(
         static (output, ct) => IntoChat.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync([], output, ct),
@@ -48,29 +58,54 @@ return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
             new IntoChat.Modules.AI.Models.ModelId(model),
             ct));
     Preflight.ConfigureModelHooks(modelHooks);
-    if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None, modelHooks); }
+    if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(filteredArgs, Console.Out, CancellationToken.None, modelHooks); }
 
-    IReadOnlyList<string> appHostArguments;
-    switch (command.Kind)
+    if (!useAspire && command.Kind is LauncherKind.Local)
     {
-        case LauncherKind.Local:
-            var launch = await Preflight.PrepareLocalAsync(command, Console.Out, CancellationToken.None, modelHooks);
-            if (launch.ExitCode != 0) { return launch.ExitCode; }
-            appHostArguments = launch.Arguments;
-            break;
-        case LauncherKind.Reset:
-            appHostArguments = ["do", "reset", .. command.Remaining];
-            break;
-        case LauncherKind.ConfigFile when !File.Exists(Path.GetFullPath(command.ProfileWord!)):
-            Console.Error.WriteLine($"Config file '{Path.GetFullPath(command.ProfileWord!)}' does not exist.");
-            return 2;
-        default:
-            appHostArguments = command.AppHostArguments();
-            break;
+        var launch = await Preflight.PrepareLocalAsync(command, Console.Out, CancellationToken.None, modelHooks);
+        if (launch.ExitCode != 0) { return launch.ExitCode; }
+        return await RunProjectAsync(runtimeProject, launch.Arguments, stopStaleKernel: true);
     }
 
-    return await RunAppHostAsync(appHost, appHostArguments, stopStaleKernel: true);
-}, syncTools: args is ["preflight" or "local", ..] or []);
+    IReadOnlyList<string> appHostArguments = command.Kind switch
+    {
+        LauncherKind.Reset => ["do", "reset", .. command.Remaining],
+        LauncherKind.ConfigFile when !File.Exists(Path.GetFullPath(command.ProfileWord!)) => [],
+        _ => command.AppHostArguments(),
+    };
+    if (command.Kind == LauncherKind.ConfigFile && appHostArguments.Count == 0)
+    {
+        Console.Error.WriteLine($"Config file '{Path.GetFullPath(command.ProfileWord!)}' does not exist.");
+        return 2;
+    }
+
+    var targetProject = useAspire || command.Kind == LauncherKind.Reset ? appHost : runtimeProject;
+    return await RunProjectAsync(targetProject, appHostArguments, stopStaleKernel: true);
+}, syncTools: useAspire && (filteredArgs is ["preflight" or "local", ..] or []));
+
+static int ListSoftwarePackages(string repoRoot)
+{
+    var discovered = new SoftwareProvisioner().Discover(Path.Combine(repoRoot, "software"));
+    foreach (var pkg in discovered)
+    {
+        Console.WriteLine($"{pkg.Descriptor.Id.FullName,-28} v{pkg.Descriptor.Version,-10} [{pkg.Descriptor.Isolation}] {pkg.Descriptor.Title}");
+    }
+    return 0;
+}
+
+static int InspectSoftwarePackage(string repoRoot, string targetId)
+{
+    var id = SoftwareId.Parse(targetId);
+    var pkg = new SoftwareProvisioner().Discover(Path.Combine(repoRoot, "software"))
+        .FirstOrDefault(item => item.Descriptor.Id == id);
+    if (pkg is null)
+    {
+        Console.Error.WriteLine($"Software package '{id}' was not found under software/.");
+        return 1;
+    }
+    Console.WriteLine(SoftwareManifestCodec.SerializeDescriptor(pkg.Descriptor));
+    return 0;
+}
 
 static async Task<(int StatusCode, string Body)> PostSkillRequestAsync(string endpoint, byte[] payloadUtf8, string? bearerToken, CancellationToken ct)
 {
@@ -165,25 +200,25 @@ static async Task<int> RunMeshVmTestsAsync(string repoRoot, string[] extraArgs)
     return proc.ExitCode;
 }
 
-static async Task<int> RunAppHostAsync(string appHostProject, IReadOnlyList<string> appHostArguments, bool stopStaleKernel)
+static async Task<int> RunProjectAsync(string projectPath, IReadOnlyList<string> projectArguments, bool stopStaleKernel)
 {
-    var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(appHostProject)!, UseShellExecute = false };
+    var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(projectPath)!, UseShellExecute = false };
     if (stopStaleKernel) { StopStaleLocalKernelProcesses(); }
     start.ArgumentList.Add("run");
     start.ArgumentList.Add("--project");
-    start.ArgumentList.Add(appHostProject);
+    start.ArgumentList.Add(projectPath);
     start.ArgumentList.Add("--");
-    foreach (var argument in appHostArguments) { start.ArgumentList.Add(argument); }
+    foreach (var argument in projectArguments) { start.ArgumentList.Add(argument); }
 
-    using var appHostProcess = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {appHostProject}.");
+    using var process = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {projectPath}.");
     Console.CancelKeyPress += (_, press) => press.Cancel = true;
-    await appHostProcess.WaitForExitAsync();
-    return appHostProcess.ExitCode;
+    await process.WaitForExitAsync();
+    return process.ExitCode;
 }
 
 static void StopStaleLocalKernelProcesses()
 {
-    foreach (var name in new[] { "IntoChat.Kernel", "IntoChat.AppHost" })
+    foreach (var name in new[] { "IntoChat.Runtime", "IntoChat.Aspire", "IntoChat.Kernel", "IntoChat.AppHost" })
     {
         foreach (var proc in Process.GetProcessesByName(name))
         {

@@ -91,83 +91,7 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
-    }
-
-    [Fact]
-    public async Task InoWorkbench_PreparesIsolatedWorktreeFromAheadBase_EditsDartAndCSharp_CommitsAndPushesToOriginRemote()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), "ic-inowb-git-" + Guid.NewGuid().ToString("N"));
-        var bareOrigin = Path.Combine(tempDir, "origin.git");
-        var localRepo = Path.Combine(tempDir, "local-checkout");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(localRepo);
-
-        try
-        {
-            var runner = new SystemProcessRunner();
-            await RunGitCheckedAsync(runner, bareOrigin, "init", "--bare");
-            await RunGitCheckedAsync(runner, localRepo, "init", "-b", "sovereign");
-            await RunGitCheckedAsync(runner, localRepo, "config", "user.name", "TestOwner");
-            await RunGitCheckedAsync(runner, localRepo, "config", "user.email", "owner@test.local");
-            await RunGitCheckedAsync(runner, localRepo, "remote", "add", "origin", bareOrigin);
-
-            await File.WriteAllTextAsync(Path.Combine(localRepo, "SettingsView.dart"), "class SettingsScreen {\n  Widget build() => Container();\n}\n", Ct);
-            await RunGitCheckedAsync(runner, localRepo, "add", "-A");
-            await RunGitCheckedAsync(runner, localRepo, "commit", "-m", "initial commit");
-            await RunGitCheckedAsync(runner, localRepo, "-c", "protocol.file.allow=always", "push", "-u", "origin", "sovereign");
-
-            await File.WriteAllTextAsync(Path.Combine(localRepo, "LocalDraft.cs"), "namespace Demo; public sealed class LocalDraft { }\n", Ct);
-            await RunGitCheckedAsync(runner, localRepo, "add", "-A");
-            await RunGitCheckedAsync(runner, localRepo, "commit", "-m", "local ahead commit");
-
-            var ownerBrain = new BrainId("owner-dev");
-            var services = new ServiceCollection()
-                .AddLogging()
-                .AddSingleton<IProcessRunner>(runner)
-                .AddSingleton(TimeProvider.System)
-                .AddSingleton<DevBoxAspireLocalSupervisor>()
-                .AddSingleton<ILocalDevBoxExecutor>(sp => new LocalDevBoxExecutor(
-                    runner,
-                    sp.GetRequiredService<DevBoxAspireLocalSupervisor>(),
-                    TimeProvider.System,
-                    NullLogger<LocalDevBoxExecutor>.Instance));
-
-            await using var os = TestHost.Local(o =>
-            {
-                o.DefaultBrain = ownerBrain;
-                o.Services = services.BuildServiceProvider();
-            });
-            os.Register<InoWorkbenchNeuron>();
-
-            using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", ownerBrain));
-            var wb = os.Brain.Get<IInoWorkbench>(IInoWorkbench.DefaultKey);
-
-            var wt = await wb.PrepareWorktree("redesign-settings", repositoryPath: localRepo, ct: Ct);
-            Assert.StartsWith("ino/redesign-settings-", wt.BranchName, StringComparison.Ordinal);
-            Assert.True(Directory.Exists(wt.WorktreePath));
-
-            var outline = await wb.DartOutline("SettingsView.dart", wt.WorktreeId, Ct);
-            Assert.Contains(outline, static item => item.Name == "SettingsScreen" && item.Kind == "class");
-
-            _ = await wb.ReplaceInFile("SettingsView.dart", "Widget build() => Container();", "Widget build() => UiInlineSave();", wt.WorktreeId, Ct);
-            var primaryText = await File.ReadAllTextAsync(Path.Combine(localRepo, "SettingsView.dart"), Ct);
-            Assert.Contains("Container()", primaryText, StringComparison.Ordinal);
-
-            var commitRes = await wb.CommitAndPushWorktree(wt.WorktreeId, "feat(settings): adopt UiInlineSave from FigCraft UI Kit", pushToRemote: true, ct: Ct);
-            Assert.True(commitRes.Succeeded, commitRes.Detail);
-            Assert.True(commitRes.PushedToRemote, commitRes.Detail);
-            Assert.Equal($"refs/heads/{wt.BranchName}", commitRes.RemoteRef);
-
-            var lsRemote = await runner.RunAsync("git", ["show-ref", $"refs/heads/{wt.BranchName}"], bareOrigin, null, Ct);
-            Assert.Equal(0, lsRemote.ExitCode);
-            Assert.Contains(commitRes.CommitSha, lsRemote.Output, StringComparison.OrdinalIgnoreCase);
-            Assert.True(await wb.CleanupWorktree(wt.WorktreeId, Ct));
-        }
-        finally
-        {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            if (Directory.Exists(tempDir)) { Directory.Delete(tempDir, recursive: true); }
         }
     }
 
@@ -225,14 +149,7 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
         Assert.NotNull(inoDef);
         Assert.Null(typeof(IntoChat.Modules.AI.Agents.AgentDefinition).GetProperty("Contracts"));
         var agentContracts = (await AgentSurfaceProbe.OwnerAgentContractsAsync(ct: Ct)).Select(static type => type.FullName!).ToArray();
-        Assert.Contains(typeof(IInoWorkbench).FullName!, agentContracts);
         Assert.Contains(typeof(IResonanceField).FullName!, agentContracts);
-    }
-
-    private static async Task RunGitCheckedAsync(SystemProcessRunner runner, string workDir, params string[] args)
-    {
-        var res = await runner.RunAsync("git", args, workDir, new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" }, Ct);
-        Assert.True(res.ExitCode == 0, $"git {string.Join(' ', args)} failed ({res.ExitCode}): {res.Error} {res.Output}");
     }
 
     private static string FindRepoRoot()

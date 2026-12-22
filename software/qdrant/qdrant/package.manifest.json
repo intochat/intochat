@@ -1,0 +1,22 @@
+{
+  "id": {
+    "owner": "qdrant",
+    "name": "qdrant"
+  },
+  "version": "1.13.4",
+  "title": "Qdrant Vector Index",
+  "description": "Optional high-scale external IVectorIndex provider running in an isolated OCI container.",
+  "isolation": "DevContainer",
+  "allowOsNativeFallback": false,
+  "ociImage": "qdrant/qdrant:latest",
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IVectorIndex"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

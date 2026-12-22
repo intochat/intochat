@@ -213,7 +213,7 @@ public sealed class GmailPolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(IntoChat.Modules.Plugins.PluginsModule.Descriptor.Actions, a => a.Name == "gmail.draft.create");
+        var action = Assert.Single(IntoChat.Provisioning.ProvisioningModule.Descriptor.Actions, a => a.Name == "gmail.draft.create");
         Assert.Equal("create a mail draft", action.Description);
         Assert.Null(action.AmountUnit);
     }

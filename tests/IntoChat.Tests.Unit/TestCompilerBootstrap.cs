@@ -1,9 +1,8 @@
-extern alias SkillVerifier;
 using System.Runtime.CompilerServices;
 using IntoChat.Modules.Apps;
 using IntoChat.Sandbox.Compiler;
 using IntoChat.Sandbox.Wire;
-using SkillVerifier::IntoChat.SkillVerifier;
+using IntoChat.SkillVerifier;
 
 namespace IntoChat.Tests.Unit;
 
@@ -12,14 +11,8 @@ internal static class TestCompilerBootstrap
     [ModuleInitializer]
     internal static void Initialize()
     {
-        try
-        {
-            IBehaviorScriptCompiler.TestDefault ??= SandboxScriptCompiler.Shared;
-            IRoslynSandboxBridge.TestDefault ??= new TestRoslynSandboxBridge(new SandboxCompilerHost(scriptCompiler: SandboxScriptCompiler.Shared));
-        }
-        catch (TypeLoadException)
-        {
-        }
+        IBehaviorScriptCompiler.TestDefault ??= SandboxScriptCompiler.Shared;
+        IRoslynSandboxBridge.TestDefault ??= new TestRoslynSandboxBridge(new SandboxCompilerHost(scriptCompiler: SandboxScriptCompiler.Shared));
     }
 
     private sealed class TestRoslynSandboxBridge(SandboxCompilerHost inner) : IRoslynSandboxBridge

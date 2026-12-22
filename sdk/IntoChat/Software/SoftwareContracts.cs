@@ -1,0 +1,165 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace IntoChat.Software;
+
+public readonly record struct SoftwareId(string Owner, string Name)
+{
+    public string FullName => $"{Owner}/{Name}";
+
+    public static SoftwareId Parse(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        var parts = value.Trim().Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2)
+        {
+            throw new FormatException($"SoftwareId '{value}' must be formatted as '<owner>/<name>'.");
+        }
+
+        return new SoftwareId(parts[0], parts[1]);
+    }
+
+    public override string ToString() => FullName;
+}
+
+public enum SoftwareIsolation
+{
+    SandboxScript = 0,
+    OsNativeSandbox = 1,
+    DevContainer = 2,
+    HostReadOnly = 3,
+    HostTrusted = 4,
+}
+
+public enum SoftwareMcpTransport
+{
+    Stdio = 0,
+    StreamableHttp = 1,
+    Sse = 2,
+}
+
+public sealed record SoftwareBinary(
+    string Rid,
+    string UrlOrRelativePath,
+    string Sha256,
+    string? ExecutableRelativePath = null)
+{
+    public static SoftwareBinary ForRid(string rid, string urlOrRelativePath, string sha256, string? executableRelativePath = null)
+        => new(rid, urlOrRelativePath, sha256, executableRelativePath);
+}
+
+public sealed record SoftwareMcp(
+    SoftwareMcpTransport Transport,
+    string CommandOrEndpoint,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyDictionary<string, string>? EnvironmentSecrets = null)
+{
+    public static SoftwareMcp Stdio(
+        string command,
+        IReadOnlyList<string>? arguments = null,
+        IReadOnlyDictionary<string, string>? environmentSecrets = null)
+        => new(SoftwareMcpTransport.Stdio, command, arguments ?? [], environmentSecrets);
+
+    public static SoftwareMcp Http(
+        string endpointUrl,
+        IReadOnlyDictionary<string, string>? environmentSecrets = null)
+        => new(SoftwareMcpTransport.StreamableHttp, endpointUrl, [], environmentSecrets);
+}
+
+public sealed record SoftwareDescriptor(
+    SoftwareId Id,
+    string Version)
+{
+    public string Title { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public SoftwareIsolation Isolation { get; init; } = SoftwareIsolation.SandboxScript;
+    public bool AllowOsNativeFallback { get; init; } = true;
+    public string? OciImage { get; init; }
+    public IReadOnlyList<SoftwareBinary> Binaries { get; init; } = [];
+    public SoftwareMcp? Mcp { get; init; }
+    public IReadOnlyList<string> ProvidesNeuronAliases { get; init; } = [];
+    public IReadOnlyList<SoftwareId> Requires { get; init; } = [];
+    public IReadOnlyList<SoftwareId> Extends { get; init; } = [];
+    public IReadOnlyList<string> Scripts { get; init; } = [];
+    public IReadOnlyList<string> Knowledge { get; init; } = [];
+    public IReadOnlyList<string>AllowedEgressSniHosts { get; init; } = [];
+    public string? MerkleRootCid { get; init; }
+    public string? PublisherEd25519Signature { get; init; }
+}
+
+public sealed record SoftwareOverride(
+    SoftwareId Id,
+    bool Enabled = true,
+    IReadOnlyList<string>? ExtraArguments = null,
+    IReadOnlyDictionary<string, string>? SecretBindings = null,
+    SoftwareIsolation? IsolationOverride = null);
+
+public interface ISoftware
+{
+    static abstract SoftwareDescriptor Descriptor { get; }
+}
+
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class SoftwarePackageAttribute(string owner, string name, string version) : Attribute
+{
+    public string Owner { get; } = owner;
+    public string Name { get; } = name;
+    public string Version { get; } = version;
+}
+
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(SoftwareDescriptor))]
+[JsonSerializable(typeof(SoftwareOverride))]
+[JsonSerializable(typeof(IReadOnlyList<SoftwareDescriptor>))]
+public partial class SoftwareManifestJsonContext : JsonSerializerContext;
+
+public static class SoftwareManifestCodec
+{
+    public static string SerializeDescriptor(SoftwareDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        return JsonSerializer.Serialize(descriptor, SoftwareManifestJsonContext.Default.SoftwareDescriptor);
+    }
+
+    public static SoftwareDescriptor DeserializeDescriptor(ReadOnlySpan<byte> utf8Json)
+        => JsonSerializer.Deserialize(utf8Json, SoftwareManifestJsonContext.Default.SoftwareDescriptor)
+            ?? throw new InvalidDataException("Invalid SoftwareDescriptor manifest JSON.");
+
+    public static SoftwareDescriptor ApplyOverride(SoftwareDescriptor baseDescriptor, SoftwareOverride? @override)
+    {
+        ArgumentNullException.ThrowIfNull(baseDescriptor);
+        if (@override is null)
+        {
+            return baseDescriptor;
+        }
+
+        var mcp = baseDescriptor.Mcp;
+        if (mcp is not null && (@override.ExtraArguments is { Count: > 0 } || @override.SecretBindings is { Count: > 0 }))
+        {
+            var mergedArgs = @override.ExtraArguments is { Count: > 0 } extra
+                ? [.. mcp.Arguments, .. extra]
+                : mcp.Arguments;
+            var mergedSecrets = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (mcp.EnvironmentSecrets is not null)
+            {
+                foreach (var (k, v) in mcp.EnvironmentSecrets) { mergedSecrets[k] = v; }
+            }
+
+            if (@override.SecretBindings is not null)
+            {
+                foreach (var (k, v) in @override.SecretBindings) { mergedSecrets[k] = v; }
+            }
+
+            mcp = mcp with { Arguments = mergedArgs, EnvironmentSecrets = mergedSecrets };
+        }
+
+        return baseDescriptor with
+        {
+            Isolation = @override.IsolationOverride ?? baseDescriptor.Isolation,
+            Mcp = mcp,
+        };
+    }
+}

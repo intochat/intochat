@@ -1,10 +1,11 @@
-using System.Net;
+using System.Text;
 using DigitalBrain;
 using IntoChat.Host.Custody;
-using IntoChat.State;
 using IntoChat.Host.Storage;
 using IntoChat.Host.Strategies;
 using IntoChat.Modules.Infrastructure.Storage;
+using IntoChat.State;
+using Orleans.Storage;
 
 namespace IntoChat.Tests.Unit.Modules.Infrastructure.Storage;
 
@@ -15,7 +16,6 @@ public sealed class ChallengerStorageConcurrencyFacts : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(_tempRoot))
         {
             Directory.Delete(_tempRoot, recursive: true);
@@ -29,37 +29,26 @@ public sealed class ChallengerStorageConcurrencyFacts : IDisposable
         => new([.. Enumerable.Range(1, 32).Select(static i => (byte)i)]);
 
     [Fact]
-    public async Task SqliteMembershipTable_FailedUpdateWithStaleRowEtagDoesNotMutateTableVersion()
+    public async Task InMemoryBrainStateStore_FailedUpdateWithStaleEtagDoesNotMutateStoredPayload()
     {
-        using var store = new SqliteBrainStateStore(CreateDiskHome(), CreateTestCustody());
-        var table = new SqliteMembershipTable(store);
-        await table.InitializeMembershipTable(true);
-        var addr = SiloAddress.New(IPAddress.Loopback, 11111, 1);
-        var entry = new MembershipEntry
-        {
-            SiloAddress = addr,
-            Status = SiloStatus.Active,
-            HostName = "localhost",
-            SiloName = "silo-1",
-            StartTime = DateTime.UtcNow,
-            IAmAliveTime = DateTime.UtcNow,
-        };
-        var initial = await table.ReadAll();
-        Assert.True(await table.InsertRow(entry, initial.Version.Next()));
+        var store = new InMemoryBrainStateStore();
+        var brain = new BrainId("challenger");
+        var initialBytes = Encoding.UTF8.GetBytes("{\"revision\":1}");
+        var stamp = await store.WriteRecordAsync(brain, "Default", "neuron/challenger/1", "state", initialBytes, "TestState", new BrainRecordStamp(false, 0, null), Ct);
 
-        var afterInsert = await table.ReadAll();
-        var rejected = await table.UpdateRow(entry, "wrong-row-etag", afterInsert.Version.Next());
-        Assert.False(rejected);
+        _ = await Assert.ThrowsAsync<InconsistentStateException>(() =>
+            store.WriteRecordAsync(brain, "Default", "neuron/challenger/1", "state", Encoding.UTF8.GetBytes("{\"revision\":2}"), "TestState", new BrainRecordStamp(true, 1, "wrong-etag"), Ct).AsTask());
 
-        var afterRejection = await table.ReadAll();
-        Assert.Equal(afterInsert.Version.Version, afterRejection.Version.Version);
-        Assert.Equal(afterInsert.Version.VersionEtag, afterRejection.Version.VersionEtag);
+        var afterRejection = await store.ReadRecordAsync(brain, "Default", "neuron/challenger/1", "state", Ct);
+        Assert.NotNull(afterRejection);
+        Assert.Equal(stamp.ETag, afterRejection.Stamp.ETag);
+        Assert.Equal(initialBytes, afterRejection.Bytes.ToArray());
     }
 
     [Fact]
-    public async Task SqliteBrainGraphStore_KHopTerminatesOnSelfLoopAndCycles()
+    public async Task InMemoryBrainGraphStore_KHopTerminatesOnSelfLoopAndCycles()
     {
-        using var store = new SqliteBrainGraphStore(CreateDiskHome());
+        var store = new InMemoryBrainGraphStore();
         var brain = new BrainId("cycle-brain");
         await store.UpsertGraphBatchAsync(
             brain,
@@ -74,7 +63,7 @@ public sealed class ChallengerStorageConcurrencyFacts : IDisposable
 
         var edges = await store.TraverseKHopAsync(brain, "A", maxHops: 8, maxRows: 50, Ct);
 
-        Assert.Equal(3, edges.Count);
+        Assert.Equal(4, edges.Count);
         Assert.Contains(edges, static e => e.FromNodeId == "A" && e.ToNodeId == "A");
         Assert.Contains(edges, static e => e.FromNodeId == "A" && e.ToNodeId == "B");
         Assert.Contains(edges, static e => e.FromNodeId == "B" && e.ToNodeId == "C");

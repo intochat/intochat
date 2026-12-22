@@ -130,7 +130,7 @@ public sealed class McpPolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(IntoChat.Modules.Plugins.PluginsModule.Descriptor.Actions, a => a.Name == "mcp.tool.run");
+        var action = Assert.Single(IntoChat.Provisioning.ProvisioningModule.Descriptor.Actions, a => a.Name == "mcp.tool.run");
         Assert.Equal("run an MCP tool", action.Description);
         Assert.Null(action.AmountUnit);
     }

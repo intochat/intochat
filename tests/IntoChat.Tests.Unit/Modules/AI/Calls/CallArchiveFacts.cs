@@ -65,7 +65,7 @@ public sealed class CallArchiveFacts
         var aliceScope = os.Edge.Enter(os.Edge.Person("alice", "alice", Alice));
         try
         {
-            var local = os.Brain.Get<ICallArchive>(ICallArchive.IdOf(Alice));
+            var local = os.Get<ICallArchive>(ICallArchive.IdOf(Alice));
             await local.ImportAsync(Record(), Ct);
 
             var list = await local.ListAsync(10, Ct);

@@ -1,0 +1,59 @@
+{
+  "id": {
+    "owner": "hanzhad",
+    "name": "pin-vault"
+  },
+  "version": "2.1.0",
+  "title": "Pin Vault",
+  "description": "Hardware-backed secret custody companion for API keys, signing keys, and SlotProxyAuthBridge credentials.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": false,
+  "ociImage": null,
+  "binaries": [
+    {
+      "rid": "win-x64",
+      "urlOrRelativePath": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7",
+      "executableRelativePath": "pin-vault.exe"
+    },
+    {
+      "rid": "win-arm64",
+      "urlOrRelativePath": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "3acc657d332c8992a1d4140515344c03fa592d930eecce5d8c10b36ed8cbc1b7",
+      "executableRelativePath": "pin-vault.exe"
+    },
+    {
+      "rid": "osx-arm64",
+      "urlOrRelativePath": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "56e9d69f615675006577546ef76c3862e18bcf444f4373fa87201d37a53f5f2f",
+      "executableRelativePath": "pin-vault"
+    },
+    {
+      "rid": "osx-x64",
+      "urlOrRelativePath": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "91e2c5c867338f1b144da598f429a9c24a80fd8d332d862f5973877eeab01b32",
+      "executableRelativePath": "pin-vault"
+    },
+    {
+      "rid": "linux-x64",
+      "urlOrRelativePath": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-x86_64-unknown-linux-musl.tar.gz",
+      "sha256": "bec47265ca7d84c6ef7cb6f3fb6c8f95062ae27dcc00cdcfd79acd1c8a44f628",
+      "executableRelativePath": "pin-vault"
+    },
+    {
+      "rid": "linux-arm64",
+      "urlOrRelativePath": "https://github.com/hanzhad/pin-vault/releases/download/v2.1.0/pin-vault-v2.1.0-aarch64-unknown-linux-musl.tar.gz",
+      "sha256": "299fa399d1548017b8262243ad4a074ebf5ba7d758020180a227c3c7e59f5efd",
+      "executableRelativePath": "pin-vault"
+    }
+  ],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IVault"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

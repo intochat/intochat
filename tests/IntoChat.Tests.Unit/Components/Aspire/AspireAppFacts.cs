@@ -47,21 +47,19 @@ public sealed class AspireAppFacts
 
     private static FeatureCatalog DefaultCatalog()
         => new(RegisteredBy(
-            IntoChat.Modules.Apps.WorkspaceModule.Descriptor,
-            IntoChat.Apps.ShellModule.Descriptor,
+            IntoChat.BrainHost.BrainHostModule.Descriptor,
             AspireModule.Descriptor,
-            IntoChat.Studios.StudiosModule.Descriptor,
-            IntoChat.SystemLifecycle.SystemLifecycleModule.Descriptor));
+            IntoChat.Provisioning.ProvisioningModule.Descriptor));
 
     [Fact]
     public async Task TheAspireAppIsShippedOnceViaCanonicalAppsCatalogWithoutDuplicateModuleRegistration()
     {
         var byAspireOnly = RegisteredBy(AspireModule.Descriptor);
-        var byAppsOnly = RegisteredBy(IntoChat.Modules.Apps.WorkspaceModule.Descriptor);
+        var byAppsOnly = RegisteredBy(IntoChat.BrainHost.BrainHostModule.Descriptor);
         Assert.Single(byAspireOnly, typeof(AspireModule).Assembly);
         Assert.DoesNotContain(typeof(AspireModule).Assembly, byAppsOnly);
 
-        var byCombined = await new FeatureCatalog(RegisteredBy(IntoChat.Modules.Apps.WorkspaceModule.Descriptor, AspireModule.Descriptor)).Bundles();
+        var byCombined = await new FeatureCatalog(RegisteredBy(IntoChat.BrainHost.BrainHostModule.Descriptor, AspireModule.Descriptor)).Bundles();
         Assert.Contains(("os", "aspire"), byCombined.Keys);
         Assert.Equal(typeof(AspireApp).AssemblyQualifiedName, byCombined[("os", "aspire")].CompiledType);
     }

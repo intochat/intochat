@@ -1,0 +1,29 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "engineering"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Engineering",
+  "description": "Reactive @brainstorm, @grill, and @plan engineering workflows with Codebase IntoChat.UI screen over IPassengerIde.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IEngineeringWorkflow"
+  ],
+  "requires": [
+    {
+      "owner": "zaneris",
+      "name": "passenger"
+    }
+  ],
+  "extends": [],
+  "scripts": [
+    "scripts/workflows.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

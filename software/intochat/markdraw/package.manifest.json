@@ -1,0 +1,24 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "markdraw"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Markdraw",
+  "description": "Declarative IntoChat.UI diagramming studio built on IMarkdrawCanvas.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IMarkdrawApp"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/markdraw-app.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

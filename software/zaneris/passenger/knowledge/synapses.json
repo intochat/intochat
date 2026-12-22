@@ -1,0 +1,18 @@
+[
+  {
+    "id": "passenger:find-symbol-usages-edit",
+    "source": "turn-engine",
+    "target": "passenger:find_symbol->usages->edit",
+    "signalType": "SymbolEditRequested",
+    "baseWeight": 0.94,
+    "isPlastic": true
+  },
+  {
+    "id": "passenger:inhibit-unscoped-diagnostics",
+    "source": "turn-engine",
+    "target": "passenger:diagnostics(unscoped)",
+    "signalType": "DiagnosticsRequested",
+    "baseWeight": -0.92,
+    "isPlastic": false
+  }
+]

@@ -19,4 +19,7 @@ public sealed record KnowledgeMergeReport(
     IReadOnlyList<WeightedSynapse> Added,
     IReadOnlyList<WeightedSynapse> Rebased,
     IReadOnlyList<SynapseConflict> Conflicts,
-    IReadOnlyList<WeightedSynapse> MergedSynapses);
+    IReadOnlyList<WeightedSynapse> MergedSynapses)
+{
+    public IReadOnlyList<ISynapse> PreservedSynapses { get; init; } = [];
+}

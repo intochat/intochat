@@ -6,10 +6,9 @@
     <Using Include="IntoChat" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/IntoChat.Host/IntoChat.Host.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Orleans.TestingHost" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
@@ -20,12 +19,15 @@
     <None Include="Modules/Catalog/FeatureFixture/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Custody/IntoChat.Custody.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Persistence/IntoChat.Persistence.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
+    <ProjectReference Include="../../src/IntoChat.BrainHost/IntoChat.BrainHost.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Worker/IntoChat.Worker.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />
-    <ProjectReference Include="../../src/IntoChat.AppHost/IntoChat.AppHost.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
-    <ProjectReference Include="../../src/Modules/ComputeFabric/Contracts/IntoChat.Modules.ComputeFabric.Contracts.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -20,13 +20,13 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Host/IntoChat.Host.csproj" />
-    <ProjectReference Include="../../src/IntoChat.UI/IntoChat.UI.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Release/IntoChat.Release.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Custody/IntoChat.Custody.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Persistence/IntoChat.Persistence.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
+    <ProjectReference Include="../../src/IntoChat.BrainHost/IntoChat.BrainHost.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
   </ItemGroup>
 </Project>

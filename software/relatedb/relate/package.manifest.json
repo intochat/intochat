@@ -1,0 +1,27 @@
+{
+  "id": {
+    "owner": "relatedb",
+    "name": "relate"
+  },
+  "version": "1.0.0",
+  "title": "RelateDB Property Graph",
+  "description": "Idempotent IRelate property graph engine tailing Postgres delta_envelopes by monotonic SequenceId.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": false,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "IRelate"
+  ],
+  "requires": [
+    {
+      "owner": "electric-sql",
+      "name": "pglite"
+    }
+  ],
+  "extends": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

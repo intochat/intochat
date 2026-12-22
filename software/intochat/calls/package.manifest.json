@@ -1,0 +1,24 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "calls"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Calls",
+  "description": "WebRTC and LiveKit rooms emitting CallStarted, CallAudioSegment, and CallEnded signals with live transcription.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "ociImage": null,
+  "binaries": [],
+  "mcp": null,
+  "providesNeuronAliases": [
+    "ICall"
+  ],
+  "requires": [],
+  "extends": [],
+  "scripts": [
+    "scripts/live-transcribe.cs"
+  ],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}
