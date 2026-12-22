@@ -23,7 +23,7 @@ internal sealed partial class WebReadNeuron(
     {
         ArgumentNullException.ThrowIfNull(url);
         EnsureNotGoogleSearch(url);
-        var client = clients?.CreateClient(WebModule.PublicHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebModule.PublicHttpClientName);
+        var client = clients?.CreateClient(WebHosting.PublicHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebHosting.PublicHttpClientName);
         var fetched = await new HostBoundHttp(client).GetPublic(url, CancellationToken.None).ConfigureAwait(true);
         EnsureNotGoogleSearch(fetched.FinalUrl);
         var (finalUrl, title, markdown) = await ExtractPageAsync(fetched).ConfigureAwait(true);

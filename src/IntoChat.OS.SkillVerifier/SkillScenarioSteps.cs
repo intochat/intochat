@@ -123,7 +123,7 @@ internal static class SkillScenarioSteps
         {
             box.Os = os;
             os.Register(typeof(AIModule).Assembly, [typeof(AIModule)]);
-            os.Register(typeof(AppsModule).Assembly, [typeof(AppsModule)]);
+            os.Register(typeof(WorkspaceModule).Assembly, [typeof(WorkspaceModule)]);
             ctx.TrackDisposable(os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain)));
         });
 

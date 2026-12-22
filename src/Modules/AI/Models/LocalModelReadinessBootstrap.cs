@@ -80,7 +80,7 @@ public static class LocalModelReadinessBootstrap
         services.AddSingleton<IConfiguration>(config);
         services.AddLogging();
         services.AddOsEgressHost(config);
-        DevicesModule.ConfigureServices(services, config);
+        DevicesHosting.ConfigureServices(services, config);
         services.AddSingleton<LocalModelReadinessProbe>(static sp => new LocalModelReadinessProbe(sp));
         return services.BuildServiceProvider();
     }

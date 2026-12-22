@@ -101,12 +101,12 @@ public static class KernelHost
 #endif
     }
 
-    private static Host.Modules.OsModule[] DiscoverCatalog(Assembly? rootAssembly, string? topology)
+    private static Modules.ModuleDescriptor[] DiscoverCatalog(Assembly? rootAssembly, string? topology)
     {
         var discovered = OperatingSystem.IsWindows() || IsGeneratingOpenApi()
             ? OperatingSystemModules.WithWindowsEdge(rootAssembly)
             : OperatingSystemModules.Discover(rootAssembly);
-        return [.. discovered.Where(module => module.LoadsUnder(topology))];
+        return [.. discovered.Where(module => module.SupportsTopology(topology))];
     }
 
     private static bool ResolveDashboardEnabled(WebApplicationBuilder builder, string? topology)
@@ -121,7 +121,7 @@ public static class KernelHost
     private static void ConfigureKernelServices(
         WebApplicationBuilder builder,
         string? topology,
-        Host.Modules.OsModule[] catalog,
+        Modules.ModuleDescriptor[] catalog,
         bool dashboardEnabled,
         Action<IntoChatOSServerBuilder, IConfiguration>? configureServer)
     {

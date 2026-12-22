@@ -1,16 +1,17 @@
+using IntoChat.OS.Modules;
+
 namespace IntoChat.OS.Modules.Identity;
 
 [Module(Id)]
-public sealed class IdentityModule : Module
+public sealed partial class IdentityModule : IModule
 {
     public const string Id = "identity";
 
-    public static System.Reflection.Assembly? Contracts { get; } = typeof(Contracts.Accounts.IIdentityClient).Assembly;
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
+    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
+        => descriptor with
+        {
+            ContractsAssembly = typeof(Contracts.Accounts.IIdentityClient).Assembly,
+            Needs = [Need.State("directory"), Need.State("vault")],
+            SubModuleIds = ["authority", "local-directory", "local-vault"],
+        };
 }

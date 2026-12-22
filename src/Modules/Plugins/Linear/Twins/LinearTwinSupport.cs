@@ -15,7 +15,7 @@ internal static partial class LinearTwinSupport
         try
         {
             var catalog = await brain.Get<IConnectionCatalog>().Read().ConfigureAwait(true);
-            var row = catalog.Rows.FirstOrDefault(static r => r.ConnectorId == LinearModule.ManifestName && r.Status == ConnectionStatus.Connected);
+            var row = catalog.Rows.FirstOrDefault(static r => r.ConnectorId == LinearHosting.ManifestName && r.Status == ConnectionStatus.Connected);
             return row is null ? null : LinearKeys.ConnectionId(ownerBrain, row.ConnectionId);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -94,7 +94,7 @@ internal static partial class LinearTwinSupport
     public static bool IsSameOrModuleCaller(Caller? caller, BrainId brain)
         => caller is not null
             && (caller.Actor is Actor.Kernel
-                || (caller.Actor is Actor.Module { Id: LinearModule.ManifestName } && caller.Brain == brain)
+                || (caller.Actor is Actor.Module { Id: LinearHosting.ManifestName } && caller.Brain == brain)
                 || caller.Brain == brain);
 
     private static bool MatchesIssue(LinearIssueSummary item, string issueId, string? identifier)

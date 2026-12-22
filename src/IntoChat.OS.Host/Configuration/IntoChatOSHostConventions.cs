@@ -1,4 +1,5 @@
 using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.OS.Modules;
 
 namespace IntoChat.OS.Host.Configuration;
 
@@ -8,6 +9,7 @@ public static class IntoChatOSHostConventions
 
     public static void EnsureRegistered()
     {
+        ModuleDescriptorBinding.InitializeConfigurationRoot();
         if (Interlocked.Exchange(ref _registered, 1) != 0)
         {
             return;

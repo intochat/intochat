@@ -38,7 +38,7 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
 
     private static NeuronId LocalDiskId(BrainId brain) => new(brain, "local-disk", "main");
     private static string LocalDiskConnectionKey(BrainId brain) => LocalDiskId(brain).ToString();
-    public static NeuronId LocalCloudId(BrainId brain) => new(brain, CloudModule.WorkspaceNeuronType, "main");
+    public static NeuronId LocalCloudId(BrainId brain) => new(brain, CloudHosting.WorkspaceNeuronType, "main");
     public static string LocalCloudConnectionKey(BrainId brain) => LocalCloudId(brain).ToString();
     public static string SandboxConnectionKey(BrainId brain, string connector = "sandbox") => ConnectionKeys.For(brain.Value, connector, SandboxConnectionId);
 
@@ -151,7 +151,7 @@ public sealed class KernelCapabilityConnections(IServiceProvider plain, IService
 
     private ConnectionStorage BindIsolatedSandboxStorage(BrainId brain, string key, string connector)
     {
-        var sandboxId = new NeuronId(brain, CloudModule.WorkspaceNeuronType, CloudModule.SandboxKey(connector));
+        var sandboxId = new NeuronId(brain, CloudHosting.WorkspaceNeuronType, CloudHosting.SandboxKey(connector));
         return new ConnectionStorage(
             SiloNeurons.Get<StorageV1>(plain, sandboxId), key,
             (IStorageUpload)SiloNeurons.Get(plain, typeof(IStorageUpload), sandboxId),

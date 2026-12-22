@@ -18,7 +18,7 @@ internal sealed partial class LinearSettingsRecord
 [Neuron(TypeName)]
 internal sealed partial class LinearSettings(ILogger<LinearSettings>? logger = null) : Neuron<LinearSettingsRecord>, IAppSettings
 {
-    public const string TypeName = IAppSettings.TypePrefix + LinearModule.ManifestName;
+    public const string TypeName = IAppSettings.TypePrefix + LinearHosting.ManifestName;
     public const string NoticePolicyVariable = "ino.notices.linear";
     public const string SyncRow = "sync";
     public const string ProbeRow = "probe";
@@ -29,7 +29,7 @@ internal sealed partial class LinearSettings(ILogger<LinearSettings>? logger = n
 
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearSettings>.Instance;
 
-    private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearModule.ManifestName);
+    private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearHosting.ManifestName);
 
     public async Task<AppSettingsPage> Read(CancellationToken ct = default)
         => Page(await ReadWorkspaceAsync(ct), await ReadServer(ct), State, await ReadPolicyAsync(), notice: null);
@@ -148,7 +148,7 @@ internal sealed partial class LinearSettings(ILogger<LinearSettings>? logger = n
     {
         try
         {
-            var rows = (await Brain.Get<IConnectionCatalog>().Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
+            var rows = (await Brain.Get<IConnectionCatalog>().Read()).Rows.Where(static row => row.ConnectorId == LinearHosting.ManifestName).ToArray();
             var row = rows.FirstOrDefault(static r => r.Status == ConnectionStatus.Connected) ?? rows.FirstOrDefault();
             if (row is null) { return null; }
             var conn = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, row.ConnectionId)).ReadConnection(ct);

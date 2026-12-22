@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-public sealed partial class AppsModule
+public sealed partial class WorkspaceModule
 {
     static partial void ConfigureShellServices(IServiceCollection services, IConfiguration configuration)
     {

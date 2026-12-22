@@ -136,9 +136,9 @@ internal sealed class ModuleIntegrations<
 {
     public IIntegrationHandle Get(string integrationId)
     {
-        if (!inventory.Types.Contains(typeof(TModule)) || !(IntegrationDiscovery.Declared(typeof(TModule)).Any(s => s.Id == integrationId)
-            || ConnectorDefinition.DeclaredBy(typeof(TModule))
-                .Any(c => c.RequiredIntegrations.Contains(integrationId, StringComparer.Ordinal) || c.OptionalIntegrations.Contains(integrationId, StringComparer.Ordinal))))
+        var descriptor = inventory.Modules.FirstOrDefault(static m => m.ModuleType == typeof(TModule));
+        if (descriptor is null || !(descriptor.Integrations.Any(s => s.Id == integrationId)
+            || descriptor.Connectors.Any(c => c.RequiredIntegrations.Contains(integrationId, StringComparer.Ordinal) || c.OptionalIntegrations.Contains(integrationId, StringComparer.Ordinal))))
         {
             throw new UnauthorizedAccessException($"Module '{typeof(TModule).Name}' has not declared Integration '{integrationId}'.");
         }

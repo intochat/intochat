@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules;
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
 using Microsoft.Extensions.Configuration;
@@ -6,17 +7,8 @@ namespace IntoChat.OS.Aspire.Hosting;
 
 public sealed partial class IntoChatOSBuilder
 {
-    public IntoChatOSBuilder WithModule(
-        IntoChat.OS.Modules.Module module,
-        IIntoChatOSModuleHosting? hosting = null,
-        IReadOnlyDictionary<string, string?>? settings = null)
-    {
-        ArgumentNullException.ThrowIfNull(module);
-        return Register(HostedModuleId.Of(module.GetType()), module.GetType(), hosting, settings);
-    }
-
-    public IntoChatOSBuilder WithModule<TModule>() where TModule : class, new()
-        => Register(HostedModuleId.Of(typeof(TModule)), typeof(TModule), null, null);
+    public IntoChatOSBuilder WithModule<TModule>() where TModule : IModule
+        => Register(TModule.Descriptor.Id, TModule.Descriptor, null, null);
 
     public IntoChatOSBuilder WithHosting(IIntoChatOSModuleHosting hosting, IReadOnlyDictionary<string, string?>? settings = null)
     {
@@ -28,7 +20,8 @@ public sealed partial class IntoChatOSBuilder
         => WithHosting(new THosting());
 
     public IntoChatOSBuilder WithHosting<THosting, TOptions>(Action<TOptions>? configure = null)
-        where THosting : IIntoChatOSModuleHosting, new() where TOptions : class, IModuleOptions, new()
+        where THosting : IIntoChatOSModuleHosting, new()
+        where TOptions : class, IModuleOptions, new()
     {
         var hosting = new THosting();
         var options = new TOptions();
@@ -48,26 +41,55 @@ public sealed partial class IntoChatOSBuilder
     }
 
     public IntoChatOSBuilder WithModule<TModule, TOptions>(Action<TOptions> configure)
-        where TModule : class, new() where TOptions : class, IModuleOptions, new()
+        where TModule : IModule
+        where TOptions : class, IModuleOptions, new()
     {
         ArgumentNullException.ThrowIfNull(configure);
-        var id = HostedModuleId.Of(typeof(TModule));
+        var id = TModule.Descriptor.Id;
         var options = new TOptions();
         configure(options);
         ModuleOptionsSerialization.Validate(options, id.ToString());
-        return Register(id, typeof(TModule), null, HostingModuleOptions.Flatten(options, id.ToString()));
+        return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
     }
 
     public IntoChatOSBuilder WithModule<TModule, TOptions>(TOptions options)
-        where TModule : class, new() where TOptions : class, IModuleOptions, new()
+        where TModule : IModule
+        where TOptions : class, IModuleOptions, new()
     {
         ArgumentNullException.ThrowIfNull(options);
-        var id = HostedModuleId.Of(typeof(TModule));
+        var id = TModule.Descriptor.Id;
         ModuleOptionsSerialization.Validate(options, id.ToString());
-        return Register(id, typeof(TModule), null, HostingModuleOptions.Flatten(options, id.ToString()));
+        return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
     }
 
-    private IntoChatOSBuilder Register(ModuleId id, Type? moduleType, IIntoChatOSModuleHosting? hosting, IReadOnlyDictionary<string, string?>? settings)
+    public IntoChatOSBuilder WithSubModule<TModule, TOptions>(string subModuleId, Action<TOptions> configure)
+        where TModule : IModule
+        where TOptions : class, IModuleOptions, new()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subModuleId);
+        ArgumentNullException.ThrowIfNull(configure);
+        var options = new TOptions();
+        configure(options);
+        return WithSubModule<TModule, TOptions>(subModuleId, options);
+    }
+
+    public IntoChatOSBuilder WithSubModule<TModule, TOptions>(string subModuleId, TOptions options)
+        where TModule : IModule
+        where TOptions : class, IModuleOptions, new()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subModuleId);
+        ArgumentNullException.ThrowIfNull(options);
+        var id = new ModuleId(subModuleId);
+        ModuleOptionsSerialization.Validate(options, subModuleId);
+        return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, subModuleId), subModuleId);
+    }
+
+    private IntoChatOSBuilder Register(
+        ModuleId id,
+        ModuleDescriptor? descriptor,
+        IIntoChatOSModuleHosting? hosting,
+        IReadOnlyDictionary<string, string?>? settings,
+        string? subModuleFilter = null)
     {
         var moduleId = id.ToString();
         if (_modules.Contains(moduleId, StringComparer.Ordinal))
@@ -85,10 +107,10 @@ public sealed partial class IntoChatOSBuilder
             _settings[pair.Key] = pair.Value;
         }
 
-        if (moduleType is not null)
+        if (descriptor is not null)
         {
-            ModuleSecretProjection.Project(this, moduleType);
-            ManifestHostingProjector.Project(this, moduleType);
+            ModuleSecretProjection.Project(this, descriptor);
+            ManifestHostingProjector.Project(this, descriptor, subModuleFilter);
         }
 
         hosting?.Configure(this);

@@ -7,19 +7,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
 
-[Module(ManifestName)]
-public sealed class HostEdgeModule : IntoChat.OS.Modules.Module
+public static class HostEdgeHosting
 {
-    internal const string ManifestName = "host-edge";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
-
-    public static Assembly? Contracts => typeof(IWorkspaceFs).Assembly;
+    public const string ManifestName = "host-edge";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

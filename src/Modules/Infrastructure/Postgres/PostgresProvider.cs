@@ -96,14 +96,14 @@ internal sealed partial class PostgresProvider(
         try
         {
             var (_, rows, database) = await ReadAsync("SELECT version()", [], 1, deadline.Token).ConfigureAwait(false);
-            return new(true, database, JsonSerializer.Deserialize(rows[0][0], InfrastructureJsonContext.Default.String), PostgresModule.ProviderName);
+            return new(true, database, JsonSerializer.Deserialize(rows[0][0], InfrastructureJsonContext.Default.String), PostgresHosting.ProviderName);
         }
         catch (Exception error) when (error is PostgresUnavailableException or PostgresQueryException ||
             (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             WarnPingFailed(logger, error);
             var database = new NpgsqlConnectionStringBuilder(source.ConnectionString).Database ?? string.Empty;
-            return new(false, database, null, PostgresModule.ProviderName);
+            return new(false, database, null, PostgresHosting.ProviderName);
         }
     }
 

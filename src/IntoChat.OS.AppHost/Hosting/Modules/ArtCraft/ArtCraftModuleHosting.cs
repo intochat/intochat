@@ -1,11 +1,13 @@
 using IntoChat.OS.Modules.Configuration;
 using IntoChat.OS.Modules.Options;
+using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 
-public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
+public sealed class ArtCraftModuleHosting : ModuleHosting<PluginsModule>
 {
+    public override ModuleId Module { get; } = new(ModuleName);
     public const string ModuleName = "artcraft";
     public const string PrebuiltRegistry = "ghcr.io/intochat";
     public const string SuiteImageName = "os-artcraft-mcp";

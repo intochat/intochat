@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
 internal sealed record GitHubAppCredentials(long AppId, string PrivateKeyPem);
 
-internal sealed class GitHubAppRegistration(IModuleIntegrations<GitHubModule> integrations)
+internal sealed class GitHubAppRegistration(IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule> integrations)
 {
     private const string AppIdField = "AppId";
     private const string PrivateKeyField = "PrivateKeyPem";

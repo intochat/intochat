@@ -11,20 +11,6 @@ public sealed record SynapseNeeds(
     IReadOnlyList<string> Reactions,
     bool HasView)
 {
-    public static SynapseNeeds From(IntoChat.OS.Components.ComponentManifest manifest)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        var rawId = manifest.Id.Value ?? string.Empty;
-        var alias = rawId.StartsWith("unit.", StringComparison.Ordinal) ? rawId["unit.".Length..] : rawId;
-        var reactions = manifest.Reacts
-            .Select(static type => type.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias is { Length: > 0 } signalAlias
-                ? signalAlias
-                : type.Name)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        return new SynapseNeeds(alias, [], reactions, manifest.Face is not null);
-    }
-
     public string Sentence()
     {
         var parts = new List<string>();

@@ -20,7 +20,7 @@ internal static partial class LinearAuthFlow
 
         var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var challenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
-        var start = await broker.StartOAuthAsync(LinearModule.ManifestName, new BrokerOAuthStartRequest(challenge, "S256", LinearModule.Connector.OAuthMethods[0].Scopes), cancellationToken).ConfigureAwait(true);
+        var start = await broker.StartOAuthAsync(LinearHosting.ManifestName, new BrokerOAuthStartRequest(challenge, "S256", LinearHosting.Connector.OAuthMethods[0].Scopes), cancellationToken).ConfigureAwait(true);
         var secrets = new Dictionary<string, SealedSecret>(neuron.CurrentSnapshot.Secrets, StringComparer.Ordinal)
         {
             [LinearWorkspaceNeuron.VerifierSecretName] = await neuron.SealConnectionSecretAsync(LinearWorkspaceNeuron.VerifierSecretName, verifier).ConfigureAwait(true),
@@ -76,7 +76,7 @@ internal static partial class LinearAuthFlow
     private static async Task<BrokerTokens?> PollBrokerTokensAsync(
         LinearWorkspaceNeuron neuron, IIntegrationCloudBroker broker, string state, SealedSecret sealedVerifier, CancellationToken ct)
     {
-        try { return await broker.CompleteOAuthAsync(LinearModule.ManifestName, new BrokerOAuthCompleteRequest(state, await neuron.OpenSealedSecretAsync(sealedVerifier).ConfigureAwait(true)), ct).ConfigureAwait(true); }
+        try { return await broker.CompleteOAuthAsync(LinearHosting.ManifestName, new BrokerOAuthCompleteRequest(state, await neuron.OpenSealedSecretAsync(sealedVerifier).ConfigureAwait(true)), ct).ConfigureAwait(true); }
         catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
         {
             WarnBrokerSignInRefused(neuron.LoggerRef, error, neuron.KeyFull);

@@ -10,19 +10,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Flutter;
 
-[Module(ModuleName)]
-public sealed class FlutterModule : Module, IHttpModule
+public static class FlutterHosting
 {
-    internal const string ModuleName = "flutter";
-
-    public static System.Reflection.Assembly? Contracts { get; } = typeof(Views.IView).Assembly;
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<FlutterModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName)))],
-        Secrets: []);
+    public const string ModuleName = "flutter";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -31,7 +21,7 @@ public sealed class FlutterModule : Module, IHttpModule
         services.TryAddSingleton<Screens.IScreenTargetResolver, Screens.ScreenTargetResolver>();
     }
 
-    public void Configure(IEndpointRouteBuilder endpoints)
+    public static void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         WorkspaceEndpoints.Map(endpoints);

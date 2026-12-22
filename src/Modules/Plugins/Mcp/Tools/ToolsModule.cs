@@ -5,18 +5,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Tools;
 
-[Module("tools")]
-public sealed class ToolsModule : Module
+public static class ToolsHosting
 {
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [],
-        Secrets: []);
-
-    public static System.Reflection.Assembly? Contracts { get; } = typeof(IToolSource).Assembly;
-
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);

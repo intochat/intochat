@@ -10,17 +10,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 
-[IntoChat.OS.Modules.Module(ModuleName)]
-public sealed class DriveModule : IntoChat.OS.Modules.Module
+public static class DriveHosting
 {
     public const string ModuleName = DriveScopes.Connector;
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [IntoChat.OS.Capabilities.Capability.Storage.V1],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<DriveModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ModuleName))],
-        Secrets: []);
 
     public static ConnectorDefinition Connector { get; } = new(DriveScopes.Connector, "Google Drive", [GoogleAuth.Integration], [GoogleAuth.Integration])
     {

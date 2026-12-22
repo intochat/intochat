@@ -8,7 +8,7 @@ public static class MeteredHttpPipeline
 {
     public static IServiceCollection AddMeteredHttpPipelines(
         this IServiceCollection services,
-        IEnumerable<OsModule> modules)
+        IEnumerable<ModuleDescriptor> modules)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(modules);
@@ -16,8 +16,7 @@ public static class MeteredHttpPipeline
         var registered = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            if (module.Type == typeof(OsModule)) { continue; }
-            foreach (var need in ModuleManifest.Of(module.Type).Needs)
+            foreach (var need in module.Needs)
             {
                 if (need.Kind == NeedKind.Http && !string.IsNullOrWhiteSpace(need.Name)
                     && need.TargetNeuronType is null && registered.Add(need.Name))

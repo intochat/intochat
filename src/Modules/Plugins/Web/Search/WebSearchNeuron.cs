@@ -16,7 +16,7 @@ internal sealed partial class WebSearchNeuron(
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
     IBrainProviderKeys? brainKeys = null,
-    IModuleIntegrations<WebModule>? integrations = null,
+    IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule>? integrations = null,
     IEnumerable<ISearchAdapter>? adapters = null,
     IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
     ILogger<WebSearchNeuron>? logger = null) : Neuron, IWebSearch
@@ -27,7 +27,7 @@ internal sealed partial class WebSearchNeuron(
     internal const string SearxngUrlVariable = "web.search.searxng-url";
 
     internal static HttpClient CreateClient(IHttpClientFactory? clients, IEgress? egress = null)
-        => clients?.CreateClient(WebModule.SearchHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebModule.SearchHttpClientName);
+        => clients?.CreateClient(WebHosting.SearchHttpClientName) ?? (egress ?? Egress.PublicOnly).Client(WebHosting.SearchHttpClientName);
 
     public async Task<SearchProvider> Provider()
     {

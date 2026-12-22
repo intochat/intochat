@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Google.Gmail;
 internal interface IGmailPushAuthenticator { Task<bool> AuthenticateAsync(HttpRequest request, CancellationToken cancellationToken); }
 
 internal sealed partial class GmailPushAuthenticator(
-    IModuleIntegrations<GmailModule> integrations,
+    IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule> integrations,
     ILogger<GmailPushAuthenticator>? logger = null) : IGmailPushAuthenticator
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<GmailPushAuthenticator>.Instance;

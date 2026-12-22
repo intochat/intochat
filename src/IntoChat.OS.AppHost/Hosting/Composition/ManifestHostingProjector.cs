@@ -15,22 +15,33 @@ public static class ManifestHostingProjector
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(moduleType);
+        return Project(brain, ModuleCatalog.Resolve(moduleType));
+    }
 
-        if (moduleType.GetProperty("Manifest", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is not ModuleManifest manifest
-            || moduleType.GetCustomAttribute<ModuleAttribute>()?.Id is not { Length: > 0 } moduleId)
+    public static IntoChatOSBuilder Project(IntoChatOSBuilder brain, ModuleDescriptor descriptor, string? targetModuleId = null)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        ArgumentNullException.ThrowIfNull(descriptor);
+        var moduleId = !string.IsNullOrWhiteSpace(targetModuleId) ? targetModuleId! : descriptor.Id.Value;
+        if (string.IsNullOrWhiteSpace(moduleId))
         {
             return brain;
         }
 
-        ProjectInfrastructure(brain, moduleId, manifest);
+        ProjectInfrastructure(brain, moduleId, descriptor, targetModuleId);
         return brain;
     }
 
-    private static void ProjectInfrastructure(IntoChatOSBuilder brain, string moduleId, ModuleManifest manifest)
+    private static void ProjectInfrastructure(IntoChatOSBuilder brain, string moduleId, ModuleDescriptor descriptor, string? targetFilter)
     {
         var config = brain.GetModuleConfiguration(moduleId);
-        foreach (var need in manifest.Needs)
+        foreach (var need in descriptor.Needs)
         {
+            if (targetFilter is not null && !string.Equals(need.Name, targetFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             if (need.Kind == NeedKind.State && string.Equals(need.Name, "postgres", StringComparison.OrdinalIgnoreCase))
             {
                 ProjectPostgres(brain, config);

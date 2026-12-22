@@ -41,7 +41,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.AI;
 
 [IntoChat.OS.Modules.Module(ModuleName)]
-public sealed class AIModule : IntoChat.OS.Modules.Module, IHttpModule
+public sealed partial class AIModule : IntoChat.OS.Modules.IModule
 {
     public static Assembly? Contracts { get; } = typeof(IAgentContext).Assembly;
     public static IntegrationSchema[] Integrations => AiIntegrations.All;
@@ -51,14 +51,21 @@ public sealed class AIModule : IntoChat.OS.Modules.Module, IHttpModule
     public static IntegrationSchema TypeSafeIntegration => AiIntegrations.TypeSafe;
     public static ConnectorDefinition[] Connectors => ModelConnectors.All;
 
-    internal const string ModuleName = "ai";
+    public const string ModuleName = "ai";
 
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<AIOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName)))],
-        Secrets: []);
+    private static IntoChat.OS.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.OS.Modules.ModuleDescriptor descriptor)
+        => descriptor with
+        {
+            ContractsAssembly = Contracts,
+            Integrations = Integrations,
+            Connectors = Connectors,
+            SubModuleIds = [DevicesHosting.ManifestName],
+            Settings =
+            [
+                Setting.Of<AIOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName))),
+                Setting.Of<DevicesOptions>(ModuleConfiguration.ModuleOptionsSection(DevicesHosting.ManifestName)),
+            ],
+        };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -69,9 +76,22 @@ public sealed class AIModule : IntoChat.OS.Modules.Module, IHttpModule
         RegisterStorageAndMemory(services, configuration);
         RegisterModelAndCredentialServices(services, configuration, options);
         RegisterAgentAndResonanceServices(services);
+        if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
+        {
+            DevicesHosting.ConfigureServices(services, configuration);
+        }
+
+        _ = services.AddModuleEndpoints(endpoints =>
+        {
+            MapAiEndpoints(endpoints);
+            if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
+            {
+                DevicesHosting.MapEndpoints(endpoints);
+            }
+        });
     }
 
-    public void Configure(IEndpointRouteBuilder endpoints)
+    private static void MapAiEndpoints(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         AiGiEndpoints.MapEndpoints(endpoints);

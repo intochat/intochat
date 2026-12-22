@@ -138,7 +138,7 @@ internal static class OsAotJsonMetadataEmitter
 
     public static bool ImplementsServiceOrGrain(INamedTypeSymbol symbol, bool hasOrleans)
     {
-        if (OsSymbolHelpers.DerivesFrom(symbol, OsAotPreservationGenerator.ModuleType)
+        if (symbol.AllInterfaces.Any(static iface => OsSymbolHelpers.FullName(iface) == OsAotPreservationGenerator.IModuleType)
             || OsSymbolHelpers.DerivesFrom(symbol, OsAotPreservationGenerator.NeuronType))
         {
             return true;

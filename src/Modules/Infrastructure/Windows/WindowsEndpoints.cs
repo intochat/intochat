@@ -66,7 +66,7 @@ internal static class WindowsEndpoints
         var grants = await SiloNeurons.Get<IWindowsFolderGateway>(grains, IWindowsFolderGateway.Key(brainId))
             .ListGrantsAsync(cancellationToken).ConfigureAwait(false);
         var connected = OperatingSystem.IsWindows() && (await SiloNeurons.Get<IConnection>(grains,
-            ConnectionKeys.IdFor(ConnectionKeys.For(brainId, WindowsModule.ManifestName, thisMachine.Value))).Read().ConfigureAwait(false)).Status == ConnectionStatus.Connected;
+            ConnectionKeys.IdFor(ConnectionKeys.For(brainId, WindowsHosting.ManifestName, thisMachine.Value))).Read().ConfigureAwait(false)).Status == ConnectionStatus.Connected;
         var pc = new WindowsThisPcInfo(
             OperatingSystem.IsWindows(),
             OperatingSystem.IsWindows() ? thisMachine.Value : null,

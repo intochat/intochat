@@ -135,26 +135,26 @@ internal static class AgentTools
                 : schema;
 
     public static IReadOnlyList<OperationTool> AllInstalledOperations(EdgeAuthority? edge, INeuronProxies proxies, string conversation, ILogger? logger = null)
-        => AllInstalledOperations(edge, proxies, conversation, ComponentManifests.All, logger);
+        => AllInstalledOperations(edge, proxies, conversation, ScreenOperationsCatalog.All, logger);
 
     internal static IReadOnlyList<OperationTool> AllInstalledOperations(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<ComponentManifest> manifests, ILogger? logger = null)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<AppOperationsEntry> entries, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(proxies);
-        ArgumentNullException.ThrowIfNull(manifests);
-        return CollectOperationTools(edge, proxies, conversation, manifests, allowedApps: null, logger);
+        ArgumentNullException.ThrowIfNull(entries);
+        return CollectOperationTools(edge, proxies, conversation, entries, allowedApps: null, logger);
     }
 
     public static IReadOnlyList<OperationTool> Operations(
         EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, ILogger? logger = null)
-        => Operations(edge, proxies, conversation, appIds, ComponentManifests.All, logger);
+        => Operations(edge, proxies, conversation, appIds, ScreenOperationsCatalog.All, logger);
 
     internal static IReadOnlyList<OperationTool> Operations(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, IEnumerable<ComponentManifest> manifests, ILogger? logger = null)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IReadOnlyList<string> appIds, IEnumerable<AppOperationsEntry> entries, ILogger? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(proxies); ArgumentNullException.ThrowIfNull(appIds); ArgumentNullException.ThrowIfNull(manifests);
+        ArgumentNullException.ThrowIfNull(proxies); ArgumentNullException.ThrowIfNull(appIds); ArgumentNullException.ThrowIfNull(entries);
         var allowed = BuildAllowedAppSet(appIds);
-        return allowed.Count == 0 ? [] : CollectOperationTools(edge, proxies, conversation, manifests, allowed, logger);
+        return allowed.Count == 0 ? [] : CollectOperationTools(edge, proxies, conversation, entries, allowed, logger);
     }
 
     internal static async Task<object> Marked(EdgeAuthority? edge, string conversation, Func<Task<object>> action)
@@ -183,17 +183,17 @@ internal static class AgentTools
     }
 
     private static IReadOnlyList<OperationTool> CollectOperationTools(
-        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<ComponentManifest> manifests, HashSet<string>? allowedApps, ILogger? logger)
+        EdgeAuthority? edge, INeuronProxies proxies, string conversation, IEnumerable<AppOperationsEntry> entries, HashSet<string>? allowedApps, ILogger? logger)
     {
         var tools = new List<OperationTool>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var manifest in manifests.OrderBy(static m => m.Id.Value, StringComparer.Ordinal))
+        foreach (var entry in entries.OrderBy(static m => m.Id.Value, StringComparer.Ordinal))
         {
-            if (!manifest.Id.Value.StartsWith("app.", StringComparison.Ordinal) || manifest.Operations.Length == 0) { continue; }
-            if (allowedApps is not null && !allowedApps.Contains(manifest.Id.Value["app.".Length..])) { continue; }
-            foreach (var op in manifest.Operations)
+            if (!entry.Id.Value.StartsWith("app.", StringComparison.Ordinal) || entry.Operations.Length == 0) { continue; }
+            if (allowedApps is not null && !allowedApps.Contains(entry.Id.Value["app.".Length..])) { continue; }
+            foreach (var op in entry.Operations)
             {
-                var tool = new OperationTool(manifest.Id, op, manifest.Face?.Title, edge, proxies, conversation, logger);
+                var tool = new OperationTool(entry.Id, op, entry.Title, edge, proxies, conversation, logger);
                 if (seenNames.Add(tool.Name)) { tools.Add(tool); }
             }
         }

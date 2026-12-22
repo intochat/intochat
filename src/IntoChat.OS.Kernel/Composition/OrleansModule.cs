@@ -7,21 +7,11 @@ using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Kernel.Composition;
 
-[Module(OrleansIntegrationNames.Id)]
-public sealed class OrleansModule : Module, IOsModule
+public static class OrleansModuleHosting
 {
-    public static int Order => -1;
-    int IOsModule.Order => Order;
+    public const int Order = -1;
 
     public static System.Reflection.Assembly? Contracts => typeof(ICluster).Assembly;
-    System.Reflection.Assembly? IOsModule.Contracts => Contracts;
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<OrleansOptions>(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(OrleansIntegrationNames.Id))],
-        Secrets: []);
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For(OrleansIntegrationNames.Id, "Orleans");
 
@@ -31,14 +21,24 @@ public sealed class OrleansModule : Module, IOsModule
         Signals = [typeof(ClusterChanged)],
     };
 
-    public IReadOnlyList<IntoChat.OS.Host.Orleans.ITopologyProfile> TopologyProfiles => OrleansHostWiring.TopologyProfiles;
+    public static IntoChat.OS.Modules.ModuleDescriptor Descriptor { get; } = new(
+        new IntoChat.OS.Modules.Options.ModuleId(OrleansIntegrationNames.Id),
+        typeof(OrleansModuleHosting),
+        [],
+        [],
+        [typeof(ClusterChanged)])
+    {
+        Order = Order,
+        ContractsAssembly = Contracts,
+        Settings = [Setting.Of<OrleansOptions>(IntoChat.OS.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(OrleansIntegrationNames.Id))],
+        Integrations = [Integration],
+        Connectors = [Connector],
+        ConfigureServicesAction = ConfigureServices,
+    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         OrleansHostWiring.ConfigureServices(services, configuration);
     }
-
-    void IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration)
-        => ConfigureServices(services, configuration);
 }

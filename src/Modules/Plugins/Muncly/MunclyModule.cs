@@ -8,22 +8,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Muncly;
 
-[Module(ManifestName)]
-public sealed class MunclyModule : Module
+public static class MunclyHosting
 {
-    internal const string ManifestName = "muncly";
-
+    public const string ManifestName = "muncly";
     public const string BaseUrlField = "BaseUrl";
     public const string ToolSetsField = "ToolSets";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<MunclyOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: []);
-
-    public static System.Reflection.Assembly? Contracts => typeof(MunclyOpen).Assembly;
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For(ManifestName, "Muncly CRM")
         .OffersSetting(BaseUrlField)

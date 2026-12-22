@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Linear;
 
-[Neuron(LinearModule.ManifestName, State = "linear")]
+[Neuron(LinearHosting.ManifestName, State = "linear")]
 internal sealed partial class LinearWorkspaceNeuron(LinearApi api, ILogger<LinearWorkspaceNeuron>? logger = null)
     : HookedConnectionNeuron<LinearWorkspaceState>((ILogger?)logger ?? NullLogger<LinearWorkspaceNeuron>.Instance), ILinearInbound
 {
@@ -29,7 +29,7 @@ internal sealed partial class LinearWorkspaceNeuron(LinearApi api, ILogger<Linea
     private bool _brokeredSignIn;
 
     internal LinearOptions Options => (ServiceProvider?.GetService(typeof(IOptions<LinearOptions>)) as IOptions<LinearOptions>)?.Value ?? new LinearOptions();
-    internal RemoteMcpBinding McpBinding => new(LinearModule.ManifestName, "connection/mcp/linear", Options.McpUrl, "Linear MCP", RemoteMcpBinding.AnyToken);
+    internal RemoteMcpBinding McpBinding => new(LinearHosting.ManifestName, "connection/mcp/linear", Options.McpUrl, "Linear MCP", RemoteMcpBinding.AnyToken);
     internal IIntegrationCloudBroker? Broker => ServiceProvider?.GetService(typeof(IIntegrationCloudBroker)) as IIntegrationCloudBroker;
     internal LinearApi Api => api;
     internal IBrain NeuronBrain => Brain;
@@ -128,7 +128,7 @@ internal sealed partial class LinearWorkspaceNeuron(LinearApi api, ILogger<Linea
     }
 
     protected override async Task<OAuthGrant> RefreshAsync(Credential credential, CancellationToken ct)
-        => credential.Refresh is { } refresh && await Broker.TryRefreshBrokerGrantAsync(LinearModule.ManifestName, Snapshot.AuthMethodId, refresh, Context.Time, ct).ConfigureAwait(true) is { } grant
+        => credential.Refresh is { } refresh && await Broker.TryRefreshBrokerGrantAsync(LinearHosting.ManifestName, Snapshot.AuthMethodId, refresh, Context.Time, ct).ConfigureAwait(true) is { } grant
             ? grant : await base.RefreshAsync(credential, ct).ConfigureAwait(true);
 
     protected override Task OnCredentialRotatedAsync() => McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, Logger);
@@ -203,7 +203,7 @@ internal sealed partial class LinearWorkspaceNeuron(LinearApi api, ILogger<Linea
     internal void StopReminder(string name) => Context.Reminders.Stop(name);
     internal Task StartReminderAsync(string name, TimeSpan due, TimeSpan period) => Context.Reminders.Start(name, due, period);
     internal void RequireOwnBrain() { if (Context.Caller is not { } caller || (caller.Actor is not Actor.Kernel && caller.Brain.Value != Key.Brain)) { throw new UnauthorizedAccessException($"Only the owning brain reaches connection linear/{Key.Connection}."); } }
-    internal void RequireModule(string act) { if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: LinearModule.ManifestName })) { throw new UnauthorizedAccessException($"Only the platform {act} connection linear/{Key.Connection}."); } }
+    internal void RequireModule(string act) { if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: LinearHosting.ManifestName })) { throw new UnauthorizedAccessException($"Only the platform {act} connection linear/{Key.Connection}."); } }
     internal T GetSiblingNeuron<T>(NeuronId id) where T : class => Get<T>(id);
     internal Task<SealedSecret> SealConnectionSecretAsync(string name, string value) => SealSecretAsync(name, value);
     internal Task MarkConnectionFailingAsync(string reason) => MarkFailing(reason);

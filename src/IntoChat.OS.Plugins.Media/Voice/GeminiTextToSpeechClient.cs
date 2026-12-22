@@ -87,7 +87,7 @@ internal sealed class GeminiTextToSpeechClient : ITextToSpeechClient
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.TryAddWithoutValidation("x-goog-api-key", _apiKey);
 
-        var client = _httpClient ?? _httpClientFactory!.CreateClient(MediaModuleHook.GeminiHttpClientName);
+        var client = _httpClient ?? _httpClientFactory!.CreateClient(MediaModule.GeminiHttpClientName);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)

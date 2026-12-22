@@ -21,7 +21,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     internal const string GitHubMcpUrl = "https://api.githubcopilot.com/mcp/";
     internal const string GitHubMcpTitle = "GitHub MCP";
     internal const string GitHubMcpConnectionKey = "connection/mcp/github";
-    internal static readonly RemoteMcpBinding McpBinding = new(GitHubModule.ManifestName, GitHubMcpConnectionKey, GitHubMcpUrl, GitHubMcpTitle, GitHubAuthBinder.IsGitHubUserOrPatToken);
+    internal static readonly RemoteMcpBinding McpBinding = new(GitHubHosting.ManifestName, GitHubMcpConnectionKey, GitHubMcpUrl, GitHubMcpTitle, GitHubAuthBinder.IsGitHubUserOrPatToken);
 
     private readonly IGitHubRepositorySource _source;
     private readonly IGitHubUserAccess _access;
@@ -113,7 +113,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     public async Task Revoke(string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: GitHubModule.ManifestName }))
+        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: GitHubHosting.ManifestName }))
         {
             throw new UnauthorizedAccessException($"Only the platform can revoke connection github/{Key.Connection}.");
         }
@@ -155,7 +155,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
 
     private async Task<bool> RebindAsync(string connectionId)
     {
-        var id = new NeuronId(Id.Brain, GitHubModule.ManifestName, $"connection/{GitHubModule.ManifestName}/{connectionId}");
+        var id = new NeuronId(Id.Brain, GitHubHosting.ManifestName, $"connection/{GitHubHosting.ManifestName}/{connectionId}");
         using (Owners.AsModule(ServiceProvider, Id.Brain.Value))
         {
             return await (HookOwners.Neuron<IGitHubInbound>(ServiceProvider, id) ?? Brain.Get<IGitHubInbound>(id)).RebindMcp().ConfigureAwait(true);
@@ -217,7 +217,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
 
     private void RequireModule(string act)
     {
-        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: GitHubModule.ManifestName }))
+        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: GitHubHosting.ManifestName }))
         {
             throw new UnauthorizedAccessException($"Only the platform {act} connection github/{Key.Connection}.");
         }

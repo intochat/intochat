@@ -11,3 +11,5 @@ DB0061 | Hygiene | Warning | RepoSyntaxHygieneAnalyzer
 DB0062 | Hygiene | Warning | RepoSyntaxHygieneAnalyzer
 DB0063 | Hygiene | Warning | SealedTestAndCustodyAnalyzer
 DB0064 | Hygiene | Warning | RepoSyntaxHygieneAnalyzer
+DB0065 | Architecture | Error | OsModuleRegistryGenerator
+DB0066 | Architecture | Error | OsModuleRegistryGenerator

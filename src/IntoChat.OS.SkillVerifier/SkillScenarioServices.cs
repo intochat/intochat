@@ -45,7 +45,7 @@ internal static class SkillScenarioServices
         }
 
         AIModule.ConfigureServices(services, config);
-        AppsModule.ConfigureServices(services, config);
+        WorkspaceModule.ConfigureServices(services, config);
         ReplaceTestOverrides(services, box);
         return services.BuildServiceProvider();
     }
@@ -70,7 +70,7 @@ internal static class SkillScenarioServices
 
     private static NeuronSurface CreateNeuronSurface(ScenarioOsBox box)
     {
-        var compiled = new CompiledTypes([typeof(AIModule).Assembly, typeof(AppsModule).Assembly]);
+        var compiled = new CompiledTypes([typeof(AIModule).Assembly, typeof(WorkspaceModule).Assembly]);
         var observer = new ScenarioObserver(compiled.Entries);
         return new NeuronSurface(
             box.Os!.Proxies,

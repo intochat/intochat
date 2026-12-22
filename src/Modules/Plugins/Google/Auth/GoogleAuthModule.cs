@@ -8,17 +8,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Google.Auth;
 
-[IntoChat.OS.Modules.Module(ModuleName)]
-public sealed class GoogleAuthModule : IntoChat.OS.Modules.Module
+public static class GoogleAuthHosting
 {
     public const string ModuleName = "google-auth";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<GoogleAuthModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ModuleName))],
-        Secrets: [Secret.Named("client-id"), Secret.Named("client-secret")]);
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For(GoogleAuth.Integration, "Google OAuth")
         .RequiresSecret("ClientId")

@@ -23,8 +23,7 @@ public abstract record AppAvailability
         if (isNeuronTypeHosted is null && isContractHosted is null) { return Ready.Instance; }
         List<string>? missing = null;
         HashSet<string>? seen = null;
-        var selfNeuronType = appType.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type
-            ?? ComponentManifests.Of(appType)?.Id.Value;
+        var selfNeuronType = appType.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type;
         if (!string.IsNullOrWhiteSpace(selfNeuronType) && isNeuronTypeHosted is not null && !isNeuronTypeHosted(selfNeuronType))
         {
             AddMissing(selfNeuronType, ref missing, ref seen);

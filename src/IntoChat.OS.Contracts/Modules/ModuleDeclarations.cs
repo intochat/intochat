@@ -7,17 +7,38 @@ public sealed class ModuleDeclarations
     private readonly Dictionary<string, HashSet<PrivilegedGrant>> _privileged = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _secrets = new(StringComparer.Ordinal);
 
-    public ModuleDeclarations(IEnumerable<ModuleManifest> manifests)
+    public ModuleDeclarations(IEnumerable<ModuleDescriptor> descriptors)
     {
-        ArgumentNullException.ThrowIfNull(manifests);
-        foreach (var manifest in manifests)
+        ArgumentNullException.ThrowIfNull(descriptors);
+        foreach (var descriptor in descriptors)
         {
-            if (string.IsNullOrWhiteSpace(manifest?.Id)) { continue; }
-            if (!_privileged.TryGetValue(manifest.Id, out var grants)) { _privileged[manifest.Id] = grants = []; }
-            grants.UnionWith(manifest.Privileged);
-            if (!_secrets.TryGetValue(manifest.Id, out var secrets)) { _secrets[manifest.Id] = secrets = new(StringComparer.Ordinal); }
-            secrets.UnionWith(manifest.Secrets.Select(secret => secret.Name));
+            if (descriptor is null || string.IsNullOrWhiteSpace(descriptor.Id.Value)) { continue; }
+            RegisterGrants(descriptor.Id.Value, descriptor.Privileged);
+            RegisterSecrets(descriptor.Id.Value, descriptor.Secrets);
+            foreach (var subId in descriptor.SubModuleIds)
+            {
+                RegisterGrants(subId, descriptor.Privileged);
+                RegisterSecrets(subId, descriptor.Secrets);
+            }
+            foreach (var (scopeId, scoped) in descriptor.ScopedSecrets)
+            {
+                RegisterSecrets(scopeId, scoped);
+            }
         }
+    }
+
+    private void RegisterGrants(string moduleId, IReadOnlyList<PrivilegedGrant> privileged)
+    {
+        if (string.IsNullOrWhiteSpace(moduleId) || privileged.Count == 0) { return; }
+        if (!_privileged.TryGetValue(moduleId, out var grants)) { _privileged[moduleId] = grants = []; }
+        grants.UnionWith(privileged);
+    }
+
+    private void RegisterSecrets(string moduleId, IReadOnlyList<Secret> declared)
+    {
+        if (string.IsNullOrWhiteSpace(moduleId) || declared.Count == 0) { return; }
+        if (!_secrets.TryGetValue(moduleId, out var secrets)) { _secrets[moduleId] = secrets = new(StringComparer.Ordinal); }
+        secrets.UnionWith(declared.Select(static secret => secret.Name));
     }
 
     public static ModuleDeclarations None { get; } = new([]);

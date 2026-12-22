@@ -7,19 +7,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Passenger;
 
-[Module(ManifestName)]
-public sealed class PassengerModule : Module
+public static class PassengerHosting
 {
-    internal const string ManifestName = "passenger";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [Need.HttpClient(PassengerBinary.HttpClientName, requestsPerMinute: 10)],
-        Settings: [],
-        Secrets: []);
-
-    public static System.Reflection.Assembly? Contracts => typeof(IPassengerIde).Assembly;
+    public const string ManifestName = "passenger";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

@@ -45,7 +45,7 @@ internal sealed class DeviceEnrollmentRedeemer : IDeviceEnrollmentRedeemer
 
         EnrollmentOutcome outcome;
         var edge = _services.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module(DevicesModule.ManifestName, target.Brain)))
+        using (edge?.Enter(edge.Module(DevicesHosting.ManifestName, target.Brain)))
         {
             outcome = await _enrollment(_services, target.Brain.Value)
                 .Redeem(hash, machineId, machineKeyThumbprint, machineName)

@@ -19,7 +19,7 @@ internal sealed partial class GitHubHookReceiver(
     public const string AppHook = "app";
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<GitHubHookReceiver>.Instance;
 
-    public string Connector => GitHubModule.ManifestName;
+    public string Connector => GitHubHosting.ManifestName;
 
     public async Task<WebhookOutcome> ReceiveAsync(WebhookDelivery delivery, CancellationToken cancellationToken)
     {

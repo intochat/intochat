@@ -5,8 +5,10 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 using IntoChat.OS.Modules.ClickHouse;
+using IntoChat.OS.Modules.Infrastructure;
 using IntoChat.OS.Modules.Microsoft.Orleans;
 using IntoChat.OS.Modules.Microsoft.Playwright;
+using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Postgres;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -110,7 +112,7 @@ public sealed class InfrastructureBackingBuilder
         ProjectLocalEnablement(os, profile, "postgres", pg.Backing);
         var options = new PostgresModuleOptions();
         options.WithPostgres(o => o.DatabaseName = pg.DatabaseName ?? DerivePostgresDatabaseName(os.ServiceId));
-        return os.WithModule<PostgresModule, PostgresModuleOptions>(options);
+        return os.WithSubModule<InfrastructureModule, PostgresModuleOptions>("postgres", options);
     }
 
     private IntoChatOSBuilder ApplyClickHouse(IntoChatOSBuilder os, DeploymentProfile profile)
@@ -136,7 +138,7 @@ public sealed class InfrastructureBackingBuilder
             options.Hosting.Enabled = false;
         }
 
-        return os.WithModule<ClickHouseModule, ClickHouseModuleOptions>(options);
+        return os.WithSubModule<InfrastructureModule, ClickHouseModuleOptions>("clickhouse", options);
     }
 
     private IntoChatOSBuilder ApplyPlaywrightAndSandbox(IntoChatOSBuilder os, DeploymentProfile profile)
@@ -144,7 +146,7 @@ public sealed class InfrastructureBackingBuilder
         if (_policies.TryGetValue("playwright", out var pw) && pw.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "playwright", pw.Backing))
         {
             ProjectLocalEnablement(os, profile, "playwright", pw.Backing);
-            os = os.WithModule<PlaywrightModule, PlaywrightModuleOptions>(playwright => playwright.AppOrigins = ArtCraftModuleOptions.HostedOrigins);
+            os = os.WithSubModule<PluginsModule, PlaywrightModuleOptions>("playwright", playwright => playwright.AppOrigins = ArtCraftModuleOptions.HostedOrigins);
         }
 
         if (_policies.TryGetValue(SandboxModuleHosting.ModuleName, out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, SandboxModuleHosting.ModuleName, sb.Backing))

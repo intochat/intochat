@@ -184,7 +184,7 @@ internal sealed partial class DeviceInstaller
         {
             try
             {
-                using var scope = edge?.Enter(edge.Module(DevicesModule.ManifestName, target.DeviceId.Brain));
+                using var scope = edge?.Enter(edge.Module(DevicesHosting.ManifestName, target.DeviceId.Brain));
                 await target.Reports.Report(progress).ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException)

@@ -6,23 +6,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
-[Module(ManifestName)]
-public sealed class ArtCraftModule : Module, Host.Modules.IOsModule
+public static class ArtCraftHosting
 {
-    internal const string ManifestName = "artcraft";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [],
-        Settings: [Setting.Of<ArtCraftModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: []);
-
-    public static bool RequiresContainer => true;
-    bool Host.Modules.IOsModule.RequiresContainer => RequiresContainer;
-
-    public static System.Reflection.Assembly? Contracts => typeof(IArtCraftStudio).Assembly;
-    System.Reflection.Assembly? Host.Modules.IOsModule.Contracts => Contracts;
+    public const string ManifestName = "artcraft";
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

@@ -28,13 +28,13 @@ internal sealed class GitHubTokenRefresher(
             return await RefreshDirectAsync(client.ClientId, client.ClientSecret, authMethodId, refreshToken, ct).ConfigureAwait(false);
         }
 
-        return await broker.TryRefreshBrokerGrantAsync(GitHubModule.ManifestName, authMethodId, refreshToken, _clock, ct).ConfigureAwait(false)
+        return await broker.TryRefreshBrokerGrantAsync(GitHubHosting.ManifestName, authMethodId, refreshToken, _clock, ct).ConfigureAwait(false)
             ?? throw new OAuthTokenExchangeException(OAuthTokenFailure.ReconsentRequired);
     }
 
     private async Task<OAuthGrant> RefreshDirectAsync(string clientId, string clientSecret, string authMethodId, string refreshToken, CancellationToken ct)
     {
-        var endpoint = oauth.Value.TokenEndpoints.TryGetValue(GitHubModule.ManifestName, out var configured) ? configured : TokenEndpoint;
+        var endpoint = oauth.Value.TokenEndpoints.TryGetValue(GitHubHosting.ManifestName, out var configured) ? configured : TokenEndpoint;
         var response = await OAuthHttpProtocol.PostFormAsync(
             clients,
             GitHubUserAccess.HttpClientName,

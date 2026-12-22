@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Linear;
 [GenerateSerializer, Alias("linear.hook-delivery")]
 internal sealed record LinearHookDelivery([property: Id(0)] string Hook, [property: Id(1)] string DeliveryId, [property: Id(2)] byte[] Body, [property: Id(3)] string? Signature);
 
-[NeuronAlias("linear.inbound"), DefaultNeuronType(LinearModule.ManifestName)]
+[NeuronAlias("linear.inbound"), DefaultNeuronType(LinearHosting.ManifestName)]
 internal interface ILinearInbound
 {
     Task<WebhookOutcome> AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken = default);

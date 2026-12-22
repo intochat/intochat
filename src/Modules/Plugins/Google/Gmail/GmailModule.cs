@@ -12,25 +12,9 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
-[IntoChat.OS.Modules.Module("gmail")]
-public sealed class GmailModule : IntoChat.OS.Modules.Module, IHttpModule
+public static class GmailHosting
 {
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs:
-        [
-            Need.HttpClient("gmail", ModuleConfiguration.ModuleOptionsSection("gmail") + ":ApiBaseUri", requestsPerMinute: 120),
-            Need.Webhook(WatchPath, "gmail"),
-        ],
-        Settings: [Setting.Of<GmailModuleOptions>(ModuleConfiguration.ModuleOptionsSection("gmail"))],
-        Secrets: [])
-    {
-        Auth = new ModuleAuth("google-oauth", [GmailScopes.Read]),
-        Actions = [new("gmail.draft.create", "create a mail draft", null)],
-    };
-
-    public static System.Reflection.Assembly? Contracts => typeof(IGmail).Assembly;
+    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } = [new("gmail.draft.create", "create a mail draft", null)];
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("google-pubsub", "Google Pub/Sub push")
         .RequiresSetting("Audience")
@@ -76,6 +60,4 @@ public sealed class GmailModule : IntoChat.OS.Modules.Module, IHttpModule
             provider.GetRequiredService<ILogger<GmailApi>>()));
         GoogleAuth.Require(services, "gmail");
     }
-
-    public void Configure(IEndpointRouteBuilder endpoints) => GmailWebhook.Map(endpoints);
 }

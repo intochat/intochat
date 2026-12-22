@@ -86,6 +86,7 @@
     <ProjectReference Include="../Components/SystemLifecycle/IntoChat.Components.SystemLifecycle.csproj" />
     <ProjectReference Include="../Features/Shell/IntoChat.Features.Shell.csproj" />
     <ProjectReference Include="../Features/Studios/IntoChat.Features.Studios.csproj" />
+    <ProjectReference Include="../Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
     <ProjectReference Include="../Contexts/IntoChat.Mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />

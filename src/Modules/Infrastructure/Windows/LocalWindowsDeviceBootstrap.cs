@@ -67,8 +67,8 @@ internal sealed partial class LocalWindowsDeviceBootstrap(
         var hasHumanUser = edge?.Current is { Actor: Actor.Person person, Brain.Value: var currentBrain }
             && !IntoChat.OS.Capabilities.AppPrincipal.IsApp(person.Principal)
             && string.Equals(currentBrain, brainId, StringComparison.Ordinal);
-        using var edgeScope = hasHumanUser ? null : edge?.Enter(edge.Module(WindowsModule.ManifestName, new BrainId(brainId)));
-        var key = ConnectionKeys.For(brainId, WindowsModule.ManifestName, thisMachine.Value);
+        using var edgeScope = hasHumanUser ? null : edge?.Enter(edge.Module(WindowsHosting.ManifestName, new BrainId(brainId)));
+        var key = ConnectionKeys.For(brainId, WindowsHosting.ManifestName, thisMachine.Value);
         var connection = SiloNeurons.Get<IConnection>(services, ConnectionKeys.IdFor(key));
         if ((await connection.Read().ConfigureAwait(false)).Status == ConnectionStatus.Connected) { return false; }
         _ = await SiloNeurons.Get<IConnectionRequests>(services, IConnectionRequests.Key(brainId)).ListConnections().ConfigureAwait(false);

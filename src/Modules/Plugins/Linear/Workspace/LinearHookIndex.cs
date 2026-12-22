@@ -21,7 +21,7 @@ internal interface ILinearHookIndex
 internal static class LinearHookKeys
 {
     public static readonly HookOwners<ILinearHookIndex> Owners = new(
-        LinearModule.ManifestName, ILinearHookIndex.HookKey, ILinearHookIndex.HooksKey,
+        LinearHosting.ManifestName, ILinearHookIndex.HookKey, ILinearHookIndex.HooksKey,
         static index => index.Read(), static (index, key) => index.Add(key), static (index, key) => index.Remove(key));
 
     public static string Key(string hook) => $"{ILinearHookIndex.SystemBrain}/linear-hook/{hook}";

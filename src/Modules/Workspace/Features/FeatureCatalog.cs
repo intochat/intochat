@@ -39,8 +39,9 @@ public sealed class FeatureCatalog
 
     internal static FeatureCatalog From(IServiceProvider services)
     {
-        var registered = services.GetServices<CompiledAppsRegistration>().Select(r => r.Assembly).ToList();
-        if (!registered.Contains(typeof(AppsModule).Assembly)) { registered.Insert(0, typeof(AppsModule).Assembly); }
+        var inventory = services.GetService<IntoChat.OS.Host.Modules.ModuleInventory>();
+        var registered = (inventory?.ModuleAssemblies() ?? []).ToList();
+        if (!registered.Contains(typeof(WorkspaceModule).Assembly)) { registered.Insert(0, typeof(WorkspaceModule).Assembly); }
         var hosted = services.GetService<IHostedNeuronTypes>();
         Func<string, bool>? isHosted = hosted is not null ? hosted.IsHosted : null;
         Func<Type, bool>? isContractHosted = hosted is not null ? hosted.IsContractHosted : null;

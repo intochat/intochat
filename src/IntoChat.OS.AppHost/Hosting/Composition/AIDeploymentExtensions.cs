@@ -4,6 +4,7 @@ using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Aspire.Hosting;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Mcp;
+using IntoChat.OS.Modules.Plugins;
 using IntoChat.OS.Modules.Web;
 using IntoChat.OS.Modules.Web.Aspire.Hosting;
 
@@ -38,7 +39,7 @@ public static class AIDeploymentExtensions
 
         if (plan.Mcp is not null && profile.IsEnabled("mcp"))
         {
-            os = os.WithModule<McpModule, McpModuleOptions>(plan.Mcp);
+            os = os.WithSubModule<PluginsModule, McpModuleOptions>("mcp", plan.Mcp);
         }
 
         return os;
@@ -54,7 +55,7 @@ public static class AIDeploymentExtensions
                 AIHostingExtensions.EnsureAutoOllamaContainer(os, devices.Ollama.Endpoint);
             }
 
-            return os.WithModule<DevicesModule, DevicesOptions>(devices);
+            return os.WithSubModule<AIModule, DevicesOptions>("devices", devices);
         }
 
         if (devices is null)

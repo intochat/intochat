@@ -53,6 +53,22 @@ internal static class RepoHygieneDescriptors
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor MissingModuleDeclaration = new(
+        "DB0065",
+        "Module assembly requires an IModule declaration",
+        "Module assembly '{0}' declares [Neuron] or [Screen] types without a [Module] IModule class",
+        "Architecture",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor DuplicateModuleDeclaration = new(
+        "DB0066",
+        "Module assembly declares multiple IModule classes",
+        "Module assembly '{0}' declares multiple [Module] classes ({1}); declare a single [Module] partial class : IModule per module assembly",
+        "Architecture",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static bool IsGeneratedPath(string? path)
     {
         if (string.IsNullOrEmpty(path))

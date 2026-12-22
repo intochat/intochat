@@ -1,16 +1,15 @@
 using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Modules;
 
 namespace IntoChat.OS.Kernel.Platform;
 
 internal sealed class ConnectionTypeSource : IModuleTypeSource
 {
-    public IEnumerable<BrainType> TypesOf(OsModule module)
+    public IEnumerable<BrainType> TypesOf(ModuleDescriptor module)
     {
         ArgumentNullException.ThrowIfNull(module);
-        return ConnectorDefinition.DeclaredBy(module.Type).Select(connector => Connector(connector, module.Id.ToString()));
+        return module.Connectors.Select(connector => Connector(connector, module.Id.ToString()));
     }
 
     private static BrainType Connector(ConnectorDefinition connector, string provider)

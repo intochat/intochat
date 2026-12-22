@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Linear;
 
 public sealed class LinearOptions : IModuleOptions
 {
-    public static readonly string SectionName = ModuleConfiguration.ModuleOptionsSection(new ModuleId(LinearModule.ManifestName));
+    public static readonly string SectionName = ModuleConfiguration.ModuleOptionsSection(new ModuleId(LinearHosting.ManifestName));
 
     [Setting] public Uri ApiUrl { get; set; } = new("https://api.linear.app/graphql");
     [Setting] public string McpUrl { get; set; } = "https://mcp.linear.app/mcp";

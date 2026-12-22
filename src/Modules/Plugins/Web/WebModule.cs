@@ -9,19 +9,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Web;
 
-[Module(ManifestName)]
-public sealed class WebModule : IntoChat.OS.Modules.Module
+public static class WebHosting
 {
-    internal const string ManifestName = "webtools";
+    public const string ManifestName = "webtools";
     internal const string PublicHttpClientName = "IntoChat.OS.Modules.Web.Public";
     internal const string SearchHttpClientName = "IntoChat.OS.Modules.Web.Search";
-
-    public static ModuleManifest Manifest { get; } = new(
-        Provides: [],
-        Requires: [],
-        Needs: [Need.HttpClient(ManifestName, requestsPerMinute: 60)],
-        Settings: [Setting.Of<WebModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: []);
 
     public static IntegrationSchema[] Integrations => WebIntegrations.All;
 
