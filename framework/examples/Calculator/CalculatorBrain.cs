@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using DigitalBrain.Engine.Synapses;
+
 namespace DigitalBrain.Examples.Calculator;
 
 public enum CalculatorOp
@@ -13,42 +16,41 @@ public sealed record CalculateRequested(double Left, CalculatorOp Operation, dou
 public sealed record CalculationCompleted(double Result) : Signal;
 
 public sealed record DivideByZeroVetoSynapse(
-    string Id,
+    SynapseId Id,
     NeuronTarget Source,
-    NeuronTarget Target) : ISynapse
+    NeuronTarget Target) : IResonanceSynapse
 {
-    public SynapseEffect Evaluate(in SynapseContext context)
-        => context.Stimulus.Payload is CalculateRequested { Operation: CalculatorOp.Divide, Right: 0d }
-            ? SynapseEffect.Block
-            : SynapseEffect.None;
+    public ResonanceSynapseEffect Evaluate(in ResonanceSynapseContext context)
+        => context.Impulse.Signal is CalculateRequested { Operation: CalculatorOp.Divide, Right: 0d }
+            ? ResonanceSynapseEffect.Block
+            : ResonanceSynapseEffect.None;
 }
 
-public sealed class CalculatorNeuron(NeuronId id) : NeuronBase(id)
+public sealed class CalculatorNeuron(NeuronId id) : INeuron
 {
-    public override IAsyncEnumerable<Signal> ReactAsync(
-        IReadOnlyList<SignalEnvelope> stimuli,
-        CancellationToken ct = default)
-        => Compute(stimuli, ct).ToAsyncEnumerable();
+    public NeuronId Id { get; } = id;
 
-    private static IEnumerable<Signal> Compute(
-        IReadOnlyList<SignalEnvelope> stimuli,
-        CancellationToken ct)
+    public async IAsyncEnumerable<Signal> ProcessAsync(
+        ReadOnlyMemory<Signal> signals,
+        [EnumeratorCancellation] CancellationToken ct = default)
     {
-        foreach (var stimulus in stimuli)
+        for (var i = 0; i < signals.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
-            if (stimulus.Payload is not CalculateRequested req) { continue; }
+            if (signals.Span[i] is not CalculateRequested req) { continue; }
             var result = req.Operation switch
             {
                 CalculatorOp.Add => req.Left + req.Right,
                 CalculatorOp.Subtract => req.Left - req.Right,
                 CalculatorOp.Multiply => req.Left * req.Right,
                 CalculatorOp.Divide => req.Left / req.Right,
-                _ => throw new ArgumentOutOfRangeException(nameof(stimuli)),
+                _ => throw new ArgumentOutOfRangeException(nameof(signals)),
             };
 
             yield return new CalculationCompleted(result);
         }
+
+        await Task.CompletedTask;
     }
 }
 
@@ -61,17 +63,18 @@ public static class CalculatorBrainWiring
         await brain.MountAsync(new CalculatorNeuron(neuronId), ct);
 
         await brain.ConnectAsync(
-            new Synapse(
-                "calc:route",
+            new WeightedSynapse(
+                new SynapseId("calc:route"),
                 NeuronTarget.All,
                 NeuronTarget.Of(neuronId),
-                0.9f,
+                baseWeight: 0.9f,
+                isPlastic: true,
                 signalType: SignalTypes.Of<CalculateRequested>()),
             ct);
 
         await brain.ConnectAsync(
             new DivideByZeroVetoSynapse(
-                "calc:divisor-not-zero",
+                new SynapseId("calc:divisor-not-zero"),
                 NeuronTarget.All,
                 NeuronTarget.Of(neuronId)),
             ct);

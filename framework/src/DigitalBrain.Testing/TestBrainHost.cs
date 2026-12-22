@@ -1,60 +1,49 @@
 using System.Globalization;
-using DigitalBrain.Streams;
-using Microsoft.Extensions.Time.Testing;
+using DigitalBrain.Engine;
+using DigitalBrain.Engine.Runtime;
+using DigitalBrain.Engine.Synapses;
 using Xunit;
 
 namespace DigitalBrain.Testing;
 
 public sealed class TestBrainHost : IAsyncDisposable
 {
-    private TestBrainHost(IBrain brain, FakeTimeProvider time)
+    private TestBrainHost(Brain brain)
     {
         Brain = brain;
-        Time = time;
     }
 
-    public IBrain Brain { get; }
-
-    public FakeTimeProvider Time { get; }
+    public Brain Brain { get; }
 
     public static TestBrainHost Create(
         string brainId = "test-brain",
         BrainOptions? options = null,
-        DateTimeOffset? startTime = null,
+        IBrainEngine? engine = null,
+        INeuronRuntime? neuronRuntime = null,
         ISignalStream? signalStream = null)
     {
-        var time = new FakeTimeProvider(startTime ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        var brain = new Brain(new BrainId(brainId), options, signalStream: signalStream, timeProvider: time);
-        return new TestBrainHost(brain, time);
+        var brain = new Brain(new BrainId(brainId), options, engine, neuronRuntime, signalStream);
+        return new TestBrainHost(brain);
     }
 
-    public void AdvanceTime(TimeSpan delta) => Time.Advance(delta);
-
-    public async ValueTask<IReadOnlyList<SignalEnvelope>> StimulateAndRecordAsync(
-        Signal stimulus,
-        StimulusOptions? options = null,
-        CancellationToken ct = default)
-        => await StimulateAndRecordAsync([stimulus], options, ct);
-
-    public async ValueTask<IReadOnlyList<SignalEnvelope>> StimulateAndRecordAsync(
-        IReadOnlyList<Signal> stimuli,
-        StimulusOptions? options = null,
+    public async ValueTask<IReadOnlyList<Impulse<Signal>>> PropagateAndRecordAsync(
+        Signal signal,
         CancellationToken ct = default)
     {
-        var wave = new List<SignalEnvelope>();
-        await foreach (var envelope in Brain.StimulateAsync(stimuli, options, ct))
+        var wave = new List<Impulse<Signal>>();
+        await foreach (var impulse in Brain.PropagateAsync(signal, ct))
         {
-            wave.Add(envelope);
+            wave.Add(impulse);
         }
 
         return wave;
     }
 
-    public async ValueTask<float> GetSynapseEffectiveWeightAsync(string synapseId, CancellationToken ct = default)
-        => (await Brain.GetSynapsesAsync(ct)).OfType<Synapse>().FirstOrDefault(s => s.Id == synapseId)?.EffectiveWeight ?? 0f;
+    public async ValueTask<float> GetSynapseEffectiveWeightAsync(SynapseId synapseId, CancellationToken ct = default)
+        => (await Brain.GetSynapsesAsync(ct)).OfType<WeightedSynapse>().FirstOrDefault(s => s.Id == synapseId)?.EffectiveWeight ?? 0f;
 
     public async ValueTask AssertSynapseEffectiveWeightAsync(
-        string synapseId,
+        SynapseId synapseId,
         float expected,
         float tolerance = 1e-4f,
         CancellationToken ct = default)
@@ -68,10 +57,10 @@ public sealed class TestBrainHost : IAsyncDisposable
 
 public static class WaveAssertions
 {
-    public static TSignal AssertFired<TSignal>(this IReadOnlyList<SignalEnvelope> wave) where TSignal : Signal
+    public static TSignal AssertEmitted<TSignal>(this IReadOnlyList<Impulse<Signal>> wave) where TSignal : Signal
     {
         ArgumentNullException.ThrowIfNull(wave);
-        var match = wave.Select(static e => e.Payload).OfType<TSignal>().FirstOrDefault();
+        var match = wave.Where(static i => i.Source is not null).Select(static i => i.Signal).OfType<TSignal>().FirstOrDefault();
         Assert.NotNull(match);
         return match;
     }
@@ -82,27 +71,27 @@ public static class WaveAssertions
         Assert.Equal(0, neuron.ActivationCount);
     }
 
-    public static async ValueTask AssertLearnedDeltaPositiveAsync(
+    public static async ValueTask AssertPersonalDeltaPositiveAsync(
         this IBrain brain,
-        string synapseId,
+        SynapseId synapseId,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var synapse = (await brain.GetSynapsesAsync(ct)).OfType<Synapse>().FirstOrDefault(s => s.Id == synapseId);
+        var synapse = (await brain.GetSynapsesAsync(ct)).OfType<WeightedSynapse>().FirstOrDefault(s => s.Id == synapseId);
         Assert.True(
-            synapse is not null && synapse.LearnedDelta > 0f,
-            $"Expected positive LearnedDelta for '{synapseId}', actual: {synapse?.LearnedDelta.ToString(CultureInfo.InvariantCulture) ?? "<missing>"}.");
+            synapse is not null && synapse.PersonalDelta > 0f,
+            $"Expected positive PersonalDelta for '{synapseId}', actual: {synapse?.PersonalDelta.ToString(CultureInfo.InvariantCulture) ?? "<missing>"}.");
     }
 
-    public static async ValueTask AssertLearnedDeltaNegativeAsync(
+    public static async ValueTask AssertPersonalDeltaNegativeAsync(
         this IBrain brain,
-        string synapseId,
+        SynapseId synapseId,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        var synapse = (await brain.GetSynapsesAsync(ct)).OfType<Synapse>().FirstOrDefault(s => s.Id == synapseId);
+        var synapse = (await brain.GetSynapsesAsync(ct)).OfType<WeightedSynapse>().FirstOrDefault(s => s.Id == synapseId);
         Assert.True(
-            synapse is not null && synapse.LearnedDelta < 0f,
-            $"Expected negative LearnedDelta for '{synapseId}', actual: {synapse?.LearnedDelta.ToString(CultureInfo.InvariantCulture) ?? "<missing>"}.");
+            synapse is not null && synapse.PersonalDelta < 0f,
+            $"Expected negative PersonalDelta for '{synapseId}', actual: {synapse?.PersonalDelta.ToString(CultureInfo.InvariantCulture) ?? "<missing>"}.");
     }
 }

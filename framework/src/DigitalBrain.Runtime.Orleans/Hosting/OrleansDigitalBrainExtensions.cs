@@ -1,11 +1,11 @@
-using DigitalBrain.Neurons;
+using DigitalBrain.Engine;
+using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Placement;
 using DigitalBrain.Runtime.Orleans.Serialization;
 using DigitalBrain.Runtime.Orleans.Streams;
-using DigitalBrain.Serialization;
-using DigitalBrain.Streams;
+using DigitalBrain.Runtime.Orleans.Topology;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -17,11 +17,8 @@ public sealed class OrleansBrainFactory(
     INeuronRuntime neuronRuntime,
     ISignalStream signalStream,
     OrleansJsonCodec codec,
-    IOptions<BrainOptions>? defaultOptions = null,
-    TimeProvider? timeProvider = null)
+    IOptions<BrainOptions>? defaultOptions = null)
 {
-    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-
     public IBrain CreateBrain(BrainId brainId, BrainOptions? options = null)
         => BuildBrain(brainId, options);
 
@@ -33,15 +30,14 @@ public sealed class OrleansBrainFactory(
         return brain;
     }
 
-    private OrleansBrain BuildBrain(BrainId brainId, BrainOptions? options)
+    private Brain BuildBrain(BrainId brainId, BrainOptions? options)
         => new(
             brainId,
-            options ?? defaultOptions?.Value ?? BrainOptions.Default,
-            grainFactory,
+            options ?? defaultOptions?.Value ?? new BrainOptions(),
+            new OrleansBrainEngine(brainId, grainFactory, codec),
             neuronRuntime,
             signalStream,
-            codec,
-            _timeProvider);
+            ownsInfrastructure: false);
 }
 
 public static class OrleansDigitalBrainExtensions
@@ -49,7 +45,7 @@ public static class OrleansDigitalBrainExtensions
     public static ISiloBuilder UseDigitalBrainOrleans(
         this ISiloBuilder siloBuilder,
         Func<BrainOptions, BrainOptions>? configureBrain = null,
-        Action<DigitalBrainJsonRegistry>? configureRegistry = null)
+        Action<OrleansJsonRegistry>? configureRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(siloBuilder);
 
@@ -73,17 +69,16 @@ public static class OrleansDigitalBrainExtensions
     private static void RegisterCoreServices(
         IServiceCollection services,
         Func<BrainOptions, BrainOptions>? configureBrain,
-        Action<DigitalBrainJsonRegistry>? configureRegistry)
+        Action<OrleansJsonRegistry>? configureRegistry)
     {
-        var brainOptions = (configureBrain?.Invoke(BrainOptions.Default) ?? BrainOptions.Default).Validate();
+        var brainOptions = configureBrain?.Invoke(new BrainOptions()) ?? new BrainOptions();
+        brainOptions.Validate();
         services.TryAddSingleton(Options.Create(brainOptions));
 
-        var registry = new DigitalBrainJsonRegistry();
+        var registry = new OrleansJsonRegistry();
         configureRegistry?.Invoke(registry);
-        var jsonOptions = registry.CreateJsonSerializerOptions();
 
         services.TryAddSingleton(registry);
-        services.TryAddSingleton(jsonOptions);
         services.TryAddSingleton<OrleansJsonCodec>();
         services.TryAddSingleton<OrleansNeuronRegistry>();
         services.TryAddSingleton<IBrainPersistenceStore, InMemoryBrainPersistenceStore>();

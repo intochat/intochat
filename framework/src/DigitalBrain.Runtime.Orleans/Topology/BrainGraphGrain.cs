@@ -1,11 +1,10 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using DigitalBrain.Learning;
-using DigitalBrain.Propagation;
+using DigitalBrain.Engine;
+using DigitalBrain.Engine.Thinking;
 using DigitalBrain.Runtime.Orleans.Persistence;
 using DigitalBrain.Runtime.Orleans.Placement;
 using DigitalBrain.Runtime.Orleans.Serialization;
-using DigitalBrain.Topology;
+using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Runtime.Orleans.Topology;
 
@@ -13,135 +12,139 @@ namespace DigitalBrain.Runtime.Orleans.Topology;
 internal interface IBrainGraphGrain : IGrainWithStringKey
 {
     [Alias("RegisterNeuronAsync")]
-    Task RegisterNeuronAsync(string neuronId, float effectiveThreshold);
+    Task RegisterNeuronAsync(string neuronId, float? thresholdOverride);
 
     [Alias("UnregisterNeuronAsync")]
     Task<bool> UnregisterNeuronAsync(string neuronId);
 
     [Alias("ConnectAsync")]
-    Task ConnectAsync(OrleansUtf8Payload synapse);
+    Task ConnectAsync(OrleansTypedPayload synapse);
 
     [Alias("DisconnectAsync")]
     Task<bool> DisconnectAsync(string synapseId);
 
     [Alias("GetSynapsesAsync")]
-    Task<OrleansUtf8Payload> GetSynapsesAsync();
+    Task<OrleansTypedPayload[]> GetSynapsesAsync();
 
-    [Alias("StepHopAsync")]
-    Task<OrleansActivatedNeuron[]> StepHopAsync(
-        OrleansActiveStimulus[] hopStimuli,
+    [Alias("StepAsync")]
+    Task<OrleansActivatedTarget[]> StepAsync(
+        string causeId,
+        OrleansActiveImpulse[] impulses,
         int hopDepth,
-        int maxFrontier,
-        OrleansLearningParams learning);
+        int maxFrontier);
 
     [Alias("LearnAsync")]
-    Task LearnAsync(string traceId, float reward, OrleansLearningParams learning);
+    Task LearnAsync(string causeId, float valence);
+
+    [Alias("DeactivateNowAsync")]
+    Task DeactivateNowAsync();
 }
 
 [BrainAffinePlacement]
 internal sealed class BrainGraphGrain(
     IBrainPersistenceStore store,
-    OrleansJsonCodec codec) : Grain, IBrainGraphGrain, IAsyncDisposable
+    OrleansJsonCodec codec,
+    IOptions<BrainOptions>? defaultOptions = null) : Grain, IBrainGraphGrain, IAsyncDisposable
 {
-    private readonly IBrainPersistenceStore _store = store;
-    private readonly OrleansJsonCodec _codec = codec;
-    private readonly InMemorySynapseGraph _graph = new();
+    private readonly ResonanceBrainEngine _engine = new(defaultOptions?.Value ?? new BrainOptions());
     private BrainId _brainId;
-    private SynapseLearning? _learning;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         _brainId = BrainId.Parse(this.GetPrimaryKeyString(), CultureInfo.InvariantCulture);
-        var neurons = await _store.LoadNeuronsAsync(_brainId, cancellationToken);
-        foreach (var neuron in neurons) { _graph.RegisterNeuron(neuron); }
+        var neurons = await store.LoadNeuronsAsync(_brainId, cancellationToken);
+        foreach (var neuron in neurons)
+        {
+            await _engine.RegisterNeuronAsync(neuron.Id, neuron.ThresholdOverride, cancellationToken);
+        }
 
-        var synapses = await _store.LoadSynapsesAsync(_brainId, cancellationToken);
+        var synapses = await store.LoadSynapsesAsync(_brainId, cancellationToken);
         foreach (var record in synapses)
         {
-            await _graph.SetAsync(_codec.Deserialize<ISynapse>(record.SynapseUtf8), cancellationToken);
+            var decoded = codec.DecodeSynapse(new OrleansTypedPayload(record.TypeName, record.SynapseUtf8));
+            await _engine.ConnectAsync(decoded, cancellationToken);
         }
 
         await base.OnActivateAsync(cancellationToken);
     }
 
-    public async Task RegisterNeuronAsync(string neuronId, float effectiveThreshold)
+    public async Task RegisterNeuronAsync(string neuronId, float? thresholdOverride)
     {
         var id = ParseOwnedNeuronId(neuronId);
-        var descriptor = new NeuronDescriptor(id, effectiveThreshold);
-        await _store.UpsertNeuronAsync(_brainId, descriptor);
-        _graph.RegisterNeuron(descriptor);
+        await store.UpsertNeuronAsync(_brainId, new PersistedNeuronRecord(id, thresholdOverride));
+        await _engine.RegisterNeuronAsync(id, thresholdOverride);
     }
 
     public async Task<bool> UnregisterNeuronAsync(string neuronId)
     {
         var id = ParseOwnedNeuronId(neuronId);
-        var deleted = await _store.DeleteNeuronAsync(_brainId, id);
-        var removed = _graph.UnregisterNeuron(id);
+        var deleted = await store.DeleteNeuronAsync(_brainId, id);
+        var removed = await _engine.UnregisterNeuronAsync(id);
         return deleted || removed;
     }
 
-    public async Task ConnectAsync(OrleansUtf8Payload synapse)
+    public async Task ConnectAsync(OrleansTypedPayload synapse)
     {
-        var decoded = _codec.Decode<ISynapse>(synapse);
-        if (_graph.TryGetSynapse(decoded.Id, out _))
-        {
-            throw new InvalidOperationException($"Synapse '{decoded.Id}' is already connected.");
-        }
-
-        await _store.UpsertSynapseAsync(_brainId, new PersistedSynapseRecord(decoded.Id, synapse.Utf8Json));
-        await _graph.ConnectAsync(decoded);
+        var decoded = codec.DecodeSynapse(synapse);
+        await store.UpsertSynapseAsync(_brainId, new PersistedSynapseRecord(decoded.Id, synapse.TypeName, synapse.Utf8Json));
+        await _engine.ConnectAsync(decoded);
     }
 
     public async Task<bool> DisconnectAsync(string synapseId)
     {
-        if (string.IsNullOrEmpty(synapseId) || !_graph.TryGetSynapse(synapseId, out _)) { return false; }
-        _ = await _store.DeleteSynapseAsync(_brainId, synapseId);
-        return await _graph.DisconnectAsync(synapseId);
+        if (!SynapseId.TryParse(synapseId, CultureInfo.InvariantCulture, out var id)) { return false; }
+        var deleted = await store.DeleteSynapseAsync(_brainId, id);
+        var removed = await _engine.DisconnectAsync(id);
+        return deleted || removed;
     }
 
-    public Task<OrleansUtf8Payload> GetSynapsesAsync()
+    public async Task<OrleansTypedPayload[]> GetSynapsesAsync()
     {
-        var synapses = _graph.GetSynapses();
-        var array = synapses as ISynapse[] ?? [.. synapses];
-        return Task.FromResult(_codec.Encode(array));
-    }
-
-    public Task<OrleansActivatedNeuron[]> StepHopAsync(
-        OrleansActiveStimulus[] hopStimuli,
-        int hopDepth,
-        int maxFrontier,
-        OrleansLearningParams learning)
-    {
-        ArgumentNullException.ThrowIfNull(hopStimuli);
-        if (hopStimuli.Length == 0) { return Task.FromResult(Array.Empty<OrleansActivatedNeuron>()); }
-
-        var decoded = new ActiveStimulus[hopStimuli.Length];
-        for (var i = 0; i < hopStimuli.Length; i++)
+        var synapses = await _engine.GetSynapsesAsync();
+        var encoded = new OrleansTypedPayload[synapses.Count];
+        for (var i = 0; i < synapses.Count; i++)
         {
-            decoded[i] = new ActiveStimulus(_codec.Decode<SignalEnvelope>(hopStimuli[i].Envelope), hopStimuli[i].SourceActivation);
+            encoded[i] = codec.EncodeSynapse(synapses[i]);
         }
 
-        _learning ??= new SynapseLearning(ToOptions(learning));
-        var frontier = SignalPropagator.StepHop(_graph, _learning, decoded, hopDepth, maxFrontier);
-        return Task.FromResult(MapFrontier(frontier));
+        return encoded;
     }
 
-    public async Task LearnAsync(string traceId, float reward, OrleansLearningParams learning)
+    public async Task<OrleansActivatedTarget[]> StepAsync(
+        string causeId,
+        OrleansActiveImpulse[] impulses,
+        int hopDepth,
+        int maxFrontier)
     {
-        var options = ToOptions(learning);
-        _learning ??= new SynapseLearning(options);
-        await _learning.ApplyRewardAsync(traceId, reward, new PersistingGraphAdapter(this), options);
+        ArgumentNullException.ThrowIfNull(impulses);
+        if (impulses.Length == 0) { return []; }
+        var cause = CauseId.Parse(causeId, CultureInfo.InvariantCulture);
+        var decoded = DecodeImpulses(impulses);
+        var targets = await _engine.StepAsync(cause, decoded, hopDepth, maxFrontier);
+        return EncodeTargets(targets);
     }
 
-    public ValueTask DisposeAsync() => _graph.DisposeAsync();
-
-    private static LearningOptions ToOptions(OrleansLearningParams learning)
-        => new()
+    public async Task LearnAsync(string causeId, float valence)
+    {
+        var cause = CauseId.Parse(causeId, CultureInfo.InvariantCulture);
+        await _engine.LearnAsync(cause, Outcome.FromValence(valence));
+        var synapses = await _engine.GetSynapsesAsync();
+        for (var i = 0; i < synapses.Count; i++)
         {
-            Rate = learning.Rate,
-            HopDecay = learning.HopDecay,
-            MaxRetainedTraces = learning.MaxRetainedTraces,
-        };
+            var payload = codec.EncodeSynapse(synapses[i]);
+            await store.UpsertSynapseAsync(
+                _brainId,
+                new PersistedSynapseRecord(synapses[i].Id, payload.TypeName, payload.Utf8Json));
+        }
+    }
+
+    public Task DeactivateNowAsync()
+    {
+        DeactivateOnIdle();
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => _engine.DisposeAsync();
 
     private NeuronId ParseOwnedNeuronId(string neuronId)
     {
@@ -154,58 +157,40 @@ internal sealed class BrainGraphGrain(
         return id;
     }
 
-    private OrleansActivatedNeuron[] MapFrontier(IReadOnlyList<ActivatedNeuron> frontier)
+    private ActiveImpulse[] DecodeImpulses(OrleansActiveImpulse[] impulses)
     {
-        var mapped = new OrleansActivatedNeuron[frontier.Count];
-        for (var i = 0; i < frontier.Count; i++)
+        var decoded = new ActiveImpulse[impulses.Length];
+        for (var i = 0; i < impulses.Length; i++)
         {
-            var neuron = frontier[i];
-            var triggers = new OrleansUtf8Payload[neuron.TriggeringStimuli.Count];
-            for (var j = 0; j < neuron.TriggeringStimuli.Count; j++)
-            {
-                triggers[j] = _codec.Encode(neuron.TriggeringStimuli[j]);
-            }
-
-            mapped[i] = new OrleansActivatedNeuron(
-                neuron.NeuronId.ToString(),
-                neuron.ActivationScore,
-                _codec.Encode(neuron.PrimaryStimulus),
-                triggers);
+            var item = impulses[i];
+            var cause = CauseId.Parse(item.CauseId, CultureInfo.InvariantCulture);
+            NeuronId? source = item.SourceNeuronId is not null
+                ? NeuronId.Parse(item.SourceNeuronId, CultureInfo.InvariantCulture)
+                : null;
+            var signal = codec.DecodeSignal(item.Signal);
+            decoded[i] = new ActiveImpulse(new Impulse<Signal>(cause, source, signal), item.Activation);
         }
 
-        return mapped;
+        return decoded;
     }
 
-    private sealed class PersistingGraphAdapter(BrainGraphGrain owner) : ISynapseGraph
+    private OrleansActivatedTarget[] EncodeTargets(ReadOnlyMemory<ActivatedTarget> targets)
     {
-        public void RegisterNeuron(NeuronDescriptor neuron) => owner._graph.RegisterNeuron(neuron);
-
-        public bool UnregisterNeuron(NeuronId neuronId) => owner._graph.UnregisterNeuron(neuronId);
-
-        public bool TryGetNeuron(NeuronId neuronId, out NeuronDescriptor descriptor)
-            => owner._graph.TryGetNeuron(neuronId, out descriptor);
-
-        public ValueTask ConnectAsync(ISynapse synapse, CancellationToken ct = default)
-            => owner._graph.ConnectAsync(synapse, ct);
-
-        public async ValueTask SetAsync(ISynapse synapse, CancellationToken ct = default)
+        var span = targets.Span;
+        var encoded = new OrleansActivatedTarget[span.Length];
+        for (var i = 0; i < span.Length; i++)
         {
-            var utf8 = owner._codec.Serialize(synapse);
-            await owner._store.UpsertSynapseAsync(owner._brainId, new PersistedSynapseRecord(synapse.Id, utf8), ct);
-            await owner._graph.SetAsync(synapse, ct);
+            var target = span[i];
+            var signalsSpan = target.Signals.Span;
+            var encodedSignals = new OrleansTypedPayload[signalsSpan.Length];
+            for (var s = 0; s < signalsSpan.Length; s++)
+            {
+                encodedSignals[s] = codec.EncodeSignal(signalsSpan[s]);
+            }
+
+            encoded[i] = new OrleansActivatedTarget(target.NeuronId.ToString(), target.Activation, encodedSignals);
         }
 
-        public ValueTask<bool> DisconnectAsync(string synapseId, CancellationToken ct = default)
-            => owner._graph.DisconnectAsync(synapseId, ct);
-
-        public bool TryGetSynapse(string synapseId, [NotNullWhen(true)] out ISynapse? synapse)
-            => owner._graph.TryGetSynapse(synapseId, out synapse);
-
-        public IReadOnlyList<ISynapse> GetSynapses() => owner._graph.GetSynapses();
-
-        public IReadOnlyList<SynapseRoute> ResolveOutgoingRoutes(NeuronId? publisherId)
-            => owner._graph.ResolveOutgoingRoutes(publisherId);
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        return encoded;
     }
 }

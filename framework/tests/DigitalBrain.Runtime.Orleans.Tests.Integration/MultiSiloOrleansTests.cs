@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using DigitalBrain.Engine.Synapses;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Placement;
@@ -17,11 +18,12 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
     {
         _ = siloBuilder
             .UseDigitalBrainOrleans(
-                configureRegistry: registry =>
+                configureRegistry: static registry =>
                 {
                     _ = registry
-                        .RegisterSignal<IntegrationAskSignal>("test.int.ask@1", IntegrationTestSignalJsonContext.Default)
-                        .RegisterSignal<IntegrationReplySignal>("test.int.reply@1", IntegrationTestSignalJsonContext.Default);
+                        .AddResolver(IntegrationTestSignalJsonContext.Default)
+                        .RegisterSignal<IntegrationAskSignal>()
+                        .RegisterSignal<IntegrationReplySignal>();
                 })
             .AddDigitalBrainNeuron("echo", static (sp, id) =>
                 new CatalogEchoNeuron(id, sp.GetRequiredService<ILocalSiloDetails>().SiloAddress.ToParsableString()))
@@ -30,14 +32,14 @@ public sealed class MultiSiloConfigurator : ISiloConfigurator
 
     private sealed class CatalogEchoNeuron(NeuronId id, string siloAddress) : NeuronBase(id)
     {
-        public override async IAsyncEnumerable<Signal> ReactAsync(
-            IReadOnlyList<SignalEnvelope> stimuli,
+        public override async IAsyncEnumerable<Signal> ProcessAsync(
+            ReadOnlyMemory<Signal> signals,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
             await Task.CompletedTask;
-            foreach (var stimulus in stimuli)
+            for (var i = 0; i < signals.Length; i++)
             {
-                yield return new IntegrationReplySignal($"{((IntegrationAskSignal)stimulus.Payload).Text}@{siloAddress}");
+                yield return new IntegrationReplySignal($"{((IntegrationAskSignal)signals.Span[i]).Text}@{siloAddress}");
             }
         }
     }
@@ -61,10 +63,10 @@ public sealed class MultiSiloOrleansTests
                 await using var brain = factory.CreateBrain(brainId);
                 var echoId = new NeuronId(brainId, "echo", "e1");
                 await brain.MountAsync(new ThrowingStubNeuron(echoId), ct);
-                await brain.ConnectAsync(new Synapse($"s-{i}", NeuronTarget.All, NeuronTarget.Of(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
+                await brain.ConnectAsync(new WeightedSynapse(new SynapseId($"s-{i}"), NeuronTarget.All, NeuronTarget.Of(echoId), 0.9f, signalType: SignalTypes.Of<IntegrationAskSignal>()), ct);
 
-                var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal($"msg-{i}"), ct: ct);
-                var parts = reply.Text.Split('@', 2);
+                var reply = await brain.AskAsync<IntegrationReplySignal>(new IntegrationAskSignal($"msg-{i}"), ct);
+                var parts = reply.Signal.Text.Split('@', 2);
                 Assert.Equal($"msg-{i}", parts[0]);
                 _ = hostingSilos.Add(parts[1]);
             }
@@ -126,7 +128,7 @@ public sealed class MultiSiloOrleansTests
 
     private sealed class ThrowingStubNeuron(NeuronId id) : NeuronBase(id)
     {
-        public override IAsyncEnumerable<Signal> ReactAsync(IReadOnlyList<SignalEnvelope> stimuli, CancellationToken ct = default)
+        public override IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> signals, CancellationToken ct = default)
             => throw new InvalidOperationException("Caller stub must never be invoked.");
     }
 }

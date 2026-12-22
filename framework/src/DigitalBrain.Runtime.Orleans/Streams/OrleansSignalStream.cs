@@ -1,8 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Serialization;
-using DigitalBrain.Streams;
 
 namespace DigitalBrain.Runtime.Orleans.Streams;
 
@@ -10,187 +11,95 @@ public sealed class OrleansSignalStream(
     IGrainFactory grainFactory,
     OrleansJsonCodec codec) : ISignalStream
 {
-    public async ValueTask<long> AppendAsync(
-        SignalStreamTopic topic,
-        SignalEnvelope envelope,
+    public async ValueTask PublishAsync(
+        BrainId brainId,
+        Impulse<Signal> impulse,
         CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(envelope);
         ct.ThrowIfCancellationRequested();
-        var payload = codec.Encode(envelope);
-        return await GetTopicGrain(topic).AppendAsync(payload).WaitAsync(ct);
+        var encoded = codec.EncodeSignal(impulse.Signal);
+        var item = new OrleansStreamItem(
+            0L,
+            impulse.Cause.Value,
+            impulse.Source?.ToString(),
+            encoded.TypeName,
+            encoded.Utf8Json);
+        _ = await GetTopicGrain(brainId, encoded.TypeName).PublishAsync(item).WaitAsync(ct);
     }
 
-    public async IAsyncEnumerable<SequencedSignalEnvelope> ReadAsync(
-        SignalStreamTopic topic,
-        string? durableSubscriptionId = null,
-        long? resumeAfterCursor = null,
-        [EnumeratorCancellation] CancellationToken ct = default)
+    public async IAsyncEnumerable<Impulse<TSignal>> SubscribeAsync<TSignal>(
+        BrainId brainId,
+        NeuronTarget source,
+        [EnumeratorCancellation] CancellationToken ct = default) where TSignal : Signal
     {
-        var grain = GetTopicGrain(topic);
-        var startAfter = await ResolveStartCursorAsync(grain, durableSubscriptionId, resumeAfterCursor, ct);
+        var grain = GetTopicGrain(brainId, SignalTypes.Of<TSignal>());
         var channel = CreateChannel();
-        var observerRef = grainFactory.CreateObjectReference<ISignalTopicObserver>(new TopicObserver(channel.Writer));
+        var observer = new TopicObserver(channel.Writer);
+        var observerRef = grainFactory.CreateObjectReference<ISignalTopicObserver>(observer);
         var subscribed = false;
         try
         {
-            var snapshot = await grain.SubscribeAsync(observerRef, startAfter).WaitAsync(ct);
+            _ = await grain.SubscribeAsync(observerRef).WaitAsync(ct);
             subscribed = true;
-            await foreach (var item in ReadSubscribedAsync(grain, snapshot, durableSubscriptionId, startAfter, channel.Reader, ct))
+            await foreach (var item in channel.Reader.ReadAllAsync(ct))
             {
-                yield return item;
+                if (TryDecodeMatching<TSignal>(item, source, out var impulse))
+                {
+                    yield return impulse;
+                }
             }
         }
-        finally { await CleanupObserverAsync(grain, observerRef, subscribed, channel.Writer); }
-    }
-
-    public ValueTask CommitCursorAsync(
-        SignalStreamTopic topic,
-        string subscriptionId,
-        long cursor,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
-        ArgumentOutOfRangeException.ThrowIfNegative(cursor);
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask(GetTopicGrain(topic).CommitCursorAsync(subscriptionId, cursor).WaitAsync(ct));
-    }
-
-    public ValueTask<long?> GetCommittedCursorAsync(
-        SignalStreamTopic topic,
-        string subscriptionId,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask<long?>(GetTopicGrain(topic).GetCommittedCursorAsync(subscriptionId).WaitAsync(ct));
+        finally { await CleanupObserverAsync(grain, observer, observerRef, subscribed, channel.Writer); }
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
-    private static Channel<SequencedOrleansPayload> CreateChannel()
-        => Channel.CreateBounded<SequencedOrleansPayload>(new BoundedChannelOptions(1024)
+    private ISignalTopicGrain GetTopicGrain(BrainId brainId, string signalType)
+        => grainFactory.GetGrain<ISignalTopicGrain>($"{brainId.Value}:{signalType}");
+
+    private static Channel<OrleansStreamItem> CreateChannel()
+        => Channel.CreateBounded<OrleansStreamItem>(new BoundedChannelOptions(1024)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
             SingleWriter = false,
         });
 
-    private async IAsyncEnumerable<SequencedSignalEnvelope> ReadSubscribedAsync(
-        ISignalTopicGrain grain,
-        StreamSubscriptionSnapshot snapshot,
-        string? durableSubscriptionId,
-        long startAfter,
-        ChannelReader<SequencedOrleansPayload> reader,
-        [EnumeratorCancellation] CancellationToken ct)
+    private bool TryDecodeMatching<TSignal>(
+        OrleansStreamItem item,
+        NeuronTarget source,
+        out Impulse<TSignal> impulse) where TSignal : Signal
     {
-        var lastYielded = startAfter;
-        foreach (var item in snapshot.Replay)
+        NeuronId? parsedSource = null;
+        if (item.SourceNeuronId is not null)
         {
-            if (item.Cursor <= lastYielded) { continue; }
-            lastYielded = item.Cursor;
-            yield return ToEnvelope(item);
-            await AutoCommitAsync(grain, durableSubscriptionId, item.Cursor, ct);
-        }
-
-        await foreach (var item in ReadLiveAsync(grain, durableSubscriptionId, lastYielded, reader, ct))
-        {
-            yield return item;
-        }
-    }
-
-    private async IAsyncEnumerable<SequencedSignalEnvelope> ReadLiveAsync(
-        ISignalTopicGrain grain,
-        string? durableSubscriptionId,
-        long lastYielded,
-        ChannelReader<SequencedOrleansPayload> reader,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        await foreach (var live in reader.ReadAllAsync(ct))
-        {
-            if (live.Cursor <= lastYielded) { continue; }
-            if (live.Cursor > lastYielded + 1)
+            if (!NeuronId.TryParse(item.SourceNeuronId, CultureInfo.InvariantCulture, out var id))
             {
-                await foreach (var missed in DrainGapAsync(grain, lastYielded, live.Cursor, ct))
-                {
-                    lastYielded = missed.Cursor;
-                    yield return missed;
-                    await AutoCommitAsync(grain, durableSubscriptionId, missed.Cursor, ct);
-                }
+                impulse = default;
+                return false;
             }
 
-            if (live.Cursor <= lastYielded) { continue; }
-            lastYielded = live.Cursor;
-            yield return ToEnvelope(live);
-            await AutoCommitAsync(grain, durableSubscriptionId, live.Cursor, ct);
+            parsedSource = id;
         }
-    }
 
-    private ISignalTopicGrain GetTopicGrain(SignalStreamTopic topic)
-        => grainFactory.GetGrain<ISignalTopicGrain>(topic.ToString());
-
-    private SequencedSignalEnvelope ToEnvelope(SequencedOrleansPayload item)
-        => new(item.Cursor, codec.Deserialize<SignalEnvelope>(item.Utf8Json));
-
-    private static ValueTask AutoCommitAsync(
-        ISignalTopicGrain grain,
-        string? subscriptionId,
-        long cursor,
-        CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(subscriptionId)) { return ValueTask.CompletedTask; }
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask(grain.CommitCursorAsync(subscriptionId, cursor).WaitAsync(ct));
-    }
-
-    private static async ValueTask<long> ResolveStartCursorAsync(
-        ISignalTopicGrain grain,
-        string? durableSubscriptionId,
-        long? resumeAfterCursor,
-        CancellationToken ct)
-    {
-        if (resumeAfterCursor is { } cursor)
+        if (source != NeuronTarget.All && (parsedSource is null || !source.Matches(parsedSource.Value)))
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(cursor, nameof(resumeAfterCursor));
-            return cursor;
+            impulse = default;
+            return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(durableSubscriptionId))
-        {
-            var committed = await grain.GetCommittedCursorAsync(durableSubscriptionId).WaitAsync(ct);
-            if (committed is not null) { return committed.Value; }
-        }
-
-        return 0L;
-    }
-
-    private async IAsyncEnumerable<SequencedSignalEnvelope> DrainGapAsync(
-        ISignalTopicGrain grain,
-        long afterCursor,
-        long upToCursor,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        var cursor = afterCursor;
-        while (cursor + 1 < upToCursor)
-        {
-            var batch = await grain.ReadAfterAsync(cursor, 256).WaitAsync(ct);
-            if (batch.Length == 0) { yield break; }
-            foreach (var entry in batch)
-            {
-                if (entry.Cursor >= upToCursor) { yield break; }
-                cursor = entry.Cursor;
-                yield return ToEnvelope(entry);
-            }
-
-            if (batch.Length < 256) { yield break; }
-        }
+        var signal = codec.DecodeSignal<TSignal>(item.SignalUtf8);
+        var cause = CauseId.Parse(item.CauseId, CultureInfo.InvariantCulture);
+        impulse = new Impulse<TSignal>(cause, parsedSource, signal);
+        return true;
     }
 
     private async ValueTask CleanupObserverAsync(
         ISignalTopicGrain grain,
+        TopicObserver observer,
         ISignalTopicObserver observerRef,
         bool subscribed,
-        ChannelWriter<SequencedOrleansPayload> writer)
+        ChannelWriter<OrleansStreamItem> writer)
     {
         _ = writer.TryComplete();
         try
@@ -201,12 +110,16 @@ public sealed class OrleansSignalStream(
         {
             Debug.WriteLine(ex.Message);
         }
-        finally { grainFactory.DeleteObjectReference<ISignalTopicObserver>(observerRef); }
+        finally
+        {
+            grainFactory.DeleteObjectReference<ISignalTopicObserver>(observerRef);
+            GC.KeepAlive(observer);
+        }
     }
 
-    private sealed class TopicObserver(ChannelWriter<SequencedOrleansPayload> writer) : ISignalTopicObserver
+    private sealed class TopicObserver(ChannelWriter<OrleansStreamItem> writer) : ISignalTopicObserver
     {
-        public Task OnSignalAsync(SequencedOrleansPayload item)
+        public Task OnSignalAsync(OrleansStreamItem item)
         {
             _ = writer.TryWrite(item);
             return Task.CompletedTask;

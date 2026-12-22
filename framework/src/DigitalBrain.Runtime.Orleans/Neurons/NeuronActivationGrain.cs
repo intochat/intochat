@@ -25,7 +25,7 @@ public sealed class NeuronActivationGrain(
         await MountCoreAsync(neuron, CancellationToken.None);
     }
 
-    public async Task<OrleansUtf8Payload> ReactAsync(OrleansUtf8Payload stimuliPayload)
+    public async Task<OrleansTypedPayload[]> ExecuteAsync(OrleansTypedPayload[] signals)
     {
         if (_mounted is null)
         {
@@ -33,14 +33,19 @@ public sealed class NeuronActivationGrain(
             await MountCoreAsync(neuron, CancellationToken.None);
         }
 
-        var stimuli = codec.Decode<SignalEnvelope[]>(stimuliPayload);
-        var emitted = new List<Signal>();
-        await foreach (var signal in _mounted!.ReactAsync(stimuli, CancellationToken.None))
+        var decoded = new Signal[signals.Length];
+        for (var i = 0; i < signals.Length; i++)
         {
-            emitted.Add(signal);
+            decoded[i] = codec.DecodeSignal(signals[i]);
         }
 
-        return codec.Encode(emitted.ToArray());
+        var emitted = new List<OrleansTypedPayload>();
+        await foreach (var signal in _mounted!.ProcessAsync(decoded, CancellationToken.None))
+        {
+            emitted.Add(codec.EncodeSignal(signal));
+        }
+
+        return [.. emitted];
     }
 
     public async Task<bool> DeactivateAsync()
