@@ -129,8 +129,23 @@ public sealed class FrameworkArchitectureFacts
 
         Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse)));
         Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(WeightedSynapse[])));
-        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(VennSynapse)));
-        Assert.NotNull(EngineJsonContext.Default.GetTypeInfo(typeof(VennSynapse[])));
+    }
+
+    [Fact]
+    public void DigitalBrainEngineHasZeroHallucinatedOfflineMlOrDuplicateEngineTypes()
+    {
+        var exportedTypes = typeof(DigitalBrain.Engine.Brain).Assembly.GetExportedTypes();
+        Assert.DoesNotContain(exportedTypes, static t =>
+            t.Name.StartsWith("Procrustes", StringComparison.Ordinal)
+            || t.Name.StartsWith("Venn", StringComparison.Ordinal)
+            || t.Name is "CompositeBrainEngine" or "HebbianPlasticityEngine" or "HexagonalGridPlasticity" or "JacobiSvdSolver");
+
+        var engineMethods = typeof(DigitalBrain.Engine.IBrainEngine)
+            .GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.Instance)
+            .Select(static m => m.Name)
+            .OrderBy(static n => n, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(["EvaluateStep", "Learn"], engineMethods);
     }
 
     private static string[] GetSourceFiles(string dir)

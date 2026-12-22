@@ -1,4 +1,5 @@
 using DigitalBrain.Engine;
+using DigitalBrain.Engine.Physics;
 using DigitalBrain.Engine.Runtime;
 using DigitalBrain.Runtime.Orleans.Neurons;
 using DigitalBrain.Runtime.Orleans.Persistence;
@@ -30,14 +31,11 @@ public sealed class OrleansBrainFactory(
         return brain;
     }
 
-    private Brain BuildBrain(BrainId brainId, BrainOptions? options)
-        => new(
-            brainId,
-            options ?? defaultOptions?.Value ?? new BrainOptions(),
-            new OrleansBrainEngine(brainId, grainFactory, codec),
-            neuronRuntime,
-            signalStream,
-            ownsInfrastructure: false);
+    private OrleansBrain BuildBrain(BrainId brainId, BrainOptions? options)
+    {
+        _ = options ?? defaultOptions?.Value;
+        return new OrleansBrain(brainId, grainFactory, neuronRuntime, signalStream, codec);
+    }
 }
 
 public static class OrleansDigitalBrainExtensions
@@ -82,6 +80,7 @@ public static class OrleansDigitalBrainExtensions
         services.TryAddSingleton<OrleansJsonCodec>();
         services.TryAddSingleton<OrleansNeuronRegistry>();
         services.TryAddSingleton<IBrainPersistenceStore, InMemoryBrainPersistenceStore>();
+        services.TryAddSingleton<IBrainEngine>(sp => new ResonanceEngine(sp.GetRequiredService<IOptions<BrainOptions>>().Value));
         services.TryAddSingleton<INeuronRuntime, OrleansNeuronRuntime>();
         services.TryAddSingleton<ISignalStream, OrleansSignalStream>();
         services.TryAddSingleton<OrleansBrainFactory>();

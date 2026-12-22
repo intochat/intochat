@@ -22,7 +22,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-hop-{Guid.NewGuid():N}");
         await using var brain = Factory.CreateBrain(brainId);
-        _ = Assert.IsType<Brain>(brain);
+        _ = Assert.IsType<OrleansBrain>(brain);
         var sensorId = new NeuronId(brainId, "sensor", "s1");
         var motorId = new NeuronId(brainId, "motor", "m1");
         var auditId = new NeuronId(brainId, "audit", "a1");

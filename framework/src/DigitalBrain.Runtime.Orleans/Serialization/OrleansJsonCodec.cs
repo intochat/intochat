@@ -12,18 +12,11 @@ public readonly record struct OrleansTypedPayload(
     [property: Id(0)] string TypeName,
     [property: Id(1)] byte[] Utf8Json);
 
-[GenerateSerializer, Immutable, Alias("digitalbrain.active-impulse")]
-public readonly record struct OrleansActiveImpulse(
+[GenerateSerializer, Immutable, Alias("digitalbrain.wire-impulse")]
+public readonly record struct OrleansWireImpulse(
     [property: Id(0)] string CauseId,
     [property: Id(1)] string? SourceNeuronId,
-    [property: Id(2)] OrleansTypedPayload Signal,
-    [property: Id(3)] float Activation);
-
-[GenerateSerializer, Immutable, Alias("digitalbrain.activated-target")]
-public readonly record struct OrleansActivatedTarget(
-    [property: Id(0)] string NeuronId,
-    [property: Id(1)] float Activation,
-    [property: Id(2)] OrleansTypedPayload[] Signals);
+    [property: Id(2)] OrleansTypedPayload Signal);
 
 [GenerateSerializer, Immutable, Alias("digitalbrain.stream-item")]
 public readonly record struct OrleansStreamItem(
@@ -104,6 +97,9 @@ public sealed class OrleansJsonCodec
         _signalTypes = new Dictionary<string, Type>(registry.SignalTypesMap, StringComparer.Ordinal);
         _synapseTypes = new Dictionary<string, Type>(registry.SynapseTypesMap, StringComparer.Ordinal);
     }
+
+    public bool TryResolveSignalType(string typeName, out Type? signalType)
+        => _signalTypes.TryGetValue(typeName, out signalType);
 
     public OrleansTypedPayload EncodeSignal(Signal signal)
     {

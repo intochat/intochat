@@ -27,8 +27,6 @@ namespace DigitalBrain.Engine.Serialization;
 [JsonSerializable(typeof(Outcome))]
 [JsonSerializable(typeof(WeightedSynapse))]
 [JsonSerializable(typeof(WeightedSynapse[]))]
-[JsonSerializable(typeof(VennSynapse))]
-[JsonSerializable(typeof(VennSynapse[]))]
 public sealed partial class EngineJsonContext : JsonSerializerContext;
 
 public sealed class EngineJsonCodec
