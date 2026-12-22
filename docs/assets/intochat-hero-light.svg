@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 492" width="100%" height="auto" role="img" aria-label="IntoChat — All the software you need, right inside chat">
+  <defs>
+    <linearGradient id="bgL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FAF8F5"/>
+      <stop offset="50%" stop-color="#F4F1EA"/>
+      <stop offset="100%" stop-color="#F9F6F0"/>
+    </linearGradient>
+    <linearGradient id="chatBorderL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="50%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <pattern id="gridL" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#E5E0D5" stroke-width="0.8"/>
+    </pattern>
+    <path id="flow1L" d="M 454 196 C 482 196, 490 156, 514 156" fill="none"/>
+    <path id="flow2L" d="M 454 248 C 482 248, 490 256, 514 256" fill="none"/>
+    <path id="flow3L" d="M 454 300 C 482 300, 490 356, 514 356" fill="none"/>
+  </defs>
+
+  <style>
+    .font { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', Consolas, monospace; }
+    .dash { stroke-dasharray: 5 5; animation: flowDash 14s linear infinite; }
+    @keyframes flowDash { to { stroke-dashoffset: -120; } }
+  </style>
+
+  <!-- Outer Warm Paper Frame -->
+  <rect width="1160" height="492" rx="18" fill="url(#bgL)"/>
+  <rect width="1160" height="492" rx="18" fill="url(#gridL)"/>
+  <rect x="1" y="1" width="1158" height="490" rx="17" fill="none" stroke="#D6CFC2" stroke-width="1.5"/>
+
+  <!-- Window Title Bar -->
+  <rect x="18" y="16" width="1124" height="42" rx="12" fill="#FFFFFF" stroke="#DDD6C8" stroke-width="1.2"/>
+  <circle cx="40" cy="37" r="5.5" fill="#F43F5E"/>
+  <circle cx="58" cy="37" r="5.5" fill="#F59E0B"/>
+  <circle cx="76" cy="37" r="5.5" fill="#10B981"/>
+  <text x="104" y="42" class="font" font-size="14" font-weight="700" fill="#1C1917">IntoChat — Personal AI Assistant &amp; Zero-Setup Software Workspace</text>
+  <rect x="870" y="24" width="256" height="26" rx="13" fill="#ECFDF5" stroke="#10B981" stroke-width="1.1"/>
+  <circle cx="887" cy="37" r="4" fill="#059669"/>
+  <text x="899" y="41" class="mono" font-size="11" font-weight="600" fill="#065F46">Windows · macOS · Linux</text>
+
+  <!-- ==================== LEFT RAIL: PRIVATE MEMORY & SUBSCRIPTIONS ==================== -->
+  <rect x="18" y="70" width="214" height="356" rx="14" fill="#FFFFFF" stroke="#DDD6C8" stroke-width="1.3"/>
+  <text x="34" y="96" class="mono" font-size="10.5" font-weight="700" fill="#0369A1" letter-spacing="1">PRIVATE ON-DEVICE</text>
+
+  <!-- Memory Card -->
+  <rect x="30" y="110" width="190" height="148" rx="11" fill="#F8FAFC" stroke="#BAE6FD" stroke-width="1.3"/>
+  <circle cx="48" cy="131" r="9" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.4"/>
+  <circle cx="48" cy="131" r="3" fill="#0284C7"/>
+  <text x="64" y="135" class="font" font-size="13" font-weight="700" fill="#0F172A">Connected Memory</text>
+  <text x="42" y="158" class="font" font-size="11.5" fill="#334155">• Calls &amp; Meeting Notes</text>
+  <text x="42" y="178" class="font" font-size="11.5" fill="#334155">• Files, Docs &amp; Sheets</text>
+  <text x="42" y="198" class="font" font-size="11.5" fill="#334155">• People &amp; Decisions</text>
+  <text x="42" y="218" class="font" font-size="11.5" fill="#334155">• Code &amp; Task History</text>
+  <text x="42" y="243" class="mono" font-size="10" font-weight="600" fill="#0369A1">Stored locally on your disk</text>
+
+  <!-- Reuse Subscriptions Card -->
+  <rect x="30" y="270" width="190" height="142" rx="11" fill="#F8FAFC" stroke="#C7D2FE" stroke-width="1.3"/>
+  <rect x="40" y="283" width="16" height="16" rx="4" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.3"/>
+  <path d="M 45 291 L 48 294 L 53 288" fill="none" stroke="#4F46E5" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="63" y="296" class="font" font-size="13" font-weight="700" fill="#0F172A">Your Existing AI</text>
+  <text x="42" y="319" class="font" font-size="11.5" fill="#334155">• Claude &amp; Codex</text>
+  <text x="42" y="339" class="font" font-size="11.5" fill="#334155">• Antigravity &amp; OpenRouter</text>
+  <text x="42" y="359" class="font" font-size="11.5" fill="#334155">• Local Ollama Models</text>
+  <text x="42" y="396" class="mono" font-size="10" font-weight="600" fill="#4338CA">$0 extra AI markup</text>
+
+  <!-- ==================== CENTER: INO CHAT PORTAL ==================== -->
+  <rect x="246" y="70" width="208" height="356" rx="14" fill="#FFFFFF" stroke="url(#chatBorderL)" stroke-width="2"/>
+  <text x="264" y="96" class="mono" font-size="10.5" font-weight="700" fill="#4338CA" letter-spacing="1">JUST CHAT — IT WORKS</text>
+
+  <!-- User Prompt 1 -->
+  <rect x="260" y="112" width="180" height="58" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="272" y="131" class="font" font-size="11" font-weight="700" fill="#0369A1">You</text>
+  <text x="272" y="148" class="font" font-size="11" fill="#0F172A">"Fix Q4 totals in Budget.xlsx</text>
+  <text x="272" y="162" class="font" font-size="11" fill="#0F172A">and update the pitch deck."</text>
+
+  <!-- User Prompt 2 -->
+  <rect x="260" y="182" width="180" height="62" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="272" y="201" class="font" font-size="11" font-weight="700" fill="#4F46E5">You</text>
+  <text x="272" y="218" class="font" font-size="11" fill="#0F172A">"Refactor our C# auth flow</text>
+  <text x="272" y="233" class="font" font-size="11" fill="#0F172A">and run the unit tests."</text>
+
+  <!-- User Prompt 3 -->
+  <rect x="260" y="256" width="180" height="62" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="272" y="275" class="font" font-size="11" font-weight="700" fill="#047857">You</text>
+  <text x="272" y="292" class="font" font-size="11" fill="#0F172A">"We need a custom Expense</text>
+  <text x="272" y="307" class="font" font-size="11" fill="#0F172A">Tracker app — build one."</text>
+
+  <!-- Ino Action Status -->
+  <rect x="260" y="332" width="180" height="80" rx="10" fill="#EEF2FF" stroke="#A5B4FC" stroke-width="1.2"/>
+  <circle cx="275" cy="350" r="5" fill="#059669"/>
+  <text x="287" y="354" class="font" font-size="12" font-weight="700" fill="#1E1B4B">Ino Orchestrator</text>
+  <text x="272" y="373" class="font" font-size="10.8" fill="#334155">Opens the right tool,</text>
+  <text x="272" y="388" class="font" font-size="10.8" fill="#334155">applies learned Experiences,</text>
+  <text x="272" y="403" class="font" font-size="10.8" fill="#047857">&amp; verifies every step.</text>
+
+  <!-- Animated Connector Lines -->
+  <path d="M 454 196 C 482 196, 490 156, 514 156" fill="none" stroke="#0284C7" stroke-width="1.6" class="dash"/>
+  <path d="M 454 248 C 482 248, 490 256, 514 256" fill="none" stroke="#4F46E5" stroke-width="1.6" class="dash"/>
+  <path d="M 454 300 C 482 300, 490 356, 514 356" fill="none" stroke="#059669" stroke-width="1.6" class="dash"/>
+  <circle r="3.8" fill="#0284C7"><animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#flow1L"/></animateMotion></circle>
+  <circle r="3.8" fill="#4F46E5"><animateMotion dur="2.5s" begin="0.4s" repeatCount="indefinite"><mpath href="#flow2L"/></animateMotion></circle>
+  <circle r="3.8" fill="#059669"><animateMotion dur="2.3s" begin="0.9s" repeatCount="indefinite"><mpath href="#flow3L"/></animateMotion></circle>
+
+  <!-- ==================== RIGHT: ZERO-SETUP BUILT-IN TOOLS & EXPERIENCES ==================== -->
+  <rect x="514" y="70" width="628" height="356" rx="14" fill="#FFFFFF" stroke="#DDD6C8" stroke-width="1.3"/>
+  <text x="534" y="96" class="mono" font-size="10.5" font-weight="700" fill="#047857" letter-spacing="1">BUILT-IN STUDIOS, EXPERIENCES &amp; CUSTOM APPS (ZERO MANUAL SETUP)</text>
+
+  <!-- 1. Sheets -->
+  <rect x="532" y="110" width="140" height="92" rx="12" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.4"/>
+  <rect x="546" y="124" width="28" height="28" rx="7" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.4"/>
+  <path d="M 552 132 H 568 M 552 138 H 568 M 552 144 H 568 M 559 128 V 148" stroke="#15803D" stroke-width="1.4"/>
+  <text x="582" y="138" class="font" font-size="13" font-weight="700" fill="#14532D">Sheets</text>
+  <text x="582" y="152" class="mono" font-size="9.5" fill="#15803D">GridCraft</text>
+  <text x="546" y="173" class="font" font-size="10.5" fill="#334155">Formulas &amp; pivots</text>
+  <text x="546" y="189" class="mono" font-size="9.8" fill="#166534">.xlsx · .csv · Excel</text>
+
+  <!-- 2. Docs -->
+  <rect x="682" y="110" width="140" height="92" rx="12" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.4"/>
+  <rect x="696" y="124" width="28" height="28" rx="7" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4"/>
+  <path d="M 703 132 H 717 M 703 138 H 717 M 703 144 H 712" stroke="#1D4ED8" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="732" y="138" class="font" font-size="13" font-weight="700" fill="#1E3A8A">Docs</text>
+  <text x="732" y="152" class="mono" font-size="9.5" fill="#1D4ED8">WordCraft</text>
+  <text x="696" y="173" class="font" font-size="10.5" fill="#334155">Clean documents</text>
+  <text x="696" y="189" class="mono" font-size="9.8" fill="#1E40AF">.docx · .pdf · Word</text>
+
+  <!-- 3. Slides -->
+  <rect x="832" y="110" width="140" height="92" rx="12" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.4"/>
+  <rect x="846" y="124" width="28" height="28" rx="7" fill="#FFEDD5" stroke="#EA580C" stroke-width="1.4"/>
+  <rect x="852" y="130" width="16" height="11" rx="2" fill="none" stroke="#C2410C" stroke-width="1.5"/>
+  <path d="M 860 141 V 146 M 856 146 H 864" stroke="#C2410C" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="882" y="138" class="font" font-size="13" font-weight="700" fill="#7C2D12">Slides</text>
+  <text x="882" y="152" class="mono" font-size="9.5" fill="#C2410C">DeckCraft</text>
+  <text x="846" y="173" class="font" font-size="10.5" fill="#334155">Decks &amp; layouts</text>
+  <text x="846" y="189" class="mono" font-size="9.8" fill="#9A3412">.pptx · PowerPoint</text>
+
+  <!-- 4. UI Design -->
+  <rect x="982" y="110" width="142" height="92" rx="12" fill="#FFF1F2" stroke="#FDA4AF" stroke-width="1.4"/>
+  <rect x="996" y="124" width="28" height="28" rx="7" fill="#FFE4E6" stroke="#E11D48" stroke-width="1.4"/>
+  <circle cx="1007" cy="134" r="3.5" fill="none" stroke="#BE123C" stroke-width="1.4"/>
+  <rect x="1010" y="137" width="7" height="7" rx="1.5" fill="none" stroke="#BE123C" stroke-width="1.4"/>
+  <text x="1032" y="138" class="font" font-size="13" font-weight="700" fill="#881337">UI Design</text>
+  <text x="1032" y="152" class="mono" font-size="9.5" fill="#BE123C">FigCraft</text>
+  <text x="996" y="173" class="font" font-size="10.5" fill="#334155">Frames &amp; tokens</text>
+  <text x="996" y="189" class="mono" font-size="9.8" fill="#9F1239">.fig · .svg · Figma</text>
+
+  <!-- 5. Photo -->
+  <rect x="532" y="214" width="140" height="92" rx="12" fill="#ECFEFF" stroke="#67E8F9" stroke-width="1.4"/>
+  <rect x="546" y="228" width="28" height="28" rx="7" fill="#CFFAFE" stroke="#0891B2" stroke-width="1.4"/>
+  <circle cx="556" cy="238" r="2.5" fill="#0E7490"/>
+  <path d="M 551 249 L 558 241 L 563 246 L 566 243 L 570 249 Z" fill="none" stroke="#0E7490" stroke-width="1.3"/>
+  <text x="582" y="242" class="font" font-size="13" font-weight="700" fill="#164E63">Photo</text>
+  <text x="582" y="256" class="mono" font-size="9.5" fill="#0E7490">PhotoCraft</text>
+  <text x="546" y="277" class="font" font-size="10.5" fill="#334155">Layers &amp; cutouts</text>
+  <text x="546" y="293" class="mono" font-size="9.8" fill="#155E75">.psd · .png · Photo</text>
+
+  <!-- 6. Video -->
+  <rect x="682" y="214" width="140" height="92" rx="12" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.4"/>
+  <rect x="696" y="228" width="28" height="28" rx="7" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.4"/>
+  <polygon points="707,236 707,248 717,242" fill="#6D28D9"/>
+  <text x="732" y="242" class="font" font-size="13" font-weight="700" fill="#3B0764">Video</text>
+  <text x="732" y="256" class="mono" font-size="9.5" fill="#6D28D9">FilmCraft</text>
+  <text x="696" y="277" class="font" font-size="10.5" fill="#334155">Multi-track cuts</text>
+  <text x="696" y="293" class="mono" font-size="9.8" fill="#5B21B6">.mp4 · Premiere</text>
+
+  <!-- 7. Software Engineering + Passenger IDE -->
+  <rect x="832" y="214" width="292" height="92" rx="12" fill="#EEF2FF" stroke="#6366F1" stroke-width="1.7"/>
+  <rect x="846" y="228" width="28" height="28" rx="7" fill="#E0E7FF" stroke="#4F46E5" stroke-width="1.4"/>
+  <path d="M 857 237 L 852 242 L 857 247 M 863 237 L 868 242 L 863 247" fill="none" stroke="#4338CA" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="882" y="242" class="font" font-size="13.5" font-weight="700" fill="#1E1B4B">Software Engineering + Passenger IDE</text>
+  <text x="882" y="257" class="mono" font-size="9.8" fill="#4338CA">Install complete Experience · Pre-wired MCP</text>
+  <text x="846" y="277" class="font" font-size="10.8" fill="#334155">Auto-installs Passenger IDE, symbol search, builds, tests</text>
+  <text x="846" y="293" class="font" font-size="10.8" fill="#4338CA">&amp; multi-hour autonomous coding workflows in 1 click.</text>
+
+  <!-- Row 3: Missing a Tool? Build Native Apps on Demand -->
+  <rect x="532" y="318" width="592" height="94" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="1.6" stroke-dasharray="6 3"/>
+  <rect x="548" y="336" width="32" height="32" rx="8" fill="#D1FAE5" stroke="#059669" stroke-width="1.5"/>
+  <path d="M 564 344 V 360 M 556 352 H 572" stroke="#047857" stroke-width="2" stroke-linecap="round"/>
+  <text x="592" y="349" class="font" font-size="14" font-weight="700" fill="#064E3B">Missing a tool? Ask IntoChat to build a native app on the spot.</text>
+  <text x="592" y="370" class="font" font-size="11.5" fill="#1E293B">"Build me a family Budget Manager" → Ino creates, tests &amp; runs a native IntoChat app</text>
+  <text x="592" y="388" class="font" font-size="11.2" fill="#047857">connected directly to your spreadsheets, call notes, and private memory.</text>
+
+  <!-- ==================== BOTTOM TRUST & PRICING BAR ==================== -->
+  <rect x="18" y="438" width="552" height="38" rx="10" fill="#FFFFFF" stroke="#10B981" stroke-width="1.2"/>
+  <text x="36" y="461" class="font" font-size="12" font-weight="700" fill="#047857">100% Free &amp; Private Locally</text>
+  <text x="214" y="461" class="font" font-size="11.5" fill="#334155">— Use your own AI &amp; local disk forever.</text>
+
+  <rect x="586" y="438" width="556" height="38" rx="10" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.2"/>
+  <text x="604" y="461" class="font" font-size="12" font-weight="700" fill="#0369A1">Optional Paid Cloud</text>
+  <text x="742" y="461" class="font" font-size="11.5" fill="#334155">— Pay only for encrypted multi-device Memory Sync &amp; Backup.</text>
+</svg>

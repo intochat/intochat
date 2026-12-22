@@ -51,7 +51,7 @@ public interface ICodebaseSession
 
     static NeuronId Key(BrainId brain) => new(brain, "codebase.session", DefaultKey);
 
-    [Description("Open a repository the brain may read (an allowlisted Roslyn repository or the configured checkout); loads the worktree and solution path and refreshes the task projection.")]
+    [Description("Open a repository the brain may read; connects Passenger IDE MCP, loads the worktree and solution path, and refreshes the task projection.")]
     Task<CodebaseSessionInfo> Open(string repository, string? solutionPath = null, CancellationToken cancellationToken = default);
 
     [ReadOnlyCall, Interleaves, Description("Read the whole session: repository, solution, selection, expanded paths, snapshot references and projected tasks.")]
@@ -71,7 +71,7 @@ public interface ICodebaseSession
     [Description("Expand or collapse a folder path in the session tree.")]
     Task<CodebaseSessionInfo> Expand(string path, bool isExpanded, CancellationToken cancellationToken = default);
 
-    [ReadOnlyCall, Interleaves, Description("Search symbols and files in the open repository through Roslyn and CodeGraph.")]
+    [ReadOnlyCall, Interleaves, Description("Search symbols and files in the open repository through Passenger IDE MCP.")]
     Task<CodebaseSymbolHit[]> Search(string query, int limit = 25, CancellationToken cancellationToken = default);
 
     [ReadOnlyCall, Interleaves, Description("Refresh the read-only projection of IOrchestrator tasks.")]

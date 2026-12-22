@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text;
-using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using DigitalBrain;
 using IntoChat.OS.Host.Surface;
@@ -189,14 +188,6 @@ internal sealed partial class InProcessRoslynCompiler : IBehaviorScriptCompiler
 
 internal sealed partial class InProcessRoslynSandboxBridge(InProcessRoslynCompiler compiler) : IRoslynSandboxBridge
 {
-    public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
-        string operation,
-        TRequest request,
-        JsonTypeInfo<TRequest> requestTypeInfo,
-        JsonTypeInfo<TResponse> responseTypeInfo,
-        CancellationToken ct = default)
-        => throw new NotSupportedException($"Roslyn operation '{operation}' not needed in in-process E2E Roslyn sandbox bridge.");
-
     public async Task<CompileScriptWireResponse> CompileBehaviorAsync(CompileScriptWireRequest request, CancellationToken ct = default)
     {
         var source = string.Join("\n", request.Files.Select(static f => f.Code));

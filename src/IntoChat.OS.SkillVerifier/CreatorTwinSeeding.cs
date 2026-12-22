@@ -3,7 +3,6 @@ using System.Text;
 using IntoChat.OS.Testing;
 using IntoChat.OS.Testing.Bdd;
 using IntoChat.OS.Modules.Microsoft.GitHub;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 
 namespace IntoChat.OS.SkillVerifier;
 
@@ -29,12 +28,7 @@ internal static partial class CreatorTwinSeeding
         }
 
         var slug = $"{owner}/{repo}";
-        var tempDir = await WriteTempRepoFileAsync(ctx, relPath, code, logger, ct).ConfigureAwait(false);
-        using (SkillScenarioSteps.EnterOwner(ctx))
-        {
-            _ = await ctx.Brain.Get<IRoslyn>(slug).Open(new OpenWorkspace(tempDir)).ConfigureAwait(false);
-        }
-
+        _ = await WriteTempRepoFileAsync(ctx, relPath, code, logger, ct).ConfigureAwait(false);
         RecordScenarioPullRequest(GetOrInitTwinScenarioState(ctx), ctx.Clock.GetUtcNow(), prKey, slug, number, title, relPath, code);
         await SkillScenarioSteps.EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, ct).ConfigureAwait(false);
     }
@@ -122,7 +116,6 @@ internal static partial class CreatorTwinSeeding
         _ = GetOrInitTwinScenarioState(ctx);
         ctx.EnsureInitialized("creator-domain-twins", static os =>
         {
-            os.Register(typeof(RoslynModule).Assembly, [typeof(RoslynModule)]);
             os.Register<ScenarioGitHubRepoTwinNeuron>("github.repo");
             os.Register<ScenarioGitHubPrTwinNeuron>("github.pr");
             os.Register<ScenarioGmailTwinNeuron>("gmail");

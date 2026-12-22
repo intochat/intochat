@@ -1,7 +1,8 @@
+using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Passenger;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -25,9 +26,10 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, "Synthesize options", Role: "architect", TotalSteps: 2)],
         ct: ct);
 
-    var hits = await Brain.Get<ICodeGraph>().SearchSymbols("default", goal, 12, ct);
-    var symbols = string.Join(", ", hits.Symbols.Take(12).Select(static h => $"{h.Name} ({h.RelativePath})"));
-    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1, Summary: $"Grounded {hits.Symbols.Count} symbols"), ct);
+    var queryJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["query"] = goal, ["limit"] = 12 });
+    var symbolRes = await Brain.Get<IPassengerIde>().RunTool("find_symbol", queryJson, ct);
+    var symbols = symbolRes.IsError ? "none" : symbolRes.Text;
+    await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1, Summary: "Grounded symbols via Passenger IDE"), ct);
 
     var brief = await Brain.Get<ILLM>().Ask(
         $"Goal: {goal}\nGrounded symbols: {symbols}\nProduce 3 concise architecture options with trade-offs and a clear recommendation.",

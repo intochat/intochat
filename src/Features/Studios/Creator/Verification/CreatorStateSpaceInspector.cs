@@ -3,7 +3,6 @@ using IntoChat.OS.UI;
 using IntoChat.OS.Units;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -13,22 +12,6 @@ public static class CreatorStateSpaceInspector
     private static readonly Lazy<StateGraph> CachedCreatorGraph = new(CreatorGraphExplorer.BuildCreatorGraph);
 
     public static StateGraph CreatorGraph => CachedCreatorGraph.Value;
-
-    public static async Task<UnitStateSpaceSummary> AnalyzeViaRoslynAsync(
-        IRoslyn? roslyn,
-        ICodeGraph? codeGraph,
-        string aliasOrScriptId,
-        string repositoryPathOrId,
-        string? relativeFilePath,
-        string? fallbackSource = null,
-        BehaviorCapabilities? capabilities = null,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(aliasOrScriptId);
-        var scan = await CSharpSourceScanner.ScanViaRoslynAsync(
-            roslyn, codeGraph, repositoryPathOrId, relativeFilePath, fallbackSource, ct).ConfigureAwait(false);
-        return BuildSummary(aliasOrScriptId, scan, capabilities);
-    }
 
     public static UnitStateSpaceSummary AnalyzeBehaviorSource(
         string scriptId,

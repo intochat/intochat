@@ -1,14 +1,11 @@
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
 
 internal sealed class LocalDevBoxExecutor(
     IProcessRunner processes,
-    IServiceProvider services,
     DevBoxAspireLocalSupervisor aspireSupervisor,
     TimeProvider clock,
     ILogger<LocalDevBoxExecutor> logger) : ILocalDevBoxExecutor
@@ -17,8 +14,6 @@ internal sealed class LocalDevBoxExecutor(
         allowExplicitLocalOwnerRoot: true,
         runProcess: (executable, args, workingDirectory, environment, timeout, ct) =>
             RunBoundedAsync(processes, clock, executable, args, workingDirectory, environment, timeout, ct),
-        getRoslynEngine: () => services.GetService<IDevBoxRoslynEngine>()
-            ?? throw new InvalidOperationException("Roslyn engine (IDevBoxRoslynEngine) is not registered in this host."),
         aspire: new DevBoxAspireHooks(
             aspireSupervisor.StartAsync,
             aspireSupervisor.StopAsync,

@@ -12,14 +12,20 @@ internal static class ToolBelt
 
     public static readonly string[] EngineeringBaselineTools =
     [
+        "passenger_activate_ide",
+        "passenger_workspace",
+        "passenger_find_symbol",
+        "passenger_usages",
+        "passenger_definition",
+        "passenger_outline",
+        "passenger_diagnostics",
+        "passenger_edit",
         "ino_workbench_read_file",
         "ino_workbench_list_worktrees",
         "ino_workbench_prepare_worktree",
         "ino_workbench_replace_in_file",
         "ino_workbench_write_file",
         "ino_workbench_run_command",
-        "ino_workbench_roslyn_diagnostics",
-        "ino_workbench_roslyn_search_symbols",
         "ino_workbench_commit_and_push_worktree",
         "ino_workbench_merge_and_cleanup_worktree",
     ];

@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -42,55 +41,6 @@ internal static partial class CSharpSourceScanner
 
     [GeneratedRegex(@"(?:Brain\.Publish|PublishAsync|Reaction<[^>]+>)[^\n;]*?\bnew\s+([A-Za-z_][\w.]*)", RegexOptions.CultureInvariant)]
     private static partial Regex PublishedSignalPattern();
-
-    public static async Task<StructuralScan> ScanViaRoslynAsync(
-        IRoslyn? roslyn, ICodeGraph? codeGraph, string repositoryPathOrId, string? relativeFilePath, string? fallbackSource, CancellationToken ct)
-    {
-        var fallback = Scan(fallbackSource ?? string.Empty);
-        var outline = await TryReadOutlineAsync(codeGraph, repositoryPathOrId, relativeFilePath, ct).ConfigureAwait(false);
-        var symbolHits = await TrySearchSymbolsAsync(roslyn, repositoryPathOrId, ct).ConfigureAwait(false);
-        return outline is null && symbolHits is null ? fallback : MergeRoslynHits(fallback, outline, symbolHits);
-    }
-
-    private static StructuralScan MergeRoslynHits(StructuralScan fallback, CodeFileOutline? outline, SymbolSearchResult? symbolHits)
-    {
-        var commands = new List<string>(fallback.Commands);
-        var stateType = fallback.StateType;
-        if (outline is not null)
-        {
-            foreach (var member in outline.Members)
-            {
-                if (member.Kind is "Method" && (member.Signature.Contains("Decision<", StringComparison.Ordinal) || member.Signature.Contains("Reaction<", StringComparison.Ordinal)))
-                {
-                    commands.Add(member.Name);
-                }
-                else if (stateType is null && member.Kind is "Record" or "Class" && member.Name.EndsWith("State", StringComparison.Ordinal))
-                {
-                    stateType = member.Name;
-                }
-            }
-        }
-        if (symbolHits is not null)
-        {
-            stateType ??= symbolHits.Items.FirstOrDefault(static s => s.Name.EndsWith("State", StringComparison.Ordinal))?.Name;
-        }
-        return fallback with { StateType = stateType, Commands = [.. commands.Distinct(StringComparer.Ordinal)] };
-    }
-
-    private static async Task<CodeFileOutline?> TryReadOutlineAsync(
-        ICodeGraph? codeGraph, string repo, string? relativePath, CancellationToken ct)
-    {
-        if (codeGraph is null || string.IsNullOrWhiteSpace(repo) || string.IsNullOrWhiteSpace(relativePath)) { return null; }
-        try { return await codeGraph.FileOutline(repo, relativePath, ct).ConfigureAwait(false); }
-        catch (Exception error) when (error is not OperationCanceledException) { return null; }
-    }
-
-    private static async Task<SymbolSearchResult?> TrySearchSymbolsAsync(IRoslyn? roslyn, string query, CancellationToken ct)
-    {
-        if (roslyn is null || string.IsNullOrWhiteSpace(query)) { return null; }
-        try { return await roslyn.FindSymbols(new SymbolSearch(query, Limit: 25), ct).ConfigureAwait(false); }
-        catch (Exception error) when (error is not OperationCanceledException) { return null; }
-    }
 
     public static StructuralScan Scan(string csText)
     {

@@ -19,7 +19,6 @@ using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.Tools;
 using IntoChat.Sdk;
 
@@ -88,10 +87,6 @@ internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 [JsonSerializable(typeof(ConfirmationAction))]
 [JsonSerializable(typeof(PrincipalKind))]
 [JsonSerializable(typeof(ConfirmationDecisionResult))]
-[JsonSerializable(typeof(CodeIndexStatus))]
-[JsonSerializable(typeof(CodeSymbolSearchResult))]
-[JsonSerializable(typeof(CodeFileOutline))]
-[JsonSerializable(typeof(CodeCallersResult))]
 [JsonSerializable(typeof(FlutterWidgetTree))]
 [JsonSerializable(typeof(FlutterRuntimeErrors))]
 [JsonSerializable(typeof(FlutterReloadResult))]

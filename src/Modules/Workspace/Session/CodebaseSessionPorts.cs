@@ -1,9 +1,11 @@
+using System.Text.Json;
 using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Confirmation;
 using IntoChat.OS.Invocation;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.OS.Modules.Passenger;
 using IntoChat.OS.Modules.Workspace.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -11,14 +13,12 @@ namespace IntoChat.OS.Modules.Workspace.Session;
 
 internal static class CodebaseSnapshots
 {
-    public const string Roslyn = "roslyn:";
-    public const string CodeGraph = "codegraph:";
+    public const string Passenger = "passenger:";
 
-    public static string RoslynOf(DevBoxRoslynState? state)
-        => state is null ? "roslyn:none" : $"{Roslyn}{state.SnapshotVersion}@{state.WorktreeId ?? state.DevBoxKey}";
-
-    public static string CodeGraphOf(CodeIndexStatus? status)
-        => status is null ? "codegraph:none" : $"{CodeGraph}{status.FileCount}/{status.SymbolCount}@{status.Repository}";
+    public static string PassengerOf(PassengerSession? session)
+        => session is null || !session.Connected
+            ? "passenger:none"
+            : $"{Passenger}{session.Version}({session.ToolCount} tools)@{session.WorkspacePath}";
 }
 
 internal readonly record struct ConfirmationAnswer(bool Approved, bool Pending)
@@ -31,13 +31,11 @@ internal readonly record struct ConfirmationAnswer(bool Approved, bool Pending)
 internal sealed class CodebaseSessionPorts(
     ILogger? logger,
     Func<Type, string, object?>? getter,
-    Func<DevBoxRoslynEdit[], string, CancellationToken, Task<DevBoxRoslynEditResult?>>? editApplier,
     Func<ConfirmationPlan, CancellationToken, Task<ConfirmationAnswer>>? confirm,
     Func<string, CancellationToken, Task<bool>>? worktreeFileExists,
     Func<string, CancellationToken, Task<bool>>? worktreeDelete)
 {
-    public IRoslynSolution? Roslyn => Optional<IRoslynSolution>(DevBoxKeyCodec.SubTwinKey("main"));
-    public ICodeGraph? CodeGraph => Optional<ICodeGraph>(ICodeGraph.DefaultKey);
+    public IPassengerIde? Passenger => Optional<IPassengerIde>(IPassengerIde.DefaultKey);
     public IInoWorkbench? Workbench => Optional<IInoWorkbench>(IInoWorkbench.DefaultKey);
     public IOrchestrator? OrchestratorIndex => Optional<IOrchestrator>(IOrchestrator.IndexKey);
     public IOrchestrator? Orchestrator(string id) => Optional<IOrchestrator>(id);
@@ -53,69 +51,31 @@ internal sealed class CodebaseSessionPorts(
         }
     }
 
-    public async Task<DevBoxRoslynState?> RoslynStateAsync(CancellationToken ct)
+    public async Task<PassengerSession?> OpenPassengerAsync(string repository, CancellationToken ct)
     {
-        if (Roslyn is not { } roslyn) { return null; }
-        try { return await roslyn.State(ct).ConfigureAwait(true); }
+        if (Passenger is not { } ide) { return null; }
+        try { return await ide.Open(repository, ct).ConfigureAwait(true); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "Roslyn state unavailable for the codebase session.");
+            logger?.LogDebug(error, "Passenger IDE unavailable for {Repository}.", repository);
             return null;
         }
     }
 
-    public async Task<DevBoxSymbolHit[]> RoslynSearchAsync(string query, int limit, CancellationToken ct)
+    public async Task<CodebaseSymbolHit[]> PassengerSearchAsync(string? repository, string query, int limit, CancellationToken ct)
     {
-        if (Roslyn is not { } roslyn) { return []; }
-        try { return await roslyn.SearchSymbols(query, limit, ct).ConfigureAwait(true); }
+        if (Passenger is not { } ide || string.IsNullOrWhiteSpace(query)) { return []; }
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(repository)) { _ = await ide.Open(repository, ct).ConfigureAwait(true); }
+            var argsJson = BuildFindSymbolArgsJson(query.Trim(), Math.Clamp(limit, 1, 100));
+            var res = await ide.RunTool("find_symbol", argsJson, ct).ConfigureAwait(true);
+            return res.IsError ? [] : ParsePassengerSymbols(res.Text, limit);
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "Roslyn symbol search unavailable for the codebase session.");
+            logger?.LogDebug(error, "Passenger symbol search unavailable for '{Query}'.", query);
             return [];
-        }
-    }
-
-    public async Task<DevBoxOutlineItem[]> RoslynOutlineAsync(string path, CancellationToken ct)
-    {
-        if (Roslyn is not { } roslyn) { return []; }
-        try { return await roslyn.Outline(path, ct).ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger?.LogDebug(error, "Roslyn outline unavailable for {Path}.", path);
-            return [];
-        }
-    }
-
-    public async Task<CodeSymbolSearchResult?> CodeGraphSearchAsync(string repository, string query, int limit, CancellationToken ct)
-    {
-        if (CodeGraph is not { } graph) { return null; }
-        try { return await graph.SearchSymbols(repository, query, limit, ct).ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger?.LogDebug(error, "CodeGraph symbol search unavailable for {Repository}.", repository);
-            return null;
-        }
-    }
-
-    public async Task<CodeFileOutline?> CodeGraphOutlineAsync(string repository, string path, CancellationToken ct)
-    {
-        if (CodeGraph is not { } graph) { return null; }
-        try { return await graph.FileOutline(repository, path, ct).ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger?.LogDebug(error, "CodeGraph outline unavailable for {Path}.", path);
-            return null;
-        }
-    }
-
-    public async Task<CodeIndexStatus?> CodeGraphIndexAsync(string repository, CancellationToken ct)
-    {
-        if (CodeGraph is not { } graph) { return null; }
-        try { return await graph.IndexRepository(repository, force: false, ct).ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger?.LogDebug(error, "CodeGraph index unavailable for {Repository}.", repository);
-            return null;
         }
     }
 
@@ -137,17 +97,6 @@ internal sealed class CodebaseSessionPorts(
         catch (Exception error) when (error is not OperationCanceledException)
         {
             logger?.LogDebug(error, "IOrchestrator inspect unavailable for {OrchestrationId}.", orchestrationId);
-            return null;
-        }
-    }
-
-    public async Task<DevBoxRoslynEditResult?> ApplyRoslynEditsAsync(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct)
-    {
-        if (editApplier is null) { return null; }
-        try { return await editApplier(edits, worktreeId, ct).ConfigureAwait(true); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger?.LogDebug(error, "Roslyn edit apply unavailable for worktree {Worktree}.", worktreeId);
             return null;
         }
     }
@@ -180,4 +129,47 @@ internal sealed class CodebaseSessionPorts(
             return null;
         }
     }
+
+    internal static CodebaseSymbolHit[] ParsePassengerSymbols(string? rawText, int limit)
+    {
+        if (string.IsNullOrWhiteSpace(rawText)) { return []; }
+        var start = rawText.IndexOf('[');
+        var end = rawText.LastIndexOf(']');
+        if (start < 0 || end <= start) { return []; }
+        try
+        {
+            using var doc = JsonDocument.Parse(rawText[start..(end + 1)]);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) { return []; }
+            var hits = new List<CodebaseSymbolHit>();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (hits.Count >= limit || item.ValueKind != JsonValueKind.Object) { continue; }
+                var name = ReadStr(item, "name");
+                var path = ReadStr(item, "path");
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(path)) { continue; }
+                var kind = ReadStr(item, "kind") ?? "symbol";
+                var container = ReadStr(item, "container");
+                var line = item.TryGetProperty("line", out var l) && l.TryGetInt32(out var ln) ? ln : 1;
+                hits.Add(new CodebaseSymbolHit(name, kind, path.Replace('\\', '/'), line, container, null));
+            }
+            return [.. hits];
+        }
+        catch (JsonException) { return []; }
+    }
+
+    private static string BuildFindSymbolArgsJson(string query, int limit)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("query", query);
+            writer.WriteNumber("limit", limit);
+            writer.WriteEndObject();
+        }
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static string? ReadStr(JsonElement obj, string prop)
+        => obj.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.String ? el.GetString() : null;
 }

@@ -44,23 +44,10 @@ public static class DevBoxBrainExtensions
         return brain.Get<IDevBox>(DevBoxKeyCodec.NormalizeDevBoxKey(key));
     }
 
-    public static IRoslynSolution DevBoxRoslyn(this IBrain brain, string devBoxKey = "main", string? worktreeId = null)
-    {
-        ArgumentNullException.ThrowIfNull(brain);
-        return brain.Get<IRoslynSolution>(DevBoxKeyCodec.SubTwinKey(devBoxKey, worktreeId));
-    }
-
     public static IAspireHost DevBoxAspire(this IBrain brain, string devBoxKey = "main", string? worktreeId = null)
     {
         ArgumentNullException.ThrowIfNull(brain);
         return brain.Get<IAspireHost>(DevBoxKeyCodec.SubTwinKey(devBoxKey, worktreeId));
-    }
-
-    public static IRoslynSolution Roslyn(this IDevBox devBox, IBrain brain, string devBoxKey = "main", string? worktreeId = null)
-    {
-        ArgumentNullException.ThrowIfNull(devBox);
-        ArgumentNullException.ThrowIfNull(brain);
-        return brain.DevBoxRoslyn(devBoxKey, worktreeId);
     }
 
     public static IAspireHost Aspire(this IDevBox devBox, IBrain brain, string devBoxKey = "main", string? worktreeId = null)

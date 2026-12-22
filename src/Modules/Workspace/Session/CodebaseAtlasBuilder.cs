@@ -1,28 +1,26 @@
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.Session;
 
-internal static partial class CodebaseAtlasBuilder
+internal static class CodebaseAtlasBuilder
 {
     private static readonly Dictionary<string, HashSet<string>> AllowedContextEdges = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Infrastructure"] = new(StringComparer.OrdinalIgnoreCase),
         ["Identity"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure" },
-        ["Roslyn"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Mesh", "ComputeFabric" },
-        ["AI"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Roslyn", "Mesh", "ComputeFabric" },
-        ["Plugins"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Roslyn", "Mesh", "ComputeFabric", "AI" },
+        ["AI"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Mesh", "ComputeFabric" },
+        ["Plugins"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Mesh", "ComputeFabric", "AI" },
         ["Release"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity" },
-        ["Workspace"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Roslyn", "Mesh", "ComputeFabric", "AI", "Plugins" },
+        ["Workspace"] = new(StringComparer.OrdinalIgnoreCase) { "Infrastructure", "Identity", "Mesh", "ComputeFabric", "AI", "Plugins" },
     };
 
-    public static async Task<CodebaseAtlasSnapshot> BuildAsync(
+    public static Task<CodebaseAtlasSnapshot> BuildAsync(
         string repositoryRoot, string? solutionPath, string? focusPath, CodebaseTaskItem[] tasks,
-        GiTurnReceipt[] receipts, ICodeGraph? codeGraph, CancellationToken ct, ILogger? logger = null)
+        GiTurnReceipt[] receipts, CancellationToken ct, ILogger? logger = null)
     {
-        if (string.IsNullOrWhiteSpace(repositoryRoot) || !Directory.Exists(repositoryRoot)) { return new CodebaseAtlasSnapshot(); }
+        if (string.IsNullOrWhiteSpace(repositoryRoot) || !Directory.Exists(repositoryRoot)) { return Task.FromResult(new CodebaseAtlasSnapshot()); }
         var allFiles = WorkspaceSourceWalker.ScanRepository(repositoryRoot, logger, ct);
         var (tier0Agg, tier1Agg, testByStem, totalFiles, totalLines, testFiles, testLines) = AggregateFiles(allFiles);
         var activeTasks = (tasks ?? []).Where(static t => t.IsActive).ToArray();
@@ -31,9 +29,9 @@ internal static partial class CodebaseAtlasBuilder
         var nodes = new List<CodebaseAtlasNode>(tier0Agg.Count + tier1Agg.Count + 48);
         var edges = new List<CodebaseAtlasEdge>(tier1Agg.Count + 80);
         BuildTierNodes(tier0Agg, tier1Agg, activeTasks, negativeReceipts, totalLines, nodes, edges);
-        await BuildHotspotNodesAsync(allFiles, focusPath, testByStem, activeTasks, negativeReceipts, repositoryRoot, codeGraph, logger, nodes, edges, ct).ConfigureAwait(true);
+        BuildHotspotNodes(allFiles, focusPath, testByStem, activeTasks, negativeReceipts, nodes, edges);
         AddArchitecturalEdges(tier0Agg.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), edges);
-        return new CodebaseAtlasSnapshot(repositoryRoot, solutionPath, totalFiles, totalLines, testFiles, testLines, [.. nodes], [.. edges], activeTasks, receipts ?? []);
+        return Task.FromResult(new CodebaseAtlasSnapshot(repositoryRoot, solutionPath, totalFiles, totalLines, testFiles, testLines, [.. nodes], [.. edges], activeTasks, receipts ?? []));
     }
 
     private static (Dictionary<string, NodeAcc> T0, Dictionary<string, NodeAcc> T1, Dictionary<string, List<string>> Tests,
@@ -92,10 +90,10 @@ internal static partial class CodebaseAtlasBuilder
         }
     }
 
-    private static async Task BuildHotspotNodesAsync(
+    private static void BuildHotspotNodes(
         List<WorkspaceSourceWalker.ScannedFile> allFiles, string? focusPath, Dictionary<string, List<string>> testByStem,
-        CodebaseTaskItem[] activeTasks, GiTurnReceipt[] negativeReceipts, string repositoryRoot, ICodeGraph? codeGraph,
-        ILogger? log, List<CodebaseAtlasNode> nodes, List<CodebaseAtlasEdge> edges, CancellationToken ct)
+        CodebaseTaskItem[] activeTasks, GiTurnReceipt[] negativeReceipts,
+        List<CodebaseAtlasNode> nodes, List<CodebaseAtlasEdge> edges)
     {
         var cleanFocus = string.IsNullOrWhiteSpace(focusPath) ? null : focusPath.Trim().Replace('\\', '/').Trim('/');
         var visibleTier1 = nodes.Where(static n => n.Tier == 1).Select(static n => n.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -112,27 +110,14 @@ internal static partial class CodebaseAtlasBuilder
             var stem = Path.GetFileNameWithoutExtension(file.RelativePath);
             var coupled = testByStem.TryGetValue(StripTestSuffix(stem), out var mt)
                 ? mt.Where(p => !string.Equals(p, file.RelativePath, StringComparison.OrdinalIgnoreCase)).ToArray() : [];
-            var callers = await QueryCallersCountAsync(repositoryRoot, stem, file, codeGraph, nodes.Count, log, ct).ConfigureAwait(true);
             var parentId = !string.IsNullOrWhiteSpace(file.Tier1Id) && visibleTier1.Contains(file.Tier1Id) ? file.Tier1Id : file.Tier0Id;
             var fileId = $"file:{file.RelativePath}";
             var fileName = Path.GetFileName(file.RelativePath);
-            nodes.Add(new CodebaseAtlasNode(fileId, fileName, $"{file.LineCount:N0} LOC" + (callers > 0 ? $" · {callers} callers" : string.Empty),
-                2, file.IsTest ? "test-file" : "file", parentId, file.RelativePath, 1, file.LineCount, callers,
+            nodes.Add(new CodebaseAtlasNode(fileId, fileName, $"{file.LineCount:N0} LOC",
+                2, file.IsTest ? "test-file" : "file", parentId, file.RelativePath, 1, file.LineCount, 0,
                 CountMatchingTasks(activeTasks, file.RelativePath, fileName), CountMatchingReceipts(negativeReceipts, file.RelativePath, fileName),
                 file.LineCount >= 800, coupled, file.LineCount >= 1000 ? [$"Hotspot ({file.LineCount:N0} LOC): candidate for @Ino structural decomposition."] : []));
             edges.Add(new CodebaseAtlasEdge($"edge:{parentId}->{fileId}", parentId, fileId, "file", $"{file.LineCount:N0} LOC", Math.Max(1, file.LineCount / 250)));
-        }
-    }
-
-    private static async Task<int> QueryCallersCountAsync(
-        string repositoryRoot, string stem, WorkspaceSourceWalker.ScannedFile file, ICodeGraph? codeGraph, int nodeCount, ILogger? log, CancellationToken ct)
-    {
-        if (codeGraph is null || !file.RelativePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || file.IsTest || nodeCount >= 115) { return 0; }
-        try { return (await codeGraph.FindCallers(repositoryRoot, stem, 25, ct).ConfigureAwait(true)).TotalCount; }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            if (log is not null) { LogAtlasCallersSkipped(log, ex, stem); }
-            return 0;
         }
     }
 
@@ -142,7 +127,7 @@ internal static partial class CodebaseAtlasBuilder
         [
             ("layer:ui", "layer:kernel", "HTTP/2 + WS + gRPC"), ("layer:kernel", "ctx:Workspace", "Shell & MCP"),
             ("layer:kernel", "ctx:AI", "Turns & Telemetry"), ("ctx:Workspace", "ctx:AI", "Agents & GI"),
-            ("ctx:Workspace", "ctx:Roslyn", "ICodeGraph"), ("ctx:Workspace", "ctx:Plugins", "Connectors"),
+            ("ctx:Workspace", "ctx:Plugins", "Passenger & Connectors"),
             ("ctx:Workspace", "layer:sandbox", "UDS Sandbox"), ("ctx:AI", "ctx:Identity", "Caller & Custody"),
             ("ctx:AI", "ctx:Infrastructure", "SQLite + CSR + CAS"), ("ctx:Identity", "ctx:Infrastructure", "PinVault + Storage"),
             ("layer:features", "ctx:Workspace", "Screens & Skills"), ("layer:features", "ctx:AI", "Venn Micro-Models"),
@@ -190,9 +175,6 @@ internal static partial class CodebaseAtlasBuilder
     }
 
     private static string FormatLines(int lines) => lines >= 1000 ? $"{lines / 1000.0:F1}k LOC" : $"{lines} LOC";
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "CodebaseAtlasBuilder caller lookup skipped for '{Symbol}'.")]
-    private static partial void LogAtlasCallersSkipped(ILogger logger, Exception exception, string symbol);
 
     private sealed class NodeAcc(string id, string label, string kind, int tier, string parentId, string relativePath)
     {

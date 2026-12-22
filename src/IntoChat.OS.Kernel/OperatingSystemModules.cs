@@ -15,7 +15,6 @@ public static partial class OperatingSystemModules
 
     private static IReadOnlyList<Type> BuiltInModuleTypes()
         => [.. GeneratedBuiltInModuleTypes()
-            .Append(typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule))
             .Append(typeof(IntoChat.Mesh.MeshModule))
             .Distinct()];
 

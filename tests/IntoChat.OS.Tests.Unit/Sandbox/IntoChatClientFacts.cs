@@ -101,7 +101,6 @@ public sealed class IntoChatClientFacts
                 "IntoChat.OS.Modules.Identity.Contracts",
                 "IntoChat.OS.Modules.Infrastructure",
                 "IntoChat.OS.Modules.Plugins",
-                "IntoChat.OS.Modules.Roslyn",
                 "IntoChat.OS.Modules.AI",
                 "IntoChat.OS.Modules.Catalog",
                 "IntoChat.OS.Modules.Workspace",

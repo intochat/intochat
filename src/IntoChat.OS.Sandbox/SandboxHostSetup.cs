@@ -3,10 +3,8 @@ using System.Text;
 using IntoChat.OS.Capabilities.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Compiler;
 using IntoChat.OS.Sandbox.DevBox;
-using IntoChat.OS.Sandbox.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -50,22 +48,17 @@ internal static class SandboxHostSetup
             sp.GetRequiredService<ILogger<AppSandboxHost>>()));
         builder.Services.AddSingleton(SandboxScriptCompiler.Shared);
         builder.Services.AddSingleton<SandboxRuleExecutor>(sp => new SandboxRuleExecutor(sp.GetRequiredService<SandboxScriptCompiler>()));
-        builder.Services.AddSingleton<MSBuildSolutionLoader>();
-        builder.Services.AddSingleton<SandboxRoslynHost>(sp => new SandboxRoslynHost(
-            solutionLoader: sp.GetRequiredService<MSBuildSolutionLoader>(),
-            loggerFactory: sp.GetRequiredService<ILoggerFactory>(),
+        builder.Services.AddSingleton<SandboxCompilerHost>(sp => new SandboxCompilerHost(
             scriptCompiler: sp.GetRequiredService<SandboxScriptCompiler>(),
             ruleExecutor: sp.GetRequiredService<SandboxRuleExecutor>()));
         builder.Services.AddSingleton(TimeProvider.System);
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.AddEgressClient("devbox.preview", EgressPolicy.LoopbackAllowed);
-        builder.Services.AddSingleton<IDevBoxRoslynEngine, DevBoxRoslynAdapter>();
         builder.Services.AddSingleton<DevBoxAspireSupervisor>();
         builder.Services.AddSingleton<DevBoxWorkspaceEngine>();
         builder.Services.ConfigureHttpJsonOptions(static options =>
         {
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, DevBoxWireJson.Default);
-            options.SerializerOptions.TypeInfoResolverChain.Insert(0, RoslynWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default);
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxHostJsonContext.Default);
         });

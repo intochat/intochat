@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using IntoChat.OS.SkillVerifier;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -78,7 +77,6 @@ static void ConfigureServices(WebApplicationBuilder builder)
         sp.GetRequiredService<IConfiguration>()));
     builder.Services.ConfigureHttpJsonOptions(static options =>
     {
-        options.SerializerOptions.TypeInfoResolverChain.Insert(0, RoslynWireJsonContext.Default);
         options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default);
         options.SerializerOptions.TypeInfoResolverChain.Insert(0, SkillVerifierJsonContext.Default);
     });

@@ -3,7 +3,7 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
-    <Description>Isolated container worker executing compiled user apps, unified Roslyn WorkspaceEngine, and behavior script compilation via IntoChatClient.</Description>
+    <Description>Isolated container worker executing compiled user apps, rule expressions, and behavior script compilation via IntoChatClient.</Description>
     <EnableSdkContainerSupport>true</EnableSdkContainerSupport>
     <ContainerRepository>intochat-os-sandbox</ContainerRepository>
     <ContainerImageTag>local</ContainerImageTag>
@@ -18,11 +18,7 @@
     <ContainerEnvironmentVariable Include="DOTNET_EnableDiagnostics" Value="0" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.NET.StringTools" ExcludeAssets="runtime" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Build.Locator" PrivateAssets="build;buildTransitive" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
-    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Yarp.ReverseProxy" />
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
@@ -34,9 +30,7 @@
     <ProjectReference Include="../Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
-    <ProjectReference Include="../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="../Components/Aspire/Contracts/IntoChat.Aspire.Contracts.csproj" />
-    <ProjectReference Include="../Contexts/IntoChat.Roslyn/IntoChat.Roslyn.csproj" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
   </ItemGroup>

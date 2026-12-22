@@ -124,28 +124,6 @@ internal sealed partial class InoWorkbenchNeuron(
     }
 
     [ReadOnlyCall]
-    public async Task<DevBoxDiagnosticHit[]> RoslynDiagnostics(string? relativePath = null, string? projectName = null, string? worktreeId = null, int limit = 60, CancellationToken ct = default)
-        => (await ExecuteRoslynAsync("roslyn.diagnostics", worktreeId, false, r => r with { RelativePath = relativePath, ProjectName = projectName, Limit = Math.Clamp(limit, 1, 200) }, "Roslyn diagnostics failed.", ct).ConfigureAwait(true)).Diagnostics ?? [];
-    [ReadOnlyCall]
-    public async Task<DevBoxSymbolHit[]> RoslynSearchSymbols(string query, string? worktreeId = null, int limit = 40, CancellationToken ct = default)
-    { ArgumentException.ThrowIfNullOrWhiteSpace(query); return (await ExecuteRoslynAsync("roslyn.search", worktreeId, false, r => r with { SymbolQuery = query, Limit = Math.Clamp(limit, 1, 100) }, "Roslyn symbol search failed.", ct).ConfigureAwait(true)).Symbols ?? []; }
-    [ReadOnlyCall]
-    public async Task<DevBoxOutlineItem[]> RoslynOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
-    { ArgumentException.ThrowIfNullOrWhiteSpace(relativePath); return (await ExecuteRoslynAsync("roslyn.outline", worktreeId, false, r => r with { RelativePath = relativePath }, "Roslyn outline failed.", ct).ConfigureAwait(true)).Outline ?? []; }
-    [ReadOnlyCall]
-    public async Task<DevBoxCallerHit[]> RoslynCallers(string symbolId, string? worktreeId = null, int limit = 40, CancellationToken ct = default)
-    { ArgumentException.ThrowIfNullOrWhiteSpace(symbolId); return (await ExecuteRoslynAsync("roslyn.callers", worktreeId, false, r => r with { SymbolId = symbolId, Limit = Math.Clamp(limit, 1, 100) }, "Roslyn callers query failed.", ct).ConfigureAwait(true)).Callers ?? []; }
-
-    public async Task<DevBoxRoslynEditResult> RoslynApplyEdits(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct = default)
-    {
-        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain()); ArgumentNullException.ThrowIfNull(edits);
-        var resp = await localExecutor.ExecuteAsync(new DevBoxAgentRequest(WorkbenchNeuronHelpers.NewJobId(), Id.Brain.Value, "ino-wb", "roslyn.apply-edits", WorkspaceRoot: _cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, true), Edits: edits), ct).ConfigureAwait(true);
-        var editRes = resp.EditResult ?? new DevBoxRoslynEditResult(resp.Ok, [], [], string.Empty, resp.Error);
-        if (editRes.Succeeded) { foreach (var mod in editRes.TouchedFiles) { await Publish(new DevBoxWorkspaceMutated(Id.Key, "roslyn-apply-edits", mod, worktreeId, 0, _clock.GetUtcNow())).ConfigureAwait(true); } }
-        return editRes;
-    }
-
-    [ReadOnlyCall]
     public async Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default)
         => WorkbenchTextAndGitHelpers.ParseDartOutline(await ReadFile(relativePath, worktreeId, ct: ct).ConfigureAwait(true));
 
@@ -196,12 +174,5 @@ internal sealed partial class InoWorkbenchNeuron(
         if (string.IsNullOrWhiteSpace(workId) || result is null) { return; }
         var updated = State.CommandReceipts.Where(r => !string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal)).TakeLast(63).Append(new PersistedCommandWorkReceipt(workId.Trim(), result, _clock.GetUtcNow())).ToArray();
         await Store(State with { CommandReceipts = updated });
-    }
-
-    private async Task<DevBoxAgentResponse> ExecuteRoslynAsync(string op, string? worktreeId, bool mutating, Func<DevBoxAgentRequest, DevBoxAgentRequest> map, string err, CancellationToken ct)
-    {
-        WorkbenchNeuronHelpers.RequireOwnerOrTrustedCaller(RequireSameBrain());
-        var resp = await localExecutor.ExecuteAsync(map(new DevBoxAgentRequest(WorkbenchNeuronHelpers.NewJobId(), Id.Brain.Value, "ino-wb", op, WorkspaceRoot: _cmd.ResolveTargetDirectory(State.Worktrees, State.DefaultRepositoryPath, worktreeId, mutating))), ct).ConfigureAwait(true);
-        return resp.Ok ? resp : throw new InvalidOperationException(resp.Error ?? err);
     }
 }

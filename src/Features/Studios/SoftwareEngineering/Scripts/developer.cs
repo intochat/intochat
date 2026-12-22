@@ -7,6 +7,7 @@ using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
+using IntoChat.OS.Modules.Passenger;
 using IntoChat.SoftwareEngineering.Contracts;
 
 const string reviewSchema = """{"type":"object","properties":{"verdict":{"enum":["Approved","ChangesRequested"]},"feedback":{"type":"string"}}}""";
@@ -26,9 +27,9 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
         var wt = await devBox.ForkWorktree("feat/instant-fix", "main", ct);
         _ = await runtime.ExecuteBoundedStepAsync(new AgentAskRequest(
             Prompt: $"Implement minimal instant fix inside DevBox worktreeId='{wt.WorktreeId}': {instant.Goal}",
-            Instructions: "Inspect and update only the needed files inside the specified worktreeId using devbox tools. Respect <=250 LOC C# and <=350 LOC Dart.",
+            Instructions: "Inspect and update only the needed files inside the specified worktreeId using devbox and passenger.ide tools. Respect <=250 LOC C# and <=350 LOC Dart.",
             SpecialistHandle: "developer",
-            Contracts: ["devbox", "devbox.roslyn"],
+            Contracts: ["devbox", "passenger.ide"],
             Model: "gemini-4-neon-low",
             MaxSteps: 8), $"swe:instant:{ev.Sequence}", ct);
         _ = await devBox.Exec("dotnet", ["test"], worktreeId: wt.WorktreeId, ct: ct);
@@ -53,7 +54,6 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     var branch = $"feat/{d.LinearIssueId.Trim().ToLowerInvariant()}";
     var baseBranch = string.IsNullOrWhiteSpace(d.MilestoneBranch) ? "main" : d.MilestoneBranch.Trim();
     var wtLease = await db.ForkWorktree(branch, baseBranch, ct);
-    var roslyn = Brain.Get<IRoslynSolution>(DevBoxKeyCodec.SubTwinKey(devBoxId, wtLease.WorktreeId));
     var rules = string.Join("; ", (await Brain.Get<IMemory>(IMemory.DefaultKey).RecallPack(d.SpecSummary ?? issueState.Title, SweExperienceDefaults.MemoryScope, 5)).OwnerRules.Select(static r => r.Body));
     var fence = d.OwnedPaths ?? ["*"];
     var feedback = string.Empty;
@@ -69,21 +69,19 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
     {
         var step = await runtime.ExecuteBoundedStepAsync(new AgentAskRequest(
             Prompt: $"Issue: {d.LinearIssueId} ({issueState.Title})\nWorktreeId: {wtLease.WorktreeId}\nSpec: {d.SpecSummary ?? issueState.Description}\nOwnedPaths: {string.Join(", ", fence)}\nRules: {rules}\nPriorFeedback: {feedback}",
-            Instructions: "Use devbox and devbox.roslyn tools on the provided worktreeId to implement or repair changes strictly within OwnedPaths (<=250 LOC C#, <=350 LOC Dart, 0 comments).",
+            Instructions: "Use devbox and passenger.ide tools on the provided worktreeId to implement or repair changes strictly within OwnedPaths (<=250 LOC C#, <=350 LOC Dart, 0 comments).",
             SpecialistHandle: "developer",
-            Contracts: ["devbox", "devbox.roslyn"],
+            Contracts: ["devbox", "passenger.ide"],
             Model: "gemini-4-neon-low",
             MaxSteps: 10), $"swe:{d.LinearIssueId}:r{round}", ct);
         var testRes = await db.Exec("dotnet", ["test"], worktreeId: wtLease.WorktreeId, ct: ct);
-        DevBoxDiagnosticHit[] diags = [];
-        try { diags = await roslyn.Diagnostics(ct: ct); } catch (InvalidOperationException) { diags = []; }
         var diff = await db.GitDiff(wtLease.WorktreeId, ct);
-        var revRaw = await llm.ClassifyJson($"Review round {round} for {d.LinearIssueId}\nStepSummary: {step.Answer}\nTestExit: {testRes.ExitCode}\nDiags: {diags.Length}\nDiff:\n{diff}", reviewSchema, "Return JSON verdict (Approved or ChangesRequested) and feedback.", cancellationToken: ct);
+        var revRaw = await llm.ClassifyJson($"Review round {round} for {d.LinearIssueId}\nStepSummary: {step.Answer}\nTestExit: {testRes.ExitCode}\nDiff:\n{diff}", reviewSchema, "Return JSON verdict (Approved or ChangesRequested) and feedback.", cancellationToken: ct);
         using var revDoc = JsonDocument.Parse(ExtractJson(revRaw));
         var approved = revDoc.RootElement.TryGetProperty("verdict", out var vp) && string.Equals(vp.GetString(), "Approved", StringComparison.OrdinalIgnoreCase);
         feedback = revDoc.RootElement.TryGetProperty("feedback", out var fp) ? fp.GetString() ?? "" : "";
 
-        var passed = testRes.ExitCode == 0 && !diags.Any(static x => string.Equals(x.Severity, "Error", StringComparison.OrdinalIgnoreCase)) && approved && !string.IsNullOrWhiteSpace(diff);
+        var passed = testRes.ExitCode == 0 && approved && !string.IsNullOrWhiteSpace(diff);
         await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: round), ct);
         _ = await Brain.SendAsync(new OrchestrationCodeChanged(runId, "swe:developer", mainConv, DateTimeOffset.UtcNow, fence, passed ? $"Round {round} Passed" : $"Round {round} Failed"), ct);
 
@@ -92,12 +90,12 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             var sha = await db.GitCommit($"feat({d.LinearIssueId}): verified round {round}", wtLease.WorktreeId, ct);
             var msWt = info.Worktrees?.FirstOrDefault(w => string.Equals(w.BranchName, baseBranch, StringComparison.OrdinalIgnoreCase));
             if (msWt is not null) { _ = await db.Exec("git", ["merge", "--no-ff", branch, "-m", $"Merge {d.LinearIssueId}"], worktreeId: msWt.WorktreeId, ct: ct); }
-            await issue.Comment($"Passed build, Roslyn, and review ({round}/{SweExperienceDefaults.MaxCodeReviewRounds}) @ `{sha}`.", ct);
+            await issue.Comment($"Passed build, tests, and review ({round}/{SweExperienceDefaults.MaxCodeReviewRounds}) @ `{sha}`.", ct);
             await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Completed, DoneSteps: round), ct);
             try
             {
                 _ = await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).Observe(
-                    new KnotObservation($"swe:{d.LinearIssueId.ToLowerInvariant()}", IntoChat.OS.Graph.KnotModality.StructuralRef, sha, $"swe/{branch}", [$"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:devbox_roslyn_diagnostics", "tool:work_complete"], OutcomeScore: 1.0f, Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."), ct);
+                    new KnotObservation($"swe:{d.LinearIssueId.ToLowerInvariant()}", IntoChat.OS.Graph.KnotModality.StructuralRef, sha, $"swe/{branch}", [$"knot:{d.LinearIssueId.ToLowerInvariant()}", "tool:devbox_fork_worktree", "tool:passenger_diagnostics", "tool:work_complete"], OutcomeScore: 1.0f, Summary: $"Verified {d.LinearIssueId} ({issueState.Title}) in round {round} on {branch}."), ct);
             }
             catch (InvalidOperationException error) { System.Diagnostics.Trace.TraceWarning($"Resonance distill optional: {error.Message}"); }
             await Brain.Publish(new StoryPrOpened(d.LinearIssueId, branch, sha, baseBranch, devBoxId, round, $"Review {round}/{SweExperienceDefaults.MaxCodeReviewRounds} Passed"), ct);

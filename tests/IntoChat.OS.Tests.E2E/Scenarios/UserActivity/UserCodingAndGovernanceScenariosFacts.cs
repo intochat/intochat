@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Passenger;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Scenarios.UserActivity;
 
@@ -8,49 +9,40 @@ namespace IntoChat.OS.Kernel.Tests.E2E.Scenarios.UserActivity;
 public sealed class UserCodingAndGovernanceScenariosFacts(LiveOsMcpFixture fixture)
 {
     [Fact]
-    public async Task S19_CodeGraphIndexesAndSearchesWorkspaceSymbols()
+    public async Task S19_PassengerIdeOpensAndSearchesWorkspaceSymbols()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var client = await fixture.CreateOwnerMcpClientAsync(ct);
 
-        var tools = await client.ListToolsAsync(cancellationToken: ct);
-        var names = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("codegraph_index", names);
-        Assert.Contains("codegraph_search", names);
-
-        using var searchDoc = await LiveOsMcpFixture.TryCallToolJsonAsync(client, "codegraph_search", new Dictionary<string, object?>
-        {
-            ["repository"] = "intochat",
-            ["query"] = "LiveOsMcpFixture",
-            ["limit"] = 10,
-        }, ct);
-        if (searchDoc is not null)
-        {
-            Assert.True(searchDoc.RootElement.ValueKind == JsonValueKind.Object);
-        }
+        using var openDoc = await LiveOsMcpFixture.CallNeuronJsonAsync(
+            client,
+            typeof(IPassengerIde).FullName!,
+            $"{fixture.Scope}/{IPassengerIde.DefaultKey}",
+            nameof(IPassengerIde.Open),
+            new { },
+            ct);
+        Assert.True(openDoc.RootElement.GetProperty("connected").GetBoolean(), openDoc.RootElement.GetRawText());
+        Assert.True(openDoc.RootElement.GetProperty("toolCount").GetInt32() > 0);
     }
 
     [Fact]
-    public async Task S20_CodeGraphOutlineAndCallersTraceMethodDependencies()
+    public async Task S20_PassengerIdeListsSemanticAndBuildTools()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var client = await fixture.CreateOwnerMcpClientAsync(ct);
 
-        var tools = await client.ListToolsAsync(cancellationToken: ct);
-        var names = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("codegraph_outline", names);
-        Assert.Contains("codegraph_callers", names);
-
-        using var callersDoc = await LiveOsMcpFixture.TryCallToolJsonAsync(client, "codegraph_callers", new Dictionary<string, object?>
-        {
-            ["repository"] = "intochat",
-            ["symbolName"] = "ExecuteAsync",
-            ["limit"] = 10,
-        }, ct);
-        if (callersDoc is not null)
-        {
-            Assert.True(callersDoc.RootElement.ValueKind == JsonValueKind.Object);
-        }
+        using var toolsDoc = await LiveOsMcpFixture.CallNeuronJsonAsync(
+            client,
+            typeof(IPassengerIde).FullName!,
+            $"{fixture.Scope}/{IPassengerIde.DefaultKey}",
+            nameof(IPassengerIde.ListTools),
+            new { },
+            ct);
+        Assert.Equal(JsonValueKind.Array, toolsDoc.RootElement.ValueKind);
+        var names = toolsDoc.RootElement.EnumerateArray().Select(static e => e.GetProperty("name").GetString()).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("workspace", names);
+        Assert.Contains("find_symbol", names);
+        Assert.Contains("diagnostics", names);
     }
 
     [Fact]

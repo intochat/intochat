@@ -133,7 +133,7 @@ public static partial class VisualCatalog
         ("Gmail", "brand:gmail", "#EA4335", "Connector", ["IGmail", "gmail", "google.gmail", "brand:gmail"]),
         ("Salesforce", "brand:salesforce", "#00A1E0", "Connector", ["ISalesforce", "salesforce", "brand:salesforce"]),
         ("Memory", "capability:memory", "#8B5CF6", "Intelligence", ["IMemory", "IMemoryEntry", "IPersonalMemory", "ai.memory", "ai.memory-entry", "ai.personal-memory", "memory", "capability:memory"]),
-        ("CodeGraph", "capability:codegraph", "#10B981", "Developer", ["ICodeGraph", "IRoslyn", "roslyn.codegraph", "roslyn/codegraph", "microsoft.roslyn", "codegraph", "roslyn", "capability:codegraph"]),
+        ("Passenger IDE", "capability:codegraph", "#10B981", "Developer", ["passenger", "IMcpToolConnection", "connection/mcp/passenger", "passenger_activate_ide", "capability:codegraph"]),
         ("Flutter UI", "capability:flutter", "#0EA5E9", "Developer", ["IFlutter", "flutter.ui", "flutter/ui", "flutter", "capability:flutter"]),
         ("Ino Studio", "brand:intochat", "#6366F1", "Studio", ["studio", "ino.studio", "ino/studio", "synapse.studio", "ino", "brand:intochat"]),
         ("System Traces", "capability:traces", "#F59E0B", "Diagnostics", ["ITraceReader", "trace.reader", "traces", "capability:traces"]),

@@ -1,7 +1,8 @@
+using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Passenger;
 
 string[] lenses = ["architecture", "codebase", "simplicity", "readiness", "inventive"];
 
@@ -22,8 +23,9 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var specs = lenses.Select(static l => new OrchestrationTaskSpec(l, $"Grill ({l})", Role: l, TotalSteps: 1)).ToArray();
     await orch.Start("engineering:grill", runKey, $"Grill: {goal}", convKey, specs, ct: ct);
 
-    var hits = await Brain.Get<ICodeGraph>().SearchSymbols("default", goal, 12, ct);
-    var symbols = string.Join(", ", hits.Symbols.Take(12).Select(static h => $"{h.Name} ({h.RelativePath})"));
+    var queryJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["query"] = goal, ["limit"] = 12 });
+    var symbolRes = await Brain.Get<IPassengerIde>().RunTool("find_symbol", queryJson, ct);
+    var symbols = symbolRes.IsError ? "none" : symbolRes.Text;
     var llm = Brain.Get<ILLM>();
 
     var tasks = lenses.Select(async lens =>

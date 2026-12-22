@@ -14,10 +14,8 @@
     <ProjectReference Include="../Features/Shell/IntoChat.Features.Shell.csproj" />
     <ProjectReference Include="../Features/Studios/IntoChat.Features.Studios.csproj" />
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
-    <ProjectReference Include="../Contexts/IntoChat.Roslyn/IntoChat.Roslyn.csproj" />
     <ProjectReference Include="../Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
-    <ProjectReference Include="../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="Reqnroll" />

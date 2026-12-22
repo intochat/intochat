@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
@@ -26,8 +25,6 @@ internal sealed class CreatorServices(CreatorApp app)
     public IExperienceStore? ExperienceStore => _app.ExperienceStore;
     public IPosts? Posts => _app.Posts;
     public IRoslynSandboxBridge? RoslynBridge => _app.RoslynBridge;
-    public IRoslyn? Roslyn => _app.RoslynService;
-    public ICodeGraph? CodeGraph => _app.CodeGraphService;
     public ILogger Log => _app.Logger;
 
     public ISkill? Skill(string scriptId) => _app.Skill(scriptId);

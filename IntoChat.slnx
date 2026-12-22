@@ -23,7 +23,6 @@
     <Project Path="src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <Project Path="src/IntoChat.OS.Generators/IntoChat.OS.Generators.csproj" />
     <Project Path="src/Contexts/IntoChat.Mesh/IntoChat.Mesh.csproj" />
-    <Project Path="src/Contexts/IntoChat.Roslyn/IntoChat.Roslyn.csproj" />
     <Project Path="src/Contexts/IntoChat.Browser/IntoChat.Browser.csproj" />
     <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
@@ -72,9 +71,6 @@
   <Folder Name="/src/Modules/Plugins/">
     <Project Path="src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <Project Path="src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
-  </Folder>
-  <Folder Name="/src/Modules/Roslyn/">
-    <Project Path="src/Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Workspace/">
     <Project Path="src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />

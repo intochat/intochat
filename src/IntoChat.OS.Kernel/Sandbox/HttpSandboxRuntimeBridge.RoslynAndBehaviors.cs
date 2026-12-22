@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using DigitalBrain;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Sandbox.Wire;
@@ -9,24 +8,6 @@ namespace IntoChat.OS.Kernel.Sandbox;
 internal sealed partial class HttpSandboxRuntimeBridge
 {
     internal sealed partial record BehaviorDeploySettings(string[] Signals);
-
-    public Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
-        string operation,
-        TRequest request,
-        JsonTypeInfo<TRequest> requestTypeInfo,
-        JsonTypeInfo<TResponse> responseTypeInfo,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
-        ArgumentNullException.ThrowIfNull(requestTypeInfo);
-        ArgumentNullException.ThrowIfNull(responseTypeInfo);
-        ct.ThrowIfCancellationRequested();
-
-        return ExecuteWithLocalRestartRetryAsync(
-            (worker, token) => _workerClient.CallRoslynAsync(
-                worker.WorkerUrl, operation, request, requestTypeInfo, responseTypeInfo, token, worker.EnrollKey),
-            ct);
-    }
 
     public Task<CompileScriptWireResponse> CompileBehaviorAsync(
         CompileScriptWireRequest request,

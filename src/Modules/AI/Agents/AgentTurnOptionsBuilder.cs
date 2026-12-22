@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.OS.Modules.Passenger;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -99,7 +100,8 @@ internal static class AgentTurnOptionsBuilder
             ? [.. (effectivePlan.PreferredToolNames ?? []).Concat(ToolBelt.EngineeringBaselineTools).Distinct(StringComparer.Ordinal)]
             : effectivePlan.PreferredToolNames;
         var addedDynamic = TryMountToolsSearch(toolSurface, options, additionalTools, cap)
-            | TryMountArtCraftActivation(toolSurface, effectivePlan, options, additionalTools, edge, logger);
+            | TryMountArtCraftActivation(toolSurface, effectivePlan, options, additionalTools, edge, logger)
+            | TryMountPassengerIdeActivation(toolSurface, effectivePlan, options, additionalTools, edge, logger);
         if (addedDynamic && toolSurface.ActiveTools.Count > cap)
         {
             ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
@@ -139,6 +141,24 @@ internal static class AgentTurnOptionsBuilder
         toolSurface.AllTools.Add(activateStudioFn);
         toolSurface.ActiveTools.Add(activateStudioFn);
         additionalTools.Add(activateStudioFn);
+        return true;
+    }
+
+    private static bool TryMountPassengerIdeActivation(
+        ActiveToolSurface toolSurface, TurnPlan effectivePlan, ChatOptions options, List<AITool> additionalTools, EdgeAuthority? edge, ILogger logger)
+    {
+        if (toolSurface.Restricted is null
+            || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IPassengerIde))
+            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        var activateIdeFn = AgentToolSet.CreateActivatePassengerIdeFunction(
+            toolSurface.Restricted, edge, effectivePlan.Conversation, toolSurface.RoutableTools, toolSurface.AllTools, toolSurface.ActiveTools, additionalTools, options, logger);
+        toolSurface.AllTools.Add(activateIdeFn);
+        toolSurface.ActiveTools.Add(activateIdeFn);
+        additionalTools.Add(activateIdeFn);
         return true;
     }
 

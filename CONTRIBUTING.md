@@ -24,12 +24,12 @@ Before touching any file, internalize these **five structural truths** of the re
 ### 1.2 Dual Identity: Operating System Mode & Agent Harness Mode
 Every capability you build in `src/` serves **both** modes simultaneously through the same Kernel and `IBrain` contracts:
 1. **Operating System Mode**: Human users interact via the Flutter shell (`ui/` -> gRPC `NeuronsGrpcService` / `POST /brains/{id}/act`) or bare-metal `PID 1` Sovereign OS (`IntoChat.OS.Kernel`), opening server-driven `Screen<TState>` system apps, `ArtCraft` WASM/native studios, LiveKit voice-to-voice rooms, and `RelateDB` connected memory.
-2. **Agent Harness Mode**: Agents (**Ino**, isolated worktree workers, or external MCP clients on `/mcp` and `/brains/{brainId}/mcp`) drive the exact same domain contracts via `NeuronSurface`, `BrainEngineTools`, `CodeGraphTools`, `IOrchestrator` (`Brain.Get<IOrchestrator>(id)`), out-of-process `IntoChat.OS.Sandbox` (`IntoChatClient.IBrain`), and C# reactive skill scripts (`await foreach (var ev in Brain.On<TSignal>(ct)) { ... }`), closing the reinforcement loop with `await Brain.LearnAsync(cause, outcome, ct)`.
+2. **Agent Harness Mode**: Agents (**Ino**, isolated worktree workers, or external MCP clients on `/mcp` and `/brains/{brainId}/mcp`) drive the exact same domain contracts via `NeuronSurface`, `BrainEngineTools`, **Passenger IDE** MCP (`Passenger --mcp <workspace>`, auto-provisioned from [`Zaneris/passenger`](https://github.com/Zaneris/passenger)), `IOrchestrator` (`Brain.Get<IOrchestrator>(id)`), out-of-process `IntoChat.OS.Sandbox` (`IntoChatClient.IBrain`), and C# reactive skill scripts (`await foreach (var ev in Brain.On<TSignal>(ct)) { ... }`), closing the reinforcement loop with `await Brain.LearnAsync(cause, outcome, ct)`.
 
 ### 1.3 The 4 Data & Capability Invariants
 1. **`Information` $\neq$ `Memory`**: Raw files, call recordings/transcripts, and browser snapshots are immutable content-addressed `FastCDC` chunks (`Cid`) in CAS/VFS. Embedded **`RelateDB`** (`relate.rl`) and 384-D vector stores hold **metadata graphs and `Cid` byte-span pointers**, never multi-megabyte raw blobs.
 2. **`Memory` $\neq$ `Knowledge`**: `Memory` is observer-private per `BrainId`. `Knowledge` (`KnowledgeId`) is observer-invariant signed synaptic topology (`BaseWeight + PersonalDelta`) containing zero PII, zero chat prose, and zero CLR implementation types.
-3. **`Apps` $\neq$ `Skills`**: `Apps` (`ArtCraft` studios, `DevBox`) are versioned WASM/native MCP instruments; `Skills` & `Presets` (inheritance depth `<= 3`) are procedural workflows + deterministic Hard Guards distributed via Git `Sources` (`Local`, `Private GitHub`, `Official`).
+3. **`Apps` $\neq$ `Skills`**: `Apps` (`ArtCraft` studios, **Passenger IDE**, `DevBox`) are versioned WASM/native MCP instruments; `Skills` & `Presets` (inheritance depth `<= 3`) are procedural workflows + deterministic Hard Guards distributed via Git `Sources` (`Local`, `Private GitHub`, `Official`).
 4. **Ring-0 Secrets Never Enter `Signal`s**: Never place plaintext API keys, OAuth tokens, or passwords inside a `Signal` record (which streams to `On<TSignal>()` listeners and logs). Pass opaque `SecretRef` handles and unseal exclusively at the Ring-0 socket/custody edge after Hard Guards pass; never derive cryptographic keys from deterministic public strings like `brainId` or `spaceId` (use `IMasterKeyCustody` + HKDF).
 
 ### 1.4 Dependency DAG Across `src/`
@@ -48,6 +48,27 @@ DigitalBrain (framework/src/DigitalBrain)
                           └── IntoChat.OS.AppHost (.NET Aspire orchestrator, profiles & release pipelines — IntoChat.OS.Release is build-time packaging only, NEVER referenced by Kernel!)
 ```
 
+### 1.5 Repository Map
+| Path | Purpose |
+| :--- | :--- |
+| [`framework/src/`](framework/src/) | Product-agnostic **`DigitalBrain`** DGI NuGet suite (`DigitalBrain`, `DigitalBrain.Engine`, `DigitalBrain.Runtime.Orleans`, `DigitalBrain.Testing`, `DigitalBrain.Analyzers`). |
+| [`framework/tests/`](framework/tests/) | Architecture, unit, Orleans integration, and E2E proof suites for `DigitalBrain`. |
+| [`src/IntoChat.OS.Contracts/`](src/IntoChat.OS.Contracts/) | Shared OS domain contracts (32 domain folders; zero module or host references). |
+| [`src/IntoChat.OS.UI/`](src/IntoChat.OS.UI/) | Server-driven UI view tree, typed `Screen<TState>` contracts, controls, and styling. |
+| [`src/IntoChat.OS.Host/`](src/IntoChat.OS.Host/) | Ring-0 custody, SQLite/Postgres brain persistence, confined processes, and HTTP surface. |
+| [`src/IntoChat.OS.Generators/`](src/IntoChat.OS.Generators/) | Compile-time neuron, codec, and hygiene Roslyn analyzers/generators (`DB0052`–`DB0064`). |
+| [`src/Modules/`](src/Modules/) | Core OS modules (`AI`, `Identity`, `Infrastructure`, `Plugins` including `ArtCraft`, `Passenger`, `Mcp`, `GitHub`, `Linear`, `Google`, `Playwright`, and `Workspace`) with strict `Contracts/` boundaries. |
+| [`src/Components/`](src/Components/) | System components (`Aspire`, `CiRunners`, `ComputeFabric`, `Mesh`, `SystemLifecycle`). |
+| [`src/Contexts/`](src/Contexts/) | Domain contexts (`IntoChat.Browser`, `IntoChat.Mesh`). |
+| [`src/Features/`](src/Features/) | User-facing shell apps and studios (`Shell`, `Studios`). |
+| [`src/IntoChat.OS.Sandbox/`](src/IntoChat.OS.Sandbox/) | Out-of-process confined worker executing dynamic C# app/skill scripts and rule expressions. |
+| [`src/IntoChat.OS.SkillVerifier/`](src/IntoChat.OS.SkillVerifier/) | Out-of-process BDD skill verification worker executing Gherkin `.feature` specifications on `TestOS`. |
+| [`src/IntoChat.OS.Kernel/`](src/IntoChat.OS.Kernel/) | Composed OS runtime, gRPC surface, `/mcp` gateway, and Linux `PID 1` Sovereign OS entrypoint. |
+| [`src/IntoChat.OS.AppHost/`](src/IntoChat.OS.AppHost/) | `.NET Aspire` orchestrator, local/cluster profiles, and developer host. |
+| [`src/IntoChat.OS.Release/`](src/IntoChat.OS.Release/) | Desktop packaging (Velopack), companion staging, and Sovereign OS image assembly. |
+| [`skills/`](skills/) | First-party IntoChat skill packages (`skills/intochat/*`) with `.feature` scenarios and C# `IBrain` scripts. |
+| [`ui/`](ui/) | Cross-platform Flutter shell (`WarmPaper` design system, gRPC streaming, LiveKit rooms, studio hosts). |
+
 ---
 
 ## 2. Compiler, Analyzer & Hygiene Laws (Enforced on Build)
@@ -64,7 +85,7 @@ DigitalBrain (framework/src/DigitalBrain)
 | **`DB0062`** | `IntoChat.OS.Generators` & `eng/verify-gates.ps1` | **Method Size Cap**: Keep methods **`<= 30` LOC**. |
 | **`DB0063`** | `IntoChat.OS.Generators` & `OsTestTierFacts` | **Sealed Test Classes**: Every test class containing `[Fact]` or `[Theory]` **must** be declared `sealed` (or `abstract`). |
 | **`DB0064`** | `IntoChat.OS.Generators` & `eng/verify-gates.ps1` | **No Suppressions or Swallowed Exceptions**: Never add `#pragma warning disable`, `#nullable disable`, `[SuppressMessage]`, `// ignore:` (Dart), or empty `catch { }` blocks. Fix root causes. |
-| **`RS0030`** *(Error)* | `BannedApiAnalyzers` (`eng/BannedTimeSymbols.txt`) | **Deterministic Time**: Do not call banned wall-clock/ nondeterministic time symbols directly in `src/`; inject `TimeProvider` so replay and tests remain deterministic. |
+| **`RS0030`** *(Error)* | `BannedApiAnalyzers` (`eng/BannedTimeSymbols.txt`) | **Deterministic Time**: Do not call banned wall-clock/nondeterministic time symbols directly in `src/`; inject `TimeProvider` so replay and tests remain deterministic. |
 | **Native AOT** | `IntoChat.OS.Kernel` (`IntoChatOSAot=true`) & `OrleansAotRegistrationCompletenessFacts` | **Zero Reflection Serialization**: Register every new wire DTO, persisted state record, `Signal`, `ISynapse`, and MCP payload in a source-generated `JsonSerializerContext`. Use concrete arrays (`T[]`) in persisted state records and avoid self-calls on non-reentrant grains. |
 | **Path Confinement** | `PathConfinement` & `ChangePolicy` | Never hand-roll string `StartsWith` path prefix checks. Always normalize and confine caller-controlled paths through `PathConfinement` / `SafeRelativePath` / `RepoPath`. |
 | **CRLF Line Endings** | `.editorconfig` & `.gitattributes` | Repository requires **CRLF** line endings on text/code files. Newly written LF files will fail `dotnet format whitespace` in CI. |
@@ -76,7 +97,7 @@ DigitalBrain (framework/src/DigitalBrain)
 
 1. **Semantic Graph First (Not Blind Grep)**:
    - This repository contains 2,500+ C# files, Roslyn source generators (`IntoChat.OS.Generators`), and extension methods that return `0` class-name hits in plain text search.
-   - Before modifying, renaming, or deleting any symbol, inspect its callers, implementations, and blast radius via semantic IDE/LSP tooling (Passenger IDE MCP `find_symbol` / `usages` / `definition`, Roslyn `ICodeGraph` / `CodeGraphTools` on `/mcp`, or Dart MCP). Never delete a `static class` containing extension methods without checking references to each extension method symbol.
+   - Before modifying, renaming, or deleting any symbol, inspect its callers, implementations, and blast radius via **Passenger IDE** MCP (`Passenger --mcp <workspace>`, connected natively in IntoChat via `IPassengerIde` / `connection/mcp/passenger` and activated for Ino via `passenger_activate_ide`, exposing `workspace`, `find_symbol`, `usages`, `definition`, `outline`, `diagnostics`, `edit`, `refactor`, `build`, `tests_run`) or Dart MCP. Never delete a `static class` containing extension methods without checking references to each extension method symbol.
 2. **Keep Dated Scratch Plans Out of This Repo**:
    - Do **not** commit dated audit logs, temporary refactor ledgers, or session scratch notes into `intochat`. Keep `README.md`, `CONTRIBUTING.md`, and `docs/` strictly evergreen; every backticked type name or file path in documentation must exist on disk.
 3. **Bare-Metal `PID 1` Awareness**:
@@ -111,7 +132,7 @@ All test projects compile as standalone Microsoft Testing Platform (`MTP`) execu
 | :--- | :--- | :--- |
 | **Architecture** | `framework/tests/DigitalBrain.Architecture.Tests.Unit`<br>`tests/IntoChat.OS.Architecture.Tests.Unit` | Fast structural ratchets: `FrameworkArchitectureFacts`, `NamespacePurityFacts`, `OrleansAotRegistrationCompletenessFacts`, `OsTestTierFacts`. Run whenever namespaces, references, generators, or JSON types change. |
 | **Unit (`Facts`)** | `framework/tests/DigitalBrain.Tests.Unit`<br>`framework/tests/DigitalBrain.Runtime.Orleans.Tests.Unit`<br>`tests/IntoChat.OS.Tests.Unit` | Deterministic, in-memory fast tests. Must **never** reference `Microsoft.Orleans.TestingHost`, `Aspire.Hosting.Testing`, or `Playwright`.<br>`dotnet test --project tests/IntoChat.OS.Tests.Unit/IntoChat.OS.Tests.Unit.csproj -c Release -- --filter-class "*ClassName*"` |
-| **Integration** | `framework/tests/DigitalBrain.Runtime.Orleans.Tests.Integration`<br>`tests/IntoChat.OS.Tests.Integration` | Multi-silo Orleans clusters, SQLite/Postgres persistence, `RelateDB` isolation, and sandbox bridges. Must **never** reference `Aspire.Hosting.Testing` or `Playwright`. |
+| **Integration** | `framework/tests/DigitalBrain.Runtime.Orleans.Tests.Integration`<br>`tests/IntoChat.OS.Tests.Integration` | Multi-silo Orleans clusters, SQLite/Postgres persistence, `RelateDB` isolation, Passenger IDE MCP, and sandbox bridges. Must **never** reference `Aspire.Hosting.Testing` or `Playwright`. |
 | **E2E & Browser** | `framework/tests/DigitalBrain.Framework.Tests.E2E`<br>`tests/IntoChat.OS.Tests.E2E`<br>`tests/IntoChat.OS.Tests.Browser` | Full product & live `.NET Aspire` / MCP / Playwright journeys (`S01`–`S30` User Activity + `T01`–`T30` Brain Training). |
 
 *(Never silence a failing or flaky test with `Skip` or retry wrappers. Fix the nondeterminism at its root seam; if hardware/timing quarantine is unavoidable, use `[Fact(Explicit = true)]` linked to a tracked issue.)*
@@ -126,7 +147,7 @@ All test projects compile as standalone Microsoft Testing Platform (`MTP`) execu
 
 2. **Static Repo Hygiene & Phase Gate**:
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File eng/verify-gates.ps1 -Phase 1 -SkipBuilds
+   pwsh -NoProfile -File eng/verify-gates.ps1 -Phase 1 -SkipBuilds
    ```
 
 3. **OpenAPI Contract Sync (Whenever Kernel HTTP Routes or Wire DTOs Change)**:

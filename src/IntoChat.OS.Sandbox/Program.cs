@@ -3,7 +3,6 @@ using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Sandbox;
 using IntoChat.OS.Sandbox.Compiler;
 using IntoChat.OS.Sandbox.DevBox;
-using IntoChat.OS.Sandbox.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,10 +34,6 @@ var rules = app.MapGroup("/rules");
 SandboxHostSetup.RequireSharedSecret(rules, enrollKeyBytes, allowDevBoxHeaders: false);
 rules.MapPost("/evaluate", async (EvaluateRuleWireRequest request, SandboxRuleExecutor executor, CancellationToken ct) =>
     Results.Json(await executor.EvaluateAsync(request, ct).ConfigureAwait(false), SandboxWireJsonContext.Default.EvaluateRuleWireResponse));
-
-var roslyn = app.MapGroup("/roslyn");
-SandboxHostSetup.RequireSharedSecret(roslyn, enrollKeyBytes, allowDevBoxHeaders: false);
-SandboxRoslynRoutes.MapEndpoints(roslyn);
 
 var devBoxToken = app.Configuration["DEVBOX_AGENT_TOKEN"];
 var devBoxTokenBytes = !string.IsNullOrWhiteSpace(devBoxToken) ? Encoding.UTF8.GetBytes(devBoxToken) : enrollKeyBytes;

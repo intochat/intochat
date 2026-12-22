@@ -8,7 +8,7 @@ using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Passenger;
 using IntoChat.OS.Modules.Workspace.Entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -30,7 +30,7 @@ internal sealed partial class CodebaseSessionNeuron(
     static CodebaseSessionNeuron() => RuntimeProtocol.Register(WorkspaceJsonContext.Default);
 
     private CodebaseSessionInfo Current => NormalizeState(base.State);
-    private CodebaseSessionPorts Ports => new(logger, GetOptional, ApplyEditAsync, ConfirmAsync, WorktreeFileExistsAsync, WorktreeDeleteAsync);
+    private CodebaseSessionPorts Ports => new(logger, GetOptional, ConfirmAsync, WorktreeFileExistsAsync, WorktreeDeleteAsync);
     private CodebaseBuildOracleRunner Oracle => new(logger, RecordTurnOutcome, () => Context.ClassOf("ai.resonance") is not null ? Brain.Get<IResonanceField>(IResonanceField.DefaultKey) : null);
     private CodebaseTrashCoordinator Trash => new(logger, () => Current, () => Ports, CallerName, Store, (s, sig) => Save(s, [sig]));
 
@@ -65,6 +65,8 @@ internal sealed partial class CodebaseSessionNeuron(
         var state = Current;
         var cleanSolution = CodebaseWorktreeOperations.NormalizeSolution(solutionPath, resolved);
         _ = CodebaseSessionProjection.TreeFromRepository(resolved, CodebaseWorktreeOperations.ReadTreeFiles(resolved, logger), out var visible);
+        var passengerSession = await ports.OpenPassengerAsync(resolved, cancellationToken).ConfigureAwait(true);
+        var passengerSnap = CodebaseSnapshots.PassengerOf(passengerSession);
         var next = state with
         {
             Repository = resolved,
@@ -73,8 +75,8 @@ internal sealed partial class CodebaseSessionNeuron(
             ExpandedPaths = state.ExpandedPaths ?? [],
             TreeNodes = visible,
             Selection = state.Selection is not null && string.Equals(state.Selection.Repository, resolved, StringComparison.Ordinal) ? state.Selection : CodebaseSelection.None,
-            RoslynSnapshot = CodebaseSnapshots.RoslynOf(await ports.RoslynStateAsync(cancellationToken).ConfigureAwait(true)),
-            CodeGraphSnapshot = CodebaseSnapshots.CodeGraphOf(await ports.CodeGraphIndexAsync(resolved, cancellationToken).ConfigureAwait(true)),
+            RoslynSnapshot = passengerSnap,
+            CodeGraphSnapshot = passengerSnap,
             Tasks = await ProjectTasksAsync(ports, cancellationToken).ConfigureAwait(true),
             Revision = state.Revision + 1,
             LastAction = "open",
@@ -184,7 +186,7 @@ internal sealed partial class CodebaseSessionNeuron(
         var repoRoot = state.Repository ?? CodebaseBuildOracleRunner.ResolveDefaultWorkspaceRoot(configuration);
         return string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot)
             ? new CodebaseAtlasSnapshot()
-            : await CodebaseAtlasBuilder.BuildAsync(repoRoot, state.SolutionPath, focusPath, state.Tasks, state.RecentGiReceipts ?? [], Ports.CodeGraph, cancellationToken, logger).ConfigureAwait(true);
+            : await CodebaseAtlasBuilder.BuildAsync(repoRoot, state.SolutionPath, focusPath, state.Tasks, state.RecentGiReceipts ?? [], cancellationToken, logger).ConfigureAwait(true);
     }
 
     public Task<CodebaseTrashResult> RequestTrash(string? path = null, CancellationToken cancellationToken = default) => Trash.RequestTrashAsync(path, cancellationToken);
@@ -218,8 +220,7 @@ internal sealed partial class CodebaseSessionNeuron(
 
     private object? GetOptional(Type contract, string key) => contract switch
     {
-        _ when contract == typeof(IRoslynSolution) => ResolveTyped<IRoslynSolution>(contract, key),
-        _ when contract == typeof(ICodeGraph) => ResolveTyped<ICodeGraph>(contract, key),
+        _ when contract == typeof(IPassengerIde) => ResolveTyped<IPassengerIde>(contract, key),
         _ when contract == typeof(IInoWorkbench) => ResolveTyped<IInoWorkbench>(contract, key),
         _ when contract == typeof(IOrchestrator) => ResolveTyped<IOrchestrator>(contract, key),
         _ when contract == typeof(ISourceControlEntity) => ResolveTyped<ISourceControlEntity>(contract, key),
@@ -231,7 +232,6 @@ internal sealed partial class CodebaseSessionNeuron(
         try { var nt = DefaultNeuronTypeAttribute.Of(contract) ?? contract.Name; return Context.ClassOf(nt) is null ? null : Get<T>(new NeuronId(Id.Brain, nt, key)); } catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { logger?.LogDebug(ex, "Optional collaborator {Contract} ({Key}) unavailable.", contract.Name, key); return null; }
     }
 
-    private async Task<DevBoxRoslynEditResult?> ApplyEditAsync(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct) => Ports.Roslyn is { } r ? await r.ApplyEdits(edits, ct).ConfigureAwait(true) : Ports.Workbench is { } w ? await w.RoslynApplyEdits(edits, worktreeId, ct).ConfigureAwait(true) : null;
     private Task<ConfirmationAnswer> ConfirmAsync(ConfirmationPlan plan, CancellationToken ct) => CodebaseSessionCollaboration.ConfirmAsync(Brain, Id.Brain, c => Context.ClassOf(c) is not null, services, plan, logger, ct);
     private Task<bool> WorktreeFileExistsAsync(string path, CancellationToken ct) => Task.FromResult(File.Exists(path)).WaitAsync(ct);
     private Task<bool> WorktreeDeleteAsync(string path, CancellationToken ct) => CodebaseSessionCollaboration.WorktreeDeleteAsync(Ports, path, logger, ct);
