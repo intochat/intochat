@@ -62,8 +62,8 @@
    Do instead: Enforce `<= 250 LOC` per `[Neuron]` (extract git/regex/parsing helpers into stateless `Domain/` services) and `<= 350 LOC` per `ui/lib` Dart file.
 6. **[2026-12-20] Static extension-method classes return `0` class-name hits in text grep and look falsely dead**
    Do instead: Always use `codegraph_explore` / LSP symbol references on every extension method declared inside a `static class` (`CapabilityIdentity.Identity()`, `ConnectionTransitions`, `MeteredHttpClients`) before deleting any `0`-class-name-match file.
-7. **[2026-12-17] Semantic code navigation beats text grep for C# and Dart refactors**
-   Do instead: Use LSP definitions/references/diagnostics and `codegraph_explore` before editing C# or Dart symbols; use `context-mode` for large outputs.
+7. **[2026-12-22] Semantic code navigation (`codegraph`, `passenger`, `dart-mcp-server`) and `context-mode` beat raw grep**
+   Do instead: Use `codegraph_explore` (`projectPath: "E:\\intochat\\intochat"`), `dart-mcp-server` (`roots` + `analyze_files`), and `context-mode` (`ctx_execute` with explicit `Set-Location 'E:\intochat\intochat'` at line 1); configure Passenger IDE MCP headless with `Passenger.exe --mcp E:\intochat\intochat` (since `--mcp-attach` blocks waiting for GUI approval on Antigravity's binary directory).
 
 ---
 

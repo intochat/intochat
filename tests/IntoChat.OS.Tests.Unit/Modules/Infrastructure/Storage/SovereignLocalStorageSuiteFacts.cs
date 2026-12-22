@@ -1,6 +1,8 @@
 using System.Text;
 using DigitalBrain;
+using DigitalBrain.Runtime.Orleans.Persistence;
 using IntoChat.OS.Host.Custody;
+using IntoChat.OS.Host.Persistence;
 using IntoChat.OS.State;
 using IntoChat.OS.Host.Storage;
 using IntoChat.OS.Host.Strategies;
@@ -48,8 +50,36 @@ public sealed class SovereignLocalStorageSuiteFacts : IDisposable
         _ = Assert.IsType<SlabBrainVectorStore>(provider.GetRequiredService<IBrainVectorStore>());
         _ = Assert.IsType<SealedCasBlobStore>(provider.GetRequiredService<IBrainCasStore>());
         _ = Assert.IsType<SqliteBrainGraphStore>(provider.GetRequiredService<IBrainGraphStore>());
+        _ = Assert.IsType<SqliteBrainPersistenceStore>(provider.GetRequiredService<IBrainPersistenceStore>());
         _ = Assert.IsType<SqliteTableStore>(provider.GetRequiredService<SqliteTableStore>());
         _ = Assert.IsType<StorageMigrationDetector>(provider.GetRequiredService<StorageMigrationDetector>());
+    }
+
+    [Fact]
+    public async Task SqliteBrainPersistenceStore_PersistsNeuronsSynapsesAndMonotonicCursorsAcrossReopen()
+    {
+        var home = CreateDiskHome();
+        var brain = new BrainId("owner");
+        var neuronId = new NeuronId(brain, "motor", "m1");
+        var synapseId = new SynapseId("plastic-1");
+        var payload = Encoding.UTF8.GetBytes("{\"personalDelta\":0.25}");
+
+        using (var store1 = new SqliteBrainPersistenceStore(home))
+        {
+            await store1.UpsertNeuronAsync(brain, new PersistedNeuronRecord(neuronId, 0.42f), Ct);
+            await store1.UpsertSynapseAsync(brain, new PersistedSynapseRecord(synapseId, "WeightedSynapse", payload), Ct);
+            await store1.CommitStreamCursorAsync("brain:owner", "sub-1", 10, Ct);
+            await store1.CommitStreamCursorAsync("brain:owner", "sub-1", 4, Ct);
+        }
+
+        using var store2 = new SqliteBrainPersistenceStore(home);
+        var neuron = Assert.Single(await store2.LoadNeuronsAsync(brain, Ct));
+        Assert.Equal(neuronId, neuron.Id);
+        Assert.Equal(0.42f, neuron.ThresholdOverride);
+        var synapse = Assert.Single(await store2.LoadSynapsesAsync(brain, Ct));
+        Assert.Equal(synapseId, synapse.Id);
+        Assert.Equal(payload, synapse.SynapseUtf8);
+        Assert.Equal(10L, await store2.GetStreamCursorAsync("brain:owner", "sub-1", Ct));
     }
 
     [Fact]

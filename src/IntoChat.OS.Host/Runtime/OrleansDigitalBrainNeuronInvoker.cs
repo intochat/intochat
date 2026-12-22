@@ -69,7 +69,7 @@ public sealed class OrleansDigitalBrainNeuronInvoker(
         var encoded = codec.EncodeSignal(invokeSignal);
 
         var grain = grainFactory.GetGrain<INeuronActivationGrain>(target.ToString());
-        var returned = await grain.ExecuteAsync([encoded]);
+        var returned = await ExecuteGrainAsync(grain, encoded, cancellationToken);
 
         OsNeuronRpcReplySignal? reply = null;
         for (var i = 0; i < returned.Length; i++)
@@ -91,6 +91,43 @@ public sealed class OrleansDigitalBrainNeuronInvoker(
 
         return reply ?? throw new InvalidOperationException(
             $"Neuron '{target}' did not return an RPC reply for '{call.Contract}.{call.Method}'.");
+    }
+
+    private static async Task<OrleansTypedPayload[]> ExecuteGrainAsync(
+        INeuronActivationGrain grain,
+        OrleansTypedPayload encoded,
+        CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.CanBeCanceled)
+        {
+            return await grain.ExecuteAsync([encoded]);
+        }
+
+        var gcts = new GrainCancellationTokenSource();
+        using var reg = cancellationToken.Register(() => _ = CancelAndDisposeAsync(gcts));
+        try
+        {
+            return await grain.ExecuteAsync([encoded], gcts.Token).WaitAsync(cancellationToken);
+        }
+        finally
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                gcts.Dispose();
+            }
+        }
+    }
+
+    private static async Task CancelAndDisposeAsync(GrainCancellationTokenSource gcts)
+    {
+        try
+        {
+            await gcts.Cancel();
+        }
+        finally
+        {
+            gcts.Dispose();
+        }
     }
 
     internal static JsonElement? DecodeSingleResult(OsNeuronRpcReplySignal reply, NeuronId target, RuntimeInvocation call)
