@@ -10,7 +10,6 @@ using System.Text.Json.Nodes;
 using IntoChat.Testing.Orleans;
 using IntoChat.Testing;
 using IntoChat.Aspire.Hosting;
-using IntoChat.Aspire.Hosting;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.ServiceDefaults;

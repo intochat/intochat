@@ -6,10 +6,10 @@ public sealed class FeatureCatalogFacts
     [Fact]
     public async Task TheCatalogListsTheCompiledAppsOfItsAssemblies()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly]);
+        var catalog = new FeatureCatalog([typeof(WorkspaceModule).Assembly]);
 
         var origin = Assert.IsType<FeatureOrigin.ModuleSource>(await catalog.Origin("os", "files"));
-        Assert.Same(typeof(AppsModule).Assembly, origin.Assembly);
+        Assert.Same(typeof(WorkspaceModule).Assembly, origin.Assembly);
         Assert.Contains(await catalog.Listings(), listing => listing.Publisher == "os" && listing.Name == "files");
         Assert.Empty(await catalog.Failures());
     }
@@ -17,7 +17,7 @@ public sealed class FeatureCatalogFacts
     [Fact]
     public async Task AnAssemblyListedTwiceShipsItsAppsOnce()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(AppsModule).Assembly]);
+        var catalog = new FeatureCatalog([typeof(WorkspaceModule).Assembly, typeof(WorkspaceModule).Assembly]);
 
         Assert.Single(await catalog.Listings(), listing => listing.Name == "files");
     }
@@ -35,14 +35,14 @@ public sealed class FeatureCatalogFacts
     public async Task AnAppWhoseRequiredNeuronTypeIsNotHostedIsExcludedFromBootSet()
     {
         var catalog = new FeatureCatalog(
-            [typeof(IntoChat.Apps.ShippedShellAppsModule).Assembly],
+            [typeof(IntoChat.Apps.ShellModule).Assembly],
             isNeuronTypeHosted: _ => true);
 
         Assert.IsType<AppAvailability.Ready>(await catalog.Availability("os", "settings"));
         Assert.Contains(await catalog.BootSet(), item => item.Name == "settings");
 
         var restrictedCatalog = new FeatureCatalog(
-            [typeof(IntoChat.Apps.ShippedShellAppsModule).Assembly],
+            [typeof(IntoChat.Apps.ShellModule).Assembly],
             isNeuronTypeHosted: neuronType => !string.Equals(neuronType, "app.installer", StringComparison.Ordinal));
 
         var installerAvailability = await restrictedCatalog.Availability("os", "installer");

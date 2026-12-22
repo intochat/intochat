@@ -20,7 +20,7 @@ public sealed class McpToolConformanceFacts : ToolConformance<IMcpToolConnection
             .AddSingleton<IEgress>(new HandlerEgress(handler))
             .BuildServiceProvider();
 
-        var os = TestHost.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);
+        var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
         _hosts.Add(os);
 
         var brain = new BrainId("facts");

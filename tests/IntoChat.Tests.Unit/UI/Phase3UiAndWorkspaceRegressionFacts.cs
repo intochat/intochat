@@ -136,7 +136,7 @@ public sealed class Phase3UiAndWorkspaceRegressionFacts
     [Fact]
     public async Task WorkspaceNeuron_OpenClosePinFocus_Are_Idempotent_For_Missing_And_Stale_Targets()
     {
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var brainId = new BrainId(Scope);
         var caller = os.Edge.Person(Scope, Scope, brainId);
         using var _ = os.Edge.Enter(caller);

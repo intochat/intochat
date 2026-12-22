@@ -29,8 +29,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Components.CiRunners;
 
-public sealed class CiRunnerModuleOnTestOS : ModuleOnTestHostFacts<CiRunnerModule>;
-
 public sealed class PinVaultV4OciEngineAndCiRunnersFacts
 {
     private static readonly BrainId OwnerBrain = new("owner");
@@ -482,7 +480,7 @@ public sealed class PinVaultV4OciEngineAndCiRunnersFacts
             o.DefaultBrain = OwnerBrain;
             o.Services = services;
         });
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<CiRunnerNeuron>();
         os.Register<EngineerScreen>();
         os.Register<AspireApp>();

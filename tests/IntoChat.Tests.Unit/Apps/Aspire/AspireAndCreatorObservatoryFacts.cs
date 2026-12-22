@@ -216,7 +216,7 @@ public sealed class AspireAndCreatorObservatoryFacts
     {
         var resonance = new BrainResonanceCoordinator();
         var services = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
             .AddSingleton(resonance)
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();

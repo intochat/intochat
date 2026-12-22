@@ -162,7 +162,7 @@ public sealed class PostgresFaultInjectionFacts
             => Task.FromResult(new PostgresConnection(connected, "test_db", "16.0", "postgres"));
     }
 
-    private sealed class FakeIntegrations(IntegrationStatus status) : IModuleIntegrations<PostgresModule>
+    private sealed class FakeIntegrations(IntegrationStatus status) : IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule>
     {
         public IIntegrationHandle Get(string integrationId) => new FakeHandle(status);
 
@@ -185,7 +185,7 @@ public sealed class PostgresFaultInjectionFacts
         }
     }
 
-    private sealed class RotatingIntegrations : IModuleIntegrations<PostgresModule>
+    private sealed class RotatingIntegrations : IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule>
     {
         public long Revision { get; set; } = 1;
 
@@ -212,7 +212,7 @@ public sealed class PostgresFaultInjectionFacts
         }
     }
 
-    private sealed class FaultyIntegrations(Exception ex) : IModuleIntegrations<PostgresModule>
+    private sealed class FaultyIntegrations(Exception ex) : IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule>
     {
         public IIntegrationHandle Get(string integrationId) => new FaultyHandle(ex);
 

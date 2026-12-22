@@ -3,7 +3,7 @@ using IntoChat.Modules.Flutter.Compute;
 
 namespace IntoChat.Modules.Flutter;
 
-public sealed class FlutterModuleOnTestOS : ModuleOnTestHostFacts<FlutterModule>
+public sealed class FlutterModuleOnTestOS
 {
     [Fact]
     public void ComputeBudgetResolvesTheBrainCapThenTheDeploymentCapThenUncapped()

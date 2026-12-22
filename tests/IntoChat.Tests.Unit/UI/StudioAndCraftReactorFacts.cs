@@ -111,7 +111,7 @@ public sealed class StudioAndCraftReactorFacts
         os.Register(typeof(DataStudioApp).Assembly);
         os.Register(typeof(PhotoCraftStudioScreen).Assembly);
         os.Register(typeof(MarkdrawApp).Assembly);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var brain = new BrainId("test");
 

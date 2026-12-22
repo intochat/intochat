@@ -56,7 +56,7 @@ public sealed class OsAppHostFixture : IAsyncLifetime
     public TimeSpan StartupDuration { get; private set; }
 
     [System.Runtime.CompilerServices.ModuleInitializer]
-    internal static void InitializeConfigurationRoot() => IntoChat.Host.Modules.OsModule.InitializeConfigurationRoot();
+    internal static void InitializeConfigurationRoot() => IntoChat.Modules.ModuleDescriptorBinding.InitializeConfigurationRoot();
 
     public async ValueTask InitializeAsync()
     {
@@ -82,7 +82,7 @@ public sealed class OsAppHostFixture : IAsyncLifetime
 
         try
         {
-            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_OS_AppHost>([.. args]);
+            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_AppHost>([.. args]);
             _builder.RemoveResources<QdrantResource>();
             _builder.RemoveResources<LiveKitResource>();
             App = await _builder.BuildAsync();

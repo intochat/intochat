@@ -207,7 +207,7 @@ internal sealed class NeuronHopInvocationSink(IInvocationSink inner, NeuronId fr
         var carrier = ambient as ICallerCarrier ?? OrleansCallerAmbient.Instance;
         var current = (ambient ?? OrleansCallerAmbient.Instance).Current ?? OrleansCallerAmbient.Instance.Current;
         var next = current is not null
-            ? current.Hop(via: from, inside: true, from: from, fromClass: fromClass)
+            ? current.Hop(via: from, inside: true, component: IntoChat.Components.ComponentOwnerRegistry.Resolve(fromClass), from: from, fromClass: fromClass)
             : Caller.OfKernel(from.Brain, via: from);
         return carrier.Enter(next);
     }

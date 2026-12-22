@@ -18,7 +18,7 @@ public sealed class NotificationsNeuronFacts
         var services = new ServiceCollection();
         services.Configure<NotificationsOptions>(options => options.MaxItems = maxItems);
         return TestHost.Local(options => options.Services = services.BuildServiceProvider())
-            .Register(typeof(NotificationsModule).Assembly);
+            .Register(typeof(IntoChat.Modules.Infrastructure.InfrastructureModule).Assembly);
     }
 
     [Fact]
@@ -136,5 +136,3 @@ public sealed class NotificationsNeuronFacts
         Assert.Equal(3, await inbox.UnreadCountAsync(Ct));
     }
 }
-
-public sealed class NotificationsModuleOnTestOS : ModuleOnTestHostFacts<NotificationsModule>;

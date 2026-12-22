@@ -473,7 +473,7 @@ public sealed class SandboxEndToEndIntegrationFacts
                 kernelBuilder.Configuration.AddInMemoryCollection(config);
 
                 LocalRunDefaults.Apply(kernelBuilder.Configuration);
-                OsModule[] modules =
+                IntoChat.Modules.ModuleDescriptor[] modules =
                 [
                     .. OperatingSystemModules.InProcessModules,
                 ];

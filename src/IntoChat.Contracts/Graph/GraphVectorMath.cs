@@ -5,7 +5,7 @@ using System.Runtime.Intrinsics;
 
 namespace IntoChat.Graph;
 
-internal static class GraphVectorMath
+public static class GraphVectorMath
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)

@@ -11,7 +11,7 @@ public sealed class TimeFixture : BothRuntimesFixture
 {
     public static TheoryData<NeuronRuntimeKind> Kinds => NeuronRuntimeKinds.Both;
 
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(TimeModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(IntoChat.Modules.Infrastructure.InfrastructureModule)];
 
     protected override void ConfigureSilo(IServiceCollection services)
     {

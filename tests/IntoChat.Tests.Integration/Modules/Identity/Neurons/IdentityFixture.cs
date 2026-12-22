@@ -13,7 +13,7 @@ public sealed class IdentityFixture : BothRuntimesFixture
 {
     public static TheoryData<NeuronRuntimeKind> Kinds => NeuronRuntimeKinds.Both;
 
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(IdentityModule), typeof(IntoChat.Host.Directory.LocalDirectoryModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(IdentityModule)];
 
     protected override void ConfigureTestOS(IServiceCollection services)
     {
@@ -31,7 +31,6 @@ public sealed class IdentityFixture : BothRuntimesFixture
     {
         services.AddJournalPayloads(typeof(Grant).Assembly);
         services.AddJournalPayloads(typeof(IdentityModule).Assembly);
-        services.AddJournalPayloads(typeof(IntoChat.Host.Directory.LocalDirectoryModule).Assembly);
         // The module's signals live in its contracts assembly, which a host registers through IdentityModule.Contracts.
         services.AddJournalPayloads(typeof(IntoChat.Modules.Identity.Contracts.Accounts.IIdentityClient).Assembly);
         services.TryAddSingleton(TimeProvider.System);

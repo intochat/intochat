@@ -4,7 +4,7 @@ using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.CiRunners;
-using IntoChat.Modules.AI.Orchestration;
+using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Linear;

@@ -5,7 +5,7 @@ using IntoChat.UI;
 using IntoChat.UI.Commands;
 using IntoChat.CiRunners;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.Modules.AI.Orchestration;
+using IntoChat.Modules.AI;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Linear;

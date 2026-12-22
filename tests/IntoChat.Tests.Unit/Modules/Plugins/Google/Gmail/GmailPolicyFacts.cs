@@ -31,7 +31,7 @@ public sealed class GmailPolicyFacts
             .AddSingleton<IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>>(new FakeIntegrations())
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .BuildServiceProvider();
-        var os = TestHost.Local(o => o.Services = services).Register(typeof(GmailModule).Assembly);
+        var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
 
         var id = new NeuronId(new BrainId("b"), "gmail", "connection/gmail/c1");
         os.SeedStoredState(
@@ -213,7 +213,7 @@ public sealed class GmailPolicyFacts
     [Fact]
     public void TheManifestDeclaresTheAction()
     {
-        var action = Assert.Single(ModuleManifest.Of(typeof(GmailModule)).Actions, a => a.Name == "gmail.draft.create");
+        var action = Assert.Single(ModuleManifest.Of(typeof(IntoChat.Modules.Plugins.PluginsModule)).Actions, a => a.Name == "gmail.draft.create");
         Assert.Equal("create a mail draft", action.Description);
         Assert.Null(action.AmountUnit);
     }
@@ -233,7 +233,7 @@ public sealed class GmailPolicyFacts
             .BuildServiceProvider();
         var nonKeyed = new NonKeyedServiceProvider(inner);
 
-        await using var os = TestHost.Local(o => o.Services = nonKeyed).Register(typeof(GmailModule).Assembly);
+        await using var os = TestHost.Local(o => o.Services = nonKeyed).Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
         var id = new NeuronId(new BrainId("b"), "gmail", "connection/gmail/c1");
         os.SeedStoredState(
             id,
@@ -312,7 +312,7 @@ public sealed class GmailPolicyFacts
         public string Open(SealedSecret secret) => secret.Cipher;
     }
 
-    private sealed class FakeIntegrations : IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<GmailModule>
+    private sealed class FakeIntegrations : IntoChat.Capabilities.Connections.Integrations.IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>
     {
         public IntoChat.Capabilities.Connections.Integrations.IIntegrationHandle Get(string integrationId) => new FakeHandle(integrationId);
 

@@ -19,7 +19,7 @@ public sealed class InMemoryLinearBackend
     public int NextId() => Interlocked.Increment(ref _seq);
 }
 
-[Neuron(LinearModule.ManifestName)]
+[Neuron(LinearHosting.ManifestName)]
 public sealed class FakeLinearInbound(InMemoryLinearBackend backend) : Neuron, ILinearInbound
 {
     Task<WebhookOutcome> ILinearInbound.AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken) => Task.FromResult(WebhookOutcome.Accepted);

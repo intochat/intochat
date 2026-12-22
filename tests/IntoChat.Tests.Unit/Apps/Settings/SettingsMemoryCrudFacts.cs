@@ -19,7 +19,7 @@ public sealed class SettingsMemoryCrudFacts
     {
         os.RegisterSettingsSubScreens()
           .Register(typeof(MemoryNeuron).Assembly)
-          .Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+          .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var settings = await os.Install<SettingsApp>();
         await settings.Request("navigate", new SettingsNavigate("apps", "memory"));
         await os.Idle();

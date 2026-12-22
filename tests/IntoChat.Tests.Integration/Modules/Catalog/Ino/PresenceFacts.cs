@@ -6,7 +6,7 @@ using IntoChat.Testing;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;
-using IntoChat.Modules.Flutter;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -38,10 +38,7 @@ public sealed class PresenceWorker : IntoChat.Neurons.Neuron<PumpState>, IPresen
 }
 
 [IntoChat.Modules.Module("test.presence-facts")]
-public sealed class PresenceFactsModule : IntoChat.Modules.Module
-{
-    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
-}
+public sealed partial class PresenceFactsModule : IntoChat.Modules.IModule;
 
 // Ino's presence on a real silo: the fold over agent, context, and approval signals.
 public sealed class PresenceFacts
@@ -50,11 +47,11 @@ public sealed class PresenceFacts
 
     private sealed class PresenceFixture : BothRuntimesFixture
     {
-        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(AIModule), typeof(FlutterModule), typeof(PresenceFactsModule)];
+        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(AIModule), typeof(WorkspaceModule), typeof(PresenceFactsModule)];
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(AppsModule).Assembly);
+            services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
             services.AddJournalPayloads(typeof(ConversationChanged).Assembly);
             services.AddJournalPayloads(typeof(Worked).Assembly);
             services.TryAddSingleton(TimeProvider.System);

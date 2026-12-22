@@ -116,7 +116,7 @@ public sealed class WorkspaceWindowsFacts
     public async Task WorkspaceNeuron_OpenWindow_OpensAndFocusesBuiltInStudios()
     {
         using var person = Edge.AsPerson("owner");
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var ws = os.Get<IWorkspace>(IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
 
@@ -134,7 +134,7 @@ public sealed class WorkspaceWindowsFacts
     public async Task WorkspaceNeuron_Close_RemovesAppAndMaintainsFocusedViewId()
     {
         using var person = Edge.AsPerson("owner");
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var ws = os.Get<IWorkspace>(IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
         var initial = await ws.Read();
@@ -160,7 +160,7 @@ public sealed class WorkspaceWindowsFacts
     public async Task WorkspaceNeuron_Show_AddsViewAndSetsFocus()
     {
         using var person = Edge.AsPerson("owner");
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var ws = os.Get<IWorkspace>(IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
         var initial = await ws.Read();
@@ -176,7 +176,7 @@ public sealed class WorkspaceWindowsFacts
     {
         var brain = new BrainId("owner");
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", brain));
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var ws = os.Get<IWorkspace>(IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
         var initial = await ws.Read();

@@ -148,7 +148,7 @@ public sealed partial class ShippedSkillBundlesFacts
             .AddSingleton(TimeProvider.System)
             .AddSingleton<ICapabilityCas, MemoryCapabilityCas>()
             .AddSingleton<ICapabilitySatisfaction>(new AlwaysSatisfiedCapabilities())
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
             .BuildServiceProvider();
 
         var os = TestHost.Local(o =>

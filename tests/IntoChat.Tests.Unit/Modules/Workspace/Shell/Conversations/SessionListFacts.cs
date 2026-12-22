@@ -12,7 +12,7 @@ public sealed class SessionListFacts
     private static readonly NeuronId ListId = new(Brain, Threads.Type, IThreadDirectory.DefaultKey);
 
     private static TestHost CreateOs() => TestHost.Local()
-        .Register(typeof(FlutterModule).Assembly);
+        .Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
     private static IDisposable AsPerson(TestHost os)
         => os.Edge.Enter(os.Edge.Person("person", "person", Brain));

@@ -166,7 +166,7 @@ public sealed class ScreenDirectoryNeuronFacts
     public async Task ScreenDirectory_List_MergesWorkspaceAndApprovals()
     {
         using var person = AsPerson();
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var proxies = new MockNeuronProxies();
         var ws = new MockWorkspace();
@@ -179,7 +179,7 @@ public sealed class ScreenDirectoryNeuronFacts
         var services = new ServiceCollection()
             .AddSingleton<INeuronProxies>(proxies)
             .BuildServiceProvider();
-        await using var osWithProxies = TestHost.Local(o => o.Services = services).Register(typeof(FlutterModule).Assembly);
+        await using var osWithProxies = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
         var neuron = osWithProxies.Get<IScreenDirectory>(new NeuronId(new BrainId(Scope), IScreenDirectory.TypeName, IScreenDirectory.Key(Scope)));
 
@@ -224,7 +224,7 @@ public sealed class ScreenDirectoryNeuronFacts
         var services = new ServiceCollection()
             .AddSingleton<INeuronProxies>(proxies)
             .BuildServiceProvider();
-        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var neuron = os.Get<IScreenDirectory>(new NeuronId(new BrainId(Scope), IScreenDirectory.TypeName, IScreenDirectory.Key(Scope)));
         var snapshot = await neuron.Read("calculator");
 
@@ -259,7 +259,7 @@ public sealed class ScreenDirectoryNeuronFacts
         var services = new ServiceCollection()
             .AddSingleton<INeuronProxies>(proxies)
             .BuildServiceProvider();
-        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var neuron = os.Get<IScreenDirectory>(new NeuronId(new BrainId(Scope), IScreenDirectory.TypeName, IScreenDirectory.Key(Scope)));
 
         // Act with generation = null should pick current generation 1L
@@ -292,7 +292,7 @@ public sealed class ScreenDirectoryNeuronFacts
         var services = new ServiceCollection()
             .AddSingleton<INeuronProxies>(proxies)
             .BuildServiceProvider();
-        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var neuron = os.Get<IScreenDirectory>(new NeuronId(new BrainId(Scope), IScreenDirectory.TypeName, IScreenDirectory.Key(Scope)));
         var result = await neuron.Act("calculator", "card-1", "approve", generation: 1L);
 
@@ -316,7 +316,7 @@ public sealed class ScreenDirectoryNeuronFacts
         var services = new ServiceCollection()
             .AddSingleton<INeuronProxies>(proxies)
             .BuildServiceProvider();
-        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var neuron = os.Get<IScreenDirectory>(new NeuronId(new BrainId(Scope), IScreenDirectory.TypeName, IScreenDirectory.Key(Scope)));
         Assert.NotNull(await neuron.Read("confirmations"));
 
@@ -338,7 +338,7 @@ public sealed class ScreenDirectoryNeuronFacts
             .AddSingleton<INeuronProxies>(proxies)
             .AddSingleton<ILogger<ScreenDirectoryNeuron>>(logger)
             .BuildServiceProvider();
-        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local(o => o.Services = services).Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         var neuron = os.Get<IScreenDirectory>(new NeuronId(new BrainId(Scope), IScreenDirectory.TypeName, IScreenDirectory.Key(Scope)));
 
         await neuron.List();

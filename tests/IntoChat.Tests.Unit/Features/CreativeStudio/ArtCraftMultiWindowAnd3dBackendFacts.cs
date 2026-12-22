@@ -171,7 +171,7 @@ public sealed class ArtCraftMultiWindowAnd3dBackendFacts
 
         await using var os = TestHost.Local(o => o.Services = services);
         os.RegisterCatalog();
-        os.Register(typeof(ArtCraftModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
 
         var studio = os.Get<IArtCraftStudio>(new NeuronId(Brain, "artcraft.studio", IArtCraftStudio.StudioKey));
         var session = await studio.Open("solidcraft", Ct);

@@ -19,22 +19,23 @@ public sealed class AgentToolsOperationsFacts
     private static readonly BrainId Brain = new("local");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static ComponentManifest AppManifestOf(string appId, string title, params string[] opNames)
+    private static AppOperationsEntry AppEntryOf(string appId, string title, params string[] opNames)
         => new(
             Id: new ComponentId($"app.{appId}"),
-            Face: new ComponentFace(title),
+            Title: title,
             Operations: [.. opNames.Select(name => new OperationSpec(name, $"Run {name}"))]);
 
     [Fact]
     public async Task OperationsReturnsOnlyDeclaredOperationsForPassedAppsAndOmitsClosedApps()
     {
-        ComponentManifest[] manifests =
+        AppOperationsEntry[] entries =
         [
-            AppManifestOf("alpha", "Alpha", "ping", "reset"),
-            AppManifestOf("beta", "Beta", "export"),
-            AppManifestOf("gamma", "Gamma", "destroy"),
-            new ComponentManifest(
+            AppEntryOf("alpha", "Alpha", "ping", "reset"),
+            AppEntryOf("beta", "Beta", "export"),
+            AppEntryOf("gamma", "Gamma", "destroy"),
+            new AppOperationsEntry(
                 Id: new ComponentId("module.storage"),
+                Title: "Storage",
                 Operations: [new OperationSpec("gc", "Garbage collect")]),
         ];
 
@@ -44,7 +45,7 @@ public sealed class AgentToolsOperationsFacts
             proxies: os.Proxies,
             conversation: "local/conversations/main",
             appIds: ["alpha", "apps/beta"],
-            manifests: manifests);
+            entries: entries);
 
         var names = tools.Select(static t => t.Name).ToArray();
         Assert.Equal(["alpha_ping", "alpha_reset", "beta_export"], names);
@@ -55,24 +56,24 @@ public sealed class AgentToolsOperationsFacts
     [Fact]
     public async Task OperationsReturnsEmptyWhenNoAppsAreScoped()
     {
-        ComponentManifest[] manifests =
+        AppOperationsEntry[] entries =
         [
-            AppManifestOf("alpha", "Alpha", "ping"),
-            AppManifestOf("beta", "Beta", "export"),
+            AppEntryOf("alpha", "Alpha", "ping"),
+            AppEntryOf("beta", "Beta", "export"),
         ];
 
         await using var os = TestHost.Local();
-        Assert.Empty(AgentTools.Operations(null, os.Proxies, "local/conversations/main", [], manifests));
-        Assert.Empty(AgentTools.Operations(null, os.Proxies, "local/conversations/main", ["   ", ""], manifests));
+        Assert.Empty(AgentTools.Operations(null, os.Proxies, "local/conversations/main", [], entries));
+        Assert.Empty(AgentTools.Operations(null, os.Proxies, "local/conversations/main", ["   ", ""], entries));
     }
 
     [Fact]
     public async Task OperationsNormalizesAppPathsAndPrefixesCaseInsensitivelyWithoutDuplicates()
     {
-        ComponentManifest[] manifests =
+        AppOperationsEntry[] entries =
         [
-            AppManifestOf("alpha", "Alpha", "ping"),
-            AppManifestOf("beta", "Beta", "export"),
+            AppEntryOf("alpha", "Alpha", "ping"),
+            AppEntryOf("beta", "Beta", "export"),
         ];
 
         await using var os = TestHost.Local();
@@ -81,7 +82,7 @@ public sealed class AgentToolsOperationsFacts
             proxies: os.Proxies,
             conversation: "local/conversations/main",
             appIds: ["local/apps/ALPHA", "app.alpha", "apps/Beta", "beta"],
-            manifests: manifests);
+            entries: entries);
 
         Assert.Equal(["alpha_ping", "beta_export"], tools.Select(static t => t.Name).ToArray());
     }
@@ -90,9 +91,12 @@ public sealed class AgentToolsOperationsFacts
     public async Task AgentTurnLoopExposesOpenAppOperationsAndDropsThemWhenAppCloses()
     {
         // Register isolated synthetic manifests for this test so it never depends on host app assemblies.
-        ComponentManifests.Register(AppManifestOf("slice6-open-app", "Open Probe", "refresh"));
-        ComponentManifests.Register(AppManifestOf("slice6-closed-app", "Closed Probe", "secret"));
-        ComponentManifests.Register(AppManifestOf("slice6-always-app", "Always Probe", "status"));
+        var openEntry = AppEntryOf("slice6-open-app", "Open Probe", "refresh");
+        var closedEntry = AppEntryOf("slice6-closed-app", "Closed Probe", "secret");
+        var alwaysEntry = AppEntryOf("slice6-always-app", "Always Probe", "status");
+        ScreenOperationsCatalog.Register(openEntry.Id, openEntry.Title, openEntry.Operations);
+        ScreenOperationsCatalog.Register(closedEntry.Id, closedEntry.Title, closedEntry.Operations);
+        ScreenOperationsCatalog.Register(alwaysEntry.Id, alwaysEntry.Title, alwaysEntry.Operations);
 
         await using var os = TestHost.Local();
         os.Register<FakeWorkspace>();

@@ -422,7 +422,7 @@ public sealed class WebSearchFacts
             => Task.FromResult(key);
     }
 
-    private sealed class StubWebIntegrations(string? apiKey) : IModuleIntegrations<WebModule>, IIntegrationHandle
+    private sealed class StubWebIntegrations(string? apiKey) : IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, IIntegrationHandle
     {
         public string IntegrationId => "web";
 

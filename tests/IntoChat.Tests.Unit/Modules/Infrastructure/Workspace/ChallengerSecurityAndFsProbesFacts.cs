@@ -129,7 +129,7 @@ public sealed class ChallengerSecurityAndFsProbesFacts : IDisposable
         var services = new ServiceCollection();
         HostEdgeModule.ConfigureServices(services, new ConfigurationBuilder().Build());
         _ = services.AddSingleton<IConsentedFolderRootProvider>(new FixedRootsProvider(roots));
-        return TestHost.Local(options => options.Services = services.BuildServiceProvider()).Register(typeof(HostEdgeModule).Assembly);
+        return TestHost.Local(options => options.Services = services.BuildServiceProvider()).Register(typeof(IntoChat.Modules.Infrastructure.InfrastructureModule).Assembly);
     }
 
     private static bool TryCreateJunction(string linkPath, string targetPath)

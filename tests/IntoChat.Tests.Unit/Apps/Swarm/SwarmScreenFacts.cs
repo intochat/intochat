@@ -16,7 +16,7 @@ public sealed class SwarmScreenFacts
     public async Task SwarmScreen_RendersAllFourTabs_WithOrchestrationsTasksAndGraph()
     {
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<OrchestratorNeuron>();
         os.Register<SwarmScreenNeuron>();
 
@@ -57,7 +57,7 @@ public sealed class SwarmScreenFacts
     public async Task SwarmScreen_WhenIdle_ShowsCalmEmptyState()
     {
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<OrchestratorNeuron>();
         os.Register<SwarmScreenNeuron>();
 
@@ -74,7 +74,7 @@ public sealed class SwarmScreenFacts
     public async Task SwarmScreen_WithActiveOrchestration_ShowsLiveInOverview()
     {
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        os.Register(typeof(IntoChat.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<OrchestratorNeuron>();
         os.Register<SwarmScreenNeuron>();
 

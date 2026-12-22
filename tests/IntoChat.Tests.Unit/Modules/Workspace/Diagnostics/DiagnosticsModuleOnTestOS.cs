@@ -3,24 +3,24 @@ using DigitalBrain;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.Host.Configuration;
+using IntoChat.Host.Modules;
 using IntoChat.Kernel;
 using IntoChat.Modules.Apps.Debugger;
 using IntoChat.Modules.Apps.Trace;
-using IntoChat.Modules.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.Apps.Tests.Unit;
 
 // The debugger reads and the trace reader left the catalog as they were: the same two stateless neuron types under the same
 // contracts, hosted wherever the catalog (`apps`) is hosted.
-public sealed class DiagnosticsModuleOnTestOS : ModuleOnTestHostFacts<DiagnosticsModule>
+public sealed class DiagnosticsModuleOnTestOS
 {
     private static readonly BrainId Owner = new("owner");
 
     [Fact]
     public void TheNeuronsKeepTheirTypeIdsAndKeys()
     {
-        var neurons = typeof(DiagnosticsModule).Assembly.GetTypes()
+        var neurons = typeof(WorkspaceModule).Assembly.GetTypes()
             .Select(type => (Type: type, Neuron: type.GetCustomAttribute<NeuronAttribute>(false)))
             .Where(pair => pair.Neuron is not null)
             .Select(pair => $"{pair.Neuron!.Type}|{pair.Type.IsDefined(typeof(StatelessNeuronAttribute), false)}|{pair.Type.FullName}")
@@ -43,16 +43,15 @@ public sealed class DiagnosticsModuleOnTestOS : ModuleOnTestHostFacts<Diagnostic
     [Fact]
     public void TheModuleIsOnWhereverTheCatalogIs()
     {
-        var diagnostics = Assert.Single(OperatingSystemModules.Modules, module => module.Id.ToString() == "diagnostics");
-        var catalog = Assert.Single(OperatingSystemModules.Modules, module => module.Id.ToString() == "apps");
+        var workspace = Assert.Single(OperatingSystemModules.Modules, module => module.Id.ToString() == "workspace");
 
-        Assert.Equal(typeof(DiagnosticsModule), diagnostics.Type);
-        Assert.True(OperatingSystemModules.DeclaresModule(diagnostics.Type.Assembly));
-        Assert.Equal(catalog.RequiresContainer, diagnostics.RequiresContainer);
-        Assert.Contains(OperatingSystemModules.InProcessModules, module => module.Type == typeof(DiagnosticsModule));
+        Assert.Equal(typeof(WorkspaceModule), workspace.ModuleType);
+        Assert.True(workspace.OwnsId("diagnostics"));
+        Assert.True(workspace.OwnsId("apps"));
+        Assert.True(OperatingSystemModules.DeclaresModule(workspace.ModuleType.Assembly));
+        Assert.Contains(OperatingSystemModules.InProcessModules, module => module.ModuleType == typeof(WorkspaceModule));
         foreach (var topology in (string[])[IntoChatOSNames.TopologyLocal, IntoChatOSNames.TopologyLocalCloud, IntoChatOSNames.TopologyCloud])
         {
-            Assert.Equal(catalog.LoadsUnder(topology), diagnostics.LoadsUnder(topology));
             Assert.DoesNotContain(LocalRunDefaults.EnabledKey("diagnostics"), LocalRunDefaults.For(topology).Keys);
             Assert.DoesNotContain(LocalRunDefaults.EnabledKey("apps"), LocalRunDefaults.For(topology).Keys);
         }
@@ -63,9 +62,9 @@ public sealed class DiagnosticsModuleOnTestOS : ModuleOnTestHostFacts<Diagnostic
     [Fact]
     public async Task TheTopologyListsTheCompiledAppsTheCatalogOffers()
     {
-        var registrations = new[] { new CompiledAppsRegistration(typeof(IntoChat.Apps.Settings.SettingsApp).Assembly) };
-        ICompiledApps offered = new CompiledAppsList(registrations);
-        var expected = registrations.Select(registration => registration.Assembly).Append(typeof(AppsModule).Assembly).Distinct()
+        var inventory = new ModuleInventory([IntoChat.Apps.ShellModule.Descriptor]);
+        ICompiledApps offered = new CompiledAppsList(inventory);
+        var expected = inventory.ModuleAssemblies().Append(typeof(WorkspaceModule).Assembly).Distinct()
             .SelectMany(CompiledApps.Of)
             .Where(compiled => !ShippedApps.Services.Contains(compiled.Bundle.Name))
             .Select(compiled => new BrainTopologyNode(

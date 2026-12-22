@@ -10,9 +10,9 @@ namespace IntoChat.Modules.Google.Auth.Tests.Unit;
 public sealed class GooglePriceListFacts
 {
     [Theory]
-    [InlineData(typeof(GoogleAuthModule))]
-    [InlineData(typeof(GmailModule))]
-    [InlineData(typeof(DriveModule))]
+    [InlineData(typeof(GoogleAuthHosting))]
+    [InlineData(typeof(GmailHosting))]
+    [InlineData(typeof(DriveHosting))]
     public void TheDeclaredPriceListKeepsUnknownProviderPricesDistinctFromZero(Type module)
     {
         var services = new ServiceCollection();

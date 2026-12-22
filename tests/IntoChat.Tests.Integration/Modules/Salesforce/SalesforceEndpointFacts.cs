@@ -6,14 +6,14 @@ public sealed class SalesforceEndpointFacts
 {
     [Fact]
     public void TheModuleMapsNoRoutesBecauseLoginAndCallbackAreThePlatforms()
-        => Assert.False(typeof(IHttpModule).IsAssignableFrom(typeof(SalesforceModule)));
+        => Assert.False(typeof(IHttpModule).IsAssignableFrom(typeof(SalesforceHosting)));
 
     [Fact]
     public void TheOrgOAuthMethodReadsItsClientFromTheDeclaredSalesforceIntegration()
     {
-        var connector = Assert.Single(SalesforceModule.Connectors);
+        var connector = Assert.Single(SalesforceHosting.Connectors);
         var method = Assert.Single(connector.OAuthMethods);
-        var integration = SalesforceModule.Integration;
+        var integration = SalesforceHosting.Integration;
         Assert.Equal(integration.Id, method.IntegrationId);
 
         Assert.Contains(method.Id, connector.AuthMethods);
@@ -33,6 +33,6 @@ public sealed class SalesforceEndpointFacts
         Assert.Equal(options.McpEndpoint, options.ResolveMcpEndpoint());
         options.McpEndpoint = new("http://example.com/mcp");
         Assert.Throws<InvalidOperationException>(options.ResolveMcpEndpoint);
-        Assert.Equal(SalesforceModule.DefaultMcpEndpoint, new SalesforceModuleOptions().ResolveMcpEndpoint());
+        Assert.Equal(SalesforceHosting.DefaultMcpEndpoint, new SalesforceModuleOptions().ResolveMcpEndpoint());
     }
 }

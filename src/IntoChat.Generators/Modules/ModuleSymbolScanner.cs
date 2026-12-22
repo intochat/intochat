@@ -64,15 +64,15 @@ internal static class ModuleSymbolScanner
         List<string> signalTypes,
         List<INamedTypeSymbol> moduleSymbols)
     {
-        if (type.TypeKind != TypeKind.Class || type.IsAbstract || type.IsStatic || type.Arity != 0)
+        if (type.TypeKind != TypeKind.Class || type.IsAbstract || type.IsStatic || type.Arity != 0
+            || !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
         {
             return;
         }
 
         if (iModule is not null && moduleAttr is not null
             && ImplementsInterface(type, iModule)
-            && OsSymbolHelpers.HasAttribute(type, moduleAttr)
-            && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+            && OsSymbolHelpers.HasAttribute(type, moduleAttr))
         {
             moduleSymbols.Add(type);
         }

@@ -13,7 +13,7 @@ public sealed class CompiledProgramCheckFacts
     private static readonly BrainId Owner = new("owner");
 
     private static FeatureCatalog Catalog()
-        => new([typeof(AppsModule).Assembly, typeof(IntoChat.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly]);
+        => new([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(IntoChat.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Studios.StudiosModule).Assembly]);
 
     private static TestHost Os(bool hosted)
     {
@@ -187,7 +187,7 @@ public sealed class CompiledProgramCheckFacts
         using var person = Person();
         await using var os = Os(hosted);
         var compiled = CompiledApps.Of(typeof(IntoChat.Apps.Settings.SettingsApp).Assembly)
-            .Concat(CompiledApps.Of(typeof(AppsModule).Assembly))
+            .Concat(CompiledApps.Of(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly))
             .Where(app => !string.IsNullOrWhiteSpace(app.Bundle.CompiledType))
             .ToArray();
         Assert.NotEmpty(compiled);

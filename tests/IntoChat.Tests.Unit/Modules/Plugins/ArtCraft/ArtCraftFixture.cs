@@ -15,7 +15,7 @@ public sealed partial class ArtCraftFixture : IAsyncDisposable
         var services = new ServiceCollection();
         ConfigureBoth(services);
         var os = TestHost.Local(options => options.Services = services.BuildServiceProvider());
-        os.Register(typeof(ArtCraftModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly);
         return os;
     }
 

@@ -131,7 +131,7 @@ public sealed class OrleansAppFacts
         using var person = EnterPerson();
         await using var services = TestUiStateGraphExplorer.Services();
         await using var os = TestHost.Local(o => o.Services = services);
-        os.Register(typeof(UiModule).Assembly);
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<AgentContextNeuron>();
         os.Register<UiIntrospectorNeuron>();
 

@@ -4,7 +4,7 @@ using IntoChat.Neurons;
 using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Modules.AI.Agents.Context;
-using IntoChat.Modules.Flutter;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Flutter.Workspace;
 using IntoChat.Tests;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,20 +37,17 @@ public sealed class IntrospectSiloPanel : Screen<IntrospectSiloState>
 }
 
 [Module("test-introspect-screens")]
-public sealed class IntrospectScreensModule : IntoChat.Modules.Module
-{
-    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
-}
+public sealed partial class IntrospectScreensModule : IntoChat.Modules.IModule;
 
 public sealed class IntrospectorScreensFixture : BothRuntimesFixture
 {
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule), typeof(FlutterModule), typeof(IntrospectScreensModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule), typeof(WorkspaceModule), typeof(IntrospectScreensModule)];
 
     protected override void ConfigureSilo(IServiceCollection services)
     {
         services.AddJournalPayloads(typeof(IUiIntrospector).Assembly);
         services.AddJournalPayloads(typeof(AIModule).Assembly);
-        services.AddJournalPayloads(typeof(FlutterModule).Assembly);
+        services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
         services.AddJournalPayloads(typeof(IWorkspace).Assembly);
     }
 }

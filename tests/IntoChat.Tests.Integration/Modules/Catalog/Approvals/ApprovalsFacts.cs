@@ -12,10 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Modules.Apps.Tests.Integration.Approvals;
 
 [IntoChat.Modules.Module("test.approvals-facts")]
-public sealed class ApprovalsFactsModule : IntoChat.Modules.Module
-{
-    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
-}
+public sealed partial class ApprovalsFactsModule : IntoChat.Modules.IModule;
 
 // Raises confirmation plans as the storage gate and the installs neuron do.
 public interface IPlanRaiser
@@ -84,7 +81,7 @@ public sealed class ApprovalsFacts
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(AppsModule).Assembly);
+            services.AddJournalPayloads(typeof(WorkspaceModule).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<ISynapseHost, StagedHost>();

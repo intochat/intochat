@@ -8,7 +8,7 @@ public sealed class McpFixture : BothRuntimesFixture
 {
     public static TheoryData<NeuronRuntimeKind> Kinds => NeuronRuntimeKinds.Both;
 
-    protected override IReadOnlyList<Type> Modules { get; } = [typeof(McpModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(IntoChat.Modules.Plugins.PluginsModule)];
 
     // The neuron's [Signal] records live in the contracts assembly.
     protected override void ConfigureSilo(IServiceCollection services) => services.AddJournalPayloads(typeof(IMcpToolConnection).Assembly);

@@ -99,8 +99,8 @@ public sealed class PassengerIdeMcpIntegrationFacts
         var compiled = new CompiledTypes(
         [
             typeof(AIModule).Assembly,
-            typeof(AppsModule).Assembly,
-            typeof(McpModule).Assembly,
+            typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly,
+            typeof(IntoChat.Modules.Plugins.PluginsModule).Assembly,
             typeof(IMcpToolConnection).Assembly,
         ]);
         var observer = new LocalBrainObserver(os, compiled.Entries);

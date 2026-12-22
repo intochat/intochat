@@ -6,5 +6,5 @@ namespace IntoChat.Tests.Integration.Apps;
 
 public sealed class FlagshipAppsRuntimeFixture : BothRuntimesFixture
 {
-    protected override IReadOnlyList<Type> Modules { get; } = [.. CatalogFamily.Modules, typeof(ShippedShellAppsModule), typeof(IntoChat.Modules.UI.UiModule)];
+    protected override IReadOnlyList<Type> Modules { get; } = [.. CatalogFamily.Modules, typeof(ShellModule)];
 }

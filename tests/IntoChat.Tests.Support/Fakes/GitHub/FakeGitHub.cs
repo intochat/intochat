@@ -30,7 +30,7 @@ public enum WebhookDeliveryResult
 /// plus real HMAC-SHA256 webhook delivery through the hooks route's <see cref="GitHubHookReceiver"/> on both TestOS and Silo:
 /// the App's own webhook (/hooks/github/app), and the repository webhooks connections create through <see cref="IGitHubHookApi"/>.
 /// </summary>
-public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGitHubInstallationVerifier, IModuleIntegrations<GitHubModule>, IGitHubHookApi
+public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGitHubInstallationVerifier, IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, IGitHubHookApi
 {
     private readonly Dictionary<long, (string Repository, Uri Url, string Secret)> _repositoryHooks = [];
     private readonly List<(long HookId, DateTimeOffset Since)> _redeliveries = [];
@@ -292,7 +292,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         await runtime.SeedState(connId, stateJson, ct).ConfigureAwait(false);
 
         var indexId = IntoChat.Contracts.PlainNeuronContracts.IdOf(typeof(IGitHubRepositoryIndex), IGitHubRepositoryIndex.Key(installationId));
-        using (runtime.Edge.Enter(runtime.Edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
+        using (runtime.Edge.Enter(runtime.Edge.Module(GitHubHosting.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
         {
             await runtime.Get<IGitHubRepositoryIndex>(indexId).Add(fullKey).ConfigureAwait(false);
         }
@@ -843,7 +843,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     {
     }
 
-    IIntegrationHandle IModuleIntegrations<GitHubModule>.Get(string integrationId)
+    IIntegrationHandle IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>.Get(string integrationId)
         => new FakeIntegrationHandle(this, integrationId);
 
     private SeededRepository EnsureRepositoryLocked(string slug)

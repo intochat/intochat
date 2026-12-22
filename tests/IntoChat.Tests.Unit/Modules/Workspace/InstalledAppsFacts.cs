@@ -108,7 +108,7 @@ public sealed class InstalledAppsFacts
             IntoChat.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(FigCraftStudioScreen).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
 
         var brainId = new BrainId("local");
         var (notesAppProxy, notesApp) = FakeAppProxy.Create(SnapshotFor("notes", new AppManifest(
@@ -138,7 +138,7 @@ public sealed class InstalledAppsFacts
         var headlessKey = IntoChat.Host.Primitives.AppRef.Of(brainId, "bg-sync").Key;
         var inoKey = IntoChat.Host.Primitives.AppRef.Of(brainId, "ino").Key;
 
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(FigCraftStudioScreen).Assembly]);
+        var catalog = new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(SettingsApp).Assembly, typeof(FigCraftStudioScreen).Assembly]);
         var proxies = new FakeNeuronProxies(new Dictionary<string, IApp>(StringComparer.Ordinal)
         {
             [notesKey] = notesAppProxy,

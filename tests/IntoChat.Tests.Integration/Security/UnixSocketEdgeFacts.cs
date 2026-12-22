@@ -342,7 +342,7 @@ public sealed class UnixSocketEdgeFacts
 
                 LocalRunDefaults.Apply(kernelBuilder.Configuration);
                 KernelHost.ConfigureSovereignUnixSocketKestrel(kernelBuilder, IntoChatOSNames.TopologySovereign);
-                OsModule[] modules = [.. OperatingSystemModules.InProcessModules];
+                IntoChat.Modules.ModuleDescriptor[] modules = [.. OperatingSystemModules.InProcessModules];
                 kernelBuilder.AddIntoChatOSServer(server => server.AddOperatingSystem(modules));
 
                 kernelApp = kernelBuilder.Build();

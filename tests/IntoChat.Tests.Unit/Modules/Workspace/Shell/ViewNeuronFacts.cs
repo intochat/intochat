@@ -27,7 +27,7 @@ public sealed class ViewNeuronFacts
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static TestHost Started() => TestHost.Local().Register(typeof(FlutterModule).Assembly);
+    private static TestHost Started() => TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
 
     [Fact]
     public async Task PublishStoresTheViewVerbatim()

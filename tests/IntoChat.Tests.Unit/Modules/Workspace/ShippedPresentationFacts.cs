@@ -10,11 +10,11 @@ public sealed class ShippedPresentationFacts
     private static FeatureCatalog CreateCatalog()
         => new(
         [
-            typeof(AppsModule).Assembly,
+            typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly,
             typeof(IntoChat.Apps.Settings.SettingsApp).Assembly,
-            typeof(IntoChat.Markdraw.MarkdrawModule).Assembly,
-            typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly,
-            typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly,
+            typeof(IntoChat.Studios.StudiosModule).Assembly,
+            typeof(IntoChat.Studios.StudiosModule).Assembly,
+            typeof(IntoChat.Studios.StudiosModule).Assembly,
         ]);
 
     [Fact]

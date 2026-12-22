@@ -5,7 +5,7 @@ public sealed class ShellAppFacts
     [Fact]
     public void ModuleListNamesTheAppsModuleAndNoSecretFields()
     {
-        _ = typeof(AppsModule);
+        _ = typeof(IntoChat.Modules.Apps.WorkspaceModule);
         var rows = InstalledModulesNeuron.ListModules();
         var apps = Assert.Single(rows, row => row.Id == "apps");
         Assert.Equal(nameof(AppsModule), apps.Name);

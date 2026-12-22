@@ -31,7 +31,7 @@ public sealed class ScreenDirectorySlotFacts
     public async Task A_slot_child_is_read_in_place_and_acted_on_by_its_key_path()
     {
         using var person = IntoChat.Tests.TestEdge.Authority.Enter(IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
-        await using var os = TestHost.Local().Register(typeof(FlutterModule).Assembly);
+        await using var os = TestHost.Local().Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly);
         os.Register<SlotDemoApp>().Register<ChatThreadNeuron>();
         var app = new NeuronId(Brain, "app.slotdemo", "default");
         await os.Activate(app);

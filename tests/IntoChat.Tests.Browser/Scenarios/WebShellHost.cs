@@ -66,7 +66,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
         try
         {
             var bundle = await WebBundle.Ensure(TestHome.RepoRoot(), "apps/gallery/view");
-            IntoChat.Host.Modules.OsModule.InitializeConfigurationRoot();
+            IntoChat.Modules.ModuleDescriptorBinding.InitializeConfigurationRoot();
             var originPort = WebShellOrigin.FreePort();
             Origin = $"http://127.0.0.1:{originPort}";
             var aspireDashboardUrl = $"{Origin}/aspire-dashboard-stub";
@@ -82,7 +82,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
             ];
             args.AddRange(DefaultDisabledModules.Select(module => $"--{ModuleConfiguration.ModuleSection(module)}:Enabled=false"));
 
-            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_OS_AppHost>([.. args]);
+            _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_AppHost>([.. args]);
             _builder.RemoveResources<QdrantResource>();
             _builder.RemoveResources<LiveKitResource>();
             if (_builder.Resources.OfType<ProjectResource>().FirstOrDefault(r => r.Name == "os") is { } kernelResource)

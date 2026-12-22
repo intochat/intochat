@@ -97,7 +97,7 @@ public static class OsFakes
             .Add<IGitHubRepositorySource, FakeGitHub>(github)
             .Add<IGitHubUserAccess, FakeGitHub>(github)
             .Add<IGitHubInstallationVerifier, FakeGitHub>(github)
-            .Add<IModuleIntegrations<GitHubModule>, FakeGitHub>(github)
+            .Add<IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>, FakeGitHub>(github)
             .Add<IGitHubHookApi, FakeGitHub>(github)
             .Configure(services =>
             {
@@ -125,11 +125,7 @@ public static class OsFakes
         return fakes.Configure(services =>
         {
             services.AddLogging();
-            services.AddSingleton(new CompiledAppsRegistration(typeof(IntoChat.Apps.ShippedShellAppsModule).Assembly));
-            foreach (var componentAssembly in OperatingSystemModules.ComponentAssemblies)
-            {
-                services.AddSingleton(new CompiledAppsRegistration(componentAssembly));
-            }
+            services.TryAddSingleton(new IntoChat.Host.Modules.ModuleInventory(OperatingSystemModules.Modules));
             services.TryAddSingleton(FeatureCatalog.From);
             services.TryAddSingleton<FeatureLoader>();
             services.TryAddSingleton<MarketplaceView>();
@@ -287,7 +283,7 @@ public static class OsFakes
         private static readonly BrainType[] HostedTypes = new CompiledTypes(
             new ModuleInventory(OperatingSystemModules.Modules),
             [],
-            [typeof(IntoChat.Apps.ShippedShellAppsModule).Assembly, .. OperatingSystemModules.ComponentAssemblies]).Entries;
+            [typeof(IntoChat.Apps.ShellModule).Assembly, .. OperatingSystemModules.ComponentAssemblies]).Entries;
 
         public Task<BrainType[]> Types(CancellationToken cancellationToken = default)
         {

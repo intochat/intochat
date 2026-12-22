@@ -41,7 +41,7 @@ public sealed class MarketplaceAuthorizationFacts
     private static (ServiceProvider Services, TestHost Os, IMarketplace Marketplace) CreateHarness()
     {
         var services = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
             .AddSingleton(new ShippedSkillRegistration(CreativeStudioSkill.Bundle))
             .BuildServiceProvider();
 
@@ -236,7 +236,7 @@ public sealed class MarketplaceAuthorizationFacts
     public async Task MarketplaceWriteGuard_BlocksReservedExperienceWritesForNonKernelNonModuleCallers()
     {
         RuntimeProtocol.Register(MarketplaceContractsJson.Default);
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly]);
+        var catalog = new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]);
         var ambient = new MutableCallerAmbient();
         var sp = new ServiceCollection()
             .AddSingleton<ICallerAmbient>(ambient)
