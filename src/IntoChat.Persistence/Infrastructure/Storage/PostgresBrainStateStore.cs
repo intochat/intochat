@@ -8,12 +8,20 @@ namespace IntoChat.Modules.Infrastructure.Storage;
 public sealed partial class PostgresBrainStateStore : IBrainStateStore, ISyncKeyRingStore, IAsyncDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
+    private readonly bool _ownsDataSource;
     private int _schemaReady;
 
     public PostgresBrainStateStore(string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         _dataSource = NpgsqlDataSource.Create(connectionString);
+        _ownsDataSource = true;
+    }
+
+    public PostgresBrainStateStore(NpgsqlDataSource dataSource)
+    {
+        _dataSource = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
+        _ownsDataSource = false;
     }
 
     public async ValueTask<StoredStateRecord?> ReadRecordAsync(
@@ -107,5 +115,5 @@ public sealed partial class PostgresBrainStateStore : IBrainStateStore, ISyncKey
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
-    public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
+    public ValueTask DisposeAsync() => _ownsDataSource ? _dataSource.DisposeAsync() : ValueTask.CompletedTask;
 }

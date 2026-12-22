@@ -9,9 +9,16 @@ public static class OrleansPostgresSchemaInitializer
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await EnsureOrleansAndDigitalBrainSchemaAsync(dataSource, ct).ConfigureAwait(false);
+    }
 
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(ct);
+    public static async Task EnsureOrleansAndDigitalBrainSchemaAsync(
+        NpgsqlDataSource dataSource,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+        await using var connection = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
 
         await ExecuteDdlAsync(connection, OrleansPostgresSchemaSql.CoreTablesDdl, ct);
         await ExecuteDdlAsync(connection, OrleansPostgresSchemaSql.PostgresFunctionsDdl, ct);

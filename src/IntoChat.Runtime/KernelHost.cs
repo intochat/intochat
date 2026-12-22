@@ -135,7 +135,7 @@ public static class KernelHost
             _ = server.AddOperatingSystem(catalog);
             configureServer?.Invoke(server, builder.Configuration);
         });
-        _ = builder.Services.AddSingleton<LocalPgliteInfraProvider>();
+        _ = builder.Services.AddSingleton<EmbeddedPostgresInfraProvider>();
         builder.Services.TryAddSingleton<IMeshSettingsPort, KernelMeshSettingsPort>();
         if (!IntoChatOSNames.IsSovereignTopology(topology))
         {

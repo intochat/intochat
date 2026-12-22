@@ -91,21 +91,41 @@ public sealed partial class PostgresBrainStateStore
         _ = cmd.Parameters.AddWithValue("n", stateName);
     }
 
+    private readonly SemaphoreSlim _schemaGate = new(1, 1);
+
     private async ValueTask EnsureSchemaAsync(CancellationToken ct)
     {
         if (Volatile.Read(ref _schemaReady) == 1) { return; }
-        await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(SchemaSql, conn);
-        _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        _ = Interlocked.Exchange(ref _schemaReady, 1);
+        await _schemaGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _schemaReady) == 1) { return; }
+            await using var conn = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand(SchemaSql, conn);
+            _ = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            Volatile.Write(ref _schemaReady, 1);
+        }
+        finally
+        {
+            _ = _schemaGate.Release();
+        }
     }
 
     private void EnsureSchemaSync()
     {
         if (Volatile.Read(ref _schemaReady) == 1) { return; }
-        using var conn = _dataSource.OpenConnection();
-        using var cmd = new NpgsqlCommand(SchemaSql, conn);
-        _ = cmd.ExecuteNonQuery();
-        _ = Interlocked.Exchange(ref _schemaReady, 1);
+        _schemaGate.Wait();
+        try
+        {
+            if (Volatile.Read(ref _schemaReady) == 1) { return; }
+            using var conn = _dataSource.OpenConnection();
+            using var cmd = new NpgsqlCommand(SchemaSql, conn);
+            _ = cmd.ExecuteNonQuery();
+            Volatile.Write(ref _schemaReady, 1);
+        }
+        finally
+        {
+            _ = _schemaGate.Release();
+        }
     }
 }

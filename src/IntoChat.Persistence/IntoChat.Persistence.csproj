@@ -7,7 +7,7 @@
     <IsIntoChatOSModule>true</IsIntoChatOSModule>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <PackageId>IntoChat.Persistence</PackageId>
-    <Description>Unified Postgres/PGlite Npgsql persistence, single-pool local command gate, versioned migrations, RelateDB graph projection, FastCDC CAS, VFS, and encrypted DeltaEnvelope Mesh/Cloud sync (zero SQLite).</Description>
+    <Description>Unified PostgreSQL 17 Npgsql persistence, local embedded Postgres supervision, versioned migrations, RelateDB graph projection, FastCDC CAS, VFS, and encrypted DeltaEnvelope Mesh/Cloud sync (zero SQLite).</Description>
     <NoWarn>$(NoWarn);CA1812;CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
   <ItemGroup>

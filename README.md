@@ -38,7 +38,7 @@
 IntoChat opens as a chat-first desktop or web window with a conversation pane on one side and an interactive canvas dock on the other. When you or **Ino** (the built-in assistant) open a tool—such as Tasks, GridCraft, Data Studio, Markdraw, or Calculator—its declarative `IntoChat.UI` screen renders in that split-pane dock while staying live-bound to chat signals.
 
 - **Bring Your Own AI Providers + Local Models**: Connect your existing **Claude**, **Codex**, **Gemini**, or **OpenRouter** credentials, or run offline with local **Ollama** models.
-- **Private On-Device Memory**: Conversations, call transcripts, documents, and decisions are stored locally under `~/.intochat` using embedded PostgreSQL (`PGlite` + `pgvector`) and the `RelateDB` property graph.
+- **Private On-Device Memory**: Conversations, call transcripts, documents, and decisions are stored locally under `~/.intochat` using native embedded PostgreSQL 17 (`software/postgres/postgres`) and the `RelateDB` property graph.
 - **Hardware-Backed Secret Custody**: API keys, Git tokens, and signing keys stay inside `hanzhad/pin-vault` and `IntoChat.Custody`. Sandboxed scripts, MCP tools, and containers never receive raw secrets; outbound requests pass through `SlotProxyAuthBridge`, which injects credentials only for allowlisted TLS SNI hostnames.
 - **Owner-Namespaced Software Packages**: Creative studios (`artcraft/gridcraft`, `artcraft/figcraft`, `artcraft/photocraft`, `artcraft/filmcraft`), developer tools (`zaneris/passenger`, `hanzhad/devcontainers`), and first-party apps (`intochat/spaces`, `intochat/calls`, `intochat/memory`, `intochat/tasks`, `intochat/data-studio`) all share one package format under `software/<owner>/<name>/`.
 
@@ -89,7 +89,7 @@ sdk/                               # Public authoring SDK referenced by software
 
 src/                               # Security-bounded OS runtime rings
 ├── IntoChat.Custody               # Ring-0 secrets only: pin-vault bridge, SlotProxyAuthBridge, grants
-├── IntoChat.Persistence           # Unified Npgsql (PGlite / Postgres + pgvector), CAS, DeltaEnvelope sync
+├── IntoChat.Persistence           # Unified Npgsql (Embedded PostgreSQL 17 / Cloud Postgres), CAS, DeltaEnvelope sync
 ├── IntoChat.Provisioning          # Stage-0 bootstrapper, software.lock, ISandboxProvider, MCP supervisor
 ├── IntoChat.BrainHost             # Ino Turn Engine, HopCount circuit breaker, Flight Recorder, ViewHost
 ├── IntoChat.Runtime               # Thin Native-AOT composition root
@@ -97,7 +97,7 @@ src/                               # Security-bounded OS runtime rings
 └── IntoChat.Aspire                # Optional --aspire OTLP adapter & release packager
 
 software/<owner>/<name>/           # 23 owner-namespaced software packages
-├── electric-sql/pglite            # Stage-0 local Postgres + pgvector server
+├── postgres/postgres              # Stage-0 native embedded PostgreSQL 17 engine (zero Docker, zero JS)
 ├── hanzhad/{pin-vault,devcontainers,ci-runners}
 ├── relatedb/relate                # IRelate property graph tailing delta_envelopes
 ├── zaneris/passenger              # Passenger IDE MCP + engineering scripts & synapses
@@ -110,7 +110,7 @@ software/<owner>/<name>/           # 23 owner-namespaced software packages
 
 ### Unified Storage & Encrypted Sync
 
-- **One PostgreSQL Dialect Locally and in Cloud**: IntoChat runs `Npgsql` against `software/electric-sql/pglite` locally (`AF_UNIX` `.s.PGSQL.5432` on Linux/macOS; per-boot `scram-sha-256` loopback on Windows, guarded by a single-pool `SemaphoreSlim` command gate) and managed PostgreSQL in Cloud. Orleans grain state, reminders, `digitalbrain_synapses`, `digitalbrain_stream_cursors`, `tsvector` full-text search, and `pgvector(384)` embeddings share one schema.
+- **One PostgreSQL Dialect Locally and in Cloud**: IntoChat runs `Npgsql` against `software/postgres/postgres` locally (native embedded PostgreSQL 17 binaries per RID with zero Docker and zero JavaScript/Node.js) and managed PostgreSQL in Cloud. Orleans grain state (`AdoNetGrainStorage`), reminders (`AdoNetReminderService`), `digitalbrain_synapses`, `digitalbrain_stream_cursors`, and `delta_envelopes` share one schema.
 - **Single Atomic WAL + Rebuildable Graph Projection**: Postgres `delta_envelopes` is the single crash-recovery commit log. `software/relatedb/relate` (`IRelate`) tails `delta_envelopes` by monotonic `SequenceId` as an idempotent property-graph projection.
 - **FastCDC CAS & Snapshot-Compacted Sync**: Payloads larger than 64 KB, audio segments, and signed `.pe` script assemblies live in `~/.intochat/cas/` addressed by FastCDC `Cid`. Device-to-device Mesh (`:7443`) and Cloud (`/mesh/v1`) replicate periodic `PersonalAeadV2` encrypted snapshots plus tail `delta_envelopes`.
 
@@ -122,7 +122,7 @@ software/<owner>/<name>/           # 23 owner-namespaced software packages
 | **`OsNativeSandbox`** *(Zero-Docker Default)* | Confined child process via Windows `AppContainer` + `JobObject`, macOS Seatbelt, or Linux `Landlock` + namespaces, scoped to the active worktree. | Loopback to `SlotProxyAuthBridge` only; no access to `~/.ssh`, `~/.aws`, or `~/.intochat/custody`. | `zaneris/passenger`, `artcraft/*`, `intochat/browser` on laptops without Docker. |
 | **`DevContainer`** *(Full Rootfs Isolation)* | OCI container slot managed by `hanzhad/devcontainers` with pinned Linux rootfs and worktree bind-mount. | Egress strictly via `SlotProxyAuthBridge` with per-secret TLS SNI allowlisting. | Autonomous multi-branch coding, `hanzhad/ci-runners`, `qdrant/qdrant`. |
 | **`HostReadOnly`** | Read-only filesystem access to an explicitly selected folder; write/exec MCP tools rejected at the dispatcher. | Loopback MCP transport only. | Fallback code inspection when neither `DevContainer` nor `OsNativeSandbox` is available. |
-| **`HostTrusted`** | Direct host execution permitted only for root-signed Stage-0 infrastructure or explicit owner elevation. | Managed by `IntoChat.Custody`. | `hanzhad/pin-vault`, `electric-sql/pglite`, `relatedb/relate`. |
+| **`HostTrusted`** | Direct host execution permitted only for root-signed Stage-0 infrastructure or explicit owner elevation. | Managed by `IntoChat.Custody`. | `hanzhad/pin-vault`, `postgres/postgres`, `relatedb/relate`. |
 
 ---
 

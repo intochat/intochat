@@ -16,8 +16,8 @@
   ],
   "requires": [
     {
-      "owner": "electric-sql",
-      "name": "pglite"
+      "owner": "postgres",
+      "name": "postgres"
     },
     {
       "owner": "relatedb",
