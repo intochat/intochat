@@ -12,7 +12,6 @@ using Polly;
 namespace IntoChat.OS.Modules.Apps.Routing;
 
 internal sealed partial class AppMenuHost(
-    DigitalBrain.Kernel.IClusterListeners listeners,
     IServiceProvider plain,
     ILogger<AppMenuHost> logger) : BackgroundService
 {
@@ -20,33 +19,37 @@ internal sealed partial class AppMenuHost(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (plain.GetService<DigitalBrain.IBrain>() is not { } brain) { return; }
         var changes = Channel.CreateBounded<(string Key, string Version)>(new BoundedChannelOptions(256)
         {
             SingleReader = true,
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.DropOldest,
         });
-        var listening = await TryListen(changes.Writer);
-        if (listening is null) { return; }
-        await using var _ = listening;
-        await foreach (var (key, version) in changes.Reader.ReadAllAsync(stoppingToken))
+        var pump = PumpChangesAsync(brain, changes.Writer, stoppingToken);
+        await foreach (var (key, version) in changes.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
         {
-            try { await Refresh(key, version, stoppingToken); }
+            try { await Refresh(key, version, stoppingToken).ConfigureAwait(false); }
             catch (Exception error) when (error is not OperationCanceledException) { LogApplyFailed(logger, error, key); }
         }
+        await pump.ConfigureAwait(false);
     }
 
-    private async Task<IAsyncDisposable?> TryListen(ChannelWriter<(string Key, string Version)> writer)
+    private static async Task PumpChangesAsync(
+        DigitalBrain.IBrain brain, ChannelWriter<(string Key, string Version)> writer, CancellationToken ct)
     {
         try
         {
-            return await listeners.Listen<AppChanged>(nameof(AppMenuHost), (publisher, change, _) =>
+            await foreach (var impulse in brain.On<AppChanged>(ct).ConfigureAwait(false))
             {
-                writer.TryWrite(($"{publisher.Brain.Value}/{publisher.Key}", change.Version));
-                return Task.CompletedTask;
-            });
+                if (impulse.Source is { } publisher)
+                {
+                    writer.TryWrite(($"{publisher.Brain.Value}/{publisher.Key}", impulse.Signal.Version));
+                }
+            }
         }
-        catch (ArgumentException) { return null; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally { writer.TryComplete(); }
     }
 
     private async Task Refresh(string key, string version, CancellationToken cancellationToken)

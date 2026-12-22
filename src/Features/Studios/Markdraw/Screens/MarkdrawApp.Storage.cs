@@ -13,7 +13,7 @@ public sealed partial class MarkdrawApp
         get
         {
             var type = DefaultNeuronTypeAttribute.Of(typeof(IWorkspaceFiles));
-            return type is not null && Context.ClassOf(type) is not null ? Brain.Get<IWorkspaceFiles>(WorkspaceFilesDefaults.Key) : null;
+            return type is not null && Context.ClassOf(type) is not null ? Get<IWorkspaceFiles>(WorkspaceFilesDefaults.Key) : null;
         }
     }
 

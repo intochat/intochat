@@ -66,7 +66,7 @@ public sealed partial class ToolCapabilitySource(
         {
             try
             {
-                var tools = (IToolSource)SiloNeurons.Get(plain!, contract, instance.Key);
+                var tools = (IToolSource)SiloNeurons.Get(plain!, contract, PlainNeuronContracts.IdOf(contract, instance.Key));
                 var set = await tools.Tools(ct).WaitAsync(ct);
                 capabilities.AddRange(set.Tools.Take(MaxTools).Select(tool => Capability(instance.Key, source.Name, set.Title, tool)));
             }

@@ -197,7 +197,7 @@ public sealed class StorageContentEndpointFacts
 
         var approved = host.Book.Park("b1", StorageContentHost.Key, host.Storage.Inner.Root, "notes.txt");
         host.Book.MarkStarted(approved.PlanId);
-        Assert.True(host.Book.Approve(approved.PlanId, AmbientCallerScope.LocalOwner));
+        Assert.True(host.Book.Approve(approved.PlanId, DigitalBrain.Testing.TestCallers.Owner()));
         var ticket = await host.Ticket(folder, "notes.txt", approved.PlanId);
         using var mismatch = host.Upload(host.Content(folder, "other.txt"), ticket, "z"u8.ToArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.SendAsync(mismatch, TestContext.Current.CancellationToken)).StatusCode);

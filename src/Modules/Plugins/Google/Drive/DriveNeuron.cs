@@ -9,7 +9,6 @@ using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.Google.Auth;
 using IntoChat.OS.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.DependencyInjection;

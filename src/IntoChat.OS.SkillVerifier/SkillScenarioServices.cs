@@ -8,7 +8,6 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
-using DigitalBrain.Runtime.Synapses;
 using DigitalBrain.Scripting;
 using DigitalBrain.Testing;
 using IntoChat.OS.Host.Configuration;
@@ -52,7 +51,6 @@ internal static class SkillScenarioServices
 
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
-        RoslynModule.ConfigureServices(services, config);
         ReplaceTestOverrides(services, box);
         return services.BuildServiceProvider();
     }
@@ -71,7 +69,6 @@ internal static class SkillScenarioServices
         services.AddSingleton(_ => CreateNeuronSurface(box));
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance);
-        services.AddSingleton<ISimulatedScriptRunner>(new SimulationScriptRunner());
         services.AddSingleton(new ConversationDefaults("ino"));
         services.TryAddSingleton(TimeProvider.System);
     }

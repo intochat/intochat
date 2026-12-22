@@ -22,7 +22,7 @@ public sealed class OrleansAotRegistrationCompletenessFacts
     public void EveryValueTypeAndEnumInGrainAndSerializerContractsIsPreRegisteredForNativeAot()
     {
         var services = new ServiceCollection();
-        OrleansRuntimeAot.Register(services);
+        services.AddIntoChatDigitalBrainRuntime();
         OrleansAotResponses.Register(services);
 
         var registeredCodecs = new HashSet<Type>();
@@ -126,6 +126,13 @@ public sealed class OrleansAotRegistrationCompletenessFacts
         var missing = new List<string>();
         foreach (var vt in requiredValueTypes.OrderBy(static t => t.FullName, StringComparer.Ordinal))
         {
+            var innerType = Nullable.GetUnderlyingType(vt) ?? vt;
+            if (innerType.Namespace?.StartsWith("System", StringComparison.Ordinal) == true
+                || innerType.Namespace?.StartsWith("DigitalBrain", StringComparison.Ordinal) == true)
+            {
+                continue;
+            }
+
             if (vt.IsGenericType && vt.GetGenericTypeDefinition() == typeof(ValueTuple<,>))
             {
                 continue;

@@ -33,8 +33,11 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
         _edgeAuthority = edgeAuthority;
     }
 
-    public Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default)
-        => _index.SearchAsync(Id.Brain.Value, request, ct);
+    public async Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default)
+    {
+        var hits = await _index.SearchAsync(Id.Brain.Value, request, ct);
+        return await HydrateSearchHitsAsync(hits, ct);
+    }
 
     public async Task<MemoryEntryRecord?> ReadEntry(string memoryId, CancellationToken ct = default)
     {
@@ -122,7 +125,7 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
         var record = await WriteEntryGrainOrSynthesizeAsync(id, entryWrite, ct);
         await UpsertCatalogHeadersAsync([MemoryProjectionBuilder.ToHeader(record)]);
         using var scope = EnterModuleScope();
-        await _pipeline.RecordInstantTurnChunkAsync(Id.Brain.Value, conversationId, kind, trust, effectiveTitle, chunk, participants, null, id.Value, ct);
+        await _pipeline.RecordInstantTurnChunkAsync(Id.Brain.Value, conversationId, kind, trust, effectiveTitle, chunk, participants, ResolveRelateGraph(), id.Value, ct);
     }
 
     public async Task<EpisodeIngestResult> RecordEpisode(MemoryEpisodeInput episode, CancellationToken ct = default)
@@ -132,7 +135,7 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
         var savedRecord = await WriteEntryGrainOrSynthesizeAsync(id, entryWrite, ct);
         await UpsertCatalogHeadersAsync([MemoryProjectionBuilder.ToHeader(savedRecord)]);
         using var scope = EnterModuleScope();
-        var result = await _pipeline.RecordEpisodeAsync(Id.Brain.Value, episode, null, id.Value, ct);
+        var result = await _pipeline.RecordEpisodeAsync(Id.Brain.Value, episode, ResolveRelateGraph(), id.Value, ct);
         if (result.LearnedOwnerPreferences.Length > 0 && Context.ClassOf(IWorkingMemory.NeuronType) is not null)
         {
             await SyncLearnedPreferencesAsync(result.LearnedOwnerPreferences);
@@ -140,8 +143,11 @@ internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalo
         return result;
     }
 
-    public Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default)
-        => _pipeline.BuildTurnContextAsync(Id.Brain.Value, query, Context.Time.GetUtcNow(), null, limit, ct);
+    public async Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default)
+    {
+        using var scope = EnterModuleScope();
+        return await _pipeline.BuildTurnContextAsync(Id.Brain.Value, query, Context.Time.GetUtcNow(), ResolveRelateGraph(), limit, ct);
+    }
 
     public async Task<string> QueueArchiveImport(string attachmentId, string? fileName = null, string? conversationKey = null, CancellationToken ct = default)
     {

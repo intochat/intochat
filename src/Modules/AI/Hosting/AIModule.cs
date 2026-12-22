@@ -74,7 +74,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddLogging();
         var options = AIOptionsRuntime.Read(configuration);
-        RegisterProtocols(services);
+        RegisterProtocols();
         RegisterStorageAndMemory(services, configuration);
         RegisterModelAndCredentialServices(services, configuration, options);
         RegisterAgentAndResonanceServices(services);
@@ -94,7 +94,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
 
     internal static string CatalogKey(Caller? caller) => AiGiEndpoints.CatalogKey(caller);
 
-    private static void RegisterProtocols(IServiceCollection services)
+    private static void RegisterProtocols()
     {
         RuntimeProtocol.Register(ConversationJsonContext.Default);
         RuntimeProtocol.Register(WorkJsonContext.Default);
@@ -103,8 +103,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         RuntimeProtocol.Register(AiModuleWebJsonContext.Default);
         RuntimeProtocol.Register(AttachmentJsonContext.Default);
         RuntimeProtocol.Register(DevicesHttpJson.Default);
-        BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);
-        BrainStorageHosting.AddJournalFormatResolver(services, Orchestration.MissionOrchestrationJsonContext.Default);
     }
 
     private static void RegisterStorageAndMemory(IServiceCollection services, IConfiguration configuration)
@@ -189,7 +187,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 }
 
                 var resolvedBrain = string.IsNullOrWhiteSpace(brain.Value) ? new BrainId("owner") : brain;
-                var mind = NeuronProxyHosting.CallAs<IBrainMind>(sp, new NeuronId(resolvedBrain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey), authority.Module(ModuleName, resolvedBrain));
+                var proxies = sp.GetService<INeuronProxies>();
+                if (proxies is null) { return null; }
+                var mind = proxies.Get<IBrainMind>(new NeuronId(resolvedBrain, BrainMindNeuron.NeuronType, BrainMindNeuron.DefaultKey));
                 return new BrainMindHost(mind, resolvedBrain, authority);
             },
         });

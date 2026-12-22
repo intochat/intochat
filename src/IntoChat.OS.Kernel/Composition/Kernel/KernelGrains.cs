@@ -3,19 +3,38 @@ using DigitalBrain.Brains;
 using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Brain;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
 using CompositionKernel = IntoChat.OS.Kernel.Composition.Kernel.OsKernel;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Kernel;
+using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
 
 namespace IntoChat.OS.Kernel.Composition;
+
+[Alias("kernel.instance-directory")]
+internal interface IInstanceDirectory : IGrainWithStringKey
+{
+    Task Register(string key, string? creator);
+    Task Retire(string key);
+    Task<BrainInstance[]> List();
+}
+
+[Alias("kernel.instance-types")]
+internal interface IInstanceTypes : IGrainWithStringKey
+{
+    Task Add(string type);
+    Task<string[]> List();
+}
+
+[Alias("kernel.compiled-types")]
+internal interface ICompiledTypeTable : IGrainWithStringKey
+{
+    Task<BrainType[]> List();
+}
 
 [GrainType("kernel.instances")]
 internal sealed class InstanceDirectoryGrain(
@@ -47,7 +66,6 @@ internal sealed class InstanceDirectoryGrain(
         store.State.Entries = [.. entries];
         await store.WriteStateAsync();
         if (first) { await GrainFactory.GetGrain<IInstanceTypes>(Brain).Add(Type); }
-        Announce(brain => brain.InstanceCreated(Type, key));
     }
 
     public async Task Retire(string key)
@@ -55,16 +73,9 @@ internal sealed class InstanceDirectoryGrain(
         if (!store.State.Entries.Any(entry => entry.Key == key)) { return; }
         store.State.Entries = [.. store.State.Entries.Where(entry => entry.Key != key)];
         await store.WriteStateAsync();
-        Announce(brain => brain.InstanceRetired(Type, key));
     }
 
     public Task<BrainInstance[]> List() => Task.FromResult(store.State.Entries);
-
-    private void Announce(Func<IBrainAnnouncer, Task> announce)
-    {
-        if (ServiceProvider is not { } services) { return; }
-        KernelAnnouncement.Send(services, new BrainId(Brain), announce);
-    }
 }
 
 [GrainType("kernel.types")]
@@ -89,15 +100,9 @@ internal sealed class InstanceTypesGrain(
 }
 
 [GrainType("kernel.compiledtypes")]
-internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, ICompiledTypeTable, DigitalBrain.Runtime.Orleans.Hosting.INeuronHostCatalog
+internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, ICompiledTypeTable
 {
     public Task<BrainType[]> List() => Task.FromResult(compiled.Addressed(contract => CompositionKernel.StillGrainType(GrainFactory, contract)));
-
-    public Task<string?> HostType(string type)
-        => Task.FromResult(compiled.Entries.Any(entry =>
-            (entry.Kind == TypeKind.Neuron && (entry.Alias == type || DigitalBrain.Contracts.PlainNeuronContracts.TypeOf(compiled.Contract(entry.Name)) == type))
-            || (entry.Kind == TypeKind.Connector && entry.Alias == type))
-            ? KernelInvocationSink.HostTypeOfLoaded(type) : null);
 }
 
 [Alias("kernel.type-table")]
@@ -129,7 +134,6 @@ internal sealed class TypeTableGrain(
     public async Task Load(Feature feature, BrainType[] types)
     {
         var provider = feature.Provider;
-        var known = store.State.Features.Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
         var stamped = types.Select(type => type with { Origin = provider }).ToArray();
         var loaded = store.State.Loaded.FirstOrDefault(each => each.Name == feature.Name);
         var same = loaded == feature
@@ -139,15 +143,6 @@ internal sealed class TypeTableGrain(
         store.State.Loaded = [.. store.State.Loaded.Where(each => each.Name != feature.Name), feature];
         store.State.Features = [.. store.State.Features.Where(entry => entry.Origin != provider), .. stamped];
         await store.WriteStateAsync();
-        if (this.GetPrimaryKeyString() is var brain && brain != TypeTableKey.NoBrain && ServiceProvider is { } services)
-        {
-            var added = stamped.Where(type => !known.Contains(type.Name)).Select(type => type.Name).ToArray();
-            KernelAnnouncement.Send(services, new BrainId(brain), announcer =>
-            {
-                foreach (var name in added) { _ = announcer.TypeAdded(name); }
-                return Task.CompletedTask;
-            });
-        }
     }
 
     public async Task Unload(string name)
@@ -156,22 +151,5 @@ internal sealed class TypeTableGrain(
         store.State.Loaded = [.. store.State.Loaded.Where(each => each.Name != name)];
         store.State.Features = [.. store.State.Features.Where(entry => entry.Origin != feature.Provider)];
         await store.WriteStateAsync();
-    }
-}
-
-internal static class KernelAnnouncement
-{
-    public static void Send(IServiceProvider services, BrainId brain, Func<IBrainAnnouncer, Task> announce)
-        => Send(services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(), brain,
-            () => SiloNeurons.Get<IBrainAnnouncer>(services, DigitalBrain.Brains.IBrain.Key(brain.Value)), announce);
-
-    internal static void Send(DigitalBrain.Access.EdgeAuthority edge, BrainId brain, Func<IBrainAnnouncer> announcer, Func<IBrainAnnouncer, Task> announce)
-    {
-        ArgumentNullException.ThrowIfNull(edge);
-        _ = edge.AsKernel(brain, () =>
-        {
-            _ = announce(announcer());
-            return Task.FromResult(true);
-        });
     }
 }

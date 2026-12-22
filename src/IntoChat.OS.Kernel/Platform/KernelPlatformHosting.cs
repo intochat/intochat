@@ -23,14 +23,14 @@ public static class KernelPlatformHosting
         if (services.Any(service => service.ServiceType == typeof(KernelPlatformRegistration))) { return; }
         services.AddSingleton<KernelPlatformRegistration>();
         services.AddOptions<OsBrainStoreOptions>().BindConfiguration(OsBrainStoreOptions.Key)
-            .PostConfigure<IConfiguration, IServiceProvider>((options, configuration, sp) => options.Directory = StateHome.Resolve(configuration, sp.GetService<RuntimeOptions>() ?? PresenceProofValidator.DefaultRuntimeOptions).State);
-        services.AddOptions<BrainStoreOptions>().BindConfiguration(OsBrainStoreOptions.Key)
-            .PostConfigure<IConfiguration, IServiceProvider>((options, configuration, sp) => options.Directory = StateHome.Resolve(configuration, sp.GetService<RuntimeOptions>() ?? PresenceProofValidator.DefaultRuntimeOptions).State);
+            .PostConfigure<IConfiguration>((options, configuration) =>
+            {
+                var home = configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey];
+                if (!string.IsNullOrWhiteSpace(home)) { options.Directory = Path.Combine(home, "state"); }
+            });
         services.AddSiloDiagnostics();
         services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
             Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
-        services.TryAddSingleton<IBrainKeyCustody>(provider => new MasterKeyBrainCustodyAdapter(provider.GetRequiredService<IMasterKeyCustody>()));
-        services.TryAddSingleton<BrainStorageKeys>();
         services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>();
         services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainActivityTap>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>()));
@@ -48,13 +48,6 @@ public static class KernelPlatformHosting
         endpoints.MapSiloDiagnostics();
         endpoints.MapGrpcService<NeuronsGrpcService>().WithMetadata(GuestSurface.Door.Instance);
         return endpoints;
-    }
-
-    private sealed class MasterKeyBrainCustodyAdapter(IMasterKeyCustody inner) : IBrainKeyCustody
-    {
-        public byte[] Wrap(string accountId, string context, byte[] secret) => inner.Wrap(accountId, context, secret);
-
-        public byte[] Unwrap(string accountId, string context, byte[] wrapped) => inner.Unwrap(accountId, context, wrapped);
     }
 
     private sealed class KernelPlatformRegistration;

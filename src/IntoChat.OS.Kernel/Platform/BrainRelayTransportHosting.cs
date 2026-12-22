@@ -146,8 +146,8 @@ public static class BrainRelayTransportHosting
             sp.GetRequiredService<IBrainKeySigner>(),
             keyLookup,
             sp.GetRequiredService<EdgeAuthority>(),
-            (target, call, ct) => ResolveLocalDispatcher(sp).InvokeAsync(target, call, ct),
-            (target, call) => ResolveLocalDispatcher(sp).PostAsync(target, call),
+            (target, call, ct) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, ct),
+            (target, call) => sp.GetRequiredService<IOrleansNeuronInvoker>().InvokeAsync(target, call, CancellationToken.None),
             sp.GetService<TimeProvider>() ?? TimeProvider.System,
             skew,
             verifyCallerAccount,
@@ -185,7 +185,4 @@ public static class BrainRelayTransportHosting
         }
     }
 
-    private static OrleansNeuronDispatcher ResolveLocalDispatcher(IServiceProvider services)
-        => services.GetService<OrleansNeuronDispatcher>()
-            ?? new OrleansNeuronDispatcher(services.GetRequiredService<IGrainFactory>(), services.GetService<IHostedNeuronTypes>());
 }

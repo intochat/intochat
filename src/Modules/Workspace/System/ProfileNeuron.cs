@@ -83,7 +83,7 @@ public sealed partial class ProfileNeuron(ILogger<ProfileNeuron>? logger = null,
         }
     }
 
-    private IHandleDirectory HandleOf(string normalizedHandle) => Brain.Get<IHandleDirectory>(IHandleDirectory.IdOf(normalizedHandle));
+    private IHandleDirectory HandleOf(string normalizedHandle) => Get<IHandleDirectory>(IHandleDirectory.IdOf(normalizedHandle));
 
     private static InvalidOperationException PostsMoved()
         => new("The profile no longer keeps posts and stored nothing: publish through the post store (IPosts.Publish on 'social.posts').");

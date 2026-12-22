@@ -35,7 +35,7 @@ public sealed class McpToolConformanceFacts : ToolConformance<IMcpToolConnection
         return new ToolSubject(new ScopedTool(conn, brain), "echo", argsDoc.RootElement.Clone());
     }
 
-    public async ValueTask DisposeAsync()
+    public override async ValueTask DisposeAsync()
     {
         for (var i = _hosts.Count - 1; i >= 0; i--)
         {

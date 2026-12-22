@@ -18,6 +18,9 @@ internal sealed partial class BehaviorScriptSemanticInspector(
     private static readonly string NeuronAttrFullName = typeof(NeuronAttribute).FullName!;
     private static readonly string NeuronBaseFullName = typeof(Neuron).FullName!;
     private static readonly string IBrainFullName = typeof(IBrain).FullName!;
+    private static readonly string IBrainContractBridgeFullName = typeof(IBrainContractBridge).FullName!;
+    private static readonly string BrainExtensionsFullName = typeof(BrainExtensions).FullName!;
+    private static readonly string LegacyIBrainFullName = typeof(DigitalBrain.Brains.IBrain).FullName!;
     private static readonly string PersonOnlyAttrFullName = typeof(PersonOnlyAttribute).FullName!;
     private static readonly string InternalAttrFullName = typeof(InternalAttribute).FullName!;
     private static readonly string PerAccountAttrFullName = typeof(PerAccountAttribute).FullName!;
@@ -25,46 +28,15 @@ internal sealed partial class BehaviorScriptSemanticInspector(
 
     public override void VisitUsingDirective(UsingDirectiveSyntax node)
     {
-        if (node.NamespaceOrType is { } target)
-        {
-            InspectUsingTarget(semanticModel.GetSymbolInfo(target).Symbol);
-        }
-
+        if (node.NamespaceOrType is { } target) { InspectUsingTarget(semanticModel.GetSymbolInfo(target).Symbol); }
         base.VisitUsingDirective(node);
     }
 
-    public override void VisitClassDeclaration(ClassDeclarationSyntax node)
-    {
-        CheckDeclaredType(node);
-        CheckModifiers(node.Modifiers);
-        base.VisitClassDeclaration(node);
-    }
-
-    public override void VisitRecordDeclaration(RecordDeclarationSyntax node)
-    {
-        CheckDeclaredType(node);
-        CheckModifiers(node.Modifiers);
-        base.VisitRecordDeclaration(node);
-    }
-
-    public override void VisitStructDeclaration(StructDeclarationSyntax node)
-    {
-        CheckDeclaredType(node);
-        CheckModifiers(node.Modifiers);
-        base.VisitStructDeclaration(node);
-    }
-
-    public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
-    {
-        CheckModifiers(node.Modifiers);
-        base.VisitMethodDeclaration(node);
-    }
-
-    public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
-    {
-        CheckModifiers(node.Modifiers);
-        base.VisitLocalFunctionStatement(node);
-    }
+    public override void VisitClassDeclaration(ClassDeclarationSyntax node) { CheckDeclaredType(node); CheckModifiers(node.Modifiers); base.VisitClassDeclaration(node); }
+    public override void VisitRecordDeclaration(RecordDeclarationSyntax node) { CheckDeclaredType(node); CheckModifiers(node.Modifiers); base.VisitRecordDeclaration(node); }
+    public override void VisitStructDeclaration(StructDeclarationSyntax node) { CheckDeclaredType(node); CheckModifiers(node.Modifiers); base.VisitStructDeclaration(node); }
+    public override void VisitMethodDeclaration(MethodDeclarationSyntax node) { CheckModifiers(node.Modifiers); base.VisitMethodDeclaration(node); }
+    public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node) { CheckModifiers(node.Modifiers); base.VisitLocalFunctionStatement(node); }
 
     public override void VisitAttribute(AttributeSyntax node)
     {
@@ -193,12 +165,22 @@ internal sealed partial class BehaviorScriptSemanticInspector(
 
     private void InspectIBrainInvocation(InvocationExpressionSyntax node, IMethodSymbol method)
     {
-        if (method.ContainingType is not { } owner || !string.Equals(AppPackageCompiler.FullTypeName(owner), IBrainFullName, StringComparison.Ordinal))
+        if (method.ContainingType is not { } owner)
         {
             return;
         }
 
-        if (method.Name == nameof(IBrain.Get) && method.TypeArguments.Length == 1)
+        var ownerName = AppPackageCompiler.FullTypeName(owner);
+        if (!string.Equals(ownerName, IBrainFullName, StringComparison.Ordinal)
+            && !string.Equals(ownerName, IBrainContractBridgeFullName, StringComparison.Ordinal)
+            && !string.Equals(ownerName, BrainExtensionsFullName, StringComparison.Ordinal)
+            && !ownerName.StartsWith(BrainExtensionsFullName + ".", StringComparison.Ordinal)
+            && !string.Equals(ownerName, LegacyIBrainFullName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (method.Name == nameof(IBrainContractBridge.Get) && method.TypeArguments.Length == 1)
         {
             if (method.TypeArguments[0] is INamedTypeSymbol contractSym && contractSym.TypeKind != TypeKind.TypeParameter)
             {

@@ -9,7 +9,6 @@ using DigitalBrain.Limits;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

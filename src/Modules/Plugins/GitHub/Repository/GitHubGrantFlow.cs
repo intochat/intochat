@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Secrets;

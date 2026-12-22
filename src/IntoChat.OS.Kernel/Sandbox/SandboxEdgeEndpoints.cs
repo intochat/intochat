@@ -70,11 +70,6 @@ internal static partial class SandboxEdgeEndpoints
             return Results.Unauthorized();
         }
 
-        if (services.GetService<IBrainJournalWriter>() is { } journalWriter)
-        {
-            await TryAppendSignalJournalAsync(journalWriter, identity, request, loggers, ct).ConfigureAwait(false);
-        }
-
         await bridge.ForwardSignalAsync(identity.BrainId, request.SignalName, request.PayloadJson, ct).ConfigureAwait(false);
         return Results.Json(new EdgeSignalAck(true, request.SignalName), SandboxEdgeJsonContext.Default.EdgeSignalAck);
     }
@@ -94,33 +89,5 @@ internal static partial class SandboxEdgeEndpoints
             "[{BrainId}/{AppKey}] ({TimestampUtc}) {Message}",
             identity.BrainId, identity.AppKey, request.TimestampUtc, request.Message);
         return Results.Json(new EdgeLogAck(true), SandboxEdgeJsonContext.Default.EdgeLogAck);
-    }
-
-    private static async Task TryAppendSignalJournalAsync(
-        IBrainJournalWriter journalWriter,
-        VerifiedAppToken identity,
-        SandboxSignalRequest request,
-        ILoggerFactory loggers,
-        CancellationToken ct)
-    {
-        try
-        {
-            var brainId = identity.BrainId is ['@', .. var sys] ? BrainId.System(sys) : new BrainId(identity.BrainId);
-            var publisher = new NeuronId(brainId, "app", identity.AppKey).ToString();
-            var jsonBytes = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(request.PayloadJson) ? "{}" : request.PayloadJson);
-            await journalWriter.Append(
-                identity.BrainId,
-                state: null,
-                publisher,
-                [new JournalSignalWrite(request.SignalName, jsonBytes)],
-                ct).ConfigureAwait(false);
-        }
-        catch (JournalPayloadException error)
-        {
-            loggers.CreateLogger("IntoChat.OS.Sandbox.Signals").LogDebug(
-                error,
-                "Sandbox signal '{Signal}' on '{BrainId}/{AppKey}' bypassed BrainJournalWriter as ad-hoc payload.",
-                request.SignalName, identity.BrainId, identity.AppKey);
-        }
     }
 }

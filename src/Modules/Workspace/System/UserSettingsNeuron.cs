@@ -162,7 +162,7 @@ public sealed partial class UserSettingsNeuron(ILogger<UserSettingsNeuron> logge
         if (Context.ClassOf("os.profile") is null) { return; }
         try
         {
-            var profile = Brain.Get<IProfile>(new DigitalBrain.NeuronId(Id.Brain, "os.profile", "profile"));
+            var profile = Get<IProfile>(new DigitalBrain.NeuronId(Id.Brain, "os.profile", "profile"));
             var currentProfile = await profile.Read();
             if (!string.Equals(currentProfile.DisplayName, displayName, StringComparison.Ordinal))
             {

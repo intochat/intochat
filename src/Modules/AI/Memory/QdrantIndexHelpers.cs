@@ -46,38 +46,43 @@ internal static class QdrantIndexHelpers
         IReadOnlyDictionary<string, string> payload,
         double score,
         PersonalMemorySearchRequest request,
-        ILogger logger)
+        ILogger logger,
+        VectorMemoryDocument? hydratedDoc = null)
     {
-        var kind = GetPayload(payload, "kind") ?? string.Empty;
+        var kind = GetPayload(payload, "kind") ?? hydratedDoc?.Kind ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(request.Kind) && !string.Equals(kind, request.Kind, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Project) && !string.Equals(GetPayload(payload, "project"), request.Project, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(request.Project) && !string.Equals(GetPayload(payload, "project") ?? hydratedDoc?.Project, request.Project, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        var participants = LocalHybridVectorMemoryIndex.ParseParticipantsMeta(GetPayload(payload, "participants"), logger);
+        var participants = LocalHybridVectorMemoryIndex.ParseParticipantsMeta(GetPayload(payload, "participants"), logger) ?? hydratedDoc?.Participants;
         if (!string.IsNullOrWhiteSpace(request.Person)
             && (participants is null || !participants.Any(p => p.Contains(request.Person, StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }
 
-        var title = GetPayload(payload, "title") ?? string.Empty;
-        var text = GetPayload(payload, "text") ?? string.Empty;
-        DateTimeOffset? occurredAt = DateTimeOffset.TryParse(GetPayload(payload, "occurredAt"), out var ts) ? ts : null;
+        var title = GetPayload(payload, "title") ?? hydratedDoc?.Title ?? string.Empty;
+        var text = GetPayload(payload, "text") ?? hydratedDoc?.Text ?? string.Empty;
+        DateTimeOffset? occurredAt = DateTimeOffset.TryParse(GetPayload(payload, "occurredAt"), out var ts) ? ts : hydratedDoc?.OccurredAt;
         var snippet = text.Length <= 240 ? text : text[..240] + "…";
         return new PersonalMemoryHit(
             GetPayload(payload, "docId") ?? pointId.ToString("D"), logicalCollection, kind, title, snippet, score, occurredAt,
-            GetPayload(payload, "recordingFileId"), GetPayload(payload, "meetingEventRef"), participants,
-            GetPayload(payload, "language"), GetPayload(payload, "memoryId") ?? GetPayload(payload, "docId") ?? pointId.ToString("D"));
+            GetPayload(payload, "recordingFileId") ?? hydratedDoc?.RecordingFileId,
+            GetPayload(payload, "meetingEventRef") ?? hydratedDoc?.MeetingEventRef,
+            participants,
+            GetPayload(payload, "language") ?? hydratedDoc?.Language,
+            GetPayload(payload, "memoryId") ?? GetPayload(payload, "docId") ?? pointId.ToString("D"));
     }
 
     internal static Dictionary<string, string> BuildPayload(string brainId, string collection, VectorMemoryDocument doc)
     {
+        // Pointer-only payload: store identifiers and filter metadata; hydrate Title/Text from the authoritative catalog.
         var payload = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["brainId"] = brainId,
@@ -85,8 +90,6 @@ internal static class QdrantIndexHelpers
             ["docId"] = doc.Id,
             ["memoryId"] = string.IsNullOrWhiteSpace(doc.MemoryId) ? doc.Id : doc.MemoryId!,
             ["kind"] = doc.Kind,
-            ["title"] = doc.Title,
-            ["text"] = doc.Text,
         };
         if (doc.OccurredAt is { } occurredAt)
         {
@@ -96,6 +99,28 @@ internal static class QdrantIndexHelpers
 
         LocalHybridVectorMemoryIndex.PopulateOptionalMetadata(payload, doc);
         return payload;
+    }
+
+    internal static bool NeedsHydration(IReadOnlyDictionary<string, string> payload)
+        => GetPayload(payload, "title") is null && GetPayload(payload, "text") is null;
+
+    internal static VectorMemoryDocument? FindHydratedDoc(
+        IReadOnlyDictionary<(string Collection, string DocId), VectorMemoryDocument>? byCollectionDoc,
+        IReadOnlyDictionary<string, VectorMemoryDocument>? byMemoryId,
+        string logicalCollection,
+        IReadOnlyDictionary<string, string> payload)
+    {
+        if (byCollectionDoc is not null && GetPayload(payload, "docId") is { } docId && byCollectionDoc.TryGetValue((logicalCollection, docId), out var exact))
+        {
+            return exact;
+        }
+
+        if (byMemoryId is not null && GetPayload(payload, "memoryId") is { } memoryId && byMemoryId.TryGetValue(memoryId, out var byMem))
+        {
+            return byMem;
+        }
+
+        return null;
     }
 
     internal static string? GetPayload(IReadOnlyDictionary<string, string> payload, string key)

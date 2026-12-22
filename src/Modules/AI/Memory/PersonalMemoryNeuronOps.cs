@@ -1,4 +1,5 @@
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI;
@@ -8,6 +9,8 @@ internal sealed partial class PersonalMemoryNeuron
     private IDisposable? EnterModuleScope() => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
     private IMemoryGraphPort ResolveGraphPort() => _graphStore is not null ? new BrainGraphStoreMemoryPort(_graphStore, Id.Brain, _logger) : IMemoryGraphPort.NoOp;
+
+    private IRelateGraph? ResolveRelateGraph() => Context.ClassOf(IRelateGraph.TypeName) is not null ? Brain.Get<IRelateGraph>() : null;
 
     private Task<MemoryEntryRecord> WriteEntryGrainOrSynthesizeAsync(MemoryId id, MemoryEntryWrite entry, CancellationToken ct)
         => Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, id.Value))
@@ -27,6 +30,49 @@ internal sealed partial class PersonalMemoryNeuron
         foreach (var chunkBatch in chunkDocs.Chunk(128)) { await _index.UpsertBatchAsync(Id.Brain, IVectorMemoryIndex.TranscriptChunksCollection, chunkBatch, ct); }
         using var scope = EnterModuleScope();
         await ResolveGraphPort().ProjectRecordsAsync(records, graphEntities, graphLinks, flushGraph, ct);
+        if (ResolveRelateGraph() is { } relate && ((graphEntities is { Length: > 0 }) || (graphLinks is { Length: > 0 })))
+        {
+            _ = await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(relate, graphEntities ?? [], graphLinks ?? [], ct);
+        }
+    }
+
+    private async Task<PersonalMemoryHit[]> HydrateSearchHitsAsync(PersonalMemoryHit[] hits, CancellationToken ct)
+    {
+        if (hits.Length == 0) { return hits; }
+        var hydrated = new PersonalMemoryHit[hits.Length];
+        for (var i = 0; i < hits.Length; i++)
+        {
+            hydrated[i] = await HydrateSingleHitAsync(hits[i], ct);
+        }
+
+        return hydrated;
+    }
+
+    private async Task<PersonalMemoryHit> HydrateSingleHitAsync(PersonalMemoryHit hit, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(hit.Snippet) && !string.IsNullOrWhiteSpace(hit.Title)) { return hit; }
+        if (string.IsNullOrWhiteSpace(hit.MemoryId)) { return hit; }
+
+        var header = State.Entries.FirstOrDefault(e => string.Equals(e.MemoryId, hit.MemoryId, StringComparison.OrdinalIgnoreCase));
+        if (header is not null)
+        {
+            return hit with
+            {
+                Title = string.IsNullOrWhiteSpace(hit.Title) ? header.Title : hit.Title,
+                Snippet = string.IsNullOrWhiteSpace(hit.Snippet) ? header.Summary : hit.Snippet,
+            };
+        }
+
+        var entry = MemoryId.TryParse(hit.MemoryId, out var id) && Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, id.Value))
+            ? await Brain.Get<IMemoryEntry>(id.Value).Read(ct)
+            : null;
+        return entry is null
+            ? hit
+            : hit with
+            {
+                Title = string.IsNullOrWhiteSpace(hit.Title) ? entry.Title : hit.Title,
+                Snippet = string.IsNullOrWhiteSpace(hit.Snippet) ? entry.Summary : hit.Snippet,
+            };
     }
 
     private async Task SyncLearnedPreferencesAsync(string[] learnedPreferences)

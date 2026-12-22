@@ -221,7 +221,6 @@ internal static partial class OrleansAotResponses
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Journaling.AzureBlobJournalStorageOptions))]
 #endif
     [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.Storage.MemoryGrainStorage))]
-    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Orleans.BroadcastChannel.IBroadcastChannelProvider))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.Interfaces, typeof(ValueTuple))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.Interfaces, typeof(ValueTuple<>))]
     [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.Interfaces, typeof(ValueTuple<,>))]

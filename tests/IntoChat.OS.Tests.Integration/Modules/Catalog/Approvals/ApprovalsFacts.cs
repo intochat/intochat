@@ -7,7 +7,6 @@ using DigitalBrain.Limits;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.Apps.Approvals;

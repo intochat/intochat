@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Gating;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.Plugins;
 
 namespace IntoChat.OS.Modules.Google.Drive;

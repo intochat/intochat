@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Limits;
 using IntoChat.OS.Modules.Plugins;

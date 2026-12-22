@@ -4,7 +4,6 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Host.Primitives;
@@ -126,21 +125,32 @@ internal sealed class FeatureReconciler(
 internal sealed class FeatureBoot(
     IServiceProvider plain,
     FeatureCatalog catalog,
-    IClusterListeners listeners,
     ILogger<FeatureBoot> logger) : IStartupTask
 {
     private Task _loaded = Task.CompletedTask;
 
-    public async Task Execute(CancellationToken stopping)
+    public Task Execute(CancellationToken stopping)
     {
-        _ = await listeners.Listen<Activated>(nameof(FeatureBoot), (publisher, _, _) =>
-        {
-            if (stopping.IsCancellationRequested) { return Task.CompletedTask; }
-            var brainId = publisher.Brain.Value;
-            _ = Task.Run(() => ReconcileAsync(brainId, stopping), CancellationToken.None);
-            return Task.CompletedTask;
-        });
         _loaded = Task.Run(LoadAsync, CancellationToken.None);
+        if (plain.GetService<IBrain>() is { } brain)
+        {
+            _ = Task.Run(() => WatchActivationsAsync(brain, stopping), CancellationToken.None);
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task WatchActivationsAsync(IBrain brain, CancellationToken stopping)
+    {
+        try
+        {
+            await foreach (var impulse in brain.On<Activated>(stopping).ConfigureAwait(false))
+            {
+                if (stopping.IsCancellationRequested || impulse.Source is not { } publisher) { continue; }
+                var brainId = publisher.Brain.Value;
+                _ = Task.Run(() => ReconcileAsync(brainId, stopping), CancellationToken.None);
+            }
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
     }
 
     private async Task LoadAsync()

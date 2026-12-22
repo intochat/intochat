@@ -46,7 +46,7 @@ public sealed class ApprovalsNeuron(ISynapseHost? synapseHost = null) : Neuron, 
         {
             return new(request.PlanId, ApprovalKind.StorageWrite, plan.TargetLabel, plan.Title, plan.Body, requested, request.ExpiresAt, "");
         }
-        if (string.Equals(plan.Kind, ConfirmationPlan.FolderRootGrantKind, StringComparison.Ordinal))
+        if (string.Equals(plan.Kind, "folder-root-grant", StringComparison.Ordinal))
         {
             var subject = !string.IsNullOrWhiteSpace(plan.Subject) ? plan.Subject : plan.TargetLabel;
             return new(request.PlanId, ApprovalKind.Grant, subject, plan.Title, plan.Body, requested, request.ExpiresAt, "");

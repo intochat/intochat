@@ -1,4 +1,5 @@
 using DigitalBrain;
+using IntoChat.OS.Host.Configuration;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Storage;
@@ -38,9 +39,8 @@ public sealed partial class CloudModule : Module
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var runtime = RuntimeOptions.Resolve(services);
         services.TryAddSingleton(sp => new BrainWorkspaceRoots(
-            StateHome.Resolve(sp.GetService<IConfiguration>() ?? configuration, sp.GetService<RuntimeOptions>() ?? runtime).Path,
+            ResolveHomeRoot(sp.GetService<IConfiguration>() ?? configuration),
             Path.GetTempPath()));
         services.TryAddSingleton<ConfinedDiskCoordinator>();
         _ = Egress.AddEgressClient(services, DefaultCloudVfsBackendResolver.CloudVfsEgressName, EgressPolicy.Public);
@@ -53,8 +53,21 @@ public sealed partial class CloudModule : Module
             sp.GetService<IMasterKeyCustody>(),
             clock: sp.GetService<TimeProvider>(),
             keyStoreDirectory: Path.Combine(
-                StateHome.Resolve(sp.GetService<IConfiguration>() ?? configuration, sp.GetService<RuntimeOptions>() ?? runtime).Path,
+                ResolveHomeRoot(sp.GetService<IConfiguration>() ?? configuration),
                 "vfs-keys")));
+    }
+
+    private static string ResolveHomeRoot(IConfiguration? configuration)
+    {
+        var raw = configuration?[IntoChatOSNames.HomeKey]?.Trim();
+        if (!string.IsNullOrWhiteSpace(raw)
+            && !string.Equals(raw, "memory", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(raw, ":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.GetFullPath(raw);
+        }
+
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
     }
 }
 

@@ -177,7 +177,7 @@ public sealed class PostAudienceFacts
         var store = PostsOf(alice);
         await Eventually(os, () => Reads(bob.Get<IPosts>(store), "friends"), "Bob holds an offer on Alice's posts");
 
-        await os.Runtime.Deactivate(store);
+        await os.Runtime.Deactivate(store, TestContext.Current.CancellationToken);
         Assert.Equal(["legacy list", "public", "friends", "only bob"], await Texts(bob.Get<IPosts>(store)));
     }
 

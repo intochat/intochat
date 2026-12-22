@@ -29,8 +29,6 @@
     <ProjectReference Include="..\..\Modules\AI\Contracts\IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Workspace\Contracts\IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
-    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Identity.Local\DigitalBrain.Identity.Local.csproj" />
-    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Http\DigitalBrain.Runtime.Http.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
   </ItemGroup>
 </Project>

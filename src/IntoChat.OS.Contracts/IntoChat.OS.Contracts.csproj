@@ -5,14 +5,21 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>IntoChat.OS.Contracts</PackageId>
     <Description>The kernel-sandbox process wire, boot/child-environment confinement contracts, release manifest, and shared infrastructure contract.</Description>
-    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005;EnableGenerateDocumentationFile;IDE0004;IDE0019;IDE0023;IDE0040;IDE0047;IDE0051;IDE0058;IDE0060;IDE0065;IDE0170;IDE0250;IDE0290;IDE0305;CA1031;DB0062;DB0064</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" PrivateAssets="none" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" PrivateAssets="none" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Orleans.Core.Abstractions" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.OS.UI" />
+    <InternalsVisibleTo Include="IntoChat.OS.Host" />
+    <InternalsVisibleTo Include="IntoChat.OS.Kernel" />
+    <InternalsVisibleTo Include="IntoChat.OS.Client" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.E2E" />

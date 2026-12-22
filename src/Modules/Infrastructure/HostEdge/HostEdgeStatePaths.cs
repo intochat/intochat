@@ -42,25 +42,15 @@ internal static class HostEdgeStatePaths
 
     public static (string? OsStateDir, string? SecretsDir, string[] ExtraDenied) ResolveDeniedDirectories(IConfiguration? configuration)
     {
-        var defaultState = StateHome.Default();
+        var defaultHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
         var denied = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        AddIfNonEmpty(denied, defaultState.Path);
-        AddIfNonEmpty(denied, defaultState.Secrets);
-        var osStateDir = defaultState.State;
-        var secretsDir = defaultState.Secrets;
+        var osStateDir = Path.Combine(defaultHome, "state");
+        var secretsDir = Path.Combine(defaultHome, "secrets");
+        AddIfNonEmpty(denied, defaultHome);
+        AddIfNonEmpty(denied, secretsDir);
 
         if (configuration is not null)
         {
-            var resolvedState = StateHome.Resolve(configuration);
-            if (!resolvedState.IsInMemory)
-            {
-                osStateDir = resolvedState.State;
-                secretsDir = resolvedState.Secrets;
-                AddIfNonEmpty(denied, resolvedState.Path);
-                AddIfNonEmpty(denied, resolvedState.State);
-                AddIfNonEmpty(denied, resolvedState.Secrets);
-            }
-
             AddSovereignHomeDirectories(configuration, denied, ref osStateDir, ref secretsDir);
         }
 

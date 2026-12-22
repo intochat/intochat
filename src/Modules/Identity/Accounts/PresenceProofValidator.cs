@@ -1,7 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Boot.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -28,7 +27,6 @@ internal sealed class DisabledPresenceProof : IPresenceProof
 
 public sealed class PresenceProofValidator : IPresenceProof
 {
-    public static readonly RuntimeOptions DefaultRuntimeOptions = new() { HomeKey = "IntoChatOS:Home", DefaultHomeDirectoryName = ".intochat" };
     private static readonly byte[] CookieContext = "intochat-local-presence-cookie-v1"u8.ToArray();
 
     private readonly byte[] _secretHash;

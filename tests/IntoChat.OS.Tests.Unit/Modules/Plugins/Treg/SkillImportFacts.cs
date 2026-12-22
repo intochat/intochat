@@ -327,7 +327,7 @@ public sealed class SkillImportFacts
             SaidTexts.Clear();
         }
 
-        public Task Seat(string agentId, AgentDefinition definition)
+        public new Task Seat(string agentId, AgentDefinition definition)
         {
             SeatedCalls.Add((agentId, definition));
             return Task.CompletedTask;

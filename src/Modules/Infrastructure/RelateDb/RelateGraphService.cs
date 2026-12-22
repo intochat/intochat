@@ -9,11 +9,11 @@ namespace IntoChat.OS.Modules.RelateDb;
 internal sealed partial class RelateGraphService : IRelateGraphStore
 {
     private readonly Lock _gate = new();
-    private readonly string? _storePath;
     private readonly RelateCheckpointSync _checkpointSync;
     private readonly ILogger _logger;
-    private RelateDatabase? _database;
-    private volatile bool _dirty;
+    private readonly List<RelateMutationDelta> _pendingDeltas = [];
+    private readonly RelateDatabase? _database;
+    private long _sequence;
     private bool _disposed;
 
     public RelateGraphService(
@@ -22,9 +22,8 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
         BlobContainerClient? checkpointContainer = null,
         ILogger<RelateGraphService>? logger = null)
     {
-        _storePath = storePath;
         _logger = (ILogger?)logger ?? NullLogger<RelateGraphService>.Instance;
-        _checkpointSync = new RelateCheckpointSync(storePath, checkpointBlob, checkpointContainer, _logger);
+        _checkpointSync = new RelateCheckpointSync(checkpointBlob, checkpointContainer, _logger);
         var uri = string.IsNullOrWhiteSpace(storePath) ? RelateDatabase.InMemory : storePath;
         try
         {
@@ -34,6 +33,7 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
                 _checkpointSync.HydrateFromBlobIfMissing(uri);
             }
             _database = RelateDatabase.Open(uri);
+            _sequence = _checkpointSync.ReplayDeltasIfPresent(_database);
             IsAvailable = true;
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or TypeInitializationException or RelateException)
@@ -105,7 +105,7 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
             }
             if (isRead) { return RelateQueryExecutor.RunRolledBack(session, cypher, normalizedParams, bounds.MaxRows, sw, activity); }
             var result = session.ExecuteWrite(tx => tx.Run(cypher, normalizedParams), maxRetries: 0);
-            _dirty = true;
+            RecordMutation(cypher, normalizedParams);
             return RelateQueryExecutor.Materialize(result, bounds.MaxRows, sw, activity);
         }
     }
@@ -198,7 +198,7 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
             var materialized = RelateQueryExecutor.Materialize(result, int.MaxValue, sw, activity);
             if (materialized.NodesCreated + materialized.NodesDeleted + materialized.RelationshipsCreated + materialized.RelationshipsDeleted + materialized.PropertiesSet > 0)
             {
-                _dirty = true;
+                RecordMutation(cypher, normalizedParams);
             }
             return materialized;
         }
@@ -206,32 +206,36 @@ internal sealed partial class RelateGraphService : IRelateGraphStore
 
     internal async Task FlushCheckpointToBlobAsync(CancellationToken ct = default)
     {
-        if (!_dirty) { return; }
-        var uploaded = await _checkpointSync.UploadSnapshotAsync(CopyAndReopenSnapshot, ct).ConfigureAwait(false);
-        if (!uploaded) { _dirty = true; }
+        var batch = DrainPendingDeltas();
+        if (batch.Count == 0) { return; }
+        var uploaded = await _checkpointSync.UploadDeltasAsync(batch, ct).ConfigureAwait(false);
+        if (!uploaded) { RequeuePendingDeltas(batch); }
     }
 
-    private bool CopyAndReopenSnapshot(string snapshotTemp)
+    private void RecordMutation(string cypher, IReadOnlyDictionary<string, object?>? parameters)
+        => _pendingDeltas.Add(new RelateMutationDelta(++_sequence, cypher, RelateDeltaParameters.Clone(parameters), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+
+    private List<RelateMutationDelta> DrainPendingDeltas()
     {
         lock (_gate)
         {
-            if (_disposed || !_dirty || string.IsNullOrWhiteSpace(_storePath) || !File.Exists(_storePath)) { return false; }
-            _database?.Dispose();
-            _database = null;
-            try { File.Copy(_storePath, snapshotTemp, overwrite: true); _dirty = false; return true; }
-            finally { _database = RelateDatabase.Open(_storePath); }
+            if (_disposed || _pendingDeltas.Count == 0) { return []; }
+            var batch = new List<RelateMutationDelta>(_pendingDeltas);
+            _pendingDeltas.Clear();
+            return batch;
         }
+    }
+
+    private void RequeuePendingDeltas(List<RelateMutationDelta> batch)
+    {
+        lock (_gate) { if (!_disposed) { _pendingDeltas.InsertRange(0, batch); } }
     }
 
     public void Dispose()
     {
-        if (_dirty) { _checkpointSync.UploadSnapshotSync(CopyAndReopenSnapshot); }
-        lock (_gate)
-        {
-            if (_disposed) { return; }
-            _disposed = true;
-            _database?.Dispose();
-        }
+        var remaining = DrainPendingDeltas();
+        if (remaining.Count > 0) { _ = _checkpointSync.UploadDeltasSync(remaining); }
+        lock (_gate) { if (_disposed) { return; } _disposed = true; _database?.Dispose(); }
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "RelateDB bounded query failed with {ExceptionType}.")]

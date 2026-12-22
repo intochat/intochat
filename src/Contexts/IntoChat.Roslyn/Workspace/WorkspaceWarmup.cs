@@ -1,6 +1,7 @@
 using System.Text.Json;
-using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Neurons;
 using IntoChat.OS.Sandbox.Wire;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -44,7 +45,7 @@ internal sealed partial class WorkspaceWarmup(
     {
         if (!await TryOpenSandboxAsync(fullPath).ConfigureAwait(false)) { return; }
 
-        var neuron = SiloNeurons.Get<IRoslyn>(plain, new DigitalBrain.NeuronId(new DigitalBrain.BrainId(RoslynNeuron.SystemBrain), RoslynNeuron.Type, key).FullKey());
+        var neuron = plain.GetRequiredService<INeuronProxies>().Get<IRoslyn>(new DigitalBrain.NeuronId(new DigitalBrain.BrainId(RoslynNeuron.SystemBrain), RoslynNeuron.Type, key));
         for (var attempt = 0; attempt < 30; attempt++)
         {
             if (await TryRecordNeuronOpenAsync(neuron, fullPath, key, attempt).ConfigureAwait(false)) { return; }

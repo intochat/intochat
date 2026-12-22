@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
 
-public sealed partial class IntoChatClient : IBrain
+public sealed partial class IntoChatClient : IBrain, IBrainContractBridge
 {
     internal const string DefaultSlotKey = "slot.default";
     internal static readonly JsonSerializerOptions JsonOptions = JsonSerializerOptions.Web;

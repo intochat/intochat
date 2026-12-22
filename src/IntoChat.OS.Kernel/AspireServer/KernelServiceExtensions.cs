@@ -131,13 +131,9 @@ public static partial class ServerHostingExtensions
                 .Append(typeof(IConnectionRequests).Assembly)
                 .Distinct()
         ];
-        builder.Services.TryAddSingleton<IBrainKeyCustody>(static sp => new OsBrainKeyCustody(sp.GetRequiredService<IMasterKeyCustody>()));
         DigitalBrain.Capabilities.Http.Egress.AddEgressClient(builder.Services, ArtCraftWasmBundleManager.EgressClientName, DigitalBrain.Capabilities.Http.EgressPolicy.Public);
         builder.Services.TryAddSingleton<IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
-        _ = builder.UseClusterStore(new BrainStorageRegistration(signalAssemblies));
         _ = builder.AddKernelCapabilities();
-        DigitalBrain.Runtime.Orleans.TopologyHosting.UseRuntimeOptions(builder, OsRuntimeOptions.Value);
-        DigitalBrain.Runtime.Orleans.TopologyHosting.UseModuleTopology(builder, neuronModules, [], [.. modules.SelectMany(static m => m.TopologyProfiles)]);
     }
 
     private static void ConfigureOrleansSilo(
@@ -151,7 +147,6 @@ public static partial class ServerHostingExtensions
     {
         HostCustodyHosting.AddHostMasterKeyCustody(silo.Services, silo.Configuration);
         SovereignStorageHosting.PreConfigureSiloJournaling(silo);
-        DigitalBrain.Runtime.Orleans.TopologyHosting.ConfigureTopologySilo(silo);
         _ = silo.AddIntoChatOrleansHost();
         RegisterSiloTelemetryAndCustody(silo, startupTimings);
         ConfigureSiloMembershipAndTimeouts(silo, builder);

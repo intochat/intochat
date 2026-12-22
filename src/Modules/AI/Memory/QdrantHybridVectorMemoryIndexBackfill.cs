@@ -27,17 +27,24 @@ internal sealed partial class QdrantHybridVectorMemoryIndex
 
     private async Task<PersonalMemoryHit[]> ScrollWithoutQueryAsync(string brainId, PersonalMemorySearchRequest request, QdrantFilter filter, int limit, CancellationToken ct)
     {
-        var scrolled = new List<PersonalMemoryHit>();
+        var rawPoints = new List<(string Collection, QdrantPoint Point)>();
         foreach (var collection in Collections)
         {
             foreach (var dim in ProbeDimensions)
             {
                 var pts = await _qdrant!.ScrollAsync(ResolveRemoteCollectionName(collection, dim), Math.Clamp(limit * 4, 16, 128), ct, filter).ConfigureAwait(false);
-                foreach (var pt in pts)
-                {
-                    if (QdrantIndexHelpers.TryProjectPayloadHit(collection, pt.Id, pt.Payload, 1.0, request, _logger) is { } hit) { scrolled.Add(hit); }
-                }
+                foreach (var pt in pts) { rawPoints.Add((collection, pt)); }
             }
+        }
+
+        if (rawPoints.Count == 0) { return await _fallback.SearchAsync(brainId, request, ct).ConfigureAwait(false); }
+
+        var (byCollectionDoc, byMemoryId) = await LoadHydrationLookupIfNeededAsync(brainId, rawPoints.Any(static p => QdrantIndexHelpers.NeedsHydration(p.Point.Payload)), ct).ConfigureAwait(false);
+        var scrolled = new List<PersonalMemoryHit>(rawPoints.Count);
+        foreach (var (collection, pt) in rawPoints)
+        {
+            var hydrated = QdrantIndexHelpers.FindHydratedDoc(byCollectionDoc, byMemoryId, collection, pt.Payload);
+            if (QdrantIndexHelpers.TryProjectPayloadHit(collection, pt.Id, pt.Payload, 1.0, request, _logger, hydrated) is { } hit) { scrolled.Add(hit); }
         }
 
         return scrolled.Count == 0
@@ -50,7 +57,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex
     {
         var perCollectionLimit = Math.Clamp(limit * 3, 12, 100);
         var queryVector = await _embedder.EmbedAsync(request.Query, ct).ConfigureAwait(false);
-        var candidates = new List<(PersonalMemoryHit Hit, double Dense, double Lexical)>();
+        var rawHits = new List<(string Collection, QdrantHit Hit)>();
 
         foreach (var collection in Collections)
         {
@@ -58,10 +65,20 @@ internal sealed partial class QdrantHybridVectorMemoryIndex
             if (queryVector.Length > 0) { await EnsureCollectionOnceAsync(remoteCollection, queryVector.Length, ct).ConfigureAwait(false); }
             foreach (var hit in await _qdrant!.SearchAsync(remoteCollection, queryVector, filter, perCollectionLimit, ct).ConfigureAwait(false))
             {
-                var lexical = LocalHybridVectorMemoryIndex.ScoreLexical(queryTokens, QdrantIndexHelpers.GetPayload(hit.Payload, "title") ?? string.Empty, QdrantIndexHelpers.GetPayload(hit.Payload, "text") ?? string.Empty);
-                var dense = Math.Clamp(hit.Score, 0.0, 1.0);
-                if (QdrantIndexHelpers.TryProjectPayloadHit(collection, hit.Id, hit.Payload, dense, request, _logger) is { } projected) { candidates.Add((projected, dense, lexical)); }
+                rawHits.Add((collection, hit));
             }
+        }
+
+        var (byCollectionDoc, byMemoryId) = await LoadHydrationLookupIfNeededAsync(brainId, rawHits.Any(static h => QdrantIndexHelpers.NeedsHydration(h.Hit.Payload)), ct).ConfigureAwait(false);
+        var candidates = new List<(PersonalMemoryHit Hit, double Dense, double Lexical)>(rawHits.Count);
+        foreach (var (collection, hit) in rawHits)
+        {
+            var hydrated = QdrantIndexHelpers.FindHydratedDoc(byCollectionDoc, byMemoryId, collection, hit.Payload);
+            var title = QdrantIndexHelpers.GetPayload(hit.Payload, "title") ?? hydrated?.Title ?? string.Empty;
+            var text = QdrantIndexHelpers.GetPayload(hit.Payload, "text") ?? hydrated?.Text ?? string.Empty;
+            var lexical = LocalHybridVectorMemoryIndex.ScoreLexical(queryTokens, title, text);
+            var dense = Math.Clamp(hit.Score, 0.0, 1.0);
+            if (QdrantIndexHelpers.TryProjectPayloadHit(collection, hit.Id, hit.Payload, dense, request, _logger, hydrated) is { } projected) { candidates.Add((projected, dense, lexical)); }
         }
 
         var fused = LocalHybridVectorMemoryIndex.FuseByReciprocalRank(candidates);
@@ -73,6 +90,23 @@ internal sealed partial class QdrantHybridVectorMemoryIndex
 
         activity?.SetTag("memory.hits_count", Math.Min(fused.Count, limit));
         return fused.Select(static f => f.Item with { Score = f.Score }).OrderByDescending(static h => h.Score).ThenByDescending(static h => h.OccurredAt ?? DateTimeOffset.MinValue).Take(limit).ToArray();
+    }
+
+    private async Task<(Dictionary<(string Collection, string DocId), VectorMemoryDocument>? ByCollectionDoc, Dictionary<string, VectorMemoryDocument>? ByMemoryId)> LoadHydrationLookupIfNeededAsync(
+        string brainId, bool needed, CancellationToken ct)
+    {
+        if (!needed) { return (null, null); }
+        var docs = await _fallback.ReadBrainDocumentsAsync(brainId, ct).ConfigureAwait(false);
+        var byCollectionDoc = new Dictionary<(string Collection, string DocId), VectorMemoryDocument>(docs.Count);
+        var byMemoryId = new Dictionary<string, VectorMemoryDocument>(docs.Count, StringComparer.Ordinal);
+        foreach (var (logicalCollection, doc) in docs)
+        {
+            byCollectionDoc[(logicalCollection, doc.Id)] = doc;
+            var memId = string.IsNullOrWhiteSpace(doc.MemoryId) ? doc.Id : doc.MemoryId!;
+            byMemoryId.TryAdd(memId, doc);
+        }
+
+        return (byCollectionDoc, byMemoryId);
     }
 
     private async Task TryScheduleSemanticBackfillAsync(string brainId, int targetVectorSize)

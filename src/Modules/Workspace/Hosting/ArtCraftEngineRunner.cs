@@ -114,9 +114,7 @@ public static partial class ArtCraftEngineRunner
         {
             return (raw, $"{descriptor.Title} · {raw}");
         }
-        return descriptor.Id == ShippedApps.PhotoCraft && raw.Contains("remove background", StringComparison.OrdinalIgnoreCase)
-            ? ("layer.removeBackground", "Remove Background (AI Subject Alpha Mask)")
-            : (descriptor.DefaultCommandId, descriptor.DefaultCommandTitle);
+        return (descriptor.DefaultCommandId, descriptor.DefaultCommandTitle);
     }
 
     private static async Task<string> ResolveInputDocumentAsync(
@@ -140,7 +138,7 @@ public static partial class ArtCraftEngineRunner
     {
         if (brain is null) { WarnOperation(log, error); return; }
         var detail = error.Message.Length > 500 ? error.Message[..500] : error.Message;
-        try { await brain.Publish(new OperationFaulted(operation, code, Retryable: false, detail), CancellationToken.None).ConfigureAwait(true); }
+        try { _ = await brain.SendAsync(new OperationFaulted(operation, code, Retryable: false, detail), CancellationToken.None).ConfigureAwait(true); }
         catch (Exception publishError) when (publishError is not OperationCanceledException and not OutOfMemoryException)
         {
             WarnPublishingFault(log, publishError, operation);

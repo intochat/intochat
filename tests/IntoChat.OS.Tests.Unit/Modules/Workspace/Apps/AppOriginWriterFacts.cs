@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Capabilities;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

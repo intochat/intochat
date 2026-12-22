@@ -67,7 +67,7 @@ internal static partial class AppUiEndpoints
         catch (InvalidOperationException error) { return ErrorJson(StatusCodes.Status409Conflict, error.Message, "InvalidWorkspaceOperation"); }
         catch (KeyNotFoundException) { return ErrorJson(StatusCodes.Status404NotFound, "The requested workspace item was not found."); }
         catch (ArgumentException error) { return ErrorJson(StatusCodes.Status400BadRequest, error.Message); }
-        catch (Exception error) when (error is TimeoutException or BrainUnavailableException)
+        catch (Exception error) when (error is TimeoutException)
         {
             return ErrorJson(StatusCodes.Status503ServiceUnavailable, "The workspace operation timed out. Refresh before retrying.", "TransientUnavailable");
         }

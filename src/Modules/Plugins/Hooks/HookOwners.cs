@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Webhooks;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -83,7 +84,7 @@ internal sealed class HookOwners<TIndex>(
 
     public override string HookKey(string hook) => hookKey(hook);
 
-    public TIndex? Index(IServiceProvider? services, string key) => Neuron<TIndex>(services, SiloNeurons.IdOf(typeof(TIndex), key));
+    public TIndex? Index(IServiceProvider? services, string key) => Neuron<TIndex>(services, PlainNeuronContracts.IdOf(typeof(TIndex), key));
 
     protected override Task<string[]>? ReadIndexAsync(IServiceProvider? services, string key)
         => Index(services, key) is { } index ? read(index) : null;

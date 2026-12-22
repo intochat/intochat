@@ -13,7 +13,7 @@ namespace IntoChat.OS.Client;
 
 public sealed record ScriptEvent<T>(long Id, string Publisher, T Signal) where T : Signal;
 
-public sealed class Brain : IBrain, IDisposable
+public sealed partial class Brain : IBrain, IBrainContractBridge, IDisposable
 {
     private readonly NeuronsEdge _edge;
     private readonly string _brain;
@@ -77,12 +77,25 @@ public sealed class Brain : IBrain, IDisposable
         throw new NotSupportedException("External CLI scripts invoke neuron contracts via Get<T>(); direct journal publishing requires an in-brain neuron host.");
     }
 
-    public async IAsyncEnumerable<ScriptEvent<T>> On<T>(NeuronId? from = null, [EnumeratorCancellation] CancellationToken ct = default) where T : Signal
+    public IAsyncEnumerable<ScriptEvent<T>> On<T>(CancellationToken ct = default) where T : Signal
+        => OnCore<T>(null, null, ct);
+
+    public IAsyncEnumerable<ScriptEvent<T>> On<T>(NeuronId from, CancellationToken ct = default) where T : Signal
+        => OnCore<T>(from.ToString(), null, ct);
+
+    public IAsyncEnumerable<ScriptEvent<T>> On<T>(NeuronTarget from, CancellationToken ct = default) where T : Signal
+        => OnCore<T>(ResolveTargetPublisher(from), from, ct);
+
+    public IAsyncEnumerable<ScriptEvent<T>> On<T>(INeuron from, CancellationToken ct = default) where T : Signal
     {
-        await foreach (var e in On(from, [typeof(T)], ct).WithCancellation(ct))
-        {
-            yield return new ScriptEvent<T>(e.Id, e.Publisher, (T)e.Signal);
-        }
+        ArgumentNullException.ThrowIfNull(from);
+        return OnCore<T>(from.Id.ToString(), null, ct);
+    }
+
+    public IAsyncEnumerable<ScriptEvent<T>> On<T>(object? from, CancellationToken ct = default) where T : Signal
+    {
+        var (serverPublisher, targetFilter, stringFilter) = ResolveSourceFilter(from);
+        return OnCore<T>(serverPublisher, targetFilter, ct, stringFilter);
     }
 
     public IAsyncEnumerable<ScriptEvent<Signal>> On(params Type[] signalTypes) => On(from: null, signalTypes);
@@ -101,31 +114,22 @@ public sealed class Brain : IBrain, IDisposable
     public IAsyncEnumerable<ScriptEvent<Signal>> On<T1, T2, T3>(NeuronId? from = null, CancellationToken ct = default)
         where T1 : Signal where T2 : Signal where T3 : Signal => On(from, [typeof(T1), typeof(T2), typeof(T3)], ct);
 
-    async IAsyncEnumerable<BrainEvent<TSignal>> IBrain.On<TSignal>(string? from, [EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<ScriptEvent<T>> OnCore<T>(
+        string? serverPublisher,
+        NeuronTarget? targetFilter,
+        [EnumeratorCancellation] CancellationToken ct,
+        string? stringFilter = null) where T : Signal
     {
-        await foreach (var evt in FollowBrainEventsCoreAsync([typeof(TSignal)], from, ct).WithCancellation(ct))
+        await foreach (var (envelope, signal) in StreamDecoded([typeof(T)], serverPublisher, ct).WithCancellation(ct))
         {
-            yield return new BrainEvent<TSignal>(evt.Sequence, evt.Publisher, evt.TraceId, evt.Timestamp, (TSignal)evt.Signal);
-        }
-    }
+            if (targetFilter.HasValue || stringFilter is not null)
+            {
+                var publisher = ParsePublisher(envelope.Publisher);
+                if (targetFilter is { } t && !t.Matches(publisher)) { continue; }
+                if (stringFilter is not null && !BrainSourceFilter.Matches(publisher, stringFilter)) { continue; }
+            }
 
-    IAsyncEnumerable<BrainEvent<Signal>> IBrain.On(Type[] signalTypes, string? from, CancellationToken ct)
-        => FollowBrainEventsCoreAsync(signalTypes, from, ct);
-
-    private async IAsyncEnumerable<BrainEvent<Signal>> FollowBrainEventsCoreAsync(
-        Type[] signalTypes,
-        string? from,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        var serverPublisher = NeuronsEdge.ResolvePublisherFilter(from, out var clientFilter);
-        await foreach (var (envelope, signal) in StreamDecoded(signalTypes, serverPublisher, ct).WithCancellation(ct))
-        {
-            var publisher = ParsePublisher(envelope.Publisher);
-            if (clientFilter is not null && !BrainSourceFilter.Matches(publisher, clientFilter)) { continue; }
-            var occurred = envelope.ServerTimeMs > 0
-                ? DateTimeOffset.FromUnixTimeMilliseconds(envelope.ServerTimeMs)
-                : _timeProvider.GetUtcNow();
-            yield return new BrainEvent<Signal>(envelope.Sequence, publisher, string.Empty, occurred, signal);
+            yield return new ScriptEvent<T>(envelope.Sequence, envelope.Publisher, (T)signal);
         }
     }
 

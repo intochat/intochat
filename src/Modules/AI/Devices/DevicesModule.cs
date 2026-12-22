@@ -122,7 +122,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IMachineKeyProtector>(sp => ResolveMachineKeyProtector(sp, configuration));
         services.TryAddSingleton(sp => new DeviceCredentials(
             sp.GetRequiredService<IMachineKeyProtector>(),
-            Path.Combine(ResolveStateHomePath(sp.GetService<IConfiguration>() ?? configuration, sp.GetService<RuntimeOptions>()), "devices", "link.bin")));
+            Path.Combine(ResolveStateHomePath(sp.GetService<IConfiguration>() ?? configuration), "devices", "link.bin")));
         services.AddHttpClient("devices.cloud", static client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.TryAddSingleton(static sp => new CloudClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.cloud"), sp.GetRequiredService<DeviceCredentials>(), sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IDeviceLinkCredentialsProvider>(static sp => new DeviceLinkCredentialsProvider(sp.GetRequiredService<DeviceCredentials>(), sp.GetRequiredService<CloudClient>(), sp.GetRequiredService<TimeProvider>()));
@@ -233,8 +233,10 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             : MachineKeyProtectors.ForCurrentPlatform();
     }
 
-    private static string ResolveStateHomePath(IConfiguration configuration, RuntimeOptions? existing = null)
-        => StateHome.Resolve(configuration, existing ?? new RuntimeOptions { HomeKey = IntoChatOSNames.HomeKey, DefaultHomeDirectoryName = ".intochat" }).Path;
+    private static string ResolveStateHomePath(IConfiguration configuration)
+        => configuration[IntoChatOSNames.HomeKey] is { Length: > 0 } configured && !string.Equals(configured.Trim(), ":memory:", StringComparison.OrdinalIgnoreCase)
+            ? configured
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
 
     internal static bool HasLocalLlamaCppModels(IConfiguration configuration, string? configuredModelDirectory)
     {

@@ -84,8 +84,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
     private static void Require(IIncomingGrainCallContext context, string? owner)
     {
         if (owner is not null
-            && (!DigitalBrain.Runtime.Orleans.Access.SiloOrigin.IsCurrent
-                || SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.OS.Host.Primitives.AppGrainType.Name || source.Key != owner))
+            && (SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.OS.Host.Primitives.AppGrainType.Name || source.Key != owner))
         { throw new UnauthorizedAccessException("Only the app that owns a Marketplace listing may change it."); }
     }
 
@@ -96,7 +95,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
         var key = id.Key.ToString()!;
         if (type.StartsWith("neuron.host", StringComparison.Ordinal))
         {
-            return DigitalBrain.NeuronId.TryParse(key, out var neuron) ? (neuron.Type, neuron.FullKey()) : null;
+            return DigitalBrain.NeuronId.TryParse(key, null, out var neuron) ? (neuron.Type, neuron.FullKey()) : null;
         }
         return (type, key);
     }

@@ -2,19 +2,20 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Kernel;
 using DigitalBrain.Operations;
-using DigitalBrain.Runtime.Orleans.Capabilities;
-using DigitalBrain.Runtime.Orleans.Compute;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.Modules;
+using IntoChat.OS.Host.Persistence;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Machine;
+using IntoChat.OS.Kernel.Mcp.Tools;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Configuration;
 using Orleans.Versions.Compatibility;
 using Orleans.Versions.Selector;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
@@ -37,19 +38,33 @@ public static class BrainHosting
             provider.GetServices<IntoChat.OS.Modules.Apps.CompiledAppsRegistration>().Select(registration => registration.Assembly)));
         silo.Services.TryAddSingleton(TimeProvider.System);
         silo.Services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
-        DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
-            silo.Services,
-            typeof(DigitalBrain.Confirmation.ConfirmationRequested).Assembly,
-            typeof(IntoChat.Sdk.NotificationSent).Assembly);
+        _ = silo.UseIntoChatDigitalBrainRuntime(TrainingSignalsAndNeurons.RegisterJsonTypes);
+        TrainingSignalsAndNeurons.RegisterNeurons(silo.Services);
+        ConfigureOrleansPostgresIfConfigured(silo);
         ConfigureFiltersAndKernelObserver(silo);
         return silo;
     }
 
+    private static void ConfigureOrleansPostgresIfConfigured(ISiloBuilder silo)
+    {
+        var pgConn = ResolvePostgresConnectionString(silo.Configuration);
+        if (string.IsNullOrWhiteSpace(pgConn))
+        {
+            return;
+        }
+
+        OrleansPostgresSchemaInitializer.EnsureOrleansAndDigitalBrainSchemaAsync(pgConn).GetAwaiter().GetResult();
+        _ = silo.UseIntoChatOrleansPostgres(pgConn, singleSiloLocal: false);
+    }
+
+    internal static string? ResolvePostgresConnectionString(IConfiguration configuration)
+        => configuration.GetConnectionString("intochat-postgres")
+            ?? configuration.GetConnectionString("postgres")
+            ?? configuration["IntoChatOS:Storage:PostgresConnectionString"];
+
     private static void ConfigureFiltersAndKernelObserver(ISiloBuilder silo)
     {
-        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, PlainInstanceRegistration>());
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, IntoChat.OS.Modules.Identity.Grants.SiloAccessCallFilter>());
-        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, TraceOutgoingFilter>());
         silo.Services.TryAddSingleton<OsKernel>();
         silo.Services.TryAddSingleton<IKernel>(sp => sp.GetRequiredService<OsKernel>());
         _ = silo.Services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainObserver>(sp => sp.GetRequiredService<OsKernel>()));
