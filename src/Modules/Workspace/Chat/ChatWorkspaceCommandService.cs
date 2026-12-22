@@ -1,13 +1,13 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Prompts;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Prompts;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed record ChatWorkspaceCommandHost(
     BrainId OwnBrain,

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 public static class CircleRoutes
 {

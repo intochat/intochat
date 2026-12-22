@@ -2,12 +2,12 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public static class InoBehaviorScripts
 {

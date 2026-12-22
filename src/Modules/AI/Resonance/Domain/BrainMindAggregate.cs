@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Prompts;
-using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Prompts;
+using IntoChat.Modules.AI.Resonance.Infrastructure;
+using IntoChat.Modules.Behaviors;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal sealed class BrainMindAggregate(
     BrainId brain,

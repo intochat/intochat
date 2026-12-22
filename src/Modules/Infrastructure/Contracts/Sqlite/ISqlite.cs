@@ -1,16 +1,16 @@
-namespace IntoChat.OS.Modules.Sqlite;
+namespace IntoChat.Modules.Sqlite;
 
-[IntoChat.OS.Contracts.NeuronAlias("sqlite"), IntoChat.OS.Contracts.DefaultNeuronType("sqlite")]
+[IntoChat.Contracts.NeuronAlias("sqlite"), IntoChat.Contracts.DefaultNeuronType("sqlite")]
 public interface ISqlite
 {
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<SqliteQueryResult> Query(SqliteQuery query);
 
     Task<SqliteExecuteResult> Execute(SqliteExecuteCommand command);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<SqliteSchema> ReadSchema(ReadSqliteSchema query);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<SqliteConnectionInfo> ReadConnection();
 }

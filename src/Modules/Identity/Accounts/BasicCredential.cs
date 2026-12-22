@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Boot.Contracts;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http;
+using IntoChat.Boot.Contracts;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 public static partial class AccountSession
 {

@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class GeminiLiveWireProtocol
 {

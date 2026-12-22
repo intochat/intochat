@@ -1,10 +1,10 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Host.Machine;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 internal sealed record WindowsRootInput(string? Path);
 

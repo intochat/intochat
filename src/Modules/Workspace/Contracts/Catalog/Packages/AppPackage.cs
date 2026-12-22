@@ -2,10 +2,10 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Components;
+using IntoChat.Components;
 using IntoChat.Sdk;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.slot-spec")]
 public sealed record AppSlotSpec(

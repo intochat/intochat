@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <NoWarn>$(NoWarn);MEAI001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Host/IntoChat.Host.csproj" />
+    <ProjectReference Include="../../src/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Release/IntoChat.Release.csproj" />
+  </ItemGroup>
+</Project>

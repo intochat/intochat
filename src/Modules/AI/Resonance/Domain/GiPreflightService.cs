@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class GiPreflightService
 {

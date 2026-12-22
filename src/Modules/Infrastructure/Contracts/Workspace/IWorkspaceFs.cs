@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Infrastructure.Workspace;
+namespace IntoChat.Modules.Infrastructure.Workspace;
 
 [GenerateSerializer, Alias("workspace.fs.read-result")]
 public sealed record WorkspaceFileReadResult(

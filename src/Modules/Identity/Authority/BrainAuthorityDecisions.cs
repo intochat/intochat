@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Directory;
-using IntoChat.OS.Modules.Identity.Grants;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Directory;
+using IntoChat.Modules.Identity.Grants;
 
-namespace IntoChat.OS.Modules.Identity.Authority;
+namespace IntoChat.Modules.Identity.Authority;
 
 internal static class BrainAuthorityDecisions
 {

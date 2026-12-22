@@ -1,11 +1,11 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Host.Mesh;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Host.Mesh;
 using IntoChat.Mesh.Domain;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Modules.Apps;
 
 namespace IntoChat.Mesh.Neurons;
 

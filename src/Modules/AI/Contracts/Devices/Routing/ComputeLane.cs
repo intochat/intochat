@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Devices.Link;
+using IntoChat.Modules.Devices.Link;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 public sealed record ComputeLane<TRequest, TResponse>(
     string Name, string Capability, Func<ConnectedComputeNode, bool> IsEligible,

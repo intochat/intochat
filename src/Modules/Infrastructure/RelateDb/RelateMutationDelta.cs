@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 internal sealed record RelateMutationDelta(
     long Sequence,

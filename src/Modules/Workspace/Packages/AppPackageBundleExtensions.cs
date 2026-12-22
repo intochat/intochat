@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
+using IntoChat.Invocation;
+using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class AppPackageExtensions
 {

@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json.Nodes;
-using IntoChat.OS.Invocation;
+using IntoChat.Invocation;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 internal static class GalleryShowcaseExamples
 {

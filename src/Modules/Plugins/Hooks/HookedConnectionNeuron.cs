@@ -1,11 +1,11 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.Webhooks;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.Webhooks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Hooks;
+namespace IntoChat.Modules.Hooks;
 
 internal readonly record struct HookFields(string? Id, string? Url, string[] ProcessedDeliveries);
 

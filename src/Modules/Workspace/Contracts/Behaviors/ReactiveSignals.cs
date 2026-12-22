@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Behaviors;
+namespace IntoChat.Modules.Behaviors;
 
 [Signal("behaviors.social.post")]
 public sealed record SocialPostReceived(

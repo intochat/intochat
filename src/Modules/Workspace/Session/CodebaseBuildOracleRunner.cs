@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 internal sealed partial class CodebaseBuildOracleRunner(
     ILogger? logger,

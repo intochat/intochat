@@ -1,13 +1,13 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Runtime;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
+using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal static class AiGiEndpoints
 {

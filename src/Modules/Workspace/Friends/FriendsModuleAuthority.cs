@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class FriendsModuleAuthority
 {

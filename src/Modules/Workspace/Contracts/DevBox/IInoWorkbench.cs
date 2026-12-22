@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI;
 
-namespace IntoChat.OS.Modules.Apps.DevBox;
+namespace IntoChat.Modules.Apps.DevBox;
 
 [GenerateSerializer, Alias("ino.workbench.worktree")]
 public sealed record InoWorktreeSession(

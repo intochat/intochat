@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Ring-0 Sovereign IntoChat OS binaries for bare-metal Linux packaging:
-#   1. Native AOT IntoChat.OS.Kernel (PID 1) + IntoChat.OS.Sandbox
+#   1. Native AOT IntoChat.Kernel (PID 1) + IntoChat.Sandbox
 #   2. C++20 intochat_early_init (initramfs /init) + intochat_drm_shell (Direct DRM/KMS/GBM/EGL)
 #   3. Optional Linux 6.12 LTS kernel + nvidia-open signed modules + allowlisted linux-firmware
 set -euo pipefail
@@ -28,13 +28,13 @@ cmake --build /tmp/intochat_drm_build
 ctest --test-dir /tmp/intochat_drm_build --output-on-failure
 cp /tmp/intochat_drm_build/intochat_drm_shell "${OUT_STAGE}/intochat_drm_shell"
 
-echo "=== [3/4] Publishing Native AOT IntoChat.OS.Kernel & IntoChat.OS.Sandbox (${RID}) ==="
-dotnet publish "${REPO_ROOT}/src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" \
+echo "=== [3/4] Publishing Native AOT IntoChat.Kernel & IntoChat.Sandbox (${RID}) ==="
+dotnet publish "${REPO_ROOT}/src/IntoChat.Kernel/IntoChat.Kernel.csproj" \
   -c Release -r "${RID}" -p:IntoChatOSAot=true \
-  -o "${REPO_ROOT}/artifacts/publish/IntoChat.OS.Kernel/release_${RID}"
-dotnet publish "${REPO_ROOT}/src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" \
+  -o "${REPO_ROOT}/artifacts/publish/IntoChat.Kernel/release_${RID}"
+dotnet publish "${REPO_ROOT}/src/IntoChat.Sandbox/IntoChat.Sandbox.csproj" \
   -c Release -r "${RID}" \
-  -o "${REPO_ROOT}/artifacts/publish/IntoChat.OS.Sandbox/release_${RID}"
+  -o "${REPO_ROOT}/artifacts/publish/IntoChat.Sandbox/release_${RID}"
 
 if [[ "${BUILD_LINUX_KERNEL:-0}" == "1" ]]; then
   echo "=== [4/4] Building Hardened Linux 6.12.23 LTS Kernel (${ARCH}) ==="

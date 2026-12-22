@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Host.Devices;
+namespace IntoChat.Host.Devices;
 
 internal static partial class LinuxHardwareProbe
 {

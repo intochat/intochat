@@ -1,6 +1,6 @@
-using IntoChat.OS.Brains;
+using IntoChat.Brains;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class AppSources
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed record WebhookDelivery(string Connector, string Hook, string PathAndQuery, byte[] Body, IReadOnlyDictionary<string, string> Headers)
 {

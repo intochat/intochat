@@ -1,6 +1,6 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Neurons;
+using IntoChat.State;
 using IntoChat.ComputeFabric.Domain;
 using IntoChat.ComputeFabric.Domain.Backends;
 

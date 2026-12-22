@@ -1,11 +1,11 @@
 using System.Text;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.UI;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentTurnHelpers
 {

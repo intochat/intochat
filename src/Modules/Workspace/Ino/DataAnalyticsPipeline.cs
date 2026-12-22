@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class DataAnalyticsPipeline
 {

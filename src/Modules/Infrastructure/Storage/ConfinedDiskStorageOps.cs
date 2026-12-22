@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Operations;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed partial class ConfinedDiskStorage
 {

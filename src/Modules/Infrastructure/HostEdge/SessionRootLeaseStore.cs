@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 public sealed class SessionRootLeaseStore(
     EdgeAuthority? edge = null,

@@ -1,6 +1,6 @@
 using MimeKit;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 internal sealed record ValidatedAttachment(
     string Kind,

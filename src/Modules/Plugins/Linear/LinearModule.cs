@@ -1,15 +1,15 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
-using IntoChat.OS.Modules.Linear.Webhook;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Infrastructure.Contracts.Http;
+using IntoChat.Modules.Linear.Webhook;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 public static class LinearHosting
 {

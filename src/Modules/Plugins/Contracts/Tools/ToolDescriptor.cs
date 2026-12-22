@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Tools;
+namespace IntoChat.Modules.Tools;
 
 public sealed record ToolDescriptor(
     string Name,

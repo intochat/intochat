@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class LocalPcResourceExecutor
 {

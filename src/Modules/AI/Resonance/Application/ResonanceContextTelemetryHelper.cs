@@ -1,15 +1,15 @@
 using System.Diagnostics;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Neurons;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal sealed record SystemOneStageResult(
     PendingSystemOneFastPath? PendingFastPath,
@@ -193,6 +193,6 @@ internal static class ResonanceContextTelemetryHelper
         var proxies = turn?.ScopedServices?.GetService<INeuronProxies>();
         if (turn is null || proxies is null) { return null; }
         try { return proxies.Get<TContract>(new NeuronId(turn.Brain, neuronType, key)); }
-        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 }

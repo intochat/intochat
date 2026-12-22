@@ -1,17 +1,17 @@
 using System.Net;
 using System.Net.Sockets;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 
-namespace IntoChat.OS.Modules.Identity.Edge.Proofs;
+namespace IntoChat.Modules.Identity.Edge.Proofs;
 
 internal sealed class BasicBootstrapProof(IOptions<AuthOptions> auth, EdgeAuthority edge) : ICallerProof
 {

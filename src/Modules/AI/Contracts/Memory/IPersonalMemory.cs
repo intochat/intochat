@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [NeuronAlias("ai.personal-memory"), DefaultNeuronType("ai.personal-memory"), DefaultNeuronKey(DefaultKey)]
 [Description("Unified personal memory catalog and search engine across all per-memory grains (calls, chats, calendar meetings, Plaud recordings, facts, and standing rules).")]

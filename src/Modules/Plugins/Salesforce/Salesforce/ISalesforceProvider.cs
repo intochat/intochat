@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.Salesforce;
+namespace IntoChat.Modules.Salesforce;
 
 internal interface ISalesforceProvider
 {

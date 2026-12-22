@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 public sealed record ViewRef(
     string Kind,

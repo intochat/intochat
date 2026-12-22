@@ -1,27 +1,27 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Components;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Trace;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Components;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Units;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Host.Kernel;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Trace;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using HostSafeRelativePath = IntoChat.OS.Host.Primitives.SafeRelativePath;
+using HostSafeRelativePath = IntoChat.Host.Primitives.SafeRelativePath;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static partial class AppUiEndpoints
 {

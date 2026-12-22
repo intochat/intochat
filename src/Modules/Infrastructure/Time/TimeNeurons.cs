@@ -1,10 +1,10 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.Time.Reminders.Signals;
-using IntoChat.OS.Modules.Time.Timers.Signals;
-using IntoChat.OS.Neurons;
+using IntoChat.Brains;
+using IntoChat.Modules.Time.Reminders.Signals;
+using IntoChat.Modules.Time.Timers.Signals;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Time.Reminders
+namespace IntoChat.Modules.Time.Reminders
 {
     [Neuron("reminder")]
     internal sealed class ReminderNeuron(IBrainCapabilityPolicy? capabilityPolicy = null) : Neuron, IReminder
@@ -34,7 +34,7 @@ namespace IntoChat.OS.Modules.Time.Reminders
     }
 }
 
-namespace IntoChat.OS.Modules.Time.Timers
+namespace IntoChat.Modules.Time.Timers
 {
     [Neuron("timer")]
     internal sealed class TimerNeuron(IOptions<TimeModuleOptions>? options = null, IBrainCapabilityPolicy? capabilityPolicy = null) : Neuron, ITimer

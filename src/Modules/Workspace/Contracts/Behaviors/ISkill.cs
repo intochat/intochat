@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Behaviors;
+namespace IntoChat.Modules.Behaviors;
 
 [NeuronAlias("workspace.skill"), DefaultNeuronType("workspace.skill")]
 public interface ISkill

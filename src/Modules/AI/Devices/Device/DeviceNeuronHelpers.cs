@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal static class DeviceNeuronHelpers
 {

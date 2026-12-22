@@ -1,14 +1,14 @@
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Web.Search;
+namespace IntoChat.Modules.Web.Search;
 
 [Neuron("web.search"), StatelessNeuron]
 internal sealed partial class WebSearchNeuron(
@@ -16,7 +16,7 @@ internal sealed partial class WebSearchNeuron(
     IEgress? egress = null,
     IOptions<WebModuleOptions>? options = null,
     IBrainProviderKeys? brainKeys = null,
-    IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule>? integrations = null,
+    IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>? integrations = null,
     IEnumerable<ISearchAdapter>? adapters = null,
     IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
     ILogger<WebSearchNeuron>? logger = null) : Neuron, IWebSearch

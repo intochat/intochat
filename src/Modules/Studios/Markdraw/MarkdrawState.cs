@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 using IntoChat.Markdraw.Screens;
-using IntoChat.OS.UI;
+using IntoChat.UI;
 
 namespace IntoChat.Markdraw;
 

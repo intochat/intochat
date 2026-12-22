@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal static class FigCraftPathResolver
 {

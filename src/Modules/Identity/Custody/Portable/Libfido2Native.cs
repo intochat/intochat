@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace IntoChat.OS.Host.Custody.Portable;
+namespace IntoChat.Host.Custody.Portable;
 
 internal static unsafe partial class Libfido2Native
 {

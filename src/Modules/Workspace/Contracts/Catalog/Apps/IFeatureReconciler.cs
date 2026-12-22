@@ -1,6 +1,6 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[IntoChat.OS.Contracts.NeuronAlias("apps.reconciler"), IntoChat.OS.Contracts.DefaultNeuronType("apps.reconciler")]
+[IntoChat.Contracts.NeuronAlias("apps.reconciler"), IntoChat.Contracts.DefaultNeuronType("apps.reconciler")]
 public interface IFeatureReconciler
 {
     Task Reconcile(CancellationToken ct = default);

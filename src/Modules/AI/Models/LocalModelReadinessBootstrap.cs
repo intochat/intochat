@@ -1,14 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public static class LocalModelReadinessBootstrap
 {

@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static partial class TrainingGymEvaluator
 {

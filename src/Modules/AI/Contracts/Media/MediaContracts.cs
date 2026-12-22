@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Media;
+namespace IntoChat.Modules.AI.Media;
 
 public enum MediaOperation { ImageGeneration, Embedding, SpeechRecognition, SpeechSynthesis }
 

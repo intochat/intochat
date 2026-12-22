@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Resonance;
+namespace IntoChat.Modules.AI.Resonance;
 
 [JsonConverter(typeof(JsonStringEnumConverter<CurriculumSplit>)), GenerateSerializer, Alias("gi.gym.curriculum-split")]
 public enum CurriculumSplit { Train = 0, Selection = 1, HeldOutReport = 2 }

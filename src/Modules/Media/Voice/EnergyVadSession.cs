@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Modules.Devices.Voice;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class EnergyVadSession(
     int sampleRate,

@@ -1,10 +1,10 @@
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 internal static partial class WebhookEndpoint
 {

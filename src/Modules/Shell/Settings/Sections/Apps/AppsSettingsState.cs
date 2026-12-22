@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record MemoryEntryView(
     string Id,

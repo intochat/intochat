@@ -1,15 +1,15 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Attachments;
+namespace IntoChat.Modules.AI.Attachments;
 
 internal static partial class AttachmentEndpoints
 {

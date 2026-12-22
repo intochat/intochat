@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.UI;
+using IntoChat.Rules;
+using IntoChat.UI;
 using IntoChat.Features.Studios.Shared;
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.SoftwareEngineering;
 

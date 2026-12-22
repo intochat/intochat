@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [Neuron("github.issue", State = "github-issue")]
 internal sealed class GitHubIssueNeuron : Neuron<GitHubIssueState>, IGitHubIssue, IGitHubIssueSync

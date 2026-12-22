@@ -1,9 +1,9 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Host.Primitives;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class AppPackageArchiveHelpers
 {

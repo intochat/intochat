@@ -2,12 +2,12 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Graph;
-using IntoChat.OS.State;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Graph;
+using IntoChat.State;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(string[]))]

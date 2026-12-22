@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Spaces;
+namespace IntoChat.Modules.Apps.Spaces;
 
 [Neuron(ISpace.TypeName, State = "space")]
 internal sealed class SpaceNeuron(ILogger<SpaceNeuron> logger, IServiceProvider? services = null)

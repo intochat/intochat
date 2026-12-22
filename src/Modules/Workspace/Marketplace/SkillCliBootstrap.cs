@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.Host.Configuration;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class SkillCliBootstrap
 {

@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.Modules.LocalDisk;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public sealed record VfsProjectionReport(
     string ProjectedFolder,

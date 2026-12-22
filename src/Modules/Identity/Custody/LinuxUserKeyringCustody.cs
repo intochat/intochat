@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Cryptography;
+using IntoChat.Cryptography;
 
-namespace IntoChat.OS.Host.Custody;
+namespace IntoChat.Host.Custody;
 
 public sealed class LinuxUserKeyringCustody : IHostMasterKeyCustody
 {

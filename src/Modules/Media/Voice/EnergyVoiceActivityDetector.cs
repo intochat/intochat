@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics.Tensors;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Modules.Devices.Voice;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class EnergyVoiceActivityDetector(
     double speechThresholdRms = EnergyVoiceActivityDetector.DefaultSpeechThresholdRms,

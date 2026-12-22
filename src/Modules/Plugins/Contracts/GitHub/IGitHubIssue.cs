@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [NeuronAlias("github.issue"), DefaultNeuronType("github.issue")]
 [Shareable]
@@ -27,7 +27,7 @@ public interface IGitHubIssue
     Task Reopen(CancellationToken ct = default);
 }
 
-[IntoChat.OS.Access.Internal, DefaultNeuronType("github.issue")]
+[IntoChat.Access.Internal, DefaultNeuronType("github.issue")]
 public interface IGitHubIssueSync
 {
     Task ApplyOutboundCreated(GitHubIssueState created, string eventId, CancellationToken ct = default);

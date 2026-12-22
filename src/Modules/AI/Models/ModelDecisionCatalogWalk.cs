@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.Logging;
-using static IntoChat.OS.Modules.AI.Models.ModelPolicyTables;
+using static IntoChat.Modules.AI.Models.ModelPolicyTables;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static partial class ModelDecisionPolicy
 {

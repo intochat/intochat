@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities;
+using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
     ICapabilitySatisfaction capabilities, ILogger<AppInstaller> logger, ICapabilityBroker? directory = null)
@@ -153,7 +153,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         if (refusal is not null) { return AppInstallOutcome.Refused(refusal); }
         if ((requires.SemanticTypes is { Length: > 0 } || resolvedBindings is { Count: > 0 }) && !await IsOwner(scope, caller).ConfigureAwait(true))
         { return AppInstallOutcome.Refused(OwnerOnly); }
-        var key = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
+        var key = IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var app = AppIn(scope, name);
         var existed = exact && (await app.Read().WaitAsync(ct).ConfigureAwait(true)).Manifest.Title.Length > 0;
         var consented = origin with { Consented = AppConsent.IsEmpty(requires) ? null : requires };
@@ -193,7 +193,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
 
     private async Task<AppInstallOutcome> ApplyUpdateAsync(string scope, string name, AppBundle bundle, AppOrigin origin, AppSnapshot current, string? consent, CancellationToken ct)
     {
-        var key = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
+        var key = IntoChat.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         var added = AppConsent.Added(origin.Consented ?? current.Manifest.Requires, requires);
         var next = origin with { PublicationDigest = null };

@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance.Application;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance.Application;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentTurnChannelPump
 {

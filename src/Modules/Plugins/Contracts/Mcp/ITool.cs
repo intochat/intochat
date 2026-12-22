@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Capabilities.Tools;
+namespace IntoChat.Capabilities.Tools;
 
 [Capability("tool", 1), NeuronAlias("tool")]
 public interface ITool

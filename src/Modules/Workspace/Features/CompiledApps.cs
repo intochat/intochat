@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using IntoChat.OS.Components;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Modules.Apps.Swarm;
-using IntoChat.OS.UI;
+using IntoChat.Components;
+using IntoChat.Host.Kernel;
+using IntoChat.Host.Modules;
+using IntoChat.Modules.Apps.Swarm;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal abstract record FeatureOrigin
 {
@@ -134,7 +134,7 @@ internal sealed class CatalogHostedAppTypes(FeatureCatalog catalog) : IHostedApp
     public bool IsHostLoaded(string appKey)
     {
         if (string.IsNullOrWhiteSpace(appKey)) { return false; }
-        var name = IntoChat.OS.Host.Primitives.AppRef.TryParse(appKey, out var app)
+        var name = IntoChat.Host.Primitives.AppRef.TryParse(appKey, out var app)
             ? app.Name
             : !appKey.Contains('/', StringComparison.Ordinal) ? appKey : null;
         return name is not null && catalog.IsCompiledHostApp(name);

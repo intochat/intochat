@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+namespace IntoChat.Modules.Microsoft.GitHub.Webhook;
 
 [GenerateSerializer, Alias("github.webhook-event")]
 internal sealed record RepositoryEvent(

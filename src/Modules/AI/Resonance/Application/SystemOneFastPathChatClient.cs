@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Agents;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal sealed class SystemOneFastPathChatClient(
     IChatClient innerClient,

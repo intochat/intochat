@@ -1,4 +1,4 @@
-using IntoChat.OS.Host.Devices;
+using IntoChat.Host.Devices;
 
 namespace IntoChat.ComputeFabric.Domain;
 

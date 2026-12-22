@@ -2,12 +2,12 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Modules.AI.Media;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Modules.AI.Media;
 
-namespace IntoChat.OS.Modules.AI.Calls.Application;
+namespace IntoChat.Modules.AI.Calls.Application;
 
 public sealed record InoCursorPacket(
     [property: JsonPropertyName("type")] string Type,

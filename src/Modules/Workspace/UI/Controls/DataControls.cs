@@ -1,13 +1,13 @@
 using System.Globalization;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.UI.Controls;
-using IntoChat.OS.Units;
+using IntoChat.Access;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
+using IntoChat.UI.Controls;
+using IntoChat.Units;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 [Neuron("control.chatThread"), Publishes(typeof(MessageAppended)), Publishes(typeof(MessageUpdated)), Publishes(typeof(RetryRequested)), Publishes(typeof(Submitted)), Publishes(typeof(StopRequested)), Publishes(typeof(ChatModelSelected)), Publishes(typeof(ContextCleared))]
 public sealed class ChatThreadNeuron : ControlNeuron<ChatThreadState, ChatThreadProps>, IChatThreadControl

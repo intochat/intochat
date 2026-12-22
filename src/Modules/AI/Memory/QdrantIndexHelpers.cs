@@ -5,7 +5,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal static class QdrantIndexHelpers
 {

@@ -3,7 +3,7 @@ using System.Text;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILogger? logger = null) : DelegatingChatClient(inner)
 {

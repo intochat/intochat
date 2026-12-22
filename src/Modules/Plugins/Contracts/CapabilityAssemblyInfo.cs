@@ -1,3 +1,3 @@
-using IntoChat.OS.Brains;
+using IntoChat.Brains;
 
 [assembly: RequiresCapability(BrainCapability.ExternalConnector)]

@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigitalBrain;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.UI;
+using IntoChat.Units;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static class ChildKeys
 {

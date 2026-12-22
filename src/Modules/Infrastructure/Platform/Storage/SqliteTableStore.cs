@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.Postgres.Tables;
+using IntoChat.Host.Storage;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.Postgres.Tables;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(TableDefinition))]

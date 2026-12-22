@@ -1,11 +1,11 @@
 using System.Reflection;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+namespace IntoChat.Modules.Infrastructure.Qdrant;
 
 public static class QdrantHosting
 {

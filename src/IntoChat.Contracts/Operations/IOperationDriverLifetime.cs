@@ -1,0 +1,8 @@
+namespace IntoChat.Operations;
+
+public interface IOperationDriverLifetime
+{
+    string? Capture();
+    bool? HasEnded(string token);
+    bool? HasDriverEnded(string driver) => null;
+}

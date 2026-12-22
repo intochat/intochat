@@ -1,18 +1,18 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Invocation;
+using IntoChat.Modules.Apps;
+using IntoChat.Neurons;
+using IntoChat.UI;
+using IntoChat.Units;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal sealed partial class OperationTool : AIFunction
 {

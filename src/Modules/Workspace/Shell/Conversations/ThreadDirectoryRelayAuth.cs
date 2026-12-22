@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 internal sealed class ThreadDirectoryRelayAuth(
     BrainId ownBrain,

@@ -1,36 +1,36 @@
 using System.Reflection;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Hosting;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Pricing;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using IntoChat.OS.Modules.Infrastructure.Qdrant;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Http;
+using IntoChat.Graph;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Host.Strategies;
+using IntoChat.Hosting;
+using IntoChat.Invocation;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.AI.Pricing;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Modules.Infrastructure.Qdrant;
+using IntoChat.Modules.Options;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -38,10 +38,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
-[IntoChat.OS.Modules.Module(ModuleName)]
-public sealed partial class AIModule : IntoChat.OS.Modules.IModule
+[IntoChat.Modules.Module(ModuleName)]
+public sealed partial class AIModule : IntoChat.Modules.IModule
 {
     public static Assembly? Contracts { get; } = typeof(IAgentContext).Assembly;
     public static IntegrationSchema[] Integrations => AiIntegrations.All;
@@ -53,7 +53,7 @@ public sealed partial class AIModule : IntoChat.OS.Modules.IModule
 
     public const string ModuleName = "ai";
 
-    private static IntoChat.OS.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.OS.Modules.ModuleDescriptor descriptor)
+    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
         => descriptor with
         {
             ContractsAssembly = Contracts,

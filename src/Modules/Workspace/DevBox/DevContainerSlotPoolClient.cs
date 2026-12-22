@@ -1,14 +1,14 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class DevContainerSlotPoolClient : ICompartmentSlotPool, IOrchestratorSlotOperations, IDisposable
 {

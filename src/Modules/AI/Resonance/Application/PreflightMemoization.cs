@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 public readonly record struct PreflightMemoizationKey(string ConversationId, string Query);
 

@@ -1,23 +1,23 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
+using IntoChat.Access;
+using IntoChat.Host.Conversations;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
+using IntoChat.UI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed class TurnExecutionPipeline(
     IBrain brain,

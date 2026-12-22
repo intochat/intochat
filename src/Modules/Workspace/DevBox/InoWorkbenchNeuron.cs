@@ -1,15 +1,15 @@
 using System.Collections.Concurrent;
 using System.Security;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 [GenerateSerializer, Alias("ino.workbench.cmd-receipt")]
 internal sealed record PersistedCommandWorkReceipt([property: Id(0)] string WorkId, [property: Id(1)] DevBoxCommandResult Result, [property: Id(2)] DateTimeOffset CompletedAt);

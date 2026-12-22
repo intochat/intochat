@@ -1,6 +1,6 @@
-using IntoChat.OS.State;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Apps.Installations;
+namespace IntoChat.Modules.Apps.Installations;
 
 public interface ICapabilityCas
 {

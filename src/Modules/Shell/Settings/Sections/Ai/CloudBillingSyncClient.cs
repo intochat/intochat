@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record CloudBillingSyncSnapshot(
     string Tier,

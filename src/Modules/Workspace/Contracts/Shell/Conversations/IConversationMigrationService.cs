@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 public enum ConversationMigrationStatus
 {

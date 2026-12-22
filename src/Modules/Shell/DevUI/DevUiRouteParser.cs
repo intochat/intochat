@@ -1,6 +1,6 @@
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Apps.DevUI;
+namespace IntoChat.Apps.DevUI;
 
 internal static class DevUiRouteParser
 {

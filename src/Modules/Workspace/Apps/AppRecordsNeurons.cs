@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
+using IntoChat.Access;
+using IntoChat.Brains;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.ino-records")]
 internal sealed class InoRecordsNeuron : Neuron<InoRecords>, IInoRecords

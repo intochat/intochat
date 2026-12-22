@@ -1,19 +1,19 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Hooks;
-using IntoChat.OS.Modules.Integrations;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Hooks;
+using IntoChat.Modules.Integrations;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Plugins.ConnectorKit;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [Neuron(LinearHosting.ManifestName, State = "linear")]
 internal sealed partial class LinearWorkspaceNeuron(LinearApi api, ILogger<LinearWorkspaceNeuron>? logger = null)

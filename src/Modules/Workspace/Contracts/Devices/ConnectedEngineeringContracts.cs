@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.Modules.Apps.Flows;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 [GenerateSerializer, Alias("devices.compute.engineering-request")]
 public sealed record ConnectedEngineeringRequest(

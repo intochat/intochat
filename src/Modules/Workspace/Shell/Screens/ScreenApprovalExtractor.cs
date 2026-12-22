@@ -1,9 +1,9 @@
 using System.Text.Json;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.Confirmation;
+using IntoChat.Modules.Apps.Approvals;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 internal static partial class ScreenApprovalExtractor
 {

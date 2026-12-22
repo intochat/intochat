@@ -1,11 +1,11 @@
 using System.Diagnostics;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.SystemOne;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.SystemOne;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 [Neuron("ai.decision-gate")]
 internal sealed partial class DecisionGateNeuron(

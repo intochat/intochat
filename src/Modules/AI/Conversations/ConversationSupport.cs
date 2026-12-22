@@ -1,21 +1,21 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
-using IntoChat.OS.UI;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Conversations;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Neurons;
+using IntoChat.State;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ContractState = IntoChat.OS.Modules.Flutter.Conversations.ConversationState;
+using ContractState = IntoChat.Modules.Flutter.Conversations.ConversationState;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationSupport(
     IServiceProvider? services,

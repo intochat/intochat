@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Access;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal static partial class HostEdgeShellRunner
 {

@@ -1,11 +1,11 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter.Compute;
+namespace IntoChat.Modules.Flutter.Compute;
 
 [NeuronAlias("compute"), DefaultNeuronType("ui.compute")]
 public interface ICompute
 {
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<ComputeState> Read();
+    [IntoChat.Contracts.ReadOnlyCall] Task<ComputeState> Read();
     Task<ComputeState> Record(string key, long micros);
 
     Task<ComputeState> SetBudget(long monthlyBudgetMicros);
@@ -41,5 +41,5 @@ public static class ComputeLimits
         => budgetMicros > 0 && spentMicros > budgetMicros;
 }
 
-[IntoChat.OS.Signal("ui.compute.changed")]
+[IntoChat.Signal("ui.compute.changed")]
 public sealed record ComputeChanged(long SpentMicros) : DigitalBrain.Signal;

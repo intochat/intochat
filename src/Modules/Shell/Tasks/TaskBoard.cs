@@ -1,8 +1,8 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps.Tasks;
-using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps.Tasks;
+using TaskStatus = IntoChat.Modules.Apps.Tasks.TaskStatus;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 public sealed record TaskBoard(TaskWorkItem[] Items)
 {

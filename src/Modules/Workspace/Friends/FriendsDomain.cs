@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
+using IntoChat.Invocation;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts.Handles;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class FriendsDomain
 {

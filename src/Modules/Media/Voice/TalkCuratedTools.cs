@@ -1,11 +1,11 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class TalkCuratedTools
 {

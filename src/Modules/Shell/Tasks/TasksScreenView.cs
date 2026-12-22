@@ -1,10 +1,10 @@
 using System.Globalization;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps.Approvals;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Confirmation;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps.Approvals;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 internal static class TasksScreenView
 {

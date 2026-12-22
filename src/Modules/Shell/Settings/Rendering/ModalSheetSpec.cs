@@ -1,8 +1,8 @@
 using System.Collections.Frozen;
-using IntoChat.OS.Host.Configuration;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Host.Configuration;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 internal sealed record ModalSheetSpec(
     string Id,

@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Resonance;
+namespace IntoChat.Modules.AI.Resonance;
 
 [NeuronAlias("ai.resonance"), DefaultNeuronType("ai.resonance"), DefaultNeuronKey(DefaultKey)]
 [Description("Per-brain Knot-GI Resonance Field hosting Graph B wave propagation, Tier-0 zero-token skills, universal Knot observations/inhibitions, source ingestion, and counterfactual Sleep consolidation.")]

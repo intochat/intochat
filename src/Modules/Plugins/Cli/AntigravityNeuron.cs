@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 [GenerateSerializer, Alias("agent.antigravity-state")]
 public sealed record AntigravityState
@@ -32,7 +32,7 @@ public sealed partial class AntigravityNeuron(IExternalAgent agent) : Neuron<Ant
         return reply;
     }
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     public Task<string?> CurrentConversationId(CancellationToken ct = default)
         => Task.FromResult(State.ConversationId);
 

@@ -2,17 +2,17 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace IntoChat.OS.Host.Http.Storage;
+namespace IntoChat.Host.Http.Storage;
 
 public sealed record UploadTicket(string Brain, string Storage, string Folder, string Name, string? PlanId, DateTimeOffset Expires)
 {
-    public const string Purpose = "IntoChat.OS.Host.Http.Storage.UploadTicket";
+    public const string Purpose = "IntoChat.Host.Http.Storage.UploadTicket";
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
     public string Protect(IDataProtector protector)
     {
         ArgumentNullException.ThrowIfNull(protector);
-        return protector.Protect(JsonSerializer.Serialize(this, IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.UploadTicket));
+        return protector.Protect(JsonSerializer.Serialize(this, IntoChat.Modules.Apps.StorageHttpJsonContext.Default.UploadTicket));
     }
 
     public static UploadTicket? Open(IDataProtector protector, string? token, TimeProvider clock)
@@ -22,7 +22,7 @@ public sealed record UploadTicket(string Brain, string Storage, string Folder, s
         if (string.IsNullOrEmpty(token)) { return null; }
         try
         {
-            var ticket = JsonSerializer.Deserialize(protector.Unprotect(token), IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.UploadTicket);
+            var ticket = JsonSerializer.Deserialize(protector.Unprotect(token), IntoChat.Modules.Apps.StorageHttpJsonContext.Default.UploadTicket);
             return ticket is { Brain.Length: > 0 } && ticket.Expires > clock.GetUtcNow() ? ticket : null;
         }
         catch (Exception error) when (error is CryptographicException or JsonException or FormatException) { return null; }

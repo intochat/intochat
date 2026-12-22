@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Microsoft.GitHub;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Microsoft.GitHub;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Workspace.Entities;
+namespace IntoChat.Modules.Workspace.Entities;
 
 [Neuron("workspace.entity.vcs"), StatelessNeuron]
 internal sealed partial class SourceControlEntityRouterNeuron(
@@ -121,7 +121,7 @@ internal sealed partial class SourceControlEntityRouterNeuron(
             if (!state.Connected) { return null; }
             var tool = state.Tools.FirstOrDefault(t => toolCandidates.Any(c => string.Equals(t.Name, c, StringComparison.OrdinalIgnoreCase)));
             if (tool is null) { return null; }
-            var json = System.Text.Json.JsonSerializer.Serialize(args, IntoChat.OS.Modules.Apps.WorkspaceJsonContext.Default.DictionaryStringString);
+            var json = System.Text.Json.JsonSerializer.Serialize(args, IntoChat.Modules.Apps.WorkspaceJsonContext.Default.DictionaryStringString);
             using var argsDoc = System.Text.Json.JsonDocument.Parse(json);
             var res = await mcp.Run(tool.Name, argsDoc.RootElement, ct).ConfigureAwait(true);
             return GitCliCommandRunner.ExtractMcpText(res);

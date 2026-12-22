@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal sealed record DecisionGateScriptSpec(
     string ScriptId,
@@ -25,9 +25,9 @@ internal static class DecisionGateBehaviorTemplate
 
         return $$"""
         using System;
-        using IntoChat.OS.Graph;
-        using IntoChat.OS.Modules.AI.Decisions;
-        using IntoChat.OS.Modules.AI.Resonance;
+        using IntoChat.Graph;
+        using IntoChat.Modules.AI.Decisions;
+        using IntoChat.Modules.AI.Resonance;
         {{extraUsings}}
         await foreach (var ev in Brain.On<DecisionStimulus>(ct: ct))
         {

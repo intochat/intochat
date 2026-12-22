@@ -1,16 +1,16 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Boot;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Directory;
-using IntoChat.OS.Modules.Identity.Edge;
-using IntoChat.OS.Modules.Identity.Edge.Proofs;
-using IntoChat.OS.Modules.Identity.External;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Boot;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Directory;
+using IntoChat.Modules.Identity.Edge;
+using IntoChat.Modules.Identity.Edge.Proofs;
+using IntoChat.Modules.Identity.External;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
@@ -21,7 +21,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 public static class IdentityHosting
 {

@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 [NeuronAlias("ui.workspace"), DefaultNeuronType("ui.workspace"), DefaultNeuronKey(DefaultKey)]
 public interface IWorkspace
@@ -22,5 +22,5 @@ public interface IWorkspace
     Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino") => throw new NotSupportedException();
     Task<WorkspaceState> SetPinned(string appId, bool pinned) => throw new NotSupportedException();
     Task<WorkspaceState> ToggleFavourite(string windowId) => throw new NotSupportedException();
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<WorkspaceState> Read();
+    [IntoChat.Contracts.ReadOnlyCall] Task<WorkspaceState> Read();
 }

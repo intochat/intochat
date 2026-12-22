@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Attachments;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal readonly struct SqliteRow(SqliteDataReader? reader, string?[]? cells = null)
 {

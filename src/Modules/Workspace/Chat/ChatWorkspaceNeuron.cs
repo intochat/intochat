@@ -1,18 +1,18 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.AI.Calls;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Modules.AI.Calls;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("chat.workspace-state")]
 internal sealed record ChatWorkspaceState
@@ -125,7 +125,7 @@ internal sealed partial class ChatWorkspaceNeuron(ILogger<ChatWorkspaceNeuron> l
             try
             {
                 var seedCaller = capturedPerson
-                    ?? (ownerFor is { } person && !IntoChat.OS.Capabilities.AppPrincipal.IsApp(person.Principal)
+                    ?? (ownerFor is { } person && !IntoChat.Capabilities.AppPrincipal.IsApp(person.Principal)
                         ? authority.Person(person.Principal, person.Account, brainId)
                         : authority.Kernel(brainId));
                 using var callerScope = authority.Enter(seedCaller);

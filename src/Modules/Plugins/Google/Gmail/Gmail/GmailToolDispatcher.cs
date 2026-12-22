@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal static class GmailToolDispatcher
 {

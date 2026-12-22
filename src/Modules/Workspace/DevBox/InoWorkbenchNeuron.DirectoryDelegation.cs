@@ -1,10 +1,10 @@
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed partial class InoWorkbenchNeuron
 {

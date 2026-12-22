@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Cryptography;
-using IntoChat.OS.Host.Custody.Ephemeral;
+using IntoChat.Cryptography;
+using IntoChat.Host.Custody.Ephemeral;
 
-namespace IntoChat.OS.Host.Custody.Portable;
+namespace IntoChat.Host.Custody.Portable;
 
 public sealed record PortableCustodyHeader(
     byte[] Argon2Salt,

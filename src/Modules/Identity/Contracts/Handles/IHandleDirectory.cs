@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Handles;
+namespace IntoChat.Modules.Identity.Contracts.Handles;
 
 public sealed record HandleLandingResponse(string ContentType, string Body, string? ContentSecurityPolicy = null);
 
@@ -14,7 +14,7 @@ public interface IHandleLandingRenderer
 }
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
-[IntoChat.OS.Brains.GuestDenied]
+[IntoChat.Brains.GuestDenied]
 [Internal]
 public interface IHandleDirectory
 {

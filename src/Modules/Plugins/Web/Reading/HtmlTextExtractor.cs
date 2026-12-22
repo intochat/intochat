@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web;
 
-namespace IntoChat.OS.Modules.Web.Reading;
+namespace IntoChat.Modules.Web.Reading;
 
 internal static partial class HtmlTextExtractor
 {

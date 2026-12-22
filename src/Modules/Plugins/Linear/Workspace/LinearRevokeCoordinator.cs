@@ -1,11 +1,11 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Hooks;
-using IntoChat.OS.Modules.Integrations;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Hooks;
+using IntoChat.Modules.Integrations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal static partial class LinearRevokeCoordinator
 {
@@ -132,7 +132,7 @@ internal static partial class LinearRevokeCoordinator
 
     private static async Task<(string Id, string? Secret)?> ReadClientAsync(LinearWorkspaceNeuron neuron)
     {
-        if (neuron.Services?.GetService(typeof(IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule>)) is not IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule> integrations) { return null; }
+        if (neuron.Services?.GetService(typeof(IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>)) is not IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule> integrations) { return null; }
         var snapshot = await integrations.Get(LinearHosting.ManifestName).ReadAsync().ConfigureAwait(true);
         if (!snapshot.Settings.TryGetValue(LinearHosting.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id)) { return null; }
         var released = snapshot.Status == IntegrationStatus.Ready ? await integrations.Get(LinearHosting.ManifestName).ReleaseAsync().ConfigureAwait(true) : null;

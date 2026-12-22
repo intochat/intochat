@@ -1,6 +1,6 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
 
 HashSet<string> allowedSpecialists = new(["brand-designer", "motion-director", "deck-producer"], StringComparer.OrdinalIgnoreCase);
 HashSet<string> seenEntries = new(StringComparer.Ordinal);

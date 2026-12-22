@@ -1,13 +1,13 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.UI;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationResponderService(ConversationNeuron grain)
 {

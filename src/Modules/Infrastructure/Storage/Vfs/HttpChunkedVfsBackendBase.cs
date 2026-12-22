@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public abstract class HttpChunkedVfsBackendBase : ICloudVfsBackend
 {

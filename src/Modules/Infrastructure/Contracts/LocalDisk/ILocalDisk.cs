@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 [NeuronAlias("local-disk"), DefaultNeuronType("local-disk"), DefaultNeuronKey("main")]
 public interface ILocalDisk

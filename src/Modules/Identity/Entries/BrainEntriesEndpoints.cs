@@ -1,16 +1,16 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Contracts.Entries;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Entries;
+namespace IntoChat.Modules.Identity.Entries;
 
 internal sealed record EntryInput(EntryKind? Kind, string? Value);
 

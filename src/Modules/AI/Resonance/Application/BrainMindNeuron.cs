@@ -1,13 +1,13 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.Modules.AI.Resonance.Infrastructure;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.Modules.AI.Resonance.Infrastructure;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 [Neuron(NeuronType)]
 internal sealed class BrainMindNeuron(

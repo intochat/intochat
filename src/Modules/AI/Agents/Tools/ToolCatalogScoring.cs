@@ -1,9 +1,9 @@
 using System.Collections.Frozen;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Web;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Web;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class ToolCatalogScoring
 {

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace IntoChat.OS.Graph;
+namespace IntoChat.Graph;
 
 public sealed class ResonanceArena(ResonanceParameters? parameters = null) : IGraphBCsrSerializable
 {

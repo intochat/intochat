@@ -3,8 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Host.Custody.PinVault;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Custody.PinVault;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.CiRunners;

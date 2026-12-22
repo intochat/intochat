@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Hosting;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public sealed class ModelsDevSyncService : BackgroundService
 {

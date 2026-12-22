@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Modules.AI.Resonance;
+namespace IntoChat.Modules.AI.Resonance;
 
 public interface IGraphBCsrStore
 {

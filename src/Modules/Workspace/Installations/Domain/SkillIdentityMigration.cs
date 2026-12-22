@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps.Installations;
+namespace IntoChat.Modules.Apps.Installations;
 
 internal static class SkillIdentityMigration
 {

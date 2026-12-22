@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [NeuronAlias("ai.memory.scoped"), DefaultNeuronType("ai.memory"), DefaultNeuronKey(IMemory.DefaultKey)]
 public interface IMemoryScoped

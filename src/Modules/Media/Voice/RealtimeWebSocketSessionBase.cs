@@ -1,9 +1,9 @@
 using System.Net.WebSockets;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Media;
+using IntoChat.Modules.AI.Media;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal abstract partial class RealtimeWebSocketSessionBase(
     TalkWebSocketTransport transport,

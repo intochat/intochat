@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Orleans;
+using IntoChat.Access;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class DeviceWorker
 {

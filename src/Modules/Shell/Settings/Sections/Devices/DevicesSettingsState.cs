@@ -1,13 +1,13 @@
 using System.Text.Json.Serialization;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Link;
-using IntoChat.OS.Modules.Identity.Contracts.Devices;
-using IntoChat.OS.Modules.Infrastructure.Cloud;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Link;
+using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Modules.Infrastructure.Cloud;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record DevicesSettingsState(
     bool IsCloudTopology = false,

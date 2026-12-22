@@ -1,8 +1,8 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Secrets;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal static class GitHubAuthBinder
 {

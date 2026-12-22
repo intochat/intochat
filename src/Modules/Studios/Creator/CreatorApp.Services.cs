@@ -1,18 +1,18 @@
 using DigitalBrain;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Social;
-using IntoChat.OS.Modules.Apps.Trace;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Confirmation;
+using IntoChat.Units;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Modules.Apps.Debugger;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Social;
+using IntoChat.Modules.Apps.Trace;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed partial class CreatorApp
 {
@@ -45,7 +45,7 @@ public sealed partial class CreatorApp
 
     internal bool IsNonPersonCaller()
     {
-        try { return Context.Caller is { } caller && caller.Actor is not (IntoChat.OS.Access.Actor.Person or IntoChat.OS.Access.Actor.Kernel); }
+        try { return Context.Caller is { } caller && caller.Actor is not (IntoChat.Access.Actor.Person or IntoChat.Access.Actor.Kernel); }
         catch (InvalidOperationException) { return false; }
     }
 
@@ -161,14 +161,14 @@ public sealed partial class CreatorApp
     {
         try { return Brain.Get<T>(key); }
         catch (InvalidOperationException) { return null; }
-        catch (IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (IntoChat.Invocation.BindingException) { return null; }
     }
 
     private T? OptionalNeuron<T>(NeuronId id) where T : class
     {
         try { return Context.ClassOf(id.Type) is null ? null : Brain.Get<T>(id); }
         catch (InvalidOperationException) { return null; }
-        catch (IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (IntoChat.Invocation.BindingException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
     }
 
@@ -176,7 +176,7 @@ public sealed partial class CreatorApp
     {
         try { return Brain.Get<T>(); }
         catch (InvalidOperationException) { return null; }
-        catch (IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (IntoChat.Invocation.BindingException) { return null; }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A scenario run that fails says why in its transcript.")]

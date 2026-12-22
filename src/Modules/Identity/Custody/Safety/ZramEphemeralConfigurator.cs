@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace IntoChat.OS.Host.Boot;
+namespace IntoChat.Host.Boot;
 
 public sealed record ZramConfigurationPlan(
     string DevicePath,

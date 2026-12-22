@@ -2,13 +2,13 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 public sealed partial class RelayDeviceChatRoute(
     ICloudBrainRelayClient relay,

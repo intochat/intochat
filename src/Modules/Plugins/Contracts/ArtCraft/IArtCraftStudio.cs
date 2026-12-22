@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Contracts;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 [NeuronAlias("artcraft.studio"), DefaultNeuronType("artcraft.studio"), DefaultNeuronKey(StudioKey)]
 public interface IArtCraftStudio

@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Modules.Identity.Contracts.Entries;
 
-namespace IntoChat.OS.Modules.Identity.Entries;
+namespace IntoChat.Modules.Identity.Entries;
 
 internal sealed class BrainProviderKeys(IGrainFactory grains, EdgeAuthority edge) : IBrainProviderKeys
 {

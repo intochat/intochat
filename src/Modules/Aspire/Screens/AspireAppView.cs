@@ -1,7 +1,7 @@
 using System.Globalization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.UI;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Rules;
+using IntoChat.UI;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.Aspire.Screens;
 

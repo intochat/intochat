@@ -1,19 +1,19 @@
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.AI.Browser;
-using IntoChat.OS.Modules.AI.Browser.Infrastructure;
-using IntoChat.OS.Modules.AI.Browser.Presentation;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.AI.Browser;
+using IntoChat.Modules.AI.Browser.Infrastructure;
+using IntoChat.Modules.AI.Browser.Presentation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Browser;
 
-[IntoChat.OS.Modules.Module(ManifestName)]
-public sealed partial class BrowserModule : IntoChat.OS.Modules.IModule
+[IntoChat.Modules.Module(ManifestName)]
+public sealed partial class BrowserModule : IntoChat.Modules.IModule
 {
     public const string ManifestName = "browser";
 
-    private static IntoChat.OS.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.OS.Modules.ModuleDescriptor descriptor)
+    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
         => descriptor with
         {
             ContractsAssembly = typeof(IBrowserSession).Assembly,

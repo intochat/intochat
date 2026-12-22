@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Modules.Apps.Signals;
-using IntoChat.OS.Rules;
+using IntoChat.Access;
+using IntoChat.Modules.Apps.Rules;
+using IntoChat.Modules.Apps.Signals;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class AppPublicationCollaborator(
     TimeProvider clock,

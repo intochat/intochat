@@ -1,9 +1,9 @@
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.UI.Controls;
-using IntoChat.OS.Units;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
+using IntoChat.UI.Controls;
+using IntoChat.Units;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 [Neuron("control.canvas")]
 [Publishes(typeof(CanvasElementAdded))]
@@ -87,7 +87,7 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
     }
 
     [On]
-    public Task Select(IntoChat.OS.UI.Commands.Select command)
+    public Task Select(IntoChat.UI.Commands.Select command)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Id);

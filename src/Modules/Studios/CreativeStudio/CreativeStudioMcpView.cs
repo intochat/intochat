@@ -1,9 +1,9 @@
-using IntoChat.OS.UI;
+using IntoChat.UI;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.ArtCraft;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.ArtCraft;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.CreativeStudio;
 

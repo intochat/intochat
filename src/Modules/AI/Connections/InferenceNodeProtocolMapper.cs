@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Connections;
+namespace IntoChat.Modules.AI.Connections;
 
 internal static class InferenceNodeProtocolMapper
 {

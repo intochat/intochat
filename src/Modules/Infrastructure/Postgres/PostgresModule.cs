@@ -1,19 +1,19 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.Infrastructure;
-using IntoChat.OS.Modules.Postgres.Tables;
-using IntoChat.OS.Modules.Postgres.Tables.Signals;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.Infrastructure;
+using IntoChat.Modules.Postgres.Tables;
+using IntoChat.Modules.Postgres.Tables.Signals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace IntoChat.OS.Modules.Postgres;
+namespace IntoChat.Modules.Postgres;
 
 public static class PostgresHosting
 {
     public const string ConnectionName = "postgres";
     public const string ProviderName = "Npgsql";
-    public const string DataSourceKey = "IntoChat.OS.Modules.Postgres";
+    public const string DataSourceKey = "IntoChat.Modules.Postgres";
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("postgres", "Postgres")
         .RequiresSecret("ConnectionString")
@@ -38,7 +38,7 @@ public static class PostgresHosting
         services.TryAddSingleton<ConnectionPostgresProviderFactory>();
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
         services.TryAddSingleton<ITableStore, TableStore>();
-        services.TryAddSingleton(static p => new GuestTables(() => p.GetService<IntoChat.OS.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
+        services.TryAddSingleton(static p => new GuestTables(() => p.GetService<IntoChat.Brains.IBrainResidencyRegistry>(), p.GetService<TimeProvider>()));
         services.TryAddSingleton(static p => new BrainDatabases(p.GetRequiredService<IModuleIntegrations<InfrastructureModule>>().Get("postgres")));
         services.TryAddSingleton<AppTablesSlot>();
         services.TryAddSingleton<ITablePlacements, TablePlacements>();

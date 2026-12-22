@@ -1,10 +1,10 @@
 using System.Security;
 using System.Text;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class WorkbenchSlotService(
     ICompartmentSlotPool? slotPool,

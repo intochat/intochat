@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Infrastructure.Qdrant;
+using IntoChat.Modules.Infrastructure.Qdrant;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed partial class QdrantHybridVectorMemoryIndex
 {

@@ -1,6 +1,6 @@
-using IntoChat.OS.Operations;
+using IntoChat.Operations;
 
-namespace IntoChat.OS.Host.Http.Storage;
+namespace IntoChat.Host.Http.Storage;
 
 public sealed class ContentUploadLog
 {

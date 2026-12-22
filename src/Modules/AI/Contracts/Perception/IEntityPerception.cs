@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Perception;
+namespace IntoChat.Modules.AI.Perception;
 
 [GenerateSerializer, Alias("ai.perception.vector")]
 public sealed record EntityPerceptionVector(

@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class ChatWorkspaceCommandService
 {

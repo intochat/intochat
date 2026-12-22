@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.AI.Prompts;
+namespace IntoChat.Modules.AI.Prompts;
 
 internal static class InoAssistantDefinition
 {

@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Identity.External;
+namespace IntoChat.Modules.Identity.External;
 
 internal sealed class ServiceAssertions(TrustedIssuerKeys issuers, AuthorityNeurons neurons, TimeProvider clock, ILogger<ServiceAssertions> log) : IServiceAssertions
 {

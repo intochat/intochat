@@ -1,0 +1,73 @@
+using DigitalBrain;
+using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Testing;
+using IntoChat.Modules.AI.Prompts;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Tests.Support.Fakes.AI;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.Modules.AI.Tests.Integration.Voice;
+
+// The messenger thread with Ino on the in-process product server, both ways: what the person types reaches Ino and Ino's answer
+// reaches the person; what Ino posts on its own lands in the same thread; and the sidebar shows the latest line under the name.
+[Collection("VoiceHost")]
+public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task ThePersonAndInoReachEachOtherInOneThreadAndTheSidebarShowsTheLatestLine()
+    {
+        var script = LlmScript.New().Turn(t => t.Says("Here are your 4 open leads."));
+        using var chat = fixture.UseChat(new ScriptedChatClient(script));
+
+        var host = fixture.Host;
+        var brain = new BrainId("ino-journey-" + Guid.NewGuid().ToString("N")[..8]);
+        var edge = host.Services.GetRequiredService<EdgeAuthority>();
+        using var owner = edge.Enter(edge.Person("owner", "owner", brain));
+
+        var id = ConversationId.New();
+        var thread = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(brain, IConversation.Type, IConversation.KeyOf(id)));
+        var directory = SiloNeurons.Get<IThreadDirectory>(host.Services, new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey));
+        await directory.Open(id.Value);
+        await thread.Seat("ino", InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
+
+        // Person -> Ino, and Ino -> person.
+        await thread.Say("Which leads are still open in Muncly?");
+        var view = await WaitAsync(thread, v => v.Entries.OfType<Said>().Any(static s => s.By is Participant.Assistant));
+        var said = view.Entries.OfType<Said>().ToArray();
+        Assert.IsType<Participant.Human>(said[0].By);
+        Assert.Equal("Which leads are still open in Muncly?", said[0].Text);
+        Assert.Equal("Here are your 4 open leads.", Assert.Single(said, static s => s.By is Participant.Assistant).Text);
+
+        // Ino -> person on its own (a call summary, a reminder): it lands in the same thread.
+        await thread.Post("Voice call · 12 s", "ino-journey-post");
+        view = await WaitAsync(thread, v => v.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("Voice call", StringComparison.Ordinal)));
+        Assert.IsType<Participant.Assistant>(view.Entries.OfType<Said>().Last().By);
+
+        // The sidebar row for the thread reads its latest line.
+        var entry = await AsyncWait.ForValueAsync(
+            () => directory.Get(id.Value),
+            e => e?.Preview is "Voice call · 12 s",
+            timeout: TimeSpan.FromSeconds(5),
+            ct: Ct);
+
+        Assert.Equal("Voice call · 12 s", entry?.Preview);
+
+        // A deleted line never outlives itself in the sidebar: the preview falls back to the line before it.
+        await thread.Delete(EntryIds.Post("ino-journey-post"));
+        entry = await AsyncWait.ForValueAsync(
+            () => directory.Get(id.Value),
+            e => e?.Preview is "Here are your 4 open leads.",
+            timeout: TimeSpan.FromSeconds(5),
+            ct: Ct);
+
+        Assert.Equal("Here are your 4 open leads.", entry?.Preview);
+        script.ShouldBeFinished();
+    }
+
+    private static Task<ConversationView> WaitAsync(IConversation thread, Func<ConversationView, bool> done)
+        => AsyncWait.ForValueAsync(() => thread.Read(), done, timeout: TimeSpan.FromSeconds(10), ct: Ct);
+}

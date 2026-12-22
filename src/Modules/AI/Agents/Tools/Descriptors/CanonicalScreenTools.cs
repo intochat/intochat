@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 public readonly record struct CanonicalToolDescriptor(string Name, string Description);
 

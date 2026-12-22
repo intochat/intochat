@@ -1,13 +1,13 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Surface;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Surface;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
-using Idn = IntoChat.OS.Capabilities.Identity;
+using Idn = IntoChat.Capabilities.Identity;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 internal sealed partial class BehaviorGrantCoordinator(IServiceProvider? services, ILogger logger)
 {

@@ -1,3 +1,3 @@
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed record AIDefaults(string DefaultModel);

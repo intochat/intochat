@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.RelateDb;
-using IntoChat.OS.State;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Storage;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.RelateDb;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed class RelateDbBrainGraphStore : IBrainGraphStore
 {

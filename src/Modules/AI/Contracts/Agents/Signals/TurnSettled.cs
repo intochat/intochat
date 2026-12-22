@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.AI.Agents.Signals;
+namespace IntoChat.Modules.AI.Agents.Signals;
 
 [Signal("ai.turn.settled")]
 public sealed record TurnSettled(string ConversationId, string RunId, string AgentId, string UserText, string Reply) : DigitalBrain.Signal

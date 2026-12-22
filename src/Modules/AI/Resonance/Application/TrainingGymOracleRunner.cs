@@ -1,13 +1,13 @@
 using System.Diagnostics;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static partial class TrainingGymOracleRunner
 {

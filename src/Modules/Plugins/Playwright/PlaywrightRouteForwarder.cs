@@ -1,8 +1,8 @@
 using System.Net;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using PlaywrightSdk = Microsoft.Playwright;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal static class PlaywrightRouteForwarder
 {

@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 [Signal("ai.decision.stimulus")]
 public sealed record DecisionStimulus(

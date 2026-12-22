@@ -1,19 +1,19 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Agents.Signals;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Agents.Signals;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 [Neuron("ai.resonance")]
 [Reacts(typeof(ISkill), typeof(SkillEvolved))]

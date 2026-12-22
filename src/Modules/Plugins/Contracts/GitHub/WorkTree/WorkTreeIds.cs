@@ -4,9 +4,9 @@ using System.Security;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Confinement;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 internal sealed class ValidatedStringJsonConverter<T> : JsonConverter<T>
     where T : class, IParsable<T>

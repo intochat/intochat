@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities;
+using IntoChat.Capabilities;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class AppCapabilities
 {

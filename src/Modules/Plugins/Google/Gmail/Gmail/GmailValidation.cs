@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Validation;
-using IntoChat.OS.Rules;
+using IntoChat.Modules.Validation;
+using IntoChat.Rules;
 using MimeKit;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal static class GmailValidation
 {

@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.Apps.Session;
+namespace IntoChat.Modules.Apps.Session;
 
 [Signal("codebase.selection.changed")]
 public sealed record CodebaseSelectionChanged(CodebaseSelection Selection, string By) : Signal;

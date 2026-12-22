@@ -1,14 +1,14 @@
 using System.ClientModel;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Runtime;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Devices;
+using IntoChat.Neurons;
+using IntoChat.Runtime;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public sealed class ModelCatalog
 {

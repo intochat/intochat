@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class DevBoxAspireOtlpReceiver(TimeProvider clock, ILogger logger) : IAsyncDisposable
 {

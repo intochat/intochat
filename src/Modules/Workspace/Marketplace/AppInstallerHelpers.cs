@@ -1,17 +1,17 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
-using Idn = IntoChat.OS.Capabilities.Identity;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Orleans;
+using IntoChat.State;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
+using Idn = IntoChat.Capabilities.Identity;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class AppInstallerHelpers
 {

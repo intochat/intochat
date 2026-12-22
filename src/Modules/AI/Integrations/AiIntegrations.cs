@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Identity.Contracts.Entries;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal static class AiIntegrations
 {

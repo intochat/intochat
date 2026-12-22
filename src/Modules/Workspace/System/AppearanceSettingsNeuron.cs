@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("os.appearance"), StatelessNeuron]
 internal sealed class AppearanceSettingsNeuron(IDevicePreferenceStore? devicePreferences = null)

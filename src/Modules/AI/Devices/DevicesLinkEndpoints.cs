@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Orleans;
+using IntoChat.Brains;
+using IntoChat.Host.Orleans;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal static partial class DevicesEndpoints
 {

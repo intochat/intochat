@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 [Neuron(IRelateGraphRead.TypeName)]
 internal sealed class RelateGraphReadNeuron : Neuron, IRelateGraphRead

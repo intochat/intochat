@@ -1,8 +1,8 @@
 using System.Text;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 public static class LottieCreatorSkill
 {

@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.AI.Connections;
+namespace IntoChat.Modules.AI.Connections;
 
 [GenerateSerializer, Alias("ai.node-kind")]
 [JsonConverter(typeof(JsonStringEnumConverter<InferenceNodeKind>))]

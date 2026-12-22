@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Routing;
+using IntoChat.Modules.Apps.Routing;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal enum CatalogGroup
 {

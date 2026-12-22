@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 public interface IAiMediaExtension
 {

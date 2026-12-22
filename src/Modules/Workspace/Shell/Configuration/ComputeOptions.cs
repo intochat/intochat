@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Modules.Options;
+using IntoChat.Modules.Flutter.Compute;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 public sealed record ComputeOptions
 {

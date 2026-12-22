@@ -4,9 +4,9 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class CloudBrainRelayClient(
     HttpClient http,

@@ -1,10 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models.Ollama;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models.Ollama;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 public sealed record ResolvedRoleClient(
     IChatClient Client,

@@ -1,17 +1,17 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.skill-packager")]
 [OwnerSurface]
@@ -212,7 +212,7 @@ internal sealed partial class SkillPackagerNeuron(
         await File.WriteAllBytesAsync(resolved, bytes, ct).ConfigureAwait(true);
     }
 
-    private ICapabilityCas ResolveCas() => cas ?? services?.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services?.GetService<IntoChat.OS.State.IBrainCasStore>());
+    private ICapabilityCas ResolveCas() => cas ?? services?.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services?.GetService<IntoChat.State.IBrainCasStore>());
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ISkill read skipped for '{SkillId}'.")]
     private static partial void LogOptionalSkillReadSkipped(ILogger logger, Exception ex, string skillId);

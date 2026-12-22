@@ -1,8 +1,8 @@
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.Neurons;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

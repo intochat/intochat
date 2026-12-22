@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.UI;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public static class ReplayScript
 {

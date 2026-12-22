@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Modules.Infrastructure.Workspace;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal static class BinaryInspectionHelper
 {

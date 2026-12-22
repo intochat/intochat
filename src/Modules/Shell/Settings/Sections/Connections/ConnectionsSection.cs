@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Apps.Settings.Fields;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Apps.Settings.Fields;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal sealed class ConnectionsSection : ISettingsSection
 {

@@ -1,13 +1,13 @@
 using System.Globalization;
 using DigitalBrain;
-using IntoChat.OS.UI;
+using IntoChat.UI;
 using IntoChat.Features.Studios.Shared;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Scripts;
-using static IntoChat.OS.UI.Kit;
-using AppRef = IntoChat.OS.Host.Primitives.AppRef;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Scripts;
+using static IntoChat.UI.Kit;
+using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static class CreatorViewCanvas
 {

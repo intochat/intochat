@@ -2,14 +2,14 @@ using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Host.Http.Surface;
+using IntoChat.Host.Http.Surface;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NetHeaders = Microsoft.Net.Http.Headers;
 
-namespace IntoChat.OS.Host.Http.Storage;
+namespace IntoChat.Host.Http.Storage;
 
 public static class StorageContentEndpoints
 {
@@ -88,7 +88,7 @@ public static class StorageContentEndpoints
         string? planId = http.Request.Query["planId"];
         if (string.IsNullOrEmpty(planId) && http.Request.ContentLength is > 0)
         {
-            var body = await http.Request.ReadFromJsonAsync(IntoChat.OS.Modules.Apps.StorageHttpJsonContext.Default.StorageTicketBody, http.RequestAborted).ConfigureAwait(false);
+            var body = await http.Request.ReadFromJsonAsync(IntoChat.Modules.Apps.StorageHttpJsonContext.Default.StorageTicketBody, http.RequestAborted).ConfigureAwait(false);
             planId = body?.PlanId;
         }
         return await Gateway(http).Ticket(brainId, key, folder, name, planId, http.RequestAborted).ConfigureAwait(false);

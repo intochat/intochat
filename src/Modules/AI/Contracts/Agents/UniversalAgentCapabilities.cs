@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.Modules.AI.Memory;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 public static class UniversalAgentCapabilities
 {

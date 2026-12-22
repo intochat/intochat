@@ -1,19 +1,19 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Host.Connections;
-using IntoChat.OS.Host.Directory;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Vault;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using IntoChat.OS.Modules.Identity.Contracts.Integrations;
-using IntoChat.OS.Modules.Identity.External;
-using IntoChat.OS.Modules.Identity.Integrations;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Host.Connections;
+using IntoChat.Host.Directory;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Vault;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Contracts.Entries;
+using IntoChat.Modules.Identity.Contracts.Integrations;
+using IntoChat.Modules.Identity.External;
+using IntoChat.Modules.Identity.Integrations;
 
-namespace IntoChat.OS.Modules.Identity;
+namespace IntoChat.Modules.Identity;
 
 internal sealed class AuthorityNeurons(
     IGrainFactory grains,
@@ -21,7 +21,7 @@ internal sealed class AuthorityNeurons(
     Func<string, IConnection>? connectionOverride = null,
     Func<string, IConnectionInbound>? connectionInboundOverride = null)
 {
-    public IntoChat.OS.Brains.IBrain Brain(string brainId) => SiloNeurons.Get<IntoChat.OS.Brains.IBrain>(services, IntoChat.OS.Brains.IBrain.Key(brainId));
+    public IntoChat.Brains.IBrain Brain(string brainId) => SiloNeurons.Get<IntoChat.Brains.IBrain>(services, IntoChat.Brains.IBrain.Key(brainId));
     public IDirectory Directory() => SiloNeurons.Get<IDirectory>(services, IDirectory.Key);
     public IVault Vault(string owner) => SiloNeurons.Get<IVault>(services, IVault.Key(owner));
     public IPrincipalCredential Credential(string principalId) => Resolve<IPrincipalCredential>(principalId);

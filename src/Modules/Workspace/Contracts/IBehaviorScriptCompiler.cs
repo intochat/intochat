@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Scripts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record BehaviorScriptCompilation(
     bool Succeeded,

@@ -1,20 +1,20 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Access;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Devices;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed partial class AgentTurnLoop(
     IServiceProvider services,
@@ -39,14 +39,14 @@ internal sealed partial class AgentTurnLoop(
     {
         ArgumentNullException.ThrowIfNull(plan);
         using var turn = AgentTelemetry.Turn(plan.AgentName ?? AgentName(plan.Conversation), plan.Conversation, plan.RunId);
-        var brain = IntoChat.OS.Brains.BrainKey.BrainOf(plan.Conversation);
+        var brain = IntoChat.Brains.BrainKey.BrainOf(plan.Conversation);
         var contexts = await AgentTurnWorkspaceReader.ReadContextsAsync(services, plan.Contexts, brain, readContext, _logger, ct).ConfigureAwait(false);
         if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held) { yield return new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true); yield break; }
 
         var edge = services.GetService<EdgeAuthority>();
         var overrides = contexts.Where(static e => e.EffectiveTags.Contains(ContextTags.Inference)).Select(static e => InferenceOverride.Parse(e.Text)).OfType<InferenceOverride>().ToArray();
         var toolSurface = await AgentTurnToolInvoker.BuildSurfaceAsync(
-            services, plan, edge, (b, token) => AgentTurnWorkspaceReader.ReadOpenAppsAsync(services.GetRequiredService<IntoChat.OS.Neurons.INeuronProxies>(), b, readOpenApps, _logger, token), _logger, ct).ConfigureAwait(false);
+            services, plan, edge, (b, token) => AgentTurnWorkspaceReader.ReadOpenAppsAsync(services.GetRequiredService<IntoChat.Neurons.INeuronProxies>(), b, readOpenApps, _logger, token), _logger, ct).ConfigureAwait(false);
         var (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings) = await PrepareTurnSetupAsync(plan, brain, overrides, toolSurface, edge, ct).ConfigureAwait(false);
         var additionalTools = new List<AITool>(toolSurface.AllTools);
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
@@ -76,7 +76,7 @@ internal sealed partial class AgentTurnLoop(
 
     private IChatClient CreateAntigravityClient(string brain, string conversation, ResolvedModel resolved)
     {
-        var proxies = services.GetRequiredService<IntoChat.OS.Neurons.INeuronProxies>();
+        var proxies = services.GetRequiredService<IntoChat.Neurons.INeuronProxies>();
         var neuronId = new DigitalBrain.NeuronId(
             new DigitalBrain.BrainId(brain),
             Cli.IAntigravityAgent.TypeName,
@@ -173,7 +173,7 @@ internal sealed partial class AgentTurnLoop(
             if (resolved.Provider != AiProvider.Device) { throw new DeviceUnavailableException(reason); }
             resolved = await catalog.ResolveCloudFallbackAsync(effectivePlan.ScopeId, ModelRole.Chat, selection, toolSurface.AllTools.Count > 0, resolved.Model, reason, fallbackCt).ConfigureAwait(false);
             setResolved(resolved);
-            var env = services.GetService<IToolEnvironmentProbe>() is { } envProbe ? await envProbe.ProbeAsync(IntoChat.OS.Brains.BrainKey.BrainOf(effectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
+            var env = services.GetService<IToolEnvironmentProbe>() is { } envProbe ? await envProbe.ProbeAsync(IntoChat.Brains.BrainKey.BrainOf(effectivePlan.Conversation), fallbackCt).ConfigureAwait(false) : null;
             var (rebuilt, descriptor, _) = AgentTurnOptionsBuilder.BuildTurnOptions(catalog, effectivePlan, selection, settings, resolved, toolSurface.ActiveTools, toolSurface.OpenApps, env);
             setDescriptor(descriptor);
             setBudget(TurnCompactionFactory.CalculateBudget(resolved, getDescriptor(), rebuilt.Instructions, toolSurface.ActiveTools, knowledgeMessages));

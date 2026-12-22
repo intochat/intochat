@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.AI.Prompts;
+namespace IntoChat.Modules.AI.Prompts;
 
 internal static class KnotTopologyProjector
 {

@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Access;
+using IntoChat.Modules.Apps;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal static partial class AppUiEndpoints
 {

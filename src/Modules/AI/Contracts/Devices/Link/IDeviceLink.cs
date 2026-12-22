@@ -1,7 +1,7 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Contracts;
+using IntoChat.Brains;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 public enum LinkState { NotJoined = 0, Connected = 1, Offline = 2, Revoked = 3 }
 

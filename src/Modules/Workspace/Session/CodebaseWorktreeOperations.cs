@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 internal static class CodebaseWorktreeOperations
 {

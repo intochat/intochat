@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal readonly record struct CalendarEventRow(
     long RowId, string? EventId, string? Title, string? Description, long StartMs, long EndMs,

@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.AI.Perception;
+namespace IntoChat.Modules.AI.Perception;
 
 [Neuron("ai.perception"), StatelessNeuron]
 internal sealed class EntityPerceptionNeuron(EntityPerceptionService? service = null)

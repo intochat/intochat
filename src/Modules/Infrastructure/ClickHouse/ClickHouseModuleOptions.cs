@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.ClickHouse;
+namespace IntoChat.Modules.ClickHouse;
 
 public sealed class ClickHouseModuleOptions : IModuleOptions
 {

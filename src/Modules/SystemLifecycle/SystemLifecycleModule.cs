@@ -1,11 +1,11 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Strategies;
 using IntoChat.SystemLifecycle.Domain;
 using IntoChat.SystemLifecycle.Presentation;
 using Microsoft.AspNetCore.Routing;
@@ -112,7 +112,7 @@ public sealed partial class SystemLifecycleModule : IModule
     private static void RegisterHostedUpdateServices(IServiceCollection services, IConfiguration configuration)
     {
         var isSovereign = IntoChatOSNames.IsSovereignTopology(configuration[IntoChatOSNames.TopologyKey]);
-        var isBareMetalLinux = OperatingSystem.IsLinux() && HostBootAttestationProbe.ProbeCurrentHost().BootMode != IntoChat.OS.Host.Boot.SovereignBootMode.DesktopHost;
+        var isBareMetalLinux = OperatingSystem.IsLinux() && HostBootAttestationProbe.ProbeCurrentHost().BootMode != IntoChat.Host.Boot.SovereignBootMode.DesktopHost;
         if (isSovereign || isBareMetalLinux)
         {
             services.TryAddSingleton<ISystemUpdatePayloadSource>(sp => new HttpSovereignUpdatePayloadSource(
@@ -142,7 +142,7 @@ public sealed partial class SystemLifecycleModule : IModule
         var slotWriter = sp.GetService<InactiveSlotBlockWriter>();
         var payloadSource = sp.GetService<ISystemUpdatePayloadSource>();
         var lifetime = sp.GetService<IHostApplicationLifetime>();
-        if (isSovereign || payloadSource is not null || (OperatingSystem.IsLinux() && HostBootAttestationProbe.ProbeCurrentHost().BootMode != IntoChat.OS.Host.Boot.SovereignBootMode.DesktopHost))
+        if (isSovereign || payloadSource is not null || (OperatingSystem.IsLinux() && HostBootAttestationProbe.ProbeCurrentHost().BootMode != IntoChat.Host.Boot.SovereignBootMode.DesktopHost))
         {
             return new BareMetalAbSlotUpdateApplier(
                 verifier,

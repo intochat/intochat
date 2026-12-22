@@ -1,9 +1,9 @@
 using System.Text.Json;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.UI.Commands;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.UI.Controls;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {

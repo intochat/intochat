@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Rules;
+using IntoChat.Access;
+using IntoChat.Host.Kernel;
+using IntoChat.Modules.Apps.Rules;
+using IntoChat.Rules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed partial class AppInstallationCollaborator(
     IServiceProvider? services,

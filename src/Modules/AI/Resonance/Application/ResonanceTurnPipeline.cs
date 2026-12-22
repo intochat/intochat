@@ -1,10 +1,10 @@
 using System.Diagnostics;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static class ResonanceTurnPipeline
 {

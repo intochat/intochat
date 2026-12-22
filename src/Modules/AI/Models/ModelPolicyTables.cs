@@ -2,11 +2,11 @@ using System.Collections.Frozen;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models.AzureFoundry;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class ModelPolicyTables
 {

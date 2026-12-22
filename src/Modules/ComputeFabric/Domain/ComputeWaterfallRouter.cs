@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Flutter.Compute;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.ComputeFabric.Domain;

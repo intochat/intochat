@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public sealed class S3CompatibleVfsBackend : HttpChunkedVfsBackendBase
 {

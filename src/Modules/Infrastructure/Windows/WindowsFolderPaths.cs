@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Primitives;
 using IntoChat.Sdk;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 internal static class WindowsFolderPaths
 {

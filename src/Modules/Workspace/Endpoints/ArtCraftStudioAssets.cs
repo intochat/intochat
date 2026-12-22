@@ -1,14 +1,14 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class ArtCraftStudioAssets
 {

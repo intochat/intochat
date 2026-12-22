@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps.Presentations;
+namespace IntoChat.Modules.Apps.Presentations;
 
 internal static class AppPresentation
 {

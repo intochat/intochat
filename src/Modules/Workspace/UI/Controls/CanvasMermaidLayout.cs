@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.UI;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 internal static partial class CanvasMermaidLayout
 {

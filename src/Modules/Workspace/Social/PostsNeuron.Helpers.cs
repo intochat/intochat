@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Operations;
-using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Operations;
+using IntoChat.Modules.Identity.Contracts;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Social;
+namespace IntoChat.Modules.Apps.Social;
 
 internal sealed partial class PostsNeuron
 {

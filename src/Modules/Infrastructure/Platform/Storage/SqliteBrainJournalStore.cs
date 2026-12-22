@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.State;
+using IntoChat.State;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 public sealed partial class SqliteBrainStateStore
 {

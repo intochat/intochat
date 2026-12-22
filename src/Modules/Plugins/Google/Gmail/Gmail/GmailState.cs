@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Connections;
+using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 [GenerateSerializer, Alias("db.gmail.state")]
 internal sealed record GmailState : ConnectionState

@@ -3,11 +3,11 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Contracts.Decisions;
+using IntoChat.Contracts.Decisions;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal static class SkillSigningAndWeightCodec
 {

@@ -1,29 +1,29 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Voice;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Runtime;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Brains;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Voice;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
+using IntoChat.Runtime;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal readonly record struct ProbeResult(bool Ok, string? Error);
 
 internal sealed partial class VoiceClients : IVoiceClients
 {
-    internal const string TelemetrySource = "IntoChat.OS.Modules.AI.voice";
+    internal const string TelemetrySource = "IntoChat.Modules.AI.voice";
     private static readonly TimeSpan PositiveCacheTtl = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan NegativeCacheTtl = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);

@@ -1,11 +1,11 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Graph;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class SkillActivationPipeline
 {

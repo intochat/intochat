@@ -1,15 +1,15 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Neurons;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Notifications;
+namespace IntoChat.Modules.Notifications;
 
 internal sealed record NotificationListResponse(NotificationItem[] Items, int UnreadCount);
 

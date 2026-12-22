@@ -1,12 +1,12 @@
 using System.Diagnostics;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.State;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 public sealed record PreparedCognitiveTurn(
     string Query,

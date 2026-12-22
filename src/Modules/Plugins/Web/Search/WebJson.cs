@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Host.Surface;
+using IntoChat.Host.Surface;
 
-namespace IntoChat.OS.Modules.Web.Search;
+namespace IntoChat.Modules.Web.Search;
 
 internal sealed record SearxngResponse([property: JsonPropertyName("results")] SearxngItem[]? Results);
 

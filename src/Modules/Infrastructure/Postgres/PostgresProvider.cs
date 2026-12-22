@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Modules.Infrastructure.Common;
+using IntoChat.Modules.Infrastructure.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
-namespace IntoChat.OS.Modules.Postgres;
+namespace IntoChat.Modules.Postgres;
 
 internal interface IPostgresProvider
 {

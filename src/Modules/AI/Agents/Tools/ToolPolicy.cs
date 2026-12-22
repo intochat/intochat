@@ -1,8 +1,8 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Workspace;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class ToolPolicy
 {

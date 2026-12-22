@@ -1,14 +1,14 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Agents.Context.Rules;
-using IntoChat.OS.Modules.AI.Agents.Context.Signals;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Agents.Context.Rules;
+using IntoChat.Modules.AI.Agents.Context.Signals;
+using IntoChat.Modules.Apps;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents.Context;
+namespace IntoChat.Modules.AI.Agents.Context;
 
 [GenerateSerializer, Alias("agent-context.state")]
 [ExportableState]

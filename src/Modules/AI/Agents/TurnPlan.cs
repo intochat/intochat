@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed record TurnPlan(
     string ScopeId,

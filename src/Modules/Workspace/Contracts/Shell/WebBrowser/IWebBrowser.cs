@@ -1,16 +1,16 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.State;
+using IntoChat.Contracts;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Flutter.WebBrowser;
+namespace IntoChat.Modules.Flutter.WebBrowser;
 
 [NeuronAlias("webbrowser"), DefaultNeuronType(UIVocabulary.WebBrowserType)]
 public interface IWebBrowser
 {
     Task Navigate(string uri, string? title = null);
     Task Configure(string playwrightKey);
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<WebBrowserView> Read();
+    [IntoChat.Contracts.ReadOnlyCall] Task<WebBrowserView> Read();
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<BrowserConnection>))]

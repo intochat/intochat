@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Cryptography;
+using IntoChat.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.MacOs;
+namespace IntoChat.Host.Custody.MacOs;
 
 public interface IMacOsKeychainBackend
 {

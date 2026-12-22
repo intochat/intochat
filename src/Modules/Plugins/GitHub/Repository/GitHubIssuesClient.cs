@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Modules.Infrastructure.Contracts.Http;
+using IntoChat.Modules.Plugins;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed class GitHubIssuesClient(GitHubHttpClient http)
 {

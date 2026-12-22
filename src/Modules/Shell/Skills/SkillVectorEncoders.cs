@@ -1,9 +1,9 @@
 using System.IO.Hashing;
 using System.Numerics.Tensors;
 using System.Text;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal static class SkillVectorEncoders
 {

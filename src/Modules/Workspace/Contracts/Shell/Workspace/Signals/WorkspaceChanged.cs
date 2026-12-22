@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace.Signals;
+namespace IntoChat.Modules.Flutter.Workspace.Signals;
 
 [Signal("ui.workspace-changed")]
 public sealed record WorkspaceChanged(

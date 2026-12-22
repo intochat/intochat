@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Access;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal static class WorkbenchBackgroundRunner
 {

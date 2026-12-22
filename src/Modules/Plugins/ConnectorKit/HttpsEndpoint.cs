@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Plugins.ConnectorKit;
+namespace IntoChat.Modules.Plugins.ConnectorKit;
 
 internal static class HttpsEndpoint
 {
@@ -8,7 +8,7 @@ internal static class HttpsEndpoint
         {
             return false;
         }
-        if (!IntoChat.OS.Capabilities.Http.HttpHosts.IsAllowedEndpoint(url, requireHttps: false))
+        if (!IntoChat.Capabilities.Http.HttpHosts.IsAllowedEndpoint(url, requireHttps: false))
         {
             return false;
         }

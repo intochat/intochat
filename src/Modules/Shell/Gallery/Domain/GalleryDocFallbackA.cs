@@ -1,6 +1,6 @@
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 internal static class GalleryDocFallbackA
 {
@@ -16,7 +16,7 @@ internal static class GalleryDocFallbackA
         "collection" => [new Collection([new Entry("c-1", "FigCraft UI Kit", $"Mounted at {GalleryDocCatalog.FigCraftWorkspacePath}") { Trailing = "Tracked" }, new Entry("c-2", "VectorCraft Icons", "24x24 keylined SVG assets") { Trailing = "Ready" }])],
         "heading" => [VStack(Space.Sm)[Heading("Inter Display Headline", 2, " Crisp optical display typography for titles >= 17px."), SectionHeader("UPPERCASE EYEBROW GROUP HEADER")].ToNode()],
         "text" => [VStack(Space.Xs)[Text("Primary body copy rendered in Inter 14px with warm high-contrast ink."), MutedText("Secondary muted metadata line for supporting context and timestamps.")].ToNode()],
-        "markdown" => [Markdown("### Native Markdown Node\nSupports **strong emphasis**, inline `IntoChat.OS.UI.Kit` code pills, and structured bullet lists:\n- **Zero raw CSS drift** across OS apps\n- **Tabular lining numerals** (`1,248.00 ms`)")],
+        "markdown" => [Markdown("### Native Markdown Node\nSupports **strong emphasis**, inline `IntoChat.UI.Kit` code pills, and structured bullet lists:\n- **Zero raw CSS drift** across OS apps\n- **Tabular lining numerals** (`1,248.00 ms`)")],
         "badge" => [HStack(Space.Sm)[new Badge("Default"), new Badge("Accent", "accent"), StatusWord(StatusKind.Done, "Healthy"), StatusWord(StatusKind.Working, "Compiling"), StatusWord(StatusKind.Error, "Refused")].ToNode()],
         "tagPill" => [HStack(Space.Sm)[StatusPill(StatusKind.Done, "Verified"), StatusPill(StatusKind.Working, "Running"), StatusPill(StatusKind.NeedsYou, "Review"), StatusPill(StatusKind.Error, "Blocked")].ToNode()],
         "keyCap" => [HStack(Space.Sm)[KeyCap("⌘K"), KeyCap("⇧⌘P"), KeyCap("Esc", flat: true), KeyCap("↵", flat: true)].ToNode()],

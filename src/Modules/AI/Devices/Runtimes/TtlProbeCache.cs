@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Caching.Memory;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes;
+namespace IntoChat.Modules.Devices.Runtimes;
 
 internal sealed class TtlProbeCache<T> : IDisposable
 {

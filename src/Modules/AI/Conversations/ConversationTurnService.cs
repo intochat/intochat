@@ -1,12 +1,12 @@
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
-using ContractState = IntoChat.OS.Modules.Flutter.Conversations.ConversationState;
+using ContractState = IntoChat.Modules.Flutter.Conversations.ConversationState;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed class ConversationTurnService(ConversationNeuron grain, ConversationResponderService responder)
 {

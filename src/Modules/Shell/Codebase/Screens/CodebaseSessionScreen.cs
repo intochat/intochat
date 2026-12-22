@@ -1,12 +1,12 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.Invocation;
+using IntoChat.UI.Commands;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Codebase;
+namespace IntoChat.Apps.Codebase;
 
 [Neuron("app.codebase")]
 [Screen("app.codebase", Title = "Codebase", Icon = "folder-tree", Category = "Engineering")]

@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Host.Orleans;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Hooks;
+namespace IntoChat.Modules.Hooks;
 
 internal abstract class HookOwners(string module)
 {

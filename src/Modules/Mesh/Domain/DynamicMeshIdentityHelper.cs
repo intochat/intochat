@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using IntoChat.OS.Invocation;
+using IntoChat.Invocation;
 
 namespace IntoChat.Mesh.Domain;
 

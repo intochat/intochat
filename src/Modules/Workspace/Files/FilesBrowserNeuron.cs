@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Operations;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Contracts;
+using IntoChat.Kernel;
+using IntoChat.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("files.tracked-operation")]
 internal sealed record FilesTrackedOperation(

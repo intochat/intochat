@@ -1,28 +1,28 @@
 using IntoChat.Muncly;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Limits;
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Cli;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Google.Auth;
-using IntoChat.OS.Modules.Google.Drive;
-using IntoChat.OS.Modules.Google.Gmail;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Microsoft.GitHub;
-using IntoChat.OS.Modules.Microsoft.Playwright;
-using IntoChat.OS.Modules.Passenger;
-using IntoChat.OS.Modules.Salesforce;
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Modules.Web;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Limits;
+using IntoChat.Modules;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.Modules.Cli;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Google.Auth;
+using IntoChat.Modules.Google.Drive;
+using IntoChat.Modules.Google.Gmail;
+using IntoChat.Modules.Linear;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Microsoft.GitHub;
+using IntoChat.Modules.Microsoft.Playwright;
+using IntoChat.Modules.Passenger;
+using IntoChat.Modules.Salesforce;
+using IntoChat.Modules.Tools;
+using IntoChat.Modules.Web;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Plugins;
+namespace IntoChat.Modules.Plugins;
 
 [Module(ManifestName)]
 public sealed partial class PluginsModule : IModule

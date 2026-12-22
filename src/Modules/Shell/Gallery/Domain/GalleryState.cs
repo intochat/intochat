@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 [Signal("gallery.open")]
 public sealed record GalleryOpen(string? Page = null) : Signal;

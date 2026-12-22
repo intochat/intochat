@@ -1,12 +1,12 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Boot.Contracts;
+using IntoChat.Boot.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using static IntoChat.OS.Boot.Contracts.PresenceProof;
+using static IntoChat.Boot.Contracts.PresenceProof;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 public interface IPresenceProof
 {

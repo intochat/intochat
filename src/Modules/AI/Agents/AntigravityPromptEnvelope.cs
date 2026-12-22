@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AntigravityPromptEnvelope
 {

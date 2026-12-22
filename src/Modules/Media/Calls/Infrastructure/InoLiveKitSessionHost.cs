@@ -1,20 +1,20 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Voice;
-using IntoChat.OS.Modules.Devices.Voice;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Host.Brains;
+using IntoChat.Host.Conversations;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Voice;
+using IntoChat.Modules.Devices.Voice;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
 using LiveKit.Rtc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using CallParticipant = IntoChat.OS.Modules.AI.Calls.Domain.Participant;
+using CallParticipant = IntoChat.Modules.AI.Calls.Domain.Participant;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal sealed class InoLiveKitSessionHost(
     IConfiguration configuration,

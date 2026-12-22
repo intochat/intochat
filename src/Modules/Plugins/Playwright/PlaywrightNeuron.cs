@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 [Neuron("playwright"), Reentrant(Justification = "Browser session operations are guarded by monotonic _generation counters and ITimers keep-alive lifetimes across concurrent turns.")]
 internal sealed class PlaywrightNeuron(IBrowserSessionProvider provider) : Neuron, IPlaywright

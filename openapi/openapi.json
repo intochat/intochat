@@ -14,7 +14,7 @@
     "/@{handle}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -36,7 +36,7 @@
     "/agui/ino": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -64,7 +64,7 @@
     "/ai/attachments": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -76,7 +76,7 @@
     "/ai/attachments/blob/{blobId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -177,7 +177,7 @@
     "/ai/attachments/{id}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -383,7 +383,7 @@
     "/ai/gi/knowledge-graph/export": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -411,7 +411,7 @@
     "/ai/gi/knowledge-graph/import": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -423,7 +423,7 @@
     "/ai/gi/scorecard": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -435,7 +435,7 @@
     "/ai/gi/skills/export": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -447,7 +447,7 @@
     "/ai/gi/skills/import": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -459,7 +459,7 @@
     "/ai/gi/sleep": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -471,7 +471,7 @@
     "/ai/models": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -483,7 +483,7 @@
     "/ai/models/readiness": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -642,7 +642,7 @@
     "/artcraft/catalog.json": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -654,7 +654,7 @@
     "/artcraft/{appId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -676,7 +676,7 @@
     "/artcraft/{appId}/index.html": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -698,7 +698,7 @@
     "/artcraft/{appId}/install": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -720,7 +720,7 @@
     "/artcraft/{appId}/{assetPath}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -762,7 +762,7 @@
     "/auth/check": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -820,7 +820,7 @@
     "/brains/{brainId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -832,7 +832,7 @@
     "/brains/{brainId}/act": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -854,7 +854,7 @@
     "/brains/{brainId}/apps": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -866,7 +866,7 @@
     "/brains/{brainId}/apps/connect": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -878,7 +878,7 @@
     "/brains/{brainId}/apps/desktop/projection": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -890,7 +890,7 @@
     "/brains/{brainId}/apps/import": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -921,7 +921,7 @@
     "/brains/{brainId}/apps/install": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -943,7 +943,7 @@
     "/brains/{brainId}/apps/manifest": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -955,7 +955,7 @@
     "/brains/{brainId}/apps/node": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -985,7 +985,7 @@
     "/brains/{brainId}/apps/packages/compile": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1007,7 +1007,7 @@
     "/brains/{brainId}/apps/{name}": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1027,7 +1027,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1049,7 +1049,7 @@
     "/brains/{brainId}/apps/{name}/children/{path}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1079,7 +1079,7 @@
     "/brains/{brainId}/apps/{name}/export": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1101,7 +1101,7 @@
     "/brains/{brainId}/apps/{name}/icon": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1123,7 +1123,7 @@
     "/brains/{brainId}/apps/{name}/publish": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1145,7 +1145,7 @@
     "/brains/{brainId}/apps/{name}/request": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1183,7 +1183,7 @@
     "/brains/{brainId}/apps/{name}/rollback": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1215,7 +1215,7 @@
     "/brains/{brainId}/apps/{name}/settings": {
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1247,7 +1247,7 @@
     "/brains/{brainId}/apps/{name}/signal": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1279,7 +1279,7 @@
     "/brains/{brainId}/apps/{name}/update": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1317,7 +1317,7 @@
     "/brains/{brainId}/apps/{name}/view": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1339,7 +1339,7 @@
     "/brains/{brainId}/back": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1361,7 +1361,7 @@
     "/brains/{brainId}/browsers/connect": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1383,7 +1383,7 @@
     "/brains/{brainId}/browsers/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1405,7 +1405,7 @@
     "/brains/{brainId}/browsers/unavailable": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1427,7 +1427,7 @@
     "/brains/{brainId}/close": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1449,7 +1449,7 @@
     "/brains/{brainId}/companion/enabled": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1471,7 +1471,7 @@
     "/brains/{brainId}/companion/mascot": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -1493,7 +1493,7 @@
     "/brains/{brainId}/compute": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -1505,7 +1505,7 @@
     "/brains/{brainId}/confirmations/{planId}": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1549,7 +1549,7 @@
     "/brains/{brainId}/connections/requests": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -1657,7 +1657,7 @@
     "/brains/{brainId}/connections/{connectionId}/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1711,7 +1711,7 @@
     "/brains/{brainId}/connections/{connectionId}/probe": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1733,7 +1733,7 @@
     "/brains/{brainId}/connections/{connectorId}/{connectionId}/disconnect": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -1763,7 +1763,7 @@
     "/brains/{brainId}/connections/{connectorId}/{connectionId}/probe": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2175,7 +2175,7 @@
     "/brains/{brainId}/entries": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2197,7 +2197,7 @@
     "/brains/{brainId}/entries/{name}": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2265,7 +2265,7 @@
     "/brains/{brainId}/grants": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2285,7 +2285,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2349,7 +2349,7 @@
     "/brains/{brainId}/home": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2371,7 +2371,7 @@
     "/brains/{brainId}/integrations/capabilities": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2470,7 +2470,7 @@
     "/brains/{brainId}/notifications": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2480,7 +2480,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2513,7 +2513,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2535,7 +2535,7 @@
     "/brains/{brainId}/notifications/clear": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2547,7 +2547,7 @@
     "/brains/{brainId}/notifications/read-all": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2559,7 +2559,7 @@
     "/brains/{brainId}/notifications/{id}/read": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2581,7 +2581,7 @@
     "/brains/{brainId}/reports": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2603,7 +2603,7 @@
     "/brains/{brainId}/show": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2625,7 +2625,7 @@
     "/brains/{brainId}/spaces": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -2635,7 +2635,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2657,7 +2657,7 @@
     "/brains/{brainId}/spaces/join": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -2679,7 +2679,7 @@
     "/brains/{brainId}/spaces/{spaceId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2699,7 +2699,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2731,7 +2731,7 @@
     "/brains/{brainId}/spaces/{spaceId}/categories": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2763,7 +2763,7 @@
     "/brains/{brainId}/spaces/{spaceId}/channels": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2795,7 +2795,7 @@
     "/brains/{brainId}/spaces/{spaceId}/channels/{channelId}": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2825,7 +2825,7 @@
     "/brains/{brainId}/spaces/{spaceId}/crystallize": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2857,7 +2857,7 @@
     "/brains/{brainId}/spaces/{spaceId}/feeds/{channelId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2898,7 +2898,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2938,7 +2938,7 @@
     "/brains/{brainId}/spaces/{spaceId}/feeds/{channelId}/{postId}/comments": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -2986,7 +2986,7 @@
     "/brains/{brainId}/spaces/{spaceId}/feeds/{channelId}/{postId}/react": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3034,7 +3034,7 @@
     "/brains/{brainId}/spaces/{spaceId}/invites": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3072,7 +3072,7 @@
     "/brains/{brainId}/spaces/{spaceId}/members": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3104,7 +3104,7 @@
     "/brains/{brainId}/spaces/{spaceId}/members/{account}": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3292,7 +3292,7 @@
     "/brains/{brainId}/windows/device": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -3360,7 +3360,7 @@
     "/brains/{brainId}/windows/{machineId}/roots": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3382,7 +3382,7 @@
     "/brains/{brainId}/windows/{machineId}/roots/allow": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3414,7 +3414,7 @@
     "/brains/{brainId}/windows/{machineId}/roots/revoke": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3446,7 +3446,7 @@
     "/brains/{brainId}/workspace/command": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "requestBody": {
           "content": {
@@ -3497,7 +3497,7 @@
     "/brains/{brain}/studios/{studioId}/bridge-ready": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3525,7 +3525,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3585,7 +3585,7 @@
     "/brains/{brain}/studios/{studioId}/recents": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3613,7 +3613,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -3673,7 +3673,7 @@
     "/connectors": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -3753,7 +3753,7 @@
     "/drain": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -3831,7 +3831,7 @@
     "/google/gmail/watch/{brainId}": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4011,7 +4011,7 @@
     "/integrations": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -4097,7 +4097,7 @@
     "/mesh/v1/attestation/quote": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -4109,7 +4109,7 @@
     "/mesh/v1/calls/{callId}/signal": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4131,7 +4131,7 @@
     "/mesh/v1/calls/{callId}/signal/{peerId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4161,7 +4161,7 @@
     "/mesh/v1/compute/execute": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -4173,7 +4173,7 @@
     "/mesh/v1/compute/stream": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -4185,7 +4185,7 @@
     "/mesh/v1/edge/{path}": {
       "delete": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4205,7 +4205,7 @@
       },
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4225,7 +4225,7 @@
       },
       "head": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4245,7 +4245,7 @@
       },
       "patch": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4265,7 +4265,7 @@
       },
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4285,7 +4285,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4307,7 +4307,7 @@
     "/mesh/v1/envelopes": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "responses": {
           "200": {
@@ -4319,7 +4319,7 @@
     "/mesh/v1/manifests/{brainId}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4339,7 +4339,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4361,7 +4361,7 @@
     "/mesh/v1/os-image/sovereign/{arch}/{asset}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4391,7 +4391,7 @@
     "/mesh/v1/os-image/velopack/{rid}/{asset}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4421,7 +4421,7 @@
     "/mesh/v1/shards/{cid}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4441,7 +4441,7 @@
       },
       "head": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4461,7 +4461,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4483,7 +4483,7 @@
     "/mesh/v1/skills/{sha256}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4503,7 +4503,7 @@
       },
       "head": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4523,7 +4523,7 @@
       },
       "put": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4635,7 +4635,7 @@
     "/{handle}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -4657,7 +4657,7 @@
     "/{handle}/{collection}/{key}": {
       "get": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "IntoChat.Kernel"
         ],
         "parameters": [
           {
@@ -6725,7 +6725,7 @@
       "name": "IntegrationCatalogEndpoints"
     },
     {
-      "name": "IntoChat.OS.Kernel"
+      "name": "IntoChat.Kernel"
     },
     {
       "name": "JournalTailEndpoints"

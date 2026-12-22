@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal static partial class WorkspaceNames
 {

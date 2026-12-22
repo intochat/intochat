@@ -1,15 +1,15 @@
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Access;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class ScopedAgentStepRunner
 {

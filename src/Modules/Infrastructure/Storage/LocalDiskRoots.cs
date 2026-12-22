@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Confinement;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal static class LocalDiskRoots
 {

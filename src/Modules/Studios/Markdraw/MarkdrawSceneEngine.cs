@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.UI;
+using IntoChat.UI;
 using IntoChat.Markdraw.Screens;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Host.Primitives;
 
 namespace IntoChat.Markdraw;
 

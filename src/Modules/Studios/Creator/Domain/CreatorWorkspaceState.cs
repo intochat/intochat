@@ -1,11 +1,11 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.UI;
+using IntoChat.Rules;
+using IntoChat.Units;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public sealed partial record CreatorWorkspaceState(
     Selection? Selected,

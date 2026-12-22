@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Operations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed partial record LocalRoot(string Id, string Path)
 {

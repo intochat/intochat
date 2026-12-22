@@ -3,9 +3,9 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Security;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Confinement;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 public sealed partial record ChangePolicy
 {

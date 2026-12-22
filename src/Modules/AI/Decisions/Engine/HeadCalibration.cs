@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Contracts.Decisions;
+namespace IntoChat.Contracts.Decisions;
 
 internal static class HeadCalibration
 {

@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using IntoChat.OS.Host.Custody.Ephemeral;
-using IntoChat.OS.Host.Custody.PinVault;
+using IntoChat.Host.Custody.Ephemeral;
+using IntoChat.Host.Custody.PinVault;
 
-namespace IntoChat.OS.Host.Boot;
+namespace IntoChat.Host.Boot;
 
 public sealed partial class UsbYankEmergencyKillSwitch
 {

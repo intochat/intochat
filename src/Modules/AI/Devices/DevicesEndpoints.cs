@@ -1,21 +1,21 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Errors;
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Onboarding;
+using IntoChat.Brains;
+using IntoChat.Errors;
+using IntoChat.Host.Devices;
+using IntoChat.Host.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Machine;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Onboarding;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed record DeviceThisResponse(string MachineId);
 internal sealed record DeviceInstallRequest(string? Model);

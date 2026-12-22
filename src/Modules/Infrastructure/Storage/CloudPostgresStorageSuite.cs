@@ -1,14 +1,14 @@
 using DigitalBrain.Runtime.Orleans.Persistence;
-using IntoChat.OS.Host.Persistence;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.Infrastructure.Qdrant;
-using IntoChat.OS.State;
+using IntoChat.Host.Persistence;
+using IntoChat.Host.Storage;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.Infrastructure.Qdrant;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed class CloudPostgresStorageSuite(string postgresConnectionString, SovereignHome scratchHome) : IBrainStorageSuite
 {

@@ -1,12 +1,12 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Surface;
-using IntoChat.OS.Modules.Microsoft.Playwright;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Surface;
+using IntoChat.Modules.Microsoft.Playwright;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Web.Reading;
+namespace IntoChat.Modules.Web.Reading;
 
 [Neuron("web.read"), StatelessNeuron]
 internal sealed partial class WebReadNeuron(

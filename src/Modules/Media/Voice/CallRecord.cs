@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class CallRecord
 {

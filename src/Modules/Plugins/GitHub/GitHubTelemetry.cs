@@ -1,10 +1,10 @@
 using System.Diagnostics;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal static class GitHubTelemetry
 {
-    internal static readonly ActivitySource Source = new("IntoChat.OS.GitHub");
+    internal static readonly ActivitySource Source = new("IntoChat.GitHub");
 
     internal static void TagReceipt(Activity? activity, GitHubRepository repository, string deliveryId, int? number)
     {

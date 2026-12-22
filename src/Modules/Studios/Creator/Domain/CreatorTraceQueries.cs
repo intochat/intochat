@@ -1,11 +1,11 @@
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.Units;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Debugger;
+using IntoChat.Modules.Apps.Trace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static partial class CreatorTraceQueries
 {
@@ -91,9 +91,9 @@ internal static partial class CreatorTraceQueries
             long since = 0;
             while (entries.Count < CreatorApp.MaxHops)
             {
-                var page = await traceReader.ReadTrace(traceId, since, IntoChat.OS.Kernel.SignalPage.MaxLimit);
+                var page = await traceReader.ReadTrace(traceId, since, IntoChat.Kernel.SignalPage.MaxLimit);
                 entries.AddRange(page.Entries);
-                if (page.Entries.Length < IntoChat.OS.Kernel.SignalPage.MaxLimit) { break; }
+                if (page.Entries.Length < IntoChat.Kernel.SignalPage.MaxLimit) { break; }
                 since = page.Entries[^1].Sequence;
             }
         }

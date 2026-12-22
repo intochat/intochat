@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.Modules.Identity.Contracts.Accounts;
 
 [Internal]
 public interface IBrainBirths

@@ -1,13 +1,13 @@
 using System.Reflection;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.RelateDb;
-using IntoChat.OS.Units;
+using IntoChat.Kernel;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.RelateDb;
+using IntoChat.Units;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Apps.Debugger;
+namespace IntoChat.Modules.Apps.Debugger;
 
 internal sealed partial class TopologySnapshotBuilder(
     IBrain brain,

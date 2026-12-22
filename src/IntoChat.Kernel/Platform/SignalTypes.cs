@@ -1,0 +1,30 @@
+using System.Collections.Concurrent;
+using DigitalBrain;
+using IntoChat.Kernel;
+
+namespace IntoChat.Kernel.Platform;
+
+internal static class SignalTypes
+{
+    private static readonly ConcurrentDictionary<string, Type> Loaded = new(StringComparer.Ordinal);
+
+    public static Type Find(string name, BrainType[] types)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(types);
+        var matches = types.Where(entry => entry.Kind == TypeKind.Signal
+                && (string.Equals(entry.Alias, name, StringComparison.Ordinal)
+                    || entry.Name == name
+                    || entry.Name.EndsWith("." + name, StringComparison.Ordinal)))
+            .Select(entry => entry.Name).Distinct(StringComparer.Ordinal).ToArray();
+        if (matches.Length != 1) { throw new ArgumentException($"{name} is not a signal type of this brain."); }
+        return Loaded.GetOrAdd(matches[0], Load) ?? throw new ArgumentException($"{name} is a signal type of this brain, but this host does not carry it.");
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "[Signal] record types are preserved by AotPreservationGenerator across all module and contract assemblies.")]
+    private static Type Load(string fullName)
+        => AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic)
+            .Select(assembly => assembly.GetType(fullName, throwOnError: false))
+            .FirstOrDefault(type => type is not null && (typeof(Signal).IsAssignableFrom(type) || typeof(DigitalBrain.Signal).IsAssignableFrom(type)))
+            ?? throw new ArgumentException($"{fullName} is a signal type of this brain, but this host does not carry it.");
+}

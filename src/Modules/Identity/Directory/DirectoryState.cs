@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Capabilities.Identity.Model;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Capabilities.Identity.Model;
 
-namespace IntoChat.OS.Host.Directory;
+namespace IntoChat.Host.Directory;
 
 public sealed record BrainRow
 {

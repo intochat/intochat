@@ -1,10 +1,10 @@
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Modules.Hooks;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Modules.Hooks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+namespace IntoChat.Modules.Microsoft.GitHub.Webhook;
 
 internal sealed partial class GitHubHooks(
     IServiceProvider plain,

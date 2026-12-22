@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace IntoChat.OS.Modules.AI.Generators;
+namespace IntoChat.Modules.AI.Generators;
 
 internal static class ModelCatalogJsonParser
 {

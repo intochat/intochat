@@ -1,13 +1,13 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Web;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Web;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 [Neuron("ai.entity.docs"), StatelessNeuron]
 internal sealed partial class DocumentationEntityRouterNeuron(

@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public interface IAppSettings
 {

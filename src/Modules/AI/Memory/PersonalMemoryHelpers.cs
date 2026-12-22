@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.Modules.AI.Memory;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal static class PersonalMemoryHelpers
 {

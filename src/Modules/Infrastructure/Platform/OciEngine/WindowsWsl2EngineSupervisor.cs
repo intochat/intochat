@@ -1,8 +1,8 @@
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Host.OciEngine;
+namespace IntoChat.Host.OciEngine;
 
 public sealed class WindowsWsl2EngineSupervisor : OciCliSupervisorBase
 {

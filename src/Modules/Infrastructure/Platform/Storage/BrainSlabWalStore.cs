@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Text.Json;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.State;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Strategies;
+using IntoChat.State;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal sealed partial class BrainSlabArena
 {

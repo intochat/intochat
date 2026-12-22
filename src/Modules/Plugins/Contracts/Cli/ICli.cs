@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 public sealed record CliCommandRequest(
     string Command,

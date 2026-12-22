@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 [GenerateSerializer, Alias("devices.compute.pc-resource-request")]
 public sealed record PcResourceRequest(

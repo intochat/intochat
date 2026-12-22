@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal enum GitHubWriteScope
 {
@@ -15,7 +15,7 @@ internal enum GitHubWriteScope
 
 internal sealed class GitHubInstallationTokens : IGitHubInstallationVerifier, IDisposable
 {
-    public const string HttpClientName = "IntoChat.OS.GitHub.Tokens";
+    public const string HttpClientName = "IntoChat.GitHub.Tokens";
     internal const int DefaultCapacity = 32;
 
     private readonly IEgress? _egress;

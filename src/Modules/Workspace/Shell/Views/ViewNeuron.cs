@@ -1,17 +1,17 @@
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.State;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.Apps;
-using AppRef = IntoChat.OS.Host.Primitives.AppRef;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.State;
+using IntoChat.UI;
+using IntoChat.Units;
+using IntoChat.Modules.Apps;
+using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Flutter.Views;
+namespace IntoChat.Modules.Flutter.Views;
 
 [Neuron(UIVocabulary.ViewType)]
 internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen

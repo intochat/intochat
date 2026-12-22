@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 [NeuronAlias("script.cursor"), DefaultNeuronType("script.cursor")]
 public interface IScriptCursor

@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Modules.Flutter.Compute;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 [Signal("settings.open")] public sealed record SettingsOpen(string? Section = null) : Signal;
 [Signal("settings.read")] public sealed record SettingsRead : Signal;

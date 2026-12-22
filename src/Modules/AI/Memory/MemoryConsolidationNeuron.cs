@@ -1,11 +1,11 @@
-using IntoChat.OS.Modules.AI.Agents.Signals;
-using IntoChat.OS.Modules.AI.Venn;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Agents.Signals;
+using IntoChat.Modules.AI.Venn;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [Neuron(NeuronType)]
 [Reacts(typeof(IConversation), typeof(TurnSettled))]

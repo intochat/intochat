@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.UI.Controls;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.UI.Controls;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Gallery;
+namespace IntoChat.Apps.Gallery;
 
 internal static class GalleryDocCatalog
 {
@@ -169,5 +169,5 @@ internal static class GalleryDocCatalog
     };
 
     public static Node RenderCodeCard(string snippet)
-        => CodeFeatureBlock("C# IntoChat.OS.UI.Kit Usage", snippet, "csharp", showLineNumbers: true, allowCopy: true, maxHeight: 220);
+        => CodeFeatureBlock("C# IntoChat.UI.Kit Usage", snippet, "csharp", showLineNumbers: true, allowCopy: true, maxHeight: 220);
 }

@@ -1,13 +1,13 @@
 using System.Diagnostics;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentTelemetry
 {
-    internal const string SourceName = "IntoChat.OS.Modules.AI.Agents";
+    internal const string SourceName = "IntoChat.Modules.AI.Agents";
     internal static readonly ActivitySource Source = new(SourceName);
     private const int MaxRecorded = 4_000;
 

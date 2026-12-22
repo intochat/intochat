@@ -1,9 +1,9 @@
 using System.Security;
 using System.Text;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.Apps.DevBox;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal static class DevBoxPathResolver
 {

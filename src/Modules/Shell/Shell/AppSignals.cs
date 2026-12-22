@@ -1,7 +1,7 @@
 using System.Buffers;
-using IntoChat.OS.Invocation;
+using IntoChat.Invocation;
 
-namespace IntoChat.OS.Apps;
+namespace IntoChat.Apps;
 
 public static class AppSignals
 {

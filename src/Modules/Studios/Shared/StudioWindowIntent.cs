@@ -1,4 +1,4 @@
-using IntoChat.OS.UI;
+using IntoChat.UI;
 
 namespace IntoChat.Features.Studios.Shared;
 

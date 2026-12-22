@@ -1,9 +1,9 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Configuration;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class LocalPcResourceExecutor
 {

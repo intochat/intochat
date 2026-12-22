@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal sealed record ActiveFigCraftDocument(string PhysicalPath, string StoredPath, string? CompanionDirectory);
 

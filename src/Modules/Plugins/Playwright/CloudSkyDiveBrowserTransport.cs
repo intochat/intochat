@@ -1,11 +1,11 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal sealed class CloudSkyDiveBrowserTransport(
     Uri skyDiveWsUri,

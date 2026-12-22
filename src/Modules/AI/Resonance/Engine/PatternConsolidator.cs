@@ -1,5 +1,5 @@
 
-namespace IntoChat.OS.Graph;
+namespace IntoChat.Graph;
 
 internal static class PatternConsolidator
 {

@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Access;
+using IntoChat.Contracts;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Apps.Approvals;
+namespace IntoChat.Modules.Apps.Approvals;
 
 [NeuronAlias("approvals"), DefaultNeuronType("approvals")]
 [Internal]
@@ -9,6 +9,6 @@ public interface IApprovals
 {
     static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "approvals", "approvals/index");
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default);
 }

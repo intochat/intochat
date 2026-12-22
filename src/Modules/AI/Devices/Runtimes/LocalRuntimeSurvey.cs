@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed record RuntimeReading(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard[] Installed);
 

@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using IntoChat.OS.Modules.Infrastructure.Common;
+using IntoChat.Modules.Infrastructure.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Sqlite;
+namespace IntoChat.Modules.Sqlite;
 
 internal sealed partial class SqliteProvider(ILogger<SqliteProvider> logger)
 {

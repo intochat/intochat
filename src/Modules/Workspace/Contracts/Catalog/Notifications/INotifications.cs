@@ -1,8 +1,8 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Notifications;
+namespace IntoChat.Modules.Apps.Notifications;
 
 [Capability("notifications", 1)]
 [NeuronAlias("notifications.slot")]

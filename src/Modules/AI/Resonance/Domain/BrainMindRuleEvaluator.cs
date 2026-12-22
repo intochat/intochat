@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Prompts;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Prompts;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class BrainMindRuleEvaluator
 {

@@ -1,9 +1,9 @@
 using System.Text.Json;
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Controls;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.UI;
+using IntoChat.UI.Controls;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 internal static class ChatThreadRenderer
 {

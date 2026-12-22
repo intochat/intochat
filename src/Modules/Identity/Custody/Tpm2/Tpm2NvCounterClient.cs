@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace IntoChat.OS.Host.Custody.Tpm2;
+namespace IntoChat.Host.Custody.Tpm2;
 
 public sealed class Tpm2NvCounterClient(ITpm2Transport transport)
 {

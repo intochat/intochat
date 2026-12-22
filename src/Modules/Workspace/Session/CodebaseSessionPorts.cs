@@ -1,15 +1,15 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Passenger;
-using IntoChat.OS.Modules.Workspace.Entities;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Confirmation;
+using IntoChat.Invocation;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Passenger;
+using IntoChat.Modules.Workspace.Entities;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 internal static class CodebaseSnapshots
 {

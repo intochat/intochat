@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Infrastructure.Workspace;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 [Neuron("os.shell")]
 internal sealed class HostEdgeShellNeuron(

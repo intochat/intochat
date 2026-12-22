@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace IntoChat.OS.Graph;
+namespace IntoChat.Graph;
 
 internal static class ResonanceWavePropagator
 {

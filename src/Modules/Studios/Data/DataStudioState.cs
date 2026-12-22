@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Apps.Data;
+namespace IntoChat.Apps.Data;
 
 public sealed partial record DataStudioAppState(
     string ActiveSource,

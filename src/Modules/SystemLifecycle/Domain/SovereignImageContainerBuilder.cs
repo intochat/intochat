@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
-using IntoChat.OS.Contracts.Platform;
+using IntoChat.Contracts.Platform;
 
 namespace IntoChat.SystemLifecycle.Domain;
 

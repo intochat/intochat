@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
 using Microsoft.Extensions.Logging;
 using IBrain = DigitalBrain.IBrain;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal static partial class LinearTwinSupport
 {

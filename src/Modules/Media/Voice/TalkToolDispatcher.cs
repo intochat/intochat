@@ -1,15 +1,15 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Brains;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed partial class TalkToolDispatcher(
     Func<TalkEvent, CancellationToken, Task> sendEvent,

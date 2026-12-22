@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.Infrastructure.Common;
+namespace IntoChat.Modules.Infrastructure.Common;
 
 internal static class SqlCellFormatter
 {

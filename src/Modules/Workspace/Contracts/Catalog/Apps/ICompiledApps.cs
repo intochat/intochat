@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record CompiledApp(string Name, string Title);
 

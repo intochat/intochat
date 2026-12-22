@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.Apps;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static partial class VoiceSettings
 {

@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Apps.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Codebase;
+namespace IntoChat.Apps.Codebase;
 
 internal static class CodebaseSessionScreenSupport
 {

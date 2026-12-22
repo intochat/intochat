@@ -5,7 +5,7 @@ using System.Numerics.Tensors;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+namespace IntoChat.Modules.Infrastructure.Qdrant;
 
 internal static class QdrantTelemetry
 {

@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.Modules.Apps.Flows;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class WorkspaceSandboxRouter(IEnumerable<IWorkspaceSandbox> sandboxes)
 {

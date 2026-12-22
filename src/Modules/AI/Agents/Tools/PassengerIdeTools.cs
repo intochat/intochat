@@ -1,13 +1,13 @@
 using System.ComponentModel;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Passenger;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Passenger;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class PassengerIdeTools
 {

@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 public sealed class NativeFigCraftEngine(TimeProvider? timeProvider = null)
 {
@@ -26,7 +26,7 @@ public sealed class NativeFigCraftEngine(TimeProvider? timeProvider = null)
             "Read full JSON structure and immediate children of a specific FigCraft node id.",
             """{"type":"object","properties":{"nodeId":{"type":"integer"},"path":{"type":"string"}},"required":["nodeId"]}""", ReadOnly: true),
         new("read_code_connect", "Read FigCraft Code Connect & Design Rules",
-            "Read C# IntoChat.OS.UI.Kit and Flutter UiMix* widget mappings from figcraft.connect.json plus key DESIGN.md rules.",
+            "Read C# IntoChat.UI.Kit and Flutter UiMix* widget mappings from figcraft.connect.json plus key DESIGN.md rules.",
             """{"type":"object","properties":{"componentFilter":{"type":"string"}}}""", ReadOnly: true),
         new("run_command", "Execute FigCraft Scene Mutation Command",
             "Mutate a .figcraft document natively (commands: 'node.rename', 'text.set', 'node.resize', 'frame.create', 'frame.clone', 'layout.set', 'style.set', 'component.instantiate', 'variable.set') and repackage the .figcraft ZIP.",

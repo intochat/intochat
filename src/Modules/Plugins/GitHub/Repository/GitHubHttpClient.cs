@@ -4,12 +4,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed partial class GitHubHttpClient(
     GitHubInstallationTokens tokens,
@@ -17,7 +17,7 @@ internal sealed partial class GitHubHttpClient(
     TimeProvider time,
     ILogger logger)
 {
-    public static readonly ActivitySource Activities = new("IntoChat.OS.GitHub");
+    public static readonly ActivitySource Activities = new("IntoChat.GitHub");
 
     public TimeProvider Time => time;
     public ILogger Logger => logger;

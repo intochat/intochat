@@ -1,13 +1,13 @@
 using System.Text;
-using IntoChat.OS.Host.Modules;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules;
+using IntoChat.Host.Modules;
+using IntoChat.Invocation;
+using IntoChat.Modules;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.installed-modules")]
-internal sealed class InstalledModulesNeuron(ModuleInventory? inventory = null) : IntoChat.OS.Neurons.Neuron, IInstalledModules
+internal sealed class InstalledModulesNeuron(ModuleInventory? inventory = null) : IntoChat.Neurons.Neuron, IInstalledModules
 {
     public Task<InstalledModule[]> List() => Task.FromResult(ListModules(inventory?.Modules));
 

@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 public sealed class OllamaRuntimeOptions
 {

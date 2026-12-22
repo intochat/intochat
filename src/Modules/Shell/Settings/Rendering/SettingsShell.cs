@@ -1,8 +1,8 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 internal static class SettingsShell
 {

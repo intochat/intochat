@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps.Tasks;
+namespace IntoChat.Modules.Apps.Tasks;
 
 [GenerateSerializer, Alias("tasks.neuron-state")]
 internal sealed record TasksNeuronState(

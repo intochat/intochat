@@ -5,10 +5,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Xml;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal sealed record FigCraftTokensExport(
     [property: JsonPropertyName("$schema")] string Schema,

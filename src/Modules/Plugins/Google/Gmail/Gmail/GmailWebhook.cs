@@ -1,24 +1,24 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Plugins;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal static partial class GmailWebhook
 {
     public static void Map(IEndpointRouteBuilder endpoints)
-        => endpoints.MapPost(GmailHosting.WatchPath + "/{brainId}", HandleAsync).WithTags("IntoChat.OS.Kernel").AllowAnonymous();
+        => endpoints.MapPost(GmailHosting.WatchPath + "/{brainId}", HandleAsync).WithTags("IntoChat.Kernel").AllowAnonymous();
 
     private static async Task<IResult> HandleAsync(
         string brainId, HttpRequest request, IGmailPushAuthenticator authenticator,
-        IBrainOwnerDispatch dispatch, IServiceProvider plain, ILogger<IntoChat.OS.Modules.Plugins.PluginsModule> logger, CancellationToken ct)
+        IBrainOwnerDispatch dispatch, IServiceProvider plain, ILogger<IntoChat.Modules.Plugins.PluginsModule> logger, CancellationToken ct)
     {
         if (!await authenticator.AuthenticateAsync(request, ct)) { return Results.Unauthorized(); }
         if (!BrainScope.IsValidId(brainId)) { return Results.NotFound(); }

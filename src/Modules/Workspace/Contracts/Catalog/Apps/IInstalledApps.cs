@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.UI;
+using IntoChat.Contracts;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.tile")]
 public sealed record AppTile(

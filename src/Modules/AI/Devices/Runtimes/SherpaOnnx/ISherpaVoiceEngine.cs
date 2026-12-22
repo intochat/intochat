@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 public interface ISherpaVoiceEngine
 {

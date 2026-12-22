@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS;
-using IntoChat.OS.Contracts;
+using IntoChat;
+using IntoChat.Contracts;
 
 namespace IntoChat.ComputeFabric;
 

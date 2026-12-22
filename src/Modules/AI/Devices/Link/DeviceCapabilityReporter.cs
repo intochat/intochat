@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed partial class DeviceCapabilityReporter
 {

@@ -1,11 +1,11 @@
 using System.Text.RegularExpressions;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Flutter.WebBrowser.Signals;
-using IntoChat.OS.Modules.Microsoft.Playwright;
+using IntoChat.Contracts;
+using IntoChat.Modules.Flutter.WebBrowser.Signals;
+using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.WebBrowser;
+namespace IntoChat.Modules.Flutter.WebBrowser;
 
 [Neuron(UIVocabulary.WebBrowserType), Reentrant(Justification = "All state updates and driver operations are sequenced using monotonic _generation counters and idempotent connection transitions.")]
 internal sealed partial class WebBrowserNeuron(ILogger<WebBrowserNeuron> logger)

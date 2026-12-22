@@ -1,9 +1,9 @@
 using System.Globalization;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
+using IntoChat.Access;
+using IntoChat.Confirmation;
 
-namespace IntoChat.OS.Modules.Apps.Tasks;
+namespace IntoChat.Modules.Apps.Tasks;
 
 internal static class TasksDomain
 {

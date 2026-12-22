@@ -1,17 +1,17 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.Modules.Web;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.Modules.Web;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static partial class AgentTurnWorkspaceReader
 {

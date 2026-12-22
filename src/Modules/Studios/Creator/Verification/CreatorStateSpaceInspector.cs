@@ -1,11 +1,11 @@
 using System.Globalization;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps.Scripts;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.UI;
+using IntoChat.Units;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps.Scripts;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public static class CreatorStateSpaceInspector
 {

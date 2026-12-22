@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Modules.AI.Media;
+using IntoChat.Modules.AI.Media;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 public sealed record MeshWebRtcSignalEnvelope(
     string CallId,

@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Workspace.Entities;
+namespace IntoChat.Modules.Workspace.Entities;
 
 [GenerateSerializer, Alias("workspace.entity.vcs-pr")]
 public sealed record SourceControlPullRequestResult(

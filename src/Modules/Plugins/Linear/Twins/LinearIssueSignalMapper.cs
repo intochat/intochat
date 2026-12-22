@@ -1,7 +1,7 @@
 using System.Globalization;
-using IntoChat.OS.Modules.Linear.Signals;
+using IntoChat.Modules.Linear.Signals;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal static class LinearIssueSignalMapper
 {

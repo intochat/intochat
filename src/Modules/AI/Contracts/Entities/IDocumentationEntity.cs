@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Entities;
+namespace IntoChat.Modules.AI.Entities;
 
 [GenerateSerializer, Alias("ai.entity.docs-search-hit")]
 public sealed record DocumentationSearchHit([property: Id(0)] string Title, [property: Id(1)] string Url, [property: Id(2)] string Snippet, [property: Id(3)] string? Source = null)

@@ -1,13 +1,13 @@
-using IntoChat.OS.Modules;
-using IntoChat.OS.Apps.Skills;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.Modules;
+using IntoChat.Apps.Skills;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Apps.Scripts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps;
+namespace IntoChat.Apps;
 
 [Module(ManifestName)]
 public sealed partial class ShellModule : IModule

@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Compute;
+using IntoChat.Capabilities.Compute;
 
-namespace IntoChat.OS.Modules.Google.Auth;
+namespace IntoChat.Modules.Google.Auth;
 
 internal sealed class GooglePriceList : IPriceList
 {

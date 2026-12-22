@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class SkillPackagerVerification
 {

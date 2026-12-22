@@ -1,13 +1,13 @@
 using System.Text;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
-using IntoChat.OS.UI;
+using IntoChat.Invocation;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Neurons;
+using IntoChat.State;
+using IntoChat.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents.Context;
+namespace IntoChat.Modules.AI.Agents.Context;
 
 [GenerateSerializer, Alias("ui.introspector.state")]
 [ExportableState]

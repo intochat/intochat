@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.experience-install-outcome")]
 public sealed record ExperienceInstallOutcome(
@@ -78,7 +78,7 @@ public sealed record PublicProfileMetadata(
     [property: Id(4)] string AvatarUrl,
     [property: Id(5)] ExperienceManifest[] PublishedExperiences);
 
-[IntoChat.OS.Signal("apps.experiences-changed")]
+[IntoChat.Signal("apps.experiences-changed")]
 public sealed record ExperiencesChanged(int InstalledCount) : DigitalBrain.Signal;
 
 [NeuronAlias("apps.experiences"), DefaultNeuronType("apps.experiences"), DefaultNeuronKey(DefaultKey)]

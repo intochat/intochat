@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [Neuron("github.repo", State = "github-repo")]
 internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, IGitHubRepoSync

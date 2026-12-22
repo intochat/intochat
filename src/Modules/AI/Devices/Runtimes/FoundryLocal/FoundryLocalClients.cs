@@ -1,11 +1,11 @@
 using System.ClientModel;
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed class DeferredFoundryChatClient(FoundryLocalHost host, ModelId modelId) : IChatClient
 {

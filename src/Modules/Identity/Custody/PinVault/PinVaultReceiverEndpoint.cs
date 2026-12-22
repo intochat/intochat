@@ -2,10 +2,10 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public enum PinVaultReceiverTransportKind
 {

@@ -1,9 +1,9 @@
 using System.Reflection;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Neurons;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public abstract record AppAvailability
 {

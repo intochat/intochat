@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using IntoChat.OS.Cryptography;
+using IntoChat.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public sealed class CustodyEnvelopeWrapper
 {

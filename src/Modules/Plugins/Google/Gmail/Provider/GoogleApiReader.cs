@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using MimeKit;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal sealed class GoogleInvalidResponseException : Exception;
 

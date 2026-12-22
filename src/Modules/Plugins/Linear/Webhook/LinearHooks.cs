@@ -1,17 +1,17 @@
 using System.Diagnostics;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Hooks;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Hooks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Linear.Webhook;
+namespace IntoChat.Modules.Linear.Webhook;
 
 internal sealed partial class LinearHookReceiver(IServiceProvider plain, ILogger<LinearHookReceiver>? logger = null) : IWebhookReceiver
 {
-    internal static readonly ActivitySource Source = new("IntoChat.OS.Modules.Linear");
+    internal static readonly ActivitySource Source = new("IntoChat.Modules.Linear");
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearHookReceiver>.Instance;
 
     public string Connector => LinearHosting.ManifestName;
@@ -48,7 +48,7 @@ internal sealed partial class LinearHookReceiver(IServiceProvider plain, ILogger
 
 internal static class LinearHooks
 {
-    internal const string LogCategory = "IntoChat.OS.Modules.Linear.Webhook.LinearHooks";
+    internal const string LogCategory = "IntoChat.Modules.Linear.Webhook.LinearHooks";
 
     public static IServiceCollection AddLinearHooks(this IServiceCollection services)
         => services.AddHostedService(static plain => new ConnectorHooks<ILinearInbound>(

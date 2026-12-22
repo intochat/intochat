@@ -96,8 +96,8 @@ jobs:
         run: |
           dotnet run intochat.cs verify-os-iso --require-all-invariants
           test -s artifacts/sovereign/unbreakable-verification-receipt.json
-          dotnet build tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj -c Release -p:TreatWarningsAsErrors=true
-          dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj -- --filter-namespace "IntoChat.OS.Tests.E2E.Sovereign"
+          dotnet build tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj -c Release -p:TreatWarningsAsErrors=true
+          dotnet test --no-build -c Release --project tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj -- --filter-namespace "IntoChat.Tests.E2E.Sovereign"
 
       - name: Package Deterministic Sovereign OS (.img.zst + .iso + CycloneDX SBOM + SLSA Provenance)
         id: pkg

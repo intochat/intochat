@@ -1,15 +1,15 @@
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Salesforce;
+namespace IntoChat.Modules.Salesforce;
 
 public static class SalesforceHosting
 {
-    public static IReadOnlyList<IntoChat.OS.Limits.ActionDescriptor> Actions { get; } = [new("salesforce.record.write", "write a Salesforce record", null)];
+    public static IReadOnlyList<IntoChat.Limits.ActionDescriptor> Actions { get; } = [new("salesforce.record.write", "write a Salesforce record", null)];
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("salesforce", "Salesforce")
         .RequiresSecret("ConsumerKey")

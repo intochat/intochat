@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Modules.Configuration;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Custody;
+using IntoChat.Modules.Configuration;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Host.Vault;
+namespace IntoChat.Host.Vault;
 
 public sealed class LocalVaultPort(
     Func<Type, string, object> neuronResolver,

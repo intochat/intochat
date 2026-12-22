@@ -1,7 +1,7 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal static class MeetingZettelkastenSkill
 {
@@ -55,10 +55,10 @@ internal static class MeetingZettelkastenSkill
     private static string BuildCallAndOnboardingDistillerScript() => """
         using System;
         using DigitalBrain;
-        using IntoChat.OS.Graph;
-        using IntoChat.OS.Modules.AI.Orchestration;
-        using IntoChat.OS.Modules.AI.Resonance;
-        using IntoChat.OS.Modules.Flutter.Conversations;
+        using IntoChat.Graph;
+        using IntoChat.Modules.AI.Orchestration;
+        using IntoChat.Modules.AI.Resonance;
+        using IntoChat.Modules.Flutter.Conversations;
 
         await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         {

@@ -1,12 +1,12 @@
 using System.ClientModel;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using OpenAI.Realtime;
 
-namespace IntoChat.OS.Modules.AI.Media;
+namespace IntoChat.Modules.AI.Media;
 
 internal sealed class RealtimeClientProvider(
     IHttpClientFactory? httpClientFactory = null,

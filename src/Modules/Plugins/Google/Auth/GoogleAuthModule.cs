@@ -1,12 +1,12 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Google.Auth;
+namespace IntoChat.Modules.Google.Auth;
 
 public static class GoogleAuthHosting
 {

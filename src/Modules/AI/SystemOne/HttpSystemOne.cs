@@ -1,12 +1,12 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.SystemOne;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.SystemOne;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed class HttpSystemOne(
     IOptions<AIOptions> options,

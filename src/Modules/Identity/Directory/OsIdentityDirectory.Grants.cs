@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Rules;
-using IntoChat.OS.Rules;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Rules;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.Identity.Directory;
+namespace IntoChat.Modules.Identity.Directory;
 
 public sealed partial class OsIdentityDirectory
 {
@@ -56,7 +56,7 @@ public sealed partial class OsIdentityDirectory
         return BrainAuthorityDecisions.Authorize(caller, request, ReadAuthorizationSnapshotAsync);
     }
 
-    private async Task<IntoChat.OS.Host.Directory.DirectoryBrainSnapshot> ReadAuthorizationSnapshotAsync(string brain, string grantsBrain)
+    private async Task<IntoChat.Host.Directory.DirectoryBrainSnapshot> ReadAuthorizationSnapshotAsync(string brain, string grantsBrain)
     {
         var snapshot = await AsPlatform(() => Directory.SnapshotOf(brain)).ConfigureAwait(false);
         if (!string.Equals(grantsBrain, brain, StringComparison.Ordinal))

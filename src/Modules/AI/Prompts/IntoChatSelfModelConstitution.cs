@@ -1,14 +1,14 @@
 using System.Text.Json;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Modules.AI.Prompts;
+namespace IntoChat.Modules.AI.Prompts;
 
 internal static class IntoChatSelfModelConstitution
 {
     public const string ConstitutionMarkerKnotId = "cas:intochat-constitution-v1";
-    private const string ResourceName = "IntoChat.OS.Modules.AI.Prompts.ConstitutionZettels.json";
+    private const string ResourceName = "IntoChat.Modules.AI.Prompts.ConstitutionZettels.json";
     private static readonly Lazy<KnotObservation[]> ConstitutionalZettels = new(LoadZettels);
 
     public static int SeedInMemoryIfMissing(

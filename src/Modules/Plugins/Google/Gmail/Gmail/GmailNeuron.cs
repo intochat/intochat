@@ -1,17 +1,17 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Limits;
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Limits;
+using IntoChat.Modules.Tools;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 [Neuron("gmail", State = "gmail")]
 internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGmailInbound, IGmailNeuronContext
@@ -70,7 +70,7 @@ internal sealed class GmailNeuron() : ConnectionNeuron<GmailState>, IGmail, IGma
 
     async Task<string?> IGmailNeuronContext.ReadPubSubTopicAsync(CancellationToken ct)
     {
-        var integration = await ServiceProvider.GetRequiredService<IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule>>().Get("google-pubsub").ReadAsync(ct).ConfigureAwait(true);
+        var integration = await ServiceProvider.GetRequiredService<IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule>>().Get("google-pubsub").ReadAsync(ct).ConfigureAwait(true);
         return integration.Status == IntegrationStatus.Ready && integration.Settings.TryGetValue("TopicName", out var topic) && !string.IsNullOrWhiteSpace(topic) ? topic : null;
     }
 

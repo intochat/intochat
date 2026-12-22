@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Tasks;
+namespace IntoChat.Modules.Apps.Tasks;
 
 public enum TaskStatus
 {
@@ -108,7 +108,7 @@ public interface ITasks
         string taskId,
         TaskAskPrompt prompt);
 
-    [IntoChat.OS.Access.PersonOnly]
+    [IntoChat.Access.PersonOnly]
     Task<TaskRecord> AnswerAsk(
         string taskId,
         string selectedOption);

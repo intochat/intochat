@@ -1,13 +1,13 @@
 using System.Security.Authentication;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Scripting;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Kernel;
+using IntoChat.Scripting;
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Retry;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 internal sealed partial class BehaviorCompilationService(
     IServiceProvider? services,

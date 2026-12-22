@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AspireUseCliBundle>true</AspireUseCliBundle>
+    <IsPackable>true</IsPackable>
+    <Description>Aspire hosting extensions, Pulumi IaC stack synthesis, and release packaging pipelines for IntoChat OS.</Description>
+    <UserSecretsId>intochat-os-os-apphost-7c3e9a2f-4b81-4d6e-9f0a-1e5c8b2d6a44</UserSecretsId>
+    <NoWarn>$(NoWarn);ASPIREPIPELINES001;ASPIREINTERACTION001;ASPIRECERTIFICATES001;CA2255</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting" />
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Azure.Storage" />
+    <PackageReference Include="Aspire.Hosting.ClickHouse" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.Orleans" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="Aspire.Hosting.Yarp" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Ollama" />
+    <PackageReference Include="Pulumi" />
+    <PackageReference Include="Pulumi.Automation" />
+    <PackageReference Include="Pulumi.AzureNative" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Release/IntoChat.Release.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/AI/IntoChat.Modules.AI.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Plugins/IntoChat.Modules.Plugins.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Workspace/IntoChat.Modules.Workspace.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Media/IntoChat.Modules.Media.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.Kernel/IntoChat.Kernel.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.Host/IntoChat.Host.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.Modules.Identity.Contracts.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.Contracts/IntoChat.Contracts.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/Aspire/IntoChat.Modules.Aspire.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Modules/CiRunners/IntoChat.Modules.CiRunners.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Build inputs an AppHost needs at run time; packed as content so a downstream AppHost gets them in its output too. -->
+    <None Include="Hosting/Modules/Web/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/Web/searxng/" PackageCopyToOutput="true" />
+    <None Include="Hosting/Modules/ArtCraft/docker/*.Dockerfile" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/ArtCraft/docker/" PackageCopyToOutput="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+  </ItemGroup>
+</Project>

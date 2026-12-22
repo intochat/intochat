@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+namespace IntoChat.Modules.Microsoft.GitHub.WorkTree;
 
 internal static partial class GitHubRemoteParser
 {

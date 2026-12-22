@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 internal static partial class WorkspaceSourceWalker
 {
@@ -95,7 +95,7 @@ internal static partial class WorkspaceSourceWalker
         {
             var suite = p.Length >= 2 ? p[1] : "Unit";
             return new(rel, lines, true, "layer:tests", "Tests Suite", "tests", "tests",
-                $"test:{suite}", suite.Replace("IntoChat.OS.", string.Empty, StringComparison.Ordinal), "test-suite", $"tests/{suite}");
+                $"test:{suite}", suite.Replace("IntoChat.", string.Empty, StringComparison.Ordinal), "test-suite", $"tests/{suite}");
         }
         return new(rel, lines, isTest, "layer:kernel", "Kernel, AppHost & Contracts", "kernel", ".", "src:root", "CLI & Root", "project", ".");
     }
@@ -103,26 +103,26 @@ internal static partial class WorkspaceSourceWalker
     private static bool TryClassifySrc(string rel, string[] p, int lines, bool isTest, out ScannedFile file)
     {
         if (!p[0].Equals("src", StringComparison.OrdinalIgnoreCase)) { file = null!; return false; }
-        if (p.Length >= 4 && p[1].Equals("IntoChat.OS.Core", StringComparison.OrdinalIgnoreCase) && p[2].Equals("Contexts", StringComparison.OrdinalIgnoreCase))
+        if (p.Length >= 4 && p[1].Equals("IntoChat.Core", StringComparison.OrdinalIgnoreCase) && p[2].Equals("Contexts", StringComparison.OrdinalIgnoreCase))
         {
             var ctx = p[3];
             var slice = p.Length >= 5 && !p[4].EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? p[4] : "Root";
-            file = new(rel, lines, isTest, $"ctx:{ctx}", $"{ctx} Context", "context", $"src/IntoChat.OS.Core/Contexts/{ctx}",
-                $"slice:{ctx}/{slice}", $"{ctx} · {slice}", "slice", slice == "Root" ? $"src/IntoChat.OS.Core/Contexts/{ctx}" : $"src/IntoChat.OS.Core/Contexts/{ctx}/{slice}");
+            file = new(rel, lines, isTest, $"ctx:{ctx}", $"{ctx} Context", "context", $"src/IntoChat.Core/Contexts/{ctx}",
+                $"slice:{ctx}/{slice}", $"{ctx} · {slice}", "slice", slice == "Root" ? $"src/IntoChat.Core/Contexts/{ctx}" : $"src/IntoChat.Core/Contexts/{ctx}/{slice}");
             return true;
         }
-        if (p.Length >= 4 && p[1].Equals("IntoChat.OS.Core", StringComparison.OrdinalIgnoreCase) && p[2].Equals("Features", StringComparison.OrdinalIgnoreCase))
+        if (p.Length >= 4 && p[1].Equals("IntoChat.Core", StringComparison.OrdinalIgnoreCase) && p[2].Equals("Features", StringComparison.OrdinalIgnoreCase))
         {
             var feat = p[3];
-            file = new(rel, lines, isTest, "layer:features", "Features & Skills", "layer", "src/IntoChat.OS.Core/Features",
-                $"feat:{feat}", feat, "feature", $"src/IntoChat.OS.Core/Features/{feat}");
+            file = new(rel, lines, isTest, "layer:features", "Features & Skills", "layer", "src/IntoChat.Core/Features",
+                $"feat:{feat}", feat, "feature", $"src/IntoChat.Core/Features/{feat}");
             return true;
         }
         if (p.Length >= 2 && p[1].Contains("Sandbox", StringComparison.OrdinalIgnoreCase))
         {
             var sub = p.Length >= 3 && !p[2].EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? p[2] : "Host";
-            file = new(rel, lines, isTest, "layer:sandbox", "Roslyn & BDD Sandbox", "sandbox", "src/IntoChat.OS.Sandbox",
-                $"sandbox:{sub}", $"Sandbox · {sub}", "module", sub == "Host" ? "src/IntoChat.OS.Sandbox" : $"src/IntoChat.OS.Sandbox/{sub}");
+            file = new(rel, lines, isTest, "layer:sandbox", "Roslyn & BDD Sandbox", "sandbox", "src/IntoChat.Sandbox",
+                $"sandbox:{sub}", $"Sandbox · {sub}", "module", sub == "Host" ? "src/IntoChat.Sandbox" : $"src/IntoChat.Sandbox/{sub}");
             return true;
         }
         var proj = p.Length >= 2 ? p[1] : "src";

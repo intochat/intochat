@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
 namespace IntoChat.Aspire;
 
@@ -25,10 +25,10 @@ public sealed record AspireTelemetrySnapshot(
     int ErrorLogCount,
     int ErrorSpanCount);
 
-[IntoChat.OS.Signal("aspire.telemetry.changed")]
+[IntoChat.Signal("aspire.telemetry.changed")]
 public sealed record AspireTelemetryChanged(int LogCount, int TraceCount) : DigitalBrain.Signal;
 
-[NeuronAlias("aspire", Formerly = ["IntoChat.OS.Modules.Microsoft.Aspire.IAspire"]), DefaultNeuronType("aspire")]
+[NeuronAlias("aspire", Formerly = ["IntoChat.OS.Modules.Microsoft.Aspire.IAspire", "IntoChat.Modules.Microsoft.Aspire.IAspire"]), DefaultNeuronType("aspire")]
 [Description("Live Aspire runtime topology, console logs, and guarded command execution for the running app.")]
 public interface IAspire
 {

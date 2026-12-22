@@ -1,14 +1,14 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Perception;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Neurons;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Perception;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 [Signal("ai.training-gym.journaled")]
 internal sealed record TrainingGymJournaled(int Version, string Operation) : Signal;

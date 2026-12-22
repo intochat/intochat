@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Custody;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Host.Vault;
+namespace IntoChat.Host.Vault;
 
 [Neuron(IVault.Type, State = "mydata.state")]
 public sealed class VaultNeuron(

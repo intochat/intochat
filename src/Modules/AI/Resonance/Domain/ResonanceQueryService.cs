@@ -1,16 +1,16 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static partial class ResonanceQueryService
 {
@@ -140,7 +140,7 @@ internal static partial class ResonanceQueryService
 
         var resolved = await ResonanceTurnPipeline.ResolveSystemOneAsync(
             mindHost, brainId, utterance, ctxRay, seedTuples,
-            services?.GetService<IMemoryEmbedder>(), services?.GetService<IntoChat.OS.State.IBrainVectorStore>(), budgetCts.Token).ConfigureAwait(true);
+            services?.GetService<IMemoryEmbedder>(), services?.GetService<IntoChat.State.IBrainVectorStore>(), budgetCts.Token).ConfigureAwait(true);
         var decision = resolved.Decision;
 
         if (decision.HitFastPath)

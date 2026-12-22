@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
+using IntoChat.Access;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Identity.Contracts.Codes;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Codes;
+namespace IntoChat.Modules.Identity.Codes;
 
 internal sealed class CodeBook : ICodeBook
 {

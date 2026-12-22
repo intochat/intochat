@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace IntoChat.OS.Modules.Flutter.Compute;
+namespace IntoChat.Modules.Flutter.Compute;
 
 public sealed class ComputeQuotaLedger
 {

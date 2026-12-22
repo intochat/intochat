@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.DevBox;
+namespace IntoChat.Modules.Apps.DevBox;
 
 [Signal("devbox.aspire.lifecycle-changed")]
 public sealed record AspireHostLifecycleChanged(

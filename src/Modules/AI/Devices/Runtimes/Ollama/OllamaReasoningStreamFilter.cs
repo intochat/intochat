@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Devices.Runtimes.Ollama;
+namespace IntoChat.Modules.AI.Devices.Runtimes.Ollama;
 
 /// <summary>
 /// Normalizes Ollama Qwen3 / DeepSeek / abliterated reasoning streams so neither `<think>...</think>`

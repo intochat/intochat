@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Installations;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 internal static class SkillIdentityMigration
 {

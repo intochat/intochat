@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Postgres.Tables
+namespace IntoChat.Modules.Postgres.Tables
 {
     [Shareable, Offered]
     [NeuronAlias("postgres.table"), DefaultNeuronType("postgres.table")]
@@ -25,7 +25,7 @@ namespace IntoChat.OS.Modules.Postgres.Tables
     public sealed record AcceptedTable(string Table, TableDefinition Definition, long Revision);
 }
 
-namespace IntoChat.OS.Modules.Postgres.Tables.Signals
+namespace IntoChat.Modules.Postgres.Tables.Signals
 {
     [Signal("postgres.table.deleted")]
     public sealed record RowDeleted(string Table, TableValue[] Key) : Signal;

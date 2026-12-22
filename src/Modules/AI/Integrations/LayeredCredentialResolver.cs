@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed partial class LayeredCredentialResolver(
     IModuleIntegrations<AIModule>? integrations = null,

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Identity.Secrets;
+namespace IntoChat.Modules.Identity.Secrets;
 
 public sealed class MasterKeyOptions
 {

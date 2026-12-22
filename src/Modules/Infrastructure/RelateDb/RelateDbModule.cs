@@ -1,15 +1,15 @@
 using System.Reflection;
 using Azure.Storage.Blobs;
-using IntoChat.OS.Host.Boot;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.Host.Boot;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 public static class RelateDbHosting
 {

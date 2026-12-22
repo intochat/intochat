@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal sealed class VaultSection : ISettingsSection
 {

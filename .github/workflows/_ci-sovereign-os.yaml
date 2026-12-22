@@ -87,8 +87,8 @@ jobs:
 
       - name: Run Sovereign 8/8 Unbreakable Checklist & 3-Mode USB Lifecycle E2E Facts
         run: |
-          dotnet build tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj -c Release -p:TreatWarningsAsErrors=true
-          dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj \
+          dotnet build tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj -c Release -p:TreatWarningsAsErrors=true
+          dotnet test --no-build -c Release --project tests/IntoChat.Tests.E2E/IntoChat.Tests.E2E.csproj \
             -- --filter-trait "needs=qemu-kvm"
 
       - uses: actions/upload-artifact@v7

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Graph;
+namespace IntoChat.Graph;
 
 public sealed record SpectralDecomposition(
     float[] NormalizedEigenvalues,

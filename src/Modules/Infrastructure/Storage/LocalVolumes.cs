@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Capabilities.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed partial record VolumeRow(
     string Name,

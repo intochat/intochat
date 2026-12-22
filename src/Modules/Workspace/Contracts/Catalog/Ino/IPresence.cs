@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [JsonConverter(typeof(JsonStringEnumConverter<PresenceState>))]
 public enum PresenceState { Idle, Listening, Working, Searching, Waiting, Attention, Paused, Disconnected }
@@ -27,7 +27,7 @@ public sealed record Presence(
     public Presence() : this(PresenceState.Idle, null, null, null, null, null, null, null, 0) { }
 }
 
-[IntoChat.OS.Signal("ino.presence.changed")]
+[IntoChat.Signal("ino.presence.changed")]
 public sealed record PresenceChanged(long Revision) : DigitalBrain.Signal;
 
 [NeuronAlias("ino.presence"), DefaultNeuronType("ino.presence"), DefaultNeuronKey(DefaultKey)]
@@ -37,6 +37,6 @@ public interface IPresence
 
     static DigitalBrain.NeuronId Key(string brain) => new(new DigitalBrain.BrainId(brain), "ino.presence", DefaultKey);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<Presence> Read(CancellationToken ct = default);
 }

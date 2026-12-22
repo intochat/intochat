@@ -1,10 +1,10 @@
 using System.Text.Json;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Orchestration;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Orchestration;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.Modules.Flutter.Conversations;
 
 HashSet<string> seenEntries = new(StringComparer.Ordinal);
 

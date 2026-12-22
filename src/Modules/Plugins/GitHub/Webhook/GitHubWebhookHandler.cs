@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Host.Webhooks;
+using IntoChat.Host.Webhooks;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+namespace IntoChat.Modules.Microsoft.GitHub.Webhook;
 
 internal sealed record GitHubWebhookClassification(int? Number, bool Revoke, WebhookOutcome? Failure, string Event)
 {

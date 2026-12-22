@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 [Neuron("ai.turn-engine")]
 internal sealed class AgentTurnEngineNeuron(

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models.Anthropic;
+namespace IntoChat.Modules.AI.Models.Anthropic;
 
 public sealed class AnthropicMessagesChatClient : IChatClient
 {

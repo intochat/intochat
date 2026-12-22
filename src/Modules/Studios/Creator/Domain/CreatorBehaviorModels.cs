@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 [GenerateSerializer, Alias("creator.behavior-entry")]
 public sealed record CreatorBehaviorEntry(

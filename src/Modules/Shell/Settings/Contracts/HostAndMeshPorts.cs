@@ -1,7 +1,7 @@
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 public enum HostSystemUpdatePhase
 {

@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 public readonly record struct OrchestrationId
 {

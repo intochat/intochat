@@ -1,9 +1,9 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Neurons;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.AI.Venn;
+namespace IntoChat.Modules.AI.Venn;
 
 [Neuron("ai.venn")]
 internal sealed class VennSystemOneNeuron(

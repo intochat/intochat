@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Apps.Signals;
-using IntoChat.OS.Rules;
+using IntoChat.Modules.Apps.Signals;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.Apps.Rules;
+namespace IntoChat.Modules.Apps.Rules;
 
 internal sealed record VersionExists(string Version, string[] Known) : Rule("apps.version-exists")
 {

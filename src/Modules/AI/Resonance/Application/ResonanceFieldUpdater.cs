@@ -1,15 +1,15 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Agents.Signals;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Neurons;
+using IntoChat.Graph;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI.Agents.Signals;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static partial class ResonanceFieldUpdater
 {

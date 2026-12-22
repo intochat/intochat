@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.State;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed record ConversationLogPage(
     int PageIndex,

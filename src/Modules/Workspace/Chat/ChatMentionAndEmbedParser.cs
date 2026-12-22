@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Apps.Spaces;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.Apps.Spaces;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class ChatMentionAndEmbedParser
 {

@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed record InferenceOverride(string? Model, float? Temperature, float? TopP, string? Reasoning, int? MaxOutputTokens, string? Persona)
 {

@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.Apps.Session;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Confirmation;
+using IntoChat.Modules.Apps.Session;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 internal sealed class CodebaseTrashCoordinator(
     ILogger? logger,

@@ -1,8 +1,8 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Hooks;
-using IntoChat.OS.State;
+using IntoChat.Contracts;
+using IntoChat.Modules.Hooks;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [NeuronAlias("github.repository-index"), DefaultNeuronType(GitHubRepositoryIndex.Type)]
 internal interface IGitHubRepositoryIndex
@@ -39,11 +39,11 @@ internal static class GitHubHookKeys
 [ExportableState]
 internal sealed record GitHubRepositoryIndexState { public string[] Keys { get; init; } = []; }
 
-[IntoChat.OS.Signal("github.repository-index-changed")]
+[IntoChat.Signal("github.repository-index-changed")]
 internal sealed record GitHubRepositoryIndexChanged(string[] Keys) : DigitalBrain.Signal;
 
-[IntoChat.OS.Neurons.Neuron(Type, State = "github-repository-index")]
-internal sealed class GitHubRepositoryIndex : IntoChat.OS.Neurons.Neuron<GitHubRepositoryIndexState>, IGitHubRepositoryIndex
+[IntoChat.Neurons.Neuron(Type, State = "github-repository-index")]
+internal sealed class GitHubRepositoryIndex : IntoChat.Neurons.Neuron<GitHubRepositoryIndexState>, IGitHubRepositoryIndex
 {
     public const string Type = "github.repository-index";
 

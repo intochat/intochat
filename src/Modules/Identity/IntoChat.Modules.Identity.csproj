@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <NoWarn>$(NoWarn);DB0062;DB0064</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Contracts\**" />
+    <EmbeddedResource Remove="Contracts\**" />
+    <None Remove="Contracts\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="DigitalBrain" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Contracts\IntoChat.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Infrastructure\Contracts\IntoChat.Modules.Infrastructure.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
+    <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="..\..\IntoChat.Contracts\IntoChat.Contracts.csproj" />
+    <ProjectReference Include="..\..\IntoChat.Host\IntoChat.Host.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" />
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <PackageReference Include="Polly.Core" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IntoChat.Core" />
+    <InternalsVisibleTo Include="IntoChat.Kernel" />
+    <InternalsVisibleTo Include="IntoChat.AppHost" />
+    <InternalsVisibleTo Include="IntoChat.OrleansHost" />
+    <InternalsVisibleTo Include="IntoChat.Modules.Media" />
+    <InternalsVisibleTo Include="IntoChat.Modules.Workspace" />
+    <InternalsVisibleTo Include="IntoChat.Modules.Shell" />
+    <InternalsVisibleTo Include="IntoChat.Modules.Studios" />
+    <InternalsVisibleTo Include="IntoChat.Modules.Aspire" />
+    <InternalsVisibleTo Include="IntoChat.Modules.CiRunners" />
+    <InternalsVisibleTo Include="IntoChat.Modules.ComputeFabric" />
+    <InternalsVisibleTo Include="IntoChat.Modules.SystemLifecycle" />
+    <InternalsVisibleTo Include="IntoChat.Modules.Mesh" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Support" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Unit" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Integration" />
+    <InternalsVisibleTo Include="IntoChat.Tests.E2E" />
+    <InternalsVisibleTo Include="IntoChat.Tests.Browser" />
+  </ItemGroup>
+
+</Project>

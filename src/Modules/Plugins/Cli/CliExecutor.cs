@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text;
-using IntoChat.OS.Host.Execution;
+using IntoChat.Host.Execution;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 public interface ICliExecutor
 {

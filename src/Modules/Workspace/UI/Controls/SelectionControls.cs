@@ -1,9 +1,9 @@
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.UI.Controls;
-using TreeViewNode = IntoChat.OS.UI.Controls.TreeView;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
+using IntoChat.UI.Controls;
+using TreeViewNode = IntoChat.UI.Controls.TreeView;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 [Neuron("control.comboBox"), Publishes(typeof(SelectionChanged))]
 public sealed class ComboBoxNeuron : ControlNeuron<ComboBoxState, ComboBoxProps>, IComboBoxControl

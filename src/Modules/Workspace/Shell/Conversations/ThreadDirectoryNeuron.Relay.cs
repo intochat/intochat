@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Notifications;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Notifications;
 using IntoChat.Sdk;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 internal sealed partial class ThreadDirectoryNeuron
 {

@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.Cli;
+namespace IntoChat.Modules.Cli;
 
 public sealed class AntigravityAgent(ICliExecutor cli, IAntigravityStreamPool? streamPool = null) : IExternalAgent
 {

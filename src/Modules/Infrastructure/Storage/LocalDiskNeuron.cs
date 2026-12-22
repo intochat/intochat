@@ -1,13 +1,13 @@
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Capabilities.Storage.Gating;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Gating;
+using IntoChat.Confirmation;
+using IntoChat.Host.Primitives;
+using IntoChat.Operations;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed class LocalDiskState
 {
@@ -15,16 +15,16 @@ internal sealed class LocalDiskState
     public string[] RootPaths { get; set; } = [];
 }
 
-[IntoChat.OS.Signal("local-disk.roots")]
+[IntoChat.Signal("local-disk.roots")]
 internal sealed record LocalDiskRootsChanged(string Action) : DigitalBrain.Signal;
 
-[IntoChat.OS.Neurons.Neuron("local-disk", State = "local-disk")]
+[IntoChat.Neurons.Neuron("local-disk", State = "local-disk")]
 internal sealed class LocalDiskNeuron(
     IOperations operations,
     IConfirmations? confirmations = null,
     IStorageWriteAuthorizer? authorizer = null,
     ConfinedDiskCoordinator? coordinator = null,
-    ILogger<LocalDiskNeuron>? logger = null) : IntoChat.OS.Neurons.Neuron<LocalDiskState>, ILocalDisk, IStorage
+    ILogger<LocalDiskNeuron>? logger = null) : IntoChat.Neurons.Neuron<LocalDiskState>, ILocalDisk, IStorage
 {
     internal const string TypeName = "local-disk";
     internal const string KeyName = "main";
@@ -166,8 +166,8 @@ internal sealed class LocalDiskNeuron(
         var caller = RequireSameBrain(Refused);
         var allowed = caller.Actor switch
         {
-            IntoChat.OS.Access.Actor.Person => caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent,
-            IntoChat.OS.Access.Actor.Module or IntoChat.OS.Access.Actor.Kernel => true,
+            IntoChat.Access.Actor.Person => caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent,
+            IntoChat.Access.Actor.Module or IntoChat.Access.Actor.Kernel => true,
             _ => false,
         };
         if (!allowed)

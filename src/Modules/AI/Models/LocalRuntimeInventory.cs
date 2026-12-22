@@ -1,16 +1,16 @@
 using System.Collections.Immutable;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Brains;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed partial class LocalRuntimeInventory
 {

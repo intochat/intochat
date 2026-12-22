@@ -1,11 +1,11 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Host.Machine;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 [ExportableState]
 internal sealed class DeviceLinkRecord

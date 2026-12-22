@@ -1,12 +1,12 @@
 using System.ClientModel.Primitives;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static class ProviderEndpointHttp
 {
-    public const string HttpClientName = "IntoChat.OS.Modules.AI.Provider";
+    public const string HttpClientName = "IntoChat.Modules.AI.Provider";
 
     private static readonly IEgress Hosted = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted);
     private static IEgress? _ownMachine;

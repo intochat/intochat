@@ -1,16 +1,16 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Primitives;
 using IntoChat.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 internal sealed partial class WindowsFolderWatcher : IHostedService, IDisposable
 {

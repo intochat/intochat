@@ -1,9 +1,9 @@
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Venn;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Venn;
 
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 internal sealed class PrototypeDecisionKernel(
     IMemoryEmbedder? embedder = null,

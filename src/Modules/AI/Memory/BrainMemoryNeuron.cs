@@ -1,7 +1,7 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [Neuron(IBrainMemory.NeuronType), StatelessNeuron]
 internal sealed class BrainMemoryNeuron : Neuron, IBrainMemory

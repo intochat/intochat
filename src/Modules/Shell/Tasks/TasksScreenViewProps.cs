@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 internal static class TasksScreenViewProps
 {

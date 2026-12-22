@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
-#:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
+#:project src/IntoChat.AppHost/IntoChat.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 using System.Diagnostics;
-using IntoChat.OS.Aspire.Hosting;
-using IntoChat.OS.LocalSetup;
+using IntoChat.Aspire.Hosting;
+using IntoChat.LocalSetup;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
-var appHost = Path.Combine(root, "src", "IntoChat.OS.AppHost", "IntoChat.OS.AppHost.csproj");
+var appHost = Path.Combine(root, "src", "IntoChat.AppHost", "IntoChat.AppHost.csproj");
 
 switch (args)
 {
@@ -30,13 +30,13 @@ switch (args)
         return await GiScorecardCommand.RunAsync(giArgs, Console.Out);
 
     case ["ensure-local-models", .. var ensureModelArgs]:
-        return await IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None);
+        return await IntoChat.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync(ensureModelArgs, Console.Out, CancellationToken.None);
 
     case ["ensure-companions", .. var compArgs]:
-        return await IntoChat.OS.Release.Distribution.CompanionToolchainBootstrap.RunCliAsync(root, compArgs, Console.Out, CancellationToken.None);
+        return await IntoChat.Release.Distribution.CompanionToolchainBootstrap.RunCliAsync(root, compArgs, Console.Out, CancellationToken.None);
 
     case ["skill", .. var skillArgs]:
-        return await IntoChat.OS.Modules.Apps.SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, CancellationToken.None);
+        return await IntoChat.Modules.Apps.SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, CancellationToken.None);
 }
 
 return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
@@ -44,11 +44,11 @@ return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
     var command = LauncherCommand.Parse(args);
     if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
     var modelHooks = new PreflightModelHooks(
-        static (output, ct) => IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync([], output, ct),
-        static (http, endpoint, model, ct) => IntoChat.OS.Modules.Devices.OllamaRuntime.Pull(
+        static (output, ct) => IntoChat.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync([], output, ct),
+        static (http, endpoint, model, ct) => IntoChat.Modules.Devices.OllamaRuntime.Pull(
             new HttpClientMessageHandler(http),
             endpoint,
-            new IntoChat.OS.Modules.AI.Models.ModelId(model),
+            new IntoChat.Modules.AI.Models.ModelId(model),
             ct));
     Preflight.ConfigureModelHooks(modelHooks);
     if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None, modelHooks); }
@@ -155,9 +155,9 @@ static async Task RunDotnetToolCommandBestEffortAsync(string repoRoot, string[] 
 
 static async Task<int> RunMeshVmTestsAsync(string repoRoot, string[] extraArgs)
 {
-    var integrationProject = Path.Combine(repoRoot, "tests", "IntoChat.OS.Tests.Integration", "IntoChat.OS.Tests.Integration.csproj");
+    var integrationProject = Path.Combine(repoRoot, "tests", "IntoChat.Tests.Integration", "IntoChat.Tests.Integration.csproj");
     var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false };
-    foreach (var arg in (string[])["test", "--project", integrationProject, "-c", "Release", "--", "--filter-class", "IntoChat.OS.Tests.Integration.Mesh.SovereignMeshTwoNodeLiveFacts"])
+    foreach (var arg in (string[])["test", "--project", integrationProject, "-c", "Release", "--", "--filter-class", "IntoChat.Tests.Integration.Mesh.SovereignMeshTwoNodeLiveFacts"])
     {
         psi.ArgumentList.Add(arg);
     }
@@ -186,7 +186,7 @@ static async Task<int> RunAppHostAsync(string appHostProject, IReadOnlyList<stri
 
 static void StopStaleLocalKernelProcesses()
 {
-    foreach (var name in new[] { "IntoChat.OS.Kernel", "IntoChat.OS.AppHost" })
+    foreach (var name in new[] { "IntoChat.Kernel", "IntoChat.AppHost" })
     {
         foreach (var proc in Process.GetProcessesByName(name))
         {

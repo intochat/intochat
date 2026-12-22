@@ -1,9 +1,9 @@
 using System.Text.Json;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Neurons;
+using IntoChat.Confirmation;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 [GenerateSerializer, Alias("devices.pc-resource.pending-console-plan")]
 internal sealed record PendingConsolePlan(

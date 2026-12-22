@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal interface IGitHubConnectionHost
 {

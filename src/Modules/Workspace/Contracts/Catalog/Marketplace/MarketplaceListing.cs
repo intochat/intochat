@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Mesh;
+using IntoChat.Capabilities.Mesh;
 
-namespace IntoChat.OS.Modules.Apps
+namespace IntoChat.Modules.Apps
 {
     [GenerateSerializer, Alias("apps.marketplace-listing")]
     public sealed record MarketplaceListing(
@@ -15,7 +15,7 @@ namespace IntoChat.OS.Modules.Apps
         [property: Id(8)] AppPackage? Package = null);
 }
 
-namespace IntoChat.OS.Graph
+namespace IntoChat.Graph
 {
     [GenerateSerializer, Alias("apps.knowledge-pack-manifest")]
     public sealed record KnowledgePackManifest(

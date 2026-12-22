@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 public static class AIKeys
 {

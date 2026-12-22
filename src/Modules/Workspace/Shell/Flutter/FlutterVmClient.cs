@@ -1,8 +1,8 @@
 using System.Net.WebSockets;
 using System.Text.Json;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal sealed class FlutterVmClient : IAsyncDisposable
 {

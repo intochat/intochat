@@ -1,10 +1,10 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Linear.Webhook;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Linear.Webhook;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal static class LinearWebhookSync
 {

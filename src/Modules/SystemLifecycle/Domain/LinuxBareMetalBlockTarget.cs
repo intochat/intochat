@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Contracts.Platform;
-using IntoChat.OS.Host.Boot;
+using IntoChat.Contracts.Platform;
+using IntoChat.Host.Boot;
 
 namespace IntoChat.SystemLifecycle.Domain;
 

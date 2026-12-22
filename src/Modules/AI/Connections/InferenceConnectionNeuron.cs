@@ -1,16 +1,16 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Neurons;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Http;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Connections;
+namespace IntoChat.Modules.AI.Connections;
 
 [GenerateSerializer, Alias("ai.inference-connection-state")]
 internal sealed partial record InferenceConnectionState : ConnectionState
@@ -26,7 +26,7 @@ internal sealed partial record InferenceConnectionState : ConnectionState
 [Neuron(IInferenceConnection.ConnectorId, State = "ai.inference-node")]
 internal sealed partial class InferenceConnectionNeuron : ConnectionNeuron<InferenceConnectionState>, IInferenceConnection
 {
-    internal const string HttpClientName = "IntoChat.OS.Modules.AI.InferenceNode";
+    internal const string HttpClientName = "IntoChat.Modules.AI.InferenceNode";
     private readonly IEgress? _egress;
     private readonly ILogger _logger;
 

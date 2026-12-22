@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/IntoChat.Host/IntoChat.Host.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.Orleans.TestingHost" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Modules/Catalog/FeatureFixture/**" />
+    <None Include="Modules/Shell/Contracts/*.golden.json" Link="Contracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Modules/Catalog/FeatureFixture/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />
+    <ProjectReference Include="../../src/IntoChat.AppHost/IntoChat.AppHost.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
+    <ProjectReference Include="../../src/Modules/ComputeFabric/Contracts/IntoChat.Modules.ComputeFabric.Contracts.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
+  </ItemGroup>
+</Project>

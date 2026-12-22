@@ -1,6 +1,6 @@
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
-[IntoChat.OS.Contracts.NeuronAlias("gmail.inbound"), IntoChat.OS.Contracts.DefaultNeuronType("gmail")]
+[IntoChat.Contracts.NeuronAlias("gmail.inbound"), IntoChat.Contracts.DefaultNeuronType("gmail")]
 internal interface IGmailInbound
 {
     Task<GmailPushAcceptance> AcceptWatchPush(GmailWatchPush push);

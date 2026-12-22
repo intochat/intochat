@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 internal static partial class SherpaModels
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal readonly record struct TemporalQueryWindow(DateTimeOffset? From, DateTimeOffset? To, bool IsTemporal)
 {

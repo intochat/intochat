@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.State;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 public sealed class SlabBrainVectorStore : IBrainVectorStore, ICompactableVectorStore
 {

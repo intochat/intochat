@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud;
+namespace IntoChat.Modules.Infrastructure.Cloud;
 
 [JsonConverter(typeof(JsonStringEnumConverter<IntoChatCloudMode>))]
 public enum IntoChatCloudMode

@@ -2,8 +2,8 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Contracts.Platform;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Contracts.Platform;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

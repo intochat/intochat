@@ -1,9 +1,9 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Sections;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Sections;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 public sealed record SettingsSearchEntry(
     string SectionId,

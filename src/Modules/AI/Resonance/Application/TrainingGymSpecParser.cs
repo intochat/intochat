@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Perception;
+using IntoChat.Modules.AI.Perception;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal sealed record OracleSpec(
     string? ExpectedAction,

@@ -3,10 +3,10 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Graph;
+using IntoChat.Sandbox.Wire;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class GenerativeSkillPlanMatcher
 {

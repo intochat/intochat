@@ -1,10 +1,10 @@
-using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Host.Brains;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class TalkBrainTurnExecutor
 {

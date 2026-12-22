@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Capabilities.Connections;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Capabilities.Connections;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Modules.Linear.Screens;
+namespace IntoChat.Modules.Linear.Screens;
 
 internal static class LinearAppView
 {

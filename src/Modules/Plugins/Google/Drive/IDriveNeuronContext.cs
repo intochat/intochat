@@ -1,9 +1,9 @@
 using System.Net.Http.Headers;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Storage;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Storage;
 
-namespace IntoChat.OS.Modules.Google.Drive;
+namespace IntoChat.Modules.Google.Drive;
 
 internal interface IDriveNeuronContext
 {

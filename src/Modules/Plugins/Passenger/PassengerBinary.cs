@@ -2,9 +2,9 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 
-namespace IntoChat.OS.Modules.Passenger;
+namespace IntoChat.Modules.Passenger;
 
 public sealed class PassengerBinary(IEgress? egress = null, string? installRoot = null)
 {

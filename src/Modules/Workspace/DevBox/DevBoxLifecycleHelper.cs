@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Access;
+using IntoChat.Modules.Apps.DevBox;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal static class DevBoxLifecycleHelper
 {

@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace IntoChat.OS.Contracts.Decisions;
+namespace IntoChat.Contracts.Decisions;
 
 internal static class SimdCoarseIndex
 {

@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Behaviors;
+namespace IntoChat.Modules.Behaviors;
 
 [NeuronAlias("behavior.authoring"), DefaultNeuronType("behavior.authoring"), DefaultNeuronKey(DefaultKey)]
 public interface IBehaviorAuthoring
@@ -12,10 +12,10 @@ public interface IBehaviorAuthoring
     [Interleaves]
     Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default);
 
-    [Interleaves, IntoChat.OS.Access.PersonOnly]
+    [Interleaves, IntoChat.Access.PersonOnly]
     Task<bool> ApprovePlan(string planId, CancellationToken ct = default);
 
-    [Interleaves, IntoChat.OS.Access.PersonOnly]
+    [Interleaves, IntoChat.Access.PersonOnly]
     Task<PackagedSkillOutcome> PackageMountedSkill(PackageSkillRequest request, CancellationToken ct = default);
 }
 

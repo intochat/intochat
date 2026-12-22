@@ -1,6 +1,6 @@
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class BrainMindScorecardProjector
 {

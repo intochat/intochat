@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 public static class RelateDbTelemetry
 {

@@ -1,20 +1,20 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Components;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Modules.Apps.Signals;
-using IntoChat.OS.Units;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Components;
+using IntoChat.Confirmation;
+using IntoChat.Host.Kernel;
+using IntoChat.Host.Primitives;
+using IntoChat.Modules.Apps.Rules;
+using IntoChat.Modules.Apps.Signals;
+using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[IntoChat.OS.Neurons.Neuron(AppGrainType.Name, State = "app2")]
+[IntoChat.Neurons.Neuron(AppGrainType.Name, State = "app2")]
 internal sealed partial class AppNeuron(
     TimeProvider clock,
     IOptions<AppsOptions> options,
@@ -23,7 +23,7 @@ internal sealed partial class AppNeuron(
     IMarketplace? marketplace = null,
     IHostedAppTypes? hostedAppTypes = null,
     IServiceProvider? services = null)
-    : IntoChat.OS.Neurons.Neuron<AppState>, IApp
+    : IntoChat.Neurons.Neuron<AppState>, IApp
 {
     private const int MaxHistory = 3;
     internal const int MaxActivity = 50;
@@ -91,7 +91,7 @@ internal sealed partial class AppNeuron(
     internal Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId) => Lifecycle.SaveManifestAsync(manifest, operationId);
     public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => Lifecycle.ConfigureAsync(settings, connections);
 
-    [IntoChat.OS.Neurons.On]
+    [IntoChat.Neurons.On]
     public Task OnConfirmationResolved(ConfirmationResolved resolved)
     {
         ArgumentNullException.ThrowIfNull(resolved);
@@ -149,7 +149,7 @@ internal sealed partial class AppNeuron(
 
     private bool IsOwnerInPerson() => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private AppPublisher? CapturePublisher() => Context.Caller is { For: { } person } caller && CallerRules.ActsFor(caller) is not null ? new AppPublisher(person.Account, caller.Brain.Value) : null;
-    private string Name() => IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
+    private string Name() => IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Key, out var app) ? app.Name : IntoChat.Host.Primitives.AppRef.TryParse(Id.Brain, Id.Key, out var alt) ? alt.Name : Id.Key;
     private string BrainId() => Id.Brain.Value;
     private async Task Reopen() { foreach (var hook in storageHooks) { await hook.OnCreated(BrainId(), Key, CancellationToken.None).ConfigureAwait(true); } }
     private static void AdvanceProgram(AppState next) { next.ProgramRevision = checked(next.ProgramRevision + 1); next.Presentation = null; }

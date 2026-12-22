@@ -1,6 +1,6 @@
-using IntoChat.OS.Capabilities.Compute;
+using IntoChat.Capabilities.Compute;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal static class GmailFailureMapper
 {

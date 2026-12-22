@@ -1,6 +1,6 @@
-using IntoChat.OS.Host.Custody.Ephemeral;
+using IntoChat.Host.Custody.Ephemeral;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public interface IPinnedSecretStore : IDisposable
 {

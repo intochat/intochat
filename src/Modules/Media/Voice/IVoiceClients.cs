@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class VoiceRealtimeMessageTypes
 {

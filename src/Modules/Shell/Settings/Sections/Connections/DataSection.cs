@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Infrastructure.Cloud;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.Infrastructure.Cloud;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal sealed class DataSection : ISettingsSection
 {
@@ -22,7 +22,7 @@ internal sealed class DataSection : ISettingsSection
                 Control: _ => SoftButton("Resolve", "git-compare").Key("files:conflict-sheet").Small().Sends(new SettingsNavigate("files", "", "conflict"))),
         };
         rows.InsertRange(2, active.Select(c => new SettingsRowModel($"files:mount:{c.Key}", HumanizeMountLabel(c.Key),
-            Control: _ => StatusPill(c.Status == IntoChat.OS.Capabilities.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle, c.Status.ToString()))));
+            Control: _ => StatusPill(c.Status == IntoChat.Capabilities.Connections.ConnectionStatus.Connected ? StatusKind.Done : StatusKind.Idle, c.Status.ToString()))));
 
         var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
             MetricTile("files-mounts-kpi", "settings", "Locations", $"{2 + active.Length}", delta: "Local & connected", deltaTone: "done", statusLabel: "Ready", statusTone: "done"),

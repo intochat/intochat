@@ -1,15 +1,15 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts.Keys;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts.Keys;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Keys;
+namespace IntoChat.Modules.Identity.Keys;
 
 internal sealed class BrainKeysState
 {

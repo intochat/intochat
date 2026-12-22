@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Host.Conversations;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal sealed record CallRoomPersistedState
 {

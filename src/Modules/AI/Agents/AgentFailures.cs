@@ -2,10 +2,10 @@ using System.ClientModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 public static class AgentFailures
 {

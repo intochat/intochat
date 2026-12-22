@@ -1,8 +1,8 @@
 using System.Numerics.Tensors;
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.Modules.AI.Venn;
+using IntoChat.Contracts.Decisions;
+using IntoChat.Modules.AI.Venn;
 
-namespace IntoChat.OS.Modules.AI.Decisions;
+namespace IntoChat.Modules.AI.Decisions;
 
 internal sealed class BoundedDomainCache<TValue>(int maxEntries = 128)
 {

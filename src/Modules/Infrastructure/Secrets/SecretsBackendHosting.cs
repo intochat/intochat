@@ -1,15 +1,15 @@
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Infrastructure.Secrets;
+namespace IntoChat.Modules.Infrastructure.Secrets;
 
 public static class SecretsBackendHosting
 {

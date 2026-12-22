@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[IntoChat.OS.Neurons.Neuron("os.skill-overlays"), OwnerSurface]
-public sealed class SkillOverlayNeuron : IntoChat.OS.Neurons.Neuron<SkillOverlayState>, ISkillOverlayStore
+[IntoChat.Neurons.Neuron("os.skill-overlays"), OwnerSurface]
+public sealed class SkillOverlayNeuron : IntoChat.Neurons.Neuron<SkillOverlayState>, ISkillOverlayStore
 {
     public Task<SkillOverlayState> Read()
     {

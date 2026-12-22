@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 [JsonConverter(typeof(JsonStringEnumConverter<BehaviorMountStatus>))]
 [GenerateSerializer, Alias("behavior.mount-status")]
@@ -110,7 +110,7 @@ public interface IDefaultBehaviorSeeder
     Task EnsureMountedAsync(
         IBehaviorHost host,
         CancellationToken ct = default,
-        Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = null);
+        Func<string, IntoChat.Modules.Behaviors.ISkill?>? skillResolver = null);
 
     Task<string[]> GetMountedSpecialistHandlesAsync(
         IBehaviorHost host,

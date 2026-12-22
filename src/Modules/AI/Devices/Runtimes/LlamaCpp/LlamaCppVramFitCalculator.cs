@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
 internal sealed record LlamaCppVramFitVerdict(
     ModelId ModelId,

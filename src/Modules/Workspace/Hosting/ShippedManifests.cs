@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class ShippedManifests(IReadOnlyDictionary<string, AppManifest> manifests)
 {
@@ -30,7 +30,7 @@ internal sealed class ShippedManifests(IReadOnlyDictionary<string, AppManifest> 
 
     public string IconKey(string id)
     {
-        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(id, out var artcraft))
+        if (IntoChat.Modules.ArtCraft.ArtCraftCatalog.TryGet(id, out var artcraft))
         {
             return artcraft.IconKey;
         }

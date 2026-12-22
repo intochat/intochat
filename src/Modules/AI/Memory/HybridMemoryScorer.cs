@@ -1,6 +1,6 @@
 using System.Numerics.Tensors;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal static class HybridMemoryScorer
 {

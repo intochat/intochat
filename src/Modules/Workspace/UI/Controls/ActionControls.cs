@@ -1,8 +1,8 @@
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.UI.Controls;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
+using IntoChat.UI.Controls;
 
-namespace IntoChat.OS.Modules.UI.Controls;
+namespace IntoChat.Modules.UI.Controls;
 
 [Neuron("control.button"), Publishes(typeof(Clicked))]
 public sealed class ButtonNeuron : ControlNeuron<ButtonState, ButtonProps>, IButtonControl

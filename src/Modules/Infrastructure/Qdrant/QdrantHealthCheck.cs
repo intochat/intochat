@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+namespace IntoChat.Modules.Infrastructure.Qdrant;
 
 internal sealed class QdrantHealthCheck(QdrantStore store) : IHealthCheck
 {

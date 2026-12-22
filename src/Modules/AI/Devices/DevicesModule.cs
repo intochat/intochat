@@ -1,18 +1,18 @@
 using System.Reflection;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Apps.Flows;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Devices.Link;
-using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
-using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
-using IntoChat.OS.Modules.Devices.Voice;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Integrations;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Devices;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Apps.Flows;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Devices.Link;
+using IntoChat.Modules.Devices.Runtimes.FoundryLocal;
+using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
+using IntoChat.Modules.Devices.Voice;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Integrations;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 public static class DevicesHosting
 {
@@ -95,11 +95,11 @@ public static class DevicesHosting
 
     private static void RegisterProtocols()
     {
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(DevicesJson.Default);
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(EngineeringJson.Default);
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(DeviceEnrollmentJson.Default);
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(DeviceWireJson.Default);
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(DeviceLinkJson.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(DevicesJson.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(EngineeringJson.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(DeviceEnrollmentJson.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(DeviceWireJson.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(DeviceLinkJson.Default);
     }
 
     private static void RegisterLinkServices(IServiceCollection services, IConfiguration configuration)
@@ -115,13 +115,13 @@ public static class DevicesHosting
         services.TryAddSingleton(static sp => new CloudBrainRelayClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.cloud"), sp.GetRequiredService<CloudClient>(), sp.GetRequiredService<DeviceCredentials>(), sp.GetService<IServiceAssertionSigner>(), sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IDeviceEnrollmentRedeemer, DeviceEnrollmentRedeemer>();
         services.TryAddSingleton<IPendingDeviceEnrollmentStore>(static sp => new PendingDeviceEnrollmentStore(sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton(static sp => new RelayDeviceChatRoute(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.OS.Host.Machine.MachineId>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
+        services.TryAddSingleton(static sp => new RelayDeviceChatRoute(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.Host.Machine.MachineId>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
         services.TryAddSingleton<IDeviceChatRoute>(static sp => sp.GetRequiredService<RelayDeviceChatRoute>());
         services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IIntegrationCloudBroker>(static sp => new CloudIntegrationBroker(sp.GetRequiredService<CloudClient>(), sp.GetRequiredService<DeviceCredentials>()));
         services.TryAddSingleton<IRemoteSynapseTunnel>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IRemoteSynapseTunnel>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.OS.Host.Machine.MachineId>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IConnectedComputeTransport>(), sp.GetRequiredService<ILogger<ConnectedComputeRouter>>()));
+        services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(sp.GetRequiredService<ICloudBrainRelayClient>(), sp.GetRequiredService<IntoChat.Host.Machine.MachineId>(), sp.GetService<IOptionsMonitor<DevicesOptions>>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<IConnectedComputeTransport>(), sp.GetRequiredService<ILogger<ConnectedComputeRouter>>()));
         RegisterConsentAndResourceServices(services);
     }
 
@@ -138,7 +138,7 @@ public static class DevicesHosting
         services.TryAddSingleton<IClientResourceConsent>(static sp => sp.GetRequiredService<ClientCodeSandboxConsentStore>());
         services.TryAddSingleton<IClientEngineeringConsent>(static sp => sp.GetRequiredService<ClientCodeSandboxConsentStore>());
         services.TryAddSingleton<ILocalPcResourceExecutor>(static sp => new LocalPcResourceExecutor(
-            sp.GetRequiredService<IntoChat.OS.Host.Machine.MachineId>(),
+            sp.GetRequiredService<IntoChat.Host.Machine.MachineId>(),
             sp.GetRequiredService<IClientResourceConsent>(),
             sp.GetService<IConsentedFolderRootProvider>(),
             logger: sp.GetRequiredService<ILogger<LocalPcResourceExecutor>>()));

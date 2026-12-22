@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Errors;
+using IntoChat.Contracts;
+using IntoChat.Errors;
 
-namespace IntoChat.OS.Modules.Postgres;
+namespace IntoChat.Modules.Postgres;
 
 [NeuronAlias("postgres"), DefaultNeuronType("postgres")]
 public interface IPostgresServer

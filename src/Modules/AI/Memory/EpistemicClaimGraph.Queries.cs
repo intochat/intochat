@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.RelateDb;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public static partial class EpistemicClaimGraph
 {

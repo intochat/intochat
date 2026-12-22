@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Modules.Integrations;
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Modules.Integrations;
+using IntoChat.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed partial class GitHubHookLifecycle(
     IGitHubConnectionHost host,

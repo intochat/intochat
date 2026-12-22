@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Kernel;
+using IntoChat.Access;
+using IntoChat.Kernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.installed")]
 internal sealed partial class InstalledAppsNeuron(
@@ -11,7 +11,7 @@ internal sealed partial class InstalledAppsNeuron(
     FeatureCatalog? catalog = null,
     INeuronProxies? proxies = null,
     IBrainObserver? observer = null,
-    IConfiguration? configuration = null) : IntoChat.OS.Neurons.Neuron, IInstalledApps
+    IConfiguration? configuration = null) : IntoChat.Neurons.Neuron, IInstalledApps
 {
     private readonly AppVisibilityPolicy _visibility = new(configuration);
 

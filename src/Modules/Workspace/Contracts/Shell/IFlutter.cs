@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 [NeuronAlias("flutter.ui"), DefaultNeuronType("flutter.ui"), DefaultNeuronKey(DefaultKey)]
 [Public]

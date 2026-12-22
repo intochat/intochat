@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.WebBrowser.Signals;
+namespace IntoChat.Modules.Flutter.WebBrowser.Signals;
 
 [Signal("ui.browser-navigated")]
 public sealed record BrowserNavigated(string Name, string Uri) : DigitalBrain.Signal;

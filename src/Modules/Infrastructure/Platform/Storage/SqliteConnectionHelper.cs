@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal static class SqliteConnectionHelper
 {

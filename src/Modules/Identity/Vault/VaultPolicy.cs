@@ -1,6 +1,6 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Host.Vault;
+namespace IntoChat.Host.Vault;
 
 public static class VaultPolicy
 {

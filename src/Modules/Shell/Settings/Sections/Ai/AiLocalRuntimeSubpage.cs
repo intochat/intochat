@@ -1,12 +1,12 @@
 using System.Globalization;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Apps.Settings.Model;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Apps.Settings.Model;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal static class AiLocalRuntimeSubpage
 {

@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 public sealed record RemoteSynapseCall(string CallId, string Capability, string PayloadJson, bool Streaming, string? TargetMachineId = null);
 public sealed record RemoteSynapseResult(string CallId, bool Ok, string? PayloadJson, string? Error);

@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Host.Http.OAuth;
-using IntoChat.OS.Modules.Integrations;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Http.OAuth;
+using IntoChat.Modules.Integrations;
+using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed class GitHubTokenRefresher(
     GitHubAppRegistration registration,

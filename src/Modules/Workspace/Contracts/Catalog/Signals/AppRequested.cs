@@ -1,5 +1,5 @@
-namespace IntoChat.OS.Modules.Apps.Signals;
+namespace IntoChat.Modules.Apps.Signals;
 
-[IntoChat.OS.Signal("apps.app-requested")]
-[IntoChat.OS.EphemeralSignal]
+[IntoChat.Signal("apps.app-requested")]
+[IntoChat.EphemeralSignal]
 public sealed record AppRequested(string Operation, string Input, Guid RequestId) : DigitalBrain.Signal;

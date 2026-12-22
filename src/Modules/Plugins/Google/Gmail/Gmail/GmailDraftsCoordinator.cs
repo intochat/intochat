@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Limits;
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Limits;
+using IntoChat.Modules.Plugins;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal sealed partial class GmailDraftsCoordinator(IGmailNeuronContext context)
 {

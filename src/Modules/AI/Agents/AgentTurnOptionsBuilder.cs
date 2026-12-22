@@ -1,15 +1,15 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Passenger;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.Modules.Passenger;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal static class AgentTurnOptionsBuilder
 {
@@ -131,7 +131,7 @@ internal static class AgentTurnOptionsBuilder
     {
         if (toolSurface.Restricted is null
             || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IArtCraftStudio))
-            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
+            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
         {
             return false;
         }
@@ -149,7 +149,7 @@ internal static class AgentTurnOptionsBuilder
     {
         if (toolSurface.Restricted is null
             || !Array.Exists(toolSurface.ContractTypes, static c => c == typeof(IPassengerIde))
-            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.OS.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
+            || !Array.Exists(toolSurface.ContractTypes, static c => string.Equals(c.FullName, "IntoChat.Modules.Mcp.IMcpToolConnection", StringComparison.Ordinal)))
         {
             return false;
         }

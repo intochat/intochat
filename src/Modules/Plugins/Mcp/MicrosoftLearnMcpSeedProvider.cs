@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal sealed class MicrosoftLearnMcpSeedProvider(IConfiguration configuration) : IMcpConnectionSeedProvider
 {

@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Contracts;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps;
+namespace IntoChat.Apps;
 
 public abstract class EmbeddedWebConsoleBase<TState> : EmbeddedWebApp<TState>
     where TState : class, new()

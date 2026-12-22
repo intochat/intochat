@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Operations;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Operations;
+using IntoChat.State;
+using IntoChat.Modules.Apps;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 [GenerateSerializer, Alias("ui.chat-index-state")]
 [ExportableState]

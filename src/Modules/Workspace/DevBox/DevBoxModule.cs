@@ -1,14 +1,14 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Execution;
+using IntoChat.Invocation;
+using IntoChat.Modules.Apps.DevBox;
 using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 public static class DevBoxHosting
 {

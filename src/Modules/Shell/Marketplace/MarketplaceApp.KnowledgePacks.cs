@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps.Installations;
+using IntoChat.Access;
+using IntoChat.Modules.Apps.Installations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 public sealed partial class MarketplaceApp
 {

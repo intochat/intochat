@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using Ambystech.Relate;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 internal static class RelateQueryExecutor
 {

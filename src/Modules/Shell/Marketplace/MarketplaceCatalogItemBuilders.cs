@@ -1,8 +1,8 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.UI.Controls;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Graph;
+using IntoChat.Modules.UI.Controls;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 internal static class MarketplaceCatalogItemBuilders
 {

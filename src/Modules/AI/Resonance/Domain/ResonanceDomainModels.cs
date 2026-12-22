@@ -1,7 +1,7 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Graph;
+using IntoChat.Sandbox.Wire;
 
-namespace IntoChat.OS.Modules.AI.Resonance;
+namespace IntoChat.Modules.AI.Resonance;
 
 public sealed record ResonanceVizDelta(
     string BrainId,

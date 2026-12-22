@@ -1,7 +1,7 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Neurons;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 [GenerateSerializer, Alias("ai.orchestrator.state")]
 internal sealed record OrchestratorState

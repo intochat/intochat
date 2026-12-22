@@ -1,14 +1,14 @@
 using System.Threading.Channels;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps.Signals;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Kernel;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps.Signals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Polly;
 
-namespace IntoChat.OS.Modules.Apps.Routing;
+namespace IntoChat.Modules.Apps.Routing;
 
 internal sealed partial class AppMenuHost(
     IServiceProvider plain,
@@ -55,7 +55,7 @@ internal sealed partial class AppMenuHost(
     {
         if (!Host.Primitives.AppRef.TryParse(key, out var appRef)) { return; }
         var brain = appRef.Brain.Value;
-        var edge = plain.GetService<IntoChat.OS.Access.EdgeAuthority>();
+        var edge = plain.GetService<IntoChat.Access.EdgeAuthority>();
         using var module = edge?.Enter(edge.Module("ai.app-menu", appRef.Brain));
         if (!_scanned.Contains(brain)) { await Scan(brain, key, version, cancellationToken); return; }
         var name = appRef.Name;

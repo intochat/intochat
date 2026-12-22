@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Directory;
-using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Directory;
+using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Accounts;
+namespace IntoChat.Modules.Identity.Accounts;
 
 internal sealed partial class EphemeralBrainRegistry : IBrainResidencyRegistry
 {

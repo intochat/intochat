@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+namespace IntoChat.Modules.Infrastructure.Qdrant;
 
 public sealed record QdrantPoint(
     Guid Id,

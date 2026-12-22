@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Kernel;
+using IntoChat.Kernel;
 
-namespace IntoChat.OS.Modules.Apps.Scripts;
+namespace IntoChat.Modules.Apps.Scripts;
 
 [GenerateSerializer, Alias("scripts.cursor-state")]
 internal sealed record ScriptCursorState([property: Id(0)] long Position)

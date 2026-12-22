@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+namespace IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 public readonly record struct VaultSecretRef
 {

@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record UserVariableEntry(string Key, string Value);
 
@@ -70,7 +70,7 @@ public sealed record UserSettingsState(
     }
 }
 
-[IntoChat.OS.Signal("os.settings.changed")]
+[IntoChat.Signal("os.settings.changed")]
 public sealed record UserSettingsChanged(
     string DisplayName,
     string Theme,
@@ -84,14 +84,14 @@ public sealed record UserSettingsChanged(
     string DateFormat = "17 Oct 2026",
     string ArtCraftDefaultMode = "wasm-ui") : DigitalBrain.Signal;
 
-[NeuronAlias("os.settings", Formerly = ["ino.settings", "IntoChat.OS.Modules.Apps.IInoSettings"]), DefaultNeuronType("os.settings"), DefaultNeuronKey(DefaultKey)]
+[NeuronAlias("os.settings", Formerly = ["ino.settings", "IntoChat.Modules.Apps.IInoSettings"]), DefaultNeuronType("os.settings"), DefaultNeuronKey(DefaultKey)]
 public interface IUserSettings
 {
     const string DefaultKey = "settings";
 
     static string Key(BrainId brainId) => $"{brainId.Value}/settings";
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<UserSettingsState> Read();
 
     Task<UserSettingsState> Open(string section, string? item = null);

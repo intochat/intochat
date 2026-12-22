@@ -1,8 +1,8 @@
 using System.Text;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.State;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 [ExportableState]
 internal sealed record PersonalMemoryCatalogState

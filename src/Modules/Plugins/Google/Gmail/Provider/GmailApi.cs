@@ -1,13 +1,13 @@
 using System.Buffers.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Modules.Google.Auth;
-using IntoChat.OS.Modules.Plugins;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Modules.Google.Auth;
+using IntoChat.Modules.Plugins;
+using IntoChat.Modules.Plugins.ConnectorKit;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal sealed partial class GmailApi(IHttpClientFactory clients, GmailModuleOptions options, TimeProvider clock, ILogger<GmailApi>? logger = null) : IGmailApi
 {

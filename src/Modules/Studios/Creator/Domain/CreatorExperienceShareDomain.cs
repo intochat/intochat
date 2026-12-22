@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Social;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Social;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal static partial class CreatorExperienceShareDomain
 {

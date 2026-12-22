@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal static class StudioJsonPayloads
 {

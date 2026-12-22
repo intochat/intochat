@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed record AppOperation(string Name, string Description);
 
@@ -71,7 +71,7 @@ public sealed record AppRequirements(
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (var id in ids ?? [])
         {
-            if (!IntoChat.OS.Capabilities.CapabilityId.TryParse(id, out var parsed) || parsed.ToString() != id)
+            if (!IntoChat.Capabilities.CapabilityId.TryParse(id, out var parsed) || parsed.ToString() != id)
             {
                 throw new InvalidDataException($"Required capability '{id}' is not a capability id: a lowercase name, '@', then a major version such as storage@1.");
             }

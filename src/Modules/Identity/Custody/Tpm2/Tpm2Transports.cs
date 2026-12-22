@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Net.Sockets;
 
-namespace IntoChat.OS.Host.Custody.Tpm2;
+namespace IntoChat.Host.Custody.Tpm2;
 
 public sealed class DevTpmRm0Transport : ITpm2Transport
 {

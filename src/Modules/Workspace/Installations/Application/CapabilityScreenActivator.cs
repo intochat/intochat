@@ -1,10 +1,10 @@
 using DigitalBrain;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed partial class CapabilityScreenActivator(
     IServiceProvider services,
@@ -113,7 +113,7 @@ internal sealed partial class CapabilityScreenActivator(
     }
 
     private static IApp AppIn(INeuronProxies proxies, string scope, string name)
-        => proxies.Get<IApp>(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(scope), name).Neuron);
+        => proxies.Get<IApp>(IntoChat.Host.Primitives.AppRef.Of(new BrainId(scope), name).Neuron);
 
     private static string NormalizeSlug(string experienceId)
     {

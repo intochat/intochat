@@ -1,9 +1,9 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.UI;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Invocation;
+using IntoChat.Modules.AI;
+using IntoChat.UI;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Modules.Apps.Swarm;
+namespace IntoChat.Modules.Apps.Swarm;
 
 [Signal("swarm.ui.select-tab")] public sealed record SwarmSelectTab(string Tab) : Signal;
 [Signal("swarm.ui.refresh")] public sealed record SwarmRefresh : Signal;

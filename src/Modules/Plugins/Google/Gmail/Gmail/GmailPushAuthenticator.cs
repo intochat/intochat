@@ -1,5 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
-using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Integrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -7,12 +7,12 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 
-namespace IntoChat.OS.Modules.Google.Gmail;
+namespace IntoChat.Modules.Google.Gmail;
 
 internal interface IGmailPushAuthenticator { Task<bool> AuthenticateAsync(HttpRequest request, CancellationToken cancellationToken); }
 
 internal sealed partial class GmailPushAuthenticator(
-    IModuleIntegrations<IntoChat.OS.Modules.Plugins.PluginsModule> integrations,
+    IModuleIntegrations<IntoChat.Modules.Plugins.PluginsModule> integrations,
     ILogger<GmailPushAuthenticator>? logger = null) : IGmailPushAuthenticator
 {
     private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<GmailPushAuthenticator>.Instance;

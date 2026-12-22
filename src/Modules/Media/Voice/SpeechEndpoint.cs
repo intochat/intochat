@@ -1,15 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.AI.Media;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
+using IntoChat.Brains;
+using IntoChat.Modules.AI.Media;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class SpeechEndpoint
 {

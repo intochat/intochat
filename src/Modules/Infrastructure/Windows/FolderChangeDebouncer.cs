@@ -3,7 +3,7 @@ using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 internal sealed partial class FolderChangeDebouncer
 {
@@ -65,7 +65,7 @@ internal sealed partial class FolderChangeDebouncer
         {
             await _publish(item.BrainId, signal, ct).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or IntoChat.OS.Errors.ServiceUnavailableException)
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or UnauthorizedAccessException or IntoChat.Errors.ServiceUnavailableException)
         {
             WarnPublishFailed(_logger, item.BrainId, item.Slot, item.RelativePath, error);
         }

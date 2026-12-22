@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
-[IntoChat.OS.Neurons.Neuron("os.companion"), OwnerSurface]
-public sealed partial class CompanionNeuron : IntoChat.OS.Neurons.Neuron<CompanionConfig>, ICompanion
+[IntoChat.Neurons.Neuron("os.companion"), OwnerSurface]
+public sealed partial class CompanionNeuron : IntoChat.Neurons.Neuron<CompanionConfig>, ICompanion
 {
     private static readonly HashSet<string> ValidMascotIds = new(StringComparer.OrdinalIgnoreCase)
     {

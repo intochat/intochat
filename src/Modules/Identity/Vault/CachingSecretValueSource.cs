@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.Access;
+using IntoChat.Capabilities.Secrets;
 
-namespace IntoChat.OS.Host.Vault;
+namespace IntoChat.Host.Vault;
 
 public sealed class CachingSecretValueSource : ISecretValueSource
 {

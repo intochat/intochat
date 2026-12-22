@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts.Decisions;
+using IntoChat.Contracts.Decisions;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal interface IVectorMemoryIndex
 {

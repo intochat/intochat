@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using Azure.Storage.Blobs;
-using IntoChat.OS.Modules.LocalDisk;
+using IntoChat.Modules.LocalDisk;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 internal sealed class RelateGraphs(
     BrainWorkspaceRoots? roots,

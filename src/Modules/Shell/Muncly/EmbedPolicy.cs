@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Http.Headers;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Muncly.Screens;

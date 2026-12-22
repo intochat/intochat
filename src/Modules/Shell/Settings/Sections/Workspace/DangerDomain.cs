@@ -1,9 +1,9 @@
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Social;
+using IntoChat.Rules;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Social;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool CancelledFlows)
 {

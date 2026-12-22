@@ -1,8 +1,8 @@
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.UI.Controls;
+using IntoChat.Invocation;
+using IntoChat.Neurons;
+using IntoChat.UI;
+using IntoChat.UI.Commands;
+using IntoChat.UI.Controls;
 
 namespace IntoChat.Markdraw.Screens;
 

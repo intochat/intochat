@@ -1,8 +1,8 @@
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal static class HostEdgeStatePaths
 {

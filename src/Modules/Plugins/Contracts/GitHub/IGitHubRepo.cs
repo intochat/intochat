@@ -1,7 +1,7 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 [NeuronAlias("github.repo"), DefaultNeuronType("github.repo")]
 [Shareable]
@@ -25,7 +25,7 @@ public interface IGitHubRepo
     Task PushBranch(string branch, string expectedCommitSha, CancellationToken ct = default);
 }
 
-[IntoChat.OS.Access.Internal, DefaultNeuronType("github.repo")]
+[IntoChat.Access.Internal, DefaultNeuronType("github.repo")]
 public interface IGitHubRepoSync
 {
     [OneWayCall]

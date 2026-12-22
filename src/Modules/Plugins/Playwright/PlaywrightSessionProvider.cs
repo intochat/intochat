@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -7,11 +7,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MicrosoftSdk = Microsoft;
 using PlaywrightSdk = Microsoft.Playwright;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal sealed class PlaywrightSessionProvider : IBrowserSessionProvider, IAsyncDisposable
 {
-    internal const string HttpClientName = "IntoChat.OS.Modules.Playwright";
+    internal const string HttpClientName = "IntoChat.Modules.Playwright";
 
     private readonly MicrosoftSdk.Extensions.Options.IOptions<PlaywrightModuleOptions> _options;
     private readonly IEgress _egress;

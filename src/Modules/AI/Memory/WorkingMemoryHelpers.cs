@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal static partial class WorkingMemoryHelpers
 {
@@ -10,12 +10,12 @@ internal static partial class WorkingMemoryHelpers
     private static partial Regex RawSecretLiteral();
 
     internal static Rule NoRawSecretRule(string text)
-        => IntoChat.OS.UI.Decision.Rule(
+        => IntoChat.UI.Decision.Rule(
             "no_secret_values", text, static t => RawSecretLiteral().IsMatch(t),
             "Never store raw secret or API key values in working memory; reference secret or environment variable names only.");
 
     internal static Rule ScratchpadCapRule(WorkingMemoryScratchpad scratchpad)
-        => IntoChat.OS.UI.Decision.Rule(
+        => IntoChat.UI.Decision.Rule(
             "scratchpad_cap_exceeded", scratchpad, static pad => pad.CharacterCount > WorkingMemoryScratchpad.MaxCharacters,
             $"Working memory scratchpad is {scratchpad.CharacterCount} characters; consolidate or remove entries to stay within the {WorkingMemoryScratchpad.MaxCharacters}-character cap.");
 

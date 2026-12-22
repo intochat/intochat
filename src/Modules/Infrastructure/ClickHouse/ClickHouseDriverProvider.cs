@@ -3,11 +3,11 @@ using System.Text.Json;
 using ClickHouse.Driver;
 using ClickHouse.Driver.ADO;
 using ClickHouse.Driver.ADO.Parameters;
-using IntoChat.OS.Modules.ClickHouse.Query;
+using IntoChat.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
-using QueryConnection = IntoChat.OS.Modules.ClickHouse.Query.ClickHouseConnection;
+using QueryConnection = IntoChat.Modules.ClickHouse.Query.ClickHouseConnection;
 
-namespace IntoChat.OS.Modules.ClickHouse;
+namespace IntoChat.Modules.ClickHouse;
 
 internal sealed partial class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider> logger) : IDisposable
 {

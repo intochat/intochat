@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Workspace.Signals;
-using AppRef = IntoChat.OS.Host.Primitives.AppRef;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Workspace.Signals;
+using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 [Neuron("ui.workspace", State = "workspace")]
 internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)

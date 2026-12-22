@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public static class PinVaultCliLauncher
 {

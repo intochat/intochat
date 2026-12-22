@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.Custody.PinVault;
+namespace IntoChat.Host.Custody.PinVault;
 
 public interface IPinVaultOuterEnvStrategy
 {
@@ -61,7 +61,7 @@ public sealed class SovereignCustodyWrapPinVaultAdapter : IPinVaultOuterEnvStrat
     public SovereignCustodyWrapPinVaultAdapter(string? kernelExecutablePath = null)
     {
         _kernelExecutablePath = string.IsNullOrWhiteSpace(kernelExecutablePath)
-            ? (Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "IntoChat.OS.Kernel"))
+            ? (Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "IntoChat.Kernel"))
             : kernelExecutablePath.Trim();
     }
 

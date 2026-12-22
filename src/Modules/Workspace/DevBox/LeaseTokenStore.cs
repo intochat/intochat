@@ -2,12 +2,12 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Custody.Ephemeral;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Custody.Ephemeral;
+using IntoChat.Modules.Apps;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed class LeaseTokenStore(ISecretSealer? sealer = null, string? sealedStateDir = null) : IDisposable
 {

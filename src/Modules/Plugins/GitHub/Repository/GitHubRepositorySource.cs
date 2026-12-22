@@ -1,12 +1,12 @@
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed class GitHubRepositorySource : IGitHubRepositorySource
 {
-    public const string HttpClientName = "IntoChat.OS.GitHub.Api";
+    public const string HttpClientName = "IntoChat.GitHub.Api";
     internal const int EvidenceBudgetBytes = 131072;
 
     private readonly GitHubHttpClient _http;

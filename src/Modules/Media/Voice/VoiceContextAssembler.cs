@@ -1,18 +1,18 @@
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class VoiceContextAssembler
 {
@@ -63,7 +63,7 @@ internal static class VoiceContextAssembler
             sb.AppendLine().AppendLine().AppendLine("Recent conversation context:");
             foreach (var entry in recent)
             {
-                sb.Append(entry.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Human ? "User" : "Assistant")
+                sb.Append(entry.By is IntoChat.Modules.Flutter.Conversations.Participant.Human ? "User" : "Assistant")
                     .Append(": ").AppendLine(entry.Text);
             }
         }

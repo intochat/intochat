@@ -1,14 +1,14 @@
 using ClickHouse.Driver;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.ClickHouse.Query;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.ClickHouse;
+namespace IntoChat.Modules.ClickHouse;
 
 internal sealed class ClickHouseClientSourceFactory(IHttpClientFactory clients, ILogger<ClickHouseDriverProvider> logger)
 {
     public const string DefaultConnectionName = "clickhouse";
-    public const string HttpClientName = "IntoChat.OS.Modules.ClickHouse";
+    public const string HttpClientName = "IntoChat.Modules.ClickHouse";
 
     public ConnectionStringClickHouseProvider ForConnectionString(string connectionString)
         => new(connectionString, clients, logger);
@@ -41,7 +41,7 @@ internal sealed class ConnectionStringClickHouseProvider(string connectionString
 }
 
 internal sealed class IntegrationClickHouseProvider(
-    IModuleIntegrations<IntoChat.OS.Modules.Infrastructure.InfrastructureModule> integrations,
+    IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule> integrations,
     IHttpClientFactory clients,
     ILogger<ClickHouseDriverProvider> logger) : IIntegrationStartup, IDisposable
 {

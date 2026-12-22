@@ -1,10 +1,10 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Access;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Behaviors;
+namespace IntoChat.Modules.Apps.Behaviors;
 
 [GenerateSerializer, Alias("workspace.behavior-draft")]
 internal sealed record ProposedBehaviorDraft(

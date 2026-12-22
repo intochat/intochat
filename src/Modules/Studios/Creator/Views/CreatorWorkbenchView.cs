@@ -1,9 +1,9 @@
 using System.Globalization;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.Behaviors;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.UI;
+using IntoChat.Modules.Behaviors;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public static class CreatorWorkbenchView
 {

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Apps.Installations;
+namespace IntoChat.Modules.Apps.Installations;
 
 [GenerateSerializer, Alias("installations.state")]
 public sealed record InstallationState
@@ -19,7 +19,7 @@ public sealed record InstallationChange(
     [property: Id(4)] string? Version = null,
     [property: Id(5)] string? Digest = null);
 
-[IntoChat.OS.Signal("apps.installation-changed")]
+[IntoChat.Signal("apps.installation-changed")]
 public sealed record InstallationChanged(
     CapabilityRef Id,
     CapabilityKind Kind,
@@ -28,7 +28,7 @@ public sealed record InstallationChanged(
     string? CasHash,
     string? Version = null) : DigitalBrain.Signal;
 
-[IntoChat.OS.Signal("apps.installation-faulted")]
+[IntoChat.Signal("apps.installation-faulted")]
 public sealed record InstallationFaulted(
     CapabilityRef Id,
     CapabilityKind Kind,

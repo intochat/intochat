@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+using IntoChat.Modules.Microsoft.GitHub.Signals;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal static class GitHubPrSignalMapper
 {

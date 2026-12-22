@@ -1,26 +1,26 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.ComponentModel;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Surface;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
-using IntoChat.OS.Modules.Web;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Rules;
+using IntoChat.Access;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Surface;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Modules.Infrastructure.Workspace;
+using IntoChat.Modules.Web;
+using IntoChat.Neurons;
+using IntoChat.Rules;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static class AgentTools
 {

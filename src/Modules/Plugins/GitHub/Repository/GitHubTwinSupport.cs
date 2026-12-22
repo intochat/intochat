@@ -1,6 +1,6 @@
 using IBrain = DigitalBrain.IBrain;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal static class GitHubTwinSupport
 {

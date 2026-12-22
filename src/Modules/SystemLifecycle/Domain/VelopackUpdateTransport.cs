@@ -1,9 +1,9 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Execution;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.SystemLifecycle.Domain;

@@ -1,9 +1,9 @@
 using System.Collections.Frozen;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Tools;
 using IBrain = DigitalBrain.IBrain;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 internal sealed class McpStudioBackend(
     BrainId brainId,

@@ -1,14 +1,14 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Flutter.Compute;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed record SettingsModelChoice(string Id, string Label, bool Available = true, string? Reason = null);
 public sealed record SettingsRoleRow(ModelRole Role, string? Selected, SettingsModelChoice[] Choices);

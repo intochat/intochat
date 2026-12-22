@@ -1,7 +1,7 @@
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Host.Primitives;
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 internal static class WorkspaceWindowOps
 {

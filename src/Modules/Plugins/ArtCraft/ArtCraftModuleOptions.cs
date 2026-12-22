@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Options;
+using IntoChat.Modules.Plugins.ConnectorKit;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 public sealed class ArtCraftModuleOptions : IModuleOptions
 {

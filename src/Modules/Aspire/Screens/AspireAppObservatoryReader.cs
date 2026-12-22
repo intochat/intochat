@@ -1,12 +1,12 @@
 using System.Globalization;
 using DigitalBrain;
 using IntoChat.CiRunners;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 

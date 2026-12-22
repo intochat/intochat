@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Agents.Context;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class PresenceSnapshotEvaluator
 {

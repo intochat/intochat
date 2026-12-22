@@ -10,12 +10,12 @@ if [ $# -ne 1 ]; then
   exit 64
 fi
 
-kernel_bin="${INTOCHAT_KERNEL_BIN:-/usr/lib/intochat/IntoChat.OS.Kernel}"
+kernel_bin="${INTOCHAT_KERNEL_BIN:-/usr/lib/intochat/IntoChat.Kernel}"
 if [ ! -x "$kernel_bin" ]; then
-  if command -v IntoChat.OS.Kernel >/dev/null 2>&1; then
-    kernel_bin="$(command -v IntoChat.OS.Kernel)"
+  if command -v IntoChat.Kernel >/dev/null 2>&1; then
+    kernel_bin="$(command -v IntoChat.Kernel)"
   else
-    echo "IntoChat.OS.Kernel binary not found at $kernel_bin" >&2
+    echo "IntoChat.Kernel binary not found at $kernel_bin" >&2
     exit 69
   fi
 fi

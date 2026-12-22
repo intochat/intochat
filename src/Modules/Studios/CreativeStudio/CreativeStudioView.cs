@@ -1,7 +1,7 @@
-using IntoChat.OS.UI;
+using IntoChat.UI;
 using IntoChat.CreativeStudio.Screens;
-using IntoChat.OS.Modules.ArtCraft;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Modules.ArtCraft;
+using static IntoChat.UI.Kit;
 
 namespace IntoChat.CreativeStudio;
 

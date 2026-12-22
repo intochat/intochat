@@ -1,7 +1,7 @@
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Contracts;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.Passenger;
+namespace IntoChat.Modules.Passenger;
 
 [GenerateSerializer, Alias("passenger.session")]
 public sealed record PassengerSession(

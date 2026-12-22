@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Modules.Apps.DevBox;
+namespace IntoChat.Modules.Apps.DevBox;
 
 [JsonConverter(typeof(JsonStringEnumConverter<CompartmentSlotState>))]
 [GenerateSerializer, Alias("devbox.compartment-slot-state")]

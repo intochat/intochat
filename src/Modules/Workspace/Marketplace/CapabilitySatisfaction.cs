@@ -1,12 +1,12 @@
 using System.Reflection;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Modules.AI.Entities;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Workspace.Entities;
-using IntoChat.OS.Runtime;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Contracts;
+using IntoChat.Modules.AI.Entities;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Workspace.Entities;
+using IntoChat.Runtime;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal enum EntityAdapterBindingKind
 {

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.UI;
+using IntoChat.Rules;
+using IntoChat.UI;
 
 namespace IntoChat.Aspire.Screens;
 

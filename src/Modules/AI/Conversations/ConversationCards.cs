@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal static class ConversationCards
 {

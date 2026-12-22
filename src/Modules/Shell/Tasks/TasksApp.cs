@@ -1,16 +1,16 @@
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.Confirmation;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Tasks;
+using IntoChat.Modules.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using CardMoved = IntoChat.OS.UI.Commands.CardMoved;
-using RowSelected = IntoChat.OS.UI.Commands.RowSelected;
-using SelectionChanged = IntoChat.OS.UI.Commands.SelectionChanged;
+using CardMoved = IntoChat.UI.Commands.CardMoved;
+using RowSelected = IntoChat.UI.Commands.RowSelected;
+using SelectionChanged = IntoChat.UI.Commands.SelectionChanged;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 [Neuron("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]

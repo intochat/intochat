@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Infrastructure.Workspace;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Infrastructure.HostEdge;
+namespace IntoChat.Modules.Infrastructure.HostEdge;
 
 internal sealed class HostEdgeRootResolver(
     IConsentedFolderRootProvider? rootProvider = null,

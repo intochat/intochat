@@ -2,7 +2,7 @@ using System.Diagnostics;
 using IntoChat.Treg;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 public static class ShippedSkillCatalog
 {

@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Apps.MediaGallery;
+namespace IntoChat.Apps.MediaGallery;
 
 [Signal("media.open")]
 public sealed record MediaGalleryOpen(string? Path = null, string? Category = null, string? Input = null) : Signal;

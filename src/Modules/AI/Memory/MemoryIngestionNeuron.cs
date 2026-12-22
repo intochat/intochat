@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal interface IMemoryIngestionPump
 {

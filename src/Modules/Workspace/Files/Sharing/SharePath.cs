@@ -1,6 +1,6 @@
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Host.Primitives;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class SharePath
 {

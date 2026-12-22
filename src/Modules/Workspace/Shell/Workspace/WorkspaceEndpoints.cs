@@ -1,13 +1,13 @@
 using DigitalBrain;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Runtime;
+using IntoChat.Brains;
+using IntoChat.Host.Http;
+using IntoChat.Modules.Apps;
+using IntoChat.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 internal sealed record WorkspaceConflictResponse(string Error, long CurrentRevision);
 

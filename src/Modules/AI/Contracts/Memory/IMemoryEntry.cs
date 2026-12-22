@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 public enum MemoryEntryKind { Rule = 0, Preference = 1, Fact = 2, ChatEpisode = 3, CallEpisode = 4, CalendarMeeting = 5, PlaudRecording = 6 }
 

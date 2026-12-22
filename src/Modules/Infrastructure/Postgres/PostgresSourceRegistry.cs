@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Modules.Postgres.Tables;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Modules.Postgres.Tables;
 using Microsoft.Extensions.Options;
 using Npgsql;
 
-namespace IntoChat.OS.Modules.Postgres;
+namespace IntoChat.Modules.Postgres;
 
 internal static class PostgresExceptionClassifier
 {
@@ -74,7 +74,7 @@ internal sealed class BrainDatabases(IIntegrationHandle integration, Func<string
     }
 }
 
-internal sealed class PostgresSourceRegistry(IModuleIntegrations<IntoChat.OS.Modules.Infrastructure.InfrastructureModule> integrations, IOptions<PostgresModuleOptions> options) : IAsyncDisposable
+internal sealed class PostgresSourceRegistry(IModuleIntegrations<IntoChat.Modules.Infrastructure.InfrastructureModule> integrations, IOptions<PostgresModuleOptions> options) : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<(long Revision, TablePlacement Placement), NpgsqlDataSource> _sources = new();
     private readonly SemaphoreSlim _gate = new(1, 1);

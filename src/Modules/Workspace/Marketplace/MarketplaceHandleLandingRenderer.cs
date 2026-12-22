@@ -2,11 +2,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
+using IntoChat.Access;
+using IntoChat.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed record PublicHandleExperienceCard(
     string ExperienceId, string Publisher, string Version, string Title, string Summary,

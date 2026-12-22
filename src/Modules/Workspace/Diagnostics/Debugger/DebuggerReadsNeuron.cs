@@ -1,12 +1,12 @@
 using System.Reflection;
 using System.Text.Json;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Modules.Apps.Trace;
-using IntoChat.OS.Modules.RelateDb;
-using IntoChat.OS.Units;
+using IntoChat.Kernel;
+using IntoChat.Modules.Apps.Trace;
+using IntoChat.Modules.RelateDb;
+using IntoChat.Units;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps.Debugger;
+namespace IntoChat.Modules.Apps.Debugger;
 
 [Neuron("creator.reads"), StatelessNeuron]
 internal sealed partial class DebuggerReadsNeuron(

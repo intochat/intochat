@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 
-namespace IntoChat.OS.Modules.AI.Perception;
+namespace IntoChat.Modules.AI.Perception;
 
 internal static class ImageSpectralSampler
 {

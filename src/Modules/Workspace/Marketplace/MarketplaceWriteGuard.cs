@@ -1,6 +1,6 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProvider services) : IIncomingGrainCallFilter
 {
@@ -83,7 +83,7 @@ internal sealed class MarketplaceWriteGuard(FeatureCatalog catalog, IServiceProv
     private static void Require(IIncomingGrainCallContext context, string? owner)
     {
         if (owner is not null
-            && (SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.OS.Host.Primitives.AppGrainType.Name || source.Key != owner))
+            && (SourceOf(context.SourceId) is not { } source || source.Type != IntoChat.Host.Primitives.AppGrainType.Name || source.Key != owner))
         { throw new UnauthorizedAccessException("Only the app that owns a Marketplace listing may change it."); }
     }
 

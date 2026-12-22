@@ -1,7 +1,7 @@
 using System.Globalization;
-using IntoChat.OS.Modules.Apps.Packages;
+using IntoChat.Modules.Apps.Packages;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class AppSettingsValidatorHelpers
 {

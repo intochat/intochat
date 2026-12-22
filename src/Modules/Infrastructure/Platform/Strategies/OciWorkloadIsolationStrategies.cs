@@ -1,11 +1,11 @@
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.OciEngine;
+using IntoChat.Host.Execution;
+using IntoChat.Host.OciEngine;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Host.Strategies;
+namespace IntoChat.Host.Strategies;
 
 public sealed class SharedMobyOciIsolationStrategy(
     IOciEngineSupervisor? engineSupervisor = null,

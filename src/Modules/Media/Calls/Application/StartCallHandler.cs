@@ -1,14 +1,14 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Calls.Infrastructure;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.Access;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Application;
+namespace IntoChat.Modules.AI.Calls.Application;
 
 internal sealed partial class StartCallHandler(
     IVoiceClients voiceClients,

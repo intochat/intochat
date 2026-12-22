@@ -1,13 +1,13 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Accounts;
-using IntoChat.OS.Modules.Identity.Authority;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Accounts;
+using IntoChat.Modules.Identity.Authority;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Identity.Grants;
+namespace IntoChat.Modules.Identity.Grants;
 
 public static class GrantAdmissionHosting
 {

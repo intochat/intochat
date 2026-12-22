@@ -1,11 +1,11 @@
 using System.ClientModel;
-using IntoChat.OS.Modules.AI.Media;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.AI.Media;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Models.AzureFoundry;
 using OpenAI;
 using OpenAI.Images;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 internal sealed class OpenAIImageGeneration(ModelCard card, IAiCredentials credentials, AIOptions? options = null) : IImageGeneration, IConditionallyAvailable
 {

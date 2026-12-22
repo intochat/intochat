@@ -1,8 +1,8 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [Neuron(LinearKeys.ProjectNeuronType, State = "linear-project")]
 internal sealed class LinearProjectNeuron(ILogger<LinearProjectNeuron>? logger = null) : Neuron<LinearProjectState>, ILinearProject, ILinearProjectSync

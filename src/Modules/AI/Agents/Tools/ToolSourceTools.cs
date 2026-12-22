@@ -1,17 +1,17 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static partial class ToolSourceTools
 {
-    public const string ToolSourceContract = "IntoChat.OS.Modules.Tools.IToolSource";
+    public const string ToolSourceContract = "IntoChat.Modules.Tools.IToolSource";
 
     public static Task<IReadOnlyList<AIFunction>> For(
         NeuronSurface surface, IReadOnlyList<Type> contracts, EdgeAuthority? edge, string conversation, CancellationToken ct, ILogger? logger = null)

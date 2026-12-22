@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.Modules.Plugins.ConnectorKit;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
+using IntoChat.Modules.Plugins.ConnectorKit;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 public sealed class LinearOptions : IModuleOptions
 {

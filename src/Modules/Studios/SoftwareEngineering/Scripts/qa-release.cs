@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Orchestration;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.UI;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Orchestration;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Linear;
+using IntoChat.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
 
 const string qaSchema = """{"type":"object","properties":{"summary":{"type":"string"},"releaseNotes":{"type":"string"}}}""";
@@ -23,11 +23,11 @@ await foreach (var ev in Brain.On([typeof(MilestoneReadyForRelease), typeof(Rele
         _ = await db.Exec("git", ["merge", "--no-ff", approved.ReleaseBranch, "-m", $"Release {approved.MilestoneSlug}"], worktreeId: targetWt?.WorktreeId, ct: ct);
         var rows = await graph.QueryRead("MATCH (i:Issue {milestoneSlug: $ms}) RETURN i.id AS id", new Dictionary<string, object?> { ["ms"] = approved.MilestoneSlug }, 200, ct);
         foreach (var r in rows.Rows) { if (r.GetValueOrDefault("id")?.ToString() is { Length: > 0 } id) { await Brain.Get<ILinearIssue>(LinearKeys.NormalizeIssueKey(id)).Transition("Done", ct); } }
-        await Brain.Get<IConversation>(IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main"))).PostReply("qa", $"Released `{approved.ReleaseBranch}` into `{target}`.", ct: ct);
+        await Brain.Get<IConversation>(IConversation.KeyOf(IntoChat.ConversationId.Parse("main"))).PostReply("qa", $"Released `{approved.ReleaseBranch}` into `{target}`.", ct: ct);
         continue;
     }
     var ready = (MilestoneReadyForRelease)ev.Signal;
-    var convKey = string.IsNullOrWhiteSpace(ready.ConversationId) ? IConversation.KeyOf(IntoChat.OS.ConversationId.Parse("main")) : (ready.ConversationId.IndexOf('/') is var sl && sl >= 0 ? ready.ConversationId : IConversation.KeyOf(IntoChat.OS.ConversationId.Parse(ready.ConversationId)));
+    var convKey = string.IsNullOrWhiteSpace(ready.ConversationId) ? IConversation.KeyOf(IntoChat.ConversationId.Parse("main")) : (ready.ConversationId.IndexOf('/') is var sl && sl >= 0 ? ready.ConversationId : IConversation.KeyOf(IntoChat.ConversationId.Parse(ready.ConversationId)));
     var runId = OrchestrationId.From("swe:qa", ready.MilestoneSlug);
     var orch = Brain.Get<IOrchestrator>(runId);
     await orch.Start("swe:qa", ready.MilestoneSlug, $"QA Release {ready.MilestoneSlug}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"QA Release {ready.MilestoneSlug}", TotalSteps: 2)], ct: ct);

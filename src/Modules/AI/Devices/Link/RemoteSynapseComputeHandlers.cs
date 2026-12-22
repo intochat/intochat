@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.Host.Machine;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Flows;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal sealed class SandboxSynapseHandler(
     ILocalSandboxExecutor localSandbox,

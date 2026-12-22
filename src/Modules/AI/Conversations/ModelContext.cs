@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.UI;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.UI;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal sealed record ModelWindow(AiMessage[] Messages, EntryId[] Sources, string? Summary);
 

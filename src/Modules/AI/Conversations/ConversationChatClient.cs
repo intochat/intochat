@@ -1,13 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Signals.Watch;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Signals.Watch;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 public sealed partial class ConversationChatClient : IChatClient
 {

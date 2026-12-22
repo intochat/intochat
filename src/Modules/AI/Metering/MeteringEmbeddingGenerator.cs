@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Compute;
+using IntoChat.Capabilities.Compute;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Metering;
+namespace IntoChat.Modules.AI.Metering;
 
 internal sealed partial class MeteringEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> innerGenerator,

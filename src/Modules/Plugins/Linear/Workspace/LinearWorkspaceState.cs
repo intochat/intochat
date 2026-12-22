@@ -1,7 +1,7 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Secrets;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Secrets;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [GenerateSerializer, Alias("linear.workspace-state")]
 internal sealed record LinearWorkspaceState : ConnectionState

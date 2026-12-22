@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.Apps.Social;
+namespace IntoChat.Modules.Apps.Social;
 
 public sealed record SharedSourceFile(string Path, string Content);
 

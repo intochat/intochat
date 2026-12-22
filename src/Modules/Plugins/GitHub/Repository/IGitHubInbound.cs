@@ -1,12 +1,12 @@
-using IntoChat.OS.Host.Webhooks;
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.Host.Webhooks;
+using IntoChat.Modules.Microsoft.GitHub.Webhook;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
-[IntoChat.OS.Contracts.NeuronAlias("github.inbound"), IntoChat.OS.Contracts.DefaultNeuronType("github")]
+[IntoChat.Contracts.NeuronAlias("github.inbound"), IntoChat.Contracts.DefaultNeuronType("github")]
 internal interface IGitHubInbound
 {
-    [IntoChat.OS.Contracts.ReadOnlyCall] Task<GitHubRepository?> Coordinates();
+    [IntoChat.Contracts.ReadOnlyCall] Task<GitHubRepository?> Coordinates();
 
     Task<WebhookOutcome> AcceptHook(GitHubHookDelivery delivery, CancellationToken cancellationToken = default);
 
@@ -18,7 +18,7 @@ internal interface IGitHubInbound
 
     Task Revoke(string reason);
 
-    [IntoChat.OS.Contracts.ReadOnlyCall]
+    [IntoChat.Contracts.ReadOnlyCall]
     Task<GitHubTwinResult> Query(GitHubTwinOp op, CancellationToken ct = default);
 
     Task<GitHubTwinResult> Mutate(GitHubTwinOp op, CancellationToken ct = default);

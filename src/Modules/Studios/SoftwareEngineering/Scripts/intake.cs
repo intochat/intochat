@@ -1,12 +1,12 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Orchestration;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.RelateDb;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Orchestration;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Linear;
+using IntoChat.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
 
 const string schema = """{"type":"object","properties":{"kind":{"enum":["rule","instant","planned"]},"ruleText":{"type":"string"},"projectSlug":{"type":"string"},"milestoneSlug":{"type":"string"},"stories":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"},"blockedBy":{"type":"array","items":{"type":"integer"}}}}}}}""";

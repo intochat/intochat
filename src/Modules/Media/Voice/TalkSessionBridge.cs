@@ -2,17 +2,17 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Modules.AI.Calls;
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Infrastructure;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Brains;
+using IntoChat.Modules.AI.Calls;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Infrastructure;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
 {

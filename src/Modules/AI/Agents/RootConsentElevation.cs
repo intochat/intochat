@@ -2,21 +2,21 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Infrastructure.Workspace;
-using IntoChat.OS.Modules.Microsoft.Windows;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Confirmation;
+using IntoChat.Host.Execution;
+using IntoChat.Host.Machine;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Infrastructure.Workspace;
+using IntoChat.Modules.Microsoft.Windows;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 internal sealed record RootConsentDecision(
     bool Granted,
@@ -157,7 +157,7 @@ internal static partial class RootConsentElevation
             var connectionKey = ConnectionKeys.For(brain.Value, "windows", machine.Value);
             await proxies.Get<IWindows>(new NeuronId(brain, "windows", connectionKey)).AllowRoot(folderRoot).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException or NotSupportedException)
         {
             Trace.TraceInformation($"Persistent Windows AllowRoot skipped: {ex.Message}");
         }
@@ -220,7 +220,7 @@ internal static partial class RootConsentElevation
             var policy = services?.GetService<ConfirmationPolicies>()?.For(brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
             return new AwaitedConfirmations(proxies.Get<IConfirmationRequests>(id), proxies.Get<IConfirmationInbox>(id), policy, services?.GetService<ApprovalWaiters>(), services?.GetService<TimeProvider>());
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 
     private static string ResolveFolderRoot(string normalized)

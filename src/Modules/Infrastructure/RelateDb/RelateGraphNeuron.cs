@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 [Neuron(IRelateGraph.TypeName)]
 internal sealed class RelateGraphNeuron(IRelateGraphs graphs, IIdentityClient? identity = null) : Neuron, IRelateGraph

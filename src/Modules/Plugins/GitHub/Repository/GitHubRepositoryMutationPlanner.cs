@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal sealed record GitHubMutationPlan(
     bool IssueWrite,

@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+namespace IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
 internal sealed record AzureKeyVaultSecretItem(string Name, string Value, IReadOnlyDictionary<string, string> Tags)
 {

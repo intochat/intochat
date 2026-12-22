@@ -1,15 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Google.Gmail;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Passenger;
-using IntoChat.OS.Modules.Salesforce;
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Modules.Web.Search;
+using IntoChat.Modules.ArtCraft;
+using IntoChat.Modules.Google.Gmail;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Passenger;
+using IntoChat.Modules.Salesforce;
+using IntoChat.Modules.Tools;
+using IntoChat.Modules.Web.Search;
 
-namespace IntoChat.OS.Modules.Plugins;
+namespace IntoChat.Modules.Plugins;
 
 internal sealed record GitHubInstallTokenWire(
     [property: JsonPropertyName("repository_ids")] long[] RepositoryIds,

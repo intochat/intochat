@@ -1,10 +1,10 @@
 using System.Net;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Host.Http.OAuth;
-using IntoChat.OS.Modules.Integrations;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Host.Http.OAuth;
+using IntoChat.Modules.Integrations;
 
-namespace IntoChat.OS.Modules.Plugins.ConnectorKit;
+namespace IntoChat.Modules.Plugins.ConnectorKit;
 
 internal static class BrokeredGrantRefresh
 {

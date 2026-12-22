@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.Modules.AI.Agents.Context;
 
-namespace IntoChat.OS.Modules.Apps.Routing;
+namespace IntoChat.Modules.Apps.Routing;
 
 internal sealed record MenuOperation(string App, string Name, string? Description);
 

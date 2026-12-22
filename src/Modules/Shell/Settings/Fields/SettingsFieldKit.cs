@@ -1,9 +1,9 @@
-using IntoChat.OS.Apps.Settings.Sections;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Web;
+using IntoChat.Apps.Settings.Sections;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Web;
 
-namespace IntoChat.OS.Apps.Settings.Model
+namespace IntoChat.Apps.Settings.Model
 {
     internal abstract record SettingsField(string Id, string Label, string? Help = null);
 
@@ -46,7 +46,7 @@ namespace IntoChat.OS.Apps.Settings.Model
     }
 }
 
-namespace IntoChat.OS.Apps.Settings.Fields
+namespace IntoChat.Apps.Settings.Fields
 {
     internal static partial class SettingsControls
     {

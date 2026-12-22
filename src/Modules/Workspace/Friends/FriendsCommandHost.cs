@@ -1,11 +1,11 @@
 using DigitalBrain;
-using IntoChat.OS.Components;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
+using IntoChat.Components;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts.Codes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed record FriendsCommandHost(
     BrainId OwnBrain,

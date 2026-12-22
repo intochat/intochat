@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal static class SentenceChunker
 {

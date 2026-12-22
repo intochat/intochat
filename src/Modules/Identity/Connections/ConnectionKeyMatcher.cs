@@ -1,7 +1,7 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
 
-namespace IntoChat.OS.Modules.Identity.Connections;
+namespace IntoChat.Modules.Identity.Connections;
 
 internal static class ConnectionKeyMatcher
 {

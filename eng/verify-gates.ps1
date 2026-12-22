@@ -570,7 +570,7 @@ public static class GateScanner
 function Test-Phase0ConfigAndAssetInvariants {
     $desktopTargets = @(
         @{ Path = 'eng\install\install.ps1'; RequireBinaryTarget = $true },
-        @{ Path = 'eng\release\winget\IntoChat.OS.yaml'; RequireBinaryTarget = $true },
+        @{ Path = 'eng\release\winget\IntoChat.yaml'; RequireBinaryTarget = $true },
         @{ Path = '.github\workflows\ci.yaml'; RequireBinaryTarget = $false }
     )
     foreach ($entry in $desktopTargets) {
@@ -586,15 +586,15 @@ function Test-Phase0ConfigAndAssetInvariants {
             $hasTarget = ($content -match 'intochat_os_flutter\.exe') -or ($content -match 'IntoChat\.OS\.Kernel\.exe')
             $passed = (-not $hasDead) -and $hasTarget
             $detail = if ($hasDead) {
-                'Contains deleted IntoChat.OS.Desktop reference'
+                'Contains deleted IntoChat.Desktop reference'
             } elseif (-not $hasTarget) {
-                'Missing intochat_os_flutter.exe / IntoChat.OS.Kernel.exe'
+                'Missing intochat_os_flutter.exe / IntoChat.Kernel.exe'
             } else {
-                'Valid binary targets and zero IntoChat.OS.Desktop'
+                'Valid binary targets and zero IntoChat.Desktop'
             }
         } else {
             $passed = -not $hasDead
-            $detail = if ($hasDead) { 'Contains deleted IntoChat.OS.Desktop reference' } else { 'Zero IntoChat.OS.Desktop references' }
+            $detail = if ($hasDead) { 'Contains deleted IntoChat.Desktop reference' } else { 'Zero IntoChat.Desktop references' }
         }
         Add-Check "Zero Desktop ref ($rel)" $passed $detail
     }

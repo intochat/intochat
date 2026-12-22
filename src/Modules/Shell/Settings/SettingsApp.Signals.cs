@@ -1,9 +1,9 @@
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Apps.Settings.Sections;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.UI.Commands;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Apps.Settings.Sections;
+using IntoChat.Modules.Devices;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 public sealed partial class SettingsApp
 {

@@ -1,10 +1,10 @@
-using IntoChat.OS.Operations;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.State;
+using IntoChat.Operations;
+using IntoChat.Host.Orleans;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [ExportableState]
 internal sealed partial class SharedWithMeRecord

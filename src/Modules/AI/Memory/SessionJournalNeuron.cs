@@ -1,10 +1,10 @@
 using System.Globalization;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
-using static IntoChat.OS.Modules.AI.Memory.SessionJournalHelpers;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Neurons;
+using IntoChat.State;
+using static IntoChat.Modules.AI.Memory.SessionJournalHelpers;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [GenerateSerializer, Alias("ai.session-journal.state")]
 [ExportableState]
@@ -65,10 +65,10 @@ internal sealed class SessionJournalNeuron(ISecretRedactor? redactor = null)
         var now = Context.Time.GetUtcNow();
         var targetDate = await ResolveDateAsync("FinalizeSession", date, now).ConfigureAwait(true);
         var day = FindDay(State, targetDate);
-        await Check("FinalizeSession", IntoChat.OS.UI.Decision.Rule("session_day_exists", day, static d => d is null || d.Sessions.Length == 0, $"No session blocks exist on '{targetDate}' to finalize."));
+        await Check("FinalizeSession", IntoChat.UI.Decision.Rule("session_day_exists", day, static d => d is null || d.Sessions.Length == 0, $"No session blocks exist on '{targetDate}' to finalize."));
 
         var target = sessionNumber is { } num ? day!.Sessions.FirstOrDefault(s => s.SessionNumber == num) : day!.Sessions.LastOrDefault(s => s.Status == SessionBlockStatus.Active) ?? day.Sessions[^1];
-        await Check("FinalizeSession", IntoChat.OS.UI.Decision.Rule("session_block_exists", target, static t => t is null, $"Session #{sessionNumber} was not found on '{targetDate}'."));
+        await Check("FinalizeSession", IntoChat.UI.Decision.Rule("session_block_exists", target, static t => t is null, $"Session #{sessionNumber} was not found on '{targetDate}'."));
 
         var finalThreads = openThreads is not null ? MergeItems([], await MaskItemsAsync(openThreads).ConfigureAwait(true)) : target!.OpenThreads;
         var finalized = target! with { Status = SessionBlockStatus.Finalized, OpenThreads = finalThreads, UpdatedAt = now, EndedAt = now };
@@ -161,7 +161,7 @@ internal sealed class SessionJournalNeuron(ISecretRedactor? redactor = null)
     {
         if (string.IsNullOrWhiteSpace(date)) { return FormatDate(now); }
         var trimmed = date.Trim();
-        await Check(operation, IntoChat.OS.UI.Decision.Rule("valid_iso_date", trimmed,
+        await Check(operation, IntoChat.UI.Decision.Rule("valid_iso_date", trimmed,
             static d => !IsoDatePattern().IsMatch(d) || !DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
             $"Date '{trimmed}' must use YYYY-MM-DD format."));
         return trimmed;

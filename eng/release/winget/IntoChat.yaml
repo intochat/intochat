@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.9.0.schema.json
+# Template manifest: version, channel, and SHA-256 digests are populated during release packaging (IntoChat.AppHost).
+# Installs intochat_os_flutter.exe and IntoChat.Kernel.exe via signed Inno Setup installer.
+PackageIdentifier: IntoChat.OS
+PackageVersion: PENDING_RELEASE_VERSION
+PackageLocale: en-US
+Publisher: IntoChat
+PublisherUrl: https://intochat.io
+PublisherSupportUrl: https://github.com/intochat/intochat/issues
+PackageName: IntoChat OS
+PackageUrl: https://intochat.io
+License: MIT
+LicenseUrl: https://github.com/intochat/intochat/blob/master/LICENSE
+ShortDescription: Local-first AI operating system with Ino, live C# micro-apps, ArtCraft studios, and hardware-confined sandboxes.
+Moniker: intochat
+Tags:
+  - ai
+  - agent
+  - developer-tools
+  - dotnet
+  - local-first
+  - operating-system
+  - sandbox
+Commands:
+  - intochat
+Installers:
+  - Architecture: x64
+    InstallerType: inno
+    Scope: user
+    InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/IntoChat-Setup-PENDING_RELEASE_VERSION-win-x64.exe
+    InstallerSha256: PENDING_RELEASE_SHA256_WIN_X64
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+  - Architecture: arm64
+    InstallerType: inno
+    Scope: user
+    InstallerUrl: https://releases.intochat.io/PENDING_RELEASE_CHANNEL/PENDING_RELEASE_VERSION/IntoChat-Setup-PENDING_RELEASE_VERSION-win-arm64.exe
+    InstallerSha256: PENDING_RELEASE_SHA256_WIN_ARM64
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+ManifestType: singleton
+ManifestVersion: 1.9.0

@@ -1,11 +1,11 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.ServiceDefaults;
-using IntoChat.OS.Modules.Configuration;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.ServiceDefaults;
+using IntoChat.Modules.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 public static class PlaywrightHosting
 {

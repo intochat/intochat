@@ -1,6 +1,6 @@
-using IntoChat.OS.Neurons;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+namespace IntoChat.Modules.Infrastructure.Qdrant;
 
 [Neuron(IQdrant.TypeName)]
 internal sealed class QdrantNeuron(QdrantStore store) : Neuron, IQdrant

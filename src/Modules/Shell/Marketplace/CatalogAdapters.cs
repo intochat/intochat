@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace IntoChat.OS.Apps.Marketplace;
+namespace IntoChat.Apps.Marketplace;
 
 internal interface ICatalogItemAdapter<in TItem>
 {

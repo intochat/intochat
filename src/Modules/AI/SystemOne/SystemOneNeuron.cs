@@ -1,20 +1,20 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.SystemOne;
-using IntoChat.OS.Modules.AI.SystemOne.Signals;
-using IntoChat.OS.Modules.AI.Venn;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.SystemOne;
+using IntoChat.Modules.AI.SystemOne.Signals;
+using IntoChat.Modules.AI.Venn;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 [Neuron("ai.systemone")]
 internal sealed partial class SystemOneNeuron(
     ILogger<SystemOneNeuron> logger,
     HttpSystemOne? client = null,
     IServiceProvider? services = null,
-    IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
+    IntoChat.Host.Conversations.ConversationDefaults? defaults = null,
     EdgeAuthority? edgeAuthority = null,
     Resonance.BrainResonanceCoordinator? resonance = null,
     IMemoryEmbedder? embedder = null) : Neuron, ISystemOne
@@ -51,7 +51,7 @@ internal sealed partial class SystemOneNeuron(
             return ConversationRoutingPolicy.ParseDecision(localChosen.Value, localChosen.Confidence, VennModelName);
         }
 
-        var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
+        var defaultAgent = (defaults ?? IntoChat.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
         return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.85, Model: VennModelName);
     }
 

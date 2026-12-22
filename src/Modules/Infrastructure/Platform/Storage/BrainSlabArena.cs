@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.State;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Strategies;
+using IntoChat.State;
 
-namespace IntoChat.OS.Host.Storage;
+namespace IntoChat.Host.Storage;
 
 internal sealed record PersistedSlabMetadataEntry(
     string EntryId,

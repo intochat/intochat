@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 [NeuronAlias("ai.runtime"), DefaultNeuronType("ai.runtime"), DefaultNeuronKey(DefaultKey)]
 public interface IAgentRuntime

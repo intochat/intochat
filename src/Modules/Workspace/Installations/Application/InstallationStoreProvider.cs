@@ -1,9 +1,9 @@
 using DigitalBrain;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Orleans;
+using IntoChat.Brains;
+using IntoChat.Host.Orleans;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Apps.Installations;
+namespace IntoChat.Modules.Apps.Installations;
 
 internal sealed class InstallationStoreProvider(IServiceProvider services) : IInstallationStore
 {

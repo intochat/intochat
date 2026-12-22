@@ -1,18 +1,18 @@
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.Confirmation;
+using IntoChat.Rules;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Tasks;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Tasks;
+namespace IntoChat.Apps.Tasks;
 
 public sealed partial class TasksApp
 {
     private T? OptionalService<T>(string key) where T : class
     {
         try { return Brain.Get<T>(key); }
-        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.OS.Invocation.BindingException) { return null; }
+        catch (Exception ex) when (ex is InvalidOperationException or IntoChat.Invocation.BindingException) { return null; }
     }
 
     private async Task ImportLegacyTasksAsync()

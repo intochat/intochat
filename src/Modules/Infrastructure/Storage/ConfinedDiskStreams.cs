@@ -1,7 +1,7 @@
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Operations;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 internal sealed partial class ConfinedDiskStorage
 {

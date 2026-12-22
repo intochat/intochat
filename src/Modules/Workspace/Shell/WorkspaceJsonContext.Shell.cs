@@ -1,16 +1,16 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Social;
-using IntoChat.OS.Modules.Apps.Spaces;
-using IntoChat.OS.Modules.Flutter;
-using IntoChat.OS.Modules.Flutter.Screens;
-using IntoChat.OS.Modules.Flutter.WebBrowser;
-using IntoChat.OS.Modules.Flutter.Workspace;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Invocation;
+using IntoChat.Units;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Social;
+using IntoChat.Modules.Apps.Spaces;
+using IntoChat.Modules.Flutter;
+using IntoChat.Modules.Flutter.Screens;
+using IntoChat.Modules.Flutter.WebBrowser;
+using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [JsonSerializable(typeof(WorkspaceErrorResponse))]
 [JsonSerializable(typeof(RuleViolationResponse))]
@@ -105,7 +105,7 @@ namespace IntoChat.OS.Modules.Apps;
 [JsonSerializable(typeof(EnclaveAttestationProofWire))]
 [JsonSerializable(typeof(ComputeSummaryResponse))]
 [JsonSerializable(typeof(PublishedView))]
-[JsonSerializable(typeof(IntoChat.OS.UI.View))]
+[JsonSerializable(typeof(IntoChat.UI.View))]
 [JsonSerializable(typeof(WebBrowserView))]
 [JsonSerializable(typeof(WorkspaceCommandRequest))]
 [JsonSerializable(typeof(WorkspaceState))]

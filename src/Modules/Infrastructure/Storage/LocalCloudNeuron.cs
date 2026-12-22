@@ -1,23 +1,23 @@
 using IntoChat.Mesh.Domain;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Capabilities.Storage.Gating;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Capabilities.Storage.Gating;
+using IntoChat.Confirmation;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Primitives;
+using IntoChat.Modules.Infrastructure.Cloud.Vfs;
+using IntoChat.Neurons;
+using IntoChat.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.LocalDisk;
+namespace IntoChat.Modules.LocalDisk;
 
 public static class CloudHosting
 {
@@ -116,7 +116,7 @@ internal sealed partial class LocalCloudNeuron(
     private ConfinedDiskStorage Engine => new([new LocalRoot(RootId, Root())], operations, forPath: null, coordinator,
         ConfinedDiskShape.Workspace(State.MaxStorageBytes, WorkspaceNames.IsHiddenOrSecretSegment), _logger);
 
-    private StorageUploadSessions Uploads => _uploads ??= new(() => Engine, () => IntoChat.OS.Access.UploadScope.Of(Context.Caller), Context.Time);
+    private StorageUploadSessions Uploads => _uploads ??= new(() => Engine, () => IntoChat.Access.UploadScope.Of(Context.Caller), Context.Time);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {

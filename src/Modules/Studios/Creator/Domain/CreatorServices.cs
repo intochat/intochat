@@ -1,16 +1,16 @@
 using DigitalBrain;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Social;
-using IntoChat.OS.Modules.Apps.Trace;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Confirmation;
+using IntoChat.Modules.AI.Agents.Context;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Debugger;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Social;
+using IntoChat.Modules.Apps.Trace;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 internal sealed class CreatorServices(CreatorApp app)
 {

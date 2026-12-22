@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Modules.Devices.Link;
+namespace IntoChat.Modules.Devices.Link;
 
 internal readonly record struct GeneratedEnrollment(EnrollRequest Request, byte[] Spki, byte[] Pkcs8)
 {

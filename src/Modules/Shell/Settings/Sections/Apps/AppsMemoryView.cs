@@ -1,8 +1,8 @@
 using System.Globalization;
-using IntoChat.OS.Apps.Settings.Fields;
-using static IntoChat.OS.UI.Kit;
+using IntoChat.Apps.Settings.Fields;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 internal static class AppsMemory
 {

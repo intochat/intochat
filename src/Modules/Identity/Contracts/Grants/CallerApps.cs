@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Modules.Identity.Contracts.Grants;
+namespace IntoChat.Modules.Identity.Contracts.Grants;
 
 public static class CallerApps
 {

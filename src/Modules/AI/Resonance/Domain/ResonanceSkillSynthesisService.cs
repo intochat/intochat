@@ -1,15 +1,15 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance.Application;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Neurons;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static partial class ResonanceSkillSynthesisService
 {
@@ -181,7 +181,7 @@ internal static partial class ResonanceSkillSynthesisService
             Goal specification: {{goalSpecification}}{{repair}}
             RULES FOR C# BEHAVIOR SCRIPTS (`csharpSource`):
             1. Top-level C# script running with ambient `Brain` (`IBrain`) and `CancellationToken ct`.
-            2. Allowed namespaces: `IntoChat.OS.Modules.AI.Memory`, `IntoChat.OS.Modules.Flutter.Conversations`, `IntoChat.OS.Modules.Microsoft.GitHub`, `IntoChat.OS.Modules.Mcp`.
+            2. Allowed namespaces: `IntoChat.Modules.AI.Memory`, `IntoChat.Modules.Flutter.Conversations`, `IntoChat.Modules.Microsoft.GitHub`, `IntoChat.Modules.Mcp`.
             3. Subscribe to reactive signal streams using NAMED `ct: ct` (`await foreach (var ev in Brain.On<SignalType>(ct: ct))`).
             4. Never use `System.IO.File`, `HttpClient`, `Process`, or `Environment.Exit`.
             Respond ONLY with a single raw JSON object (no markdown fences):

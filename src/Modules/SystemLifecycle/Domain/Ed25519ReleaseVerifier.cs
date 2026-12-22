@@ -1,4 +1,4 @@
-using IntoChat.OS.Contracts.Platform;
+using IntoChat.Contracts.Platform;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;

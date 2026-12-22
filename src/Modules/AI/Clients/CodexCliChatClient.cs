@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Agents;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Clients;
+namespace IntoChat.Modules.AI.Clients;
 
 internal sealed class CodexCliChatClient(
     string modelId = CodexCliChatClient.DefaultModelId,

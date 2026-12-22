@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Mesh;
-using IntoChat.OS.Rules;
+using IntoChat.Capabilities.Mesh;
+using IntoChat.Rules;
 using IntoChat.Mesh;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Devices.Link;
-using IntoChat.OS.Modules.Infrastructure.Cloud;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Devices.Link;
+using IntoChat.Modules.Infrastructure.Cloud;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed partial class DevicesSettingsDomain
 {

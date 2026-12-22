@@ -1,7 +1,7 @@
 using System.Text.Json;
-using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.Modules.Apps.Trace;
 
-namespace IntoChat.OS.Apps.Creator;
+namespace IntoChat.Apps.Creator;
 
 public static class TraceFold
 {

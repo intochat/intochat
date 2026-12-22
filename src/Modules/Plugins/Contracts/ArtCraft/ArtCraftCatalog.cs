@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 [Flags]
 public enum ArtCraftCapabilities

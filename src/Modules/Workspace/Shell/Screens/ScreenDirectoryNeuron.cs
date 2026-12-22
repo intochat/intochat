@@ -1,20 +1,20 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Errors;
-using IntoChat.OS.State;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Flutter.Views;
+using IntoChat.Confirmation;
+using IntoChat.Contracts;
+using IntoChat.Errors;
+using IntoChat.State;
+using IntoChat.UI;
+using IntoChat.Units;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Apps.Approvals;
+using IntoChat.Modules.Flutter.Views;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 [Neuron(IScreenDirectory.TypeName, State = "screens")]
-[IntoChat.OS.Access.OwnerSurface]
+[IntoChat.Access.OwnerSurface]
 internal sealed partial class ScreenDirectoryNeuron(
     INeuronProxies? proxies = null,
     ILogger<ScreenDirectoryNeuron>? logger = null,

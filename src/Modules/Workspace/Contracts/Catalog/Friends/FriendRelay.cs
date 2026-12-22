@@ -1,8 +1,8 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
+using IntoChat.Access;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public static class FriendRelay
 {

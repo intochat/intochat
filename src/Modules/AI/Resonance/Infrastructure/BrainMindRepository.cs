@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance.Domain;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance.Domain;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Infrastructure;
+namespace IntoChat.Modules.AI.Resonance.Infrastructure;
 
 internal sealed class BrainMindRepository(
     IBrainVectorStore? vectorStore = null,

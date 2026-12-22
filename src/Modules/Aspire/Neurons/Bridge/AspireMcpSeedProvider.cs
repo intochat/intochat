@@ -1,4 +1,4 @@
-using IntoChat.OS.Modules.Mcp;
+using IntoChat.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Bridge;

@@ -1,10 +1,10 @@
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Graph;
+using IntoChat.Graph;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static partial class KnotSourceTeacherDistiller
 {

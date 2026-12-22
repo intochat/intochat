@@ -1,12 +1,12 @@
-using IntoChat.OS.Modules.AI.Calls.Application;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Voice;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.AI.Calls.Application;
+using IntoChat.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Voice;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal static partial class CallSummaryRecorder
 {
@@ -40,7 +40,7 @@ internal static partial class CallSummaryRecorder
     private static async Task<string> ResolveAssistantNameAsync(IConversation conversation)
     {
         var view = await conversation.Read().ConfigureAwait(false);
-        var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Assistant)?.Sender?.DisplayName;
+        var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is IntoChat.Modules.Flutter.Conversations.Participant.Assistant)?.Sender?.DisplayName;
         return string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent;
     }
 

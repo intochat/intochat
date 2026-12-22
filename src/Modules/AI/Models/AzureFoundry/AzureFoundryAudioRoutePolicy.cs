@@ -1,6 +1,6 @@
 using System.ClientModel.Primitives;
 
-namespace IntoChat.OS.Modules.AI.Models.AzureFoundry;
+namespace IntoChat.Modules.AI.Models.AzureFoundry;
 
 internal sealed class AzureFoundryAudioRoutePolicy(
     Uri baseEndpoint,

@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Security;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal delegate Task<HostProcessResult> DevBoxProcessRunner(
     string executable, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, TimeSpan timeout, CancellationToken ct);

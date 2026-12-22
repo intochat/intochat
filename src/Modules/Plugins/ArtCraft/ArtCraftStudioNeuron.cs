@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.Tools;
+using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 [Neuron("artcraft.studio")]
 internal sealed class ArtCraftStudioNeuron : Neuron, IArtCraftStudio

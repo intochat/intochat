@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 using OpenAI.Realtime;
 using RealtimeSessionOptions = Microsoft.Extensions.AI.RealtimeSessionOptions;
 
-namespace IntoChat.OS.Modules.AI.Voice;
+namespace IntoChat.Modules.AI.Voice;
 
 internal sealed class NativeOpenAiRealtimeSession(
     RealtimeSessionClient sessionClient,

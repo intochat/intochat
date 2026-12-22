@@ -1,14 +1,14 @@
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Devices;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using static IntoChat.OS.Modules.AI.Models.ModelPolicyTables;
+using static IntoChat.Modules.AI.Models.ModelPolicyTables;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal static partial class ModelDecisionPolicy
 {

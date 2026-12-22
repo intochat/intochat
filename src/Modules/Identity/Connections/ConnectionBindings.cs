@@ -1,19 +1,19 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Components;
-using IntoChat.OS.Host.Http.OAuth;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Grants;
-using IntoChat.OS.Modules.Identity.Integrations;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Components;
+using IntoChat.Host.Http.OAuth;
+using IntoChat.Host.Orleans;
+using IntoChat.Modules.Identity.Contracts.Accounts;
+using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Integrations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Identity.Connections;
+namespace IntoChat.Modules.Identity.Connections;
 
 internal sealed class ConnectionBindings(
     AuthorityNeurons neurons,

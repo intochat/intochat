@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Rules;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Rules;
 
-namespace IntoChat.OS.Modules.Workspace.DevBox;
+namespace IntoChat.Modules.Workspace.DevBox;
 
 internal sealed record DevBoxPlacementStickyRule(DevBoxPlacement Current, DevBoxSpec? Requested) : Rule("devbox.placement.sticky")
 {

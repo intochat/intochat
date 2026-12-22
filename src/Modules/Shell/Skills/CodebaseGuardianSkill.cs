@@ -1,7 +1,7 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Resonance;
 
-namespace IntoChat.OS.Apps.Skills;
+namespace IntoChat.Apps.Skills;
 
 internal static class CodebaseGuardianSkill
 {
@@ -52,7 +52,7 @@ internal static class CodebaseGuardianSkill
             "skill:intochat/codebase-guardian",
             "skill:codebase-guardian",
             "Codebase Guardian idiom",
-            ExtraUsings: "using System.Linq;\nusing IntoChat.OS.Modules.AI.Entities;\nusing IntoChat.OS.Modules.AI.Perception;",
+            ExtraUsings: "using System.Linq;\nusing IntoChat.Modules.AI.Entities;\nusing IntoChat.Modules.AI.Perception;",
             Preamble: "var perception = await Brain.Get<IEntityPerception>().InspectCodeTaskAsync(\"/work\", contextText, ct);\nstimulus = stimulus with { FeatureVector = perception.Vector, VectorRepresentation = perception.Representation };",
             ExtraTiedKnotExpr: "\"entity:docs\""))),
         new("guardian/pr-diff-review", DecisionGateBehaviorTemplate.Render(new DecisionGateScriptSpec(
@@ -63,7 +63,7 @@ internal static class CodebaseGuardianSkill
             "skill:intochat/codebase-guardian",
             "skill:codebase-guardian",
             "Codebase Guardian review",
-            ExtraUsings: "using IntoChat.OS.Modules.AI.Entities;\nusing IntoChat.OS.Modules.AI.Perception;\nusing IntoChat.OS.Modules.Workspace.Entities;",
+            ExtraUsings: "using IntoChat.Modules.AI.Entities;\nusing IntoChat.Modules.AI.Perception;\nusing IntoChat.Modules.Workspace.Entities;",
             Preamble: "var diff = await Brain.Get<ISourceControlEntity>().ReadDiffAsync(contextText, ct);\ncontextText = string.IsNullOrWhiteSpace(diff) ? contextText : $\"{contextText}\\n{diff}\";\nvar perception = await Brain.Get<IEntityPerception>().InspectCodeTaskAsync(\"/work\", contextText, ct);\nstimulus = stimulus with { FeatureVector = perception.Vector, VectorRepresentation = perception.Representation };",
             ExtraTiedKnotExpr: "\"entity:vcs\""))),
     ];

@@ -1,8 +1,8 @@
 using System.IO.Compression;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+namespace IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
 internal abstract class LlamaCppProcessHost : IDisposable, IAsyncDisposable
 {

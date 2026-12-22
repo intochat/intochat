@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.Linear.Signals;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.Linear.Signals;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 [Neuron(LinearKeys.IssueNeuronType, State = "linear-issue")]
 internal sealed class LinearIssueNeuron(ILogger<LinearIssueNeuron>? logger = null) : Neuron<LinearIssueState>, ILinearIssue, ILinearIssueSync

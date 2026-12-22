@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.Time;
+namespace IntoChat.Modules.Time;
 
 public static class TimeHosting
 {

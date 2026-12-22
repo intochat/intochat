@@ -1,15 +1,15 @@
-using IntoChat.OS.Capabilities.Connections.Catalog;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.Capabilities.Connections.Catalog;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Flutter.Compute;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed partial class ModelsSettingsDomain
 {

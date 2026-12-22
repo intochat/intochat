@@ -1,18 +1,18 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Passenger;
-using IntoChat.OS.Modules.Workspace.Entities;
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Session;
+using IntoChat.Modules.Passenger;
+using IntoChat.Modules.Workspace.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Workspace.Session;
+namespace IntoChat.Modules.Workspace.Session;
 
 internal static class CodebaseSessionCollaboration
 {

@@ -1,21 +1,21 @@
 using System.Text.Json;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts.Decisions;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.AI.Decisions;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Access;
+using IntoChat.Contracts.Decisions;
+using IntoChat.State;
+using IntoChat.Modules.AI.Decisions;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.DevBox;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [GenerateSerializer, Alias("apps.skill-overlay-record")]
 internal sealed record SkillOverlayRecord(

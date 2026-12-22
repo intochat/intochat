@@ -1,11 +1,11 @@
 using System.Threading.Channels;
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogger<DeviceInstaller>? logger = null) : IHostedService, IDisposable
 {

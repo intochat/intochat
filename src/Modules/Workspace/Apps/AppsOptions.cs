@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.Options;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public sealed class AppsOptions : IModuleOptions
 {

@@ -1,12 +1,12 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Runtime;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.Kernel;
+using IntoChat.Runtime;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.store")]
 [OwnerSurface]
@@ -15,7 +15,7 @@ internal sealed partial class AppStoreNeuron(
     AppInstaller installer,
     ILogger<AppStoreNeuron> logger,
     INeuronProxies proxies,
-    IBrainObserver observer) : IntoChat.OS.Neurons.Neuron, IAppStore
+    IBrainObserver observer) : IntoChat.Neurons.Neuron, IAppStore
 {
     private static readonly string[] Featured = ["gmail", "salesforce"];
     private string Scope => Id.Brain.Value;

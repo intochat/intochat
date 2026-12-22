@@ -1,6 +1,6 @@
-using IntoChat.OS.Host.Boot;
+using IntoChat.Host.Boot;
 
-namespace IntoChat.OS.Host.Custody;
+namespace IntoChat.Host.Custody;
 
 public static class StorageEncryptionVerifier
 {

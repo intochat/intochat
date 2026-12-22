@@ -1,6 +1,6 @@
 using DigitalBrain;
 
-namespace IntoChat.OS.Modules.Flutter.Conversations;
+namespace IntoChat.Modules.Flutter.Conversations;
 
 [Signal("conversation.changed")]
 public sealed record ConversationChanged(ConversationId Id, long Revision) : Signal

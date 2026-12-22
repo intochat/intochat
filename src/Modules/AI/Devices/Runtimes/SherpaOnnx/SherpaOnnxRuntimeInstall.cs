@@ -1,9 +1,9 @@
 using System.Threading.Channels;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 internal sealed partial class SherpaOnnxRuntime
 {

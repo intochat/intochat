@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting" />
+    <PackageReference Include="Aspire.Hosting.Testing" />
+    <PackageReference Include="Aspire.Hosting.Yarp" />
+    <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/IntoChat.AppHost/IntoChat.AppHost.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
+    <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
+  </ItemGroup>
+</Project>

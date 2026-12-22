@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules;
+using IntoChat.Modules;
 
-namespace IntoChat.OS.Modules.Identity;
+namespace IntoChat.Modules.Identity;
 
 [Module(Id)]
 public sealed partial class IdentityModule : IModule

@@ -1,13 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Infrastructure.Cloud;
-using IntoChat.OS.Modules.Infrastructure.Qdrant;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.OS.Modules.Microsoft.Windows;
-using IntoChat.OS.Modules.Notifications;
+using IntoChat.Modules.Infrastructure.Cloud;
+using IntoChat.Modules.Infrastructure.Qdrant;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Modules.Microsoft.Windows;
+using IntoChat.Modules.Notifications;
 using IntoChat.Sdk;
 
-namespace IntoChat.OS.Modules
+namespace IntoChat.Modules
 {
     [JsonSourceGenerationOptions(
         PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -56,7 +56,7 @@ namespace IntoChat.OS.Modules
     internal sealed partial class InfrastructureJsonContext : JsonSerializerContext;
 }
 
-namespace IntoChat.OS.Modules.Infrastructure.Qdrant
+namespace IntoChat.Modules.Infrastructure.Qdrant
 {
     internal sealed record QdrantCreateCollectionRequest([property: JsonPropertyName("vectors")] QdrantVectorParams Vectors);
 

@@ -1,13 +1,13 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Modules.Apps.Rules;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Units;
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.Host.Kernel;
+using IntoChat.Modules.Apps.Rules;
+using IntoChat.Rules;
+using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class AppLifecycleService(
     TimeProvider clock,

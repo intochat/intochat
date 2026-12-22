@@ -1,12 +1,12 @@
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Capabilities.Connections.Requests;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.Mcp;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Capabilities.Connections.Requests;
+using IntoChat.UI.Commands;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Modules.Identity.Contracts.Connections;
+using IntoChat.Modules.Mcp;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed partial class ConnectionsConnectHelper
 {

@@ -1,9 +1,9 @@
 using System.IO.Compression;
 using System.Text;
-using IntoChat.OS.Capabilities.Storage.Confinement;
-using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.Capabilities.Storage.Confinement;
+using IntoChat.Modules.Apps.Scripts;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed record AppPackageImportResult(
     bool Succeeded,

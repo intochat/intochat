@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Host.Devices;
+namespace IntoChat.Host.Devices;
 
 public interface IHardwareProbe
 {

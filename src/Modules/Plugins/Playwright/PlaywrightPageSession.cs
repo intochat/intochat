@@ -1,10 +1,10 @@
 using System.Text.Json;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PlaywrightSdk = Microsoft.Playwright;
 
-namespace IntoChat.OS.Modules.Microsoft.Playwright;
+namespace IntoChat.Modules.Microsoft.Playwright;
 
 internal sealed partial class PlaywrightPageSession(
     PlaywrightSdk.IPlaywright driver,

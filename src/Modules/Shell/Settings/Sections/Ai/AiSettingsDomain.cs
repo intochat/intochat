@@ -1,19 +1,19 @@
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Machine;
-using IntoChat.OS.Rules;
-using IntoChat.OS.UI.Commands;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Connections;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Machine;
+using IntoChat.Rules;
+using IntoChat.UI.Commands;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.AI.Connections;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Flutter.Compute;
+using IntoChat.Modules.Identity.Contracts.Connections;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed partial class ModelsSettingsDomain(
     MachineId? machineId = null,
@@ -200,7 +200,7 @@ public sealed partial class ModelsSettingsDomain(
     {
         try
         {
-            var key = IntoChat.OS.Capabilities.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
+            var key = IntoChat.Capabilities.Connections.ConnectionKeys.For(brain.Value, IInferenceConnection.ConnectorId, slug);
             if (secretRef is not null && secretBinder is not null) { await secretBinder.BindBearerEndpointAsync(brain, IInferenceConnection.ConnectorId, key, url, displayTitle, secretRef, probe: true); }
             else { await turn.Brain.Get<IInferenceConnection>(IInferenceConnection.NeuronIdOf(brain, slug)).ConfigureNode(new InferenceNodeConfig(url, displayTitle, InferenceNodeKind.RemoteCluster)); }
 

@@ -1,14 +1,14 @@
-using IntoChat.OS.Rules;
+using IntoChat.Rules;
 using IntoChat.ComputeFabric;
 using IntoChat.Mesh;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Link;
-using IntoChat.OS.Modules.Identity.Contracts.Devices;
-using IntoChat.OS.Modules.Infrastructure.Cloud;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Link;
+using IntoChat.Modules.Identity.Contracts.Devices;
+using IntoChat.Modules.Infrastructure.Cloud;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings.Sections;
+namespace IntoChat.Apps.Settings.Sections;
 
 public sealed partial class DevicesSettingsDomain(
     IConfiguration? configuration = null,

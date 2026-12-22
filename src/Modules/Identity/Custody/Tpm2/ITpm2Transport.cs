@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace IntoChat.OS.Host.Custody.Tpm2;
+namespace IntoChat.Host.Custody.Tpm2;
 
 public enum Tpm2DiagnosticCode
 {

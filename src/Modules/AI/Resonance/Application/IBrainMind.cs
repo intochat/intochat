@@ -1,11 +1,11 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Graph;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal interface IBrainMind
 {

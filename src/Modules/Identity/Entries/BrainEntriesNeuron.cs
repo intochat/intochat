@@ -1,13 +1,13 @@
 using System.Text;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Connections.Connectors;
-using IntoChat.OS.Capabilities.Connections.Sealing;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.Access;
+using IntoChat.Capabilities.Connections.Connectors;
+using IntoChat.Capabilities.Connections.Sealing;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Host.Configuration;
+using IntoChat.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Identity.Entries;
+namespace IntoChat.Modules.Identity.Entries;
 
 [GenerateSerializer, Alias("brain.entry")]
 internal sealed record StoredEntry(

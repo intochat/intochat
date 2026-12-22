@@ -2,9 +2,9 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using IntoChat.OS.Capabilities.Http;
+using IntoChat.Capabilities.Http;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public sealed class CloudflaredBinary(IEgress egress, string directory)
 {

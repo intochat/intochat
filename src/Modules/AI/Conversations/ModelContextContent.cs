@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 internal static class ModelContextContent
 {

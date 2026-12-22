@@ -1,4 +1,4 @@
-namespace IntoChat.OS.Contracts.Decisions;
+namespace IntoChat.Contracts.Decisions;
 
 public sealed record DecisionTrainingCase(string Action, float[] Features, double OutcomeScore, VectorTag? Tag = null);
 

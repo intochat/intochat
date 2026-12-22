@@ -1,9 +1,9 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections;
-using IntoChat.OS.Modules.Postgres.Tables;
-using IntoChat.OS.Neurons;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections;
+using IntoChat.Modules.Postgres.Tables;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Postgres;
+namespace IntoChat.Modules.Postgres;
 
 [GenerateSerializer, Alias("postgres.connection-state")]
 internal sealed record PostgresConnectionState : ConnectionState;

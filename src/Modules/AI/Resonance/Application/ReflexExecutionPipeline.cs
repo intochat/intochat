@@ -1,14 +1,14 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Tools;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Sandbox.Wire;
+using IntoChat.Access;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Application;
+namespace IntoChat.Modules.AI.Resonance.Application;
 
 internal static class ReflexExecutionPipeline
 {

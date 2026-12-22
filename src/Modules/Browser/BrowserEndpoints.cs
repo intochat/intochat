@@ -1,10 +1,10 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.AI.Browser.Infrastructure;
+using IntoChat.Modules.AI.Browser.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace IntoChat.OS.Modules.AI.Browser.Presentation;
+namespace IntoChat.Modules.AI.Browser.Presentation;
 
 public static class BrowserEndpoints
 {

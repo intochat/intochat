@@ -1,16 +1,16 @@
 using System.Collections.Frozen;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Capabilities.Connections.Integrations;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Kernel;
-using IntoChat.OS.Modules.Google.Gmail;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Microsoft.Playwright;
+using IntoChat.Brains;
+using IntoChat.Capabilities.Connections.Integrations;
+using IntoChat.Contracts;
+using IntoChat.Host.Orleans;
+using IntoChat.Kernel;
+using IntoChat.Modules.Google.Gmail;
+using IntoChat.Modules.Mcp;
+using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Tools;
+namespace IntoChat.Modules.Tools;
 
 public sealed partial class ToolCapabilitySource(
     IBrainObserver kernel,

@@ -1,14 +1,14 @@
 using System.ComponentModel;
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Access;
+using IntoChat.Brains;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.Agents.Tools;
+namespace IntoChat.Modules.AI.Agents.Tools;
 
 internal static partial class ArtCraftStudioTools
 {

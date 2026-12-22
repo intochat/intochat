@@ -1,12 +1,12 @@
 using DigitalBrain;
-using IntoChat.OS.Host.Custody;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.Host.Strategies;
-using IntoChat.OS.Modules.AI.Resonance;
+using IntoChat.Host.Custody;
+using IntoChat.Host.Configuration;
+using IntoChat.Host.Storage;
+using IntoChat.Host.Strategies;
+using IntoChat.Modules.AI.Resonance;
 using Microsoft.Extensions.Configuration;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static class SkillCliCsrExporter
 {

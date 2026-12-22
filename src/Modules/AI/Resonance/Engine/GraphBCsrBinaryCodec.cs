@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace IntoChat.OS.Graph;
+namespace IntoChat.Graph;
 
 internal sealed record CsrPersistedTail(
     List<StablePattern> Patterns,

@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Host.Primitives;
+using IntoChat.Host.Primitives;
 
-namespace IntoChat.OS.Modules.ArtCraft;
+namespace IntoChat.Modules.ArtCraft;
 
 public static class ArtCraftWorkspaceMount
 {

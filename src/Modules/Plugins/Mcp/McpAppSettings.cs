@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Tools;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Tools;
 
-namespace IntoChat.OS.Modules.Mcp;
+namespace IntoChat.Modules.Mcp;
 
 internal static class McpAppSettings
 {

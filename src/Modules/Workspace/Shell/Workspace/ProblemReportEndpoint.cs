@@ -1,9 +1,9 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Runtime;
+using IntoChat.Brains;
+using IntoChat.Modules.Apps;
+using IntoChat.Runtime;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.OS.Modules.Flutter.Workspace;
+namespace IntoChat.Modules.Flutter.Workspace;
 
 internal static class ProblemReportEndpoint
 {

@@ -1,7 +1,7 @@
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Venn;
+namespace IntoChat.Modules.AI.Venn;
 
 [GenerateSerializer, Alias("ai.venn.precedent")]
 public sealed record VennPrecedent(

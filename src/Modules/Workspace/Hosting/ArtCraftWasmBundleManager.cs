@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.Capabilities.Http;
+using IntoChat.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public enum WasmBundleStatus
 {
@@ -30,7 +30,7 @@ public static partial class ArtCraftWasmBundleManager
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return !string.IsNullOrWhiteSpace(localAppData)
             && !localAppData.Replace('\\', '/').StartsWith("/workspaces/", StringComparison.OrdinalIgnoreCase)
-            ? Path.Combine(localAppData, "IntoChat.OS", "artcraft-web")
+            ? Path.Combine(localAppData, "IntoChat", "artcraft-web")
             : Path.Combine(Path.GetTempPath(), "intochat-artcraft-web");
     }
 

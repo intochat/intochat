@@ -1,11 +1,11 @@
-using IntoChat.OS.Modules;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
 using IntoChat.ComputeFabric.Domain;
-using IntoChat.OS.Host.Custody.PinVault;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.OciEngine;
-using IntoChat.OS.Host.Strategies;
+using IntoChat.Host.Custody.PinVault;
+using IntoChat.Host.Execution;
+using IntoChat.Host.OciEngine;
+using IntoChat.Host.Strategies;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -85,8 +85,8 @@ public sealed partial class CiRunnersModule : IModule
         services.TryAddSingleton(sp => new PinVaultProvisioner(
             sp.GetService<IConfiguration>() ?? configuration,
             sp.GetService<IPinVaultOuterEnvStrategy>(),
-            sp.GetService<IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.IPinVaultStatusReader>() ?? sp.GetService<PinVaultStatusReader>()));
-        services.TryAddSingleton<IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.IPinVaultProvisioner>(static sp => sp.GetRequiredService<PinVaultProvisioner>());
+            sp.GetService<IntoChat.Modules.Infrastructure.Secrets.Contracts.IPinVaultStatusReader>() ?? sp.GetService<PinVaultStatusReader>()));
+        services.TryAddSingleton<IntoChat.Modules.Infrastructure.Secrets.Contracts.IPinVaultProvisioner>(static sp => sp.GetRequiredService<PinVaultProvisioner>());
     }
 
     private static CiRunnerControlClient CreateControlClient(IServiceProvider sp, IConfiguration fallbackConfig)

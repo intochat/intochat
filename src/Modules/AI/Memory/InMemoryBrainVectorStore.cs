@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
-using IntoChat.OS.Graph;
-using IntoChat.OS.State;
+using IntoChat.Graph;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed class InMemoryBrainVectorStore(ProcrustesCompassAligner aligner) : IBrainVectorStore
 {

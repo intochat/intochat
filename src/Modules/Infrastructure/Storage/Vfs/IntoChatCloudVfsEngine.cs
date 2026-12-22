@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using IntoChat.Mesh;
-using IntoChat.OS.Capabilities.Storage;
-using IntoChat.OS.Modules.LocalDisk;
-using IntoChat.OS.Operations;
+using IntoChat.Capabilities.Storage;
+using IntoChat.Modules.LocalDisk;
+using IntoChat.Operations;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Infrastructure.Cloud.Vfs;
+namespace IntoChat.Modules.Infrastructure.Cloud.Vfs;
 
 public interface ICloudVfsBackendResolver
 {

@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Text;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 [GenerateSerializer, Alias("ai.working-memory.section")]
 public enum WorkingMemorySection { ActiveThreads = 0, EnvironmentNotes = 1, PendingDecisions = 2 }

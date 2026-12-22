@@ -1,8 +1,8 @@
-using IntoChat.OS.Graph;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Graph;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.Behaviors;
 
-namespace IntoChat.OS.Modules.AI.Resonance.Domain;
+namespace IntoChat.Modules.AI.Resonance.Domain;
 
 internal static class BrainMindObservationService
 {

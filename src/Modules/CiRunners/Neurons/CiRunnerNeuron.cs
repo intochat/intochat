@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
-using IntoChat.OS.Host.Custody.PinVault;
-using IntoChat.OS.Host.OciEngine;
+using IntoChat.Access;
+using IntoChat.Neurons;
+using IntoChat.State;
+using IntoChat.Host.Custody.PinVault;
+using IntoChat.Host.OciEngine;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 

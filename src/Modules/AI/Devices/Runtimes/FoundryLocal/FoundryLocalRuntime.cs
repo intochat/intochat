@@ -1,13 +1,13 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
+using IntoChat.Host.Devices;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices.Runtimes.FoundryLocal;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.Modules.Devices;
 
 internal sealed partial class FoundryLocalRuntime(
     FoundryLocalHost host,

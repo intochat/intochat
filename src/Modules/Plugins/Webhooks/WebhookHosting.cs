@@ -1,7 +1,7 @@
-using IntoChat.OS.Capabilities.Http;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Host.Http.Webhooks;
-using IntoChat.OS.Host.ServiceDefaults;
+using IntoChat.Capabilities.Http;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Host.Http.Webhooks;
+using IntoChat.Host.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Host.Webhooks;
+namespace IntoChat.Host.Webhooks;
 
 public static class WebhookHosting
 {

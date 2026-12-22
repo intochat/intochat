@@ -1,4 +1,4 @@
-# Template cask: version, channel, and SHA-256 digests are populated during release packaging (IntoChat.OS.AppHost).
+# Template cask: version, channel, and SHA-256 digests are populated during release packaging (IntoChat.AppHost).
 cask "intochat" do
   arch arm: "arm64", intel: "x64"
 
@@ -23,7 +23,7 @@ cask "intochat" do
   end
 
   uninstall quit:   "io.intochat.os",
-            signal: ["TERM", "IntoChat.OS.Kernel"]
+            signal: ["TERM", "IntoChat.Kernel"]
 
   zap trash: [
     "~/.intochat/logs",

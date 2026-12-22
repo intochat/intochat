@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace IntoChat.OS.Host.Custody.StrongBox;
+namespace IntoChat.Host.Custody.StrongBox;
 
 public enum KeymintSecurityLevel
 {

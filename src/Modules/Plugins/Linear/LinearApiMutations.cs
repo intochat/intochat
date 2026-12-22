@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Plugins;
+using IntoChat.Modules.Plugins;
 
-namespace IntoChat.OS.Modules.Linear;
+namespace IntoChat.Modules.Linear;
 
 internal sealed partial class LinearApi
 {

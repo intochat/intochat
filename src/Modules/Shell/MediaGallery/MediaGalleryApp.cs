@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
+using IntoChat.Access;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using static IntoChat.OS.UI.Kit;
+using static IntoChat.UI.Kit;
 
-namespace IntoChat.OS.Apps.MediaGallery;
+namespace IntoChat.Apps.MediaGallery;
 
 [Neuron("app.media"), OwnerSurface]
 [Screen("app.media", Title = "Gallery", Icon = "image", Category = "Workspace", Launch = AppLaunch.Maximized)]

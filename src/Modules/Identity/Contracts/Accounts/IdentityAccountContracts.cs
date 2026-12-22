@@ -1,7 +1,7 @@
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
+using IntoChat.Brains;
+using IntoChat.Modules.Identity.Contracts.Grants;
 
-namespace IntoChat.OS.Modules.Identity.Contracts.Accounts;
+namespace IntoChat.Modules.Identity.Contracts.Accounts;
 
 public static class ActingApp
 {

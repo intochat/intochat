@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Calls.Domain;
+using IntoChat.Modules.AI.Calls.Domain;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal static class CallRoomState
 {

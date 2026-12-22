@@ -1,12 +1,12 @@
 using System.ClientModel;
-using IntoChat.OS.Brains;
-using IntoChat.OS.Modules.AI.Clients;
-using IntoChat.OS.Modules.AI.Connections;
+using IntoChat.Brains;
+using IntoChat.Modules.AI.Clients;
+using IntoChat.Modules.AI.Connections;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using OpenAI;
 
-namespace IntoChat.OS.Modules.AI.Models;
+namespace IntoChat.Modules.AI.Models;
 
 internal sealed partial class ProviderClientBuilder
 {

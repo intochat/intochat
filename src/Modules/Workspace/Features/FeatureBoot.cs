@@ -1,18 +1,18 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Orleans;
-using IntoChat.OS.Host.Kernel;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Signals;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Orleans;
+using IntoChat.Host.Kernel;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Apps.Signals;
+using IntoChat.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.reconciler")]
 internal sealed class FeatureReconciler(
@@ -23,7 +23,7 @@ internal sealed class FeatureReconciler(
     ICapabilityBroker? directory = null,
     IHostApplicationLifetime? lifetime = null,
     IServiceProvider? services = null)
-    : IntoChat.OS.Neurons.Neuron, IFeatureReconciler
+    : IntoChat.Neurons.Neuron, IFeatureReconciler
 {
     public async Task Reconcile(CancellationToken ct = default)
     {
@@ -65,8 +65,8 @@ internal sealed class FeatureReconciler(
         {
             using var kernelScope = services.GetService<EdgeAuthority>()?.EnterKernel(Id.Brain);
             var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
-            Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
-                ? skillId => Brain.Get<IntoChat.OS.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
+            Func<string, IntoChat.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+                ? skillId => Brain.Get<IntoChat.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
                 : null;
             await seeder.EnsureMountedAsync(host, token, skillResolver).ConfigureAwait(true);
         }

@@ -1,10 +1,10 @@
-using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
+using IntoChat.Host.Devices;
+using IntoChat.Host.Execution;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Devices;
+using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
 
-namespace IntoChat.OS.Modules.AI.Onboarding;
+namespace IntoChat.Modules.AI.Onboarding;
 
 public sealed record DetectedSubscriptionDto(
     string ProviderId,

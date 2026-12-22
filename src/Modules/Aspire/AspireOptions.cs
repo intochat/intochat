@@ -1,4 +1,4 @@
-using IntoChat.OS.Modules.Options;
+using IntoChat.Modules.Options;
 
 namespace IntoChat.Aspire;
 

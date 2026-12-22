@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Capabilities.Identity.Model;
-using IntoChat.OS.Neurons;
+using IntoChat.Access;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Capabilities.Identity.Model;
+using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Host.Directory;
+namespace IntoChat.Host.Directory;
 
 [Neuron(IDirectory.Type)]
 public sealed class DirectoryNeuron(ILogger<DirectoryNeuron> logger, TimeProvider? clock = null, IDirectoryChangeObserver? observer = null) : Neuron<DirectoryState>, IDirectory

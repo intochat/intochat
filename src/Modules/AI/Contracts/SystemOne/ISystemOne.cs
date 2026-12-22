@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Modules.AI.SystemOne
+namespace IntoChat.Modules.AI.SystemOne
 {
     [NeuronAlias("ai.systemone"), DefaultNeuronType("ai.systemone")]
     public interface ISystemOne
@@ -34,7 +34,7 @@ namespace IntoChat.OS.Modules.AI.SystemOne
     }
 }
 
-namespace IntoChat.OS.Modules.AI.SystemOne.Signals
+namespace IntoChat.Modules.AI.SystemOne.Signals
 {
     [Signal("ai.systemone-decided")]
     public sealed record SystemOneDecided(string RequestSummary, Dictionary<string, SystemOneAnswer> Answers, double Confidence) : Signal;

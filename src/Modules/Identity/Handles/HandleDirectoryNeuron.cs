@@ -1,7 +1,7 @@
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
-using IntoChat.OS.Neurons;
+using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Neurons;
 
-namespace IntoChat.OS.Modules.Identity.Handles;
+namespace IntoChat.Modules.Identity.Handles;
 
 [Neuron(IHandleDirectory.TypeName)]
 public sealed class HandleDirectoryNeuron : Neuron<HandleState>, IHandleDirectory
@@ -33,7 +33,7 @@ public sealed class HandleDirectoryNeuron : Neuron<HandleState>, IHandleDirector
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         if (Context.Caller is { } caller
-            && caller.Actor is not IntoChat.OS.Access.Actor.Kernel
+            && caller.Actor is not IntoChat.Access.Actor.Kernel
             && !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal))
         {
             throw new UnauthorizedAccessException(

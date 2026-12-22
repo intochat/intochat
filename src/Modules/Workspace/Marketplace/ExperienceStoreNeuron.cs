@@ -1,16 +1,16 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.State;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Installations;
-using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Behaviors;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.State;
+using IntoChat.UI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Installations;
+using IntoChat.Modules.Apps.Scripts;
+using IntoChat.Modules.Behaviors;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [Neuron("apps.experiences")]
 [OwnerSurface]

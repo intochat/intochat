@@ -1,13 +1,13 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Attachments;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.State;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI;
+using IntoChat.Neurons;
+using IntoChat.State;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI;
+namespace IntoChat.Modules.AI;
 
 [Neuron("ai.personal-memory", State = "personal-memory-catalog")]
 internal sealed partial class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>, IPersonalMemory

@@ -1,9 +1,9 @@
-using IntoChat.OS.Capabilities.Connections.Integrations;
+using IntoChat.Capabilities.Connections.Integrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-namespace IntoChat.OS.Modules.Tools;
+namespace IntoChat.Modules.Tools;
 
 public static class ToolsHosting
 {

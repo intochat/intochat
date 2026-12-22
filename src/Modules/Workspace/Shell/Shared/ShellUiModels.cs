@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
-using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Modules.Flutter.Compute;
+using IntoChat.Modules.Flutter.Workspace;
 
-namespace IntoChat.OS.Modules.Flutter;
+namespace IntoChat.Modules.Flutter;
 
 internal sealed record ConnectResponse(
     ViewRef? Root,

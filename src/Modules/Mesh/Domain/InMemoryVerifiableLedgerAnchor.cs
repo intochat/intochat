@@ -11,7 +11,7 @@ public sealed record LedgerAnchorReceipt(
     string AnchorTransactionId,
     DateTimeOffset AnchoredAtUtc);
 
-public sealed class InMemoryVerifiableLedgerAnchor : IntoChat.OS.Host.Strategies.ILedgerAnchorStrategy
+public sealed class InMemoryVerifiableLedgerAnchor : IntoChat.Host.Strategies.ILedgerAnchorStrategy
 {
     private readonly ConcurrentDictionary<string, (string CommitCid, long Epoch, DateTimeOffset AnchoredAt)> _anchors = new(StringComparer.Ordinal);
 

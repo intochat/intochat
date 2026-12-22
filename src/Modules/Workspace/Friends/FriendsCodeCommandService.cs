@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
+using IntoChat.Access;
+using IntoChat.Invocation;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts.Codes;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class FriendsCommandService
 {

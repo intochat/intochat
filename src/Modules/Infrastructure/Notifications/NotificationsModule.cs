@@ -1,14 +1,14 @@
 using System.Reflection;
-using IntoChat.OS.Host.Http.Surface;
-using IntoChat.OS.Modules.Configuration;
-using IntoChat.OS.Modules.Options;
-using IntoChat.OS.State;
+using IntoChat.Host.Http.Surface;
+using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Options;
+using IntoChat.State;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.Notifications;
+namespace IntoChat.Modules.Notifications;
 
 public static class NotificationsHosting
 {
@@ -18,7 +18,7 @@ public static class NotificationsHosting
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        IntoChat.OS.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
+        IntoChat.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
         services.AddOptions<NotificationsOptions>()
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")
             .ValidateOnStart();

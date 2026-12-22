@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Modules.Devices.Voice;
 
-namespace IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
+namespace IntoChat.Modules.Devices.Runtimes.SherpaOnnx;
 
 internal sealed class SileroVoiceActivity : IVoiceActivity
 {

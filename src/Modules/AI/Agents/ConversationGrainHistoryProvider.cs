@@ -1,10 +1,10 @@
-using IntoChat.OS.Modules.AI.Conversations;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Conversations;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
-namespace IntoChat.OS.Modules.AI.Agents;
+namespace IntoChat.Modules.AI.Agents;
 
 /// <summary>
 /// Idiomatic <see cref="ChatHistoryProvider"/> backed by a conversation slice or pre-projected message list.

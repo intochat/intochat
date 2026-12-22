@@ -1,7 +1,7 @@
-using IntoChat.OS.Capabilities.Compute;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Capabilities.Compute;
+using IntoChat.Modules.AI.Models;
 
-namespace IntoChat.OS.Modules.AI.Pricing;
+namespace IntoChat.Modules.AI.Pricing;
 
 internal sealed class ModelPriceList(ModelsDevRegistry? modelsDev = null) : IPriceList
 {

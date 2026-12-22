@@ -1,9 +1,9 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps.Packages;
+using IntoChat.Access;
+using IntoChat.Modules.AI.Memory;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps.Packages;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 public interface IKnowledgePackager
 {

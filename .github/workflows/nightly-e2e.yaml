@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [master]
     paths:
-      - 'tests/IntoChat.OS.Tests.Browser/**'
+      - 'tests/IntoChat.Tests.Browser/**'
       - '.github/workflows/nightly-e2e.yaml'
 
 permissions:
@@ -37,7 +37,7 @@ jobs:
         with:
           filters: |
             browser:
-              - 'tests/IntoChat.OS.Tests.Browser/**'
+              - 'tests/IntoChat.Tests.Browser/**'
 
   item-350-browser-e2e:
     name: Item #350 Playwright E2E Journeys
@@ -54,15 +54,15 @@ jobs:
         with:
           flutter: 'true'
 
-      - name: Build IntoChat.OS.Tests.Browser
-        run: dotnet build tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj -c Release -p:TreatWarningsAsErrors=true
+      - name: Build IntoChat.Tests.Browser
+        run: dotnet build tests/IntoChat.Tests.Browser/IntoChat.Tests.Browser.csproj -c Release -p:TreatWarningsAsErrors=true
 
       - name: Install Playwright Chromium
-        run: pwsh artifacts/bin/IntoChat.OS.Tests.Browser/release/playwright.ps1 install --with-deps chromium
+        run: pwsh artifacts/bin/IntoChat.Tests.Browser/release/playwright.ps1 install --with-deps chromium
 
       - name: Run Playwright Browser E2E Suites (MTP)
         # Executes the full browser test assembly (including Item350UnifiedProductResetBrowserFacts, MasterPlanBrowserGauntletFacts, FirstReleaseAdversarialGauntletFacts, and WeatherNewsZeroTouchMcpBenchmarkFacts) so no *Facts suite is orphaned.
-        run: dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj
+        run: dotnet test --no-build -c Release --project tests/IntoChat.Tests.Browser/IntoChat.Tests.Browser.csproj
 
   sovereign-os-nightly:
     name: Sovereign OS Headless KVM & Two-VM NAT Mesh E2E

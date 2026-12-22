@@ -1,6 +1,6 @@
-using IntoChat.OS.Contracts;
+using IntoChat.Contracts;
 
-namespace IntoChat.OS.Apps;
+namespace IntoChat.Apps;
 
 public abstract class WorkbenchScreenBase<TState> : AggregateScreen<TState>
     where TState : class, new()

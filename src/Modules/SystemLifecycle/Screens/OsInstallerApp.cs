@@ -1,8 +1,8 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Confirmation;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
+using IntoChat.Access;
+using IntoChat.Confirmation;
+using IntoChat.Neurons;
+using IntoChat.Modules.Apps;
+using IntoChat.UI;
 using IntoChat.SystemLifecycle.Domain;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -1,19 +1,19 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Components;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.State;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Modules.Identity.Contracts.Codes;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
-using IntoChat.OS.Modules.Identity.Contracts.Keys;
+using IntoChat.Access;
+using IntoChat.Components;
+using IntoChat.Contracts;
+using IntoChat.Invocation;
+using IntoChat.State;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Modules.Identity.Contracts.Codes;
+using IntoChat.Modules.Identity.Contracts.Handles;
+using IntoChat.Modules.Identity.Contracts.Keys;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 [ExportableState]
 internal sealed class FriendsRecord

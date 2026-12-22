@@ -1,9 +1,9 @@
-using IntoChat.OS.Modules.Devices.Voice;
+using IntoChat.Modules.Devices.Voice;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+namespace IntoChat.Modules.AI.Calls.Infrastructure;
 
 internal interface ICallAudioOutput
 {

@@ -1,10 +1,10 @@
 using System.Globalization;
-using IntoChat.OS.Rules;
-using IntoChat.OS.Apps.Settings.Fields;
-using IntoChat.OS.Apps.Settings.Sections;
+using IntoChat.Rules;
+using IntoChat.Apps.Settings.Fields;
+using IntoChat.Apps.Settings.Sections;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.Apps.Settings;
 
 internal interface ISettingsCommandHandler
 {

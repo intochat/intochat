@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using IntoChat.OS.Modules.Infrastructure.Common;
+using IntoChat.Modules.Infrastructure.Common;
 
-namespace IntoChat.OS.Modules.RelateDb;
+namespace IntoChat.Modules.RelateDb;
 
 internal static partial class CypherReadOnlyValidator
 {

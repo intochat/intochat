@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain;
-using IntoChat.OS.State;
+using IntoChat.State;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed class MarketplaceBlobStore(IBrainCasStore? cas = null)
 {

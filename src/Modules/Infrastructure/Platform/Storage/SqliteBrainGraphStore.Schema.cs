@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using IntoChat.OS.Host.Storage;
-using IntoChat.OS.State;
+using IntoChat.Host.Storage;
+using IntoChat.State;
 using Microsoft.Data.Sqlite;
 
-namespace IntoChat.OS.Modules.Infrastructure.Storage;
+namespace IntoChat.Modules.Infrastructure.Storage;
 
 public sealed partial class SqliteBrainGraphStore
 {

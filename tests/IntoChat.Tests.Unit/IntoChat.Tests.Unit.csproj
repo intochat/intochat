@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="DigitalBrain" />
+    <Using Include="IntoChat" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="CsCheck" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/IntoChat.AppHost/IntoChat.AppHost.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Host/IntoChat.Host.csproj" />
+    <ProjectReference Include="../../src/IntoChat.UI/IntoChat.UI.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Sandbox/IntoChat.Sandbox.csproj" />
+    <ProjectReference Include="../../src/IntoChat.SkillVerifier/IntoChat.SkillVerifier.csproj" Aliases="SkillVerifier" />
+    <ProjectReference Include="../../src/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Kernel/IntoChat.Kernel.csproj" />
+    <ProjectReference Include="../../src/Modules/Browser/IntoChat.Modules.Browser.csproj" />
+    <ProjectReference Include="../../src/Modules/AI/Generators/IntoChat.Modules.AI.Generators.csproj" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="../../src/Modules/ComputeFabric/Contracts/IntoChat.Modules.ComputeFabric.Contracts.csproj" />
+    <ProjectReference Include="../../src/IntoChat.Contracts/IntoChat.Contracts.csproj" />
+    <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
+  </ItemGroup>
+</Project>

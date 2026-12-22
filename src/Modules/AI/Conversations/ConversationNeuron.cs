@@ -1,22 +1,22 @@
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities.Secrets;
-using IntoChat.OS.Components;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Context.Signals;
-using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
-using IntoChat.OS.Neurons;
-using IntoChat.OS.UI;
-using IntoChat.OS.Units;
+using IntoChat.Access;
+using IntoChat.Capabilities.Secrets;
+using IntoChat.Components;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Agents.Context.Signals;
+using IntoChat.Modules.AI.Models;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Modules.Identity.Contracts;
+using IntoChat.Neurons;
+using IntoChat.UI;
+using IntoChat.Units;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using ContractState = IntoChat.OS.Modules.Flutter.Conversations.ConversationState;
+using ContractState = IntoChat.Modules.Flutter.Conversations.ConversationState;
 
-namespace IntoChat.OS.Modules.AI.Conversations;
+namespace IntoChat.Modules.AI.Conversations;
 
 [Neuron(IConversation.Type)]
 internal sealed class ConversationNeuron(

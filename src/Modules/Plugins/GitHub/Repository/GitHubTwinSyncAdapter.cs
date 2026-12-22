@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.Modules.Microsoft.GitHub.Webhook;
 
-namespace IntoChat.OS.Modules.Microsoft.GitHub;
+namespace IntoChat.Modules.Microsoft.GitHub;
 
 internal static class GitHubTwinSyncAdapter
 {

@@ -1,15 +1,15 @@
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
-using IntoChat.OS.Graph;
-using IntoChat.OS.Invocation;
-using IntoChat.OS.UI;
-using IntoChat.OS.Modules.AI.Resonance;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Workspace;
+using IntoChat.Access;
+using IntoChat.Contracts;
+using IntoChat.Graph;
+using IntoChat.Invocation;
+using IntoChat.UI;
+using IntoChat.Modules.AI.Resonance;
+using IntoChat.Modules.Apps;
+using IntoChat.Modules.Flutter.Workspace;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Flutter.Screens;
+namespace IntoChat.Modules.Flutter.Screens;
 
 [GenerateSerializer, Alias("ui.dynamic-screen-state")]
 public sealed record DynamicScreenState(

@@ -1,8 +1,8 @@
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Prompts;
-using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.Modules.AI.Agents;
+using IntoChat.Modules.AI.Prompts;
+using IntoChat.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal static partial class ChatWorkspaceDomain
 {
@@ -35,7 +35,7 @@ internal static partial class ChatWorkspaceDomain
         bool isPrivateSoloThread,
         IReadOnlyDictionary<string, Friend> friendsByKey)
     {
-        if (said.Sender is { Kind: IntoChat.OS.UI.SenderKind.Self }) { return true; }
+        if (said.Sender is { Kind: IntoChat.UI.SenderKind.Self }) { return true; }
         if (MatchesAny(authorId, viewerAccount, viewerPrincipal, viewerBrainId)
             || MatchesAny(human.Account.Value, viewerAccount, viewerPrincipal, viewerBrainId))
         {

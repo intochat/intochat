@@ -1,12 +1,12 @@
 using System.Text.Json;
-using IntoChat.OS.Access;
-using IntoChat.OS.Capabilities;
-using IntoChat.OS.Capabilities.Identity;
-using IntoChat.OS.Host.Kernel;
+using IntoChat.Access;
+using IntoChat.Capabilities;
+using IntoChat.Capabilities.Identity;
+using IntoChat.Host.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Modules.Apps;
+namespace IntoChat.Modules.Apps;
 
 internal sealed partial class AppSandboxDeployer(
     IServiceProvider? services,

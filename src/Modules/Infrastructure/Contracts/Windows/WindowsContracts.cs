@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using DigitalBrain;
-using IntoChat.OS.Access;
-using IntoChat.OS.Contracts;
+using IntoChat.Access;
+using IntoChat.Contracts;
 using IntoChat.Sdk;
 
-namespace IntoChat.OS.Modules.Microsoft.Windows;
+namespace IntoChat.Modules.Microsoft.Windows;
 
 [NeuronAlias("windows.console"), DefaultNeuronType("windows.console")]
 public interface IConsole

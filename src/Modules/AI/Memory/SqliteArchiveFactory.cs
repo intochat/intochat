@@ -1,6 +1,6 @@
-using IntoChat.OS.Modules.AI.Attachments;
+using IntoChat.Modules.AI.Attachments;
 
-namespace IntoChat.OS.Modules.AI.Memory;
+namespace IntoChat.Modules.AI.Memory;
 
 internal sealed class SqliteArchiveFactory(FileAttachmentStore? files = null) : ISqliteArchiveFactory
 {

@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Modules.AI.Inference;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.Modules.AI.Inference;
+using IntoChat.Modules.AI.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace IntoChat.OS.Modules.AI.SystemOne;
+namespace IntoChat.Modules.AI.SystemOne;
 
 internal static partial class LocalSystemOneEscalator
 {
