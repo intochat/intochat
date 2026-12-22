@@ -9,20 +9,13 @@ TestResults/
 *.env
 .vs/
 logs/
-.codegraph/
 .archify/
 .digitalbrain/
 .intochat-os/
-.agents/
-.superpowers/
 .worktrees/
 sources/
 node_modules/
 **/publish/
-
-# Local MCP tool installs (Codex absolute launch)
-.config/codegraph-tool/
-.config/context7-tool/
 
 # Repo-local Playwright browser cache (UiEvidenceTests sets PLAYWRIGHT_BROWSERS_PATH here)
 .playwright/

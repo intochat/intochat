@@ -32,7 +32,11 @@ updates:
       aspire:
         patterns:
           - 'Aspire.*'
+          - 'aspire.*'
           - 'CommunityToolkit.Aspire.*'
+      dotnet-tools:
+        patterns:
+          - 'vpk'
       microsoft-extensions:
         patterns:
           - 'Microsoft.Extensions.*'

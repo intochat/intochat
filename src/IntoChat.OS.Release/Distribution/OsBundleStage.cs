@@ -189,7 +189,7 @@ public static class OsBundleStage
     }
 
     private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, CancellationToken ct)
-        => CompanionArchiveExtractor.RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:CodeGraphRefresh=false", "-p:DebugType=none", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"], repoRoot, ct);
+        => CompanionArchiveExtractor.RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:DebugType=none", "--nologo", "--self-contained", "-p:PublishReadyToRun=true"], repoRoot, ct);
 
     private static async Task BuildFlutterDesktopShellAsync(string uiDir, OsBundleLayout layout, ClientPlatform platform, CancellationToken ct)
     {

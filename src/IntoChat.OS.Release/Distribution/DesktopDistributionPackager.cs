@@ -59,7 +59,7 @@ public static partial class DesktopDistributionPackager
 
         List<string> args =
         [
-            "tool", "run", "vpk", "--", "--yes", "--skip-updates", "pack",
+            "tool", "run", "vpk", "--", "--yes", "pack",
             "--packId", ClientPlatformTargets.PackId,
             "--packTitle", ClientPlatformTargets.AppTitle,
             "--packAuthors", ClientPlatformTargets.AppAuthors,
@@ -186,7 +186,7 @@ public static partial class DesktopDistributionPackager
     private static async Task TryDownloadPriorVelopackFeedAsync(string repoRoot, string outputDir, string channel, CancellationToken ct)
     {
         _ = await HostProcess.RunAsync(new HostProcessRequest("dotnet", [
-            "tool", "run", "vpk", "--", "--yes", "--skip-updates", "download", "github",
+            "tool", "run", "vpk", "--", "--yes", "download", "github",
             "--repoUrl", ClientPlatformTargets.GitHubRepoUrl, "--channel", channel, "--outputDir", outputDir,
         ])
         { WorkingDirectory = repoRoot, Forward = ["GITHUB_TOKEN"] }, ct).ConfigureAwait(false);

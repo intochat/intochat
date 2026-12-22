@@ -77,7 +77,6 @@ jobs:
             -r linux-x64 \
             --self-contained false \
             -p:PublishAot=false \
-            -p:CodeGraphRefresh=false \
             -p:DebugType=none \
             -o artifacts/prebuilt/silo \
             --nologo
@@ -86,7 +85,6 @@ jobs:
             -c Release \
             -r linux-x64 \
             --self-contained false \
-            -p:CodeGraphRefresh=false \
             -p:DebugType=none \
             -o artifacts/prebuilt/unithost \
             --nologo

@@ -51,7 +51,6 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
     && dotnet publish src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj \
       -c Release \
       --no-self-contained \
-      -p:CodeGraphRefresh=false \
       -p:DebugType=none \
       -o /out/sandbox \
       --nologo \

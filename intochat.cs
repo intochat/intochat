@@ -39,38 +39,41 @@ switch (args)
         return await IntoChat.OS.Modules.Apps.SkillCliBootstrap.RunAsync(skillArgs, Console.Out, Console.Error, PostSkillRequestAsync, CancellationToken.None);
 }
 
-var command = LauncherCommand.Parse(args);
-if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
-var modelHooks = new PreflightModelHooks(
-    static (output, ct) => IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync([], output, ct),
-    static (http, endpoint, model, ct) => IntoChat.OS.Modules.Devices.OllamaRuntime.Pull(
-        new HttpClientMessageHandler(http),
-        endpoint,
-        new IntoChat.OS.Modules.AI.Models.ModelId(model),
-        ct));
-Preflight.ConfigureModelHooks(modelHooks);
-if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None, modelHooks); }
-
-IReadOnlyList<string> appHostArguments;
-switch (command.Kind)
+return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
 {
-    case LauncherKind.Local:
-        var launch = await Preflight.PrepareLocalAsync(command, Console.Out, CancellationToken.None, modelHooks);
-        if (launch.ExitCode != 0) { return launch.ExitCode; }
-        appHostArguments = launch.Arguments;
-        break;
-    case LauncherKind.Reset:
-        appHostArguments = ["do", "reset", .. command.Remaining];
-        break;
-    case LauncherKind.ConfigFile when !File.Exists(Path.GetFullPath(command.ProfileWord!)):
-        Console.Error.WriteLine($"Config file '{Path.GetFullPath(command.ProfileWord!)}' does not exist.");
-        return 2;
-    default:
-        appHostArguments = command.AppHostArguments();
-        break;
-}
+    var command = LauncherCommand.Parse(args);
+    if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
+    var modelHooks = new PreflightModelHooks(
+        static (output, ct) => IntoChat.OS.Modules.AI.Models.LocalModelReadinessBootstrap.RunAsync([], output, ct),
+        static (http, endpoint, model, ct) => IntoChat.OS.Modules.Devices.OllamaRuntime.Pull(
+            new HttpClientMessageHandler(http),
+            endpoint,
+            new IntoChat.OS.Modules.AI.Models.ModelId(model),
+            ct));
+    Preflight.ConfigureModelHooks(modelHooks);
+    if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None, modelHooks); }
 
-return await RunAppHostAsync(appHost, appHostArguments, stopStaleKernel: true);
+    IReadOnlyList<string> appHostArguments;
+    switch (command.Kind)
+    {
+        case LauncherKind.Local:
+            var launch = await Preflight.PrepareLocalAsync(command, Console.Out, CancellationToken.None, modelHooks);
+            if (launch.ExitCode != 0) { return launch.ExitCode; }
+            appHostArguments = launch.Arguments;
+            break;
+        case LauncherKind.Reset:
+            appHostArguments = ["do", "reset", .. command.Remaining];
+            break;
+        case LauncherKind.ConfigFile when !File.Exists(Path.GetFullPath(command.ProfileWord!)):
+            Console.Error.WriteLine($"Config file '{Path.GetFullPath(command.ProfileWord!)}' does not exist.");
+            return 2;
+        default:
+            appHostArguments = command.AppHostArguments();
+            break;
+    }
+
+    return await RunAppHostAsync(appHost, appHostArguments, stopStaleKernel: true);
+}, syncTools: args is ["preflight" or "local", ..] or []);
 
 static async Task<(int StatusCode, string Body)> PostSkillRequestAsync(string endpoint, byte[] payloadUtf8, string? bearerToken, CancellationToken ct)
 {
@@ -88,24 +91,72 @@ static async Task<(int StatusCode, string Body)> PostSkillRequestAsync(string en
 
 static async Task<int> RunAspirePipelineStepAsync(string repoRoot, string appHostProject, string stepName, IReadOnlyList<string> extraArgs)
 {
+    await SyncLocalDotnetToolsAsync(repoRoot);
     var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false };
-    psi.Environment["CodeGraphRefresh"] = "false";
     foreach (var arg in (string[])["tool", "run", "aspire", "--", "do", stepName, "--apphost", appHostProject, "--non-interactive", "--nologo", "--"])
     {
         psi.ArgumentList.Add(arg);
     }
     foreach (var arg in extraArgs) { psi.ArgumentList.Add(arg); }
 
-    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start 'dotnet tool run aspire'. Run 'dotnet tool restore' first.");
+    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start 'dotnet tool run aspire'.");
     await proc.WaitForExitAsync();
     return proc.ExitCode;
+}
+
+static async Task<int> EnsureLocalDotnetToolsAndRunAsync(string repoRoot, Func<Task<int>> action, bool syncTools)
+{
+    if (syncTools && !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+    {
+        await SyncLocalDotnetToolsAsync(repoRoot);
+    }
+
+    return await action();
+}
+
+static async Task SyncLocalDotnetToolsAsync(string repoRoot)
+{
+    var manifest = Path.Combine(repoRoot, ".config", "dotnet-tools.json");
+    if (!File.Exists(manifest)) { return; }
+
+    await RunDotnetToolCommandBestEffortAsync(repoRoot, ["tool", "restore", "--verbosity", "quiet"]);
+    if (string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Environment.GetEnvironmentVariable("INTOCHAT_SKIP_TOOL_AUTO_UPDATE"), "1", StringComparison.OrdinalIgnoreCase))
+    {
+        return;
+    }
+
+    await RunDotnetToolCommandBestEffortAsync(repoRoot, ["tool", "update", "vpk", "--local", "--verbosity", "quiet"]);
+    await RunDotnetToolCommandBestEffortAsync(repoRoot, ["tool", "update", "aspire.cli", "--local", "--prerelease", "--verbosity", "quiet"]);
+}
+
+static async Task RunDotnetToolCommandBestEffortAsync(string repoRoot, string[] toolArgs)
+{
+    try
+    {
+        var psi = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = repoRoot,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in toolArgs) { psi.ArgumentList.Add(arg); }
+        using var proc = Process.Start(psi);
+        if (proc is null) { return; }
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        await proc.WaitForExitAsync(cts.Token);
+    }
+    catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception)
+    {
+        Trace.TraceWarning("Local dotnet tool sync skipped: {0}", ex.Message);
+    }
 }
 
 static async Task<int> RunMeshVmTestsAsync(string repoRoot, string[] extraArgs)
 {
     var integrationProject = Path.Combine(repoRoot, "tests", "IntoChat.OS.Tests.Integration", "IntoChat.OS.Tests.Integration.csproj");
     var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false };
-    psi.Environment["CodeGraphRefresh"] = "false";
     foreach (var arg in (string[])["test", "--project", integrationProject, "-c", "Release", "--", "--filter-class", "IntoChat.OS.Tests.Integration.Mesh.SovereignMeshTwoNodeLiveFacts"])
     {
         psi.ArgumentList.Add(arg);

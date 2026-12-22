@@ -76,7 +76,6 @@ jobs:
               - '!ui/**'
               - '!docs/**'
               - '!**/*.md'
-              - '!.agents/**'
               - '!.vscode/**'
               - '!LICENSE*'
 

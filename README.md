@@ -1,136 +1,173 @@
 <p align="center">
   <img src="docs/assets/ic-mark.svg" alt="IntoChat" width="76" height="76" />
 </p>
-<h1 align="center">IntoChat — AI-Native Operating System</h1>
-<h3 align="center">
-  Turn 450+ hours of meetings into connected AI memory: Relate links people, topics &amp; decisions across 1,075+ calls so you can talk to your entire work history voice-to-voice.
-</h3>
-
+<h1 align="center">IntoChat — Sovereign Operating System &amp; DGI Agent Harness</h1>
 <p align="center">
-  <a href="https://youtu.be/2J8rjVUrliU"><strong>🎬 Watch 2-Min Demo Video</strong></a> &nbsp;·&nbsp;
-  <a href="https://devpost.com/software/intochat"><strong>🏆 Devpost Submission</strong></a> &nbsp;·&nbsp;
-  <a href="docs/index.md"><strong>📖 Documentation</strong></a> &nbsp;·&nbsp;
-  <a href="mailto:vlad@intochat.io"><strong>✉️ Request Cloud Invite</strong></a>
+  <strong>A personal and enterprise Operating System powered by <code>DigitalBrain</code> — built for Decentralized General Intelligence (DGI), zero-setup consumer instruments, and self-learning multi-agent execution.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/intochat/intochat/actions/workflows/ci.yaml"><img src="https://github.com/intochat/intochat/actions/workflows/ci.yaml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/intochat/intochat" alt="License" /></a>
-  <img src="https://img.shields.io/badge/RelateDB-Cypher_25-0EA5E9" alt="RelateDB Cypher 25" />
   <img src="https://img.shields.io/badge/.NET-11_Preview-512BD4" alt=".NET 11" />
+  <img src="https://img.shields.io/badge/Native_AOT-Ready-2563EB" alt="Native AOT" />
+  <img src="https://img.shields.io/badge/RelateDB-Cypher_25-0EA5E9" alt="RelateDB Cypher 25" />
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B" alt="Flutter" />
 </p>
 
 <p align="center">
-  <img src="docs/assets/relate-memory-flow.svg" alt="IntoChat x RelateDB Connected Voice-to-Voice Memory Architecture" width="100%" />
+  <a href="CONTRIBUTING.md"><strong>🤖 Agent &amp; Contributor Guide (<code>CONTRIBUTING.md</code>)</strong></a> &nbsp;·&nbsp;
+  <a href="docs/index.md"><strong>📖 Documentation</strong></a> &nbsp;·&nbsp;
+  <a href="docs/architecture.md"><strong>🏛️ Architecture</strong></a> &nbsp;·&nbsp;
+  <a href="LICENSE"><strong>⚖️ MIT License</strong></a>
 </p>
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <a href="docs/assets/relate-sqlite-import.png"><img src="docs/assets/relate-sqlite-import.png" alt="Drop-in Calendar &amp; Plaud SQLite Import" /></a><br />
-      <sub><strong>1 · Drop-In SQLite Sync</strong><br />1,075 Calendar meetings + 794 Plaud recordings</sub>
-    </td>
-    <td align="center" width="33%">
-      <a href="docs/assets/relate-studio-counts.png"><img src="docs/assets/relate-studio-counts.png" alt="Built-in RelateDB Studio (Cypher 25)" /></a><br />
-      <sub><strong>2 · RelateDB Studio (<code>/relate/</code>)</strong><br />7,232 topics &amp; 5,416 action items in &lt;2 ms</sub>
-    </td>
-    <td align="center" width="33%">
-      <a href="docs/assets/relate-voice-recall.png"><img src="docs/assets/relate-voice-recall.png" alt="Live Voice-to-Voice Call with Connected Memory" /></a><br />
-      <sub><strong>3 · Voice-to-Voice Recall</strong><br />Talk live to Ino across 6 months of work</sub>
-    </td>
-  </tr>
-</table>
+---
+
+## 1. What IntoChat Is
+
+Centralized frontier AI collapses raw bytes, personal memory, procedural tools, safety rules, and reasoning strategies into one opaque weight matrix—discarding the **epistemic trajectory** (hypotheses, verified dead-ends, and tool chains) after every prompt.
+
+**IntoChat** factors intelligence into a clean, sovereign architecture built on **`DigitalBrain`** (`framework/`):
+
+1. **Sovereign Operating System Mode (`IntoChat.OS`)**:
+   - **Consumer Desktop, Mobile &amp; Web (`Windows`, `macOS`, `Linux`, `iOS`, `Android`, Browser)**: A complete personal workspace where your files, live voice/video calls, browser history, connected accounts, and **Ino** (your sovereign AI agent) live inside your own encrypted **Brain** (`~/.intochat`), paired with zero-setup professional **Apps** (`ArtCraft` creative/data studios and `DevBox` engineering workbenches) rendered side-by-side with chat.
+   - **Bare-Metal Sovereign Appliance (`Spark` / `PID 1` OS)**: Boots `IntoChat.OS.Kernel` directly as Linux `PID 1` (with `dm-verity` rootfs verification, hardware TPM2 / `PinVault` custody, local GPU inference, and hardware-isolated workloads) or scales horizontally across `.NET Aspire` + `Microsoft Orleans` clusters.
+2. **Self-Learning Agent Harness Mode (`Harness` / `MCP` / `Sandbox`)**:
+   - **IntoChat is its own native agent harness**—requiring zero third-party dotfile folders or external prompt wrappers.
+   - Exposes a zero-trust, session-authenticated **MCP &amp; gRPC/HTTP Edge** (`/mcp`, `/brains/{brainId}/mcp`), a unified multi-agent **`IOrchestrator`** (`Brain.Get<IOrchestrator>(id)`), an out-of-process **Roslyn &amp; Process Sandbox** (`IntoChat.OS.Sandbox`), deterministic **Hard Guards** (*"бить по рукам"* pre/post synaptic vetoes), and universal C# reactive skill scripts (`skills/intochat/engineering/scripts/`).
+   - Agents (whether **Ino** inside the OS, a local 14B `Ollama` model, or an external coding agent attached to `/mcp`) execute against real compiler, analyzer, Roslyn `ICodeGraph`, and `.NET Aspire` telemetry oracles—closing the loop via `await Brain.LearnAsync(cause, outcome)` so verified patterns strengthen (`+PersonalDelta`) and build-breaking dead-ends are inhibited (`-PersonalDelta`).
 
 ---
 
-## Use case
+## 2. Dual Operating Modes at a Glance
 
-Knowledge workers drown in scattered meeting history. Over six months at an enterprise company, our teammate accumulated **1,075 Google Calendar meetings** and **794 wearable AI voice recordings (Plaud)**—totaling **448.6 hours of calls** and **90,319 speaker turns**. Standard vector search only retrieves isolated text snippets; it loses **who** attended **which** recurring meeting series, **which** standalone audio transcript belongs to **which** calendar invite, **who** owns open action items, and **which** newer decisions replaced older ones.
+```mermaid
+flowchart TB
+    subgraph Modes["One Sovereign Kernel — Two Seamless Execution Modes"]
+        direction LR
+        OSMode["🖥️ OPERATING SYSTEM MODE\n- Native Flutter Desktop / Mobile / Web Shell (ui/)\n- Bare-Metal Sovereign Linux PID 1 ('Spark' Appliance)\n- 1:1 & Group LiveKit Calls + Voice-to-Voice Ino\n- 16+ ArtCraft WASM / Native Studios (GridCraft, FigCraft, FilmCraft, ...)\n- Sovereign Vault, OAuth Connections & Cross-Device Mesh"]
+        HarnessMode["⚙️ AGENT HARNESS MODE\n- Authenticated MCP Server (/mcp & /brains/{brainId}/mcp)\n- Unified Parallel/Nested IOrchestrator & Isolated Worktrees\n- Out-of-Process IntoChat.OS.Sandbox & C# Reactive Skill Scripts\n- Hard-Veto Guard Synapses (IResonanceSynapse) & Path Confinement\n- Closed-Loop Compiler / Verifier Learning (Brain.LearnAsync)"]
+    end
 
-IntoChat solves both past and future workplace memory in one private workspace:
-- **Backfill months of history**: Drop **Google Calendar (`calendar.sqlite`)** and **AI voice recorder (`plaud.sqlite`)** exports straight into chat to connect meetings, speakers, topics, highlights, and action items automatically.
-- **Replace ephemeral video calls**: Run ongoing **1:1 and group calls directly inside IntoChat** (instead of losing context after hanging up on Google Meet), with live transcription indexed straight into your permanent Relate graph.
-- **Talk to your memory voice-to-voice (locally or with your own API key)**: Call **Ino** (your personal AI agent) and ask open-ended questions or draft go-live presentations in one prompt—without ever re-explaining your work.
+    subgraph OS["IntoChat.OS (src/ — Strict IntoChat.OS.* Namespace Domain)"]
+        Kernel["IntoChat.OS.Kernel & IntoChat.OS.Host\n(Ring-0 Custody, EdgeAuthority, SQLite/Postgres Brain Persistence, gRPC/HTTP/MCP)"]
+        Domains["OS Modules, Components & Features\n(AI & RelateDB Memory · Workspace & Marketplace · Identity · Plugins · Studios · Shell)"]
+    end
+
+    subgraph FW["Pure DigitalBrain DGI Framework (framework/src/ — Zero Product Coupling)"]
+        DB["1. DigitalBrain (11 files, 307 LOC, 0 dependencies)\nIBrain · INeuron · ISynapse · Signal · Impulse<T> · CauseId · Outcome"]
+        DBE["2. DigitalBrain.Engine\nCSR Resonance · Myelinated (Pin) vs. Plastic Conduction · Zero-Crossing 3-Factor Hebbian Plasticity · Causal-STDP · BrainNeuron · KnowledgeMerger"]
+        DBO["3. DigitalBrain.Runtime.Orleans\nBrainAffinePlacement Virtual Actors · Single-RPC BrainGraphGrain · Durable Signal Streams"]
+    end
+
+    OSMode --> Kernel
+    HarnessMode --> Kernel
+    Kernel --> Domains
+    Domains --> DBE
+    Kernel --> DBO
+    DBO --> DBE
+    DBE --> DB
+```
+
+| Dimension | Operating System Mode | Agent Harness Mode |
+| :--- | :--- | :--- |
+| **Primary Surface** | Flutter Desktop/Mobile/Web (`ui/`), RelateDB Studio (`/relate/`), or bare-metal DRM/KMS `PID 1` appliance | HTTP/SSE MCP (`/mcp`, `/brains/{id}/mcp`), `IntoChat.OS.Client`, `IntoChat.OS.Sandbox`, CLI (`intochat.cs`) |
+| **Who Drives It** | Everyday users, teams on calls, creators, scientists, and sysadmins | **Ino**, sub-agent worktree swarms (`spawn-agent.cs`), CI verifiers, or external MCP clients |
+| **Execution Units** | System apps (`Screen<TState>`), `ArtCraft` studios, LiveKit voice rooms, RelateDB recall | `IOrchestrator`, `ICodeGraph`, `BrainEngineTools`, `TrainingGymTools`, C# `Brain.On<TSignal>()` scripts |
+| **Safety Enforcement** | `EdgeAuthority`, `SiloAccessCallFilter`, `PinVault` / hardware key custody, human `IConfirmation` | `IResonanceSynapse` Hard Vetoes, `PathConfinement`, `ChangePolicy`, `--unshare-net` / JobObject sandbox |
 
 ---
 
-## How it uses Relate
+## 3. First-Principles DGI Architecture
 
-- **Mode**: `single file` (`RelateDatabase.Open(storePath)` via [`src/Modules/Infrastructure/RelateDb/`](src/Modules/Infrastructure/RelateDb/))
-- **Why this mode**: In IntoChat, each user's memory is a portable store that travels: one private `relate.rl` file per user on local disk (`~/.intochat/brains/{brain}/relate.rl`) for complete privacy, with zero sidecar files to manage. Because a single brain process serves both AI recall and our in-process Studio (`/relate/`), single-file mode's single-writer exclusivity fits naturally while making Azure Blob Storage sync (`relate-graphs/{brain}/relate.rl`) a clean single-blob upload.
-- **What the graph models**:
+### A. The 3-Tier `DigitalBrain` Framework (`framework/src/`)
+`framework/` is **100% product-agnostic** (policed on every build by `FrameworkArchitectureFacts` and `NamespacePurityFacts` — zero `IntoChat.*` references in `framework/`, and zero `namespace DigitalBrain*` declarations in `src/` or `tests/`):
 
-| RelateDB Relationship | What Connects to What &amp; Why It Matters |
-| :--- | :--- |
-| `(:Recording)-[:RECORDING_OF]->(:Meeting)` | Temporally matches standalone voice recordings to Google Calendar meetings within a ±10-minute window ([`PlaudArchiveSource.cs`](src/Modules/AI/Memory/PlaudArchiveSource.cs)). |
-| `(:Meeting)-[:INSTANCE_OF]->(:MeetingSeries)` &amp; `[:IN_CALENDAR]->(:Calendar)` | Links daily standups and workshops across multi-month project tracks ([`CalendarArchiveSource.cs`](src/Modules/AI/Memory/CalendarArchiveSource.cs)). |
-| `(:Person)-[:ORGANIZED\|ATTENDED]->(:Meeting)` &amp; `[:SPOKE_IN]->(:Recording)` | Unifies calendar invitees (`117+` emails) with diarized voice speakers (`267` `:Person` nodes). |
-| `(:Recording)-[:COVERS_TOPIC]->(:Topic)` &amp; `[:HAS_HIGHLIGHT]->(:Highlight)` | Connects `7,232+` topics across calls so recurring initiatives surface in `&lt;2 ms`. |
-| `(:Recording\|:Episode)-[:PRODUCED_ACTION]->(:ActionItem)-[:ASSIGNED_TO]->(:Person)` | Tracks `5,416+` attributed action items and `(:Episode)-[:PRODUCED_DECISION]->(:Decision)` call outcomes ([`EpisodeMemoryPipeline.cs`](src/Modules/AI/Memory/EpisodeMemoryPipeline.cs)). |
-| `(curr:Preference)-[:SUPERSEDES]->(prev:Preference)` | Preserves auditable belief lineage while active Cypher 25 recall filters `WHERE NOT ()-[:SUPERSEDES]->(p)` ([`MemoryGraphOntology.cs`](src/Modules/AI/Memory/MemoryGraphOntology.cs)). |
+1. **`DigitalBrain` (`11` single-concept files, `307 LOC`, `0` NuGet/BCL JSON/Crypto dependencies)**:
+   - **The 4 Irreducible Pillars**: `Signal` (immutable value perturbation), `INeuron` (topologically blind `ReadOnlyMemory<Signal> -> IAsyncEnumerable<Signal>` operator), `ISynapse` (directed connection `Source -> Target`), and `IBrain` (self-contained aggregate root: `MountAsync`, `ConnectAsync`, `SendAsync`, `AskAsync<TReply>`, `PropagateAsync`, `On<TSignal>`, `LearnAsync`).
+   - **Referential Transparency**: `Impulse<TSignal>(CauseId Cause, NeuronId? Source, TSignal Signal)` carries zero wall-clock timestamps or random GUIDs; identical inputs over a fixed topology produce bit-for-bit deterministic impulses.
+2. **`DigitalBrain.Engine` (Flat `namespace DigitalBrain.Engine;`)**:
+   - **Myelinated vs. Plastic Conduction**: `WeightedSynapse.Pin<TSignal>` conducts deterministic `1:1` OS commands without hub damping or homeostatic drift (while remaining vetoable by inhibitory guards), whereas `WeightedSynapse.Plastic<TSignal>` competes via graded $\tanh$ dendritic summation, signal-scoped hub damping, and `RowExcitatoryBudget` homeostasis.
+   - **Compounding Learning (`BaseWeight + PersonalDelta`)**: Zero-crossing Three-Factor Hebbian plasticity gated on `Outcome.Valence` ($[-1, +1]$), type-safe **Causal-STDP** shortcut synaptogenesis (*"fire together, wire together"*), **`BrainNeuron : INeuron`** fractal sub-brain composition with hierarchical causal credit forwarding, and **`KnowledgeMerger`** (`Merge`, `ExtractDiff`, `SelectForRemoval`) for Git-diffable epistemic packs (`KnowledgeId`).
+3. **`DigitalBrain.Runtime.Orleans`**:
+   - Distributes `DigitalBrain.Engine.Brain` across virtual actors using `[BrainAffinePlacement]`, single-RPC `OrleansBrain` + `BrainGraphGrain` with incremental dirty-synapse persistence (`SqliteBrainPersistenceStore` locally; `PostgresBrainPersistenceStore` in server/cloud profiles), cancellable `NeuronActivationGrain` turns, and durable cursor-backed `OrleansSignalStream`.
+
+### B. The 4 Orthogonal Data &amp; Capability Invariants in `IntoChat.OS` (`src/`)
+
+| Layer | Invariant | Representation in IntoChat | Rule |
+| :--- | :--- | :--- | :--- |
+| **I. Information** | Physical Matter (Immutable Bytes) | Content-addressed `FastCdcChunker` chunks &amp; Merkle manifests (`Cid = sha256(bytes)`) in sovereign CAS / VFS | Raw files (`.xlsx`, PDFs, code, call audio/transcripts, DOM snapshots) are stored once out-of-band; never duplicated in vector or graph rows. |
+| **II. Memory** | Observer Reference Frame | Per-brain embedded **`RelateDB`** (`relate.rl`, Cypher 25) + 384-D vector pointers + `MemoryDeltaEnvelope` WAL | Private per-brain entity/episode/decision lineage (`[:SUPERSEDES]`, `[:PRODUCED_ACTION]`) indexing `Information` byte spans. Shared calls share one `Information` stream while each participant keeps an independent private `Memory` graph. |
+| **III. Knowledge** | Portable Reasoning Topology | Pure signed `WeightedSynapse` circuits (`BaseWeight + PersonalDelta`) tagged by `KnowledgeId` | Zero PII, zero chat logs, zero CLR implementation leaks. Distilled from verified trajectories (`+w`) and counterfactual dead-ends (`-w`); forkable and locally adaptable (`fork + дообучить`). |
+| **IV. Operators &amp; Laws** | Execution &amp; Conservation Bounds | **Apps** (`ArtCraft` / `DevBox`), **Skills &amp; Presets** (`skill.json` + C# / polyglot scripts, depth `<= 3`), and **Hard Guards** | **Apps $\neq$ Skills**: Apps are centrally versioned WASM/native MCP instruments; Skills &amp; Knowledge distribute via Git `Sources` (`Local`, `Private GitHub`, `Official`). Hard Guards enforce deterministic pre/post invariants outside LLM prompts. |
+
+### C. Ring-0 vs. Brain-Space Boundary
+- **Ring 0 (Kernel Substrate)**: Hardware/OS key unwrap (`IMasterKeyCustody`, `PinVault`, DPAPI/TPM2), raw `FastCDC` / SQLite / `RelateDB` byte stores, Kestrel/gRPC/QUIC sockets, `EdgeAuthority` session admission, process sandboxes, and `DigitalBrain.Engine` CSR physics.
+- **Ring 1 &amp; Ring 2 (Inside `IBrain`)**: System capability neurons (`VaultNeuron` emitting opaque `SecretRef` handles—never plaintext secrets in `Signal`s!, `OutboundHttpNeuron`, `VfsNeuron`, `LlmNeuron`), cortical `BrainNeuron` regions, UI `Screen<TState>` trees, and reactive `Brain.On<TSignal>()` scripts.
+- **Multi-Brain Isolation**: `BrainId("system")` (machine lifecycle &amp; local models), `BrainId("user:*")` (private user memory, vault, and personal deltas), and `BrainId("space:*")` (shared room/call `Information` &amp; workflows) are strictly isolated across `SiloAccessCallFilter` and explicit consent bridges.
 
 ---
 
-## Setup and run
+## 4. Quick Start
 
-### Option A — Inspect the Relate graph in 5 seconds *(No Docker, No GPU, No API Keys)*
+### Prerequisites
+- **.NET 11 Preview SDK** (pinned in [`global.json`](global.json))
+- **[Ollama](https://ollama.com)** *(optional — for 100% local zero-key LLM &amp; embeddings; or bring your own OpenAI / Anthropic / Gemini / OpenRouter key in Settings)*
+- **Flutter 3.x SDK** *(optional — required only when building or hot-reloading the native desktop/mobile Flutter shell in [`ui/`](ui))*
+- **Docker** *(optional — used only when enabling container-backed server/studio profiles via `.NET Aspire`)*
 
-Requires only the **.NET 11 Preview SDK** pinned in [`global.json`](global.json). Opens the persistent sample store [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) in-process and runs Cypher 25 queries over its nodes, connected meetings/recordings, and `[:SUPERSEDES]` lineage:
-
+### A. Inspect Embedded `RelateDB` Memory in 5 Seconds *(Zero Docker, Zero API Keys)*
 ```bash
-git clone https://github.com/intochat/intochat.git
-cd intochat
 dotnet run examples/relate/inspect-demo.cs
-
-# Or run any custom Cypher 25 query directly against demo-memory.rl:
 dotnet run examples/relate/inspect-demo.cs "MATCH (p:Person)-[:ATTENDED]->(m:Meeting) RETURN p.name, m.title"
 ```
 
-You can also run the RelateDB unit test suite (including `EXPLAIN` + transactional read-rollback Studio guardrails):
-
+### B. Launch IntoChat OS Locally
 ```bash
-dotnet test tests/IntoChat.OS.Tests.Unit --filter "FullyQualifiedName~Relate"
+dotnet run intochat.cs preflight   # Verify .NET SDK, ports, local models, and environment readiness
+dotnet run intochat.cs local       # Start IntoChat.OS via .NET Aspire (Web UI + Kernel + RelateDB Studio)
+dotnet run intochat.cs             # Launch full stack with native Flutter desktop shell
 ```
+Once running:
+- **Workspace &amp; Web Shell**: `http://localhost:5080`
+- **RelateDB Cypher 25 Studio**: `http://localhost:5080/relate/`
+- **Native Agent Harness MCP Endpoint**: `http://localhost:5080/mcp` (and brain-scoped `/brains/{brainId}/mcp`)
 
-### Option B — Run Full IntoChat OS Locally *(100% Local AI &amp; Voice, or Use Your Own API Key)*
-
-**Prerequisites**:
-1. **.NET 11 Preview SDK** (pinned in [`global.json`](global.json))
-2. **Docker** (running Linux containers, orchestrated automatically by **.NET Aspire**)
-3. **[Ollama](https://ollama.com)** on the host machine (for zero-key local LLM &amp; embeddings)
-4. **Flutter 3.x SDK** *(optional — needed only if launching the native desktop shell; `local` also serves the web UI on `http://localhost:5080`)*
-
-```bash
-dotnet run intochat.cs preflight   # verify .NET, Docker, ports, GPU, and Ollama
-dotnet run intochat.cs local       # start local Aspire stack + pull default Ollama model if missing
-dotnet run intochat.cs             # or start full stack with native Flutter desktop shell
-```
-
-Once running, open `http://localhost:5080` (and `/relate/` on the local kernel endpoint for the interactive **RelateDB Studio** Cypher 25 graph explorer).
-
-> [!NOTE]
-> **Local Voice-to-Voice &amp; Compute Power**: IntoChat runs **100% locally** out of the box—including local voice-to-voice calls with Ino via on-device speech recognition (`WhisperLargeV3Turbo`), voice activity detection (`Silero VAD`), local `Ollama`, and neural TTS (`SherpaOnnx Kokoro-82M`). Real-time local voice latency depends on your machine's CPU/GPU compute power; on lightweight laptops, you can **Use Your Own API Key** in **Settings → Connections / AI** for **OpenRouter**, **OpenAI** (`gpt-4.1-mini` for chat / `gpt-realtime` for low-latency live voice calls), or **Anthropic** (`claude-sonnet-4-5`). No API keys are committed to this repository.
->
-> **Hosted Cloud Access (Invite-Only)**: IntoChat is designed local-first, and public self-registration on **[cloud.intochat.io](https://cloud.intochat.io)** is closed to prevent public cloud abuse. If you are a hackathon judge or want early hosted access without running Docker locally, email **[vlad@intochat.io](mailto:vlad@intochat.io)** for an instant invite (and connect your own API key in Settings).
+### C. Use IntoChat in Agent Harness Mode
+1. **In-Brain Universal Engineering Skills**: Invoke `@engineering`, `@grill`, `@plan`, or `@spawn-agent` inside IntoChat (backed by [`skills/intochat/engineering/`](skills/intochat/engineering/skill.json)) to run grounded `ICodeGraph` exploration, multi-perspective design critique, disjoint-path planning with human `IConfirmation` gates, and isolated git-worktree execution tracked live by `IOrchestrator`.
+2. **Direct MCP Attachment**: Connect any MCP-capable client or verifier to the running Kernel's `/mcp` endpoint to drive `CodeGraphTools`, `CodebaseTools`, `BrainEngineTools` (`brain_mount_neuron`, `brain_connect_synapse`, `brain_propagate_signal`, `brain_learn_outcome`, `brain_merge_knowledge`), `NeuronTools`, `ScreenTools`, `ArtCraftTools`, and `ReactiveWaitTools` under full `EdgeAuthority` admission control.
+3. **Standalone `DigitalBrain` NuGet / Library Usage**: Reference [`framework/src/DigitalBrain`](framework/src/DigitalBrain/DigitalBrain.csproj) and [`framework/src/DigitalBrain.Engine`](framework/src/DigitalBrain.Engine/DigitalBrain.Engine.csproj) directly in any .NET 11 / Native AOT application, game, robot, or scientific solver with zero web, UI, LLM, or Orleans dependencies (see [`framework/examples/Calculator`](framework/examples/Calculator/CalculatorBrain.cs)).
 
 ---
 
-## Where the data lives
+## 5. Repository Map
 
-- **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) and queried by [`examples/relate/inspect-demo.cs`](examples/relate/inspect-demo.cs)).
-- **Runtime persistent store per user brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/IntoChat.OS.Core/Contexts/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed automatically when dirty to `relate-graphs/{brainId}/relate.rl` in Azure Blob Storage / Azurite.
-
----
-
-## Repository Map &amp; Documentation
-
-| Layer | Path | What Lives Here |
+| Path | Role | Key Projects &amp; Contents |
 | :--- | :--- | :--- |
-| **RelateDB Engine &amp; Studio** | [`src/IntoChat.OS.Core/Contexts/Infrastructure/RelateDb`](src/IntoChat.OS.Core/Contexts/Infrastructure/RelateDb) | Embedded `Ambystech.Relate` Cypher 25 store, read-rollback guardrails, Blob sync &amp; `/relate/` Studio |
-| **Connected Memory &amp; Voice** | [`src/IntoChat.OS.Core/Contexts/AI/Memory`](src/IntoChat.OS.Core/Contexts/AI/Memory), [`src/IntoChat.OS.Core/Contexts/AI/Calls`](src/IntoChat.OS.Core/Contexts/AI/Calls) | Calendar &amp; Plaud SQLite importers, `MemoryGraphOntology`, live call indexer &amp; voice-to-voice turn recall |
-| **Kernel &amp; Aspire Host** | [`src/IntoChat.OS.Kernel`](src/IntoChat.OS.Kernel), [`src/IntoChat.OS.AppHost`](src/IntoChat.OS.AppHost) | Sovereign brain host, isolated Roslyn app sandbox, and `.NET Aspire` orchestration |
-| **Cross-Platform Shell** | [`ui/`](ui), [`src/IntoChat.OS.Apps`](src/IntoChat.OS.Apps) | Flutter desktop/web/mobile shell and built-in Ino, Creator, Settings &amp; Tasks apps |
-| **DigitalBrain Framework** | [`framework/`](framework/README.md) | Event-sourced Neurons, Signals, Synapses &amp; `1 Folder = 1 Module` runtime |
+| **[`framework/src/`](framework/src)** | **Pure DGI Framework** (`0` `IntoChat.*` dependencies) | `DigitalBrain` (frozen 11-file 4-pillar kernel), `DigitalBrain.Engine` (CSR resonance, plasticity, `BrainNeuron`, `KnowledgeMerger`), `DigitalBrain.Runtime.Orleans`, `DigitalBrain.Analyzers` (`DB0003`, `DB0050`), `DigitalBrain.Testing` |
+| **[`framework/tests/`](framework/tests)** | Framework Verification | `DigitalBrain.Architecture.Tests.Unit` (`FrameworkArchitectureFacts`), `DigitalBrain.Tests.Unit`, `DigitalBrain.Runtime.Orleans.Tests.*`, `DigitalBrain.Framework.Tests.E2E` |
+| **[`src/IntoChat.OS.Contracts`](src/IntoChat.OS.Contracts)** | OS Domain Contracts | 32 clean `IntoChat.OS.*` domain folders (`Access`, `Brains`, `Capabilities`, `Confirmation`, `Identity`, `Invocation`, `Kernel`, `Modules`, `Neurons`, `Signals`, `Synapses`, ...) |
+| **[`src/IntoChat.OS.Generators`](src/IntoChat.OS.Generators)** | OS Source Generators &amp; Analyzers | AOT `NeuronProxy` &amp; module registry emitters + compile-time repo/security analyzers (`DB0052`, `DB0060`–`DB0064`) |
+| **[`src/IntoChat.OS.Host`](src/IntoChat.OS.Host)** | Shared OS Host Substrate | Custody (`DPAPI` / `TPM2` / `PinVault`), `SqliteBrainPersistenceStore` &amp; `PostgresBrainPersistenceStore`, confined child processes, HTTP/OAuth/Webhook surfaces, Orleans hosting |
+| **[`src/IntoChat.OS.Kernel`](src/IntoChat.OS.Kernel)** | Sovereign OS Kernel (`PID 1` &amp; Server) | Module composition, gRPC `NeuronsGrpcService`, `/mcp` server &amp; tools (`Mcp/Tools/*`), RelateDB Studio, Native AOT entrypoint |
+| **[`src/IntoChat.OS.Sandbox`](src/IntoChat.OS.Sandbox)** &amp; **[`Client`](src/IntoChat.OS.Client)** | Out-of-Process Sandbox &amp; SDK | Confined runtime script/app worker (`IntoChatClient.IBrain`) and client SDK (`Brain.IBrain`) |
+| **[`src/IntoChat.OS.UI`](src/IntoChat.OS.UI)** | Server-Driven UI Protocol | Typed `Screen<TState>`, `View` trees, controls, commands, and Warm Paper styling tokens |
+| **[`src/Modules/`](src/Modules)** | Bounded-Context OS Modules | `AI` (Ino, `IOrchestrator`, `RelateDB` memory, local/cloud models), `Workspace` (Apps, Marketplace, Scripts, Shell), `Identity`, `Infrastructure`, `Plugins` (`GitHub`, `ArtCraft`, ...), `Roslyn` |
+| **[`src/Components/`](src/Components)** &amp; **[`Contexts/`](src/Contexts)** | Vertical Components &amp; Engines | `Aspire`, `CiRunners`, `ComputeFabric`, `Mesh` (`FastCdcChunker`, P2P), `SystemLifecycle` (bare-metal installer/OTA), `IntoChat.Roslyn`, `IntoChat.Browser` |
+| **[`src/Features/`](src/Features)** | Built-In System Apps &amp; Studios | `Shell` (`Settings`, `Marketplace`, `Tasks`, `Codebase`, `Gallery`, ...) and `Studios` (`CreativeStudio` / `ArtCraft`, `Creator`, `Data`, `Markdraw`, `SoftwareEngineering`) |
+| **[`src/IntoChat.OS.AppHost`](src/IntoChat.OS.AppHost)** | `.NET Aspire` &amp; IaC Orchestrator | Local/Cluster/Cloud profiles, Pulumi deployment synthesis, candidate verification, and OS packaging pipelines |
+| **[`skills/`](skills)** | Native IntoChat Skill Packs | `skills/intochat/engineering` (`brainstorming.cs`, `grilling.cs`, `planning.cs`, `spawn-agent.cs`) &amp; `remove-background` |
+| **[`ui/`](ui)** | Cross-Platform Flutter Shell | Desktop (`Windows`, `macOS`, `Linux`), Mobile (`iOS`, `Android`), Web, and bare-metal `drm`/`halium` targets |
+| **[`eng/`](eng)** &amp; **[`openapi/`](openapi)** | Release, OS Image &amp; Wire Contracts | Bare-metal Linux kernel/initramfs/ukify image tooling (`eng/os-image`), installers, `eng/verify-gates.ps1`, `eng/openapi.cs`, committed `openapi/openapi.json` |
+| **[`tests/`](tests)** | Multi-Tier OS Verification | `IntoChat.OS.Architecture.Tests.Unit`, `IntoChat.OS.Tests.Unit`, `IntoChat.OS.Tests.Integration`, `IntoChat.OS.Tests.E2E`, `IntoChat.OS.Tests.Browser` |
 
-- **[Getting Started](docs/getting-started.md)** · **[Security Architecture](ARCHITECTURE-SECURITY.md)** · **[Ino, Memory &amp; Voice](docs/ino-and-memory.md)** · **[Self-Hosting &amp; Aspire](docs/self-hosting.md)** · **[Module Guide](docs/modules.md)** · **[Releases](https://github.com/intochat/intochat/releases/latest)** · **[Contributing](CONTRIBUTING.md)** · **[License](LICENSE)**
+---
+
+## 6. Contributing &amp; Agent Onboarding
+
+This repository contains **zero external agent-harness clutter**—everything an autonomous coding agent or human engineer needs to understand architectural invariants, analyzer codes (`DB0003`–`DB0064`), build inner loops, and verification gates is documented in **[`CONTRIBUTING.md`](CONTRIBUTING.md)**.
+
+## License
+
+MIT — see **[`LICENSE`](LICENSE)**.

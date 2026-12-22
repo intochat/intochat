@@ -30,10 +30,10 @@ cp /tmp/intochat_drm_build/intochat_drm_shell "${OUT_STAGE}/intochat_drm_shell"
 
 echo "=== [3/4] Publishing Native AOT IntoChat.OS.Kernel & IntoChat.OS.Sandbox (${RID}) ==="
 dotnet publish "${REPO_ROOT}/src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" \
-  -c Release -r "${RID}" -p:IntoChatOSAot=true -p:CodeGraphRefresh=false \
+  -c Release -r "${RID}" -p:IntoChatOSAot=true \
   -o "${REPO_ROOT}/artifacts/publish/IntoChat.OS.Kernel/release_${RID}"
 dotnet publish "${REPO_ROOT}/src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" \
-  -c Release -r "${RID}" -p:CodeGraphRefresh=false \
+  -c Release -r "${RID}" \
   -o "${REPO_ROOT}/artifacts/publish/IntoChat.OS.Sandbox/release_${RID}"
 
 if [[ "${BUILD_LINUX_KERNEL:-0}" == "1" ]]; then
