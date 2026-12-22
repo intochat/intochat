@@ -51,6 +51,11 @@ public sealed class OsAotPreservationGenerator : IIncrementalGenerator
     private static InspectedItem? Inspect(GeneratorSyntaxContext context, CancellationToken ct)
     {
         var compilation = context.SemanticModel.Compilation;
+        if (!IsIntoChatAssembly(compilation))
+        {
+            return null;
+        }
+
         if (context.SemanticModel.GetDeclaredSymbol((BaseTypeDeclarationSyntax)context.Node, ct) is not INamedTypeSymbol symbol
             || !IsEligibleSymbol(symbol, compilation))
         {
@@ -61,6 +66,10 @@ public sealed class OsAotPreservationGenerator : IIncrementalGenerator
             static a => string.Equals(a.Name, "Microsoft.Orleans.Serialization", StringComparison.OrdinalIgnoreCase));
         return BuildInspectedItem(symbol, compilation, hasOrleans);
     }
+
+    private static bool IsIntoChatAssembly(Compilation compilation)
+        => compilation.GetTypeByMetadataName(NeuronType) is not null
+            || (compilation.AssemblyName?.StartsWith("IntoChat.", StringComparison.Ordinal) ?? false);
 
     private static InspectedItem? BuildInspectedItem(INamedTypeSymbol symbol, Compilation compilation, bool hasOrleans)
     {

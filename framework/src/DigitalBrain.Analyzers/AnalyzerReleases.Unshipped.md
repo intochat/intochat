@@ -5,16 +5,5 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-DB0001 | DigitalBrain | Error | Module class needs [Module] and a public static ModuleManifest Manifest
-DB0003 | DigitalBrain | Warning | Orleans attribute on a DigitalBrain identity type
-DB0030 | DigitalBrain | Error | Direct NullLogger usage drops production telemetry
-DB0031 | DigitalBrain | Error | Cross-brain contract interface requires [Shareable]
-DB0032 | DigitalBrain | Error | Neuron reentrancy requires explicit Justification
-DB0033 | DigitalBrain | Error | Synchronous contract call cycle detected
-DB0050 | DigitalBrain | Error | ConfigureAwait(false) inside a neuron turn
-DB0052 | DigitalBrain | Error | Raw KeyFileMachineKeyProtector or unguarded temporary path in custody or secret sealer
-DB0060 | DigitalBrain | Warning | Hand-written comments are disallowed
-DB0061 | DigitalBrain | Warning | Source file exceeds 250 lines
-DB0062 | DigitalBrain | Warning | Method exceeds 30 lines
-DB0063 | DigitalBrain | Warning | Test class must be sealed
-DB0064 | DigitalBrain | Warning | Pragma warning disable or empty catch block
+DB0003 | DigitalBrain | Warning | Transport serialization attribute on a DigitalBrain domain type
+DB0050 | DigitalBrain | Error | ConfigureAwait(false) inside a neuron or grain turn

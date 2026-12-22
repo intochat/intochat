@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using DigitalBrain.Analyzers;
-using DigitalBrain.Analyzers.Neurons;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -39,24 +38,56 @@ public sealed class AnalyzerDiagnosticsFacts
     }
 
     [Fact]
-    public async Task OrleansAttributeAnalyzerFlagsGenerateSerializerOnSignal()
+    public async Task TurnContinuationAnalyzerFlagsTurnBoundAndGrainButAllowsPlainClass()
     {
         const string source = """
-            using DigitalBrain;
-            using Orleans;
+            using System.Threading.Tasks;
 
-            namespace Orleans
+            namespace Orleans { public abstract class Grain; }
+            namespace IntoChat.OS.Kernel
             {
                 [System.AttributeUsage(System.AttributeTargets.Class)]
-                public sealed class GenerateSerializerAttribute : System.Attribute;
+                public sealed class TurnBoundAttribute : System.Attribute;
             }
 
-            [GenerateSerializer]
-            public sealed record BadSignal(string Name) : Signal;
+            [IntoChat.OS.Kernel.TurnBound]
+            public sealed class TurnBoundWorker { public Task BadAsync() => Task.Delay(1).ConfigureAwait(false); }
+            public sealed class BadGrain : Orleans.Grain { public Task BadAsync() => Task.Delay(1).ConfigureAwait(false); }
+            public sealed class PlainWorker { public Task OkAsync() => Task.Delay(1).ConfigureAwait(false); }
             """;
 
-        var diagnostics = await RunAnalyzerAsync(source, new OrleansAttributeAnalyzer(), TestContext.Current.CancellationToken);
-        Assert.Contains(diagnostics, static d => d.Id == "DB0003");
+        var diagnostics = await RunAnalyzerAsync(source, new TurnContinuationAnalyzer(), TestContext.Current.CancellationToken);
+        var db0050 = diagnostics.Where(static d => d.Id == "DB0050").ToArray();
+        Assert.Equal(2, db0050.Length);
+        Assert.DoesNotContain(db0050, static d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains("OkAsync", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PillarPurityAnalyzerFlagsGenerateSerializerOnSignalNeuronAndSynapse()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Threading;
+            using DigitalBrain;
+            using Orleans;
+            namespace Orleans { [AttributeUsage(AttributeTargets.Class)] public sealed class GenerateSerializerAttribute : Attribute; }
+            [GenerateSerializer] public sealed record BadSignal(string Name) : Signal;
+            [GenerateSerializer] public sealed class BadNeuron(NeuronId id) : INeuron
+            {
+                public NeuronId Id { get; } = id;
+                public IAsyncEnumerable<Signal> ProcessAsync(ReadOnlyMemory<Signal> s, CancellationToken ct = default) => throw new NotImplementedException();
+            }
+            [GenerateSerializer] public sealed class BadSynapse(SynapseId id, NeuronId target) : ISynapse
+            {
+                public SynapseId Id { get; } = id;
+                public NeuronId Target { get; } = target;
+                public ReadOnlyMemory<Signal> Transmit(ReadOnlyMemory<Signal> s) => s;
+            }
+            """;
+
+        var diagnostics = await RunAnalyzerAsync(source, new PillarPurityAnalyzer(), TestContext.Current.CancellationToken);
+        Assert.Equal(3, diagnostics.Count(static d => d.Id == "DB0003"));
     }
 
     private static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(

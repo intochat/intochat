@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using DigitalBrain.Engine;
 
@@ -158,6 +160,58 @@ public sealed class FrameworkArchitectureFacts
             || t.Name.StartsWith("Venn", StringComparison.Ordinal)
             || ForbiddenEngineTypes.Contains(t.Name, StringComparer.Ordinal));
         Assert.Empty(assembly.GetCustomAttributes<InternalsVisibleToAttribute>());
+    }
+
+    [Fact]
+    public void DigitalBrainAnalyzersHasStrictlyThreePureDomainFilesAndZeroGenerators()
+    {
+        var dir = LocateFrameworkSrcDirectory("DigitalBrain.Analyzers");
+        var csFiles = GetSourceFiles(dir);
+        var actualNames = csFiles.Select(Path.GetFileName).OrderBy(static n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["PillarPurityAnalyzer.cs", "Rules.cs", "TurnContinuationAnalyzer.cs"], actualNames);
+
+        foreach (var file in csFiles)
+        {
+            var lines = File.ReadAllLines(file);
+            Assert.True(lines.Length <= 80, $"{Path.GetFileName(file)} has {lines.Length} lines (max 80).");
+            Assert.DoesNotContain(lines, static l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("/*", StringComparison.Ordinal));
+        }
+
+        AssertAnalyzerAssemblyMetadata(LocateAnalyzerAssemblyPath());
+    }
+
+    private static void AssertAnalyzerAssemblyMetadata(string assemblyPath)
+    {
+        using var stream = File.OpenRead(assemblyPath);
+        using var pe = new PEReader(stream);
+        var md = pe.GetMetadataReader();
+        var exported = md.TypeDefinitions
+            .Select(md.GetTypeDefinition)
+            .Where(static t => (t.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public)
+            .Select(t => md.GetString(t.Name))
+            .OrderBy(static n => n, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(["PillarPurityAnalyzer", "TurnContinuationAnalyzer"], exported);
+        Assert.DoesNotContain(md.TypeDefinitions.SelectMany(t => md.GetTypeDefinition(t).GetInterfaceImplementations()),
+            h => GetTypeRefName(md, md.GetInterfaceImplementation(h).Interface) == "IIncrementalGenerator");
+        Assert.DoesNotContain(md.GetAssemblyDefinition().GetCustomAttributes(),
+            h => GetAttributeName(md, md.GetCustomAttribute(h)) == "InternalsVisibleToAttribute");
+    }
+
+    private static string GetTypeRefName(MetadataReader md, EntityHandle handle)
+        => handle.Kind == HandleKind.TypeReference ? md.GetString(md.GetTypeReference((TypeReferenceHandle)handle).Name) : string.Empty;
+
+    private static string GetAttributeName(MetadataReader md, CustomAttribute attr)
+        => attr.Constructor.Kind == HandleKind.MemberReference
+            ? GetTypeRefName(md, md.GetMemberReference((MemberReferenceHandle)attr.Constructor).Parent)
+            : string.Empty;
+
+    private static string LocateAnalyzerAssemblyPath()
+    {
+        var configDir = Path.GetFileName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        var binRoot = Path.GetDirectoryName(Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)))!;
+        var candidate = Path.Combine(binRoot, "DigitalBrain.Analyzers", configDir, "DigitalBrain.Analyzers.dll");
+        return File.Exists(candidate) ? candidate : throw new FileNotFoundException("Could not locate DigitalBrain.Analyzers.dll.", candidate);
     }
 
     private static string[] GetSourceFiles(string dir)
