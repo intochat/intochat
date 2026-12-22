@@ -7,7 +7,7 @@ using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Resonance;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Apps.Session;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Passenger;
 using IntoChat.OS.Modules.Workspace.Entities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -38,17 +38,25 @@ internal static class CodebaseSessionCollaboration
     {
         if (string.IsNullOrWhiteSpace(query)) { return []; }
         var bounded = Math.Clamp(limit, 1, 100);
+        var hits = await ports.PassengerSearchAsync(state.Repository, query, bounded, ct).ConfigureAwait(false);
+        if (hits.Length > 0 || string.IsNullOrWhiteSpace(state.Repository)) { return [.. hits.Take(bounded)]; }
+        return SearchRepositoryFilesFallback(state.Repository, query.Trim(), bounded);
+    }
+
+    private static CodebaseSymbolHit[] SearchRepositoryFilesFallback(string repository, string query, int limit)
+    {
+        if (!Directory.Exists(repository)) { return []; }
         var hits = new List<CodebaseSymbolHit>();
-        if (!string.IsNullOrWhiteSpace(state.Repository) && await ports.CodeGraphSearchAsync(state.Repository, query, bounded, ct).ConfigureAwait(false) is { } graph)
+        foreach (var file in CodebaseWorktreeOperations.ReadTreeFiles(repository, logger: null))
         {
-            hits.AddRange(graph.Symbols.Select(static s => new CodebaseSymbolHit(s.Name, s.Kind, s.RelativePath, s.Line, s.Container, s.Signature)));
+            if (hits.Count >= limit) { break; }
+            var name = Path.GetFileNameWithoutExtension(file);
+            if (name.Contains(query, StringComparison.OrdinalIgnoreCase) || file.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                hits.Add(new CodebaseSymbolHit(name, "file", file, 1));
+            }
         }
-        foreach (var sym in await ports.RoslynSearchAsync(query, bounded, ct).ConfigureAwait(false))
-        {
-            if (hits.Count >= bounded) { break; }
-            hits.Add(new CodebaseSymbolHit(sym.Name, sym.Kind, sym.RelativePath, sym.Line, sym.ProjectName, sym.DisplayName));
-        }
-        return [.. hits.Take(bounded)];
+        return [.. hits];
     }
 
     public static async Task RecordResonanceFeedbackAsync(
@@ -104,8 +112,7 @@ internal static class CodebaseSessionCollaboration
     public static object? GetOptionalCollaborator(Type contract, string key, Func<Type, string, object?> resolver)
         => contract switch
         {
-            _ when contract == typeof(IRoslynSolution) => resolver(typeof(IRoslynSolution), key),
-            _ when contract == typeof(ICodeGraph) => resolver(typeof(ICodeGraph), key),
+            _ when contract == typeof(IPassengerIde) => resolver(typeof(IPassengerIde), key),
             _ when contract == typeof(IInoWorkbench) => resolver(typeof(IInoWorkbench), key),
             _ when contract == typeof(IOrchestrator) => resolver(typeof(IOrchestrator), key),
             _ when contract == typeof(ISourceControlEntity) => resolver(typeof(ISourceControlEntity), key),

@@ -3,7 +3,6 @@ using System.Security;
 using IntoChat.OS.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.DevBox;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
@@ -21,13 +20,11 @@ internal sealed record DevBoxAspireHooks(
 internal sealed class DevBoxWorkspaceCore(
     bool allowExplicitLocalOwnerRoot,
     DevBoxProcessRunner runProcess,
-    Func<IDevBoxRoslynEngine> getRoslynEngine,
     DevBoxAspireHooks aspire,
     TimeProvider clock,
     ILogger logger)
 {
     private readonly DevBoxGitOperations _git = new(runProcess, clock, logger);
-    private readonly DevBoxRoslynAndAspireOps _roslynAspire = new(getRoslynEngine, aspire, clock);
 
     public async Task<DevBoxAgentResponse> ExecuteAsync(DevBoxAgentRequest request, CancellationToken ct)
     {
@@ -62,19 +59,22 @@ internal sealed class DevBoxWorkspaceCore(
             "read-file" => DevBoxPathResolver.ReadFileAsync(targetRoot, request.RelativePath, ct),
             "write-file" => DevBoxPathResolver.WriteFileAsync(targetRoot, request.RelativePath, request.Content ?? string.Empty, ct),
             "exec" => ExecAsync(request.DevBoxKey, targetRoot, request.Executable, request.Args ?? [], request.WorkingSubdir, request.TimeoutSeconds, ct),
-            "roslyn.state" => _roslynAspire.RoslynStateAsync(request.DevBoxKey, request.WorktreeId, targetRoot, ct),
-            "roslyn.search" => _roslynAspire.RoslynSearchAsync(targetRoot, request.SymbolQuery ?? string.Empty, request.Limit, ct),
-            "roslyn.outline" => _roslynAspire.RoslynOutlineAsync(targetRoot, request.RelativePath ?? string.Empty, ct),
-            "roslyn.callers" => _roslynAspire.RoslynCallersAsync(targetRoot, request.SymbolId ?? string.Empty, request.Limit, ct),
-            "roslyn.diagnostics" => _roslynAspire.RoslynDiagnosticsAsync(targetRoot, request.RelativePath, request.ProjectName, request.Limit, ct),
-            "roslyn.apply-edits" => _roslynAspire.RoslynApplyEditsAsync(targetRoot, request.Edits ?? [], ct),
-            "aspire.start" => _roslynAspire.AspireStartAsync(request, targetRoot, ct),
-            "aspire.stop" => _roslynAspire.AspireStopAsync(request),
-            "aspire.resources" => Task.FromResult(_roslynAspire.AspireResources(request)),
-            "aspire.traces" => Task.FromResult(_roslynAspire.AspireTraces(request)),
-            "aspire.logs" => Task.FromResult(_roslynAspire.AspireLogs(request)),
+            "aspire.start" => AspireStartAsync(request, targetRoot, ct),
+            "aspire.stop" => AspireStopAsync(request),
+            "aspire.resources" => Task.FromResult(new DevBoxAgentResponse(Ok: true, AspireResources: aspire.GetResources(SessionKey(request)))),
+            "aspire.traces" => Task.FromResult(new DevBoxAgentResponse(Ok: true, AspireSpans: aspire.GetTraces(SessionKey(request), request.Limit, request.ErrorsOnly))),
+            "aspire.logs" => Task.FromResult(new DevBoxAgentResponse(Ok: true, AspireLogs: aspire.GetLogs(SessionKey(request), request.ResourceName, request.Limit))),
             _ => Task.FromResult(new DevBoxAgentResponse(Ok: false, Error: $"Unsupported DevBox operation '{request.Operation}'.")),
         };
+
+    private async Task<DevBoxAgentResponse> AspireStartAsync(DevBoxAgentRequest request, string targetRoot, CancellationToken ct)
+        => new(Ok: true, AspireStatus: await aspire.StartAsync(SessionKey(request), targetRoot, request.AppHostPath, request.ExtraArgs, ct).ConfigureAwait(false));
+
+    private async Task<DevBoxAgentResponse> AspireStopAsync(DevBoxAgentRequest request)
+        => new(Ok: true, AspireStatus: await aspire.StopAsync(SessionKey(request)).ConfigureAwait(false));
+
+    private static string SessionKey(DevBoxAgentRequest request)
+        => DevBoxKeyCodec.SubTwinKey(request.DevBoxKey, request.WorktreeId);
 
     internal static string ResolveRepoRoot(DevBoxAgentRequest request, bool allowExplicitLocalOwnerRoot)
         => DevBoxPathResolver.ResolveRepoRoot(request, allowExplicitLocalOwnerRoot);

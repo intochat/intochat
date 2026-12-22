@@ -3,6 +3,7 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Passenger;
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
@@ -34,22 +35,22 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var step = await Brain.Get<IAgentRuntime>().ExecuteBoundedStepAsync(
         new AgentAskRequest(
             Prompt: $"WorktreeId: {wt.WorktreeId}\nGoal: {goal}",
-            Instructions: "Implement the goal strictly inside the provided worktreeId using ino.workbench tools.",
+            Instructions: "Implement the goal strictly inside the provided worktreeId using ino.workbench and passenger.ide tools.",
             SpecialistHandle: "engineering",
-            Contracts: ["ino.workbench", "roslyn.codegraph"],
+            Contracts: ["ino.workbench", "passenger.ide"],
             Model: "gemini-4-neon-low",
             MaxSteps: 10),
         $"eng:{runKey}",
         ct);
     await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 2, CauseId: cause.ToString(), WorktreeId: wt.WorktreeId), ct);
 
-    var diags = await workbench.RoslynDiagnostics(worktreeId: wt.WorktreeId, ct: ct);
-    var diagErrors = diags.Count(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase));
+    _ = await Brain.Get<IPassengerIde>().Open(wt.WorktreePath, ct);
+    var buildRes = await workbench.RunCommand("dotnet", ["build", "-c", "Release"], worktreeId: wt.WorktreeId, ct: ct);
     var telemetry = await Brain.Get<IAspire>(IAspire.KeyPattern).TelemetrySnapshot("os", 100);
-    var passed = diagErrors == 0 && telemetry.ErrorSpanCount == 0 && telemetry.ErrorLogCount == 0;
+    var passed = buildRes.ExitCode == 0 && telemetry.ErrorSpanCount == 0 && telemetry.ErrorLogCount == 0;
 
     await Brain.LearnAsync(cause, passed ? Outcome.Success : Outcome.Failure, ct);
-    var summary = $"Worktree `{wt.WorktreeId}`: Roslyn errors={diagErrors}, OTel errors={telemetry.ErrorSpanCount}/{telemetry.ErrorLogCount}. {step.Answer}";
+    var summary = $"Worktree `{wt.WorktreeId}`: buildExit={buildRes.ExitCode}, OTel errors={telemetry.ErrorSpanCount}/{telemetry.ErrorLogCount}. {step.Answer}";
     await orch.UpdateTask(
         new(
             IOrchestrator.MainTaskId,

@@ -71,7 +71,7 @@ internal sealed class CodebaseTools(
             return McpToolResults.Json(selection, CodebaseSessionJsonContext.Default.CodebaseSelection);
         });
 
-    [McpServerTool(Name = SearchName), Description("Search symbols and files in the open codebase session through Roslyn and CodeGraph.")]
+    [McpServerTool(Name = SearchName), Description("Search symbols and files in the open codebase session through Passenger IDE MCP.")]
     public Task<CallToolResult> Search(
         [Description("Symbol name or partial query.")] string query,
         [Description("Maximum hits to return (1..100).")] int limit = 25,

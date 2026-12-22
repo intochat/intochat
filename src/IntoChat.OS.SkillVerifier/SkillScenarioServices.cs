@@ -119,21 +119,6 @@ internal sealed class HttpRoslynSandboxBridge(HttpClient httpClient, string? enr
         return new HttpRoslynSandboxBridge(client, config["SANDBOX_ENROLL_KEY"]);
     }
 
-    public async Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
-        string operation,
-        TRequest request,
-        JsonTypeInfo<TRequest> requestTypeInfo,
-        JsonTypeInfo<TResponse> responseTypeInfo,
-        CancellationToken ct = default)
-    {
-        if (httpClient.BaseAddress is null)
-        {
-            throw new InvalidOperationException($"Roslyn operation '{operation}' requires SKILL_VERIFIER_SANDBOX_URL or SANDBOX_URL.");
-        }
-
-        return await PostJsonAsync($"/roslyn/{operation}", request, requestTypeInfo, responseTypeInfo, ct).ConfigureAwait(false);
-    }
-
     public async Task<CompileScriptWireResponse> CompileBehaviorAsync(CompileScriptWireRequest request, CancellationToken ct = default)
     {
         if (httpClient.BaseAddress is null)

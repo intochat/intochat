@@ -43,7 +43,6 @@
     <ProjectReference Include="../../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
-    <ProjectReference Include="../../Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../Modules/AI/IntoChat.OS.Modules.AI.csproj" />

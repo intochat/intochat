@@ -9,7 +9,6 @@ using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.Behaviors;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
@@ -30,8 +29,6 @@ public sealed partial class CreatorApp
     internal IExperienceStore? ExperienceStore => OptionalService<IExperienceStore>(IExperienceStore.DefaultKey);
     internal IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
     internal IConfirmationRequests? ConfirmationRequests => OptionalService<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
-    internal IRoslyn? RoslynService => OptionalSingleton<IRoslyn>();
-    internal ICodeGraph? CodeGraphService => OptionalService<ICodeGraph>(ICodeGraph.DefaultKey);
 
     private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);

@@ -11,14 +11,14 @@
     "ai.orchestrator",
     "ai.llm",
     "ai.runtime",
-    "roslyn.codegraph",
+    "passenger.ide",
     "ino.workbench",
     "aspire"
   ],
   "ownerRules": [
     {
       "subject": "Universal Engineering Workflow",
-      "ruleText": "Use @engineering for brainstorming, @grill for multi-perspective critique, @plan for disjoint-path planning with approval gates, and @spawn-agent for isolated worktree implementation verified by Roslyn and Aspire telemetry.",
+      "ruleText": "Use @engineering for brainstorming, @grill for multi-perspective critique, @plan for disjoint-path planning with approval gates, and @spawn-agent for isolated worktree implementation verified by Passenger IDE MCP and Aspire telemetry.",
       "importance": 9
     }
   ],

@@ -17,19 +17,6 @@ public static class DevBoxTunnelProtocol
 [JsonSerializable(typeof(WorktreeLease))]
 [JsonSerializable(typeof(DevBoxInfo))]
 [JsonSerializable(typeof(DevBoxCommandResult))]
-[JsonSerializable(typeof(DevBoxRoslynEditKind))]
-[JsonSerializable(typeof(DevBoxRoslynState))]
-[JsonSerializable(typeof(DevBoxSymbolHit))]
-[JsonSerializable(typeof(DevBoxSymbolHit[]))]
-[JsonSerializable(typeof(DevBoxOutlineItem))]
-[JsonSerializable(typeof(DevBoxOutlineItem[]))]
-[JsonSerializable(typeof(DevBoxCallerHit))]
-[JsonSerializable(typeof(DevBoxCallerHit[]))]
-[JsonSerializable(typeof(DevBoxDiagnosticHit))]
-[JsonSerializable(typeof(DevBoxDiagnosticHit[]))]
-[JsonSerializable(typeof(DevBoxRoslynEdit))]
-[JsonSerializable(typeof(DevBoxRoslynEdit[]))]
-[JsonSerializable(typeof(DevBoxRoslynEditResult))]
 [JsonSerializable(typeof(DevBoxAspireResource))]
 [JsonSerializable(typeof(DevBoxAspireResource[]))]
 [JsonSerializable(typeof(DevBoxAspireSpan))]
@@ -40,7 +27,6 @@ public static class DevBoxTunnelProtocol
 [JsonSerializable(typeof(DevBoxReadyChanged))]
 [JsonSerializable(typeof(DevBoxGitChanged))]
 [JsonSerializable(typeof(DevBoxWorkspaceMutated))]
-[JsonSerializable(typeof(DevBoxRoslynEditsApplied))]
 [JsonSerializable(typeof(AspireHostLifecycleChanged))]
 [JsonSerializable(typeof(AspireResourceStateChanged))]
 [JsonSerializable(typeof(AspireSpanErrored))]
@@ -64,19 +50,6 @@ public sealed partial class DevBoxJson : JsonSerializerContext;
 [JsonSerializable(typeof(WorktreeLease))]
 [JsonSerializable(typeof(DevBoxInfo))]
 [JsonSerializable(typeof(DevBoxCommandResult))]
-[JsonSerializable(typeof(DevBoxRoslynEditKind))]
-[JsonSerializable(typeof(DevBoxRoslynState))]
-[JsonSerializable(typeof(DevBoxSymbolHit))]
-[JsonSerializable(typeof(DevBoxSymbolHit[]))]
-[JsonSerializable(typeof(DevBoxOutlineItem))]
-[JsonSerializable(typeof(DevBoxOutlineItem[]))]
-[JsonSerializable(typeof(DevBoxCallerHit))]
-[JsonSerializable(typeof(DevBoxCallerHit[]))]
-[JsonSerializable(typeof(DevBoxDiagnosticHit))]
-[JsonSerializable(typeof(DevBoxDiagnosticHit[]))]
-[JsonSerializable(typeof(DevBoxRoslynEdit))]
-[JsonSerializable(typeof(DevBoxRoslynEdit[]))]
-[JsonSerializable(typeof(DevBoxRoslynEditResult))]
 [JsonSerializable(typeof(DevBoxAspireResource))]
 [JsonSerializable(typeof(DevBoxAspireResource[]))]
 [JsonSerializable(typeof(DevBoxAspireSpan))]
@@ -87,7 +60,6 @@ public sealed partial class DevBoxJson : JsonSerializerContext;
 [JsonSerializable(typeof(DevBoxReadyChanged))]
 [JsonSerializable(typeof(DevBoxGitChanged))]
 [JsonSerializable(typeof(DevBoxWorkspaceMutated))]
-[JsonSerializable(typeof(DevBoxRoslynEditsApplied))]
 [JsonSerializable(typeof(AspireHostLifecycleChanged))]
 [JsonSerializable(typeof(AspireResourceStateChanged))]
 [JsonSerializable(typeof(AspireSpanErrored))]
@@ -125,11 +97,7 @@ public sealed record DevBoxAgentRequest(
     [property: Id(17)] string[]? Args = null,
     [property: Id(18)] string? WorkingSubdir = null,
     [property: Id(19)] int TimeoutSeconds = 300,
-    [property: Id(20)] string? SymbolQuery = null,
-    [property: Id(21)] string? SymbolId = null,
-    [property: Id(22)] string? ProjectName = null,
     [property: Id(23)] int Limit = 100,
-    [property: Id(24)] DevBoxRoslynEdit[]? Edits = null,
     [property: Id(25)] string? AppHostPath = null,
     [property: Id(26)] string[]? ExtraArgs = null,
     [property: Id(27)] string? ResourceName = null,
@@ -153,12 +121,6 @@ public sealed record DevBoxAgentResponse(
     [property: Id(10)] string[]? Files = null,
     [property: Id(11)] string? Content = null,
     [property: Id(12)] DevBoxCommandResult? CommandResult = null,
-    [property: Id(13)] DevBoxRoslynState? RoslynState = null,
-    [property: Id(14)] DevBoxSymbolHit[]? Symbols = null,
-    [property: Id(15)] DevBoxOutlineItem[]? Outline = null,
-    [property: Id(16)] DevBoxCallerHit[]? Callers = null,
-    [property: Id(17)] DevBoxDiagnosticHit[]? Diagnostics = null,
-    [property: Id(18)] DevBoxRoslynEditResult? EditResult = null,
     [property: Id(19)] DevBoxAspireStatus? AspireStatus = null,
     [property: Id(20)] DevBoxAspireResource[]? AspireResources = null,
     [property: Id(21)] DevBoxAspireSpan[]? AspireSpans = null,

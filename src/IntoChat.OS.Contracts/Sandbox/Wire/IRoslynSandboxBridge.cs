@@ -1,17 +1,8 @@
-using System.Text.Json.Serialization.Metadata;
-
 namespace IntoChat.OS.Sandbox.Wire;
 
 public interface IRoslynSandboxBridge
 {
     static IRoslynSandboxBridge? TestDefault { get; set; }
-
-    Task<TResponse> CallRoslynAsync<TRequest, TResponse>(
-        string operation,
-        TRequest request,
-        JsonTypeInfo<TRequest> requestTypeInfo,
-        JsonTypeInfo<TResponse> responseTypeInfo,
-        CancellationToken ct = default);
 
     Task<CompileScriptWireResponse> CompileBehaviorAsync(
         CompileScriptWireRequest request,

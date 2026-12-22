@@ -75,7 +75,6 @@ public static class McpHosting
             .WithTools<Tools.ReactiveWaitTools>(mcpSerializerOptions)
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
             .WithTools<Tools.CodebaseTools>(mcpSerializerOptions)
-            .WithTools<Tools.CodeGraphTools>(mcpSerializerOptions)
             .WithTools<Tools.FlutterTools>(mcpSerializerOptions)
             .WithTools<Tools.ArtCraftTools>(mcpSerializerOptions)
             .WithTools<Tools.DevContainerTools>(mcpSerializerOptions)

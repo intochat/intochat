@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
@@ -60,7 +59,7 @@ internal sealed class LocalConfinedSandboxHost(
             : sandboxDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var started = await LocalWorkerSession.StartAsync(
             assemblyPath, contractsDir, Convert.ToHexString(RandomNumberGenerator.GetBytes(24)), kernelCallbackUrl,
-            ResolveConfinedProcessRunner(), logger, _timeProvider, cancellationToken, ResolveConfiguredRoslynRoots()).ConfigureAwait(false);
+            ResolveConfinedProcessRunner(), logger, _timeProvider, cancellationToken, []).ConfigureAwait(false);
         _session = started;
         return new LocalSandboxEndpoint(started.WorkerUrl, started.EnrollKey);
     }
@@ -69,32 +68,6 @@ internal sealed class LocalConfinedSandboxHost(
         => confinedProcessRunner
             ?? services.GetService<IConfinedProcessRunner>()
             ?? ConfinedProcessRunners.ForCurrentPlatform(loggerFactory);
-
-    private string[] ResolveConfiguredRoslynRoots()
-    {
-        var roslynOpts = services.GetService<IOptions<RoslynModuleOptions>>()?.Value;
-        if (roslynOpts is null) { return []; }
-        var roots = new List<string>();
-        AddExistingDirs(roots, roslynOpts.AllowedRoots);
-        AddExistingDirs(roots, roslynOpts.Repositories.Values);
-        if (!string.IsNullOrWhiteSpace(roslynOpts.SolutionPath))
-        {
-            var slnDir = Directory.Exists(roslynOpts.SolutionPath)
-                ? Path.GetFullPath(roslynOpts.SolutionPath)
-                : Path.GetDirectoryName(Path.GetFullPath(roslynOpts.SolutionPath));
-            if (!string.IsNullOrWhiteSpace(slnDir) && Directory.Exists(slnDir)) { roots.Add(slnDir); }
-        }
-
-        return [.. roots.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];
-    }
-
-    private static void AddExistingDirs(List<string> roots, IEnumerable<string> candidates)
-    {
-        foreach (var candidate in candidates)
-        {
-            if (!string.IsNullOrWhiteSpace(candidate) && Directory.Exists(candidate)) { roots.Add(Path.GetFullPath(candidate)); }
-        }
-    }
 
     internal static ConfinementSpec BuildConfinementSpec(
         LocalSandboxLaunchCommand command, string assemblyPath, string contractsDirectory, string sessionWorkingDirectory,

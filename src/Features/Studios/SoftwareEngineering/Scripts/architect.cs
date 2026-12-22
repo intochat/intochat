@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
+using IntoChat.OS.Modules.Passenger;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
 
@@ -22,17 +23,17 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
     await orch.Start("swe:architect", req.LinearIssueId, $"Refine {req.LinearIssueId}", convKey, [new OrchestrationTaskSpec(IOrchestrator.MainTaskId, $"Refine {req.LinearIssueId}", TotalSteps: 2)], ct: ct);
 
     var devBoxId = DevBoxKeyCodec.NormalizeDevBoxKey(req.DevBoxId);
-    await Brain.Get<IDevBox>(devBoxId).EnsureReady(ct: ct);
+    var devBoxInfo = await Brain.Get<IDevBox>(devBoxId).EnsureReady(ct: ct);
 
-    var roslyn = Brain.Get<IRoslynSolution>(DevBoxKeyCodec.SubTwinKey(devBoxId));
-    var roslynInfo = "greenfield";
+    var passengerInfo = "greenfield";
     try
     {
-        var rState = await roslyn.State(ct);
-        var hits = await roslyn.SearchSymbols("Program", 12, ct);
-        roslynInfo = $"{rState.SolutionOrProjectPath ?? "active"} ({rState.ProjectCount} projects, {hits.Length} symbols)";
+        var ide = Brain.Get<IPassengerIde>();
+        var session = await ide.Open(devBoxInfo.WorkspaceRoot, ct);
+        var wsRes = await ide.RunTool("workspace", "{}", ct);
+        passengerInfo = wsRes.IsError ? $"{session.WorkspacePath} ({session.ToolCount} tools)" : wsRes.Text;
     }
-    catch (InvalidOperationException) { roslynInfo = "greenfield"; }
+    catch (Exception error) when (error is not OperationCanceledException) { passengerInfo = "greenfield"; }
 
     var pack = await Brain.Get<IMemory>(IMemory.DefaultKey).RecallPack(req.Goal, SweExperienceDefaults.MemoryScope, 6);
     var rules = string.Join("; ", pack.OwnerRules.Select(static r => r.Body).Where(static b => !string.IsNullOrWhiteSpace(b)));
@@ -52,7 +53,7 @@ await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
     var projectSlug = !string.IsNullOrWhiteSpace(req.ProjectSlug) ? req.ProjectSlug.Trim().ToLowerInvariant() : issueState.Project ?? "swe-feature";
     var milestoneSlug = !string.IsNullOrWhiteSpace(req.MilestoneSlug) ? req.MilestoneSlug.Trim() : issueState.Milestone ?? $"{projectSlug}-mvp";
 
-    var raw = await Brain.Get<ILLM>(ILLM.DefaultKey).ClassifyJson($"Issue: {req.LinearIssueId}\nTitle: {issueState.Title}\nGoal: {req.Goal}\nBlockedBy: {string.Join(",", issueState.BlockedBy)}\nRules: {rules}\nRoslyn: {roslynInfo}", schema, "Synthesize 5-Pillar specMarkdown, Gherkin featureSkeleton, disjoint ownedPaths, dependsOn, and mermaid diagram.", cancellationToken: ct);
+    var raw = await Brain.Get<ILLM>(ILLM.DefaultKey).ClassifyJson($"Issue: {req.LinearIssueId}\nTitle: {issueState.Title}\nGoal: {req.Goal}\nBlockedBy: {string.Join(",", issueState.BlockedBy)}\nRules: {rules}\nWorkspace: {passengerInfo}", schema, "Synthesize 5-Pillar specMarkdown, Gherkin featureSkeleton, disjoint ownedPaths, dependsOn, and mermaid diagram.", cancellationToken: ct);
     await orch.UpdateTask(new(IOrchestrator.MainTaskId, TaskPhase.Running, DoneSteps: 1), ct);
 
     var js = (raw ?? "{}").Trim(); var ja = js.IndexOf('{'); var jb = js.LastIndexOf('}');

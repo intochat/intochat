@@ -130,7 +130,6 @@ public sealed class InoWorkbenchFigCraftAndVramFitFacts
                 .AddSingleton<DevBoxAspireLocalSupervisor>()
                 .AddSingleton<ILocalDevBoxExecutor>(sp => new LocalDevBoxExecutor(
                     runner,
-                    sp,
                     sp.GetRequiredService<DevBoxAspireLocalSupervisor>(),
                     TimeProvider.System,
                     NullLogger<LocalDevBoxExecutor>.Instance));

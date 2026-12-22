@@ -105,7 +105,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Apps.DevBox.DevBoxPlacementKind>(services);
         AddEnum<IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState>(services);
         AddNullableValue<IntoChat.OS.Modules.Apps.DevBox.CompartmentSlotState>(services);
-        AddEnum<IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynEditKind>(services);
         AddEnum<IntoChat.OS.Modules.Apps.Flows.EngineeringHarnessKind>(services);
         AddEnum<IntoChat.OS.Modules.Apps.FriendRequestStatus>(services);
         AddEnum<IntoChat.OS.Modules.Apps.Scripts.BehaviorMountStatus>(services);

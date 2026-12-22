@@ -78,18 +78,18 @@ public static class SoftwareEngineeringSkill
     [
         "conversation", "ai.memory", "ai.llm", "ai.runtime", "ai.orchestration", "ai.orchestrator", "ai.resonance",
         "workspace.files", "relate.graph", "linear.team", "linear.project", "linear.issue",
-        "devbox", "devbox.roslyn", "devbox.aspire", "ino.workbench",
+        "devbox", "passenger.ide", "devbox.aspire", "ino.workbench",
     ];
 
     public static IReadOnlyList<ExperienceOwnerRule> OwnerRules { get; } =
     [
         new(
             "Software Engineering Routing & Clean Architecture",
-            "Triage small <=2-file fixes to instant delivery; route planned stories through @architect (5 Pillars, Markdraw diagram, disjoint OwnedPaths), @scrum-master (parallel zero-overlap lanes), @developer (Roslyn + <=3 review loops), and @qa (Aspire OTel + Reqnroll gate with [PersonOnly] owner release sign-off).",
+            "Triage small <=2-file fixes to instant delivery; route planned stories through @architect (5 Pillars, Markdraw diagram, disjoint OwnedPaths), @scrum-master (parallel zero-overlap lanes), @developer (Passenger IDE MCP + <=3 review loops), and @qa (Aspire OTel + Reqnroll gate with [PersonOnly] owner release sign-off).",
             9),
         new(
             "Reuse-Before-Invention (IOrchestrator + ISkill + Graph B)",
-            "NEVER add bespoke compiled orchestration services or non-signal DTOs; ALWAYS search existing contracts (IOrchestrator, IDevBox, IRoslynSolution, ISkill, IGitHubRepo) via Roslyn and Graph B first; track every durable workflow through IOrchestrator (ai.orchestrator) and orchestrate multi-role delivery via live C# reactive skills (swe/intake, swe/architect, swe/scrum-master, swe/developer, swe/qa-release, github/pr-reviewer), distilling verified lessons back into Graph B (ai.resonance).",
+            "NEVER add bespoke compiled orchestration services or non-signal DTOs; ALWAYS search existing contracts (IOrchestrator, IDevBox, IPassengerIde, ISkill, IGitHubRepo) via Passenger IDE MCP and Graph B first; track every durable workflow through IOrchestrator (ai.orchestrator) and orchestrate multi-role delivery via live C# reactive skills (swe/intake, swe/architect, swe/scrum-master, swe/developer, swe/qa-release, github/pr-reviewer), distilling verified lessons back into Graph B (ai.resonance).",
             10),
     ];
 
@@ -98,7 +98,7 @@ public static class SoftwareEngineeringSkill
         new("swe/intake", "intake.cs", "@ino", "Intake Router", "Triages incoming engineering requests between instant delivery and planned Linear story refinement."),
         new("swe/architect", "architect.cs", "@architect", "Solution Architect", "Refines stories into 5 Pillars, Markdraw diagrams, disjoint owned paths, and RelateDB dependency edges."),
         new("swe/scrum-master", "scrum-master.cs", "@scrum-master", "Scrum Master", "Schedules unblocked zero-overlap stories across parallel worker lanes and promotes completed milestones."),
-        new("swe/developer", "developer.cs", "@developer", "Developer", "Implements assigned stories in isolated worktrees with Roslyn verification and up to 3 review loops."),
+        new("swe/developer", "developer.cs", "@developer", "Developer", "Implements assigned stories in isolated worktrees with Passenger IDE MCP verification and up to 3 review loops."),
         new("swe/qa-release", "qa-release.cs", "@qa", "QA & Release Engineer", "Verifies release branches via Reqnroll + live Aspire OTel telemetry, gates regressions, and requests owner sign-off."),
     ];
 

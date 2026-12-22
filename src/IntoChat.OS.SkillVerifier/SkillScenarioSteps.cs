@@ -6,7 +6,6 @@ using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Sandbox.Wire;
 
 namespace IntoChat.OS.SkillVerifier;
@@ -125,7 +124,6 @@ internal static class SkillScenarioSteps
             box.Os = os;
             os.Register(typeof(AIModule).Assembly, [typeof(AIModule)]);
             os.Register(typeof(AppsModule).Assembly, [typeof(AppsModule)]);
-            os.Register(typeof(RoslynModule).Assembly, [typeof(RoslynModule)]);
             ctx.TrackDisposable(os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain)));
         });
 

@@ -4,7 +4,9 @@ using System.Text.Json.Serialization;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Mcp;
+using IntoChat.OS.Modules.Passenger;
 using IntoChat.OS.Modules.Salesforce;
+using IntoChat.OS.Modules.Tools;
 using IntoChat.OS.Modules.Web.Search;
 
 namespace IntoChat.OS.Modules.Plugins;
@@ -92,6 +94,14 @@ internal sealed partial class PluginsPascalJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(TavilyRequest))]
 [JsonSerializable(typeof(TavilyResponse))]
 [JsonSerializable(typeof(WikipediaSearchResponse))]
+[JsonSerializable(typeof(PassengerSession))]
+[JsonSerializable(typeof(PassengerIdeState))]
+[JsonSerializable(typeof(ToolDescriptor))]
+[JsonSerializable(typeof(ToolDescriptor[]))]
+[JsonSerializable(typeof(IReadOnlyList<ToolDescriptor>))]
+[JsonSerializable(typeof(ToolResult))]
+[JsonSerializable(typeof(ToolBlob))]
+[JsonSerializable(typeof(ToolBlob[]))]
 internal sealed partial class PluginsWebJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(

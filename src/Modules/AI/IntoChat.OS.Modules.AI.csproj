@@ -18,7 +18,6 @@
     <ProjectReference Include="..\Identity\Contracts\IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="..\Infrastructure\Contracts\IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <ProjectReference Include="..\Plugins\Contracts\IntoChat.OS.Modules.Plugins.Contracts.csproj" />
-    <ProjectReference Include="..\Roslyn\Contracts\IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="..\Workspace\Contracts\IntoChat.OS.Modules.Workspace.Contracts.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain\DigitalBrain.csproj" />
     <ProjectReference Include="..\..\..\framework\src\DigitalBrain.Runtime.Orleans\DigitalBrain.Runtime.Orleans.csproj" />

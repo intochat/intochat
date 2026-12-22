@@ -11,6 +11,7 @@ internal static class AgentToolSet
 {
     public const string ToolsSearchName = "tools_search";
     public const string ActivateArtCraftStudioName = "artcraft_activate_studio";
+    public const string ActivatePassengerIdeName = "passenger_activate_ide";
     public const string ScreenComposeName = CanonicalScreenTools.ComposeName;
     public const string ScreenListName = CanonicalScreenTools.ListName;
     public const string ScreenReadName = CanonicalScreenTools.ReadName;
@@ -55,6 +56,19 @@ internal static class AgentToolSet
         ChatOptions turnOptions,
         ILogger? logger = null)
         => ArtCraftStudioTools.CreateActivateArtCraftStudioFunction(
+            restrictedSurface, edge, conversation, routableTools, allTools, activeTools, additionalTools, turnOptions, logger);
+
+    public static AIFunction CreateActivatePassengerIdeFunction(
+        NeuronSurface restrictedSurface,
+        EdgeAuthority? edge,
+        string conversation,
+        List<AIFunction> routableTools,
+        List<AIFunction> allTools,
+        List<AITool> activeTools,
+        List<AITool> additionalTools,
+        ChatOptions turnOptions,
+        ILogger? logger = null)
+        => PassengerIdeTools.CreateActivatePassengerIdeFunction(
             restrictedSurface, edge, conversation, routableTools, allTools, activeTools, additionalTools, turnOptions, logger);
 
     public static IReadOnlyList<AIFunction> RankLexically(IReadOnlyList<AIFunction> pool, string? query, int k = 8, bool requirePositiveScore = false)

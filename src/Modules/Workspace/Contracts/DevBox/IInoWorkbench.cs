@@ -76,7 +76,7 @@ public sealed record InoDelegatedMissionResult(
 }
 
 [NeuronAlias("ino.workbench"), DefaultNeuronType("ino.workbench"), DefaultNeuronKey(DefaultKey)]
-[Description("Owner-only software engineering workbench for Ino: isolated git worktrees with remote branch push, live C# Roslyn AST diagnostics/edits, Dart/Flutter analysis, and Windows FigCraft design sync.")]
+[Description("Owner-only software engineering workbench for Ino: isolated git worktrees with remote branch push, Passenger IDE MCP codebase analysis, Dart/Flutter analysis, and Windows FigCraft design sync.")]
 public interface IInoWorkbench
 {
     const string DefaultKey = "main";
@@ -98,21 +98,6 @@ public interface IInoWorkbench
 
     [Description("Apply a targeted exact-match substring replacement inside a file in an isolated worktree.")]
     Task<string> ReplaceInFile(string relativePath, string targetText, string replacementText, string worktreeId, CancellationToken ct = default);
-
-    [ReadOnlyCall, Description("Query live Roslyn C# compiler & semantic diagnostics across a worktree or specific project/file.")]
-    Task<DevBoxDiagnosticHit[]> RoslynDiagnostics(string? relativePath = null, string? projectName = null, string? worktreeId = null, int limit = 60, CancellationToken ct = default);
-
-    [ReadOnlyCall, Description("Search live Roslyn C# symbols (classes, records, methods, interfaces) in a worktree or checkout.")]
-    Task<DevBoxSymbolHit[]> RoslynSearchSymbols(string query, string? worktreeId = null, int limit = 40, CancellationToken ct = default);
-
-    [ReadOnlyCall, Description("Get the live Roslyn C# syntax & member outline of a .cs file.")]
-    Task<DevBoxOutlineItem[]> RoslynOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default);
-
-    [ReadOnlyCall, Description("Find callers of a C# symbol using live Roslyn semantic analysis.")]
-    Task<DevBoxCallerHit[]> RoslynCallers(string symbolId, string? worktreeId = null, int limit = 40, CancellationToken ct = default);
-
-    [Description("Apply structured Roslyn syntax/member edits to C# files inside an isolated worktree and return updated compiler diagnostics + unified diff.")]
-    Task<DevBoxRoslynEditResult> RoslynApplyEdits(DevBoxRoslynEdit[] edits, string worktreeId, CancellationToken ct = default);
 
     [ReadOnlyCall, Description("Extract a fast structural AST outline (classes, widgets, mixins, methods) of a Dart/Flutter .dart source file.")]
     Task<InoDartOutlineItem[]> DartOutline(string relativePath, string? worktreeId = null, CancellationToken ct = default);

@@ -13,10 +13,10 @@ internal static class CodebaseSessionScreenSupport
         description: "Codebase session workbench over the one CodebaseSession aggregate: repository tree, selected file/diff view, symbol search and the IOrchestrator task panel.",
         operations:
         [
-            new("open", "Open a repository in the session: loads the tree, solution path, Roslyn/CodeGraph snapshots and tasks."),
+            new("open", "Open a repository in the session: connects Passenger IDE MCP, loads the tree, solution path, and tasks."),
             new("select", "Select a file, symbol, diagnostic, diff hunk or task in the session."),
             new("expand", "Expand or collapse a folder path in the tree."),
-            new("search", "Search symbols and files in the open repository through Roslyn and CodeGraph."),
+            new("search", "Search symbols and files in the open repository through Passenger IDE MCP."),
             new("refresh", "Refresh the read-only projection of IOrchestrator tasks."),
             new("trash", "Request person-confirmed removal of a worktree file (never deletes without approval)."),
             new("cancel-task", "Cancel a durable orchestration task through IOrchestrator.Steer."),

@@ -26,12 +26,16 @@ internal sealed record ArtCraftRunStudioToolArgs(
     [property: JsonPropertyName("toolName")] string ToolName,
     [property: JsonPropertyName("argsJson")] string ArgsJson);
 
+internal sealed record PassengerOpenIdeArgs(
+    [property: JsonPropertyName("workspacePath"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorkspacePath = null);
+
 [JsonSourceGenerationOptions]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(ArtCraftOpenStudioArgs))]
 [JsonSerializable(typeof(ArtCraftListStudioToolsArgs))]
 [JsonSerializable(typeof(ArtCraftRunStudioToolArgs))]
+[JsonSerializable(typeof(PassengerOpenIdeArgs))]
 [JsonSerializable(typeof(MemoryBatchItem))]
 [JsonSerializable(typeof(MemoryEntity[]))]
 [JsonSerializable(typeof(MemoryLink[]))]
@@ -114,6 +118,7 @@ internal sealed partial class SystemOneJson : JsonSerializerContext;
 [JsonSerializable(typeof(ToolSearchMatchResult))]
 [JsonSerializable(typeof(ToolSearchMatchResult[]))]
 [JsonSerializable(typeof(ArtCraftActivateStudioResult))]
+[JsonSerializable(typeof(PassengerActivateIdeResult))]
 internal sealed partial class AgentToolSetJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
