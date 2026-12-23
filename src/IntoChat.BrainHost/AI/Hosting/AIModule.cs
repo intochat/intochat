@@ -24,7 +24,6 @@ using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Infrastructure.Qdrant;
 using IntoChat.Neurons;
 using IntoChat.State;
 using Microsoft.AspNetCore.Http;

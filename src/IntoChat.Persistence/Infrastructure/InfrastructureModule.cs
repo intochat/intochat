@@ -10,7 +10,6 @@ using IntoChat.Mesh;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Infrastructure.Qdrant;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.Modules.LocalDisk;
 using IntoChat.Modules.Notifications;
@@ -37,7 +36,7 @@ public sealed class InfrastructureModule : IModule
         ContractsAssembly = Contracts,
         Provides = [Capability.Storage.V1],
         Needs = [Need.Reminders, Need.State("postgres")],
-        SubModuleIds = ["postgres", "qdrant", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
+        SubModuleIds = ["postgres", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
         Settings =
         [
             Setting.Of<PostgresModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PostgresHosting.ConnectionName)),
@@ -57,7 +56,6 @@ public sealed class InfrastructureModule : IModule
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, TableStorageHook>());
 
         CloudHosting.ConfigureServices(services, configuration);
-        QdrantHosting.ConfigureServices(services, configuration);
         RelateDbHosting.ConfigureServices(services, configuration);
         NotificationsHosting.ConfigureServices(services, configuration);
         MeshModule.ConfigureServices(services, configuration);
@@ -72,12 +70,10 @@ public sealed class InfrastructureModule : IModule
 
     private static void RegisterStorageStores(IServiceCollection services, IConfiguration configuration)
     {
-        services.TryAddSingleton<IGraphBCsrStore>(sp =>
-            sp.GetService<SovereignGraphBCsrStore>()
-            ?? new SovereignGraphBCsrStore(sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration), sp.GetService<IMasterKeyCustody>()));
-        services.TryAddSingleton<ICompactableVectorStore>(sp =>
-            sp.GetService<SlabBrainVectorStore>()
-            ?? new SlabBrainVectorStore(sp.GetService<SovereignHome>() ?? SovereignHome.Resolve(configuration), sp.GetService<IMasterKeyCustody>()));
+        services.TryAddSingleton<IGraphBCsrStore>(static sp =>
+            sp.GetService<Npgsql.NpgsqlDataSource>() is { } ds
+                ? new IntoChat.Persistence.Postgres.PostgresGraphBCsrStore(ds)
+                : new IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore());
         services.TryAddSingleton<InMemoryBrainGraphStore>();
         services.TryAddSingleton<IBrainGraphStore>(sp =>
             sp.GetService<RelateDbBrainGraphStore>()
