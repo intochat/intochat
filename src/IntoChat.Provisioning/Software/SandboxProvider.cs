@@ -27,7 +27,7 @@ public sealed class TieredSandboxProvider : ISandboxProvider
 
     public TieredSandboxProvider(Func<string, bool>? commandAvailable = null)
     {
-        _commandAvailable = commandAvailable ?? IsExecutableOnPath;
+        _commandAvailable = commandAvailable ?? (static cmd => ExecutableLocator.TryResolve(cmd, out _));
     }
 
     public SandboxExecutionPlan Resolve(
@@ -95,20 +95,5 @@ public sealed class TieredSandboxProvider : ISandboxProvider
         return OperatingSystem.IsWindows()
             ? ConfinedEnvironmentBuilder.BuildCleanWindowsDictionary(spec, tempDir)
             : ConfinedEnvironmentBuilder.BuildCleanPosixDictionary(spec, tempDir);
-    }
-
-    private static bool IsExecutableOnPath(string command)
-    {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrWhiteSpace(pathEnv)) { return false; }
-        string[] extensions = OperatingSystem.IsWindows() ? [".exe", ".cmd", ".bat", string.Empty] : [string.Empty];
-        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            foreach (var ext in extensions)
-            {
-                if (File.Exists(Path.Combine(dir.Trim(), command + ext))) { return true; }
-            }
-        }
-        return false;
     }
 }
