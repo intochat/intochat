@@ -1,8 +1,6 @@
 using System.Reflection;
 using IntoChat.Kernel.AspireServer;
-using IntoChat.Kernel.Composition;
 using IntoChat.Kernel.Composition.Capabilities;
-using IntoChat.Kernel.Http;
 using IntoChat.Modules;
 
 namespace IntoChat.Kernel;
@@ -16,7 +14,6 @@ public static partial class OperatingSystemModules
 
     private static IReadOnlyList<ModuleDescriptor> BuiltInDescriptors()
         => [.. GeneratedBuiltInModules()
-            .Append(OrleansModuleHosting.Descriptor)
             .Append(HttpConnectionHosting.Descriptor)];
 
     public static IReadOnlyList<ModuleDescriptor> Modules { get; } = BuildCatalog(BuiltInDescriptors());
@@ -77,11 +74,7 @@ public static partial class OperatingSystemModules
             if (seen.Add(module.Id.ToString())) { _ = server.AddModule(module); }
         }
 
-        _ = server.ConfigureServices(services =>
-        {
-            _ = services.AddMeteredHttpPipelines(selected);
-            _ = services.AddOperatingSystemApps();
-        });
+        _ = server.ConfigureServices(services => _ = services.AddOperatingSystemApps());
         return server;
     }
 }

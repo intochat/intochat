@@ -32,7 +32,14 @@ public static class BrainHosting
         silo.Services.TryAddSingleton<IReadOnlyList<IntoChat.Limits.ActionDescriptor>>(_ =>
             [.. selected.SelectMany(static m => m.Actions)]);
         silo.Services.TryAddSingleton(TimeProvider.System);
+        silo.Services.TryAddSingleton<IOperationDriverLifetime, HostInstanceLifetime>();
         silo.Services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
+        silo.Services.AddOptions<Orleans.Hosting.ReminderOptions>().Configure<IConfiguration>((options, configuration) =>
+        {
+            var period = configuration.GetValue<TimeSpan?>(IntoChat.Modules.Time.TimeHosting.MinimumReminderPeriodKey);
+            if (period is { } value && value > TimeSpan.Zero) { options.MinimumReminderPeriod = value; }
+        });
+        SovereignStorageHosting.ConfigureSovereignOrleansStores(silo.Services, silo.Configuration);
         _ = silo.UseIntoChatDigitalBrainRuntime(TrainingSignalsAndNeurons.RegisterJsonTypes);
         TrainingSignalsAndNeurons.RegisterNeurons(silo.Services);
         ConfigureOrleansPostgresIfConfigured(silo);

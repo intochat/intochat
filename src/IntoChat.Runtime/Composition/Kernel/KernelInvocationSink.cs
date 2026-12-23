@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Host.Orleans;
@@ -77,12 +76,6 @@ public sealed class KernelInvocationSink(
         var found = IntoChat.Host.Http.Surface.LoadedContracts.TryFindInterface(name);
         if (found is not null) { Contracts.TryAdd(name, found); }
         return found;
-    }
-
-    internal static string? HostTypeOfLoaded(string type)
-    {
-        _ = type;
-        return "neuron.host";
     }
 
     private RuntimeInvocation Stamped(RuntimeInvocation call) => string.Equals(call.Behavior, caller, StringComparison.Ordinal) ? call : call with { Behavior = caller };
