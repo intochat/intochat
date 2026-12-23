@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/windowing/window_models.dart';
 import 'package:intochat_os_flutter_shell/desktop/windowing/window_testing_menu.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/features/browser/wayland_dmabuf_compartment.dart';
 import 'package:intochat_os_flutter_shell/workspace/files/artcraft_file_routing.dart';
 import 'package:intochat_os_flutter_shell/workspace/media/media_gallery_client.dart';
 import 'package:intochat_os_flutter_shell/workspace/media/media_gallery_controller.dart';
@@ -252,54 +251,4 @@ void main() {
     );
   });
 
-  group('WaylandDmaBufCompartment bridge', () {
-    testWidgets(
-      'creates isolated --unshare-net Wayland DMA-BUF texture and forwards pointer events',
-      (tester) async {
-        const channel = MethodChannel(
-          'intochat.os/test_wayland_compartment',
-          JSONMethodCodec(),
-        );
-        final calls = <MethodCall>[];
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(channel, (call) async {
-              calls.add(call);
-              if (call.method == 'createCompartment') {
-                return <String, Object?>{'textureId': 19};
-              }
-              return null;
-            });
-        addTearDown(() {
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(channel, null);
-        });
-
-        await tester.pumpWidget(
-          _wrapUi(
-            const WaylandDmaBufCompartment(
-              windowId: 'win-9',
-              appId: 'blender',
-              documentPath: '/work/scene.blend',
-              channel: channel,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.byKey(const ValueKey('wayland-dmabuf-texture-19')),
-          findsOneWidget,
-        );
-        final createArgs = calls.first.arguments as Map<Object?, Object?>;
-        expect(createArgs['socketPath'], '/run/intochat/wayland-win-9.sock');
-        expect(createArgs['sandboxFlags'], contains('--unshare-net'));
-
-        await tester.tap(
-          find.byKey(const ValueKey('wayland-dmabuf-texture-19')),
-        );
-        await tester.pump();
-        expect(calls.any((c) => c.method == 'pointerEvent'), isTrue);
-      },
-    );
-  });
 }

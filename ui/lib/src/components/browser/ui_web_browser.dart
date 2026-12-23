@@ -1,19 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
-
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show resolveArtCraftWebUrl;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/primitives/actions/button.dart';
-import '../../src/theme/colors/ui_colors.dart';
-import '../../src/theme/mix/ui_theme.dart';
-import '../../src/theme/tokens/ui_tokens.dart';
-import 'open_in_browser.dart';
+import '../../primitives/actions/button.dart';
+import '../../theme/colors/ui_colors.dart';
+import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_tokens.dart';
 import 'embedded_browser_stub.dart'
     if (dart.library.io) 'embedded_browser_windows.dart'
     if (dart.library.js_interop) 'embedded_browser_web.dart';
+import 'open_in_browser.dart';
 
 final class UiWebBrowser extends StatefulWidget {
   const UiWebBrowser({
@@ -35,16 +34,16 @@ final class UiWebBrowser extends StatefulWidget {
   final double? height;
   final bool frameless;
   final String chrome;
-
   final bool embedBlocked;
-  bool get isFrameless =>
-      frameless || chrome.trim().toLowerCase() == 'frameless';
   final Future<void> Function(int, String)? onConnect;
   final Future<void> Function(String)? onDisconnect;
   final Future<void> Function(String)? onUnavailable;
   final String connection;
   final String error;
   final String actualUrl;
+
+  bool get isFrameless =>
+      frameless || chrome.trim().toLowerCase() == 'frameless';
 
   @override
   State<UiWebBrowser> createState() => _UiWebBrowserState();
@@ -168,7 +167,8 @@ class _UiWebBrowserState extends State<UiWebBrowser> {
                     ),
                     if (kIsWeb)
                       Tooltip(
-                        message: 'Interact with this page here. Browser automation requires the desktop app.',
+                        message:
+                            'Interact with this page here. Browser automation requires the desktop app.',
                         child: Padding(
                           padding: EdgeInsets.all(tokens.spaceSmall),
                           child: Icon(

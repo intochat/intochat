@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../../features/browser/ui_web_browser.dart';
+import '../../components/browser/ui_web_browser.dart';
 import '../../components/image/ui_image.dart';
 import '../../components/json/ui_json_tree.dart';
 import '../../design/patterns/conversation_patterns.dart' show UiStatusWord;

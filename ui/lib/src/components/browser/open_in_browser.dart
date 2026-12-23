@@ -1,6 +1,4 @@
-import 'open_in_browser_io.dart'
-    if (dart.library.js_interop) 'open_in_browser_web.dart'
-    as platform;
+import 'package:url_launcher/url_launcher.dart';
 
 bool isOpenableWebUrl(Uri url) =>
     (url.isScheme('https') || url.isScheme('http')) &&
@@ -12,14 +10,23 @@ Future<bool> openInBrowser(String raw) async {
   if (url == null || !isOpenableWebUrl(url)) {
     return false;
   }
-  return platform.launchWebUrl(url);
+  return launchUrl(
+    url,
+    mode: LaunchMode.externalApplication,
+    webOnlyWindowName: '_blank',
+  );
 }
 
 Future<void> openExternalUrl(Uri url) async {
   if (!isOpenableWebUrl(url)) {
     throw ArgumentError('Only web URLs can be opened.');
   }
-  if (!await platform.launchWebUrl(url)) {
+  final launched = await launchUrl(
+    url,
+    mode: LaunchMode.externalApplication,
+    webOnlyWindowName: '_blank',
+  );
+  if (!launched) {
     throw StateError('The browser could not be opened.');
   }
 }

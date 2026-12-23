@@ -8,6 +8,7 @@ class EmbeddedBrowser extends StatelessWidget {
     required this.onDisconnect,
     this.onUnavailable,
   });
+
   final String uri;
   final Future<void> Function(int, String)? onConnect;
   final Future<void> Function(String)? onDisconnect;

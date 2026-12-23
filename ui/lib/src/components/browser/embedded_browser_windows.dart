@@ -8,8 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-import '../../src/design/artcraft_web_url.dart' show resolveHttpOrigin;
-import 'embedded_browser_drm.dart';
+import '../../design/artcraft_web_url.dart' show resolveHttpOrigin;
 
 Future<int>? _environment;
 typedef EnvironmentFactory = Future<int> Function();
@@ -152,6 +151,7 @@ class EmbeddedBrowser extends StatefulWidget {
     required this.onDisconnect,
     this.onUnavailable,
   });
+
   final String uri;
   final Future<void> Function(int, String)? onConnect;
   final Future<void> Function(String)? onDisconnect;
@@ -171,12 +171,10 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
   bool _ready = false;
   bool _connected = false;
   bool _controllerDisposed = false;
+
   bool get _supported =>
       debugBrowserPlatformSupported ??
       (Platform.isWindows && defaultTargetPlatform == TargetPlatform.windows);
-
-  bool get _useSovereignDrmWpe =>
-      Platform.isLinux && IntoChatOSHostEnv.isSovereignBareMetal();
 
   static const String _blockedUriMessage =
       'Choose an HTTP or HTTPS page to display.';
@@ -184,7 +182,7 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
   @override
   void initState() {
     super.initState();
-    if (!_useSovereignDrmWpe && _supported) {
+    if (_supported) {
       final trimmed = widget.uri.trim();
       final isRootRelative =
           trimmed.startsWith('/') && !trimmed.startsWith('//');
@@ -301,14 +299,6 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
 
   @override
   Widget build(BuildContext context) {
-    if (_useSovereignDrmWpe) {
-      return SovereignJailedWpeBrowser(
-        uri: widget.uri,
-        onConnect: widget.onConnect,
-        onDisconnect: widget.onDisconnect,
-        onUnavailable: widget.onUnavailable,
-      );
-    }
     if (!_supported) {
       return const Center(
         child: Text('Browsing requires the Windows desktop app.'),
