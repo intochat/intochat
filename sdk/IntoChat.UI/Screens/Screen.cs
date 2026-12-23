@@ -18,7 +18,6 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
     private string _cause = "reaction";
 
     protected string Alias => Id.Type;
-    protected JsonElement? CommandProps => CommandScope.PropsFor(this);
     protected abstract View Render(TState state);
 
     protected Task Show(TState next, params Signal[] facts)
@@ -52,30 +51,18 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         finally { _rendering = outer; }
     }
 
-    protected NeuronRef Child<TChild>(string key) where TChild : class => AddChild<TChild>(key, props: null);
+    protected NeuronRef Child<TChild>(string key) where TChild : class => AddChildByType(typeof(TChild), key);
 
-    protected NeuronRef Child<TChild, TProps>(string key, TProps props) where TChild : class, IControl<TProps> where TProps : ControlProps
-    {
-        ArgumentNullException.ThrowIfNull(props);
-        return AddChild<TChild>(key, props);
-    }
-
-    public NeuronRef MountControlFromExtension(Type childContract, string key, ControlProps props) { ArgumentNullException.ThrowIfNull(childContract); ArgumentNullException.ThrowIfNull(props); return AddChildByType(childContract, key, props); }
-    private NeuronRef AddChild<TChild>(string key, ControlProps? props) => AddChildByType(typeof(TChild), key, props);
-
-    private NeuronRef AddChildByType(Type childContract, string key, ControlProps? props)
+    private NeuronRef AddChildByType(Type childContract, string key)
     {
         ScreenExtensions.CheckChildKey(key);
         var rendering = _rendering ?? throw new InvalidOperationException($"Child '{key}' of '{Alias}' is rendered outside Render.");
         var parent = IsAttached ? Id : new NeuronId(new BrainId("preview"), "preview", "preview");
         var neuronType = ScreenViewCodec.TypeOf(childContract);
         var child = new NeuronId(parent.Brain, neuronType, ScreenExtensions.ChildAddress(parent, key));
-        if (!rendering.TryAdd(key, new ScreenChildEntry(child, props))) { throw new InvalidOperationException($"The view of '{Alias}' names child '{key}' twice."); }
+        if (!rendering.TryAdd(key, new ScreenChildEntry(child))) { throw new InvalidOperationException($"The view of '{Alias}' names child '{key}' twice."); }
         var controlType = neuronType.StartsWith("control.", StringComparison.Ordinal) ? neuronType : null;
-        if (props is null) { return new NeuronRef(NeuronRef.ChildKind, child.ToString(), NeuronType: controlType); }
-        var wire = PooledJson.Encode(props, props.GetType());
-        if (ScreenViewCodec.HoldsChildRef(wire)) { throw new InvalidOperationException($"The props of child '{key}' of '{Alias}' hold a child; control content is data nodes only."); }
-        return new NeuronRef(NeuronRef.ChildKind, child.ToString(), wire, controlType);
+        return new NeuronRef(NeuronRef.ChildKind, child.ToString(), NeuronType: controlType);
     }
 
     protected Task Send(Command command)
@@ -92,13 +79,10 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         if (command.Target is "." or "/")
         {
             var payload = ViewNodes.Payload(command.Args, fieldValue: null, by: Context.Caller?.For?.Principal);
-            return command.Props is { } props && ScreenViewCodec.ParentIdOf(Id) is not null ? HandleWithProps(command.Signal, payload, props) : Handle(command.Signal, payload);
+            return Handle(command.Signal, payload);
         }
         var child = Hop(command.Target, out var rest);
-        if (child.Props is { IsEnabled: false }) { throw new ActivationRefusedException(ControlProps.Disabled); }
-        if (rest == "." && child.Props is ICommandGate gate && gate.RefusalOf(command.Signal, command.Args) is { } refusal) { throw new ActivationRefusedException(refusal); }
-        if (rest == "." && child.Props is ICommandRedirect redirect && redirect.RedirectOf(command.Signal, command.Args) is { } own) { return Send(own with { Target = "." }); }
-        return Get<IScreen>(child.Id).Dispatch(command with { Target = rest, Props = rest == "." && child.Props is { } p ? PooledJson.Encode(p, p.GetType()) : null });
+        return Get<IScreen>(child.Id).Dispatch(command with { Target = rest, Props = null });
     }
 
     public Task<PublishedView?> ReadChild(string path)
@@ -121,12 +105,6 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
 
     private bool NotFromParent() => ScreenViewCodec.ParentIdOf(Id) is { } parent && !(Context.Caller is { Inside: true, Via: { } via } && via == parent);
 
-    private async Task HandleWithProps(string alias, JsonElement payload, JsonElement props)
-    {
-        using var scope = CommandScope.Enter(this, props);
-        await Handle(alias, payload).ConfigureAwait(true);
-    }
-
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         if (_view is not null) { _ = RenderValidated(State, out _children); return; }
@@ -145,13 +123,13 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
     public Task<PublishedView?> Open() => Read(Alias);
     public virtual Task<PublishedView?> Read(string? alias = null)
         => Task.FromResult(_view is { } view && (alias is null || string.Equals(view.Alias, alias, StringComparison.Ordinal)) ? view : null);
-    public Task Dispatch(Command command) => NotFromParent() ? Task.FromException(new ActivationRefusedException(ControlProps.NotFromParent)) : Send(command);
+    public Task Dispatch(Command command) => NotFromParent() ? Task.FromException(new ActivationRefusedException("control.notFromParent")) : Send(command);
 
     public Task Request(string signal, JsonElement? args = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(signal);
         return NotFromParent()
-            ? Task.FromException(new ActivationRefusedException(ControlProps.NotFromParent))
+            ? Task.FromException(new ActivationRefusedException("control.notFromParent"))
             : Handle(signal, ViewNodes.Payload(args, fieldValue: null, by: null));
     }
 
@@ -192,7 +170,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         if (await TryLoadJsonEnvelopeAsync().ConfigureAwait(true) is { Found: true } loaded) { return loaded.State; }
         if (await Seat.Load<TState>().ConfigureAwait(true) is { } direct) { _cause = LoadedMarker; return direct; }
         var stored = await Seat.Load<StoredState<TState>>().ConfigureAwait(true);
-        _view = Normalized(stored?.View);
+        _view = stored?.View;
         if (stored?.State is not null && stored.View is not null) { _cause = LoadedMarker; }
         return stored?.State;
     }
@@ -204,7 +182,7 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         if (ScreenViewCodec.IsLegacyStoredStateEnvelope(root, StateDeclaresStateProperty))
         {
             var legacy = (StoredState<TState>?)RuntimeProtocol.Deserialize(root, typeof(StoredState<TState>));
-            _view = Normalized(legacy?.View);
+            _view = legacy?.View;
             if (legacy?.State is not null && legacy.View is not null) { _cause = LoadedMarker; }
             return (true, legacy?.State);
         }
@@ -212,8 +190,6 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         if (loaded is not null) { _cause = LoadedMarker; }
         return (true, loaded);
     }
-
-    private static PublishedView? Normalized(PublishedView? view) => view is null ? null : view with { View = LegacyViewJson.Normalize(view.View) };
 
     internal override Task StoreState(TState next, IReadOnlyList<Signal> signals)
     {

@@ -158,7 +158,7 @@ internal static class ViewValidation
     public static JsonElement Parse(string json)
     {
         using var document = JsonDocument.Parse(json, Document);
-        return LegacyViewJson.Normalize(document.RootElement.Clone());
+        return document.RootElement.Clone();
     }
 
     public static JsonElement? Find(JsonElement root, string key)

@@ -13,7 +13,6 @@ public sealed record FormState
     public override int GetHashCode() => Values.Count;
 }
 
-[ViewNode("formView")]
 public sealed record FormView(string Key, IReadOnlyList<FormValue> Values) : Node
 {
     public bool Equals(FormView? other) => other is not null && Key == other.Key && Values.SequenceEqual(other.Values);
@@ -29,7 +28,6 @@ public sealed record TreeState
     public IReadOnlyList<string> ExpandedIds { get; init; } = [];
 }
 
-[ViewNode("treeView")]
 public sealed record TreeView(string Key, string? SelectedId, IReadOnlyList<string> ExpandedIds) : Node
 {
     public bool Equals(TreeView? other) => other is not null && Key == other.Key && SelectedId == other.SelectedId && ExpandedIds.SequenceEqual(other.ExpandedIds);
@@ -49,7 +47,6 @@ public sealed record LiveChartState
     public override int GetHashCode() => HashCode.Combine(Version, Points.Count);
 }
 
-[ViewNode("liveChartView")]
 public sealed record LiveChartView(string Key, int Version, IReadOnlyList<ChartPointNode> Points) : Node
 {
     public bool Equals(LiveChartView? other) => other is not null && Key == other.Key && Version == other.Version && Points.SequenceEqual(other.Points);

@@ -18,7 +18,6 @@ public sealed record QueryTableState
     public string? SelectedRowId { get; init; }
 }
 
-[ViewNode("queryTableView")]
 public sealed record QueryTableView(string Key, string Filter, string? SortBy, bool Descending, int Page, int PageSize, int Total, bool Loaded,
     IReadOnlyList<string> ColumnIds, IReadOnlyList<IReadOnlyList<string>> Rows, string? Error, string? SelectedRowId = null) : Node
 {

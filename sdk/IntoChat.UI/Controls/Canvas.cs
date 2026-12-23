@@ -22,7 +22,6 @@ public sealed record CanvasState
     public override int GetHashCode() => HashCode.Combine(Revision, SelectedElementId, LastError, SequenceHash.Of(Elements), SequenceHash.Of(Edges));
 }
 
-[ViewNode("canvasView")]
 public sealed record CanvasView(
     string Key,
     int Revision,
