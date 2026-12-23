@@ -48,15 +48,6 @@ abstract final class AppSurfaceFactory {
                 unawaited(router.activate(activation, sourceAppId: appId)),
           ),
         );
-      case 'mesh':
-        surface = MeshWorkspaceView(
-          key: ValueKey('$keyPrefix:mesh:$windowId'),
-          apiBaseUrl:
-              session.client?.baseUri.toString() ?? 'http://127.0.0.1:5000',
-          localBrainId: MeshBrainId(
-            session.brainId.isEmpty ? 'local-brain' : session.brainId,
-          ),
-        );
       case 'files':
         surface = FilesWorkspaceWindow(
           key: ValueKey('$keyPrefix:files:$windowId'),
