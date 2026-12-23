@@ -81,12 +81,12 @@ public sealed class ProviderEndpointHttpFacts
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyCloud,
-                [$"{AIClients.ConfigurationRoot}:LoopbackReachable"] = "true",
+                [$"{AIKeys.Options}:LoopbackReachable"] = "true",
             })
             .Build();
         var services = new ServiceCollection().AddSingleton<IConfiguration>(configuration);
-        services.AddOptions<AIOptions>().Bind(configuration.GetSection(AIClients.ConfigurationRoot));
-        AIClients.Add(services);
+        services.AddOptions<AIOptions>().Bind(configuration.GetSection(AIKeys.Options));
+        AIModule.RegisterAiClientDefaults(services);
         using var provider = services.BuildServiceProvider();
 
         Assert.False(provider.GetRequiredService<IOptions<AIOptions>>().Value.LoopbackReachable);
@@ -123,7 +123,7 @@ public sealed class ProviderEndpointHttpFacts
         }
         else
         {
-            AIClients.Add(services);
+            AIModule.RegisterAiClientDefaults(services);
         }
 
         return services.BuildServiceProvider();
