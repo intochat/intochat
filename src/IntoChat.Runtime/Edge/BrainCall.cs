@@ -10,7 +10,7 @@ using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Kernel.Platform;
 
-internal static partial class BrainCall
+internal static class BrainCall
 {
     private static readonly string[] ForwardingHeaders = ["X-Forwarded-For", "Forwarded", "X-Original-For"];
 

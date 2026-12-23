@@ -31,7 +31,6 @@ internal sealed partial class NeuronsGrpcService
 
     private async Task<List<Task>> StartWatchPumpsAsync(
         WatchRequest request,
-        Caller caller,
         ChannelWriter<ProtoSignalEnvelope> writer,
         CancellationTokenSource stop,
         CancellationToken ct)
@@ -42,8 +41,7 @@ internal sealed partial class NeuronsGrpcService
             var types = await kernel.Types(ct);
             foreach (var source in request.Sources)
             {
-                await EnsureNotInternalContractAsync(source.Contract, ct);
-                await BrainCall.EnforceCapabilityAsync(services, caller, request.BrainId, source.Contract, source.Key, surface, ct);
+                await EnsurePublicContractAsync(source.Contract, ct);
                 var id = await ResolveWatchedNeuronIdAsync(request.BrainId, source.Contract, source.Key, ct)
                     ?? throw new RpcException(new Status(StatusCode.InvalidArgument, $"{source.Contract} is not a neuron contract this brain can watch."));
                 var wanted = source.SignalTypes.Distinct(StringComparer.Ordinal).Select(name => (name, SignalTypes.Find(name, types))).ToArray();
@@ -125,7 +123,7 @@ internal sealed partial class NeuronsGrpcService
         {
             var page = await held.Read(stream, read, FollowPage, ct);
             if (page.Trimmed) { throw new RpcException(new Status(StatusCode.DataLoss, $"The signals after {page.From} were trimmed; the journal holds from {page.Floor}.")); }
-            sent = await WriteFollowedPageAsync(request.Script, page, responseStream, sent, ct);
+            sent = await WriteFollowedPageAsync(request.Script, page, responseStream, sent, _clock, ct);
             read = page.Read;
             if (page.Cursor >= sent && read - page.Cursor >= FollowPage) { await held.Advance(stream, read, ct); }
             if (!page.More) { await held.Arrival(stream, read, FollowIdle, ct); }
@@ -137,6 +135,7 @@ internal sealed partial class NeuronsGrpcService
         HeldPage page,
         IServerStreamWriter<ProtoSignalEnvelope> responseStream,
         long sent,
+        TimeProvider clock,
         CancellationToken ct)
     {
         foreach (var signal in page.Signals)
@@ -148,7 +147,7 @@ internal sealed partial class NeuronsGrpcService
                 Publisher = signal.Publisher.ToString(),
                 Sequence = signal.Position,
                 Payload = ByteString.CopyFrom(signal.Json.Span),
-                ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                ServerTimeMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
             }, ct);
             sent = signal.Position;
         }
@@ -163,7 +162,7 @@ internal sealed partial class NeuronsGrpcService
             var signalStream = services.GetService<ISignalStream>();
             if (signalStream is null || wanted.Length == 0) { return; }
             long seq = 0;
-            var pumps = wanted.Select(w => PumpTypedSignalAsync(signalStream, id, key, w.RequestedName, w.Type, () => Interlocked.Increment(ref seq), writer, ct)).ToArray();
+            var pumps = wanted.Select(w => PumpTypedSignalAsync(signalStream, id, key, w.RequestedName, w.Type, () => Interlocked.Increment(ref seq), _clock, writer, ct)).ToArray();
             await Task.WhenAll(pumps);
         }
         catch (OperationCanceledException ex) { _ = ex; }
@@ -183,12 +182,13 @@ internal sealed partial class NeuronsGrpcService
         string requestedName,
         Type signalType,
         Func<long> nextSeq,
+        TimeProvider clock,
         ChannelWriter<ProtoSignalEnvelope> writer,
         CancellationToken ct)
     {
         var method = typeof(NeuronsGrpcService).GetMethod(nameof(PumpTypedCoreAsync), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
             .MakeGenericMethod(signalType);
-        return (Task)method.Invoke(null, [signalStream, id, key, requestedName, nextSeq, writer, ct])!;
+        return (Task)method.Invoke(null, [signalStream, id, key, requestedName, nextSeq, clock, writer, ct])!;
     }
 
     private static async Task PumpTypedCoreAsync<TSignal>(
@@ -197,6 +197,7 @@ internal sealed partial class NeuronsGrpcService
         string key,
         string requestedName,
         Func<long> nextSeq,
+        TimeProvider clock,
         ChannelWriter<ProtoSignalEnvelope> writer,
         CancellationToken ct) where TSignal : Signal
     {
@@ -211,7 +212,7 @@ internal sealed partial class NeuronsGrpcService
                 Publisher = id.ToString(),
                 Sequence = nextSeq(),
                 Payload = ByteString.CopyFrom(encoded),
-                ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                ServerTimeMs = clock.GetUtcNow().ToUnixTimeMilliseconds(),
             }, ct);
         }
     }
