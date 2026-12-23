@@ -107,7 +107,7 @@ public sealed class VibeOsCalcAndToolRecoveryFacts
     [Fact]
     public void DynamicScreenNeuron_CalcReducerAndRowGridRenderWorkLiveOnTurnOne()
     {
-        var displayComponent = IntoChat.UI.DesignComponentCatalog.RuntimeAllowedComponents
+        var displayComponent = IntoChat.Modules.Flutter.Screens.DynamicScreenGate.RuntimeAllowedComponents
             .First(static c => c.StartsWith("Display/", StringComparison.Ordinal));
 
         var spec = new ComposedViewSpec(

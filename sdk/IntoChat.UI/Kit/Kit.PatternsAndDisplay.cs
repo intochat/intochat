@@ -28,21 +28,9 @@ public static partial class Kit
         _ => ("neutral", null),
     };
 
-    [DesignComponent(
-        "Display/StatusChip",
-        flutterSymbol: "UiStatusChip",
-        csharpSnippet: """StatusChip(StatusKind.{Status}, label)""",
-        flutterTemplate: """UiStatusChip(status: IcStatusKind.{Status}, label: label)""",
-        CatalogKind = "tagPill")]
     public static TagPill StatusChip(StatusKind status, string label)
         => StatusPill(status, label);
 
-    [DesignComponent(
-        "Display/KeyCap",
-        flutterSymbol: "UiKeyCap",
-        csharpSnippet: """KeyCap("⌘K", flat: {Style == 'Flat'})""",
-        flutterTemplate: """UiKeyCap(keys: "⌘K", flat: isFlat)""",
-        CatalogKind = "keyCap")]
     public static KeyCap KeyCap(string keys, bool flat = false)
         => new(keys ?? string.Empty, flat);
 
@@ -64,7 +52,7 @@ public static partial class Kit
         BadgeTone tone = BadgeTone.Neutral,
         string? icon = null,
         string automationName = "")
-        => Ui.StatCard(key, label, value, delta, tone, icon, automationName);
+        => new StatCardNode(key, label, value, delta, tone, icon, automationName);
 
     public static Badge StatusWord(StatusKind kind, string label)
         => new(label, StatusLook(kind).Tone) { Word = true };
@@ -75,21 +63,9 @@ public static partial class Kit
     public static EmptyStateNode Empty(string title, string? body = null, params Button[] suggestions)
         => new(title, body, suggestions.Length == 0 ? null : suggestions);
 
-    [DesignComponent(
-        "Feedback/InfoBar",
-        flutterSymbol: "UiMixInfoBar",
-        csharpSnippet: """Banner(title, message, tone: "{Severity}")""",
-        flutterTemplate: """UiMixInfoBar(severity: "{Severity}", title: title, body: message, trailing: {Trailing})""",
-        CatalogKind = "infoBar")]
     public static InfoBar Banner(string title, string message, string tone = "neutral", Button? action = null, Command? close = null, string key = "")
         => new(title, message, tone, action, close, key);
 
-    [DesignComponent(
-        "Feedback/ErrorBoundaryCard",
-        flutterSymbol: "UiErrorBoundaryCard",
-        csharpSnippet: """ErrorBoundaryCard("Could not load", "The component did not respond.", detail: details, retryLabel: "Retry", retryCommand: Sends(new RetryLoad()))""",
-        flutterTemplate: """UiErrorBoundaryCard(title: "{Title}", message: "{Message}", detail: detail, retryLabel: "{RetryLabel}", onRetry: onRetry)""",
-        CatalogKind = "errorBoundary")]
     public static ErrorBoundaryNode ErrorBoundaryCard(
         string title,
         string message,
@@ -114,27 +90,6 @@ public static partial class Kit
         string automationName = "")
         => new(title ?? string.Empty, message ?? string.Empty, detail, retry, automationName);
 
-    [DesignComponent(
-        "Display/MasteryBadge",
-        flutterSymbol: "UiMasteryBadge",
-        csharpSnippet: """MasteryBadge("Mastered", passRate: 0.96, ece: 0.03, state: "mastered", bddPassed: 12, bddTotal: 12)""",
-        flutterTemplate: """UiMasteryBadge(label: "{Label}", passRate: {PassRate}, ece: {Ece}, state: "{State}", bddPassed: {BddPassed}, bddTotal: {BddTotal})""",
-        CatalogKind = "masteryBadge")]
-    public static MasteryBadgeNode MasteryBadge(
-        string label,
-        double passRate = 0,
-        double ece = 0,
-        string state = "pending",
-        int bddPassed = 0,
-        int bddTotal = 0,
-        string automationName = "")
-        => new(label ?? string.Empty, passRate, ece, state ?? "pending", bddPassed, bddTotal, automationName);
-
-    [DesignComponent(
-        "Security/VaultCustodyPrompt",
-        flutterSymbol: "UiVaultCustodyPrompt",
-        csharpSnippet: """VaultCustodyPrompt("Seal API key", "Encrypted in your personal PIN vault.", secretName: "OPENAI_API_KEY", isUnlocked: false, sealCommand: Sends(new SealKey()))""",
-        flutterTemplate: """UiVaultCustodyPrompt(title: "{Title}", description: "{Description}", secretName: "{SecretName}", isUnlocked: isUnlocked, onSeal: onSeal, onClaimPin: onClaimPin)""")]
     public static Node VaultCustodyPrompt(
         string title,
         string description,

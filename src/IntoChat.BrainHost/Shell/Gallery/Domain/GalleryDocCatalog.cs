@@ -7,15 +7,6 @@ internal static class GalleryDocCatalog
 {
     public const string FigCraftWorkspacePath = "/work/design/intochat-ui-kit.figcraft";
 
-    public static IReadOnlyList<DesignComponentBinding> DesignComponents { get; } =
-        DesignComponentCatalog.Discover(typeof(Kit), typeof(ScreenControlKit), typeof(Badge), typeof(Toast));
-
-    internal static readonly IReadOnlyDictionary<string, DesignComponentBinding[]> ComponentsByCatalogKind =
-        DesignComponents
-            .Where(static b => !string.IsNullOrWhiteSpace(b.CatalogKind))
-            .GroupBy(static b => b.CatalogKind!, StringComparer.Ordinal)
-            .ToDictionary(static g => g.Key, static g => g.ToArray(), StringComparer.Ordinal);
-
     private static readonly HashSet<string> InternalControlWireViews = new(StringComparer.Ordinal)
     {
         "buttonControlView", "checkBoxView", "toggleSwitchView", "expanderView", "tabStripView",
