@@ -59,7 +59,7 @@ internal static class ScreenViewCodec
 
     public static JsonElement EncodeValidatedView(string alias, View view)
     {
-        var wire = PooledJson.Encode(view, typeof(View));
+        var wire = RuntimeProtocol.SerializeToElement(view, typeof(View));
         if (System.Text.Encoding.UTF8.GetByteCount(wire.GetRawText()) > MaxViewBytes)
         {
             throw new InvalidOperationException($"The view of '{alias}' exceeds the {MaxViewBytes}-byte cap.");
