@@ -20,9 +20,8 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     private readonly IBrainBirths? _births;
     private readonly IOptions<AuthOptions>? _auth;
     private readonly IDirectoryChangeObserver? _observer;
-    private readonly ILogger _logger;
+    private readonly IGrainFactory? _grains;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _migrated;
 
     internal OsIdentityDirectory(
         IIdentityDirectoryStore store,
@@ -33,7 +32,8 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         IBrainBirths? births = null,
         IOptions<AuthOptions>? auth = null,
         IDirectoryChangeObserver? observer = null,
-        ILogger<OsIdentityDirectory>? logger = null)
+        ILogger<OsIdentityDirectory>? logger = null,
+        IGrainFactory? grains = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _time = time ?? TimeProvider.System;
@@ -43,36 +43,15 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         _births = births;
         _auth = auth;
         _observer = observer;
-        _logger = (ILogger?)logger ?? NullLogger.Instance;
+        _grains = grains;
+        _ = logger;
     }
 
     private Caller Stamped()
         => _callers?.Current ?? _edge?.Current ?? throw new UnauthorizedAccessException("identity@1: the call carries no caller.");
 
     private async Task<DirectoryState> ReadStateAsync(CancellationToken ct)
-    {
-        if (!_migrated)
-        {
-            await _gate.WaitAsync(ct).ConfigureAwait(false);
-            try
-            {
-                if (!_migrated)
-                {
-                    var current = await _store.LoadAsync(ct).ConfigureAwait(false);
-                    if (DirectoryStateMigration.TryMigrate(current, out var migrated))
-                    {
-                        await _store.SaveAsync(migrated, ct).ConfigureAwait(false);
-                        current = migrated;
-                    }
-                    _migrated = true;
-                    _observer?.OnDirectoryChanged(current);
-                    return current;
-                }
-            }
-            finally { _gate.Release(); }
-        }
-        return await _store.LoadAsync(ct).ConfigureAwait(false);
-    }
+        => await _store.LoadAsync(ct).ConfigureAwait(false);
 
     private async Task<TResult> MutateAsync<TResult>(Func<DirectoryState, (DirectoryState Next, bool Changed, string? ChangedBrainId, TResult Result)> mutation, CancellationToken ct)
     {
@@ -80,17 +59,6 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         try
         {
             var current = await _store.LoadAsync(ct).ConfigureAwait(false);
-            if (!_migrated)
-            {
-                if (DirectoryStateMigration.TryMigrate(current, out var migrated))
-                {
-                    await _store.SaveAsync(migrated, ct).ConfigureAwait(false);
-                    current = migrated;
-                }
-                _migrated = true;
-                _observer?.OnDirectoryChanged(current);
-            }
-
             var (next, changed, changedBrainId, result) = mutation(current);
             if (changed)
             {
