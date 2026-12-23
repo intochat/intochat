@@ -59,7 +59,10 @@ public sealed class GuardProbeMeddlerScreen : Screen<GuardProbeState>
 }
 
 [Module("guard-probe")]
-public sealed partial class GuardProbeModule : IntoChat.Modules.IModule;
+public sealed class GuardProbeModule : IntoChat.Modules.IModule
+{
+    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("guard-probe"), typeof(GuardProbeModule));
+}
 
 public sealed class GuardProbeFixture : BothRuntimesFixture
 {

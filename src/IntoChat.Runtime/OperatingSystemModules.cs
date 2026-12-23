@@ -1,20 +1,26 @@
 using System.Reflection;
+using IntoChat.BrainHost;
 using IntoChat.Kernel.AspireServer;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Modules;
+using IntoChat.Modules.Identity;
+using IntoChat.Modules.Infrastructure;
+using IntoChat.Provisioning;
 
 namespace IntoChat.Kernel;
 
-public static partial class OperatingSystemModules
+public static class OperatingSystemModules
 {
     public const string ModuleMetadataKey = "IntoChat.Module";
 
-    [GeneratedModuleRegistry]
-    private static partial IReadOnlyList<ModuleDescriptor> GeneratedBuiltInModules();
-
     private static IReadOnlyList<ModuleDescriptor> BuiltInDescriptors()
-        => [.. GeneratedBuiltInModules()
-            .Append(HttpConnectionHosting.Descriptor)];
+        => [
+            IdentityModule.Descriptor,
+            InfrastructureModule.Descriptor,
+            ProvisioningModule.Descriptor,
+            BrainHostModule.Descriptor,
+            HttpConnectionHosting.Descriptor,
+        ];
 
     public static IReadOnlyList<ModuleDescriptor> Modules { get; } = BuildCatalog(BuiltInDescriptors());
 
@@ -33,10 +39,8 @@ public static partial class OperatingSystemModules
 
     public static IReadOnlyList<ModuleDescriptor> Discover(Assembly? root = null)
     {
-        var self = typeof(OperatingSystemModules).Assembly;
-        if (root is null || root == self) { return Modules; }
-        var extra = root.GetCustomAttributes<IntoChatModuleAttribute>().Select(static attribute => ModuleCatalog.Resolve(attribute.ModuleType));
-        return BuildCatalog(BuiltInDescriptors().Concat(extra));
+        _ = root;
+        return Modules;
     }
 
     public static IReadOnlyList<ModuleDescriptor> Discover(IEnumerable<Type> additionalModuleTypes)

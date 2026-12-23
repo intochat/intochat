@@ -1,6 +1,5 @@
 using System.Reflection;
 using IntoChat.Capabilities;
-using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Devices;
@@ -8,12 +7,10 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Storage;
 using IntoChat.Host.Strategies;
 using IntoChat.Mesh;
-using IntoChat.Modules;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.ClickHouse;
 using IntoChat.Modules.Configuration;
-using IntoChat.Modules.Devices;
 using IntoChat.Modules.Infrastructure.Qdrant;
 using IntoChat.Modules.Infrastructure.Storage;
 using IntoChat.Modules.LocalDisk;
@@ -30,34 +27,33 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Modules.Infrastructure;
 
 [Module(ManifestName)]
-public sealed partial class InfrastructureModule : IModule
+public sealed class InfrastructureModule : IModule
 {
     public const string ManifestName = "infrastructure";
 
     public static Assembly? Contracts => typeof(IHardwareProbe).Assembly;
 
-    private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
-        => descriptor with
+    public static ModuleDescriptor Descriptor { get; } = new(new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(InfrastructureModule), ConfigureServices)
+    {
+        ContractsAssembly = Contracts,
+        Provides = [Capability.Storage.V1],
+        Needs = [Need.Reminders, Need.State("postgres"), Need.State("clickhouse")],
+        SubModuleIds = ["postgres", "clickhouse", "qdrant", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
+        Settings =
+        [
+            Setting.Of<PostgresModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PostgresHosting.ConnectionName)),
+            Setting.Of<ClickHouseModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ClickHouseHosting.ManifestName)),
+            Setting.Of<NotificationsOptions>(ModuleConfiguration.ModuleOptionsSection(NotificationsHosting.ManifestName)),
+            Setting.Of<TimeModuleOptions>(ModuleConfiguration.ModuleOptionsSection(TimeHosting.ModuleName)),
+            Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName)),
+        ],
+        ScopedSecrets = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal)
         {
-            ContractsAssembly = Contracts,
-            Provides = [Capability.Storage.V1],
-            Needs = [Need.Reminders, Need.State("postgres"), Need.State("clickhouse")],
-            SubModuleIds = ["postgres", "clickhouse", "qdrant", "relate", "cloud", "local-disk", "notifications", "time", MeshModule.ManifestName],
-            Settings =
-            [
-                Setting.Of<PostgresModuleOptions>(ModuleConfiguration.ModuleOptionsSection(PostgresHosting.ConnectionName)),
-                Setting.Of<ClickHouseModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ClickHouseHosting.ManifestName)),
-                Setting.Of<NotificationsOptions>(ModuleConfiguration.ModuleOptionsSection(NotificationsHosting.ManifestName)),
-                Setting.Of<TimeModuleOptions>(ModuleConfiguration.ModuleOptionsSection(TimeHosting.ModuleName)),
-                Setting.Of<MeshOptions>(ModuleConfiguration.ModuleOptionsSection(MeshModule.ManifestName)),
-            ],
-            ScopedSecrets = new Dictionary<string, IReadOnlyList<Secret>>(StringComparer.Ordinal)
-            {
-                [ClickHouseHosting.ManifestName] = [Secret.Named("connection-string")],
-            },
-            Integrations = [PostgresHosting.Integration, ClickHouseHosting.Integration],
-            Connectors = [PostgresHosting.Connector, ClickHouseHosting.Connector],
-        };
+            [ClickHouseHosting.ManifestName] = [Secret.Named("connection-string")],
+        },
+        Integrations = [PostgresHosting.Integration, ClickHouseHosting.Integration],
+        Connectors = [PostgresHosting.Connector, ClickHouseHosting.Connector],
+    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {

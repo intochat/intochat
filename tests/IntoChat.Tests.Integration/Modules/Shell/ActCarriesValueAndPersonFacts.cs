@@ -45,7 +45,10 @@ public sealed class ActProbeChildScreen : Screen<ActProbeState>
 }
 
 [Module("act-probe")]
-public sealed partial class ActProbeModule : IntoChat.Modules.IModule;
+public sealed class ActProbeModule : IntoChat.Modules.IModule
+{
+    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("act-probe"), typeof(ActProbeModule));
+}
 
 public sealed class ActProbeFixture : BothRuntimesFixture
 {

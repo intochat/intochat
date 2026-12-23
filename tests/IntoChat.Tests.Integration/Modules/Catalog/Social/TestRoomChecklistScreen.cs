@@ -4,14 +4,17 @@ using IntoChat.Modules;
 using IntoChat.Neurons;
 using IntoChat.UI;
 using IntoChat.UI.Commands;
-using IntoChat.Modules.Flutter.Conversations;
+using IntoChat.Chat;
 using IntoChat.Modules.UI.Controls;
 using static IntoChat.UI.Kit;
 
 namespace IntoChat.Tests.Integration.Social;
 
 [Module("test.room-checklist")]
-internal sealed partial class TestRoomChecklistModule : IModule;
+internal sealed class TestRoomChecklistModule : IModule
+{
+    public static ModuleDescriptor Descriptor { get; } = new(new("test.room-checklist"), typeof(TestRoomChecklistModule));
+}
 
 public sealed record ChecklistItem(string Id, string Label, bool Checked, string UpdatedBy = "");
 

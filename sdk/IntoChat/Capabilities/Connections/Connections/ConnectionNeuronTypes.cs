@@ -26,10 +26,7 @@ public sealed class ConnectionNeuronTypes
 
     private void ScanModule(ModuleDescriptor descriptor)
     {
-        var candidateTypes = descriptor.NeuronTypes.Count > 0
-            ? descriptor.NeuronTypes
-            : Loadable(descriptor.ModuleType.Assembly);
-        foreach (var type in candidateTypes)
+        foreach (var type in Loadable(descriptor.ModuleType.Assembly))
         {
             if (type is not { IsClass: true, IsAbstract: false } || !typeof(IConnection).IsAssignableFrom(type)) { continue; }
             if (type.GetCustomAttribute<NeuronAttribute>()?.Type is not { } connector) { continue; }

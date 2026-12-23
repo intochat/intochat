@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Aspire;
 
 [IntoChat.Modules.Module(ManifestName)]
-public sealed partial class AspireModule : IntoChat.Modules.IModule
+public sealed class AspireModule : IntoChat.Modules.IModule
 {
     public const string ManifestName = "aspire";
     public const string WorkdirField = "Workdir";
@@ -26,14 +26,20 @@ public sealed partial class AspireModule : IntoChat.Modules.IModule
         Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused)],
     };
 
-    private static IntoChat.Modules.ModuleDescriptor ConfigureDescriptor(IntoChat.Modules.ModuleDescriptor descriptor)
-        => descriptor with
-        {
-            ContractsAssembly = typeof(IAspire).Assembly,
-            Settings = [IntoChat.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-            Integrations = [Integration],
-            Connectors = [Connector],
-        };
+    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(
+        new IntoChat.Modules.Options.ModuleId(ManifestName),
+        typeof(AspireModule),
+        ConfigureServices)
+    {
+        ContractsAssembly = typeof(IAspire).Assembly,
+        Settings = [IntoChat.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        Integrations = [Integration],
+        Connectors = [Connector],
+        Screens =
+        [
+            new(typeof(Screens.AspireApp), "app.aspire", "aspire", ".NET Aspire", "", "activity", "Developer", null, 1, false, static () => Screens.AspireApp.Bundle),
+        ],
+    };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
