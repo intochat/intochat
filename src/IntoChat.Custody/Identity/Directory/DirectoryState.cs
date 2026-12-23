@@ -27,6 +27,16 @@ public interface IDirectoryChangeObserver
     void OnBrainChanged(string brainId, DirectoryBrainSnapshot snapshot) { }
 }
 
+public sealed record DirectoryBrainSnapshot
+{
+    public string BrainId { get; init; } = "";
+    public string? AccountId { get; init; }
+    public Member[] Members { get; init; } = [];
+    public Grant[] Grants { get; init; } = [];
+    public bool OwnerProvisioned { get; init; }
+    public BrainKind Kind { get; init; }
+}
+
 public sealed record DirectoryState
 {
     public Account[] Accounts { get; init; } = [];

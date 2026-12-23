@@ -45,14 +45,7 @@ public sealed class AppPrincipalFacts
 
         Assert.DoesNotContain(logs.Entries, e => e.Level >= LogLevel.Warning && e.Category.Contains("AppNeuron", StringComparison.Ordinal));
         Assert.Null(await harness.Identity.Membership(record.BrainId, AppPrincipal.Id(appKey)));
-
-        var directoryId = new NeuronId(new BrainId("system"), IntoChat.Host.Directory.IDirectory.Type, "main");
-        var stateJson = await ((IntoChat.Kernel.IBrainObserver)harness.Os).State(directoryId, Ct);
-        if (stateJson is not null)
-        {
-            var state = stateJson.Value.Deserialize<IntoChat.Host.Directory.DirectoryState>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-            Assert.DoesNotContain(state.Brains, b => b.BrainId == record.BrainId);
-        }
+        Assert.False(await harness.Identity.BrainExists(record.BrainId));
     }
 
     [Fact]
@@ -162,12 +155,9 @@ public sealed class AppPrincipalFacts
 
         var sp = services.BuildServiceProvider();
         var os = TestHost.Local(o => o.Services = sp)
-            .Register<AppNeuron>()
-            .Register<IntoChat.Host.Directory.DirectoryNeuron>();
+            .Register<AppNeuron>();
 
-        var directoryId = new NeuronId(new BrainId("system"), IntoChat.Host.Directory.IDirectory.Type, "main");
-        var directory = os.Get<IntoChat.Host.Directory.IDirectory>(directoryId);
-        var port = new OsIdentityDirectory(() => directory, TimeProvider.System, os.Callers, os.Edge, ephemeral);
+        var port = new OsIdentityDirectory(new InMemoryIdentityDirectoryStore(), TimeProvider.System, os.Callers, os.Edge, ephemeral);
         IIdentityClient identityClient = port;
         var bound = new BoundIdentity(port, os.Callers);
         os.With<IIdentity>(bound);
