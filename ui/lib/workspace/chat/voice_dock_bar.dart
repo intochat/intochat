@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/calls/livekit_call_controller.dart';
+import '../../src/calls/calls.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';
@@ -14,7 +14,7 @@ class VoiceDockBar extends StatelessWidget {
   const VoiceDockBar({
     super.key,
     required this.controller,
-    this.liveKitController,
+    this.callSession,
     this.onSelectMic,
     this.onSelectSpeaker,
     this.onSelectCamera,
@@ -22,7 +22,7 @@ class VoiceDockBar extends StatelessWidget {
   });
 
   final SpacesController controller;
-  final LiveKitCallController? liveKitController;
+  final CallSession? callSession;
   final VoidCallback? onSelectMic;
   final VoidCallback? onSelectSpeaker;
   final VoidCallback? onSelectCamera;
@@ -35,11 +35,12 @@ class VoiceDockBar extends StatelessWidget {
 
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
-    final lk = liveKitController;
+    final session = callSession;
+    final st = session?.state.value;
 
-    final muted = lk != null ? !lk.isMicEnabled : lounge.muted;
-    final deafened = lk != null ? lk.isSpeakerMuted : lounge.deafened;
-    final sharing = lk != null ? lk.isScreenSharing : lounge.screenSharing60Fps;
+    final muted = st != null ? !st.micEnabled : lounge.muted;
+    final deafened = st != null ? st.speakerMuted : lounge.deafened;
+    final sharing = st != null ? st.screenSharing : lounge.screenSharing60Fps;
 
     return Container(
       key: const ValueKey('space-voice-dock-bar'),
@@ -99,8 +100,8 @@ class VoiceDockBar extends StatelessWidget {
                 size: 28,
                 iconSize: 14,
                 onPressed: () {
-                  if (lk != null) {
-                    unawaited(lk.disconnect());
+                  if (session != null) {
+                    unawaited(session.disconnect());
                   }
                   controller.disconnectVoiceLounge();
                 },
@@ -118,8 +119,8 @@ class VoiceDockBar extends StatelessWidget {
                   active: !muted,
                   danger: muted,
                   onTap: () {
-                    if (lk != null) {
-                      unawaited(lk.toggleMic());
+                    if (session != null) {
+                      unawaited(session.toggleMic());
                     }
                     controller.toggleVoiceMute();
                   },
@@ -136,8 +137,8 @@ class VoiceDockBar extends StatelessWidget {
                   active: !deafened,
                   danger: deafened,
                   onTap: () {
-                    if (lk != null) {
-                      unawaited(lk.toggleSpeakerMute());
+                    if (session != null) {
+                      unawaited(session.toggleSpeakerMute());
                     }
                     controller.toggleVoiceDeafen();
                   },
@@ -149,15 +150,15 @@ class VoiceDockBar extends StatelessWidget {
               Expanded(
                 child: _DockToggleButton(
                   key: const ValueKey('voice-dock-camera-btn'),
-                  icon: (lk?.isCameraEnabled ?? false)
+                  icon: (st?.cameraEnabled ?? false)
                       ? LucideIcons.video
                       : LucideIcons.videoOff,
                   label: 'Cam',
-                  active: lk?.isCameraEnabled ?? false,
-                  highlight: lk?.isCameraEnabled ?? false,
+                  active: st?.cameraEnabled ?? false,
+                  highlight: st?.cameraEnabled ?? false,
                   onTap: () {
-                    if (lk != null) {
-                      unawaited(lk.toggleCamera());
+                    if (session != null) {
+                      unawaited(session.toggleCamera());
                     }
                   },
                   onChevronTap: onSelectCamera,
@@ -173,12 +174,8 @@ class VoiceDockBar extends StatelessWidget {
                   active: sharing,
                   highlight: sharing,
                   onTap: () {
-                    if (lk != null) {
-                      if (lk.isScreenSharing) {
-                        unawaited(lk.stopScreenShare());
-                      } else {
-                        unawaited(lk.startScreenShare(mediaMode: true));
-                      }
+                    if (session != null) {
+                      unawaited(session.toggleScreenShare());
                     }
                     controller.toggleVoiceScreenShare60Fps();
                   },

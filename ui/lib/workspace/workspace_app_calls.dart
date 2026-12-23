@@ -29,7 +29,7 @@ extension _WorkspaceAppCalls on WorkspaceAppState {
     _activeGlobalCallRoomId = targetRoomId;
     _closeGlobalCall = showLiveKitCallOverlay(
       context: overlayContext,
-      api: CallApi.fromUiClient(client),
+      gateway: CallGateway(client),
       conversationId: parsed.conversationId!,
       callTitle: item.title.replaceFirst(
         RegExp(
@@ -95,7 +95,7 @@ extension _WorkspaceAppCalls on WorkspaceAppState {
       _activeGlobalCallRoomId = null;
       _closeGlobalCall = showLiveKitCallOverlay(
         context: overlayContext,
-        api: CallApi.fromUiClient(client),
+        gateway: CallGateway(client),
         conversationId: 'main',
         callTitle: 'Shared Call',
         includeIno: true,

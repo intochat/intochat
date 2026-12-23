@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/calls/call_api.dart';
+import '../../src/calls/calls.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
@@ -41,7 +41,7 @@ class ChatWorkspaceWindow extends StatefulWidget {
     this.controller,
     this.spacesController,
     this.callCoordinator,
-    this.callApi,
+    this.callGateway,
     this.initialMode = ChatWorkspaceMode.thread,
     this.initialThreadId,
     this.initialFriendsTab,
@@ -71,7 +71,7 @@ class ChatWorkspaceWindow extends StatefulWidget {
   final ChatWorkspaceController? controller;
   final SpacesController? spacesController;
   final ChatCallCoordinator? callCoordinator;
-  final CallApi? callApi;
+  final CallGateway? callGateway;
   final ChatWorkspaceMode initialMode;
   final String? initialThreadId;
   final FriendsTab? initialFriendsTab;
@@ -172,7 +172,7 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
     }
     _callCoordinator = ChatCallCoordinator(
       session: widget.session,
-      callApi: widget.callApi,
+      callGateway: widget.callGateway,
     );
     _ownsCallCoordinator = true;
   }
