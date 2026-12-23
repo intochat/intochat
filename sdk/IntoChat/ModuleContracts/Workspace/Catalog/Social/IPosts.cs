@@ -3,21 +3,12 @@ using IntoChat.Contracts;
 
 namespace IntoChat.Modules.Apps.Social;
 
-public sealed record SharedSourceFile(string Path, string Content);
-
-public sealed record AppDefinitionShare(string AppId, string Title, SharedSourceFile[] Files);
-
 public sealed record PostDraft(
     string Text,
-    string[] AudienceAccounts,
-    AppDefinitionShare? SharedApp = null,
     string? Id = null,
     string? Title = null,
     Audience? Audience = null,
-    PostEmbeddedApp[]? EmbeddedApps = null,
-    string? ForkedFrom = null,
-    DateTimeOffset? CreatedAt = null,
-    string? TemplateSource = null);
+    string? AttachmentCid = null);
 
 public sealed record PostReaction(string Account, string Kind, DateTimeOffset At);
 
@@ -27,17 +18,13 @@ public sealed record SocialPost(
     string Id,
     string Author,
     string Text,
-    string[] AudienceAccounts,
     PostReaction[] Reactions,
     PostComment[] Comments,
     long Sequence,
     DateTimeOffset CreatedAt,
-    AppDefinitionShare? SharedApp = null,
+    Audience Audience,
     string? Title = null,
-    Audience? Audience = null,
-    PostEmbeddedApp[]? EmbeddedApps = null,
-    string? ForkedFrom = null,
-    string? TemplateSource = null);
+    string? AttachmentCid = null);
 
 public sealed record PostPage(SocialPost[] Posts, long NextCursor);
 

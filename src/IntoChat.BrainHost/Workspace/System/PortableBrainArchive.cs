@@ -28,18 +28,10 @@ public static class PortableBrainArchive
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(profile);
+        _ = posts;
 
         var settingsState = await settings.Read();
         var profileState = await profile.Read();
-        if (posts is not null)
-        {
-            var stored = (await posts.Since(0)).Posts;
-            profileState = profileState with
-            {
-                Posts = [.. stored.OrderByDescending(static post => post.Sequence).Select(post => ProfilePosts.ToProfile(post, brainId.Trim()))],
-            };
-        }
-
         var units = await ExportUnitsAsync(behaviorHost);
         return new PortableBrainSnapshot(brainId.Trim(), TimeProvider.System.GetUtcNow(), settingsState, profileState, units);
     }
@@ -69,7 +61,8 @@ public static class PortableBrainArchive
         ArgumentNullException.ThrowIfNull(profile);
 
         await ImportSettingsAsync(snapshot.Settings, settings);
-        await ImportProfileAndPostsAsync(snapshot.Profile, profile, posts);
+        _ = posts;
+        await ImportProfileAsync(snapshot.Profile, profile);
         await ImportUnitsAsync(snapshot.Units, behaviorHost);
     }
 
@@ -102,16 +95,10 @@ public static class PortableBrainArchive
         }
     }
 
-    private static async Task ImportProfileAndPostsAsync(ProfileState? p, IProfile profile, IPosts? posts)
+    private static async Task ImportProfileAsync(ProfileState? p, IProfile profile)
     {
         if (p is null) { return; }
         await profile.UpdateProfile(p.Handle, p.DisplayName, p.Bio, p.PinnedApps ?? [], p.AvatarUrl);
-        var kept = (p.Posts ?? []).Where(static post => !string.IsNullOrWhiteSpace(post.Id) && !string.IsNullOrWhiteSpace(post.Content)).ToArray();
-        if (kept.Length > 0 && posts is null)
-        {
-            throw new InvalidOperationException($"The archive holds {kept.Length} post(s) and no post store was given to import them into; nothing of them was stored.");
-        }
-        foreach (var post in kept.Reverse()) { await posts!.Publish(ProfilePosts.ToDraft(post)); }
     }
 
     private static async Task ImportUnitsAsync(IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? units, IBehaviorHost? behaviorHost)
