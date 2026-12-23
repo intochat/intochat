@@ -10,6 +10,11 @@ public sealed class QdrantPackage : ISoftware
         Isolation = SoftwareIsolation.DevContainer,
         AllowOsNativeFallback = false,
         OciImage = "qdrant/qdrant:latest",
+        Hosting = new SoftwareHosting(
+            ResourceName: "qdrant",
+            Endpoints: [new("http", TargetPort: 6333), new("grpc", TargetPort: 6334)],
+            Volumes: [new("intochat-qdrant-storage", "/qdrant/storage")],
+            ExplicitStart: true),
         ProvidesNeuronAliases = ["IVectorIndex"],
     };
 }

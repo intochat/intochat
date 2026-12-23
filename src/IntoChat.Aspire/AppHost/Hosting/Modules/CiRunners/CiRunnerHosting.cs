@@ -1,65 +1,49 @@
-using System.Globalization;
-using IntoChat.Modules.Configuration;
 using IntoChat.Aspire.Hosting;
-using Microsoft.Extensions.Configuration;
+using IntoChat.Modules.Configuration;
+using IntoChat.Software;
 
 namespace IntoChat.CiRunners.Hosting;
 
-public sealed class CiRunnerContainerOptions
-{
-    public const string SectionName = "IntoChatOS:CiRunners";
-
-    public string ResourceName { get; set; } = "ci-runners";
-    public string Image { get; set; } = CiRunnerHosting.DefaultImage;
-    public string RunnerImage { get; set; } = CiRunnerHosting.DefaultRunnerImage;
-    public string EgressImage { get; set; } = CiRunnerHosting.DefaultEgressImage;
-    public string Tag { get; set; } = "latest";
-    public string SocketPath { get; set; } = CiRunnerControlClient.DefaultSocketPath;
-    public int HttpPort { get; set; } = 47291;
-    public long MemoryFloorMiB { get; set; } = CiRunnerSchedulePolicy.DefaultMemoryFloorMiB;
-}
-
 public static class CiRunnerHosting
 {
-    public const string DefaultImage = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator";
-    public const string DefaultEgressImage = "ghcr.io/hanzhad/self-hosted-ci-runners/egress";
-    public const string DefaultRunnerImage = "ghcr.io/hanzhad/self-hosted-ci-runners/runner";
-    public const string SocketPathEnvironmentVariable = "CI_RUNNERS_SOCKET";
-    public const string MemoryFloorEnvironmentVariable = "CI_RUNNERS_MEMORY_FLOOR_MIB";
-    public const string RunnerImageEnvironmentVariable = "CI_RUNNER_IMAGE";
-    public const string OrchestratorImageEnvironmentVariable = "CI_ORCHESTRATOR_IMAGE";
+    public static readonly SoftwareId SoftwareId = new("hanzhad", "ci-runners");
 
-    public static IResourceBuilder<ContainerResource> AddSelfHostedCiRunners(
-        this IDistributedApplicationBuilder builder,
-        Action<CiRunnerContainerOptions>? configure = null)
+    public static SoftwareDescriptor DefaultDescriptor { get; } = new(SoftwareId, "1.1.0")
     {
-        ArgumentNullException.ThrowIfNull(builder);
+        Title = "CI Runners",
+        Isolation = SoftwareIsolation.DevContainer,
+        OciImage = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator:v1.1.0",
+        Hosting = new SoftwareHosting(
+            ResourceName: "ci-runners",
+            IconName: "PlayCircle",
+            Arguments: ["daemon", "--addr", "0.0.0.0:47291"],
+            Endpoints: [new("http", TargetPort: 47291, HostPort: 47291)],
+            Volumes:
+            [
+                new("intochat-ci-runners-cache", "/var/cache/ci-runners"),
+                new("intochat-ci-runners-state", "/var/lib/ci-runners"),
+            ],
+            BindMounts: [new("/var/run/docker.sock", "/var/run/docker.sock")],
+            Environment: new Dictionary<string, string>
+            {
+                ["CI_RUNNERS_SOCKET"] = CiRunnerControlClient.DefaultSocketPath,
+                ["CI_RUNNERS_MEMORY_FLOOR_MIB"] = "4096",
+                ["CI_RUNNER_IMAGE"] = "ghcr.io/hanzhad/self-hosted-ci-runners/runner:v1.1.0",
+                ["CI_ORCHESTRATOR_IMAGE"] = "ghcr.io/hanzhad/self-hosted-ci-runners/orchestrator:v1.1.0",
+            },
+            ContainerRuntimeArgs: ["--tmpfs", "/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755,uid=65532,gid=65532"],
+            ExplicitStart: true),
+    };
 
-        var options = new CiRunnerContainerOptions();
-        builder.Configuration.GetSection(CiRunnerContainerOptions.SectionName).Bind(options);
-        configure?.Invoke(options);
-
-        return builder
-            .AddContainer(options.ResourceName, options.Image, options.Tag)
-            .WithImagePullPolicy(ImagePullPolicy.Missing)
-            .WithExplicitStart()
-            .WithIconName("PlayCircle")
-            .WithArgs("daemon", "--addr", string.Create(CultureInfo.InvariantCulture, $"0.0.0.0:{options.HttpPort}"))
-            .WithHttpEndpoint(port: options.HttpPort, targetPort: options.HttpPort, name: "http")
-            .WithEnvironment(SocketPathEnvironmentVariable, options.SocketPath)
-            .WithEnvironment(MemoryFloorEnvironmentVariable, options.MemoryFloorMiB.ToString(CultureInfo.InvariantCulture))
-            .WithEnvironment(RunnerImageEnvironmentVariable, string.Concat(options.RunnerImage, ":", options.Tag))
-            .WithEnvironment(OrchestratorImageEnvironmentVariable, string.Concat(options.Image, ":", options.Tag))
-            .WithVolume("intochat-ci-runners-cache", "/var/cache/ci-runners")
-            .WithVolume("intochat-ci-runners-state", "/var/lib/ci-runners")
-            .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock")
-            .WithContainerRuntimeArgs("--tmpfs", "/run/ci-runners:rw,noexec,nosuid,nodev,mode=0755,uid=65532,gid=65532");
-    }
+    public static IResourceBuilder<ContainerResource> AddSelfHostedCiRunners(this IDistributedApplicationBuilder builder)
+        => builder.TryAddSoftwareContainerFromCatalog(SoftwareId)
+            ?? builder.AddSoftwareContainer(DefaultDescriptor);
 }
 
 public sealed class CiRunnerModuleHosting : ModuleHosting<IntoChat.Provisioning.ProvisioningModule>
 {
     public override IntoChat.Modules.Options.ModuleId Module { get; } = new(CiRunnersModule.ManifestName);
+
     public override void Configure(IntoChatOSBuilder brain)
     {
         ArgumentNullException.ThrowIfNull(brain);

@@ -9,6 +9,11 @@ public sealed class GridcraftPackage : ISoftware
         Description = "Spreadsheet engine and MCP server for Excel-compatible workbooks, formulas, and pivot analysis.",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
+        OciImage = "ghcr.io/intochat/artcraft-gridcraft:latest",
+        Hosting = new SoftwareHosting(
+            ResourceName: "gridcraft",
+            Endpoints: [new("http", TargetPort: 8080)],
+            ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("gridcraft", ["--mcp"]),
         ProvidesNeuronAliases = ["IGridCraft"],
         Scripts = ["scripts/grid.cs"],

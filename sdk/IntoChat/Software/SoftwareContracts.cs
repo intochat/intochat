@@ -69,6 +69,34 @@ public sealed record SoftwareMcp(
         => new(SoftwareMcpTransport.StreamableHttp, endpointUrl, [], environmentSecrets);
 }
 
+public sealed record SoftwareEndpoint(
+    string Name,
+    int TargetPort,
+    int? HostPort = null,
+    string Scheme = "http");
+
+public sealed record SoftwareVolume(
+    string Name,
+    string TargetPath,
+    bool ReadOnly = false);
+
+public sealed record SoftwareMount(
+    string SourcePath,
+    string TargetPath,
+    bool ReadOnly = false);
+
+public sealed record SoftwareHosting(
+    string? ResourceName = null,
+    string? IconName = null,
+    IReadOnlyList<string>? Arguments = null,
+    IReadOnlyList<SoftwareEndpoint>? Endpoints = null,
+    IReadOnlyList<SoftwareVolume>? Volumes = null,
+    IReadOnlyList<SoftwareMount>? BindMounts = null,
+    IReadOnlyDictionary<string, string>? Environment = null,
+    IReadOnlyList<string>? ContainerRuntimeArgs = null,
+    bool ExplicitStart = false,
+    bool MountLinuxCgroup = false);
+
 public sealed record SoftwareDescriptor(
     SoftwareId Id,
     string Version)
@@ -78,6 +106,7 @@ public sealed record SoftwareDescriptor(
     public SoftwareIsolation Isolation { get; init; } = SoftwareIsolation.SandboxScript;
     public bool AllowOsNativeFallback { get; init; } = true;
     public string? OciImage { get; init; }
+    public SoftwareHosting? Hosting { get; init; }
     public IReadOnlyList<SoftwareBinary> Binaries { get; init; } = [];
     public SoftwareMcp? Mcp { get; init; }
     public IReadOnlyList<string> ProvidesNeuronAliases { get; init; } = [];
@@ -127,6 +156,10 @@ public sealed class SoftwarePackageAttribute(string owner, string name, string v
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(SoftwareDescriptor))]
+[JsonSerializable(typeof(SoftwareHosting))]
+[JsonSerializable(typeof(SoftwareEndpoint))]
+[JsonSerializable(typeof(SoftwareVolume))]
+[JsonSerializable(typeof(SoftwareMount))]
 [JsonSerializable(typeof(SoftwareOverride))]
 [JsonSerializable(typeof(IReadOnlyList<SoftwareDescriptor>))]
 public partial class SoftwareManifestJsonContext : JsonSerializerContext;

@@ -9,6 +9,11 @@ public sealed class PhotocraftPackage : ISoftware
         Description = "Layered raster image editor exposed over MCP for non-destructive adjustments, masks, and exports.",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
+        OciImage = "ghcr.io/intochat/artcraft-photocraft:latest",
+        Hosting = new SoftwareHosting(
+            ResourceName: "photocraft",
+            Endpoints: [new("http", TargetPort: 8080)],
+            ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("photocraft", ["--mcp"]),
         ProvidesNeuronAliases = ["IPhotoCraft"],
         Scripts = ["scripts/photo.cs"],

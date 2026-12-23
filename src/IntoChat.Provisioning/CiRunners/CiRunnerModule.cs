@@ -20,15 +20,6 @@ public sealed class CiRunnerOptions : IModuleOptions
     [Setting("Minimum free system memory (MiB) below which CI runner pickup auto-pauses.")]
     public long MemoryFloorMiB { get; set; } = CiRunnerSchedulePolicy.DefaultMemoryFloorMiB;
 
-    [Setting("Whether active P0 owner voice calls automatically pause new CI runner job pickup.")]
-    public bool PauseDuringVoiceCall { get; set; } = true;
-
-    [Setting("Local IPv4 address of the ci-egress HTTP proxy enforced by nftables table inet intochat_ci.")]
-    public string EgressProxyIp { get; set; } = SovereignCiNftablesFirewall.DefaultEgressProxyIp;
-
-    [Setting("TCP port of the ci-egress HTTP proxy enforced by nftables table inet intochat_ci.")]
-    public int EgressProxyPort { get; set; } = SovereignCiNftablesFirewall.DefaultEgressProxyPort;
-
     public void Validate()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(SocketPath);
@@ -40,8 +31,6 @@ public sealed class CiRunnerOptions : IModuleOptions
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(MemoryFloorMiB, 256);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(EgressProxyPort, 0);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(EgressProxyPort, 65535);
     }
 }
 
@@ -65,16 +54,7 @@ public sealed partial class CiRunnersModule
         _ = services.AddOptions<CiRunnerOptions>().BindConfiguration(section);
         _ = services.AddHttpClient(CiRunnerControlClient.HttpClientName, static client => client.Timeout = TimeSpan.FromSeconds(3));
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<CiRunnerOptions>>().Value);
-        services.TryAddSingleton(sp =>
-        {
-            var opts = sp.GetRequiredService<CiRunnerOptions>();
-            return new SovereignCiNftablesFirewall(sp.GetService<IProcessRunner>(), opts.EgressProxyIp, opts.EgressProxyPort);
-        });
-        services.TryAddSingleton(sp =>
-        {
-            var opts = sp.GetRequiredService<CiRunnerOptions>();
-            return new CiRunnerSchedulePolicy(opts.MemoryFloorMiB, opts.PauseDuringVoiceCall);
-        });
+        services.TryAddSingleton(sp => new CiRunnerSchedulePolicy(sp.GetRequiredService<CiRunnerOptions>().MemoryFloorMiB));
         services.TryAddSingleton(sp => CreateControlClient(sp, configuration));
     }
 
