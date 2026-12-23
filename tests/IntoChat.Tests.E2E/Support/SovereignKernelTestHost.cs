@@ -480,9 +480,8 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         return app;
     }
 
-    public static async Task<string> RenderObservatoryWithPinVaultAndPoolAsync(
+    public static async Task<string> RenderObservatoryWithPinVaultAsync(
         PinVaultStatusReader pinReader,
-        ICompartmentSlotPool slotPool,
         CancellationToken ct)
     {
         var resonance = new BrainResonanceCoordinator();
@@ -511,7 +510,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(cfg)
             .AddSingleton(pinReader)
-            .AddSingleton(slotPool)
             .AddSingleton(resonance)
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();

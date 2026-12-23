@@ -9,11 +9,9 @@ using IntoChat.Boot.Contracts;
 using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Modules.AI.Decisions;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Edge;
-using IntoChat.Modules.Workspace.DevBox;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,124 +24,6 @@ public sealed class DevContainerAndCodebaseToolsHardeningFacts
 {
     private static readonly BrainId OwnerBrain = new("owner");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public async Task DevContainerTools_Status_Scopes_Slots_And_Counts_To_Caller_Brain()
-    {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-
-        var pool = new FakeCompartmentSlotPool(
-            new CompartmentPoolSnapshot(
-                Connected: true,
-                Paused: false,
-                PoolRamLimitBytes: 16_000_000_000,
-                LiveRamUsedBytes: 4_000_000_000,
-                PoolCpuLimitCores: 8.0,
-                ActiveSlots: 3,
-                ParkedSlots: 2,
-                QueuedExecCount: 0,
-                Slots:
-                [
-                    new CompartmentSlotLease("slot-owner-1", "proj-a", "brain/owner/mcp", CompartmentSlotState.Active, "/ws/1"),
-                    new CompartmentSlotLease("slot-owner-2", "proj-a", "brain/owner/worker-1", CompartmentSlotState.Parked, "/ws/2"),
-                    new CompartmentSlotLease("slot-other-1", "proj-b", "brain/other-brain/mcp", CompartmentSlotState.Active, "/ws/3"),
-                    new CompartmentSlotLease("slot-other-2", "proj-b", "brain/other-brain/mcp", CompartmentSlotState.Active, "/ws/4"),
-                    new CompartmentSlotLease("slot-other-3", "proj-b", "brain/owner2/mcp", CompartmentSlotState.Parked, "/ws/5"),
-                ]));
-        var ops = new FakeOrchestratorSlotOperations();
-
-        var (ownerCaller, ownerHttp) = CreateMcpCaller(os, isGuest: false);
-        var tools = new DevContainerTools(ownerCaller, NullLogger<DevContainerTools>.Instance, pool, ops, ownerHttp);
-
-        var res = await tools.Status(cancellationToken: Ct);
-        Assert.False(res.IsError ?? false, GetText(res));
-
-        using var doc = JsonDocument.Parse(GetText(res));
-        var root = doc.RootElement;
-        Assert.Equal(1, root.GetProperty("activeSlots").GetInt32());
-        Assert.Equal(1, root.GetProperty("parkedSlots").GetInt32());
-
-        var slotIds = root.GetProperty("slots")
-            .EnumerateArray()
-            .Select(static s => s.GetProperty("slotId").GetString())
-            .ToArray();
-        Assert.Equal(["slot-owner-1", "slot-owner-2"], slotIds);
-    }
-
-    [Fact]
-    public async Task DevContainerTools_Fs_Allowlists_Op_Before_Main_Guard()
-    {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-
-        var pool = new FakeCompartmentSlotPool(EmptySnapshot());
-        var ops = new FakeOrchestratorSlotOperations();
-
-        var (ownerCaller, ownerHttp) = CreateMcpCaller(os, isGuest: false);
-        var tools = new DevContainerTools(ownerCaller, NullLogger<DevContainerTools>.Instance, pool, ops, ownerHttp);
-
-        // Disallowed op against @main must fail with ArgumentException before the @main guard
-        var res = await tools.Fs("delete", "@main", path: "README.md", cancellationToken: Ct);
-        Assert.True(res.IsError ?? false);
-        Assert.Contains("ArgumentException", GetText(res), StringComparison.Ordinal);
-        Assert.Equal(0, ops.CallCount);
-
-        // Write against @main still fails with UnauthorizedAccessException
-        var writeMain = await tools.Fs("write", "@main", path: "README.md", content: "x", cancellationToken: Ct);
-        Assert.True(writeMain.IsError ?? false);
-        Assert.Contains("UnauthorizedAccessException", GetText(writeMain), StringComparison.Ordinal);
-        Assert.Equal(0, ops.CallCount);
-
-        // Allowed read against @main succeeds
-        var readMain = await tools.Fs("READ", "@main", path: "README.md", cancellationToken: Ct);
-        Assert.False(readMain.IsError ?? false, GetText(readMain));
-        Assert.Equal(1, ops.CallCount);
-        Assert.Equal("read", ops.LastRequest?.Op);
-    }
-
-    [Fact]
-    public async Task DevContainerTools_Fs_Requires_Exact_ScopedHolder_Match()
-    {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-
-        var pool = new FakeCompartmentSlotPool(
-            new CompartmentPoolSnapshot(
-                Connected: true,
-                Paused: false,
-                PoolRamLimitBytes: 16_000_000_000,
-                LiveRamUsedBytes: 1_000_000_000,
-                PoolCpuLimitCores: 4.0,
-                ActiveSlots: 1,
-                ParkedSlots: 0,
-                QueuedExecCount: 0,
-                Slots:
-                [
-                    new CompartmentSlotLease("slot-1", "proj-a", "brain/owner/worker-a", CompartmentSlotState.Active, "/ws/1"),
-                ]));
-        var ops = new FakeOrchestratorSlotOperations();
-
-        var (ownerCaller, ownerHttp) = CreateMcpCaller(os, isGuest: false);
-        var tools = new DevContainerTools(ownerCaller, NullLogger<DevContainerTools>.Instance, pool, ops, ownerHttp);
-
-        // Different holder suffix under the same brain must be rejected (no brainPrefix fallback)
-        var denied = await tools.Fs("read", "slot-1", path: "README.md", holder: "worker-b", cancellationToken: Ct);
-        Assert.True(denied.IsError ?? false);
-        Assert.Contains("UnauthorizedAccessException", GetText(denied), StringComparison.Ordinal);
-        Assert.Equal(0, ops.CallCount);
-
-        // Default holder ("mcp") also does not match "worker-a"
-        var deniedDefault = await tools.Fs("read", "slot-1", path: "README.md", cancellationToken: Ct);
-        Assert.True(deniedDefault.IsError ?? false);
-        Assert.Contains("UnauthorizedAccessException", GetText(deniedDefault), StringComparison.Ordinal);
-        Assert.Equal(0, ops.CallCount);
-
-        // Exact matching holder succeeds
-        var allowed = await tools.Fs("read", "slot-1", path: "README.md", holder: "worker-a", cancellationToken: Ct);
-        Assert.False(allowed.IsError ?? false, GetText(allowed));
-        Assert.Equal(1, ops.CallCount);
-    }
 
     [Fact]
     public async Task CodebaseTools_View_Preserves_TreeNodes_When_Query_Is_Null()
@@ -208,9 +88,6 @@ public sealed class DevContainerAndCodebaseToolsHardeningFacts
         Assert.Contains("UnauthorizedAccessException", GetText(verifyDenied), StringComparison.Ordinal);
     }
 
-    private static CompartmentPoolSnapshot EmptySnapshot()
-        => new(true, false, 16_000_000_000, 0, 4.0, 0, 0, 0, []);
-
     private static string GetText(CallToolResult result)
         => result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? string.Empty;
 
@@ -241,69 +118,6 @@ public sealed class DevContainerAndCodebaseToolsHardeningFacts
         var accessor = new HttpContextAccessor { HttpContext = ctx };
         var caller = new McpCaller(accessor, Options.Create(auth), os, os.Edge);
         return (caller, accessor);
-    }
-
-    private sealed class FakeCompartmentSlotPool(CompartmentPoolSnapshot snapshot) : ICompartmentSlotPool
-    {
-        public Task<CompartmentSlotLease> AcquireAsync(
-            string holder,
-            string projectSlugOrPath,
-            string? branchName = null,
-            IReadOnlyList<string>? extraAllowedHosts = null,
-            CancellationToken ct = default)
-            => throw new NotImplementedException();
-
-        public Task<CompartmentExecResult> ExecAsync(
-            string holder,
-            string slotId,
-            IReadOnlyList<string> command,
-            string? workingDirectory = null,
-            CancellationToken ct = default)
-            => throw new NotImplementedException();
-
-        public Task<string> ReadReadOnlyMainFileAsync(
-            string projectSlugOrPath,
-            string relativePath,
-            int? startLine = null,
-            int? endLine = null,
-            CancellationToken ct = default)
-            => throw new NotImplementedException();
-
-        public Task<CompartmentSlotLease> ParkAsync(string holder, string slotId, CancellationToken ct = default)
-            => throw new NotImplementedException();
-
-        public Task<CompartmentSlotLease> ResumeAsync(string holder, string slotId, CancellationToken ct = default)
-            => throw new NotImplementedException();
-
-        public Task ReleaseAsync(string holder, string slotId, CancellationToken ct = default)
-            => throw new NotImplementedException();
-
-        public Task<CompartmentPoolSnapshot> GetPoolSnapshotAsync(string? projectFilter = null, CancellationToken ct = default)
-            => Task.FromResult(snapshot);
-    }
-
-    private sealed class FakeOrchestratorSlotOperations : IOrchestratorSlotOperations
-    {
-        public int CallCount { get; private set; }
-        public OrchestratorSlotFsRequest? LastRequest { get; private set; }
-
-        public Task<OrchestratorSlotFsResponse> SlotFsAsync(OrchestratorSlotFsRequest request, CancellationToken ct = default)
-        {
-            CallCount++;
-            LastRequest = request;
-            return Task.FromResult(new OrchestratorSlotFsResponse(
-                Target: request.Target,
-                Path: request.Path,
-                Content: "ok",
-                Sha256: null,
-                Matches: null,
-                Diff: null,
-                SizeBytes: 2,
-                Truncated: false));
-        }
-
-        public Task<OrchestratorAuthUnlockResponse> AuthUnlockAsync(string? key, string? project, string kind, string token, CancellationToken ct)
-            => throw new NotImplementedException();
     }
 
     [Neuron("codebase.session")]

@@ -3,7 +3,6 @@ using IntoChat.Graph;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Perception;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,7 +22,6 @@ internal sealed record TrainingGymState
 
 [Neuron("ai.training-gym")]
 internal sealed partial class TrainingGymNeuron(
-    ICompartmentSlotPool? slotPool = null,
     IModelRoleClients? modelClients = null,
     IServiceProvider? services = null,
     ILogger<TrainingGymNeuron>? logger = null) : Neuron<TrainingGymState>, ITrainingGym
@@ -89,7 +87,7 @@ internal sealed partial class TrainingGymNeuron(
         _ = epoch;
         var trainedDomains = new HashSet<string>(StringComparer.Ordinal);
         var clients = modelClients ?? services?.GetService(typeof(IModelRoleClients)) as IModelRoleClients;
-        var evalResults = await TrainingGymEvaluator.ExecuteEpisodesInParallelAsync(trainEpisodes, useSlotPool: true, slotPool, clients, Brain, Context, Id.Brain, _localPerception, _logger, ct).ConfigureAwait(true);
+        var evalResults = await TrainingGymEvaluator.ExecuteEpisodesInParallelAsync(trainEpisodes, clients, Brain, Context, Id.Brain, _localPerception, _logger, ct).ConfigureAwait(true);
         var hasGate = Context.ClassOf("ai.decision-gate") is not null;
         var hasResonance = Context.ClassOf("ai.resonance") is not null;
 
@@ -146,7 +144,7 @@ internal sealed partial class TrainingGymNeuron(
     {
         if (episodes.Length == 0) { return (new BrainIntelligenceScorecard(epoch, 0d, 0d, 0d, 0d, 0d, 0), []); }
         var clients = modelClients ?? services?.GetService(typeof(IModelRoleClients)) as IModelRoleClients;
-        var evalResults = await TrainingGymEvaluator.ExecuteEpisodesInParallelAsync(episodes, useSlotPool: false, slotPool, clients, Brain, Context, Id.Brain, _localPerception, _logger, ct).ConfigureAwait(true);
+        var evalResults = await TrainingGymEvaluator.ExecuteEpisodesInParallelAsync(episodes, clients, Brain, Context, Id.Brain, _localPerception, _logger, ct).ConfigureAwait(true);
         var verdicts = new EpisodeVerdict[evalResults.Length];
         int passCount = 0, s1Count = 0, foilFp = 0;
         double totalTokens = 0.0, totalLatency = 0.0;

@@ -11,7 +11,6 @@ using IntoChat.Apps.Skills;
 using IntoChat.Host.Custody.PinVault;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -39,17 +38,6 @@ public sealed class AspireAndCreatorObservatoryFacts
             statusJsonReader: static _ => Task.FromResult<string?>("""{"version":1,"entries":[{"name":"sovereign-master","receiver_present":true}]}"""),
             timeProvider: TimeProvider.System);
 
-        var pool = new FakeCompartmentSlotPool(new CompartmentPoolSnapshot(
-            Connected: true,
-            Paused: false,
-            PoolRamLimitBytes: 4096L * 1048576L,
-            LiveRamUsedBytes: 1024L * 1048576L,
-            PoolCpuLimitCores: 4.0,
-            ActiveSlots: 2,
-            ParkedSlots: 3,
-            QueuedExecCount: 0,
-            Slots: []));
-
         var resonance = new BrainResonanceCoordinator();
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -63,7 +51,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(config)
             .AddSingleton(pinReader)
-            .AddSingleton<ICompartmentSlotPool>(pool)
             .AddSingleton(resonance)
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
@@ -105,9 +92,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains("os-a: Healthy", wire, StringComparison.Ordinal);
         Assert.Contains("os-b: Standby", wire, StringComparison.Ordinal);
         Assert.Contains("pin-vault: Unlocked (1/1)", wire, StringComparison.Ordinal);
-        Assert.Contains("operator_pool: 2 active / 3 parked", wire, StringComparison.Ordinal);
-        Assert.Contains("1024/4096 MB", wire, StringComparison.Ordinal);
-        Assert.Contains("4 CPU", wire, StringComparison.Ordinal);
         Assert.Contains("aspire:roll-kernel", wire, StringComparison.Ordinal);
 
         await ownerSession.Send(new AspireRollKernel("os-b"), Ct);
@@ -249,30 +233,6 @@ public sealed class AspireAndCreatorObservatoryFacts
         var marketplace = os.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", IMarketplace.Key));
         var stored = await marketplace.ReadSkill(CodebaseGuardianSkill.SkillId);
         Assert.NotNull(stored);
-    }
-
-    private sealed class FakeCompartmentSlotPool(CompartmentPoolSnapshot snapshot) : ICompartmentSlotPool
-    {
-        public Task<CompartmentPoolSnapshot> GetPoolSnapshotAsync(string? projectFilter = null, CancellationToken ct = default)
-            => Task.FromResult(snapshot);
-
-        public Task<CompartmentSlotLease> AcquireAsync(string holder, string projectSlugOrPath, string? branchName = null, IReadOnlyList<string>? extraAllowedHosts = null, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task<CompartmentExecResult> ExecAsync(string holder, string slotId, IReadOnlyList<string> command, string? workingDirectory = null, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task<string> ReadReadOnlyMainFileAsync(string projectSlugOrPath, string relativePath, int? startLine = null, int? endLine = null, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task<CompartmentSlotLease> ParkAsync(string holder, string slotId, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task<CompartmentSlotLease> ResumeAsync(string holder, string slotId, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task ReleaseAsync(string holder, string slotId, CancellationToken ct = default)
-            => Task.CompletedTask;
     }
 
     [Neuron("aspire")]

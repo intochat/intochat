@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Perception;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;
 
@@ -14,8 +13,6 @@ internal static partial class TrainingGymEvaluator
 
     public static async Task<(CurriculumEpisode Episode, EvaluatedEpisodeResult Result)[]> ExecuteEpisodesInParallelAsync(
         CurriculumEpisode[] episodes,
-        bool useSlotPool,
-        ICompartmentSlotPool? slotPool,
         IModelRoleClients? clients,
         IBrain brain,
         INeuronContext context,
@@ -25,14 +22,12 @@ internal static partial class TrainingGymEvaluator
         CancellationToken ct)
     {
         var results = new (CurriculumEpisode, EvaluatedEpisodeResult)[episodes.Length];
-        var canUsePool = useSlotPool && slotPool is not null && await IsSlotPoolReadyAsync(slotPool, logger, ct).ConfigureAwait(false);
-        var anySlotCommand = canUsePool && episodes.Any(static e => !string.IsNullOrWhiteSpace(TrainingGymSpecParser.Parse(e.ExpectedOracleSpecJson).SlotCommand));
         var concurrency = Math.Min(MaxParallelSlots, Math.Max(1, episodes.Length));
         bool hasGate = context.ClassOf("ai.decision-gate") is not null, hasDocs = false, hasPerc = context.ClassOf("ai.perception") is not null;
 
         var queue = new ConcurrentQueue<int>();
         for (var i = 0; i < episodes.Length; i++) { queue.Enqueue(i); }
-        var workers = Enumerable.Range(0, concurrency).Select(w => RunWorkerAsync(w, queue, results, episodes, anySlotCommand, hasGate, hasDocs, hasPerc, brain, brainId, slotPool, clients, localPerception, logger, ct)).ToArray();
+        var workers = Enumerable.Range(0, concurrency).Select(_ => RunWorkerAsync(queue, results, episodes, hasGate, hasDocs, hasPerc, brain, brainId, clients, localPerception, logger, ct)).ToArray();
         await Task.WhenAll(workers).ConfigureAwait(false);
         return results;
     }
@@ -78,31 +73,13 @@ internal static partial class TrainingGymEvaluator
     }
 
     private static async Task RunWorkerAsync(
-        int workerIndex, ConcurrentQueue<int> queue, (CurriculumEpisode, EvaluatedEpisodeResult)[] results, CurriculumEpisode[] episodes,
-        bool anySlotCommand, bool hasGate, bool hasDocs, bool hasPerc, IBrain brain, BrainId brainId, ICompartmentSlotPool? slotPool,
+        ConcurrentQueue<int> queue, (CurriculumEpisode, EvaluatedEpisodeResult)[] results, CurriculumEpisode[] episodes,
+        bool hasGate, bool hasDocs, bool hasPerc, IBrain brain, BrainId brainId,
         IModelRoleClients? clients, EntityPerceptionService localPerception, ILogger logger, CancellationToken ct)
     {
-        CompartmentSlotLease? lease = null;
-        try
+        while (queue.TryDequeue(out var idx))
         {
-            if (anySlotCommand && slotPool is not null)
-            {
-                var slug = episodes.Select(static e => e.ProjectSlug).FirstOrDefault(static s => !string.IsNullOrWhiteSpace(s)) ?? "intochat";
-                lease = await slotPool.AcquireAsync($"brain/{brainId.Value}/gym-{workerIndex}", slug, ct: ct).ConfigureAwait(false);
-            }
-
-            while (queue.TryDequeue(out var idx))
-            {
-                results[idx] = await TrainingGymOracleRunner.EvaluateEpisodeAsync(episodes[idx], lease, hasGate, hasDocs, hasPerc, brain, brainId, slotPool, clients, localPerception, logger, ct).ConfigureAwait(false);
-            }
-        }
-        finally
-        {
-            if (lease is not null && slotPool is not null)
-            {
-                try { await slotPool.ReleaseAsync(lease.Holder, lease.SlotId, CancellationToken.None).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { SlotReleaseFailed(logger, ex, lease.SlotId); }
-            }
+            results[idx] = await TrainingGymOracleRunner.EvaluateEpisodeAsync(episodes[idx], hasGate, hasDocs, hasPerc, brain, brainId, clients, localPerception, logger, ct).ConfigureAwait(false);
         }
     }
 
@@ -112,15 +89,6 @@ internal static partial class TrainingGymEvaluator
         return new DecisionStimulus(domain, foil, [], p.Vector, p.Representation);
     }
 
-    private static async Task<bool> IsSlotPoolReadyAsync(ICompartmentSlotPool slotPool, ILogger logger, CancellationToken ct)
-    {
-        try { var s = await slotPool.GetPoolSnapshotAsync(ct: ct).ConfigureAwait(false); return s.Connected && !s.Paused; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { SlotPoolUnavailable(logger, ex); return false; }
-    }
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Failed to release compartment slot '{SlotId}'.")]
-    private static partial void SlotReleaseFailed(ILogger logger, Exception ex, string slotId);
-
     [LoggerMessage(Level = LogLevel.Debug, Message = "Could not inspect head representation during foil evaluation.")]
     private static partial void FoilHeadReadSkipped(ILogger logger, Exception ex);
 
@@ -129,7 +97,4 @@ internal static partial class TrainingGymEvaluator
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Could not read DecisionGate heads during ECE computation in TrainingGym.")]
     private static partial void CalibrationReadSkipped(ILogger logger, Exception ex);
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "ICompartmentSlotPool unavailable; TrainingGym running in-process parallel oracle pool.")]
-    private static partial void SlotPoolUnavailable(ILogger logger, Exception ex);
 }

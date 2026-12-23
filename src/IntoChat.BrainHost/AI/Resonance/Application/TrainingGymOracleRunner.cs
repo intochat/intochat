@@ -3,7 +3,6 @@ using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Perception;
-using IntoChat.Modules.Apps.DevBox;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Resonance.Application;
@@ -11,8 +10,8 @@ namespace IntoChat.Modules.AI.Resonance.Application;
 internal static partial class TrainingGymOracleRunner
 {
     public static async Task<(CurriculumEpisode Episode, EvaluatedEpisodeResult Result)> EvaluateEpisodeAsync(
-        CurriculumEpisode episode, CompartmentSlotLease? lease, bool hasGate, bool hasDocs, bool hasPerception,
-        IBrain brain, BrainId brainId, ICompartmentSlotPool? slotPool, IModelRoleClients? clients,
+        CurriculumEpisode episode, bool hasGate, bool hasDocs, bool hasPerception,
+        IBrain brain, BrainId brainId, IModelRoleClients? clients,
         EntityPerceptionService localPerception, ILogger logger, CancellationToken ct)
     {
         var oracle = TrainingGymSpecParser.Parse(episode.ExpectedOracleSpecJson);
@@ -20,7 +19,7 @@ internal static partial class TrainingGymOracleRunner
 
         var (chosen, hitS1, tokens, decisionMs) = await TryEvaluateGateAsync(episode, oracle, perception, hasGate, brain, logger, ct).ConfigureAwait(true);
         const bool docsConsulted = false;
-        var failureDetail = await TryRunCompartmentOracleAsync(lease, slotPool, oracle, ct).ConfigureAwait(true);
+        string? failureDetail = null;
 
         if (chosen is null && !hitS1)
         {
@@ -107,13 +106,6 @@ internal static partial class TrainingGymOracleRunner
             || string.Equals(h.OwnerSkillId, domain, StringComparison.OrdinalIgnoreCase));
         if (match is null || string.IsNullOrWhiteSpace(match.Representation)) { return true; }
         return string.Equals(match.Representation, perceptionRep, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static async Task<string?> TryRunCompartmentOracleAsync(CompartmentSlotLease? lease, ICompartmentSlotPool? slotPool, OracleSpec oracle, CancellationToken ct)
-    {
-        if (lease is null || slotPool is null || string.IsNullOrWhiteSpace(oracle.SlotCommand)) { return null; }
-        var execRes = await slotPool.ExecAsync(lease.Holder, lease.SlotId, ["sh", "-c", oracle.SlotCommand], ct: ct).ConfigureAwait(true);
-        return execRes.Ok ? null : $"Compartment command failed (exit {execRes.ExitCode}): {execRes.Stderr}";
     }
 
     private static async Task<(string? Action, int Tokens, double ElapsedMs)> TryResolveSystemTwoAsync(
