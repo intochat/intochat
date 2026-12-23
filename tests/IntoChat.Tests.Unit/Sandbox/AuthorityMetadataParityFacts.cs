@@ -41,8 +41,6 @@ public sealed class AuthorityMetadataParityFacts
         typeof(IntoChat.Modules.Identity.Codes.ICodeKey),
         typeof(IntoChat.Modules.Identity.Codes.ICodeIndex),
         typeof(IntoChat.Modules.Invites.Contracts.ICodeBook),
-        typeof(IntoChat.Modules.Handles.Contracts.IHandleDirectory),
-        typeof(IntoChat.Modules.Handles.Contracts.IHandleLandingRenderer),
         typeof(IntoChat.Modules.Crypto.Contracts.IBrainKeys),
         typeof(IntoChat.Modules.Crypto.Contracts.IBrainKeysCrypto),
     };

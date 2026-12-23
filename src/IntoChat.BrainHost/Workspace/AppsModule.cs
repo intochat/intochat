@@ -14,7 +14,6 @@ using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Handles.Contracts;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Workspace.DevBox;
 using IntoChat.Sandbox.Wire;
@@ -108,7 +107,6 @@ public sealed partial class WorkspaceModule
         services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<WorkspaceSandboxRouter>();
         services.TryAddSingleton<MarketplaceView>();
-        services.TryAddSingleton<IHandleLandingRenderer, MarketplaceHandleLandingRenderer>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
     }

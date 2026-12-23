@@ -25,7 +25,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(DigestFileWire))]
 [JsonSerializable(typeof(DigestEnvelopeWire))]
 [JsonSerializable(typeof(SkillInstallPayload))]
-[JsonSerializable(typeof(PublicHandleProfileView))]
 [JsonSerializable(typeof(SealedSecret))]
 [JsonSerializable(typeof(OrchestratorIpcError))]
 [JsonSerializable(typeof(OrchestratorIpcEnvelopeRequest))]

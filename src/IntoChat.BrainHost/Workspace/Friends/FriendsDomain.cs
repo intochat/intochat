@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
+using IntoChat.Chat;
 using IntoChat.Invocation;
-using IntoChat.Modules.Flutter.Conversations;
-using IntoChat.Modules.Handles.Contracts;
+using IntoChat.Identity;
 
 namespace IntoChat.Modules.Apps;
 
@@ -13,18 +13,18 @@ internal static class FriendsDomain
     public static readonly TimeSpan ShortCodeValidity = TimeSpan.FromMinutes(15);
 
     public static string NormalizeHandleInput(string? raw)
-        => IHandleDirectory.Normalize(raw?.Trim().TrimStart('@').Trim() ?? string.Empty);
+        => Handle.Normalize(raw);
 
     public static bool TryNormalizeHandle(string? raw, out string normalized)
     {
         normalized = NormalizeHandleInput(raw);
-        return IHandleDirectory.IsValid(normalized);
+        return Handle.IsValid(normalized);
     }
 
     public static string ValidateHandle(string? raw, string paramName)
     {
         var normalized = NormalizeHandleInput(raw);
-        if (!IHandleDirectory.IsValid(normalized))
+        if (!Handle.IsValid(normalized))
         {
             throw new ArgumentException("Handles must be 3-32 lowercase letters, digits, or hyphens.", paramName);
         }

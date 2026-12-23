@@ -2,7 +2,7 @@ using DigitalBrain;
 using IntoChat.Access;
 using IntoChat.Invocation;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Modules.Handles.Contracts;
+using IntoChat.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -159,7 +159,7 @@ internal static partial class FriendsRequestCommandService
     {
         var now = host.UtcNow();
         var me = await host.ReadProfileAsync().ConfigureAwait(true);
-        var myHandle = !string.IsNullOrWhiteSpace(me.Handle) ? IHandleDirectory.Normalize(me.Handle) : owner;
+        var myHandle = !string.IsNullOrWhiteSpace(me.Handle) ? Handle.Normalize(me.Handle) : owner;
         var myName = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : owner;
         var myAvatar = string.IsNullOrWhiteSpace(me.AvatarUrl) ? null : me.AvatarUrl.Trim();
         var myPublicKeys = await host.EnsurePublicKeysAsync().ConfigureAwait(true);
