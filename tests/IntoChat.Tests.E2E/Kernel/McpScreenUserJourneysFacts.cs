@@ -3,10 +3,10 @@ using IntoChat.Modules.Apps.Scripts;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace IntoChat.Kernel.Tests.E2E.Aspire.Journeys;
+namespace IntoChat.Tests.E2E.Kernel;
 
-[Collection(OsAppHostCollection.Name)]
-public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
+[Collection(KernelProcessCollection.Name)]
+public sealed class McpScreenUserJourneysFacts(KernelProcessFixture host)
 {
     private const string McpScope = "mcp-journey";
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
@@ -15,8 +15,6 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
     public async Task McpServerExposesScreenAndNeuronTools()
     {
         var ct = TestContext.Current.CancellationToken;
-        await host.Healthy(McpScope, ct);
-
         await using var client = await CreateMcpClientAsync(ct: ct);
         var tools = await client.ListToolsAsync(cancellationToken: ct);
         var toolNames = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
@@ -24,7 +22,6 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         Assert.Contains("screen_list", toolNames);
         Assert.Contains("screen_read", toolNames);
         Assert.Contains("screen_act", toolNames);
-        // A confirmation is the person's to answer on /confirmations/{planId}; no MCP tool answers one.
         Assert.DoesNotContain(toolNames, name => name.Contains("approve", StringComparison.OrdinalIgnoreCase));
         Assert.Contains("neurons_list", toolNames);
         Assert.Contains("neurons_call", toolNames);
@@ -38,7 +35,6 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
     public async Task ScreenSurface_ReadsAndActsAcrossBuiltInApps()
     {
         var ct = TestContext.Current.CancellationToken;
-        await host.Healthy(McpScope, ct);
         await using var client = await CreateMcpClientAsync(ct: ct);
 
         using var listPayload = await CallToolJsonAsync(client, "screen_list", new Dictionary<string, object?>(), ct);
@@ -110,7 +106,6 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
     public async Task BehaviorHost_InspectsAndMountsApprovedScript()
     {
         var ct = TestContext.Current.CancellationToken;
-        await host.Healthy(McpScope, ct);
         await using var journeyClient = await CreateMcpClientAsync(ct: ct);
         await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
 
@@ -133,7 +128,6 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         var sha256 = inspectDoc.RootElement.GetProperty("sha256").GetString();
         Assert.False(string.IsNullOrWhiteSpace(sha256));
 
-        // Mount the inspected behavior via the loopback owner MCP (PersonOnly authority) and verify ListMounted.
         using var mountDoc = await CallToolJsonAsync(ownerClient, "neurons_call", new Dictionary<string, object?>
         {
             ["contract"] = typeof(IBehaviorHost).FullName,
@@ -160,7 +154,6 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
     public async Task Marketplace_InstallsCreativeStudioExperience()
     {
         var ct = TestContext.Current.CancellationToken;
-        await host.Healthy(McpScope, ct);
         await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
 
         const string skillId = "intochat/creative-studio";
@@ -208,24 +201,18 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         => McpClient.CreateAsync(
             new HttpClientTransport(new HttpClientTransportOptions
             {
-                Endpoint = new Uri(host.Os.BaseAddress!, path ?? $"/brains/{McpScope}/mcp"),
+                Endpoint = new Uri(host.BaseAddress, path ?? $"/brains/{McpScope}/mcp"),
                 TransportMode = HttpTransportMode.StreamableHttp,
-            }, host.Os, ownsHttpClient: false),
+            }, host.Client, ownsHttpClient: false),
             cancellationToken: ct);
 
-    /// <summary>
-    /// The local, unproxied owner: no presence token, so the loopback dev proof answers and the caller stays the
-    /// person at this machine — what the retired <c>/mcp/owner-person</c> door used to give PersonOnly tools.
-    /// </summary>
     private Task<McpClient> CreateLoopbackOwnerMcpClientAsync(CancellationToken ct = default)
     {
-        var http = new HttpClient { BaseAddress = host.Os.BaseAddress! };
+        var http = new HttpClient { BaseAddress = host.BaseAddress };
         return McpClient.CreateAsync(
             new HttpClientTransport(new HttpClientTransportOptions
             {
-                // Root /mcp, not the brain route: the loopback proof mints the default owner brain, exactly the
-                // scope the retired /mcp/owner-person door acted in.
-                Endpoint = new Uri(host.Os.BaseAddress!, "/mcp"),
+                Endpoint = new Uri(host.BaseAddress, "/mcp"),
                 TransportMode = HttpTransportMode.StreamableHttp,
             }, http, ownsHttpClient: true),
             cancellationToken: ct);
