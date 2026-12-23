@@ -33,6 +33,8 @@ public static class IdentityHosting
         IntoChatOSHostConventions.EnsureRegistered();
         services.AddForwardedHeadersSetup();
         services.TryAddSingleton(TimeProvider.System);
+        services.AddDistributedMemoryCache();
+        services.TryAddSingleton<WebViewTickets>();
         services.TryAddSingleton<AuthorityNeurons>();
         RegisterIdentityOptions(services);
         RegisterEdgeProofsAndIssuers(services);

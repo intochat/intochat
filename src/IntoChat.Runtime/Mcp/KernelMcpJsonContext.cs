@@ -26,15 +26,12 @@ namespace IntoChat.Kernel.Mcp;
 
 public sealed record ApiErrorResponse(string Error);
 
-public sealed record WebViewTicketResponse(string EnterUrl);
-
 internal sealed record RelateQueryWireRequest(string? Cypher, Dictionary<string, JsonElement>? Parameters);
 
 internal sealed record ScriptCursorOpenWire(string[] Aliases, string? From);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ApiErrorResponse))]
-[JsonSerializable(typeof(WebViewTicketResponse))]
 [JsonSerializable(typeof(RelateQueryWireRequest))]
 [JsonSerializable(typeof(ScriptCursorOpenWire))]
 [JsonSerializable(typeof(SiloReport))]

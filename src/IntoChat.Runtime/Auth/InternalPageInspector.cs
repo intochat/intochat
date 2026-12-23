@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using IntoChat.Host.Http;
+using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Microsoft.Playwright;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -29,7 +30,8 @@ public sealed class InternalPageInspector(
             throw new ArgumentException("Invalid target path. Must be a safe relative path starting with '/'.", nameof(relativePath));
         }
 
-        var targetUri = new Uri(ResolveKernelOrigin(), tickets.Issue(caller, relativePath));
+        var enterUrl = await tickets.IssueAsync(caller, relativePath, ct).ConfigureAwait(false);
+        var targetUri = new Uri(ResolveKernelOrigin(), enterUrl);
         return await NavigateAndCollectAsync(targetUri, relativePath, ct).ConfigureAwait(false);
     }
 
