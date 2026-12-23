@@ -56,10 +56,13 @@ public sealed class GuardProbeMeddlerScreen : Screen<GuardProbeState>
     }
 }
 
-[IntoChat.Modules.Module("guard-probe")]
-public sealed class GuardProbeModule : IntoChat.Modules.IModule
+[IntoChat.Software.SoftwarePackage("test", "guard-probe", "1.0.0")]
+public sealed class GuardProbeModule : IntoChat.Software.ISoftware
 {
-    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("guard-probe"), typeof(GuardProbeModule));
+    public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "guard-probe"), "1.0.0")
+    {
+        SoftwareType = typeof(GuardProbeModule),
+    };
 }
 
 public sealed class GuardProbeFixture : BothRuntimesFixture

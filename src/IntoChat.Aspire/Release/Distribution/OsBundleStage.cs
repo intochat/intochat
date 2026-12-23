@@ -99,7 +99,7 @@ public static class OsBundleStage
     private static void AddDesktopInputs(string repoRoot, string uiDir, ClientPlatform platform, bool skipFlutter, List<string> inputs)
     {
         inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj"));
-        inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.Worker", "IntoChat.Worker.csproj"));
+        inputs.Add(Path.Combine(repoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj"));
         if (platform.IsWindowsDesktop()) { inputs.Add(Path.Combine(repoRoot, "eng", "release", "winget", "IntoChat.yaml")); }
         else if (platform.IsMacOsDesktop() && File.Exists(Path.Combine(repoRoot, "eng", "release", "homebrew", "intochat.rb")))
         {
@@ -119,7 +119,7 @@ public static class OsBundleStage
     private static void AddSovereignInputs(string repoRoot, string uiDir, bool skipFlutter, List<string> inputs)
     {
         inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj"));
-        inputs.Add(Path.Combine(repoRoot, "src", "IntoChat.Worker", "IntoChat.Worker.csproj"));
+        inputs.Add(Path.Combine(repoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj"));
         if (!skipFlutter) { inputs.AddRange([Path.Combine(uiDir, "pubspec.yaml"), Path.Combine(uiDir, "drm", "CMakeLists.txt")]); }
     }
 
@@ -131,11 +131,10 @@ public static class OsBundleStage
         Directory.CreateDirectory(layout.CliDir);
 
         var kernelProj = Path.Combine(options.RepoRoot, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj");
-        var sandboxProj = Path.Combine(options.RepoRoot, "src", "IntoChat.Worker", "IntoChat.Worker.csproj");
+        var osProj = Path.Combine(options.RepoRoot, "os", "IntoChat.OS", "IntoChat.OS.csproj");
         await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, ct).ConfigureAwait(false);
         SetExecutableIfPosix(Path.Combine(layout.KernelDir, options.Platform.KernelExecutableName()));
-        await PublishDotnetAsync(sandboxProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, ct).ConfigureAwait(false);
-        await OsBundleLaunchers.StageUnitHostShimAsync(layout, ct).ConfigureAwait(false);
+        await PublishDotnetAsync(osProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, ct).ConfigureAwait(false);
     }
 
     private static void SetExecutableIfPosix(string path)

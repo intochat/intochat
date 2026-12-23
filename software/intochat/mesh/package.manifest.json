@@ -1,0 +1,43 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "mesh"
+  },
+  "version": "1.0.0",
+  "title": "Sovereign Mesh Transport",
+  "description": "Peer-to-peer mTLS (:7443), WireGuard tunnel, LAN beacon, and BlindMeshRelay sync transport.",
+  "isolation": "HostTrusted",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "mesh",
+    "endpoints": [
+      {
+        "name": "mesh",
+        "targetPort": 7443,
+        "hostPort": 7443,
+        "scheme": "http"
+      }
+    ],
+    "environment": {
+      "IntoChatOS__Modules__mesh__Options__Enabled": "true",
+      "IntoChatOS__Modules__mesh__Options__MeshPort": "7443",
+      "IntoChatOS__Modules__mesh__Options__Tls13Only": "true"
+    },
+    "explicitStart": true,
+    "optionsSection": "IntoChatOS:Modules:mesh:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "Network",
+  "delivery": "BuiltIn",
+  "requiredCapabilities": [],
+  "providedCapabilities": [
+    "mesh@1"
+  ],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

@@ -1,0 +1,29 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "settings"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Settings",
+  "description": "Native settings application for AI providers, local models, software overrides, and appearance.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "settings",
+    "optionsSection": "IntoChatOS:Modules:settings:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "App",
+  "delivery": "BuiltIn",
+  "requiredCapabilities": [],
+  "providedCapabilities": [
+    "settings@1"
+  ],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

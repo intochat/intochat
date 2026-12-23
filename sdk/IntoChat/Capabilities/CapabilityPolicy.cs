@@ -1,4 +1,5 @@
 using IntoChat.Modules;
+using IntoChat.Software;
 
 namespace IntoChat.Capabilities;
 
@@ -17,14 +18,14 @@ public sealed class CapabilityPolicy
     private readonly Dictionary<string, HashSet<PrivilegedGrant>> _privileged = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _secrets = new(StringComparer.Ordinal);
 
-    public CapabilityPolicy(IEnumerable<ModuleDescriptor> descriptors)
+    public CapabilityPolicy(IEnumerable<SoftwareDescriptor> descriptors)
     {
         ArgumentNullException.ThrowIfNull(descriptors);
         foreach (var descriptor in descriptors)
         {
-            if (descriptor is null || string.IsNullOrWhiteSpace(descriptor.Id.Value)) { continue; }
-            RegisterGrants(descriptor.Id.Value, descriptor.Privileged);
-            RegisterSecrets(descriptor.Id.Value, descriptor.Secrets);
+            if (descriptor is null || string.IsNullOrWhiteSpace(descriptor.Id.Name)) { continue; }
+            RegisterGrants(descriptor.Id.Name, descriptor.Privileged);
+            RegisterSecrets(descriptor.Id.Name, descriptor.Secrets);
             foreach (var subId in descriptor.SubModuleIds)
             {
                 RegisterGrants(subId, descriptor.Privileged);

@@ -2,6 +2,7 @@ using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Postgres;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -12,14 +13,14 @@ public static class ManifestHostingProjector
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(moduleType);
-        return Project(brain, ModuleCatalog.Resolve(moduleType));
+        return Project(brain, SoftwareDescriptorResolver.Resolve(moduleType));
     }
 
-    public static IntoChatOSBuilder Project(IntoChatOSBuilder brain, ModuleDescriptor descriptor, string? targetModuleId = null)
+    public static IntoChatOSBuilder Project(IntoChatOSBuilder brain, SoftwareDescriptor descriptor, string? targetModuleId = null)
     {
         ArgumentNullException.ThrowIfNull(brain);
         ArgumentNullException.ThrowIfNull(descriptor);
-        var moduleId = !string.IsNullOrWhiteSpace(targetModuleId) ? targetModuleId! : descriptor.Id.Value;
+        var moduleId = !string.IsNullOrWhiteSpace(targetModuleId) ? targetModuleId! : descriptor.RuntimeId.Value;
         if (string.IsNullOrWhiteSpace(moduleId))
         {
             return brain;
@@ -29,7 +30,7 @@ public static class ManifestHostingProjector
         return brain;
     }
 
-    private static void ProjectInfrastructure(IntoChatOSBuilder brain, string moduleId, ModuleDescriptor descriptor, string? targetFilter)
+    private static void ProjectInfrastructure(IntoChatOSBuilder brain, string moduleId, SoftwareDescriptor descriptor, string? targetFilter)
     {
         var config = brain.GetModuleConfiguration(moduleId);
         foreach (var need in descriptor.Needs)

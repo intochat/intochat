@@ -31,7 +31,6 @@ public sealed class VisualCatalogFacts
         // Capabilities
         "capability:memory",
         "capability:codegraph",
-        "capability:flutter",
         "capability:traces",
         "capability:http",
         "capability:notifications",
@@ -61,7 +60,7 @@ public sealed class VisualCatalogFacts
     [Fact]
     public void FrozenIconVocabularyMatchesTheCanonicalKeys()
     {
-        Assert.Equal(46, ExpectedFrozenIconKeys.Length);
+        Assert.Equal(45, ExpectedFrozenIconKeys.Length);
         Assert.Equal(
             ExpectedFrozenIconKeys.OrderBy(static k => k, StringComparer.Ordinal),
             VisualCatalog.AllIconKeys.OrderBy(static k => k, StringComparer.Ordinal));

@@ -1,14 +1,15 @@
 using IntoChat.Modules;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
 
 public sealed partial class IntoChatOSBuilder
 {
-    public IntoChatOSBuilder WithModule<TModule>() where TModule : IModule
-        => Register(TModule.Descriptor.Id, TModule.Descriptor, null, null);
+    public IntoChatOSBuilder WithModule<TSoftware>() where TSoftware : ISoftware
+        => Register(TSoftware.Descriptor.RuntimeId, TSoftware.Descriptor, null, null);
 
     public IntoChatOSBuilder WithHosting(IIntoChatOSModuleHosting hosting, IReadOnlyDictionary<string, string?>? settings = null)
     {
@@ -40,53 +41,53 @@ public sealed partial class IntoChatOSBuilder
         return WithHosting(hosting, HostingModuleOptions.Flatten(options, hosting.Module.ToString()));
     }
 
-    public IntoChatOSBuilder WithModule<TModule, TOptions>(Action<TOptions> configure)
-        where TModule : IModule
+    public IntoChatOSBuilder WithModule<TSoftware, TOptions>(Action<TOptions> configure)
+        where TSoftware : ISoftware
         where TOptions : class, IModuleOptions, new()
     {
         ArgumentNullException.ThrowIfNull(configure);
-        var id = TModule.Descriptor.Id;
+        var id = TSoftware.Descriptor.RuntimeId;
         var options = new TOptions();
         configure(options);
         options.Validate();
-        return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
+        return Register(id, TSoftware.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
     }
 
-    public IntoChatOSBuilder WithModule<TModule, TOptions>(TOptions options)
-        where TModule : IModule
+    public IntoChatOSBuilder WithModule<TSoftware, TOptions>(TOptions options)
+        where TSoftware : ISoftware
         where TOptions : class, IModuleOptions, new()
     {
         ArgumentNullException.ThrowIfNull(options);
-        var id = TModule.Descriptor.Id;
+        var id = TSoftware.Descriptor.RuntimeId;
         options.Validate();
-        return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
+        return Register(id, TSoftware.Descriptor, null, HostingModuleOptions.Flatten(options, id.ToString()));
     }
 
-    public IntoChatOSBuilder WithSubModule<TModule, TOptions>(string subModuleId, Action<TOptions> configure)
-        where TModule : IModule
+    public IntoChatOSBuilder WithSubModule<TSoftware, TOptions>(string subModuleId, Action<TOptions> configure)
+        where TSoftware : ISoftware
         where TOptions : class, IModuleOptions, new()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subModuleId);
         ArgumentNullException.ThrowIfNull(configure);
         var options = new TOptions();
         configure(options);
-        return WithSubModule<TModule, TOptions>(subModuleId, options);
+        return WithSubModule<TSoftware, TOptions>(subModuleId, options);
     }
 
-    public IntoChatOSBuilder WithSubModule<TModule, TOptions>(string subModuleId, TOptions options)
-        where TModule : IModule
+    public IntoChatOSBuilder WithSubModule<TSoftware, TOptions>(string subModuleId, TOptions options)
+        where TSoftware : ISoftware
         where TOptions : class, IModuleOptions, new()
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subModuleId);
         ArgumentNullException.ThrowIfNull(options);
         var id = new ModuleId(subModuleId);
         options.Validate();
-        return Register(id, TModule.Descriptor, null, HostingModuleOptions.Flatten(options, subModuleId), subModuleId);
+        return Register(id, TSoftware.Descriptor, null, HostingModuleOptions.Flatten(options, subModuleId), subModuleId);
     }
 
     private IntoChatOSBuilder Register(
         ModuleId id,
-        ModuleDescriptor? descriptor,
+        SoftwareDescriptor? descriptor,
         IIntoChatOSModuleHosting? hosting,
         IReadOnlyDictionary<string, string?>? settings,
         string? subModuleFilter = null)

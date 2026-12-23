@@ -9,10 +9,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Modules.Apps.Tests.Integration.Approvals;
 
-[IntoChat.Modules.Module("test-approvals-facts")]
-public sealed partial class ApprovalsFactsModule : IntoChat.Modules.IModule
+[IntoChat.Software.SoftwarePackage("test", "test-approvals-facts", "1.0.0")]
+public sealed partial class ApprovalsFactsModule : IntoChat.Software.ISoftware
 {
-    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("test-approvals-facts"), typeof(ApprovalsFactsModule));
+    public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "test-approvals-facts"), "1.0.0")
+    {
+        SoftwareType = typeof(ApprovalsFactsModule),
+    };
 }
 
 // Raises confirmation plans as the storage gate and the installs neuron do.

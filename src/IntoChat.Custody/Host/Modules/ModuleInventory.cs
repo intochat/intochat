@@ -1,21 +1,21 @@
 using System.Reflection;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Host.Http.Surface;
-using IntoChat.Modules;
+using IntoChat.Software;
 
 namespace IntoChat.Host.Modules;
 
 public sealed class ModuleInventory : IContractAssemblySource
 {
-    public ModuleInventory(IEnumerable<ModuleDescriptor> modules, IReadOnlyList<ModuleStatus>? statuses = null)
+    public ModuleInventory(IEnumerable<SoftwareDescriptor> modules, IReadOnlyList<ModuleStatus>? statuses = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         Modules = Array.AsReadOnly(modules.ToArray());
-        Statuses = statuses ?? Array.AsReadOnly(Modules.Select(static module => new ModuleStatus(module.Id, ModuleState.Active, null)).ToArray());
-        Types = Array.AsReadOnly(Modules.Select(static module => module.ModuleType).ToArray());
+        Statuses = statuses ?? Array.AsReadOnly(Modules.Select(static module => new ModuleStatus(module.RuntimeId, ModuleState.Active, null)).ToArray());
+        Types = Array.AsReadOnly(Modules.Select(static module => module.SoftwareType).OfType<Type>().ToArray());
     }
 
-    public IReadOnlyList<ModuleDescriptor> Modules { get; }
+    public IReadOnlyList<SoftwareDescriptor> Modules { get; }
     public IReadOnlyList<Type> Types { get; }
     public IReadOnlyList<ModuleStatus> Statuses { get; }
 
@@ -26,12 +26,12 @@ public sealed class ModuleInventory : IContractAssemblySource
             .Distinct()];
 
     public IReadOnlyList<Assembly> ModuleAssemblies()
-        => [.. Modules.Select(static module => module.ModuleType.Assembly).Distinct()];
+        => [.. Modules.Select(static module => module.SoftwareType?.Assembly).OfType<Assembly>().Distinct()];
 
     private static Assembly ConnectionContracts() => typeof(ModuleInventory).Assembly;
 
-    public ModuleDescriptor? Declaring(Assembly contracts)
-        => Modules.FirstOrDefault(module => module.ContractsAssembly == contracts || module.ModuleType.Assembly == contracts);
+    public SoftwareDescriptor? Declaring(Assembly contracts)
+        => Modules.FirstOrDefault(module => module.ContractsAssembly == contracts || module.SoftwareType?.Assembly == contracts);
 
     public ConnectorDefinition[] DeclaredConnectors()
         => [.. Modules.SelectMany(static module => module.Connectors)];

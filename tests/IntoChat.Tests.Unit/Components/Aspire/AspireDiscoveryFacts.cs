@@ -12,10 +12,10 @@ public sealed class AspireDiscoveryFacts
     {
         var aspire = AspireModule.Descriptor;
 
-        Assert.Equal("aspire", aspire.Id.ToString());
-        Assert.Equal(typeof(AspireModule), aspire.ModuleType);
-        Assert.Equal("IntoChat.Aspire", aspire.ModuleType.Assembly.GetName().Name);
-        Assert.True(RuntimeModules.DeclaresModule(aspire.ModuleType.Assembly));
+        Assert.Equal("aspire", aspire.RuntimeId.ToString());
+        Assert.Equal(typeof(AspireModule), aspire.SoftwareType);
+        Assert.Equal("IntoChat.Aspire", aspire.SoftwareType!.Assembly.GetName().Name);
+        Assert.True(RuntimeModules.DeclaresModule(aspire.SoftwareType.Assembly));
         Assert.Same(typeof(IAspire).Assembly, aspire.ContractsAssembly);
         Assert.Equal("IntoChat", aspire.ContractsAssembly!.GetName().Name);
         Assert.True(aspire.SupportsTopology("local"));

@@ -6,13 +6,14 @@ namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
 public sealed partial class ModuleSecretProjectionFacts
 {
-    [IntoChat.Modules.Module("dual-secrets")]
-    internal sealed class DualSecretsModule : IntoChat.Modules.IModule
+    [IntoChat.Software.SoftwarePackage("test", "dual-secrets", "1.0.0")]
+    internal sealed class DualSecretsModule : IntoChat.Software.ISoftware
     {
         public static IntegrationSchema Integration { get; } = new("dual-oauth", "Dual OAuth", ["ClientId", "ClientSecret"], []);
 
-        public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("dual-secrets"), typeof(DualSecretsModule))
+        public static IntoChat.Software.SoftwareDescriptor Descriptor { get; } = new(new("test", "dual-secrets"), "1.0.0")
         {
+            SoftwareType = typeof(DualSecretsModule),
             Integrations = [Integration],
             Secrets = [IntoChat.Modules.Secret.Named("signing-key")],
         };

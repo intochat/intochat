@@ -2,14 +2,15 @@ using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Mcp;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Aspire;
 
-[IntoChat.Modules.Module(ManifestName)]
-public sealed class AspireModule : IntoChat.Modules.IModule
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class AspireModule : ISoftware
 {
     public const string ManifestName = "aspire";
     public const string WorkdirField = "Workdir";
@@ -27,11 +28,10 @@ public sealed class AspireModule : IntoChat.Modules.IModule
         Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused)],
     };
 
-    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(
-        new IntoChat.Modules.Options.ModuleId(ManifestName),
-        typeof(AspireModule),
-        ConfigureServices)
+    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
     {
+        SoftwareType = typeof(AspireModule),
+        ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(IAspire).Assembly,
         Settings = [IntoChat.Modules.Setting.Of<AspireOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Integrations = [Integration],

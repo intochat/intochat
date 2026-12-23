@@ -32,7 +32,7 @@ public sealed class AspireAppFacts
         => IntoChat.Tests.TestEdge.Authority.Enter(
             IntoChat.Tests.TestEdge.Authority.Person("owner", "owner", TestBrain));
 
-    private static IEnumerable<Assembly> RegisteredBy(params IntoChat.Modules.ModuleDescriptor[] descriptors)
+    private static IEnumerable<Assembly> RegisteredBy(params IntoChat.Software.SoftwareDescriptor[] descriptors)
         => new IntoChat.Host.Modules.ModuleInventory(descriptors).ModuleAssemblies();
 
     private static FeatureCatalog DefaultCatalog()

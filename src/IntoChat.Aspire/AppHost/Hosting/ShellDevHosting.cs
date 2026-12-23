@@ -139,7 +139,8 @@ public static class ShellDevHosting
             var uiDir = ResolveUiDirectory(appHost.AppHostDirectory, appHost.Configuration["IntoChatOS:Modules:ui:Hosting:WorkingDirectory"] ?? appHost.Configuration["IntoChatOS:Modules:shell:Hosting:WorkingDirectory"]);
             var target = ResolveDeviceTarget(appHost.Configuration);
             var hosting = UiPackage.Descriptor.Hosting;
-            var name = hosting?.ResourceName ?? UiPackage.SoftwareId.Name;
+            var moduleName = hosting?.ResourceName ?? UiPackage.SoftwareId.Name;
+            var executableName = brain.ChildName(moduleName, "client", $"{moduleName}-client");
             var command = ResolveFlutterCommand(appHost.Configuration);
 
             List<string> args = ["run", "-d", target, WritePresenceDefinesFile(_presenceToken)];
@@ -148,9 +149,10 @@ public static class ShellDevHosting
                 args.Add("--release");
             }
 
-            var shell = appHost.AddExecutable(name, command, uiDir, [.. args])
+            var moduleNode = brain.GetOrAddModuleNode(moduleName);
+            var shell = appHost.AddExecutable(executableName, command, uiDir, [.. args])
                 .WithEnvironment(static context => ChildEnvironmentPolicy.ScrubObjects(context.EnvironmentVariables))
-                .WithParentRelationship(brain.GetOrAddModuleNode(name));
+                .WithParentRelationship(moduleNode);
 
             if (hosting?.Environment is { } env)
             {

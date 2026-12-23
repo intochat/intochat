@@ -37,9 +37,6 @@ public static class IntoChatOSNames
     public const string LocalOllamaEndpoint = "http://localhost:11434";
     public const int ContainerHttpPort = 8080;
 
-    public static readonly IReadOnlyList<string> LocalDisabledModules =
-        ["postgres", "artcraft", "playwright", "azure"];
-
     public static string? CanonicalTopology(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) { return TopologyLocal; }

@@ -6,7 +6,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
     <PackageReference Include="CsCheck" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
@@ -27,7 +26,6 @@
     <ProjectReference Include="../../src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
     <ProjectReference Include="../../src/IntoChat.BrainHost/IntoChat.BrainHost.csproj" />
     <ProjectReference Include="../../src/IntoChat.Runtime/IntoChat.Runtime.csproj" />
-    <ProjectReference Include="../../src/IntoChat.Worker/IntoChat.Worker.csproj" />
     <ProjectReference Include="../../src/IntoChat.Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../IntoChat.Tests.Support/IntoChat.Tests.Support.csproj" />
   </ItemGroup>

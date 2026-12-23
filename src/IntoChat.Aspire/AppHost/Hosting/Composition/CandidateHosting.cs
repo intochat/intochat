@@ -63,7 +63,7 @@ public static class CandidateHosting
         candidateOs.Profile = profile;
         foreach (var module in DisabledCandidateModules)
         {
-            candidateOs.SetDefaultSetting(LocalRunDefaults.EnabledKey(module), "false");
+            candidateOs.SetDefaultSetting(ModuleConfiguration.EnabledKey(module), "false");
         }
 
         candidateOs.SetDefaultSetting($"{ModuleConfiguration.ModuleOptionsSection("orleans")}:Azurite:Enabled", "false");

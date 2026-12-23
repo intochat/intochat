@@ -1,9 +1,9 @@
 using IntoChat.Kernel;
-using IntoChat.Modules;
+using IntoChat.Software;
 
 namespace IntoChat.Host.Kernel;
 
 public interface IModuleTypeSource
 {
-    IEnumerable<BrainType> TypesOf(ModuleDescriptor module);
+    IEnumerable<BrainType> TypesOf(SoftwareDescriptor software);
 }

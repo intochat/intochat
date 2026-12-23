@@ -1,16 +1,18 @@
 #!/usr/bin/env -S dotnet --
-#:project src/IntoChat.Aspire/IntoChat.Aspire.csproj
+#:project os/IntoChat.OS/IntoChat.OS.csproj
+#:project src/IntoChat.Runtime/IntoChat.Runtime.csproj
 #:property AssemblyName=IntoChat.Launcher
 #:property PackageId=IntoChat.Launcher
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 using System.Diagnostics;
-using IntoChat.Aspire.Hosting;
 using IntoChat.LocalSetup;
+using IntoChat.OS.Supervisor;
 using IntoChat.Provisioning.Software;
 using IntoChat.Software;
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
+var osProject = Path.Combine(root, "os", "IntoChat.OS", "IntoChat.OS.csproj");
 var runtimeProject = Path.Combine(root, "src", "IntoChat.Runtime", "IntoChat.Runtime.csproj");
 var appHost = Path.Combine(root, "src", "IntoChat.Aspire", "IntoChat.Aspire.csproj");
 
@@ -18,7 +20,9 @@ Task<int>? directStep = args switch
 {
     ["software", "list"] => Task.FromResult(ListSoftwarePackages(root)),
     ["inspect", var targetId] => Task.FromResult(InspectSoftwarePackage(root, targetId)),
-    [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs] =>
+    ["status"] or ["os", "status"] => ShowOperatingSystemStatusAsync(),
+    ["os", .. var osArgs] => RunProjectAsync(osProject, osArgs, stopStaleKernel: false),
+    [LauncherStepFlags.StageOsStepName or LauncherStepFlags.PackageDesktopStepName or LauncherStepFlags.PackageMobileStepName or LauncherStepFlags.PackageReleaseStepName or LauncherStepFlags.PackageDryRunStepName, .. var stepArgs] =>
         RunAspirePipelineStepAsync(root, appHost, args[0], LauncherStepFlags.Translate(stepArgs, LauncherStepFlags.PackageValues, LauncherStepFlags.PackageSwitches)),
     ["test-mesh-vms", .. var meshArgs] =>
         RunMeshVmTestsAsync(root, meshArgs),
@@ -43,9 +47,9 @@ return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
     var command = LauncherCommand.Parse(filteredArgs);
     if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
 
-    if (!useAspire && command.Kind is LauncherKind.Local)
+    if (!useAspire && command.Kind is LauncherKind.Default or LauncherKind.Local or LauncherKind.Headless)
     {
-        return await RunProjectAsync(runtimeProject, command.Remaining, stopStaleKernel: true);
+        return await RunProjectAsync(runtimeProject, command.AppHostArguments(), stopStaleKernel: true);
     }
 
     IReadOnlyList<string> appHostArguments = command.Kind switch
@@ -60,9 +64,23 @@ return await EnsureLocalDotnetToolsAndRunAsync(root, async () =>
         return 2;
     }
 
-    var targetProject = command.Kind == LauncherKind.Headless && !useAspire ? runtimeProject : appHost;
+    var targetProject = useAspire || command.Kind is LauncherKind.Reset or LauncherKind.Preflight ? appHost : runtimeProject;
     return await RunProjectAsync(targetProject, appHostArguments, stopStaleKernel: true);
 }, syncTools: useAspire && (filteredArgs is ["preflight" or "local", ..] or []));
+
+static async Task<int> ShowOperatingSystemStatusAsync()
+{
+    var home = Environment.GetEnvironmentVariable("INTOCHAT_HOME")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+    await using var os = new OperatingSystemHost(new OperatingSystemBootOptions(home));
+    var doc = os.LockStore.Read();
+    Console.WriteLine($"IntoChat.OS Supervisor (Home={home}, ActiveSoftware={doc.Entries.Count})");
+    foreach (var entry in doc.Entries.Values.OrderBy(static e => e.FullName, StringComparer.Ordinal))
+    {
+        Console.WriteLine($"  {entry.FullName,-28} {entry.ActiveRevision,-16} {entry.MerkleRootCid}");
+    }
+    return 0;
+}
 
 static int ListSoftwarePackages(string repoRoot)
 {
@@ -199,7 +217,7 @@ static async Task<int> RunProjectAsync(string projectPath, IReadOnlyList<string>
 
 static void StopStaleLocalKernelProcesses()
 {
-    foreach (var name in new[] { "IntoChat.Runtime", "IntoChat.Aspire", "IntoChat.Kernel", "IntoChat.AppHost" })
+    foreach (var name in new[] { "IntoChat.OS", "IntoChat.Runtime", "IntoChat.Aspire", "IntoChat.Kernel", "IntoChat.AppHost" })
     {
         foreach (var proc in Process.GetProcessesByName(name))
         {
@@ -221,10 +239,4 @@ static void StopStaleLocalKernelProcesses()
             }
         }
     }
-}
-
-file sealed class HttpClientMessageHandler(HttpClient client) : HttpMessageHandler
-{
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        => client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 }

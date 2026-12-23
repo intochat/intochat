@@ -7,6 +7,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Host.Machine;
 using IntoChat.Kernel;
 using IntoChat.Kernel.Mcp;
+using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Runtime;
 using IntoChat.Runtime.Hosting;
@@ -86,7 +87,7 @@ internal sealed class EdgeKernelHarness : IAsyncDisposable
                 builder.Configuration[TopologyContext.GatewayPortKey] = ports.GatewayPort.ToString(CultureInfo.InvariantCulture);
             }
 
-            LocalRunDefaults.Apply(builder.Configuration);
+            ModuleConfiguration.ApplyTopologyDefaults(builder.Configuration);
             if (settings is not null)
             {
                 builder.Configuration.AddInMemoryCollection(settings);

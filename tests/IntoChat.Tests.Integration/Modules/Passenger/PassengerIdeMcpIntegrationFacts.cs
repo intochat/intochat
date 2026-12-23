@@ -60,7 +60,8 @@ public sealed class PassengerIdeMcpIntegrationFacts
             .Select(static p => p.GetProperty("name").GetString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         Assert.Contains("IntoChat.Runtime", projectNames);
-        Assert.Contains("IntoChat.Worker", projectNames);
+        Assert.Contains("IntoChat.OS", projectNames);
+        Assert.DoesNotContain("IntoChat.Worker", projectNames);
         Assert.DoesNotContain("IntoChat.Roslyn", projectNames);
     }
 

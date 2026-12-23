@@ -1,5 +1,6 @@
-using Microsoft.Extensions.Configuration;
 using IntoChat.Host.Configuration;
+using IntoChat.Modules.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;
 
@@ -18,7 +19,7 @@ public sealed class DeploymentProfileFacts
         => Assert.Equal(canonical, IntoChatOSNames.CanonicalTopology(value));
 
     [Fact]
-    public void SovereignTopologyUsesLocalModuleDefaultsWhileKeepingRelateAndMeshEnabled()
+    public void SovereignTopologyUsesLocalOptInSoftwareDefaultsWhileKeepingRelateAndMeshEnabled()
     {
         Assert.True(IntoChatOSNames.IsSovereignTopology("sovereign"));
         Assert.True(IntoChatOSNames.IsSovereignTopology(" SOVEREIGN "));
@@ -27,27 +28,26 @@ public sealed class DeploymentProfileFacts
 
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologySovereign });
-        LocalRunDefaults.Apply(configuration);
+        ModuleConfiguration.ApplyTopologyDefaults(configuration);
 
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "postgres"));
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "artcraft"));
-        Assert.True(LocalRunDefaults.IsEnabled(configuration, "relate"));
-        Assert.True(LocalRunDefaults.IsEnabled(configuration, "mesh"));
-        Assert.True(LocalRunDefaults.IsEnabled(configuration, "compute-fabric"));
+        Assert.False(ModuleConfiguration.IsEnabled(configuration, "postgres"));
+        Assert.False(ModuleConfiguration.IsEnabled(configuration, "artcraft"));
+        Assert.True(ModuleConfiguration.IsEnabled(configuration, "relate"));
+        Assert.True(ModuleConfiguration.IsEnabled(configuration, "mesh"));
+        Assert.True(ModuleConfiguration.IsEnabled(configuration, "compute-fabric"));
     }
 
     [Fact]
     public void AnExplicitEnabledBeatsTheLocalDefault()
     {
         var configuration = new ConfigurationManager();
-        configuration.AddInMemoryCollection(new Dictionary<string, string?> { [LocalRunDefaults.EnabledKey("postgres")] = "true" });
-        LocalRunDefaults.Apply(configuration);
+        configuration.AddInMemoryCollection(new Dictionary<string, string?> { [ModuleConfiguration.EnabledKey("postgres")] = "true" });
+        ModuleConfiguration.ApplyTopologyDefaults(configuration);
 
-        Assert.True(LocalRunDefaults.IsEnabled(configuration, "postgres"));
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "artcraft"));
+        Assert.True(ModuleConfiguration.IsEnabled(configuration, "postgres"));
+        Assert.False(ModuleConfiguration.IsEnabled(configuration, "artcraft"));
     }
 
-    // The Aspire CLI hands the AppHost a JSON stream source; reloading every source would read that consumed stream again.
     [Fact]
     public void DefaultsApplyBesideAOneShotStreamSource()
     {
@@ -57,27 +57,27 @@ public sealed class DeploymentProfileFacts
         configuration.AddJsonStream(stream);
         stream.Dispose();
 
-        LocalRunDefaults.Apply(configuration);
+        ModuleConfiguration.ApplyTopologyDefaults(configuration);
 
-        Assert.True(LocalRunDefaults.IsEnabled(configuration, "postgres"));
-        Assert.False(LocalRunDefaults.IsEnabled(configuration, "artcraft"));
+        Assert.True(ModuleConfiguration.IsEnabled(configuration, "postgres"));
+        Assert.False(ModuleConfiguration.IsEnabled(configuration, "artcraft"));
     }
 
     [Fact]
-    public void LocalDisabledModulesContainsNoDeletedGhostModules()
+    public void LocalOptInSoftwareContainsNoDeletedGhostPackages()
     {
-        Assert.DoesNotContain("qdrant", IntoChatOSNames.LocalDisabledModules, StringComparer.OrdinalIgnoreCase);
-        Assert.DoesNotContain("supabase", IntoChatOSNames.LocalDisabledModules, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("qdrant", ModuleConfiguration.LocalOptInSoftware, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("supabase", ModuleConfiguration.LocalOptInSoftware, StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void CloudKeepsEveryModuleOn()
+    public void CloudKeepsEverySoftwarePackageOn()
     {
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = "cloud" });
-        LocalRunDefaults.Apply(configuration);
+        ModuleConfiguration.ApplyTopologyDefaults(configuration);
 
-        Assert.True(LocalRunDefaults.IsEnabled(configuration, "postgres"));
+        Assert.True(ModuleConfiguration.IsEnabled(configuration, "postgres"));
     }
 
     [Fact]
@@ -86,13 +86,13 @@ public sealed class DeploymentProfileFacts
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            [LocalRunDefaults.EnabledKey("postgres")] = "true",
-            [LocalRunDefaults.EnabledKey("artcraft")] = "false",
-            [LocalRunDefaults.EnabledKey("github")] = "false",
+            [ModuleConfiguration.EnabledKey("postgres")] = "true",
+            [ModuleConfiguration.EnabledKey("artcraft")] = "false",
+            [ModuleConfiguration.EnabledKey("github")] = "false",
         });
 
         Assert.Equal(
-            [LocalRunDefaults.EnabledKey("github"), LocalRunDefaults.EnabledKey("postgres")],
+            [ModuleConfiguration.EnabledKey("github"), ModuleConfiguration.EnabledKey("postgres")],
             DeploymentProfile.ExplicitModuleSettings(configuration, IntoChatOSNames.TopologyLocal));
     }
 }

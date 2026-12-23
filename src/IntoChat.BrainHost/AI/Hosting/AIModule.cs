@@ -3,7 +3,6 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Capabilities.Http;
 using IntoChat.Chat;
-using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Strategies;
@@ -18,6 +17,7 @@ using IntoChat.Modules.AI.Memory;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.State;
 using Microsoft.AspNetCore.Http;
@@ -51,7 +51,7 @@ public sealed class AIModule
         RegisterStorageAndMemory(services, configuration);
         RegisterModelAndCredentialServices(services, configuration);
         RegisterResonanceServices(services);
-        if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
+        if (ModuleConfiguration.IsEnabled(configuration, DevicesHosting.ManifestName))
         {
             DevicesHosting.ConfigureServices(services, configuration);
         }
@@ -59,7 +59,7 @@ public sealed class AIModule
         _ = services.AddModuleEndpoints(endpoints =>
         {
             AiEndpoints.MapEndpoints(endpoints);
-            if (LocalRunDefaults.IsEnabled(configuration, DevicesHosting.ManifestName))
+            if (ModuleConfiguration.IsEnabled(configuration, DevicesHosting.ManifestName))
             {
                 DevicesHosting.MapEndpoints(endpoints);
             }

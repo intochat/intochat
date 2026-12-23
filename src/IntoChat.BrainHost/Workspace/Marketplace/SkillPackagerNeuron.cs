@@ -2,7 +2,6 @@ using IntoChat.Access;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Sandbox.Wire;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -15,7 +14,6 @@ namespace IntoChat.Modules.Apps;
 internal sealed partial class SkillPackagerNeuron(
     IServiceProvider? services = null,
     IBrainCasStore? cas = null,
-    IRoslynSandboxBridge? roslynBridge = null,
     TimeProvider? clock = null,
     ILogger<SkillPackagerNeuron>? logger = null) : Neuron, ISkillPackager
 {
@@ -48,7 +46,7 @@ internal sealed partial class SkillPackagerNeuron(
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ct.ThrowIfCancellationRequested();
-        var (_, _, bddErrors, peBlobs) = await SkillPackagerVerification.RunAsync(bundle.Scripts ?? [], bundle.FeatureFiles ?? [], services, roslynBridge, _logger, ct).ConfigureAwait(true);
+        var (_, _, bddErrors, peBlobs) = await SkillPackagerVerification.RunAsync(bundle.Scripts ?? [], bundle.FeatureFiles ?? [], services, _logger, ct).ConfigureAwait(true);
         var report = BundlePrivacyAndSafetyScanner.Scan(bundle, peBlobs,
             requireSigned: !string.IsNullOrWhiteSpace(bundle.PublisherSignatureBase64) || !string.IsNullOrWhiteSpace(bundle.EvalCertificate?.SignatureBase64), requireFeatureFiles: true);
         return bddErrors.Count == 0 ? report : report with { Passed = false, Findings = [.. report.Findings, .. bddErrors] };
@@ -66,14 +64,14 @@ internal sealed partial class SkillPackagerNeuron(
         ExperienceBehaviorScript[] scripts, ExperienceFeatureFile[] features, string? outputPath, CancellationToken ct)
     {
         var (headRefs, weightBlobs) = await ExportMatchedHeadsAsync().ConfigureAwait(true);
-        var (bddPass, bddTotal, bddErrors, peBlobs) = await SkillPackagerVerification.RunAsync(scripts, features, services, roslynBridge, _logger, ct).ConfigureAwait(true);
+        var (bddPass, bddTotal, bddErrors, peBlobs) = await SkillPackagerVerification.RunAsync(scripts, features, services, _logger, ct).ConfigureAwait(true);
         if (bddErrors.Count > 0) { return new(false, null, new(false, [.. bddErrors], 0L, string.Empty), Error: string.Join("; ", bddErrors)); }
         var eval = SkillPackagerVerification.ResolveEvalMetrics(headRefs);
         var now = _clock.GetUtcNow();
         var manifest = new SkillManifest(normId, publisher, cleanVersion, title, summary, "sparkles", "Skill", reqEntities,
             headRefs.Count, expertise?.Zettels?.Length ?? 0, expertise?.Rules?.Length ?? 0, scripts.Length, features.Length, 0L, string.Empty, now, screenKeys);
         var cert = new EvalCertificate(string.Empty, eval.Epoch, eval.PassAt1, eval.BaselinePassAt1, eval.OffloadRatio, eval.Ece, eval.FoilFalsePositives, bddPass, bddTotal, now, string.Empty, string.Empty);
-        var (priv, pub) = SkillBundleSigning.DeriveDeterministicKeyPair(publisher);
+        var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
         var portableGraph = Context.ClassOf("ai.resonance") is not null
             ? await Brain.Get<IResonanceField>(IResonanceField.DefaultKey).ExportKnowledgeGraph(normId, slug, 0.90f, ct).ConfigureAwait(true)
             : null;

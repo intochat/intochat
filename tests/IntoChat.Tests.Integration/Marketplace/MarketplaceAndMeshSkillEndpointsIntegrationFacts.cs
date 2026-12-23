@@ -254,7 +254,7 @@ public sealed class MarketplaceAndMeshSkillEndpointsIntegrationFacts
 
     private static byte[] CreateSignedSecretLeakingBundleBytes(SkillBundle baseBundle)
     {
-        var (privKey, pubKey) = SkillBundleSigning.DeriveDeterministicKeyPair("attacker-test-key");
+        var (privKey, pubKey) = SkillBundleSigning.GenerateRandomKeyPair();
         var leakedUnsigned = baseBundle with
         {
             Manifest = baseBundle.Manifest with

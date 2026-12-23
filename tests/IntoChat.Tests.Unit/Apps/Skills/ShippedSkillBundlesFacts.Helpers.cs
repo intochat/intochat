@@ -42,9 +42,8 @@ public sealed partial class ShippedSkillBundlesFacts
         Assert.NotEmpty(bundle.Scripts);
         foreach (var script in bundle.Scripts)
         {
-            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
-            Assert.True(compiled.Succeeded, $"{bundle.Manifest.SkillId} script '{script.ScriptId}' failed Roslyn compile: {string.Join("; ", compiled.Errors)}");
-            Assert.Empty(IntoChat.Provisioning.Sandbox.PeAssemblyVerifier.VerifyAdmittedSurfaceAndNoPInvoke(compiled.AssemblyBytes));
+            var inspected = StaticBehaviorScriptInspector.Shared.CompileBehaviorScriptAsync(script.ScriptId, script.Source).GetAwaiter().GetResult();
+            Assert.True(inspected.Succeeded, $"{bundle.Manifest.SkillId} script '{script.ScriptId}' failed safety inspection: {string.Join("; ", inspected.Errors)}");
         }
     }
 

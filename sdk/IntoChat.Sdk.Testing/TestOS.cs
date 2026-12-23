@@ -133,7 +133,7 @@ public sealed class TestOS : IAsyncDisposable
         var remountedIds = new List<NeuronId>(existing.Registration.Neurons.Count);
         for (var i = 0; i < existing.Registration.Neurons.Count; i++)
         {
-            var neuron = existing.Registration.Neurons[i](BrainId);
+            var neuron = existing.Registration.Neurons[i](BrainId, _services);
             await Brain.MountAsync(neuron, ct).ConfigureAwait(false);
             remountedIds.Add(neuron.Id);
         }
@@ -174,7 +174,7 @@ public sealed class TestOS : IAsyncDisposable
         services.TryAddSingleton<ISoftwareStateProvider, InMemorySoftwareStateProvider>();
 
         var mounted = new Dictionary<SoftwareId, MountedSoftwareUnit>();
-        var allNeurons = new List<(SoftwareId Owner, Func<BrainId, INeuron> Factory)>();
+        var allNeurons = new List<(SoftwareId Owner, Func<BrainId, IServiceProvider, INeuron> Factory)>();
         var allSynapses = new List<ISynapse>();
         var allBehaviors = new List<Func<IBrain, CancellationToken, Task>>();
 
@@ -204,7 +204,7 @@ public sealed class TestOS : IAsyncDisposable
 
         foreach (var (owner, factory) in allNeurons)
         {
-            var neuron = factory(brainHost.Brain.Id);
+            var neuron = factory(brainHost.Brain.Id, provider);
             await brainHost.Brain.MountAsync(neuron, ct).ConfigureAwait(false);
             mounted[owner].NeuronIds.Add(neuron.Id);
         }
@@ -235,11 +235,18 @@ public sealed class TestOS : IAsyncDisposable
         public BrainId BrainId => brain.Id;
         public IBrain Brain => brain;
         public IServiceCollection Services => services;
-        public List<Func<BrainId, INeuron>> Neurons { get; } = [];
+        public List<Func<BrainId, IServiceProvider, INeuron>> Neurons { get; } = [];
         public List<ISynapse> Synapses { get; } = [];
         public List<Func<IBrain, CancellationToken, Task>> Behaviors { get; } = [];
 
         public ISoftwareContext Neuron(Func<BrainId, INeuron> factory)
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+            Neurons.Add((brainId, _) => factory(brainId));
+            return this;
+        }
+
+        public ISoftwareContext Neuron(Func<BrainId, IServiceProvider, INeuron> factory)
         {
             ArgumentNullException.ThrowIfNull(factory);
             Neurons.Add(factory);

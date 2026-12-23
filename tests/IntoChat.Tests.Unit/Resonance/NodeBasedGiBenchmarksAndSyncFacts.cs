@@ -164,7 +164,7 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
     [Fact]
     public async Task FractalRuleEvaluator_CompilesSafe5LocCSharpExpressionAndRejectsForbiddenNamespaces()
     {
-        var evaluator = new SandboxedRuleExpressionEvaluator(IntoChat.Sandbox.Wire.IRoslynSandboxBridge.TestDefault);
+        var evaluator = new SandboxedRuleExpressionEvaluator();
         var safeRule = new RuleExpression(
             "rule:discount-tier",
             "return ctx.TryGetValue(\"tier\", out var t) && t == \"sovereign\" ? seed * 2 : seed;",

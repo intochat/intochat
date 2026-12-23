@@ -1,9 +1,9 @@
 using System.Reflection;
 using IntoChat.Capabilities;
-using IntoChat.Host.Configuration;
 using IntoChat.Host.Devices;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Mesh;
+using IntoChat.Modules;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Configuration;
@@ -13,6 +13,7 @@ using IntoChat.Modules.Postgres;
 using IntoChat.Modules.Postgres.Tables;
 using IntoChat.Modules.RelateDb;
 using IntoChat.Modules.Time;
+using IntoChat.Software;
 using IntoChat.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,15 +21,17 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Modules.Infrastructure;
 
-[Module(ManifestName)]
-public sealed class InfrastructureModule : IModule
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class InfrastructureModule : ISoftware
 {
     public const string ManifestName = "infrastructure";
 
     public static Assembly? Contracts => typeof(IHardwareProbe).Assembly;
 
-    public static ModuleDescriptor Descriptor { get; } = new(new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(InfrastructureModule), ConfigureServices)
+    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
     {
+        SoftwareType = typeof(InfrastructureModule),
+        ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = Contracts,
         Provides = [Capability.Storage.V1],
         Needs = [Need.Reminders, Need.State("postgres")],
@@ -55,7 +58,7 @@ public sealed class InfrastructureModule : IModule
         NotificationsHosting.ConfigureServices(services, configuration);
         MeshModule.ConfigureServices(services, configuration);
 
-        if (LocalRunDefaults.IsEnabled(configuration, PostgresHosting.ConnectionName))
+        if (ModuleConfiguration.IsEnabled(configuration, PostgresHosting.ConnectionName))
         {
             _ = services.AddPostgres();
         }

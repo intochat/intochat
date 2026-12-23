@@ -1,11 +1,16 @@
 using System.Text.Json;
 using IntoChat.Modules.Options;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Memory;
 
 namespace IntoChat.Modules.Configuration;
 
 public static class ModuleConfiguration
 {
     public const string Root = "IntoChatOS";
+
+    public static readonly IReadOnlyList<string> LocalOptInSoftware =
+        ["postgres", "artcraft", "playwright", "azure"];
 
     public static string ModulesSectionName => $"{Root}:Modules";
 
@@ -16,6 +21,43 @@ public static class ModuleConfiguration
     public static string ModuleSection(ModuleId moduleId) => $"{ModulesSectionName}:{moduleId}";
 
     public static string ModuleSection(string moduleId) => ModuleSection(new ModuleId(moduleId));
+
+    public static string EnabledKey(string softwareOrModuleId) => ModuleSection(softwareOrModuleId) + ":Enabled";
+
+    public static bool IsEnabled(IConfiguration configuration, string softwareOrModuleId)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return configuration.GetValue<bool?>(EnabledKey(softwareOrModuleId)) ?? true;
+    }
+
+    public static IReadOnlyDictionary<string, string?> DefaultsForTopology(string? topology)
+        => IsDeviceTopology(topology)
+            ? LocalOptInSoftware.ToDictionary(EnabledKey, static _ => (string?)"false", StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+    public static void ApplyTopologyDefaults(IConfigurationBuilder configuration, IConfiguration composed)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(composed);
+        var unset = DefaultsForTopology(composed[$"{Root}:Topology"]).Where(setting => composed[setting.Key] is null);
+        _ = configuration.Add(new MemoryConfigurationSource { InitialData = unset.ToDictionary(StringComparer.OrdinalIgnoreCase) });
+    }
+
+    public static void ApplyTopologyDefaults(ConfigurationManager configuration)
+        => ApplyTopologyDefaults(configuration, configuration);
+
+    private static bool IsDeviceTopology(string? topology)
+    {
+        if (string.IsNullOrWhiteSpace(topology))
+        {
+            return true;
+        }
+
+        var trimmed = topology.Trim();
+        return string.Equals(trimmed, "local", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "local+cloud", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "sovereign", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static string ModuleOptionsSection(ModuleId moduleId) => ModuleSection(moduleId) + ":Options";
 

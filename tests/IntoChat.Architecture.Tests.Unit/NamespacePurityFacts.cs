@@ -1,8 +1,8 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using IntoChat.Host.Custody;
-using IntoChat.Modules;
 using IntoChat.Neurons;
+using IntoChat.Software;
 
 namespace IntoChat.Architecture.Tests.Unit;
 
@@ -28,6 +28,8 @@ public sealed partial class NamespacePurityFacts
         Path.Combine("src", "Components"),
         Path.Combine("sdk", "IntoChat.Auth.Wire"),
         Path.Combine("software", "intochat", "shell"),
+        Path.Combine("software", "intochat", "roslyn-compiler"),
+        Path.Combine("src", "IntoChat.Worker"),
         Path.Combine("src", "IntoChat.Aspire", "AppHost", "Deployment"),
         Path.Combine("ui", "halium"),
     ];
@@ -134,25 +136,24 @@ public sealed partial class NamespacePurityFacts
     }
 
     [Fact]
-    public void EveryModuleAssemblyDeclaresAtMostOneIModule()
+    public void SdkAssemblyContainsZeroIModuleOrLocalRunDefaults()
     {
-        var violations = new List<string>();
-        var moduleAssemblies = ProductionArchitecture.Types
-            .Select(static t => t.Assembly)
-            .Distinct()
-            .Where(static asm => asm.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .Any(static m => m.Key is "IntoChat.Module" or "IntoChat.OS.Module" && m.Value == "true"));
+        var sdkAssembly = typeof(ISoftware).Assembly;
+        Assert.Null(sdkAssembly.GetType("IntoChat.Modules.IModule"));
+        Assert.Null(sdkAssembly.GetType("IntoChat.Modules.ModuleDescriptor"));
+        Assert.Null(sdkAssembly.GetType("IntoChat.Modules.ModuleAttribute"));
+        Assert.Null(typeof(IMasterKeyCustody).Assembly.GetType("IntoChat.Host.Configuration.LocalRunDefaults"));
 
-        foreach (var asm in moduleAssemblies)
+        var softwareTypes = ProductionArchitecture.Types
+            .Where(static t => t is { IsClass: true, IsAbstract: false } && typeof(ISoftware).IsAssignableFrom(t))
+            .ToList();
+        Assert.NotEmpty(softwareTypes);
+        foreach (var type in softwareTypes)
         {
-            var modules = asm.GetTypes()
-                .Where(static t => t is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(t) && t.IsDefined(typeof(ModuleAttribute), inherit: false))
-                .Select(static t => t.FullName ?? t.Name)
-                .ToList();
-            if (modules.Count > 1) { violations.Add($"{asm.GetName().Name}: {string.Join(", ", modules)}"); }
+            var descriptor = SoftwareDescriptorResolver.Resolve(type);
+            Assert.False(string.IsNullOrWhiteSpace(descriptor.Id.Owner));
+            Assert.False(string.IsNullOrWhiteSpace(descriptor.Id.Name));
         }
-
-        Assert.True(violations.Count == 0, "Assemblies declaring more than one [Module] IModule:\n" + string.Join('\n', violations));
     }
 
     [Fact]

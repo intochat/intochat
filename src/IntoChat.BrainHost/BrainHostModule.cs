@@ -1,5 +1,4 @@
 using IntoChat.Apps;
-using IntoChat.Host.Configuration;
 using IntoChat.Host.Observability;
 using IntoChat.Host.Runtime;
 using IntoChat.Modules;
@@ -9,19 +8,22 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Options;
 using IntoChat.Modules.Web;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.BrainHost;
 
-[Module(ManifestName)]
-public sealed class BrainHostModule : IModule
+[SoftwarePackage("intochat", ManifestName, "1.0.0")]
+public sealed class BrainHostModule : ISoftware
 {
     public const string ManifestName = "brain-host";
 
-    public static ModuleDescriptor Descriptor { get; } = new(new ModuleId(ManifestName), typeof(BrainHostModule), ConfigureServices)
+    public static SoftwareDescriptor Descriptor { get; } = new(new SoftwareId("intochat", ManifestName), "1.0.0")
     {
+        SoftwareType = typeof(BrainHostModule),
+        ConfigureServicesAction = ConfigureServices,
         ContractsAssembly = typeof(BrainHostModule).Assembly,
         Needs = [Need.HttpClient(WebHosting.ManifestName, requestsPerMinute: 60)],
         Integrations = [.. AIModule.Integrations, .. WebHosting.Integrations],
@@ -73,6 +75,6 @@ public sealed class BrainHostModule : IModule
         MediaModule.ConfigureServices(services, configuration);
         WorkspaceModule.ConfigureServices(services, configuration);
         ShellModule.ConfigureServices(services, configuration);
-        if (LocalRunDefaults.IsEnabled(configuration, WebHosting.ManifestName)) { WebHosting.ConfigureServices(services, configuration); }
+        if (ModuleConfiguration.IsEnabled(configuration, WebHosting.ManifestName)) { WebHosting.ConfigureServices(services, configuration); }
     }
 }

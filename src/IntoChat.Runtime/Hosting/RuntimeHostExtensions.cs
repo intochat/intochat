@@ -48,7 +48,7 @@ public static class RuntimeHostExtensions
 
     public static IHostApplicationBuilder AddIntoChatRuntime(
         this IHostApplicationBuilder builder,
-        IReadOnlyList<ModuleDescriptor> modules,
+        IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules,
         RuntimeHostOptions? options = null,
         Action<IServiceCollection>? configureServices = null)
     {
@@ -105,7 +105,7 @@ public static class RuntimeHostExtensions
         }
     }
 
-    private static ModuleDescriptor[] SelectEnabledModules(IReadOnlyList<ModuleDescriptor> modules, IConfiguration configuration)
+    private static IntoChat.Software.SoftwareDescriptor[] SelectEnabledModules(IReadOnlyList<IntoChat.Software.SoftwareDescriptor> modules, IConfiguration configuration)
     {
         var disabled = configuration.GetSection(ModuleConfiguration.ModulesSectionName)
             .GetChildren()
@@ -114,10 +114,10 @@ public static class RuntimeHostExtensions
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var active = new List<ModuleDescriptor>(modules.Count);
+        var active = new List<IntoChat.Software.SoftwareDescriptor>(modules.Count);
         foreach (var module in modules)
         {
-            var id = module.Id.ToString();
+            var id = module.RuntimeId.ToString();
             if (seen.Add(id) && !disabled.Contains(id))
             {
                 active.Add(module);
@@ -147,7 +147,7 @@ public static class RuntimeHostExtensions
             static (options, grains, configuration) =>
                 options.ShutdownTimeout = ShutdownTimeout(configuration.GetValue<TimeSpan?>("IntoChatOS:Http:DrainDelay"), grains.Value.DeactivationTimeout));
 
-    private static void ConfigureClusterAndCapabilities(IHostApplicationBuilder builder, ModuleDescriptor[] modules)
+    private static void ConfigureClusterAndCapabilities(IHostApplicationBuilder builder, IntoChat.Software.SoftwareDescriptor[] modules)
     {
         _ = builder.Services.AddSingleton(new ConnectionNeuronTypes(modules));
         IntoChat.Capabilities.Http.Egress.AddEgressClient(
@@ -163,7 +163,7 @@ public static class RuntimeHostExtensions
         ISiloBuilder silo,
         IHostApplicationBuilder builder,
         RuntimeHostOptions options,
-        ModuleDescriptor[] modules)
+        IntoChat.Software.SoftwareDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
         _ = silo.AddIntoChatOrleansHost();
@@ -226,11 +226,7 @@ public static class RuntimeHostExtensions
         EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
         _ = builder.Services.AddSingleton<AppTokenService>();
-        _ = builder.Services.AddSingleton<HttpSandboxRuntimeBridge>();
-        _ = builder.Services.Replace(ServiceDescriptor.Singleton<ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>()));
-        _ = builder.Services.Replace(ServiceDescriptor.Singleton<IRoslynSandboxBridge>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>()));
-        builder.Services.TryAddSingleton<ILocalSandboxExecutor>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>());
-        builder.Services.TryAddSingleton<IBehaviorSandboxExecutor>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>());
+        builder.Services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
     }
 
     private static void ConfigureHttpInfrastructure(IHostApplicationBuilder builder)

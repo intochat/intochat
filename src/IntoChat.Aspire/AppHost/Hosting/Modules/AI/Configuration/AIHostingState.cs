@@ -158,7 +158,7 @@ internal sealed class VoiceToTextHostingState(IntoChatOSBuilder brain) : IntoCha
 
         var config = brain.ApplicationBuilder.Configuration;
         var devicesSection = ModuleConfiguration.ModuleSection("devices");
-        if (!LocalRunDefaults.IsEnabled(config, "devices") || config.GetValue<bool>(devicesSection + ":ReplaceOptions")) { return; }
+        if (!ModuleConfiguration.IsEnabled(config, "devices") || config.GetValue<bool>(devicesSection + ":ReplaceOptions")) { return; }
 
         var modelId = _card.Id.Value;
         var prefix = ModuleConfiguration.EnvironmentName(DevicesHostingExtensions.PrefetchSectionKey) + "__";

@@ -9,6 +9,7 @@ using IntoChat.Modules;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.Operations;
 using IntoChat.Persistence;
+using IntoChat.Software;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,7 +23,7 @@ public static class BrainHostSiloExtensions
 {
     public static ISiloBuilder AddIntoChatBrainHost(
         this ISiloBuilder silo,
-        IEnumerable<ModuleDescriptor> modules,
+        IEnumerable<SoftwareDescriptor> modules,
         Action<IServiceCollection>? registerAdditionalNeurons = null,
         Action<DigitalBrain.Runtime.Orleans.Serialization.OrleansJsonRegistry>? registerJsonTypes = null)
     {
@@ -104,14 +105,14 @@ public static class BrainHostSiloExtensions
 
     private sealed class ConnectionTypeSource : IModuleTypeSource
     {
-        public IEnumerable<BrainType> TypesOf(ModuleDescriptor module)
+        public IEnumerable<BrainType> TypesOf(SoftwareDescriptor module)
         {
             ArgumentNullException.ThrowIfNull(module);
             return module.Connectors.Select(connector => new BrainType(
                 connector.Id,
                 connector.Id,
                 TypeKind.Connector,
-                module.Id.ToString(),
+                module.RuntimeId.ToString(),
                 connector.DisplayName,
                 [.. connector.Neurons.Concat(connector.Signals).Select(type => type.FullName!)],
                 []));

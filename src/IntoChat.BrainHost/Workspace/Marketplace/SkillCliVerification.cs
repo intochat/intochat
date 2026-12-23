@@ -21,7 +21,7 @@ internal static class SkillCliVerification
             $"Portable GI mini-graph skill bundle exported for '{normalizedSkillId}'.", "sparkles", "Skill",
             [], 0, csrExpertise!.Zettels?.Length ?? 0, csrExpertise.Rules?.Length ?? 0, 0, 1, 0L, string.Empty, now);
         var cert = new EvalCertificate(string.Empty, 1, 1.0, 0.0, 1.0, 0.0, 0, 1, 1, now, string.Empty, string.Empty);
-        var (priv, pub) = SkillBundleSigning.DeriveDeterministicKeyPair(publisher);
+        var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
         return SkillBundleSigning.SignBundle(new(manifest, [], [], csrExpertise, [], [feature], cert, string.Empty, string.Empty), priv, pub);
     }
 
@@ -68,9 +68,7 @@ internal static class SkillCliVerification
             },
             Expertise = merged,
         };
-        var (priv, pub) = string.Equals(targetPub, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(targetPub, "intochat", StringComparison.OrdinalIgnoreCase)
-            ? SkillBundleSigning.GetShippedPublisherKeyPair() : SkillBundleSigning.DeriveDeterministicKeyPair(targetPub);
+        var (priv, pub) = SkillBundleSigning.GenerateRandomKeyPair();
         return SkillBundleSigning.SignBundle(unsigned, priv, pub);
     }
 

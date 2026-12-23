@@ -1,0 +1,27 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "marketplace"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat Marketplace",
+  "description": "Unified catalog for Apps, Knowledge Packs, and Skills backed by GitHub and local software sources.",
+  "isolation": "SandboxScript",
+  "allowOsNativeFallback": true,
+  "hosting": {
+    "resourceName": "marketplace",
+    "optionsSection": "IntoChatOS:Modules:marketplace:Options"
+  },
+  "binaries": [],
+  "providesNeuronAliases": [],
+  "requires": [],
+  "buildRequires": [],
+  "extends": [],
+  "category": "App",
+  "delivery": "BuiltIn",
+  "requiredCapabilities": [],
+  "providedCapabilities": [],
+  "scripts": [],
+  "knowledge": [],
+  "allowedEgressSniHosts": []
+}

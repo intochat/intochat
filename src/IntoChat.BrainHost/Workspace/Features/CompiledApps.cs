@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using IntoChat.Modules.AI.Agents.Tools;
+using IntoChat.Software;
 
 namespace IntoChat.Modules.Apps;
 
@@ -11,7 +12,7 @@ internal static class CompiledApps
 
     private static readonly ConcurrentDictionary<Type, Func<AppBundle>> RegisteredBundles = new();
 
-    private static readonly ConcurrentDictionary<Type, ModuleDescriptor> RegisteredModules = new();
+    private static readonly ConcurrentDictionary<Type, SoftwareDescriptor> RegisteredModules = new();
 
     static CompiledApps()
     {
@@ -19,10 +20,13 @@ internal static class CompiledApps
         RegisterBuiltIn(typeof(ChatShelfNeuron), ChatShelfNeuron.Bundle);
     }
 
-    internal static void RegisterModule(ModuleDescriptor descriptor)
+    internal static void RegisterModule(SoftwareDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
-        RegisteredModules[descriptor.ModuleType] = descriptor;
+        if (descriptor.SoftwareType is not null)
+        {
+            RegisteredModules[descriptor.SoftwareType] = descriptor;
+        }
         foreach (var screen in descriptor.Screens)
         {
             ScreenOperationsCatalog.RegisterScreenType(screen.ScreenType);
@@ -58,7 +62,7 @@ internal static class CompiledApps
             yield return new Compiled(ShippedApps.Publisher, bundle with { CompiledType = bundle.CompiledType ?? type.AssemblyQualifiedName }, assembly, type);
         }
 
-        foreach (var descriptor in RegisteredModules.Values.Where(d => d.ModuleType.Assembly == assembly))
+        foreach (var descriptor in RegisteredModules.Values.Where(d => d.SoftwareType?.Assembly == assembly))
         {
             foreach (var screen in descriptor.Screens)
             {

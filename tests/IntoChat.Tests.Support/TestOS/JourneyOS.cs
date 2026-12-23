@@ -383,20 +383,20 @@ internal sealed class SiloRuntimeAdapter : INeuronRuntime
         _ports.Dispose();
     }
 
-    private static ModuleDescriptor[] ResolveDescriptors(IReadOnlyList<Type> modules)
+    private static IntoChat.Software.SoftwareDescriptor[] ResolveDescriptors(IReadOnlyList<Type> modules)
     {
         var brainHostAssembly = typeof(BrainHostModule).Assembly;
         var seen = new HashSet<ModuleId>();
-        var list = new List<ModuleDescriptor>(modules.Count);
+        var list = new List<IntoChat.Software.SoftwareDescriptor>(modules.Count);
         foreach (var module in modules)
         {
-            var hasDescriptor = module.GetProperty(nameof(IModule.Descriptor), BindingFlags.Public | BindingFlags.Static) is not null;
+            var hasDescriptor = module.GetProperty(nameof(IntoChat.Software.ISoftware.Descriptor), BindingFlags.Public | BindingFlags.Static) is not null;
             var descriptor = hasDescriptor
-                ? ModuleCatalog.Resolve(module)
+                ? IntoChat.Software.SoftwareDescriptorResolver.Resolve(module)
                 : module.Assembly == brainHostAssembly
-                    ? ModuleCatalog.Resolve(typeof(BrainHostModule))
-                    : throw new InvalidOperationException($"{module.FullName} does not declare a public static ModuleDescriptor Descriptor property.");
-            if (seen.Add(descriptor.Id))
+                    ? IntoChat.Software.SoftwareDescriptorResolver.Resolve(typeof(BrainHostModule))
+                    : throw new InvalidOperationException($"{module.FullName} does not declare a public static SoftwareDescriptor Descriptor property.");
+            if (seen.Add(descriptor.RuntimeId))
             {
                 list.Add(descriptor);
             }

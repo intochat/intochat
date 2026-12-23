@@ -1,8 +1,8 @@
 using IntoChat.Treg;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.AI.Resonance.Application;
+using IntoChat.Modules.Apps;
 using IntoChat.Modules.Behaviors;
-using IntoChat.Sandbox.Compiler;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
@@ -74,7 +74,7 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
     }
 
     [Fact]
-    public async Task SandboxScriptCompiler_compiles_universal_engineering_skill_scripts_cleanly()
+    public async Task StaticBehaviorScriptInspector_validates_universal_engineering_skill_scripts_cleanly()
     {
         var ct = TestContext.Current.CancellationToken;
         var skillDir = LocateRepoPath("skills", "intochat", "engineering");
@@ -84,7 +84,7 @@ public sealed class CognitiveTurnPreflightAndIdempotencyFacts
 
         foreach (var script in bundle.Scripts)
         {
-            var compilation = await SandboxScriptCompiler.Shared.CompileBehaviorScriptAsync(
+            var compilation = await StaticBehaviorScriptInspector.Shared.CompileBehaviorScriptAsync(
                 $"intochat/engineering:{script.ScriptId}",
                 script.Source,
                 ct);

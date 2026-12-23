@@ -2,10 +2,10 @@ using System.Reflection;
 using IntoChat.BrainHost;
 using IntoChat.Kernel.Composition.Capabilities;
 using IntoChat.Mesh;
-using IntoChat.Modules;
 using IntoChat.Modules.Identity;
 using IntoChat.Modules.Infrastructure;
 using IntoChat.Provisioning;
+using IntoChat.Software;
 
 namespace IntoChat.Kernel;
 
@@ -13,7 +13,7 @@ public static class RuntimeModules
 {
     public const string ModuleMetadataKey = "IntoChat.Module";
 
-    public static IReadOnlyList<ModuleDescriptor> All { get; } =
+    public static IReadOnlyList<SoftwareDescriptor> All { get; } =
     [
         .. new[]
         {
@@ -23,14 +23,14 @@ public static class RuntimeModules
             ProvisioningModule.Descriptor,
             BrainHostModule.Descriptor,
             HttpConnectionHosting.Descriptor,
-        }.OrderBy(static m => m.Order).ThenBy(static m => m.Id.Value, StringComparer.Ordinal)
+        }.OrderBy(static m => m.Order).ThenBy(static m => m.Id.Name, StringComparer.Ordinal)
     ];
 
-    public static IReadOnlyList<ModuleDescriptor> LocalInProcess { get; } =
+    public static IReadOnlyList<SoftwareDescriptor> LocalInProcess { get; } =
         [.. All.Where(static module => !module.RequiresContainer && module.SupportsTopology("local"))];
 
     public static IReadOnlyList<Assembly> ComponentAssemblies { get; } =
-        [.. All.Select(static module => module.ModuleType.Assembly).Distinct().Where(DeclaresModule)];
+        [.. All.Select(static module => module.SoftwareType?.Assembly).OfType<Assembly>().Distinct().Where(DeclaresModule)];
 
     public static bool DeclaresModule(Assembly assembly)
     {
