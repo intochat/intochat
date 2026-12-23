@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../theme/colors/ui_colors.dart';
-import '../../theme/tokens/ui_tokens.dart';
-import '../../theme/tokens/ui_type.dart';
+import '../../src/theme/colors/ui_colors.dart';
+import '../../src/theme/tokens/ui_tokens.dart';
+import '../../src/theme/tokens/ui_type.dart';
 
 final class UiMasteryBadge extends StatelessWidget {
   const UiMasteryBadge({

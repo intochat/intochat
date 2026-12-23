@@ -7,9 +7,20 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_shadows.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
-import 'ui_control_surface.dart';
 
 part 'style_mapper.dart';
+
+enum UiMotionPreset {
+  instant(Duration.zero, Curves.linear),
+  snappy(Duration(milliseconds: 110), Curves.easeOutCubic),
+  standard(Duration(milliseconds: 180), Curves.easeOutCubic),
+  expressive(Duration(milliseconds: 280), Curves.easeInOutCubicEmphasized),
+  spring(Duration(milliseconds: 220), Curves.easeOutBack);
+
+  const UiMotionPreset(this.duration, this.curve);
+  final Duration duration;
+  final Curve curve;
+}
 
 double? _nonNegativeDouble(Object? raw) {
   if (raw is! num) return null;

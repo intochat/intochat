@@ -4,7 +4,6 @@ import 'package:naked_ui/naked_ui.dart';
 
 import '../../theme/colors/ui_colors.dart';
 import '../core/style.dart';
-import '../core/ui_control_surface.dart';
 
 final class UiMixSlider extends StatefulWidget {
   const UiMixSlider({
