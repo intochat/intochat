@@ -75,39 +75,9 @@ final class UiThemeSeeds {
     motion: UiMotionMode.spring,
   );
 
-  static const fluentBlue = UiThemeSeeds(
-    preset: IcStylePreset.fluentAcrylic,
-    accent: Color(0xFF0078D4),
-    brightness: Brightness.light,
-    density: UiDensity.comfortable,
-    radiusScale: UiRadiusScale.fluent,
-    motion: UiMotionMode.snappy,
-  );
-
-  static const emeraldStudio = UiThemeSeeds(
-    preset: IcStylePreset.cyberSynaptic,
-    accent: Color(0xFF10B981),
-    brightness: Brightness.dark,
-    density: UiDensity.comfortable,
-    radiusScale: UiRadiusScale.fluent,
-    motion: UiMotionMode.spring,
-  );
-
-  static const compactPro = UiThemeSeeds(
-    preset: IcStylePreset.linearCarbon,
-    accent: Color(0xFFC96442),
-    brightness: Brightness.dark,
-    density: UiDensity.compact,
-    radiusScale: UiRadiusScale.sharp,
-    motion: UiMotionMode.snappy,
-  );
-
   static const List<({String label, UiThemeSeeds seeds})> presets = [
     (label: 'Warm Paper', seeds: warmPaper),
     (label: 'Warm Dark', seeds: warmDark),
-    (label: 'Fluent Blue', seeds: fluentBlue),
-    (label: 'Emerald', seeds: emeraldStudio),
-    (label: 'Compact Pro', seeds: compactPro),
   ];
 
   UiColors get _baseColors =>
@@ -228,63 +198,6 @@ final class UiThemeSeeds {
       quick: dur(base.quick),
       standard: dur(base.standard),
     );
-  }
-
-  Map<MixToken<Object?>, Object> toMixTokens() {
-    final c = toUiColors();
-    final t = toUiTokens();
-    return <MixToken<Object?>, Object>{
-      UiMixTokens.accent: c.accent,
-      UiMixTokens.accentHover: c.accentHover,
-      UiMixTokens.accentTint: c.accentTint,
-      UiMixTokens.accentCopy: c.accentCopy,
-      UiMixTokens.onAccent: c.onAccent,
-      UiMixTokens.focus: c.focus,
-      UiMixTokens.page: c.page,
-      UiMixTokens.elevated: c.elevated,
-      UiMixTokens.surface: c.surface,
-      UiMixTokens.recessed: c.recessed,
-      UiMixTokens.strong: c.strong,
-      UiMixTokens.body: c.body,
-      UiMixTokens.muted: c.muted,
-      UiMixTokens.subtle: c.subtle,
-      UiMixTokens.ink: c.ink,
-      UiMixTokens.onInk: c.onInk,
-      UiMixTokens.hairline: c.hairline,
-      UiMixTokens.borderInput: c.inputBorder,
-      UiMixTokens.borderStrong: c.borderStrong,
-      UiMixTokens.hoverOverlay: c.hoverOverlay,
-      UiMixTokens.selectedOverlay: c.selectedOverlay,
-      UiMixTokens.done: c.done,
-      UiMixTokens.doneBg: c.doneBg,
-      UiMixTokens.working: c.working,
-      UiMixTokens.workingBg: c.workingBg,
-      UiMixTokens.error: c.error,
-      UiMixTokens.errorBg: c.errorBg,
-      UiMixTokens.spaceSmall: t.spaceSmall,
-      UiMixTokens.spaceMedium: t.spaceMedium,
-      UiMixTokens.spaceLarge: t.spaceLarge,
-      UiMixTokens.controlHeightSm: t.buttonSmallHeight,
-      UiMixTokens.controlHeightMd: t.buttonHeight,
-      UiMixTokens.controlHeightLg: t.buttonLargeHeight,
-      UiMixTokens.iconButtonMd: t.iconButtonSize,
-      UiMixTokens.iconButtonSm: t.iconButtonSmallSize,
-      UiMixTokens.rowHeight: t.rowHeight,
-      UiMixTokens.rowTableHeight: t.rowTableHeight,
-      UiMixTokens.controlPadXSm: t.controlPadXSm,
-      UiMixTokens.controlPadXMd: t.controlPadXMd,
-      UiMixTokens.cardPad: t.cardPad,
-      UiMixTokens.sheetPad: t.sheetPad,
-      UiMixTokens.smallRadius: Radius.circular(t.radiusSmall),
-      UiMixTokens.controlRadius: Radius.circular(t.controlRadius),
-      UiMixTokens.fieldRadius: Radius.circular(t.fieldRadius),
-      UiMixTokens.cardRadius: Radius.circular(t.card),
-      UiMixTokens.surfaceRadius: Radius.circular(t.surfaceRadius),
-      UiMixTokens.pillRadius: Radius.circular(t.pill),
-      UiMixTokens.fastDuration: t.fast,
-      UiMixTokens.baseDuration: t.base,
-      UiMixTokens.slowDuration: t.slow,
-    };
   }
 
   ThemeData toThemeData() =>

@@ -37,23 +37,7 @@ void main() {
     expect(c.menuHover, const Color(0x99423B31));
   });
 
-  test('canonical preset palettes derive default semantic tokens', () {
-    for (final c in [
-      UiColors.fluentAcrylicDark,
-      UiColors.fluentAcrylicLight,
-      UiColors.cyberSynapticDark,
-      UiColors.linearCarbonDark,
-      UiColors.nordicTacticalDark,
-    ]) {
-      expect(c.accentCopy, c.accent);
-      expect(c.userBubble, c.isDark ? const Color(0xFF2A2A2C) : c.strong);
-      expect(c.userText, c.isDark ? const Color(0xFFFFFFFF) : c.page);
-      expect(c.assistant, c.surface);
-      expect(c.assistantText, c.body);
-      expect(c.assistantBorder, c.hairline);
-      expect(c.menuHover, c.recessed);
-      expect(c.focus.withValues(alpha: 1), c.accent);
-    }
+  test('stored theme names resolve cleanly to Warm Paper light/dark', () {
     expect(
       UiColors.forStoredTheme('midnight', brightness: Brightness.dark),
       UiColors.warmPaperDark,
@@ -63,8 +47,8 @@ void main() {
       UiColors.warmPaperLight,
     );
     expect(
-      UiColors.forStoredTheme('lumen', brightness: Brightness.dark),
-      UiColors.cyberSynapticDark,
+      UiColors.forStoredTheme('warm-paper', brightness: Brightness.dark),
+      UiColors.warmPaperDark,
     );
   });
 
