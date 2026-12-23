@@ -220,7 +220,6 @@ public sealed class OnboardingScreen : WorkbenchScreenBase<OnboardingState>
                 .Sends(action)
                 .ToNode())
         {
-            Style = OsMixStyles.Card().Build(),
         };
 
     private static AiProvider ParseProvider(string providerId) => providerId.ToLowerInvariant() switch

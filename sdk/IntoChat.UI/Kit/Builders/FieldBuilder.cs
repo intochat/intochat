@@ -86,18 +86,17 @@ public readonly record struct FieldBuilder
     {
         var name = NameText ?? string.Empty;
         var key = ExplicitKey ?? ButtonBuilder.SlugifyKey("field", name);
-        var command = CommandMetadata.WithField(
-            OnSubmitCommand,
-            HasExplicitLabel,
-            ExplicitLabel,
-            ControlledValue,
-            HelperText,
-            ErrorText,
-            LiveChange,
-            InlineSaveState,
-            InlineSaveLabel);
         var auto = ResolveFieldAutomationName(AccessibleName, HasExplicitLabel, ExplicitLabel, name, PlaceholderText, key);
-        return new Field(key, name, Kind, PlaceholderText, command, auto);
+        return new Field(key, name, Kind, PlaceholderText, OnSubmitCommand, auto)
+        {
+            Label = HasExplicitLabel ? (ExplicitLabel ?? string.Empty) : null,
+            Value = ControlledValue,
+            Helper = HelperText,
+            Error = ErrorText,
+            LiveChange = LiveChange,
+            InlineSaveState = InlineSaveState,
+            InlineSaveLabel = InlineSaveLabel,
+        };
     }
 
     public static implicit operator Node(FieldBuilder builder)

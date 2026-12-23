@@ -145,7 +145,7 @@ internal static class AiProvidersSubpage
                 MetricTile("keys-pin-custody", "settings", "PIN Vault Custody", pinEntries.Length > 0 ? $"{unlockedPinCount}/{pinEntries.Length} RAM" : "Sealed", delta: "secret:// isolation", deltaTone: pinUnlocked ? "done" : "accent", statusLabel: pinUnlocked ? "Unlocked" : "Protected", statusTone: pinUnlocked ? "done" : "accent"),
                 MetricTile("keys-external-vaults", "settings", "External Vaults", $"{connectedVaults}", delta: "1Password · Vaultwarden", deltaTone: connectedVaults > 0 ? "done" : "neutral", statusLabel: connectedVaults > 0 ? "Linked" : "Optional", statusTone: connectedVaults > 0 ? "done" : "neutral")
             ],
-            VaultCustodyPrompt("Personal encrypted PIN vault",
+            VaultCustodyPromptView.Build("Personal encrypted PIN vault",
                 "All 7 provider credentials seal directly into your encrypted brain vault via control.form; secret values never return to the UI.",
                 secretName: "PROVIDER_API_KEYS", isUnlocked: pinUnlocked, keyPrefix: "keys-pin-custody")
         ]);

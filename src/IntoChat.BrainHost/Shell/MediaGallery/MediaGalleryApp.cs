@@ -97,7 +97,6 @@ public sealed class MediaGalleryApp : WorkbenchScreenBase<MediaGalleryState>
                         .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp(item.StudioId, item.Path).Arg)
                         .ToNode())
                 {
-                    Style = OsMixStyles.Card().Build(),
                 }),
             ]);
 

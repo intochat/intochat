@@ -103,7 +103,7 @@ internal static class AspireAppView
         var pinSummary = obs.PinVaultTotalCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"{obs.PinVaultStatus} ({obs.PinVaultUnlockedCount}/{obs.PinVaultTotalCount})") : obs.PinVaultStatus;
         var targetSummary = state.TraceId is { Length: > 0 } tid ? $"{AspireAppState.FormatSectionLabel(state.Section)} · Trace {AspireAppState.ShortTrace(tid)}" : AspireAppState.FormatSectionLabel(state.Section);
         var setupCard = Card("Connect .NET Aspire Dashboard", "No external Aspire Dashboard URL is configured. Enter your http:// or https:// Aspire endpoint below, or monitor live Sovereign Kernel Observatory telemetry.")
-            .Style(OsMixStyles.Card())[
+            [
             VStack(Space.Md,
                 ErrorBoundaryCard("Aspire Dashboard endpoint not connected", "The embedded .NET Aspire Dashboard is not configured or reachable yet. Connect an http:// or https:// endpoint below, or inspect live Sovereign Kernel telemetry.",
                     detail: $"Candidate URL: {state.BaseUrl}\nTarget section: {targetSummary}", retryLabel: "Refresh Stats", retryCommand: Sends(new AspireRefreshObservatory())),
