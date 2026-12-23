@@ -7,7 +7,7 @@ namespace DigitalBrain.Runtime.Orleans.Tests.Unit;
 public sealed class InMemoryBrainPersistenceStoreTests
 {
     [Fact]
-    public async Task Neurons_UpsertLoadAndDelete()
+    public async Task NeuronsUpsertLoadAndDelete()
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new InMemoryBrainPersistenceStore();
@@ -27,7 +27,7 @@ public sealed class InMemoryBrainPersistenceStoreTests
     }
 
     [Fact]
-    public async Task Synapses_UpsertLoadAndDelete()
+    public async Task SynapsesUpsertLoadAndDelete()
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new InMemoryBrainPersistenceStore();
@@ -52,7 +52,7 @@ public sealed class InMemoryBrainPersistenceStoreTests
     }
 
     [Fact]
-    public async Task StreamCursors_ValidateNonNegativeAndAdvanceMonotonically()
+    public async Task StreamCursorsValidateNonNegativeAndAdvanceMonotonically()
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new InMemoryBrainPersistenceStore();

@@ -9,12 +9,13 @@ using Microsoft.Extensions.Options;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 
-public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IClassFixture<OrleansClusterFixture>
+[Trait("Category", "Integration")]
+public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture)
 {
     private OrleansBrainFactory Factory => fixture.SiloServices.GetRequiredService<OrleansBrainFactory>();
 
     [Fact]
-    public async Task AskAsync_MultiHopPropagation_IsPureAndDrainsDownstreamHops()
+    public async Task AskAsyncMultiHopPropagationIsPureAndDrainsDownstreamHops()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-hop-{Guid.NewGuid():N}");
@@ -40,7 +41,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task BlockSynapse_BlocksTargetNeuron()
+    public async Task BlockSynapseBlocksTargetNeuron()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-veto-{Guid.NewGuid():N}");
@@ -57,7 +58,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task OnStream_FiltersBySourceAndDeliversBrainWide()
+    public async Task OnStreamFiltersBySourceAndDeliversBrainWide()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-stream-{Guid.NewGuid():N}");
@@ -86,7 +87,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task LearnAsync_PersistsAcrossBrainGraphGrainDeactivationAndReactivation()
+    public async Task LearnAsyncPersistsAcrossBrainGraphGrainDeactivationAndReactivation()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-persist-{Guid.NewGuid():N}");
@@ -114,7 +115,18 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task DisposingOneBrain_DoesNotUnmountNeuronsInAnotherBrain()
+    public async Task LearnAsyncPositiveAndNegativeOutcomesAdjustPlasticSynapseWeight()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var positiveDelta = await RunSingleLearningStepAsync(Outcome.Success, ct);
+        var negativeDelta = await RunSingleLearningStepAsync(Outcome.Failure, ct);
+
+        Assert.True(positiveDelta > 0f, $"Expected positive PersonalDelta, got {positiveDelta}.");
+        Assert.True(negativeDelta < 0f, $"Expected negative PersonalDelta, got {negativeDelta}.");
+    }
+
+    [Fact]
+    public async Task DisposingOneBrainDoesNotUnmountNeuronsInAnotherBrain()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainIdA = new BrainId($"brain-iso-a-{Guid.NewGuid():N}");
@@ -132,7 +144,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task FactoryNeuron_ConstructsOnceAndUnmountInvokesOnDeactivatedAsync()
+    public async Task FactoryNeuronConstructsOnceAndUnmountInvokesOnDeactivatedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-factory-{Guid.NewGuid():N}");
@@ -156,7 +168,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public void SiloServices_RegistersBrainOptionsViaIOptions()
+    public void SiloServicesRegistersBrainOptionsViaIOptions()
     {
         var options = fixture.SiloServices.GetRequiredService<IOptions<BrainOptions>>().Value;
         options.Validate();
@@ -164,7 +176,7 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
     }
 
     [Fact]
-    public async Task ExecuteAsync_WhenCancelled_CancelsGrainTurnPromptly()
+    public async Task ExecuteAsyncWhenCancelledCancelsGrainTurnPromptly()
     {
         var ct = TestContext.Current.CancellationToken;
         var brainId = new BrainId($"brain-cancel-{Guid.NewGuid():N}");
@@ -181,6 +193,23 @@ public sealed class OrleansBrainClusterTests(OrleansClusterFixture fixture) : IC
         cts.Cancel();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => askTask);
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+    }
+
+    private async Task<float> RunSingleLearningStepAsync(Outcome outcome, CancellationToken ct)
+    {
+        var brainId = new BrainId($"brain-learn-opt-{Guid.NewGuid():N}");
+        await using var brain = Factory.CreateBrain(brainId);
+        var neuronId = new NeuronId(brainId, "motor", "m1");
+        var synapseId = new SynapseId("syn-1");
+
+        await brain.MountAsync(new RelayNeuron(neuronId, static s => new IntegrationReplySignal(((IntegrationAskSignal)s).Text)), ct);
+        await brain.ConnectAsync(WeightedSynapse.For<IntegrationAskSignal>(synapseId, NeuronTarget.All, neuronId, 0.5f, isPlastic: true), ct);
+
+        var cause = await brain.SendAsync(new IntegrationAskSignal("go"), ct);
+        await brain.LearnAsync(cause, outcome, ct);
+
+        var synapse = Assert.IsType<WeightedSynapse>(Assert.Single(await brain.GetSynapsesAsync(ct), s => s.Id == synapseId));
+        return synapse.PersonalDelta;
     }
 
     private static async Task<List<Impulse<TSignal>>> ReadCountAsync<TSignal>(

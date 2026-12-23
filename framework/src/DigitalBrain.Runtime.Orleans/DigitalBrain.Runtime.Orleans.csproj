@@ -15,7 +15,6 @@
     <PackageReference Include="Microsoft.Orleans.Sdk" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Unit" />
-    <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests.Integration" />
+    <InternalsVisibleTo Include="DigitalBrain.Runtime.Orleans.Tests" />
   </ItemGroup>
 </Project>

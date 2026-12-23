@@ -16,8 +16,6 @@
     <PackageReference Include="xunit.v3.assert" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="DigitalBrain.Tests.Unit" />
-    <InternalsVisibleTo Include="DigitalBrain.Framework.Tests.E2E" />
-    <InternalsVisibleTo Include="DigitalBrain.Architecture.Tests.Unit" />
+    <InternalsVisibleTo Include="DigitalBrain.Tests" />
   </ItemGroup>
 </Project>

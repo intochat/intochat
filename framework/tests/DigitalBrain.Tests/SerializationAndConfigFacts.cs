@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using DigitalBrain.Engine;
 
-namespace DigitalBrain.Tests.Unit;
+namespace DigitalBrain.Tests;
 
-public sealed class ConfigAndSerializationFacts
+public sealed class SerializationAndConfigFacts
 {
     private sealed record ProbeSignal(string Value) : Signal;
 

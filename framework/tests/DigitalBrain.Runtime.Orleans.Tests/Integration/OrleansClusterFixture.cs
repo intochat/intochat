@@ -3,17 +3,17 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using DigitalBrain.Engine;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Runtime.Orleans.Tests.Integration;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.TestingHost;
+
+[assembly: AssemblyFixture(typeof(OrleansClusterFixture))]
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 
 public sealed record IntegrationAskSignal(string Text) : Signal;
-
 public sealed record IntegrationMidSignal(string Text) : Signal;
-
 public sealed record IntegrationReplySignal(string Text) : Signal;
-
 public sealed record IntegrationNoteSignal(string Text) : Signal;
 
 public sealed record IntegrationBlockSynapse(
@@ -71,11 +71,8 @@ public sealed class FactoryConstructionCounter
     private readonly ConcurrentDictionary<NeuronId, int> _deactivations = new();
 
     public void Increment(NeuronId id) => _ = _counts.AddOrUpdate(id, 1, static (_, c) => c + 1);
-
     public void IncrementDeactivation(NeuronId id) => _ = _deactivations.AddOrUpdate(id, 1, static (_, c) => c + 1);
-
     public int GetCount(NeuronId id) => _counts.GetValueOrDefault(id);
-
     public int GetDeactivationCount(NeuronId id) => _deactivations.GetValueOrDefault(id);
 }
 

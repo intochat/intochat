@@ -33,7 +33,7 @@ public sealed class OrleansJsonCodecTests
     }
 
     [Fact]
-    public void EncodeDecode_RoundTripsPolymorphicSignal()
+    public void EncodeDecodeRoundTripsPolymorphicSignal()
     {
         var codec = CreateCodec();
         var signal = new UnitProbeSignal("hello");
@@ -47,7 +47,7 @@ public sealed class OrleansJsonCodecTests
     }
 
     [Fact]
-    public void EncodeDecode_RoundTripsPolymorphicSynapsesAndNeuronTargetStruct()
+    public void EncodeDecodeRoundTripsPolymorphicSynapsesAndNeuronTargetStruct()
     {
         var codec = CreateCodec();
         var brain = new BrainId("brain-codec");
@@ -72,7 +72,7 @@ public sealed class OrleansJsonCodecTests
     }
 
     [Fact]
-    public void OrleansNeuronRegistry_TracksFactoriesAndAdHocInstances()
+    public void OrleansNeuronRegistryTracksFactoriesAndAdHocInstances()
     {
         using var sp = new ServiceCollection().BuildServiceProvider();
         var registry = new OrleansNeuronRegistry([new NeuronFactoryRegistration("echo", static (_, id) => new ProbeNeuron(id))]);

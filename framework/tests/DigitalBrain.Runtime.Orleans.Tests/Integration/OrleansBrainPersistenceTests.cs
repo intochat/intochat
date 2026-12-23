@@ -8,10 +8,11 @@ using Orleans.TestingHost;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration;
 
-public sealed class OrleansBrainSingleRpcAndPersistenceTests
+[Trait("Category", "Integration")]
+public sealed class OrleansBrainPersistenceTests
 {
     [Fact]
-    public async Task AskAsync_CauseMatchesLocalCauseHasher_AndLearnPersistsOnlyDirtySynapsesAndCreatesShortcuts()
+    public async Task AskAsyncCauseMatchesLocalCauseHasherAndLearnPersistsOnlyDirtySynapsesAndCreatesShortcuts()
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = new TestClusterBuilder(1);
