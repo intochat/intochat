@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using IntoChat.Capabilities.Http;
 using IntoChat.Capabilities.Mesh;
 using IntoChat.Host.Custody;
@@ -32,8 +31,7 @@ public sealed partial class MeshModule
         _ = services.AddOptions<MeshOptions>().BindConfiguration(section);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<MeshOptions>>().Value);
         RegisterShardAndTrustServices(services);
-        RegisterDecentralizedMeshServices(services);
-        RegisterMeshClientAndSupervisors(services);
+        RegisterSyncClientServices(services);
     }
 
     private static void RegisterShardAndTrustServices(IServiceCollection services)
@@ -64,27 +62,7 @@ public sealed partial class MeshModule
         });
     }
 
-    private static void RegisterDecentralizedMeshServices(IServiceCollection services)
-    {
-        services.TryAddSingleton<SystematicReedSolomonCodec>();
-        services.TryAddSingleton<ReciprocityLedger>();
-        services.TryAddSingleton(sp =>
-        {
-            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
-            return new SplitKeyspaceKadRouter(SHA256.HashData(trust.LocalNodeTlsSpki));
-        });
-        services.TryAddSingleton(sp =>
-        {
-            var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
-            return new TreeKemSharedSpaceCoordinator("default-mesh-space", trust.LocalBrainDid.Value);
-        });
-        services.TryAddSingleton<QuicMeshTransport>();
-        services.TryAddSingleton<FeldmanVssRecovery>();
-        services.TryAddSingleton<CasRepairCoordinator>();
-        services.TryAddSingleton<SovereignCasGarbageCollector>();
-    }
-
-    private static void RegisterMeshClientAndSupervisors(IServiceCollection services)
+    private static void RegisterSyncClientServices(IServiceCollection services)
     {
         _ = MeshEgress.AddMeshEgressClient(services, MeshPeerClient.DefaultEgressName, sp =>
         {
@@ -96,13 +74,8 @@ public sealed partial class MeshModule
         });
 
         services.TryAddSingleton(sp => new MeshPeerClient(sp.GetRequiredService<IEgress>()));
-        services.TryAddSingleton<StunHolePuncher>();
-        services.TryAddSingleton<BlindMeshRelay>();
-        services.TryAddSingleton<UserspaceWireGuardTunnelSupervisor>();
         services.TryAddSingleton<MeshBrainReplicator>();
         services.TryAddSingleton<ContinuousMeshBackupCoordinator>();
         services.TryAddSingleton<MeshDirectEnvelopeTransport>();
-        services.TryAddSingleton<LanMeshBeacon>();
-        _ = services.AddHostedService(sp => sp.GetRequiredService<LanMeshBeacon>());
     }
 }

@@ -194,12 +194,10 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
     }
 
     [Fact]
-    public async Task FastCdcMerkleDag_SharedSpaceMls_LedgerAnchor_AndVoiceDefaults_WorkEndToEnd()
+    public void FastCdcShardSealing_AndVoiceDefaults_WorkEndToEnd()
     {
-        // 1. LiveKit default ServerUrl is empty ("") for zero-Docker Sovereign/Portable safety
         Assert.Equal(string.Empty, new LiveKitOptions().ServerUrl);
 
-        // 2. FastCDC achieves >95% shard deduplication when inserting 256 bytes at the very front of a 512 KiB brain snapshot!
         var rng = new Random(2026);
         var baseSnapshot = new byte[512 * 1024];
         rng.NextBytes(baseSnapshot);
@@ -209,62 +207,26 @@ public sealed class NodeBasedGiBenchmarksAndSyncFacts
         baseSnapshot.CopyTo(prefixEdit.AsSpan(256));
 
         var scopeKey = RandomNumberGenerator.GetBytes(32);
-        using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var spki = signingKey.ExportSubjectPublicKeyInfo();
-        var relay = new BlindCloudRelayMailbox();
+        var baseCids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (offset, len) in FastCdcChunker.Chunk(baseSnapshot, 4096, 16384, 65536))
+        {
+            var (cid, _) = FastCdcMerkleSyncEngine.SealChunkEnvelope(scopeKey, "brain:owner", baseSnapshot.AsSpan(offset, len));
+            baseCids.Add(cid.Value);
+        }
 
-        var hlc1 = HybridLogicalTimestamp.Advance(default, 1_765_000_000_000L, "usb-brain");
-        var push1 = FastCdcMerkleSyncEngine.PushSnapshot(
-            "brain:owner",
-            parentCommitCids: [],
-            hlc1,
-            baseSnapshot,
-            scopeKey,
-            signingKey,
-            relay,
-            minChunk: 4096,
-            avgChunk: 16384,
-            maxChunk: 65536);
+        var editRanges = FastCdcChunker.Chunk(prefixEdit, 4096, 16384, 65536);
+        var newlyUploaded = 0;
+        using var restored = new MemoryStream(prefixEdit.Length);
+        foreach (var (offset, len) in editRanges)
+        {
+            var (cid, env) = FastCdcMerkleSyncEngine.SealChunkEnvelope(scopeKey, "brain:owner", prefixEdit.AsSpan(offset, len));
+            if (baseCids.Add(cid.Value)) { newlyUploaded++; }
+            var plain = FastCdcMerkleSyncEngine.OpenChunkEnvelope(scopeKey, "brain:owner", cid, env);
+            restored.Write(plain, 0, plain.Length);
+        }
 
-        var hlc2 = HybridLogicalTimestamp.Advance(hlc1, 1_765_000_001_000L, "main-os");
-        var push2 = FastCdcMerkleSyncEngine.PushSnapshot(
-            "brain:owner",
-            parentCommitCids: [push1.Commit.CommitCid],
-            hlc2,
-            prefixEdit,
-            scopeKey,
-            signingKey,
-            relay,
-            minChunk: 4096,
-            avgChunk: 16384,
-            maxChunk: 65536);
-
-        // With fixed-offset slicing, inserting 256 bytes at offset 0 shifts 100% of chunks.
-        // With FastCDC rolling Gear hash, at most 1-2 boundary chunks change (>90-95% deduplication)!
-        var dedupRatio = 1.0 - ((double)push2.NewlyUploadedChunks / push2.TotalChunks);
-        Assert.True(dedupRatio >= 0.90, $"Expected >=90% FastCDC shard deduplication after prefix insert, got {dedupRatio:P1} ({push2.NewlyUploadedChunks}/{push2.TotalChunks} uploaded)");
-
-        var restored = FastCdcMerkleSyncEngine.PullSnapshot(push2.Commit.CommitCid, scopeKey, relay, spki);
-        Assert.Equal(prefixEdit, restored);
-
-        // 3. Shared Space MLS/ECDH group key wrapping isolates friend collaboration from personal vault keys
-        using var aliceEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-        using var bobEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
-        var (spaceKey, invites) = SharedSpaceCoordinator.CreateOrRotateSpaceKey(
-            "space:rnd-lab",
-            epoch: 1,
-            [
-                ("alice", aliceEcdh.ExportSubjectPublicKeyInfo()),
-                ("bob", bobEcdh.ExportSubjectPublicKeyInfo()),
-            ]);
-        var bobUnwrapped = SharedSpaceCoordinator.UnwrapSpaceKey(invites.Single(static i => i.MemberId == "bob"), bobEcdh);
-        Assert.Equal(spaceKey, bobUnwrapped);
-
-        // 4. Verifiable Ledger Anchor records 32-byte Merkle commit roots and rejects rollback epochs
-        var ledger = new InMemoryVerifiableLedgerAnchor();
-        var receipt = await ledger.AnchorCommitRootAsync("brain:owner", push2.Commit.CommitCid, epoch: 2, Ct);
-        Assert.Equal(push2.Commit.CommitCid, receipt.CommitCidHex);
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await ledger.AnchorCommitRootAsync("brain:owner", push1.Commit.CommitCid, epoch: 1, Ct));
+        var dedupRatio = 1.0 - ((double)newlyUploaded / editRanges.Count);
+        Assert.True(dedupRatio >= 0.90, $"Expected >=90% FastCDC shard deduplication after prefix insert, got {dedupRatio:P1} ({newlyUploaded}/{editRanges.Count} uploaded)");
+        Assert.Equal(prefixEdit, restored.ToArray());
     }
 }

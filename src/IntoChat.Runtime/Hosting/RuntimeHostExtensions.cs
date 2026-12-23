@@ -19,7 +19,6 @@ using IntoChat.Kernel.Mcp;
 using IntoChat.Kernel.Platform;
 using IntoChat.Kernel.Sandbox;
 using IntoChat.Mesh;
-using IntoChat.Mesh.Presentation;
 using IntoChat.Modules;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
@@ -89,10 +88,6 @@ public static class RuntimeHostExtensions
 
         var meshOptions = ResolveAndApplyMeshIsolation(app);
         SandboxEdgeUnixSocketHost.UseSandboxEdgeSocketRouteIsolation(app);
-        if (meshOptions is { Enabled: true })
-        {
-            _ = app.UseMeshOwnerEdgeGateway(MeshHttpEndpoints.DefaultPrefix, app.Services.GetService<TimeProvider>());
-        }
 
         _ = app.UseStaticWebShell();
         app.UsePlatformHttp(beforeAccountSession: beforeAccountSession);
@@ -313,9 +308,6 @@ public static class RuntimeHostExtensions
         {
             var meshClock = app.Services.GetService<TimeProvider>();
             _ = MeshHttpEndpoints.MapBrainMesh(app, MeshHttpEndpoints.DefaultPrefix, meshClock, meshOptions.MaxShardBytes);
-            _ = MeshOwnerEdgeEndpoints.MapOwnerEdge(app, MeshHttpEndpoints.DefaultPrefix, meshClock);
-            _ = MeshOwnerEdgeMiddleware.MapBlindRelayWebSocket(app, MeshHttpEndpoints.DefaultPrefix);
-            LanMeshEndpoints.MapEndpoints(app);
             MeshSkillEndpoints.Map(app, meshClock, meshOptions.MaxShardBytes);
         }
     }
