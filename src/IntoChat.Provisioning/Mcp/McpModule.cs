@@ -12,8 +12,6 @@ public static class McpHosting
 {
     public const string ManifestName = "mcp";
 
-    public static IReadOnlyList<IntoChat.Limits.ActionDescriptor> Actions { get; } = [new("mcp.tool.run", "run an MCP tool", null)];
-
     public static ConnectorDefinition Connector => new(ManifestName, "MCP Servers", ["bearer-token"], [])
     {
         Neurons = [typeof(IMcpToolConnection)],
