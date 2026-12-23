@@ -14,7 +14,7 @@ internal sealed partial class TrustedIssuerKeys : IDisposable
     {
         foreach (var issuer in options.Value.TrustedIssuers)
         {
-            _issuers[issuer.Name] = (ExternalSignInTicket.ImportPublicKey(issuer.PublicKey), issuer.Audience, issuer);
+            _issuers[issuer.Name] = (P256Key.ImportPublic(issuer.PublicKey), issuer.Audience, issuer);
         }
     }
 
@@ -48,7 +48,7 @@ internal sealed partial class TrustedIssuerKeys : IDisposable
         if (issuer is null || !IssuerName().IsMatch(issuer.Name)) { return $"{key}:Name must be 1-100 characters of letters, digits, '.', '-' or '_'."; }
         if (!names.Add(issuer.Name)) { return $"{key}:Name '{issuer.Name}' is listed twice."; }
         if (string.IsNullOrWhiteSpace(issuer.Audience) || issuer.Audience.Length > 500) { return $"{key}:Audience must name this install (1-500 characters)."; }
-        try { using var _ = ExternalSignInTicket.ImportPublicKey(issuer.PublicKey); return null; }
+        try { using var _ = P256Key.ImportPublic(issuer.PublicKey); return null; }
         catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
         {
             return $"{key}:PublicKey must be a P-256 SubjectPublicKeyInfo in base64.";

@@ -25,7 +25,7 @@ internal sealed partial class ServiceAssertionSigner : IServiceAssertionSigner, 
         _issuer = signer!.Issuer.Trim();
         _audience = signer.Audience.Trim();
         ServiceUri = new Uri(signer.ServiceUrl.Trim(), UriKind.Absolute);
-        _key = ImportPrivateKey(signer.PrivateKey);
+        _key = P256Key.ImportPrivate(signer.PrivateKey);
     }
 
     public bool IsConfigured => _key is not null && ServiceUri is not null;
@@ -82,39 +82,11 @@ internal sealed partial class ServiceAssertionSigner : IServiceAssertionSigner, 
 
     private static string? ValidatePrivateKey(string encodedKey, string key)
     {
-        try { using var _ = ImportPrivateKey(encodedKey); return null; }
+        try { using var _ = P256Key.ImportPrivate(encodedKey); return null; }
         catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
         {
             return $"{key}:PrivateKey must be a P-256 PKCS#8 private key in base64 or PEM.";
         }
-    }
-
-    internal static ECDsa ImportPrivateKey(string encoded)
-    {
-        if (string.IsNullOrWhiteSpace(encoded)) { throw new ArgumentException("Private key is empty.", nameof(encoded)); }
-
-        var trimmed = encoded.Trim();
-        var key = ECDsa.Create();
-        try
-        {
-            ImportEncodedKey(key, trimmed);
-            if (key.KeySize != 256 || !string.Equals(key.ExportParameters(false).Curve.Oid?.Value, ECCurve.NamedCurves.nistP256.Oid.Value, StringComparison.Ordinal))
-            {
-                throw new CryptographicException("Expected P-256 (nistP256) key.");
-            }
-
-            return key;
-        }
-        catch { key.Dispose(); throw; }
-    }
-
-    private static void ImportEncodedKey(ECDsa key, string trimmed)
-    {
-        if (trimmed.StartsWith("-----BEGIN ", StringComparison.Ordinal)) { key.ImportFromPem(trimmed); return; }
-
-        var rawBytes = Convert.FromBase64String(trimmed);
-        key.ImportPkcs8PrivateKey(rawBytes, out var read);
-        if (read != rawBytes.Length) { throw new CryptographicException("Trailing bytes in PKCS#8 private key."); }
     }
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,100}$")]
