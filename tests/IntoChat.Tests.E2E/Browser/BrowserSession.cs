@@ -81,6 +81,6 @@ public sealed class BrowserSession : IAsyncDisposable
     private static async Task Capture(Func<Task> capture)
     {
         try { await capture().ConfigureAwait(false); }
-        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or global::Microsoft.Playwright.PlaywrightException) { _ = ex; }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidOperationException or PlaywrightException) { _ = ex; }
     }
 }
