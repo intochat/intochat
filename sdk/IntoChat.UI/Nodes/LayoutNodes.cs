@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.UI;
 
-[ViewNode("column")]
 public sealed record Column(IReadOnlyList<Node> Children) : Node
 {
     public double Gap { get; init; } = 12;
@@ -19,7 +18,6 @@ public sealed record Column(IReadOnlyList<Node> Children) : Node
     public override int GetHashCode() => Children.Count;
 }
 
-[ViewNode("row")]
 public sealed record Row(IReadOnlyList<Node> Children) : Node
 {
     public double Gap { get; init; } = 12;
@@ -34,7 +32,6 @@ public sealed record Row(IReadOnlyList<Node> Children) : Node
     public override int GetHashCode() => Children.Count;
 }
 
-[ViewNode("grid")]
 public sealed record Grid(int Columns, IReadOnlyList<Node> Children, double Gap = 12) : Node
 {
     public bool Equals(Grid? other) => other is not null && Columns == other.Columns && Gap.Equals(other.Gap) && Children.SequenceEqual(other.Children);
@@ -42,7 +39,6 @@ public sealed record Grid(int Columns, IReadOnlyList<Node> Children, double Gap 
     public override int GetHashCode() => HashCode.Combine(Columns, Children.Count);
 }
 
-[ViewNode("splitPane")]
 public sealed record SplitPane(
     Node Leading,
     Node Trailing,
@@ -76,7 +72,6 @@ public static class SurfaceKind
     public const string Subtle = "subtle";
 }
 
-[ViewNode("surface")]
 public sealed record Surface(
     IReadOnlyList<Node> Children,
     [property: JsonPropertyName("surfaceKind")] string Kind = SurfaceKind.Acrylic,
@@ -108,14 +103,11 @@ public sealed record Surface(
     public override int GetHashCode() => HashCode.Combine(Kind, Title, Children.Count, _style);
 }
 
-[ViewNode("divider")]
 public sealed record Divider(string? Label = null) : Node;
 
-[ViewNode("spacer")]
 public sealed record Spacer(double Size = 12) : Node;
 
 
-[ViewNode("appShell")]
 public sealed record AppShellNode(
     string Key,
     Node? Sidebar,
@@ -134,7 +126,6 @@ public sealed record AppShellNode(
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Key ?? "";
 }
 
-[ViewNode("navItem")]
 public sealed record NavItemNode(
     string Key,
     string Label,
@@ -161,7 +152,6 @@ public sealed record NavItemNode(
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Key : AutomationName;
 }
 
-[ViewNode("actionRow")]
 public sealed record ActionRowNode(
     [Showcase("""{"kind":"actionRow","maxVisible":2,"overflowLabel":"More","gap":"sm","alignment":"start","automationName":"Skill actions","actions":[{"kind":"button","key":"install","label":"Install","command":{"target":".","signal":"Install"},"tone":"accent","automationName":"Install"},{"kind":"button","key":"inspect","label":"Inspect","command":{"target":".","signal":"Inspect"},"tone":"neutral","automationName":"Inspect"},{"kind":"button","key":"uninstall","label":"Uninstall","command":{"target":".","signal":"Uninstall"},"tone":"neutral","automationName":"Uninstall"}]}""")]
     IReadOnlyList<Node> Actions,

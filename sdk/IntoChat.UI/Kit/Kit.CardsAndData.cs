@@ -50,7 +50,7 @@ public static partial class Kit
         IReadOnlyList<double>? sparkline = null,
         double? threshold = null,
         IReadOnlyList<IntoChat.UI.Button>? actions = null)
-        => new MetricTileNode(id, appId, title, value, delta, deltaTone, statusLabel, statusTone, sparkline, threshold, actions);
+        => new(id, appId, title, value, delta, deltaTone, statusLabel, statusTone, sparkline, threshold, actions);
 
     public static NeuronRef Embed(string neuronUri, string refKind = "view")
     {
@@ -77,7 +77,7 @@ public static partial class Kit
         string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(points);
-        return new Chart("line", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
+        return new Chart("line", title, [.. points.Select(static p => new(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
 
     public static Chart BarChart(
@@ -87,7 +87,7 @@ public static partial class Kit
         string prefix = "")
     {
         ArgumentNullException.ThrowIfNull(points);
-        return new Chart("columns", title, [.. points.Select(static p => new ChartPointNode(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
+        return new Chart("columns", title, [.. points.Select(static p => new(p.Label, p.Value))], SeriesName: seriesName, Prefix: prefix);
     }
 
     public static BrainSceneNode StateGraphView(

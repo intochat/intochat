@@ -2,10 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.UI;
 
-[ViewNode("errorLine")]
 public sealed record ErrorLineNode(string What, string? Detail = null, Button? Action = null) : Node;
 
-[ViewNode("emptyState")]
 public sealed record EmptyStateNode(string Title, string? Body = null, IReadOnlyList<Button>? Suggestions = null) : Node
 {
     public bool Equals(EmptyStateNode? other)
@@ -14,7 +12,6 @@ public sealed record EmptyStateNode(string Title, string? Body = null, IReadOnly
     public override int GetHashCode() => HashCode.Combine(Title, Body, Suggestions?.Count ?? 0);
 }
 
-[ViewNode("metricTile")]
 public sealed record MetricTileNode(
     string Id,
     string AppId,
@@ -45,7 +42,6 @@ public sealed record MetricTileNode(
     public override int GetHashCode() => HashCode.Combine(Id, AppId, Title, Value);
 }
 
-[ViewNode("appTile")]
 public sealed record AppTileNode(
     [Showcase("""{"kind":"appTile","key":"dock-ino","appId":"ino","title":"Ino","icon":"sparkles","category":"System","launch":0,"dock":0,"appKind":"compiled","command":{"target":".","signal":"desktop.open"},"automationName":"Ino"}""")]
     [Showcase("""{"kind":"appTile","key":"catalog-photocraft","appId":"photocraft","title":"PhotoCraft","icon":"image","category":"Creative","launch":1,"appKind":"compiled","description":"Raster photo studio","command":{"target":".","signal":"desktop.open"},"automationName":"PhotoCraft"}""")]
@@ -68,7 +64,6 @@ public sealed record AppTileNode(
             : Key ?? "";
 }
 
-[ViewNode("lottie")]
 public sealed record LottieNode(
     [Showcase("""{"kind":"lottie","asset":"assets/lottie/ino_thinking.json","width":48,"height":48,"loop":true,"autoplay":true,"speed":1.0,"fallbackIcon":"sparkles","automationName":"Thinking animation"}""")]
     string Asset,
@@ -83,7 +78,6 @@ public sealed record LottieNode(
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Asset ?? string.Empty;
 }
 
-[ViewNode("codeBlock")]
 public sealed record CodeBlockNode(
     [Showcase("""{"kind":"codeBlock","code":"Feature: Skill routing\n  Scenario: Route question\n    Given an active session\n    When the person asks a question\n    Then the assistant responds","language":"gherkin","title":"skill.feature","showLineNumbers":true,"allowCopy":true,"maxHeight":360,"automationName":"skill.feature"}""")]
     string Code,

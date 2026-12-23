@@ -17,7 +17,6 @@ public enum FieldKind
     Multiline,
 }
 
-[ViewNode("field")]
 public sealed record Field(
     string Key,
     string Name,
@@ -55,7 +54,6 @@ public static class ButtonTone
     public const string Accent = "accent";
 }
 
-[ViewNode("button")]
 public sealed record Button(
     [Showcase("""{"kind":"button","key":"save","label":"Save","command":{"target":".","signal":"Saved"},"tone":"accent","automationName":"Save"}""")]
     [Showcase("""{"kind":"button","key":"copy","label":"Copy link","intent":{"intentKind":"Copy","arg":"https://example.com"},"automationName":"Copy link","tooltip":"Copies the link"}""")]
@@ -125,7 +123,6 @@ public sealed record Button(
         => (command is null) != (intent is null) ? command : throw new ArgumentException(message, nameof(intent));
 }
 
-[ViewNode("iconButton")]
 public sealed record IconButton(
     [Showcase("""{"kind":"iconButton","key":"refresh","icon":"refresh-cw","tooltip":"Refresh","command":{"target":".","signal":"Refreshed"},"automationName":"Refresh"}""")]
     [Showcase("""{"kind":"iconButton","key":"copy-id","icon":"copy","tooltip":"Copy id","intent":{"intentKind":"Copy","arg":"neuron://owner/notes"},"automationName":"Copy id","enabled":false}""")]
@@ -169,7 +166,6 @@ public enum IntentKind
     OpenSettings,
 }
 
-[ViewNode("intent")]
 public sealed record Intent([property: JsonPropertyName("intentKind")] IntentKind Kind, string? Arg = null) : Node;
 
 public sealed record Resolve(string PlanId);

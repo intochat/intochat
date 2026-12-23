@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.UI;
 
-[ViewNode("dataTable")]
 public sealed record DataTable(
     string Title,
     IReadOnlyList<string> Columns,
@@ -28,7 +27,6 @@ public sealed record DataTable(
 
 public sealed record ChartPointNode(string Label, double Value);
 
-[ViewNode("chart")]
 public sealed record Chart(
     [property: JsonPropertyName("chartKind")] string Kind,
     string Title,
@@ -80,7 +78,6 @@ public sealed record BrainGraphSynapse(
     string? SignalLabel = null,
     bool Active = false);
 
-[ViewNode("brainScene")]
 public sealed record BrainSceneNode(
     IReadOnlyList<BrainGraphNode> Nodes,
     IReadOnlyList<BrainGraphSynapse> Synapses,
@@ -109,7 +106,6 @@ public sealed record BrainSceneNode(
     public override int GetHashCode() => HashCode.Combine(SelectedId, PauseRotation, ZoomTargetId, Nodes.Count, Synapses.Count);
 }
 
-[ViewNode("webBrowser")]
 public sealed record WebBrowser(
     string Key,
     string Url,
@@ -123,7 +119,6 @@ public sealed record WebBrowser(
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : !string.IsNullOrWhiteSpace(Title) ? Title! : Key ?? "";
 }
 
-[ViewNode("neuronRef")]
 public sealed record NeuronRef([property: JsonPropertyName("refKind")] string Kind, string NeuronUri,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.JsonElement? Props = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NeuronType = null) : Node

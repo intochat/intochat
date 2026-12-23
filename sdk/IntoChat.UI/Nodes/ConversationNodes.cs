@@ -2,7 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace IntoChat.UI;
 
-[ViewNode("conversation")]
 public sealed record Conversation(
     string Key,
     IReadOnlyList<MessageNode> Messages,

@@ -52,7 +52,7 @@ public static partial class Kit
         BadgeTone tone = BadgeTone.Neutral,
         string? icon = null,
         string automationName = "")
-        => new StatCardNode(key, label, value, delta, tone, icon, automationName);
+        => new(key, label, value, delta, tone, icon, automationName);
 
     public static Badge StatusWord(StatusKind kind, string label)
         => new(label, StatusLook(kind).Tone) { Word = true };
