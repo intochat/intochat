@@ -11,7 +11,7 @@ static bool IsMountedExperience(string handle) => handle.Trim().TrimStart('@').T
     "architect" or "software-engineering" or "swe" or "self-hosting" or "swe-factory" or "intochat/self-hosting-factory"
     or "mission-planner" or "planner" or "plan" or "intochat/mission-planner" or "disciplined-executor" or "intochat/disciplined-executor"
     or "runtime-sentinel" or "intochat/runtime-sentinel" or "creative-director" or "creative-studio" or "lottie-creator"
-    or "remove-background" or "meeting-zettelkasten" or "infra" or "ino-infra";
+    or "remove-background" or "meeting-zettelkasten";
 
 await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
 {
