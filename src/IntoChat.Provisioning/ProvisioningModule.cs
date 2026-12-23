@@ -56,8 +56,8 @@ public sealed class ProvisioningModule : IModule
         services.TryAddSingleton<IConsentedFolderRootProvider, HostAccessRootProvider>();
         services.TryAddSingleton<IntoChat.Host.Execution.IProcessRunner, IntoChat.Host.Execution.SystemProcessRunner>();
 
-        CiRunnersModule.ConfigureServices(services, configuration);
-        BrowserModule.ConfigureServices(services, configuration);
+        if (LocalRunDefaults.IsEnabled(configuration, CiRunnersModule.ManifestName)) { CiRunnersModule.ConfigureServices(services, configuration); }
+        if (LocalRunDefaults.IsEnabled(configuration, BrowserModule.ManifestName)) { BrowserModule.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, McpHosting.ManifestName)) { McpHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, "tools")) { ToolsHosting.ConfigureServices(services, configuration); }
         if (LocalRunDefaults.IsEnabled(configuration, PassengerHosting.ManifestName)) { PassengerHosting.ConfigureServices(services, configuration); }
