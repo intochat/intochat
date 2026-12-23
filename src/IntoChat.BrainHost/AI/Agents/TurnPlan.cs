@@ -33,10 +33,6 @@ internal sealed record TurnPlan(
     public Func<string, CancellationToken, Task>? OnCompactionSummary { get; init; }
     public Func<string, EntryId?, CancellationToken, Task>? OnCompactionCheckpoint { get; init; }
     public EntryId[]? TranscriptSources { get; init; }
-    public bool ArchitecturePlanVerified { get; init; } = true;
-    public string? ArchitecturePlanGateAction { get; init; }
-    public string[]? PreflightDocUrls { get; init; }
-    public string? PerceptionRepresentation { get; init; }
     public string[]? RequestedContracts { get; init; }
     public IReadOnlyList<AIFunction>? OnlyTools { get; init; }
 }

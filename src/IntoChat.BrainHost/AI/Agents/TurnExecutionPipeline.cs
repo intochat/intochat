@@ -138,7 +138,7 @@ internal sealed class TurnExecutionPipeline(
         var inputMessage = BuildInputMessage(request, slice.CurrentSaid, isSharedRoom);
         var windowSummary = !string.IsNullOrWhiteSpace(slice.LatestSummary) ? slice.LatestSummary : window.Summary;
         var provider = CreateResonanceProvider(conversationKey, slice.Reply.ReplyId, recallQuery, slice.CurrentSaid, seated, scoped, edge, capturedCaller, isSharedRoom);
-        var sink = new ConversationTurnSink(services, brain, context, threadNeuronId, conversationKey, slice.Reply.ReplyId, turnWorkId, provider, actualModelId, logger);
+        var sink = new ConversationTurnSink(services, threadNeuronId, conversationKey, slice.Reply.ReplyId, provider, actualModelId);
         var canRunLoop = scoped?.GetService<ModelCatalog>() is not null && (scoped?.GetService<IChatClient>() is not null || (inference ?? scoped?.GetService<IModelInference>()) is not null || scoped?.GetService<ICredentialResolver>() is not null);
         if (!canRunLoop)
         {
@@ -149,7 +149,7 @@ internal sealed class TurnExecutionPipeline(
             var history = new List<ChatMessage>(window.Messages.Length + 1);
             if (!string.IsNullOrWhiteSpace(windowSummary)) { history.Add(new(ChatRole.System, "Earlier conversation summary:\n" + windowSummary.Trim())); }
             history.AddRange(window.Messages.Select(InferenceMapping.ToChatMessage));
-            var fallbackAgent = new Microsoft.Agents.AI.ChatClientAgent(fastPathClient, new Microsoft.Agents.AI.ChatClientAgentOptions
+            var fallbackAgent = new global::Microsoft.Agents.AI.ChatClientAgent(fastPathClient, new global::Microsoft.Agents.AI.ChatClientAgentOptions
             {
                 Name = handle,
                 UseProvidedChatClientAsIs = true,
