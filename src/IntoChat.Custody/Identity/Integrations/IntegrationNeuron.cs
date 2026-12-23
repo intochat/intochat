@@ -137,7 +137,7 @@ internal sealed class IntegrationNeuron(
 
     private void RefuseAppCalls()
     {
-        if (Grants.CapabilityGrantPolicy.IsAppCaller(callers.Current))
+        if (callers.Current?.IsApp == true)
         {
             throw new UnauthorizedAccessException("Installed apps cannot use provider registrations.");
         }

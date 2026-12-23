@@ -3,7 +3,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Testing;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Postgres.Tables;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Support.Fakes;
@@ -97,30 +97,28 @@ public sealed class GrantAdmissionBothRuntimesFacts
         using (ada.EnterAsApp("bookmarks"))
         {
             var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Get<IModelCatalog>(catalogId).List());
-            Assert.Contains("requires a valid grant", denied.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("denied by grant policy", denied.Message, StringComparison.OrdinalIgnoreCase);
         }
     }
 
-    // When no stage decides, the call is refused: the one admission stage fails closed on both runtimes.
     [Theory]
     [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ACallNoStageDecidesIsDeniedOnBothRuntimes(NeuronRuntimeKind kind)
+    public async Task ACallDeniedByGrantStoreIsRefusedOnBothRuntimes(NeuronRuntimeKind kind)
     {
         await using var os = await Journey.Start(
             kind,
-            f => f.Postgres().Configure(services => services.AddSingleton<IAccessAdmissionStage>(sp =>
-                new GrantAccessAdmissionStage(new Undecided(), sp.GetRequiredService<ICallerAmbient>()))),
+            f => f.Postgres().Configure(services => services.AddSingleton<IAppGrantStore>(new DenyAll())),
             TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
 
         var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => ada.Get<ITable>(new NeuronId(ada.Brain, TableNeuron.GrainType, "notes/items")).Define(Schema));
-        Assert.Contains("No authorization stage returned a decision", denied.Message, StringComparison.Ordinal);
+        Assert.Contains("denied by grant policy", denied.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class Undecided : IGrantPolicySource
+    private sealed class DenyAll : IAppGrantStore
     {
-        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<CallDecision?>(null);
+        public ValueTask<bool> IsAllowedAsync(Caller caller, NeuronId target, AccessCall call, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(false);
     }
 }

@@ -1,3 +1,4 @@
+using IntoChat.Capabilities;
 using IntoChat.Components;
 using IntoChat.Kernel;
 
@@ -5,12 +6,8 @@ namespace IntoChat.Access;
 
 internal sealed class AccessGate(
     ICallerAmbient callers,
-    Func<IEnumerable<IAccessAdmissionStage>>? admissionStages = null)
+    IAppGrantStore? appGrants = null)
 {
-    private IAccessAdmissionStage[]? _stages;
-
-    private IAccessAdmissionStage[] Stages => _stages ??= admissionStages is null ? [] : [.. admissionStages()];
-
     public ValueTask<Caller> Admit(NeuronId target, CallDescriptor call, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
@@ -27,9 +24,7 @@ internal sealed class AccessGate(
     {
         var decision = AccessPolicy.Decide(caller, target, call.Access);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
-        return Stages.Length == 0
-            ? ValueTask.FromResult(caller)
-            : RunStagesAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
+        return EnforceAppGrantsAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
     }
 
     private ValueTask<Caller> AdmitCrossBrainAsync(Caller caller, NeuronId target, CallDescriptor call, CancellationToken cancellationToken)
@@ -37,8 +32,7 @@ internal sealed class AccessGate(
         if (!target.Brain.IsSystem) { EnsureCrossBrainWall(target, call); }
         var decision = AccessPolicy.Decide(caller, target, call.Access);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})"); }
-        var info = new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly);
-        return Stages.Length == 0 ? ValueTask.FromResult(caller) : RunStagesAsync(target, caller, info, cancellationToken);
+        return EnforceAppGrantsAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
     }
 
     public ValueTask<Caller> AdmitHearing(NeuronId publisher, CancellationToken cancellationToken = default)
@@ -50,9 +44,7 @@ internal sealed class AccessGate(
         if (IsForeign(caller, publisher)) { throw CrossBrainViolation(caller.Brain, publisher.Brain); }
         var decision = AccessPolicy.Decide(caller, publisher, OperationAccess.Owner);
         if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} (hearing {publisher.Type})"); }
-        return Stages.Length == 0
-            ? ValueTask.FromResult(caller)
-            : RunStagesAsync(publisher, caller, new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), cancellationToken);
+        return EnforceAppGrantsAsync(publisher, caller, new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), cancellationToken);
     }
 
     public void EnsureCrossBrainWall(NeuronId target, CallDescriptor call)
@@ -73,18 +65,36 @@ internal sealed class AccessGate(
     internal static UnauthorizedAccessException CrossBrainViolation(BrainId callerBrain, BrainId targetBrain)
         => new($"Cross-brain security violation: Caller in brain '{callerBrain.Value}' cannot invoke grain in brain '{targetBrain.Value}'.");
 
+    internal static bool IsSecretContract(NeuronId target, Type? contract)
+        => string.Equals(target.Type, "identity.vault", StringComparison.Ordinal)
+            || (contract is not null && contract.IsDefined(typeof(SecretAttribute), inherit: false));
+
     private static bool IsForeign(Caller caller, NeuronId target)
         => caller.Brain != target.Brain && !target.Brain.IsSystem && caller.Actor is not Actor.Kernel;
 
-    private async ValueTask<Caller> RunStagesAsync(
+    private async ValueTask<Caller> EnforceAppGrantsAsync(
         NeuronId target,
         Caller caller,
         AccessCall call,
         CancellationToken cancellationToken)
     {
-        foreach (var stage in Stages)
+        if (caller.Actor is Actor.Kernel) { return caller; }
+
+        if (caller.IsApp && IsSecretContract(target, call.Contract))
         {
-            await stage.AdmitAsync(target, call, cancellationToken).ConfigureAwait(true);
+            throw new UnauthorizedAccessException(
+                "Zero-token auth enforcement: sandbox and app callers cannot access raw credentials or unsealed secrets directly.");
+        }
+
+        if (call.Access == OperationAccess.Internal && (caller.IsApp || caller.Actor is Actor.Agent))
+        {
+            throw new UnauthorizedAccessException(
+                $"Internal contract '{call.Contract.Name}.{call.Method}' is not reachable by '{caller.Actor.GetType().Name}'.");
+        }
+
+        if (appGrants is not null && !await appGrants.IsAllowedAsync(caller, target, call, cancellationToken).ConfigureAwait(true))
+        {
+            throw new UnauthorizedAccessException($"Call to '{target}.{call.Method}' denied by grant policy.");
         }
 
         return caller;

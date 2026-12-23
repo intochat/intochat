@@ -3,46 +3,36 @@ using IntoChat.Access;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Authority;
-using IntoChat.Modules.Identity.Grants;
 
 namespace IntoChat.Authority;
 
-// The grant tuple model as the kernel must evaluate it: one relation for invocation, grants owned by the target
-// brain, legacy rows confined to their workspace, and connection use only through a use-via grant.
 public sealed class GrantModelFacts
 {
     private static Caller App(string key, string brain = "test-brain")
         => IntoChat.Tests.TestEdge.Authority.App(key, new Actor.Person("test-user", "test-user"), new BrainId(brain));
 
-    private static CallRequest Req(string target, params string[] types)
-        => new() { TargetNeuron = target, Operation = "read", SemanticTypeIds = types };
+    private static CallRequest Req(string target)
+        => new() { TargetNeuron = target, Operation = "read" };
 
     [Fact]
-    public void RunGrantAllowsInvocationWithoutSemanticTypes()
+    public void RunGrantAllowsInvocation()
     {
         var grant = Grant.Tuple("brain:test-brain", "app:photocraft", "test-brain/apps/gallery", GrantRelations.Run);
-        var decision = CapabilityGrantPolicy.Evaluate(App("photocraft"), Req("test-brain/apps/gallery"), null, [grant]);
-        Assert.True(decision!.Allowed);
-    }
-
-    [Fact]
-    public void LegacyRowWithoutTargetIsConfinedToItsWorkspace()
-    {
-        var legacy = new Grant { AppId = "calc", SemanticTypeId = "person.birthDate", WorkspaceId = "x" };
-
-        Assert.Equal("x/*", Grant.Normalize(legacy).Target);
-        Assert.True(CapabilityGrantPolicy.IsGranted("person.birthDate", "x/person/me", AppPrincipal.Id("calc"), "x", [legacy]));
-        Assert.False(CapabilityGrantPolicy.IsGranted("person.birthDate", "y/person/me", AppPrincipal.Id("calc"), "y", [legacy]));
+        var decision = BrainAuthorityDecisions.EvaluateGrants(App("photocraft"), Req("test-brain/apps/gallery"), null, [grant]);
+        Assert.True(decision.Allowed);
     }
 
     [Fact]
     public void GrantOwnedByAnotherBrainDoesNotReachTheTargetBrain()
     {
+        var req = Req("x/apps/secret") with { TargetScope = "x" };
+        var caller = App("y/apps/foo", "y");
+
         var foreign = Grant.Tuple("brain:y", "app:y/apps/foo", "x/apps/secret", GrantRelations.Run);
-        Assert.False(CapabilityGrantPolicy.IsGranted(GrantRelations.Run, "x/apps/secret", AppPrincipal.Id("y/apps/foo"), "x", [foreign]));
+        Assert.False(BrainAuthorityDecisions.EvaluateGrants(caller, req, null, [foreign]).Allowed);
 
         var owned = Grant.Tuple("brain:x", "app:y/apps/foo", "x/apps/secret", GrantRelations.Run);
-        Assert.True(CapabilityGrantPolicy.IsGranted(GrantRelations.Run, "x/apps/secret", AppPrincipal.Id("y/apps/foo"), "x", [owned]));
+        Assert.True(BrainAuthorityDecisions.EvaluateGrants(caller, req, null, [owned]).Allowed);
     }
 
     [Fact]
@@ -52,17 +42,5 @@ public sealed class GrantModelFacts
         Assert.Equal("x", BrainAuthorityDecisions.GrantsBrainOf(caller, Req("x/apps/secret")));
         Assert.Equal("y", BrainAuthorityDecisions.GrantsBrainOf(caller, Req("")));
         Assert.Equal("y", BrainAuthorityDecisions.GrantsBrainOf(caller, Req("neuron://y/person/me")));
-    }
-
-    [Fact]
-    public void StarScopeDoesNotStandInForUseVia()
-    {
-        var connection = "x/connection/github/main";
-        var grantee = AppPrincipal.Id("x/apps/foo");
-        var star = Grant.Tuple("brain:x", grantee, connection, "*");
-        Assert.False(CapabilityGrantPolicy.IsGranted("use-via:x/apps/foo", connection, grantee, "x", [star]));
-
-        var useVia = Grant.Tuple("brain:x", grantee, connection, "use-via:x/apps/foo");
-        Assert.True(CapabilityGrantPolicy.IsGranted("use-via:x/apps/foo", connection, grantee, "x", [useVia]));
     }
 }

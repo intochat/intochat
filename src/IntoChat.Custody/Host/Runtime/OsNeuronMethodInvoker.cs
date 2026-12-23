@@ -23,17 +23,12 @@ internal static class OsNeuronMethodInvoker
             var arranged = NeuronBinder.Arrange(contractType, rpc.Call.Method, shaped);
             if (services is not null)
             {
-                var stages = services.GetServices<IAccessAdmissionStage>();
+                var gate = services.GetService<AccessGate>();
                 var descriptor = CallCatalog.GetOrCreate(contractType).Candidates(rpc.Call.Method)
                     .FirstOrDefault(d => d.Method == arranged.Method);
-                var accessCall = new AccessCall(
-                    contractType,
-                    arranged.Method.Name,
-                    descriptor?.Access ?? OperationAccess.Owner,
-                    descriptor?.ReadOnly ?? false);
-                foreach (var stage in stages)
+                if (gate is not null && descriptor is not null)
                 {
-                    await stage.AdmitAsync(rpc.Target, accessCall, ct);
+                    await gate.Admit(rpc.Target, descriptor, ct);
                 }
             }
             var args = NeuronBinder.DeserializeArguments(arranged, ct);

@@ -4,7 +4,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Testing;
 using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Modules.Identity.Grants;
+using IntoChat.Modules.Identity.Authority;
 using IntoChat.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -100,7 +100,7 @@ public sealed class MemoryGrantReachesOwnStoreFacts
         var request = new CallRequest { TargetNeuron = target, Operation = "IMemory.Read", TargetScope = scope };
         var grants = new[] { AppGrant("reader", $"ai.memory/owner/{Alpha}") };
 
-        var decision = CapabilityGrantPolicy.Evaluate(app, request, OwnerMember, grants);
+        var decision = BrainAuthorityDecisions.EvaluateGrants(app, request, OwnerMember, grants);
         Assert.NotNull(decision);
         Assert.Equal(expectedAllowed, decision!.Allowed);
     }
