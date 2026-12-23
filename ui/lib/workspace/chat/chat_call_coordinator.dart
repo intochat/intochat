@@ -1,26 +1,25 @@
 import 'package:flutter/widgets.dart';
 
-import '../../src/calls/call_api.dart';
-import '../../src/calls/call_overlay_shell.dart';
+import '../../src/calls/calls.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/core/friendly_error_formatter.dart';
 import '../../src/core/ui_client.dart';
-import '../../src/widgets/voice/audio_out.dart';
-import '../../src/widgets/voice/mic_stream.dart';
-import '../../src/widgets/voice/talk_socket.dart';
+import '../../src/media/audio_out.dart';
+import '../../src/media/mic_stream.dart';
+import '../../src/media/talk_socket.dart';
 import 'chat_workspace_client.dart';
 
 class ChatCallCoordinator extends ChangeNotifier {
   ChatCallCoordinator({
     this.session,
-    CallApi? callApi,
+    CallGateway? callGateway,
     this.talkConnector,
     this.createMicStream,
     this.createAudioOut,
-  }) : _explicitCallApi = callApi;
+  }) : _explicitGateway = callGateway;
 
   final BrainSessionController? session;
-  final CallApi? _explicitCallApi;
+  final CallGateway? _explicitGateway;
   final Future<TalkSocket> Function(String conversationId)? talkConnector;
   final MicStream Function()? createMicStream;
   final AudioOut Function()? createAudioOut;
@@ -35,10 +34,10 @@ class ChatCallCoordinator extends ChangeNotifier {
   FriendlyError? get callError => _callError;
   String? get activeCallThreadId => _activeCallThreadId;
 
-  CallApi? get _resolvedCallApi {
-    if (_explicitCallApi != null) return _explicitCallApi;
+  CallGateway? get _resolvedGateway {
+    if (_explicitGateway != null) return _explicitGateway;
     final uiClient = session?.client;
-    return uiClient == null ? null : CallApi.fromUiClient(uiClient);
+    return uiClient == null ? null : CallGateway(uiClient);
   }
 
   void dismissError() {
@@ -76,7 +75,7 @@ class ChatCallCoordinator extends ChangeNotifier {
     try {
       final result = await executeCallLaunch(
         context: context,
-        api: _resolvedCallApi,
+        gateway: _resolvedGateway,
         conversationId: threadId,
         callTitle: thread.title,
         videoEnabled: video,
@@ -89,7 +88,6 @@ class ChatCallCoordinator extends ChangeNotifier {
         talkConnector: resolvedTalk,
         createMicStream: createMicStream,
         createAudioOut: createAudioOut,
-        errorWhenNoApi: true,
         onClosed: () {
           if (_activeCallThreadId == threadId) {
             _activeCallThreadId = null;
