@@ -43,11 +43,9 @@ internal sealed partial class ChatShelfNeuron
             ?? throw new KeyNotFoundException($"Friend '{req.FriendAccount.Value}' was not found.");
 
         var directEntries = State.Entries.Where(static e => !e.Archived && e.Kind == ThreadKind.DirectPerson).ToArray();
-        var existingId = FriendsDomain.ResolveDirectThreadId(Id.Brain, friend, directEntries);
+        var existingId = ChatWorkspaceDomain.ResolveDirectThreadId(Id.Brain, friend, directEntries);
         if (!string.IsNullOrWhiteSpace(existingId) && directEntries.FirstOrDefault(e => string.Equals(e.Id, existingId, StringComparison.Ordinal)) is { } existingEntry)
         {
-            var adopted = existingEntry.Thread is { } t ? ThreadRef.From(t) : ThreadRef.Local(Id.Brain, existingEntry.Id);
-            await Friends.LinkDirectThread(friend.Account, adopted.ToWire());
             await OpenEntryCoreAsync(existingEntry.Id, "thread-opened");
             await Publish(new ChatThreadResult(ChatWorkspaceDomain.ToSummary(Id.Brain, existingEntry, friends)));
             return;
@@ -57,7 +55,6 @@ internal sealed partial class ChatShelfNeuron
         var (entry, roomId) = await CreateSharedEntryCoreAsync(title, ThreadKind.DirectPerson, null, includeIno: false);
         await SendThreadAsync(roomId, new ConfigureChatThread(entry.Id, ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, title), ct);
         await SendThreadAsync(roomId, new InviteChatMembers(entry.Id, [friend.Account], friend.Brain), ct);
-        await Friends.LinkDirectThread(friend.Account, ThreadRef.From(roomId).ToWire());
         var opened = await OpenEntryCoreAsync(entry.Id, "dm-created");
         await Publish(new ChatThreadResult(ChatWorkspaceDomain.ToSummary(Id.Brain, opened, friends)));
     }
