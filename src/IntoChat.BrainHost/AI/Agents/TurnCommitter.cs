@@ -1,9 +1,6 @@
-using System.Text;
-using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Conversations;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.AI.Resonance.Application;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Neurons;
 using Microsoft.Extensions.Logging;

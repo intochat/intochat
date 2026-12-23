@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
-using IntoChat.Host.Execution;
 using IntoChat.Modules.AI.Agents.Context;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
@@ -31,17 +30,22 @@ internal sealed partial class AgentTurnLoop(
 
     public static string AgentName(string conversation) => AgentTurnHelpers.AgentName(conversation);
 
-    public IAsyncEnumerable<AgentTurnEvent> Run(TurnPlan plan, CancellationToken ct = default)
-        => Run(plan, resonanceProvider: null, ct);
+    public Task ExecuteAsync(TurnPlan plan, ITurnSink sink, CancellationToken ct = default)
+        => ExecuteAsync(plan, sink, resonanceProvider: null, ct);
 
-    public async IAsyncEnumerable<AgentTurnEvent> Run(
-        TurnPlan plan, ResonanceContextProvider? resonanceProvider, [EnumeratorCancellation] CancellationToken ct = default)
+    public async Task ExecuteAsync(
+        TurnPlan plan, ITurnSink sink, ResonanceContextProvider? resonanceProvider, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(sink);
         using var turn = AgentTelemetry.Turn(plan.AgentName ?? AgentName(plan.Conversation), plan.Conversation, plan.RunId);
         var brain = BrainExtensions.BrainOf(plan.Conversation);
         var contexts = await AgentTurnWorkspaceReader.ReadContextsAsync(services, plan.Contexts, brain, readContext, _logger, ct).ConfigureAwait(false);
-        if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held) { yield return new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true); yield break; }
+        if (contexts.FirstOrDefault(IsTrustedInterrupt) is { } held)
+        {
+            await sink.EmitAsync(new AgentTurnEvent.TurnFailed(held.Text, Cancelled: true), ct).ConfigureAwait(false);
+            return;
+        }
 
         var edge = services.GetService<CallerAuthority>();
         var overrides = contexts.Where(static e => e.EffectiveTags.Contains(ContextTags.Inference)).Select(static e => InferenceOverride.Parse(e.Text)).OfType<InferenceOverride>().ToArray();
@@ -50,15 +54,26 @@ internal sealed partial class AgentTurnLoop(
         var (resolved, client, options, selectedDescriptor, effectivePlan, catalog, selection, settings) = await PrepareTurnSetupAsync(plan, brain, overrides, toolSurface, edge, ct).ConfigureAwait(false);
         var additionalTools = new List<AITool>(toolSurface.AllTools);
         AgentTurnOptionsBuilder.AttachDynamicTools(toolSurface, effectivePlan, resolved, options, additionalTools, edge, _logger);
-        yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
+        await sink.EmitAsync(new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor), ct).ConfigureAwait(false);
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct).ConfigureAwait(false);
         var (historyMessages, knowledgeMessages, inputMessage) = BuildTurnMessages(contexts, effectivePlan, toolSurface.ActiveTools, turn);
         var compactionBudget = BuildCompactionBudget(resolved, selectedDescriptor, effectivePlan, options, toolSurface.ActiveTools, knowledgeMessages);
         using var summarizerLease = await AgentTurnOptionsBuilder.TryResolveSummarizerAsync(catalog, effectivePlan.ScopeId, resolved, historyMessages, compactionBudget, _logger, ct).ConfigureAwait(false);
-        await foreach (var ev in ExecutePipelineAsync(
+        await ExecutePipelineAsync(
             client, catalog, effectivePlan, selection, settings, resolved, selectedDescriptor, compactionBudget,
             options, historyMessages, knowledgeMessages, inputMessage, toolSurface, additionalTools, edge,
-            turn, summarizerLease?.Client, resonanceProvider, ct)) { yield return ev; }
+            turn, summarizerLease?.Client, resonanceProvider, sink, ct).ConfigureAwait(false);
+    }
+
+    public IAsyncEnumerable<AgentTurnEvent> Run(TurnPlan plan, CancellationToken ct = default)
+        => Run(plan, resonanceProvider: null, ct);
+
+    public async IAsyncEnumerable<AgentTurnEvent> Run(
+        TurnPlan plan, ResonanceContextProvider? resonanceProvider, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var events = new List<AgentTurnEvent>();
+        await ExecuteAsync(plan, new DelegateTurnSink((ev, _) => { events.Add(ev); return ValueTask.CompletedTask; }), resonanceProvider, ct).ConfigureAwait(false);
+        foreach (var ev in events) { yield return ev; }
     }
 
     private async Task<(ResolvedModel Resolved, IChatClient? Client, ChatOptions Options, ModelDescriptor Descriptor, TurnPlan EffectivePlan, ModelCatalog Catalog, ModelSelection? Selection, InferenceOptions? Settings)> PrepareTurnSetupAsync(
@@ -115,28 +130,78 @@ internal sealed partial class AgentTurnLoop(
         return TurnCompactionFactory.CalculateBudget(resolved, descriptor, instructions, activeTools, knowledgeMessages);
     }
 
-    private async IAsyncEnumerable<AgentTurnEvent> ExecutePipelineAsync(
+    private async Task ExecutePipelineAsync(
         IChatClient primaryClient, ModelCatalog catalog, TurnPlan effectivePlan, ModelSelection? selection, InferenceOptions? settings,
         ResolvedModel activeResolved, ModelDescriptor activeDescriptor, TurnCompactionBudget activeBudget, ChatOptions initialOptions,
         IReadOnlyList<ChatMessage> historyMessages, IReadOnlyList<ChatMessage> knowledgeMessages, ChatMessage inputMessage,
         ActiveToolSurface toolSurface, List<AITool> additionalTools, CallerAuthority? edge, Activity? turn,
-        IChatClient? summarizerClient, ResonanceContextProvider? resonanceProvider, [EnumeratorCancellation] CancellationToken ct)
+        IChatClient? summarizerClient, ResonanceContextProvider? resonanceProvider, ITurnSink sink, CancellationToken ct)
     {
-        var channel = AgentTurnChannelPump.CreateChannel();
-        var writer = channel.Writer;
-        Task EmitAckAsync(AgentTurnEvent ev, CancellationToken token) => AgentTurnChannelPump.EmitAckAsync(writer, ev, token);
-        ValueTask EmitBufferedAsync(AgentTurnEvent ev, CancellationToken token) => AgentTurnChannelPump.EmitBufferedAsync(writer, ev, token);
+        Task EmitAckAsync(AgentTurnEvent ev, CancellationToken token) => sink.EmitAsync(ev, token).AsTask();
+        ValueTask EmitBufferedAsync(AgentTurnEvent ev, CancellationToken token) => sink.EmitAsync(ev, token);
         var provider = resonanceProvider ?? new ResonanceContextProvider(effectivePlan.ResonantPlaybookInstructions);
         provider.AttachToolSurface(toolSurface.RoutableTools, toolSurface.ActiveTools, additionalTools, effectivePlan.RequireApprovalForWrites);
         using var session = new TurnSession(
             effectivePlan, activeResolved, activeDescriptor, activeBudget, initialOptions, knowledgeMessages,
-            toolSurface, additionalTools, edge, SensitiveTelemetry, EmitAckAsync, ev => writer.TryWrite((ev, null)), _logger, services);
+            toolSurface, additionalTools, edge, SensitiveTelemetry, EmitAckAsync, ev => _ = sink.EmitAsync(ev, CancellationToken.None), _logger, services);
         var failoverClient = CreateFailoverClient(primaryClient, catalog, selection, settings, session);
         using var pipelineClient = BuildPipelineClient(failoverClient, session, provider, EmitBufferedAsync);
         var agent = BuildChatClientAgent(pipelineClient, effectivePlan, initialOptions, historyMessages, knowledgeMessages, toolSurface.ActiveTools, session.Budget, summarizerClient, provider);
-        using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var runTask = AgentTurnChannelPump.RunAgentTaskAsync(agent, inputMessage, effectivePlan.Streaming, provider, writer, EmitBufferedAsync, turn, runCts.Token);
-        await foreach (var ev in AgentTurnChannelPump.DrainChannelAsync(channel, runTask, runCts, _logger, ct)) { yield return ev; }
+
+        var modelStart = Stopwatch.GetTimestamp();
+        var firstTokenRecorded = false;
+        ValueTask EmitTextAsync(string? text, string? modelId)
+        {
+            if (string.IsNullOrEmpty(text) || modelId?.StartsWith("gi-system1:", StringComparison.Ordinal) == true) { return ValueTask.CompletedTask; }
+            if (!firstTokenRecorded) { firstTokenRecorded = true; AgentTelemetry.FirstToken(turn ?? Activity.Current, Stopwatch.GetElapsedTime(modelStart)); }
+            return sink.EmitAsync(new AgentTurnEvent.TextChunk(text), ct);
+        }
+
+        var agentSession = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
+        ChatResponse finalResponse;
+        if (!effectivePlan.Streaming)
+        {
+            var agentResponse = await agent.RunAsync([inputMessage], agentSession, options: null, ct).ConfigureAwait(false);
+            finalResponse = new ChatResponse([.. agentResponse.Messages]) { Usage = agentResponse.Usage };
+            await EmitTextAsync(StripToolCallMarkup(finalResponse.Text), finalResponse.ModelId).ConfigureAwait(false);
+        }
+        else
+        {
+            var updates = new List<AgentResponseUpdate>();
+            await foreach (var update in agent.RunStreamingAsync([inputMessage], agentSession, options: null, ct).ConfigureAwait(false))
+            {
+                updates.Add(update);
+                await EmitTextAsync(StripToolCallMarkup(update.Text), update.AsChatResponseUpdate().ModelId).ConfigureAwait(false);
+            }
+
+            finalResponse = updates.Select(static u => u.AsChatResponseUpdate()).ToChatResponse();
+        }
+
+        ct.ThrowIfCancellationRequested();
+        if (finalResponse.Messages.Count == 0) { throw new InvalidOperationException("The provider returned no messages."); }
+        if (finalResponse.Messages.LastOrDefault()?.Contents.OfType<FunctionCallContent>().Any() == true)
+        {
+            finalResponse.Messages.Add(new ChatMessage(ChatRole.Assistant, "[Reached step budget for this turn; send 'continue' to resume from current progress.]"));
+        }
+
+        var usage = finalResponse.Usage;
+        await sink.EmitAsync(new AgentTurnEvent.Completed(
+            [.. finalResponse.Messages.Select(InferenceMapping.FromChatMessage)],
+            usage is null ? null : new(usage.InputTokenCount, usage.OutputTokenCount, usage.TotalTokenCount))
+        { GiReceipt = provider.CurrentReceipt }, ct).ConfigureAwait(false);
+        await sink.EmitAsync(new AgentTurnEvent.Finished(), ct).ConfigureAwait(false);
+    }
+
+    internal static string StripToolCallMarkup(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("<tool_call", StringComparison.OrdinalIgnoreCase)) { return text ?? string.Empty; }
+        var pattern = "<tool_call\\b[^>]*>[\\s\\S]*?(?:</" + "tool_call>|$)";
+        return System.Text.RegularExpressions.Regex.Replace(text, pattern, string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+    }
+
+    private sealed class DelegateTurnSink(Func<AgentTurnEvent, CancellationToken, ValueTask> onEvent) : ITurnSink
+    {
+        public ValueTask EmitAsync(AgentTurnEvent ev, CancellationToken ct) => onEvent(ev, ct);
     }
 
     private DeviceFailoverChatClient CreateFailoverClient(
