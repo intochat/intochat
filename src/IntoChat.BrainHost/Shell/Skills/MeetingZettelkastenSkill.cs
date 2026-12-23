@@ -55,7 +55,7 @@ internal static class MeetingZettelkastenSkill
         using DigitalBrain;
         using IntoChat.Chat;
         using IntoChat.Graph;
-        using IntoChat.Modules.AI.Orchestration;
+        using IntoChat.Jobs;
         using IntoChat.Modules.AI.Resonance;
 
         await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))

@@ -56,7 +56,22 @@ public sealed partial class AspireApp : Screen<AspireAppState>
 
     public new AspireAppState State => base.State;
     public View Render() => Preview(State);
-    protected override View Render(AspireAppState state) => new(".NET Aspire", AspireAppView.RenderShell(state, null));
+    protected override View Render(AspireAppState state) => new(".NET Aspire", AspireAppView.RenderShell(state, state.LastRejection));
+
+    private async Task<bool> ApplyDecisionAsync(Decision<AspireAppState> decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.IsRefused)
+        {
+            await PublishEphemeral(decision.Rejection).ConfigureAwait(true);
+            await Show(State with { LastRejection = decision.Rejection }).ConfigureAwait(true);
+            return false;
+        }
+
+        var next = decision.Next with { LastRejection = null };
+        await (decision.Events.Count > 0 ? Save(next, decision.Events) : Show(next)).ConfigureAwait(true);
+        return true;
+    }
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -78,12 +93,12 @@ public sealed partial class AspireApp : Screen<AspireAppState>
             return;
         }
 
-        _ = await Apply(basis.ApplyOpen(requestedSection, request.TraceId, request.Input, request.BaseUrl));
+        _ = await ApplyDecisionAsync(basis.ApplyOpen(requestedSection, request.TraceId, request.Input, request.BaseUrl));
     }
 
-    [On] public Task SelectSection(AspireSelectSection request) => Apply(State.SelectSection((request ?? throw new ArgumentNullException(nameof(request))).Section));
-    [On] public Task FocusTrace(AspireFocusTrace request) => Apply(State.FocusTrace((request ?? throw new ArgumentNullException(nameof(request))).TraceId));
-    [On] public Task Connect(AspireConnect request) => Apply(State.ConnectEndpoint((request ?? throw new ArgumentNullException(nameof(request))).BaseUrl ?? request.Value));
+    [On] public Task SelectSection(AspireSelectSection request) => ApplyDecisionAsync(State.SelectSection((request ?? throw new ArgumentNullException(nameof(request))).Section));
+    [On] public Task FocusTrace(AspireFocusTrace request) => ApplyDecisionAsync(State.FocusTrace((request ?? throw new ArgumentNullException(nameof(request))).TraceId));
+    [On] public Task Connect(AspireConnect request) => ApplyDecisionAsync(State.ConnectEndpoint((request ?? throw new ArgumentNullException(nameof(request))).BaseUrl ?? request.Value));
     [On] public Task ToggleConnect(AspireToggleConnect request) { ArgumentNullException.ThrowIfNull(request); return Store(State.ToggleConnectBar()); }
 
     [On]

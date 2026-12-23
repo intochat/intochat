@@ -69,7 +69,7 @@ internal static class AiLocalRuntimeSubpage
             ["Active local model", state.DefaultModel], ["Reasoning effort", "Medium · Local execution"],
         ];
         return new SettingsPageModel("detail-local-server", heading, "Ollama Local Server · Zero-telemetry local inference endpoint.",
-            [new SettingsGroupModel("details", "AI / local-server", [new("details:table", heading, Custom: new SettingsCustomField(_ => Table(heading, ["Property", "Value"], rows)))])],
+            [new SettingsGroupModel("details", "AI / local-server", [new("details:table", heading, Custom: new SettingsCustomField(_ => new DataTable(heading, ["Property", "Value"], rows)))])],
             BackLabel: "Back to AI", Back: _ => Sends(new SettingsGoBack()));
     }
 
@@ -85,7 +85,7 @@ internal static class AiLocalRuntimeSubpage
             $"models:catalog:{card.Id.Value}",
             card.Name,
             detail,
-            Control: _ => HStack(Space.Xs)[StatusPill(fitKind, fitLabel), StatusPill(InstallStatusKind(installState), statusLabel)].ToNode(),
+            Control: _ => HStack(Space.Xs, StatusPill(fitKind, fitLabel), StatusPill(InstallStatusKind(installState), statusLabel)),
             Below: _ => BuildCatalogCardBelow(card, fit, installState, activeInstall));
     }
 
@@ -98,7 +98,7 @@ internal static class AiLocalRuntimeSubpage
         }
 
         var ratio = Math.Clamp(activeInstall.Percent / 100d, 0d, 1d);
-        return VStack(Space.Xs)[new Progress(card.Name, ratio, FormatInstallStatus(activeInstall)), actions].ToNode();
+        return VStack(Space.Xs, new Progress(card.Name, ratio, FormatInstallStatus(activeInstall)), actions);
     }
 
     private static void AppendRemainingDeviceRows(

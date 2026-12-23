@@ -106,13 +106,7 @@ public static class KernelHost
                 _ = services.AddRuntimeApps();
                 configureServices?.Invoke(services, builder.Configuration);
             });
-        _ = builder.Services.AddSingleton<EmbeddedPostgresInfraProvider>();
         builder.Services.TryAddSingleton<IMeshSettingsPort, KernelMeshSettingsPort>();
-        if (!IntoChatOSNames.IsSovereignTopology(topology))
-        {
-            _ = builder.Services.AddSingleton<DockerInfraProvider>();
-            _ = builder.Services.AddSingleton<AspireInfraProvider>();
-        }
         builder.Services.AddIntoChatOSMcp(builder.Configuration);
 #if !INTOCHAT_OS_AOT
         if (IsOpenApiDocumentGeneration()) { AddOpenApiContract(builder.Services); }
@@ -134,6 +128,7 @@ public static class KernelHost
         {
             [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyLocal,
             [IntoChatOSNames.HomeKey] = home,
+            ["IntoChatOS:Storage:UseInMemory"] = "true",
             [IntoChatOSNames.ShellEnabledKey] = "false",
             [IntoChatOSNames.FrontEnabledKey] = "false",
             ["IntoChatOS:MasterKey"] = Convert.ToBase64String(new byte[32]),

@@ -21,12 +21,12 @@ internal static partial class SkillPackagerVerification
         int passed = 0, total = 0;
         foreach (var feature in features)
         {
-            var scenarios = SkillActivationPipeline.CountGherkinScenarios(feature.Content);
+            var scenarios = IntoChat.Apps.Skills.SkillSigningAndWeightCodec.CountGherkinScenarios(feature.Content);
             if (scenarios == 0) { errors.Add($"BDD feature '{feature.Path}' has no valid Scenario blocks."); continue; }
             if (canUseBridge && await TryVerifyBridgeAsync(bridge!, scripts, feature, scenarios, logger, errors, ct).ConfigureAwait(false) is { } res)
             { total += res.Total; passed += res.Passed; continue; }
             total += scenarios;
-            if (!SkillActivationPipeline.ValidateGherkinStructure(feature.Content, out var se))
+            if (!SkillPackagerHelpers.ValidateGherkinStructure(feature.Content, out var se))
             { errors.Add($"BDD feature '{feature.Path}' failed structural verification: {se}"); }
             else { passed += scenarios; }
         }

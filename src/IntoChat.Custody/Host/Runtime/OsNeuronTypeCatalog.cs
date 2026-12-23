@@ -68,7 +68,8 @@ public sealed class OsNeuronTypeCatalog
         _ = registry
             .AddResolver(OsRuntimeBridgeJsonContext.Default)
             .RegisterSignal<OsNeuronRpcInvokeSignal>()
-            .RegisterSignal<OsNeuronRpcReplySignal>();
+            .RegisterSignal<OsNeuronRpcReplySignal>()
+            .RegisterSignal<OsNeuronReminderSignal>();
 
         if (RuntimeProtocol.Json.TypeInfoResolver is { } protocolResolver)
         {

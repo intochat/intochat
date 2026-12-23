@@ -5,6 +5,7 @@ using IntoChat.Invocation;
 using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Flutter.Views;
+using IntoChat.Rules;
 using IntoChat.Units;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -64,6 +65,14 @@ internal static partial class AppsEndpoints
             return TypedResults.Accepted(location, new AppRequestAcceptedResponse(id.ToString()));
         }
         catch (KeyNotFoundException)
+        {
+            if (await ForwardScreenRequest(brain, scope, name, operation, input, hostedApps, resolver, neurons, ct, log))
+            {
+                return TypedResults.Accepted(location, new AppRequestAcceptedResponse(Guid.NewGuid().ToString("N")));
+            }
+            throw;
+        }
+        catch (RuleViolationException error) when (error.Rejected.Rules.Contains("apps.exists", StringComparer.Ordinal))
         {
             if (await ForwardScreenRequest(brain, scope, name, operation, input, hostedApps, resolver, neurons, ct, log))
             {

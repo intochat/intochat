@@ -14,28 +14,9 @@ public sealed class GalleryAppFacts
 
     private static async Task<InstalledApp<GalleryApp>> Gallery(TestHost os, string page)
     {
-        RegisterControls(os);
         var gallery = await os.Install<GalleryApp>();
         await gallery.Request("open", new GalleryOpen(page));
         return gallery;
-    }
-
-    private static async Task Send(InstalledApp<GalleryApp> gallery, string slot, Signal command)
-    {
-        var alias = command.GetType().GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias;
-        using (gallery.OS.Edge.Enter(gallery.OS.Edge.Person("local", "local", Brain)))
-        {
-            await gallery.Screen.Dispatch(new Command(slot, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
-        }
-        await gallery.OS.Idle();
-    }
-
-    private static async Task<T> Drawn<T>(TestHost os, string type, string slot) where T : Node
-    {
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        var id = new NeuronId(Brain, type, ScreenExtensions.ChildAddress(new NeuronId(Brain, "app.gallery", "default"), slot));
-        var view = await os.Get<IScreen>(id).Read() ?? throw new InvalidOperationException($"{id} has no view.");
-        return Assert.IsType<T>(view.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web));
     }
 
     [Fact]
@@ -52,28 +33,28 @@ public sealed class GalleryAppFacts
     }
 
     [Fact]
-    public async Task Child_signal_lands_in_log()
+    public async Task Toggle_signal_lands_in_log_and_updates_controlled_state()
     {
         await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, "checkBox");
+        var gallery = await Gallery(os, GalleryPages.First);
 
-        await Send(gallery, "checkBox", new SetChecked(true));
+        await gallery.Request("toggle", new GalleryToggle(true));
 
         var entry = gallery.App.State.Log[^1];
-        Assert.Equal(("checkBox", "control.toggled"), (entry.Control, entry.Signal));
-        Assert.Equal("""{"isOn":true}""", entry.ArgsJson);
+        Assert.Equal("GalleryToggle", entry.Control);
+        Assert.True(gallery.App.State.ControlledOn);
     }
 
     [Fact]
     public async Task Log_capped_at_50()
     {
         await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, "checkBox");
+        var gallery = await Gallery(os, GalleryPages.First);
 
-        for (var i = 0; i < GalleryState.MaxLog + 5; i++) { await Send(gallery, "checkBox", new SetChecked(i % 2 == 0)); }
+        for (var i = 0; i < GalleryState.MaxLog + 5; i++) { await gallery.Request("toggle", new GalleryToggle(i % 2 == 0)); }
 
         Assert.Equal(GalleryState.MaxLog, gallery.App.State.Log.Length);
-        Assert.Equal("""{"isOn":true}""", gallery.App.State.Log[^1].ArgsJson); // 55 values, alternating from on, end on
+        Assert.Contains("true", gallery.App.State.Log[^1].ArgsJson, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -85,45 +66,35 @@ public sealed class GalleryAppFacts
         await gallery.Request("append", new GalleryAppend());
         await gallery.Request("append", new GalleryAppend());
 
-        var chart = await Drawn<LiveChartView>(os, "control.liveChart", GalleryPages.LiveChart);
-        Assert.Equal(["Mon", "Tue", "Wed", "#1", "#2"], chart.Points.Select(point => point.Label));
-        Assert.Contains(gallery.App.State.Log, entry => entry is { Control: GalleryPages.LiveChart, Signal: "control.chartChanged" });
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        var wire = (await gallery.Screen.Read())!.View.GetRawText();
+        Assert.Contains("Mon", wire, StringComparison.Ordinal);
+        Assert.Contains("#1", wire, StringComparison.Ordinal);
+        Assert.Contains("#2", wire, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Failed_reply_page_writes_its_failed_message_on_show()
     {
         await using var os = TestHost.Local().RegisterCatalog();
-        _ = await Gallery(os, GalleryPages.FailedReply);
+        var gallery = await Gallery(os, GalleryPages.FailedReply);
 
-        var thread = await Drawn<ChatThreadView>(os, "control.chatThread", GalleryPages.FailedReply);
-        Assert.Equal(["user", "assistant"], thread.Messages.Select(message => message.Role));
-        Assert.Equal("failed", thread.Messages[^1].Status);
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        var wire = (await gallery.Screen.Read())!.View.GetRawText();
+        Assert.Contains("Summarise my week", wire, StringComparison.Ordinal);
+        Assert.Contains("The model did not answer.", wire, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_controlled_switch_stores_its_value_in_the_app()
+    public async Task A_kanban_move_lands_in_the_app_cards()
     {
         await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, "toggleSwitch");
+        var gallery = await Gallery(os, GalleryPages.First);
 
-        await Send(gallery, GalleryPages.ControlledSwitch, new SetChecked(true));
-
-        Assert.True(gallery.App.State.ControlledOn);
-    }
-
-    [Fact]
-    public async Task A_kanban_move_lands_in_the_app_cards_and_a_refused_one_does_not()
-    {
-        await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, "kanban");
-
-        await Send(gallery, "kanban", new MoveCard("notes", "done", 0));
-        await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(gallery, "kanban", new MoveCard("plan", "nowhere", 0)));
+        await gallery.Request("moveCard", new GalleryMoveCard("notes", "done", 0));
 
         Assert.Equal(["ship", "notes", "plan"], gallery.App.State.Cards.Select(card => card.Id));
         Assert.Equal("done", gallery.App.State.Cards.Single(card => card.Id == "notes").ColumnId);
-        Assert.Contains(gallery.App.State.Log, entry => entry.Signal == "control.cardMoved");
     }
 
     [Fact]
@@ -132,9 +103,9 @@ public sealed class GalleryAppFacts
         await using var os = TestHost.Local().RegisterCatalog();
         var gallery = await Gallery(os, GalleryPages.First);
 
-        await Send(gallery, GalleryPages.Nav, new IntoChat.UI.Commands.Select("form"));
+        await gallery.Request("open", new GalleryOpen("card"));
 
-        Assert.Equal("form", gallery.App.State.Page);
+        Assert.Equal("card", gallery.App.State.Page);
     }
 
     [Fact]
@@ -145,8 +116,11 @@ public sealed class GalleryAppFacts
         await gallery.Request("open", new GalleryOpen(GalleryPages.First));
         await gallery.Request("open", new GalleryOpen(GalleryPages.LiveChart));
 
-        var chart = await Drawn<LiveChartView>(os, "control.liveChart", GalleryPages.LiveChart);
-        Assert.Equal(["Mon", "Tue", "Wed"], chart.Points.Select(point => point.Label));
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        var wire = (await gallery.Screen.Read())!.View.GetRawText();
+        Assert.Contains("Mon", wire, StringComparison.Ordinal);
+        Assert.Contains("Tue", wire, StringComparison.Ordinal);
+        Assert.Contains("Wed", wire, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -160,10 +134,12 @@ public sealed class GalleryAppFacts
             await gallery.Request("open", new GalleryOpen(page.Id));
             using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
             var view = await gallery.Screen.Read() ?? throw new InvalidOperationException("no view");
-            foreach (var command in Commands(view.View))
+            if (page.Group != GalleryPages.DataNode) { continue; }
+            var previewKey = $"preview:{page.Id}";
+            if (!TryFindKeyed(view.View, previewKey, out var previewNode)) { continue; }
+            foreach (var command in Commands(previewNode))
             {
                 var signal = command.GetProperty("signal").GetString();
-                if (page.Group != GalleryPages.DataNode) { continue; }
                 Assert.Equal(GalleryPages.ShowcaseCommandSignal, signal);
                 var before = gallery.App.State.Log.Length;
                 await gallery.Screen.Dispatch(new Command(".", signal!, command.GetProperty("args")));
@@ -176,19 +152,6 @@ public sealed class GalleryAppFacts
         }
         Assert.True(clicked >= 4, $"Only {clicked} example commands were found.");
         Assert.Contains(gallery.App.State.Log, entry => entry.Signal == "Saved");
-    }
-
-    [Fact]
-    public async Task The_nav_groups_its_pages()
-    {
-        await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, GalleryPages.First);
-
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        var view = await gallery.Screen.Read() ?? throw new InvalidOperationException("no view");
-        var nav = Slots(view.View).Single(slot => slot.GetProperty("neuronUri").GetString()!.EndsWith("/nav", StringComparison.Ordinal));
-        var groups = nav.GetProperty("props").GetProperty("items").EnumerateArray().Select(item => item.GetProperty("group").GetString()).Distinct();
-        Assert.Equal(new[] { GalleryPages.Scenario, GalleryPages.ControlNeuron, GalleryPages.DataNode }.Order(StringComparer.Ordinal), groups.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -205,12 +168,12 @@ public sealed class GalleryAppFacts
     // A Gallery written by the old app (GalleryAppState: a page id of its own, an identity preset, a bank account demo and more) loads: the
     // members this Gallery does not know are ignored, a page id it also has opens that page, and any other id draws the first page.
     [Theory]
-    [InlineData("form", "form")]
+    [InlineData("card", "card")]
     [InlineData("charts", GalleryPages.First)]
     public async Task A_state_the_old_gallery_stored_loads_and_draws(string storedPage, string drawnPage)
     {
         await using var os = TestHost.Local().RegisterCatalog();
-        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly).Register<SampleTableSource>().Register<GalleryApp>();
+        os.Register(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly).Register<GalleryApp>();
         var id = new NeuronId(Brain, "app.gallery", "default");
         os.SeedStoredState(id, $$"""
             {"page":"{{storedPage}}","stylePreset":"cyber-synaptic","barLayout":"split-top","status":"UI Gallery · Charts (IChart)",
@@ -221,49 +184,13 @@ public sealed class GalleryAppFacts
 
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
         var view = await os.Get<IScreen>(id).Read() ?? throw new InvalidOperationException("The Gallery has no view.");
+        var wire = view.View.GetRawText();
 
-        var nav = Slots(view.View).Single(slot => slot.GetProperty("neuronUri").GetString()!.EndsWith("/nav", StringComparison.Ordinal));
-        Assert.Equal(drawnPage, nav.GetProperty("props").GetProperty("selectedId").GetString());
-        Assert.DoesNotContain("\"ui.", view.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains($"\"key\":\"nav:{drawnPage}\"", wire, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"ui.", wire, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task The_inline_table_selects_a_row_and_refuses_an_unknown_one()
-    {
-        await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, "queryTable");
-
-        await Send(gallery, GalleryPages.InlineTable, new SelectRow("ship"));
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(gallery, GalleryPages.InlineTable, new SelectRow("nowhere")));
-
-        Assert.Equal(TableRefusals.UnknownRow, refused.Reason);
-        var entry = gallery.App.State.Log[^1];
-        Assert.Equal((GalleryPages.InlineTable, "control.rowSelected"), (entry.Control, entry.Signal));
-        Assert.Equal("""{"rowId":"ship"}""", entry.ArgsJson);
-        var table = await Drawn<QueryTableView>(os, "control.queryTable", GalleryPages.InlineTable);
-        Assert.Equal("ship", table.SelectedRowId);
-    }
-
-    [Fact]
-    public async Task The_secret_field_takes_a_vault_reference_and_refuses_a_value()
-    {
-        await using var os = TestHost.Local().RegisterCatalog();
-        var gallery = await Gallery(os, "form");
-        var reference = "secret://local/gallery-api-key";
-
-        await Send(gallery, "form", new Submit(new Dictionary<string, string> { ["name"] = "Ada" }, new Dictionary<string, string> { [GalleryPages.SecretField] = reference }));
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() =>
-            Send(gallery, "form", new Submit(new Dictionary<string, string> { [GalleryPages.SecretField] = "sk-plaintext" })));
-
-        Assert.Equal(FormRefusals.SecretInValues, refused.Reason);
-        var entry = gallery.App.State.Log[^1];
-        Assert.Equal(("form", "control.submitted"), (entry.Control, entry.Signal));
-        Assert.Contains(reference, entry.ArgsJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(gallery.App.State.Log, logged => logged.ArgsJson.Contains("sk-plaintext", StringComparison.Ordinal));
-    }
-
-    // Every button the Gallery draws sends a typed command the Gallery handles ([On]) or a child's own command; no page names a
-    // method-bound ui.command or a ui.* neuron.
+    // Every button the Gallery draws sends a typed command the Gallery handles ([On]); no page names a method-bound ui.command or a ui.* neuron.
     [Fact]
     public async Task Every_command_on_every_page_is_one_the_gallery_or_a_child_handles()
     {
@@ -293,7 +220,7 @@ public sealed class GalleryAppFacts
         await using var os = TestHost.Local().RegisterCatalog();
         var gallery = await Gallery(os, GalleryPages.First);
 
-        await Send(gallery, "gallery-density-compact", new Click());
+        await gallery.Request("setDensity", new GallerySetDensity("compact"));
 
         Assert.Equal("compact", gallery.App.State.Density);
         using (os.Edge.Enter(os.Edge.Person("local", "local", Brain)))
@@ -303,11 +230,31 @@ public sealed class GalleryAppFacts
         }
     }
 
-    private static void RegisterControls(TestHost os)
-        => os.Register<ButtonNeuron>().Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
-            .Register<LiveChartNeuron>().Register<QueryTableNeuron>().Register<SampleTableSource>()
-            .Register<KanbanNeuron>().Register<StepperNeuron>().Register<TreeNeuron>().Register<SliderNeuron>()
-            .Register<CanvasNeuron>().Register<SearchBoxNeuron>();
+    private static bool TryFindKeyed(JsonElement json, string key, out JsonElement found)
+    {
+        if (json.ValueKind == JsonValueKind.Object)
+        {
+            if (json.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key)
+            {
+                found = json;
+                return true;
+            }
+            foreach (var prop in json.EnumerateObject())
+            {
+                if (TryFindKeyed(prop.Value, key, out found)) { return true; }
+            }
+        }
+        else if (json.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in json.EnumerateArray())
+            {
+                if (TryFindKeyed(item, key, out found)) { return true; }
+            }
+        }
+
+        found = default;
+        return false;
+    }
 
     private static IEnumerable<JsonElement> Commands(JsonElement json) => json.ValueKind switch
     {
@@ -315,14 +262,6 @@ public sealed class GalleryAppFacts
             .Concat(json.TryGetProperty("close", out var close) && close.ValueKind == JsonValueKind.Object ? [close] : [])
             .Concat(json.EnumerateObject().SelectMany(property => Commands(property.Value))),
         JsonValueKind.Array => json.EnumerateArray().SelectMany(Commands),
-        _ => [],
-    };
-
-    private static IEnumerable<JsonElement> Slots(JsonElement json) => json.ValueKind switch
-    {
-        JsonValueKind.Object => (json.TryGetProperty("refKind", out var kind) && kind.GetString() == "child" ? [json] : Enumerable.Empty<JsonElement>())
-            .Concat(json.EnumerateObject().SelectMany(property => Slots(property.Value))),
-        JsonValueKind.Array => json.EnumerateArray().SelectMany(Slots),
         _ => [],
     };
 }

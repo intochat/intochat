@@ -1,4 +1,5 @@
 using IntoChat.Kernel.Sandbox;
+using IntoChat.Release.Hosting;
 
 namespace IntoChat.Tests.Unit.Sandbox;
 

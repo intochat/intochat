@@ -16,12 +16,12 @@ internal sealed class TavilySearch(HttpClient client, Func<CancellationToken, Ta
         {
             throw new InvalidOperationException("Tavily needs an API key: Settings → API keys → Tavily.");
         }
-        using var request = ConnectorHttp.Request(
+        using var request = WebSearchHttp.Request(
             HttpMethod.Post,
             Endpoint,
-            ConnectorHttp.JsonBody(new TavilyRequest(query, count), WebAotJsonContext.Default.TavilyRequest),
+            WebSearchHttp.JsonBody(new TavilyRequest(query, count), WebAotJsonContext.Default.TavilyRequest),
             bearer: key.Trim());
-        var payload = await ConnectorHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.TavilyResponse, ct).ConfigureAwait(false);
+        var payload = await WebSearchHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.TavilyResponse, ct).ConfigureAwait(false);
         return payload?.Results is { Length: > 0 } items
             ? SearchResults.Normalize(items.Select(static r => (r.Title, r.Url, r.Content)), count)
             : [];

@@ -425,9 +425,7 @@ class ApplicationFixture {
   }
 
   Future<void> openCompute() async {
-    await tester.tap(find.byKey(const ValueKey('os-bar-compute')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('popover-tokens-open-compute')));
+    await appState.activateAction(const {'kind': 'tool', 'name': 'compute'});
     await tester.pumpAndSettle();
   }
 

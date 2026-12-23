@@ -23,7 +23,6 @@ internal sealed class AppPackageCompiler
         global using System.Threading;
         global using System.Threading.Tasks;
         global using DigitalBrain;
-        global using WeightedSynapse = DigitalBrain.Engine.WeightedSynapse;
         global using IntoChat;
         global using IntoChat.Rules;
         global using IntoChat.Time;
@@ -33,7 +32,10 @@ internal sealed class AppPackageCompiler
         global using IntoChat.Modules.AI.Memory;
         global using IntoChat.Modules.Apps;
         global using IntoChat.Modules.Apps.Scripts;
+        global using IntoChat.Modules.Apps.Signals;
         global using IntoChat.Modules.Behaviors;
+        global using IntoChat.Modules.Flutter;
+        global using IntoChat.Modules.Flutter.Views;
         global using IntoChat.Chat;
         global using IntoChat.Modules.Google.Gmail;
         global using IntoChat.Modules.Linear;

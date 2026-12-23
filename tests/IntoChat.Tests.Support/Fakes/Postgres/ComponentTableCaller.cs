@@ -5,14 +5,14 @@ using IntoChat.Modules.Postgres.Tables;
 
 namespace IntoChat.Tests.Support.Fakes.Postgres;
 
-[DefaultNeuronType("test.component-table-caller")]
+[DefaultNeuronType("app.customer-researcher")]
 public interface IComponentTableCaller
 {
     Task<string> DefineAndUpsert(string tableKey, string id, string title);
     Task<string?> ReadTitle(string tableKey, string id);
 }
 
-[Neuron("test.component-table-caller")]
+[Neuron("app.customer-researcher")]
 public sealed class ComponentTableCallerNeuron : Neuron, IComponentTableCaller
 {
     private static readonly TableDefinition Schema = new(

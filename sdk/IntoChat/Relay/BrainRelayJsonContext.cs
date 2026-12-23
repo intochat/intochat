@@ -18,7 +18,7 @@ public sealed record RemoteInvocationResponse(
     string? ErrorType = null,
     string? ErrorMessage = null);
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, Converters = [typeof(BrainIdJsonConverter), typeof(NeuronIdJsonConverter)])]
 [JsonSerializable(typeof(BrainEnvelope))]
 [JsonSerializable(typeof(BrainPublicKeys))]
 [JsonSerializable(typeof(FriendCodeBundle))]

@@ -1,3 +1,5 @@
+import '../../../core/ui_text_helpers.dart';
+
 enum ChartState { loading, ready, empty, error }
 
 enum ChartKind { columns, line, area, pie }
@@ -35,11 +37,12 @@ class ChartData {
 
   bool get compares => compare != null;
 
-  String? change(int i) {
+  ({bool isSame, String text})? changeDelta(int i) {
     final b = compare?[i];
     if (b == null || b == 0) return null;
     final pct = ((points[i].value - b) / b * 100).round();
-    return pct == 0 ? 'same' : '${pct > 0 ? '+' : '−'}${pct.abs()}%';
+    if (pct == 0) return (isSame: true, text: 'same');
+    return (isSame: false, text: '${pct > 0 ? '+' : '−'}${pct.abs()}%');
   }
 
   final String from;
@@ -48,13 +51,7 @@ class ChartData {
   final String emptyText;
   final String errorText;
 
-  String full(double v) {
-    final s = v.round().toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (_) => ',',
-    );
-    return '$prefix$s';
-  }
+  String full(double v) => '$prefix${formatWholeNumberWithCommas(v)}';
 
   String compact(double v) {
     if (v >= 1e6) {

@@ -20,6 +20,15 @@ public sealed record GalleryClearLog : Signal;
 [Signal("gallery.setDensity")]
 public sealed record GallerySetDensity(string Density = "comfortable") : Signal;
 
+[Signal("gallery.toggle")]
+public sealed record GalleryToggle(bool? IsOn = null) : Signal;
+
+[Signal("gallery.select-model")]
+public sealed record GallerySelectModel(string? Id = null) : Signal;
+
+[Signal("gallery.move-card")]
+public sealed record GalleryMoveCard(string CardId = "", string ColumnId = "", int Index = 0) : Signal;
+
 public sealed record GalleryEvent(string Control, string Signal, string ArgsJson, DateTimeOffset At);
 
 public sealed record GalleryState

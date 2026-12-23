@@ -40,17 +40,19 @@ public sealed partial class ConnectionsConnectHelper
     }
 
     internal static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> HandleSubmittedAsync(
-        ConnectionsSettingsDomain domain, SettingsTurn turn, SettingsAppState state, string form, Submitted submitted, IConnectionCommands? commands, IConnectionSecretBinder? binder)
+        ConnectionsSettingsDomain domain, SettingsTurn turn, SettingsAppState state, string form,
+        IReadOnlyDictionary<string, string>? values, IReadOnlyDictionary<string, string>? secretRefs,
+        IConnectionCommands? commands, IConnectionSecretBinder? binder)
     {
-        string? Value(string field) => submitted.Values.TryGetValue(field, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+        string? Value(string field) => values is not null && values.TryGetValue(field, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
         var managed = state.Connections.ManagedControls ?? SettingsRules.ManagedControls((await turn.TryReadUserSettingsAsync())?.Variables);
         if (managed.Contains(form, StringComparer.Ordinal)) { return (state, SettingsActionResult.Refused(SettingsRules.ManagedRejection(form))); }
 
         return form switch
         {
-            SettingsControls.GitHubPat => await ConnectGitHubAsync(domain, turn, state, Value("Repository"), Value("ConnectionSlug"), submitted.SecretRefs, commands, binder),
-            SettingsControls.MunclyConnect => await ConnectMunclyAsync(domain, turn, state, Value("Url"), submitted.SecretRefs, commands, binder),
-            SettingsControls.McpAddForm => await ConnectAsync(domain, turn, state, "mcp", Value("name"), "bearer-token", Value("url"), submitted.SecretRefs?.GetValueOrDefault("token"), commands, binder),
+            SettingsControls.GitHubPat => await ConnectGitHubAsync(domain, turn, state, Value("Repository"), Value("ConnectionSlug"), secretRefs, commands, binder),
+            SettingsControls.MunclyConnect => await ConnectMunclyAsync(domain, turn, state, Value("Url"), secretRefs, commands, binder),
+            SettingsControls.McpAddForm => await ConnectAsync(domain, turn, state, "mcp", Value("name"), "bearer-token", Value("url"), secretRefs?.GetValueOrDefault("token"), commands, binder),
             _ => (state, new SettingsActionResult(state.Status)),
         };
     }

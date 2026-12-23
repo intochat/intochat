@@ -94,7 +94,7 @@ void main() {
 
         final container = tester.widget<Container>(bubbleFinder);
         final decoration = container.decoration! as BoxDecoration;
-        expect(decoration.color, const Color(0xFF2A2A2C));
+        expect(decoration.color, UiColors.intochatDark.surface);
 
         final text = tester.widget<Text>(find.text('Dark mode check'));
         expect(text.style?.color, const Color(0xFFFFFFFF));

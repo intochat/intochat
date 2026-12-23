@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Brains;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
@@ -146,8 +147,8 @@ internal sealed class ConversationSupport(
 
     public Task<(ConversationState? NextState, ConversationEntry Entry, UserMessagePosted? Signal, string? Activity)> PrepareUserMessageAsync(
         ConversationState state, ConversationId convId, string author, bool isSameBrain, BrainId callerBrain,
-        string text, AttachmentRef[]? attachments, string? clientMessageId, EntryId? replyTo, int maxSayChars, ModelId? model = null)
-        => Prep.PrepareUserMessageAsync(state, convId, author, isSameBrain, callerBrain, text, attachments, clientMessageId, replyTo, maxSayChars, model);
+        string text, AttachmentRef[]? attachments, string? clientMessageId, EntryId? replyTo, int maxSayChars, ModelId? model = null, LoggedEntry[]? dedupLog = null)
+        => Prep.PrepareUserMessageAsync(state, convId, author, isSameBrain, callerBrain, text, attachments, clientMessageId, replyTo, maxSayChars, model, dedupLog);
 
     public (ConversationState NextState, ConversationEntry Entry, AssistantReplyPosted? Signal) PrepareAssistantReply(
         ConversationState state, ConversationId convId, string replyId, EntryId entryId, string agentHandle,

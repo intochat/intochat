@@ -9,6 +9,7 @@ using IntoChat.Host.Orleans;
 using IntoChat.Testing.Orleans;
 using IntoChat.Testing;
 using IntoChat.Host.Configuration;
+using IntoChat.Host.Machine;
 using IntoChat.Kernel;
 using IntoChat.Runtime.Hosting;
 using IntoChat.Kernel.Sandbox;
@@ -42,10 +43,10 @@ public sealed class SandboxEndToEndIntegrationFacts
         const string behaviorCode = """
             using IntoChat.Modules.AI.Memory;
 
-            var memory = Brain.Get<IMemory>();
+            var memory = Brain.Get<IBrainMemory>();
             await foreach (var ev in Brain.On<MemoryCaptureRequested>(ct: ct))
             {
-                await memory.CaptureEpisode(ev.Signal.Agent, ev.Signal.Summary, importance: 8);
+                await memory.RememberFactOrRule(ev.Signal.Agent, ev.Signal.Summary, "fact", importance: 8, ct: ct);
             }
 
             [Signal("memory.capture.requested")]
@@ -58,7 +59,7 @@ public sealed class SandboxEndToEndIntegrationFacts
         var grant = Grant.Tuple(
             $"brain:{harness.Scope}",
             "app:script.memory-capture",
-            $"ai.memory/{harness.Scope}/*",
+            $"{IBrainMemory.NeuronType}/{harness.Scope}/*",
             GrantRelations.Run) with
         { Id = "grant-memory-capture-e2e" };
 
@@ -89,17 +90,17 @@ public sealed class SandboxEndToEndIntegrationFacts
             Assert.Null(dispatch.Error);
 
             var edge = harness.KernelServices.GetRequiredService<CallerAuthority>();
-            MemorySnapshot snapshot;
+            BrainMemoryHit[] hits;
             using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(harness.Scope))))
             {
-                var memory = SiloNeurons.Get<IMemory>(
+                var memory = SiloNeurons.Get<IBrainMemory>(
                     harness.KernelServices,
-                    new NeuronId(new BrainId(harness.Scope), "ai.memory", IMemory.DefaultKey));
-                snapshot = await memory.Read();
+                    new NeuronId(new BrainId(harness.Scope), IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
+                hits = await memory.SearchMemory("Captured in external sandbox", ct: Ct);
             }
 
-            var episode = Assert.Single(snapshot.Episodes, e => e.Agent == "e2e-behavior");
-            Assert.Equal("Captured in external sandbox", episode.Summary);
+            var fact = Assert.Single(hits, h => h.Title.Contains("e2e-behavior", StringComparison.Ordinal) || h.Snippet.Contains("Captured in external sandbox", StringComparison.Ordinal));
+            Assert.Contains("Captured in external sandbox", fact.Snippet, StringComparison.Ordinal);
         }
         finally
         {
@@ -114,10 +115,10 @@ public sealed class SandboxEndToEndIntegrationFacts
 
         var invokePayload = new
         {
-            contract = typeof(IMemory).FullName,
-            method = nameof(IMemory.Read),
-            slot = IMemory.DefaultKey,
-            argsJson = "[]",
+            contract = typeof(IBrainMemory).FullName,
+            method = nameof(IBrainMemory.SearchMemory),
+            slot = IBrainMemory.DefaultKey,
+            argsJson = "[\"test\"]",
         };
 
         // 1. Missing token -> 401 Unauthorized
@@ -152,7 +153,7 @@ public sealed class SandboxEndToEndIntegrationFacts
         var grant = Grant.Tuple(
             $"brain:{harness.Scope}",
             "app:granted-reader",
-            $"ai.memory/{harness.Scope}/*",
+            $"{IBrainMemory.NeuronType}/{harness.Scope}/*",
             GrantRelations.Run) with
         { Id = "grant-edge-memory-read" };
         using (var g = await harness.KernelClient.PostAsJsonAsync($"/brains/{harness.Scope}/grants", grant, Ct))
@@ -160,7 +161,7 @@ public sealed class SandboxEndToEndIntegrationFacts
             Assert.Equal(HttpStatusCode.OK, g.StatusCode);
         }
 
-        var grantedToken = tokens.IssueScoped(new BrainId(harness.Scope), "granted-reader", ["ai.memory"]);
+        var grantedToken = tokens.IssueScoped(new BrainId(harness.Scope), "granted-reader", [IBrainMemory.NeuronType]);
         using var allowedRequest = new HttpRequestMessage(HttpMethod.Post, "/edge/sandbox/invoke")
         {
             Content = JsonContent.Create(invokePayload),
@@ -199,12 +200,10 @@ public sealed class SandboxEndToEndIntegrationFacts
         const string behaviorCode = """
             using IntoChat.Modules.AI.Memory;
 
-            var memory = Brain.Get<IMemory>();
+            var memory = Brain.Get<IBrainMemory>();
             await foreach (var ev in Brain.On<MemoryGuardCheck>(ct: ct))
             {
-                var episode = await memory.CaptureEpisode($"rule-{ev.Signal.Tag}", $"pid={Environment.ProcessId}");
-                var snapshot = await memory.Read();
-                await memory.RememberFact($"count-{ev.Signal.Tag}", $"episodes={snapshot.Episodes.Length}");
+                _ = await memory.RememberFactOrRule($"count-{ev.Signal.Tag}", $"pid={Environment.ProcessId}", "fact", importance: 7, ct: ct);
             }
 
             [Signal("memory.guard.check")]
@@ -250,7 +249,7 @@ public sealed class SandboxEndToEndIntegrationFacts
             var memoryGrant = Grant.Tuple(
                 $"brain:{harness.Scope}",
                 "app:script.memory.guard",
-                $"ai.memory/{harness.Scope}/*",
+                $"{IBrainMemory.NeuronType}/{harness.Scope}/*",
                 GrantRelations.Run) with
             { Id = "grant-memory-guard-default" };
 
@@ -269,18 +268,18 @@ public sealed class SandboxEndToEndIntegrationFacts
             Assert.Null(granted.Error);
 
             var edge = harness.KernelServices.GetRequiredService<CallerAuthority>();
-            MemorySnapshot snapshot;
+            BrainMemoryHit[] hits;
             using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(harness.Scope))))
             {
-                var memory = SiloNeurons.Get<IMemory>(
+                var memory = SiloNeurons.Get<IBrainMemory>(
                     harness.KernelServices,
-                    new NeuronId(new BrainId(harness.Scope), "ai.memory", IMemory.DefaultKey));
-                snapshot = await memory.Read();
+                    new NeuronId(new BrainId(harness.Scope), IBrainMemory.NeuronType, IBrainMemory.DefaultKey));
+                hits = await memory.SearchMemory("count-m2", ct: Ct);
             }
 
-            var recorded = Assert.Single(snapshot.Episodes, e => e.Agent == "rule-m2");
-            Assert.DoesNotContain($"pid={Environment.ProcessId}", recorded.Summary, StringComparison.Ordinal);
-            Assert.Contains(snapshot.Facts, f => f.Subject == "count-m2" && f.Text.Contains("episodes=", StringComparison.Ordinal));
+            var recorded = Assert.Single(hits, h => h.Title.Contains("count-m2", StringComparison.Ordinal));
+            Assert.DoesNotContain($"pid={Environment.ProcessId}", recorded.Snippet, StringComparison.Ordinal);
+            Assert.Contains("pid=", recorded.Snippet, StringComparison.Ordinal);
 
             // 3. Revoke grant and verify AccessGate fails closed again
             using (var revoke = await harness.KernelClient.PostAsJsonAsync($"/brains/{harness.Scope}/grants/revoke", new { id = memoryGrant.Id }, Ct))

@@ -3,6 +3,7 @@ using IntoChat.Testing;
 using IntoChat.Modules.Time.Reminders;
 using IntoChat.Modules.Time.Reminders.Signals;
 using IntoChat.Modules.Time.Timers.Signals;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using ITimer = IntoChat.Modules.Time.Timers.ITimer;
 

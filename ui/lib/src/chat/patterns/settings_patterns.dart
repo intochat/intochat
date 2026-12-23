@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:intochat_os_flutter_shell/src/core/ui_text_helpers.dart';
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
@@ -254,7 +255,7 @@ class _InlineCodeSubtitle extends StatelessWidget {
       return Text(text, style: baseStyle);
     }
 
-    final parts = text.split('`');
+    final parts = splitInlineCodeSpans(text);
     final spans = <InlineSpan>[];
     for (var i = 0; i < parts.length; i++) {
       final segment = parts[i];

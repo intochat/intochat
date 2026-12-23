@@ -6,25 +6,56 @@ public sealed class TestCallerAmbient : ICallerAmbient, ICallerCarrier
 {
     private static readonly AsyncLocal<Caller?> Ambient = new();
     private static readonly AsyncLocal<bool> KernelActive = new();
+    private static readonly AsyncLocal<int> NeuronCallDepth = new();
 
     public static TestCallerAmbient Instance { get; } = new();
 
-    public Caller? Current => Ambient.Value;
+    public Caller? Current => Ambient.Value is { } caller && NeuronCallDepth.Value >= 2 && !caller.Inside
+        ? new Caller(caller.Actor, caller.Brain, caller.Conversation, caller.Via, inside: true, caller.Software, caller.RemoteVerified, caller.Standing, caller.Agency)
+        : Ambient.Value;
 
-    public bool IsKernelActive => KernelActive.Value;
+    public static IDisposable EnterNeuronInvocation()
+    {
+        var prior = NeuronCallDepth.Value;
+        NeuronCallDepth.Value = prior + 1;
+        return new Scope(() => NeuronCallDepth.Value = prior);
+    }
+
+    public bool IsKernelActive => KernelActive.Value && Current?.Actor is null or Actor.Kernel;
 
     public IDisposable Enter(Caller? caller)
     {
-        var previous = Ambient.Value;
+        var previousCaller = Ambient.Value;
+        var previousKernel = KernelActive.Value;
         Ambient.Value = caller;
-        return new Scope(() => Ambient.Value = previous);
+        if (caller is not null)
+        {
+            KernelActive.Value = caller.Actor is Actor.Kernel or Actor.Module or Actor.Scheduler;
+        }
+
+        return new Scope(() =>
+        {
+            Ambient.Value = previousCaller;
+            KernelActive.Value = previousKernel;
+        });
     }
 
-    public IDisposable EnterKernelScope(bool active = true)
+    public IDisposable EnterKernelScope(bool clearCaller = false)
     {
-        var previous = KernelActive.Value;
-        KernelActive.Value = active;
-        return new Scope(() => KernelActive.Value = previous);
+        var previousKernel = KernelActive.Value;
+        KernelActive.Value = true;
+        if (!clearCaller)
+        {
+            return new Scope(() => KernelActive.Value = previousKernel);
+        }
+
+        var previousCaller = Ambient.Value;
+        Ambient.Value = null;
+        return new Scope(() =>
+        {
+            Ambient.Value = previousCaller;
+            KernelActive.Value = previousKernel;
+        });
     }
 
     private sealed class Scope(Action restore) : IDisposable

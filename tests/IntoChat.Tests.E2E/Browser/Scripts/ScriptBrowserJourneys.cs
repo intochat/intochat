@@ -23,12 +23,11 @@ public sealed class ScriptBrowserJourneys(ScriptBrowserJourneyFixture host)
         await host.ApproveAsync(
             scriptName,
             "script.cursor/{0}/" + scriptName,
-            "control.button/{0}/*",
+            "app.gallery/{0}/*",
             "tasks/{0}/*");
 
         // Open the Gallery on the control.button page via its HTTP request route so the button control is mounted.
         var galleryId = new NeuronId(host.BrainId, "app.gallery", "default");
-        var buttonId = new NeuronId(host.BrainId, "control.button", ScreenExtensions.ChildAddress(galleryId, "control.button"));
         using (var http = host.CreateKernelClient())
         {
             using var open = await http.PostAsJsonAsync(
@@ -41,18 +40,23 @@ public sealed class ScriptBrowserJourneys(ScriptBrowserJourneyFixture host)
         // Prime the script's publisher-filtered cursor at the brain's present before clicking so there is no startup race.
         using (var primer = host.CreateScript(scriptName))
         {
-            await primer.Get<IScriptCursor>(scriptName).Open(["control.clicked"], buttonId.ToString());
+            await primer.Get<IScriptCursor>(scriptName).Open(["synapse.state-changed"], galleryId.ToString());
         }
 
-        // Start the in-process script listening ONLY to Clicked signals from Gallery's button control.
-        var handled = new TaskCompletionSource<Clicked>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Start the in-process script listening ONLY to StateChanged signals from Gallery.
+        var handled = new TaskCompletionSource<StateChanged>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var running = host.RunScriptAsync(scriptName, async (brain, scriptCt) =>
         {
             // Setting an IDE breakpoint inside this loop stops right here while Chromium shows the live UI.
-            await foreach (var clicked in brain.On<Clicked>(from: buttonId, ct: scriptCt))
+            await foreach (var changed in brain.On<StateChanged>(from: galleryId, ct: scriptCt))
             {
+                if (changed.Signal.Cause != "gallery.showcaseCommand")
+                {
+                    continue;
+                }
+
                 await brain.Get<ITasks>().Create(marker);
-                handled.TrySetResult(clicked.Signal);
+                handled.TrySetResult(changed.Signal);
                 break;
             }
         }, ct);
@@ -67,7 +71,7 @@ public sealed class ScriptBrowserJourneys(ScriptBrowserJourneyFixture host)
         await sendButton.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
 
         var signal = await handled.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
-        Assert.Equal("control.button", signal.Key);
+        Assert.Equal("gallery.showcaseCommand", signal.Cause);
 
         // Navigate Chromium to TasksApp and verify the task created by the script is visibly rendered.
         await page.GotoAsync(host.ShellFor("apps/tasks/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);

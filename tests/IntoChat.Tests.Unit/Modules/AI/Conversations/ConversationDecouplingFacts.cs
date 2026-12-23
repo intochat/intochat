@@ -15,11 +15,10 @@ public sealed class ConversationDecouplingFacts
 
         using var person = os.Edge.Enter(os.Edge.Person("person", "person", Brain));
         var convId = ConversationId.New();
-        var shelf = TestChatShelf.For(os, Brain);
 
-        await shelf.Touch(convId.Value, "Plan a trip to Bergen");
+        await UnitChatTestHelpers.TouchShelfAsync(os, Brain, convId.Value, "Plan a trip to Bergen", TestContext.Current.CancellationToken);
 
-        var entry = await shelf.Get(convId.Value);
+        var entry = await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, convId.Value, TestContext.Current.CancellationToken);
         Assert.NotNull(entry);
         Assert.Equal("Plan a trip to Bergen", entry!.Title);
     }
@@ -32,11 +31,10 @@ public sealed class ConversationDecouplingFacts
 
         using var person = os.Edge.Enter(os.Edge.Person("person", "person", Brain));
         var convId = ConversationId.New();
-        var shelf = TestChatShelf.For(os, Brain);
 
-        await shelf.Touch(convId.Value, firstMessage: null);
+        await UnitChatTestHelpers.TouchShelfAsync(os, Brain, convId.Value, firstMessage: null, TestContext.Current.CancellationToken);
 
-        Assert.Null(await shelf.Get(convId.Value));
-        Assert.Empty((await shelf.List(archived: false)).Entries);
+        Assert.Null(await UnitChatTestHelpers.GetShelfEntryAsync(os, Brain, convId.Value, TestContext.Current.CancellationToken));
+        Assert.Empty((await UnitChatTestHelpers.ListShelfAsync(os, Brain, archived: false, TestContext.Current.CancellationToken)).Entries);
     }
 }

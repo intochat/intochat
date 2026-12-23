@@ -11,7 +11,7 @@ internal sealed class MarketplaceGrain(
     TimeProvider? time = null,
     IBrainCasStore? cas = null,
     IEnumerable<ShippedSkillRegistration>? shippedSkills = null)
-    : IMarketplace, ICapabilityCatalog
+    : IMarketplace
 {
     private readonly MarketplaceCore _core = new(store, catalog, callerAmbient, time, cas, shippedSkills);
 
@@ -62,12 +62,6 @@ internal sealed class MarketplaceGrain(
         await store.WriteStateAsync().ConfigureAwait(true);
     }
 
-    public Task<CapabilityArtifact?> Resolve(string publisher, string slug, string? version, string? digest, CancellationToken ct = default)
-        => _core.Resolve(publisher, slug, version, digest, ct);
-    public Task<bool> IsPublished(string publisher, string slug, CancellationToken ct = default)
-        => _core.IsPublished(publisher, slug, ct);
-    public Task<CapabilityArtifact> Publish(CapabilityArtifact artifact, CancellationToken ct = default)
-        => _core.Publish(artifact, ct);
     public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => _core.ReadPublicProfile(handle);
     public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => _core.SearchPublicProfiles(prefix, take);
     public Task UpsertPublicProfile(PublicProfileMetadata profile) => _core.UpsertPublicProfile(profile);

@@ -8,14 +8,7 @@ namespace IntoChat.Apps.Tasks;
 
 internal static class TasksScreenView
 {
-    internal sealed record TasksChildren(
-        Func<string, TabStripProps, Node> Tabs,
-        Func<string, KanbanProps, Node> Kanban,
-        Func<string, StepperProps, Node> Stepper,
-        Func<string, QueryTableProps, Node> Table);
-
     internal static Node RenderRootCore(
-        TasksChildren controls,
         TasksWorkspaceState state,
         TaskBoard board,
         Rejected? lastRejection,
@@ -27,43 +20,39 @@ internal static class TasksScreenView
         var activeTab = TasksWorkspaceState.NormalizeTab(state.ActiveTab);
         var hasSelection = state.SelectedTaskId is { Length: > 0 };
         Node? inspector = hasSelection || confirmations.Length > 0 || approvals.Length > 0
-            ? RenderRightInspector(controls, state, board, approvals, confirmations)
+            ? RenderRightInspector(state, board, approvals, confirmations)
             : null;
         var body = activeTab switch
         {
-            "table" or "list" => RenderFullBleedStage(controls.Table(TasksApp.TableKey, TasksScreenViewProps.TableOf(state, visible)), lastRejection),
+            "table" or "list" => RenderFullBleedStage(TasksScreenViewProps.TableOf(state, visible), lastRejection),
             "approvals" or "details" => TasksApprovalViews.RenderApprovalsAndDetailsTab(state, board, lastRejection, approvals, confirmations),
-            _ => RenderFullBleedStage(controls.Kanban(TasksApp.KanbanKey, TasksScreenViewProps.BoardOf(state, visible)), lastRejection),
+            _ => RenderFullBleedStage(TasksScreenViewProps.BoardOf(state, visible), lastRejection),
         };
 
-        return BindOwner(
-            AppShell(
-                key: "tasks-shell",
-                sidebar: RenderSidebar(state, visible, approvals),
-                body: body,
-                toolbar: RenderTopBar(controls, state, board, approvals),
-                inspector: inspector,
-                automationName: "Tasks Studio",
-                transition: transition),
-            TasksApp.AppOwner);
+        return new AppShellNode(
+            "tasks-shell",
+            Sidebar: RenderSidebar(state, visible, approvals),
+            Body: body,
+            Toolbar: RenderTopBar(state, board, approvals),
+            Inspector: inspector,
+            AutomationName: "Tasks Studio",
+            Transition: transition);
     }
 
-    private static Node RenderTopBar(TasksChildren controls, TasksWorkspaceState state, TaskBoard board, Approval[] approvals)
+    private static Node RenderTopBar(TasksWorkspaceState state, TaskBoard board, Approval[] approvals)
     {
         var pendingGates = approvals.Length;
         List<Node?> items =
         [
-            controls.Tabs(TasksApp.TabsKey, TasksScreenViewProps.TabsOf(state)),
+            TasksScreenViewProps.TabsOf(state),
             RenderFilterPills(state),
             pendingGates > 0 ? StatusPill(StatusKind.NeedsYou, string.Create(CultureInfo.InvariantCulture, $"{pendingGates} Gate(s)")) : null,
-            FlexSpacer(),
-            OverflowSafeActionRow(
+            new Spacer(0),
+            new ActionRowNode(
             [
-                PrimaryButton("New Task", Icons.Plus).Key("tasks:add").Small().Shortcut("⌘N")
-                    .Style(s => s.Elevation(UiElevation.Raised).Motion(UiMotion.Spring)).Sends(new TasksAddTask()).ToNode(),
-                LinkButton("Ask @Ino", Icons.Sparkles).Key("tasks:open-ino").Small().AutomationName("Ask @Ino")
-                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", board.FlowIdOf(state.SelectedTaskId)).Arg).ToNode(),
-            ], maxVisible: 2, overflowLabel: "More", automationName: "Task actions"),
+                Kit.Button("New Task", new TasksAddTask(), ButtonVariant.Primary, Icons.Plus, "tasks:add", small: true).Shortcut("⌘N"),
+                Kit.Button("Ask @Ino", new Intent(IntentKind.OpenWindow, AppSignals.OpenApp("ino", board.FlowIdOf(state.SelectedTaskId)).Arg), ButtonVariant.Link, Icons.Sparkles, "tasks:open-ino", small: true) with { AutomationName = "Ask @Ino" },
+            ], MaxVisible: 2, OverflowLabel: "More", AutomationName: "Task actions"),
         ];
 
         return HStack(Space.Xs, [.. items]);
@@ -75,13 +64,13 @@ internal static class TasksScreenView
         var isRunning = state.Query.Status == TaskFilterStatus.Running;
         var isWaiting = state.Query.Status == TaskFilterStatus.Waiting;
         var isIno = string.Equals(state.Query.Owner, "ino", StringComparison.Ordinal);
-        return OverflowSafeActionRow(
+        return new ActionRowNode(
         [
-            (isAll ? PrimaryButton("All") : GhostButton("All")).Key("tasks:filter:all").Small().Sends(new TasksFilter()).ToNode(),
-            (isRunning ? PrimaryButton("Active") : GhostButton("Active")).Key("tasks:filter:running").Small().Sends(new TasksToggleStatusFilter("Running")).ToNode(),
-            (isWaiting ? PrimaryButton("Review") : GhostButton("Review")).Key("tasks:filter:waiting").Small().Sends(new TasksToggleStatusFilter("Waiting")).ToNode(),
-            (isIno ? PrimaryButton("@Ino's") : GhostButton("@Ino's")).Key("tasks:filter:ino").Small().Sends(new TasksToggleOwnerFilter("ino")).ToNode(),
-        ], maxVisible: 4, overflowLabel: "Filters", automationName: "Task filters");
+            Kit.Button("All", new TasksFilter(), isAll ? ButtonVariant.Primary : ButtonVariant.Ghost, key: "tasks:filter:all", small: true),
+            Kit.Button("Active", new TasksToggleStatusFilter("Running"), isRunning ? ButtonVariant.Primary : ButtonVariant.Ghost, key: "tasks:filter:running", small: true),
+            Kit.Button("Review", new TasksToggleStatusFilter("Waiting"), isWaiting ? ButtonVariant.Primary : ButtonVariant.Ghost, key: "tasks:filter:waiting", small: true),
+            Kit.Button("@Ino's", new TasksToggleOwnerFilter("ino"), isIno ? ButtonVariant.Primary : ButtonVariant.Ghost, key: "tasks:filter:ino", small: true),
+        ], MaxVisible: 4, OverflowLabel: "Filters", AutomationName: "Task filters");
     }
 
     private static Node RenderFullBleedStage(Node stageNeuron, Rejected? lastRejection)
@@ -90,11 +79,11 @@ internal static class TasksScreenView
         {
             return new Column(
             [
-                ErrorBoundaryCard(
+                new ErrorBoundaryNode(
                     "That change was not allowed",
                     string.Join(" ", lastRejection.Messages),
-                    detail: $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
-                    automationName: "Task rule rejection"),
+                    $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
+                    AutomationName: "Task rule rejection"),
                 stageNeuron,
             ])
             { Gap = Space.Xs, Extents = [0, 1.0] };
@@ -112,75 +101,74 @@ internal static class TasksScreenView
             : string.Create(CultureInfo.InvariantCulture, $"{state.Status} · {approvals.Length} pending approval(s)");
         List<Node?> children =
         [
-            Grid(2, Space.Xs)[
-                MetricTile("tasks-visible-kpi", "tasks", "Visible", $"{visible.Length}", delta: $"{activeCount} active", deltaTone: activeCount > 0 ? "accent" : "neutral"),
-                MetricTile("tasks-done-kpi", "tasks", "Done", $"{doneCount}", delta: $"{approvals.Length} gate(s)", deltaTone: approvals.Length > 0 ? "working" : "done")
-            ],
-            SectionHeader("Quick Task", string.Create(CultureInfo.InvariantCulture, $"{visible.Length} visible")),
-            TextField(TasksApp.FieldKey("title"), "Title").Key("title").Value(state.Draft.Title).SendsOnChange(new TasksEditDraft("title")),
-            TextField(TasksApp.FieldKey("description"), "Description").Key("description").Value(state.Draft.Description).SendsOnChange(new TasksEditDraft("description")),
-            PrimaryButton("Start", Icons.Plus).Key("start").Small().Sends(new TasksNew(state.Draft.Title, state.Draft.Description)),
-            MutedText(statusLine),
+            Grid(2, Space.Xs,
+                new MetricTileNode("tasks-visible-kpi", "tasks", "Visible", $"{visible.Length}", Delta: $"{activeCount} active", DeltaTone: activeCount > 0 ? "accent" : "neutral"),
+                new MetricTileNode("tasks-done-kpi", "tasks", "Done", $"{doneCount}", Delta: $"{approvals.Length} gate(s)", DeltaTone: approvals.Length > 0 ? "working" : "done")),
+            new Heading("Quick Task", 3, string.Create(CultureInfo.InvariantCulture, $"{visible.Length} visible")),
+            (Field("Title", FieldKind.Text, key: "title") with { Label = "Title", Value = state.Draft.Title }).SendsOnChange(new TasksEditDraft("title")),
+            (Field("Description", FieldKind.Text, key: "description") with { Label = "Description", Value = state.Draft.Description }).SendsOnChange(new TasksEditDraft("description")),
+            Kit.Button("Start", new TasksNew(state.Draft.Title, state.Draft.Description), ButtonVariant.Primary, Icons.Plus, "start", small: true),
+            new Text(statusLine) { Tone = "muted" },
         ];
 
         if (visible.Length == 0)
         {
-            children.Add(Lottie(MotionAssets.EmptyBrain, width: 40, height: 40, fallbackIcon: Icons.LayoutGrid, automationName: "No visible tasks"));
-            children.Add(Empty("No matching tasks", "Clear filters or add a new task above."));
+            children.Add(new LottieNode(MotionAssets.EmptyBrain, Width: 40, Height: 40, FallbackIcon: Icons.LayoutGrid, AutomationName: "No visible tasks"));
+            children.Add(new EmptyStateNode("No matching tasks", "Clear filters or add a new task above."));
         }
 
         return VStack(Space.Sm, [.. children]);
     }
 
-    private static Node RenderRightInspector(TasksChildren controls, TasksWorkspaceState state, TaskBoard board, Approval[] approvals, ConfirmationRequested[] confirmations)
+    private static Node RenderRightInspector(TasksWorkspaceState state, TaskBoard board, Approval[] approvals, ConfirmationRequested[] confirmations)
     {
         var selectedTask = board.Find(state.SelectedTaskId);
         List<Node?> children =
         [
-            VStack(Space.Xs)[SectionHeader("Inspector"), MutedText(selectedTask?.Title ?? "Select a task")],
-            controls.Stepper(TasksApp.StepperKey, TasksScreenViewProps.LifecycleOf(selectedTask)),
+            VStack(Space.Xs, new Heading("Inspector", 3), new Text(selectedTask?.Title ?? "Select a task") { Tone = "muted" }),
+            TasksScreenViewProps.LifecycleOf(selectedTask),
             RenderInspectorActions(board, state.SelectedTaskId),
         ];
 
         AppendSelectedSummary(children, selectedTask, state.Source);
-        children.Add(VStack(Space.Xs)[SectionHeader("Needs your OK"), MutedText("Changes that wait for you to confirm")]);
+        children.Add(VStack(Space.Xs, new Heading("Needs your OK", 3), new Text("Changes that wait for you to confirm") { Tone = "muted" }));
         if (confirmations.Length > 0 || approvals.Length > 0)
         {
             children.AddRange(TasksApprovalViews.BuildApprovalGateCards("inspector", approvals, confirmations, state.FocusedConfirmationId, includeBadges: true));
         }
         else
         {
-            children.Add(MutedText("Nothing waiting for you."));
+            children.Add(new Text("Nothing waiting for you.") { Tone = "muted" });
         }
 
         return VStack(Space.Sm, [.. children]);
     }
 
-    private static Node RenderInspectorActions(TaskBoard board, string? selectedTaskId) => OverflowSafeActionRow(
+    private static Node RenderInspectorActions(TaskBoard board, string? selectedTaskId) => new ActionRowNode(
     [
-        Button("Advance", "arrow-right").Key("tasks:advance").Small().Guard(board.CanAdvance(selectedTaskId)).Sends(new TasksAdvance()).ToNode(),
-        Button("Complete", "circle-check").Key("tasks:complete").Small().Guard(board.CanComplete(selectedTaskId)).Sends(new TasksComplete()).ToNode(),
-        GhostButton("Clear Done", "trash").Key("tasks:clear-done").Small().Guard(board.HasCompletedTasks()).Sends(new TasksClearDone()).ToNode(),
-    ], maxVisible: 3, automationName: "Task lifecycle actions");
+        Kit.Button("Advance", new TasksAdvance(), icon: "arrow-right", key: "tasks:advance", small: true).Guard(board.CanAdvance(selectedTaskId)),
+        Kit.Button("Complete", new TasksComplete(), icon: "circle-check", key: "tasks:complete", small: true).Guard(board.CanComplete(selectedTaskId)),
+        Kit.Button("Clear Done", new TasksClearDone(), ButtonVariant.Ghost, "trash", "tasks:clear-done", small: true).Guard(board.HasCompletedTasks()),
+    ], MaxVisible: 3, AutomationName: "Task lifecycle actions");
 
     private static void AppendSelectedSummary(List<Node?> children, TaskWorkItem? selectedTask, string? source)
     {
         if (selectedTask is not null)
         {
-            children.Add(HStack(Space.Xs)[
+            children.Add(HStack(
+                Space.Xs,
                 StatusPill(TasksApprovalViews.CardStatusKind(selectedTask), TaskBoard.StatusTitle(selectedTask)),
                 StatusPill(StatusKind.Idle, ActorDisplay.Name(selectedTask.Owner)),
-                StatusPill(StatusKind.Idle, selectedTask.Tag)
-            ]);
+                StatusPill(StatusKind.Idle, selectedTask.Tag)));
             if (!string.IsNullOrWhiteSpace(selectedTask.Description))
             {
-                children.Add(MutedText(selectedTask.Description));
+                children.Add(new Text(selectedTask.Description) { Tone = "muted" });
             }
         }
 
         if (source is { Length: > 0 } src)
         {
-            children.Add(CodeFeatureBlock("Unit Source", src, language: "csharp", maxHeight: 220));
+            children.Add(new CodeBlockNode(src, "csharp", "Unit Source", MaxHeight: 220));
         }
     }
 
@@ -193,16 +181,16 @@ internal static class TasksScreenView
             List<Node> nodes =
             [
                 StatusPill(TasksApprovalViews.CardStatusKind(localTask), TaskBoard.StatusTitle(localTask)),
-                MutedText(string.IsNullOrWhiteSpace(localTask.Description) ? $"Owner: {localTask.Owner}" : localTask.Description),
+                new Text(string.IsNullOrWhiteSpace(localTask.Description) ? $"Owner: {localTask.Owner}" : localTask.Description) { Tone = "muted" },
             ];
             if (source is not null)
             {
-                nodes.Add(Card("Source", source));
+                nodes.Add(new Card("Source", source, []));
             }
             return new View(localTask.Title, VStack(Space.Sm, [.. nodes]));
         }
 
-        return new View("Task", Empty(
+        return new View("Task", new EmptyStateNode(
             state.SelectedTaskId is null ? "Select a task to see its details." : "The task is not in the current list.",
             "Pick any card on the board or row in the list to inspect its details and approvals."));
     }

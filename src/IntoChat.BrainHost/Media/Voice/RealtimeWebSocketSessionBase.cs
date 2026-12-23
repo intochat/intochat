@@ -24,9 +24,13 @@ internal abstract partial class RealtimeWebSocketSessionBase(
         {
             await PumpFramesAsync(onBinaryAsync, onInterruptAsync, pumpCts).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { await pumpCts.CancelAsync().ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
         catch (WebSocketException error) { WarnReadingFrame(logger, error); }
         catch (InvalidDataException error) { WarnOversizedFrame(logger, error); }
+        finally
+        {
+            await pumpCts.CancelAsync().ConfigureAwait(false);
+        }
     }
 
     private async Task PumpFramesAsync(

@@ -11,8 +11,8 @@ public sealed class AspireFacts
         => new AspireOptions().Validate();
 
     [Fact]
-    public void TheCommandConfirmationExpiryDefaultsToTheFrameworksDefaultExpiry()
-        => Assert.Equal(IntoChat.Confirmation.ConfirmationRules.DefaultExpiry, new AspireOptions().CommandConfirmationExpiry);
+    public void TheCommandConfirmationExpiryDefaultsToFiveMinutes()
+        => Assert.Equal(TimeSpan.FromMinutes(5), new AspireOptions().CommandConfirmationExpiry);
 
     [Theory]
     [InlineData("00:00:00")]

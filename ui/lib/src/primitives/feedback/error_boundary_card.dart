@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/friendly_error_banner.dart';
+import 'friendly_error_banner.dart';
 import '../../core/friendly_error_formatter.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/tokens/ui_tokens.dart';

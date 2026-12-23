@@ -85,7 +85,7 @@ extension _ChartCardTable on _ChartCardState {
                   SizedBox(
                     width: 64,
                     child: Text(
-                      d.change(i) ?? '',
+                      d.changeDelta(i)?.text ?? '',
                       textAlign: TextAlign.right,
                       style: UiType.textStyle(
                         13,

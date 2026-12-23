@@ -20,13 +20,7 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
     public string Name => "kernel";
 
     public static async Task<KernelDriver> Start(TestHost os)
-    {
-        os.Register<ButtonNeuron>().Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
-            .Register<LiveChartNeuron>().Register<QueryTableNeuron>().Register<SampleTableSource>()
-            .Register<KanbanNeuron>().Register<StepperNeuron>().Register<TreeNeuron>().Register<SliderNeuron>()
-            .Register<CanvasNeuron>().Register<SearchBoxNeuron>();
-        return new(await os.Install<GalleryApp>());
-    }
+        => new(await os.Install<GalleryApp>());
 
     public async Task Act(Act step, CancellationToken ct)
     {
@@ -230,9 +224,9 @@ public sealed class KernelScenarioFacts
         await using var os = TestHost.Local().RegisterCatalog();
         var driver = await KernelDriver.Start(os);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => driver.Read("checkBox", ct));
-        await driver.Act(new Act(GalleryPages.Nav, "control.select", JsonSerializer.SerializeToElement(new { id = "checkBox" })), ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => driver.Read("toggleSwitch", ct));
+        await driver.Act(new Act(".", "gallery.open", JsonSerializer.SerializeToElement(new { page = "toggleSwitch" })), ct);
 
-        Assert.Contains("Remember me", await driver.Read("checkBox", ct), StringComparison.Ordinal);
+        Assert.Contains("Wi-Fi", await driver.Read("toggleSwitch", ct), StringComparison.Ordinal);
     }
 }

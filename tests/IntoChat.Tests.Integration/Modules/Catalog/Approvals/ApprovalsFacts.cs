@@ -9,8 +9,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Modules.Apps.Tests.Integration.Approvals;
 
-[IntoChat.Modules.Module("test.approvals-facts")]
-public sealed partial class ApprovalsFactsModule : IntoChat.Modules.IModule;
+[IntoChat.Modules.Module("test-approvals-facts")]
+public sealed partial class ApprovalsFactsModule : IntoChat.Modules.IModule
+{
+    public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("test-approvals-facts"), typeof(ApprovalsFactsModule));
+}
 
 // Raises confirmation plans as the storage gate and the installs neuron do.
 public interface IPlanRaiser
@@ -87,9 +90,11 @@ public sealed class ApprovalsFacts
 
     private static IDisposable AsPerson(INeuronRuntime runtime) => runtime.Edge.Enter(runtime.Edge.Person("person", "person", runtime.Brain));
 
+    private static IDisposable AsKernel(INeuronRuntime runtime) => runtime.Edge.Enter(runtime.Edge.Kernel(runtime.Brain));
+
     private static Task<IReadOnlyList<Approval>> Eventually(INeuronRuntime runtime, Func<IReadOnlyList<Approval>, bool> done)
         => AsyncWait.ForValueAsync(
-            async () => { using (AsPerson(runtime)) { return await Approvals(runtime).Pending(Ct); } },
+            async () => { using (AsKernel(runtime)) { return await Approvals(runtime).Pending(Ct); } },
             done,
             timeout: TimeSpan.FromSeconds(10),
             ct: Ct);
@@ -123,7 +128,7 @@ public sealed class ApprovalsFacts
 
         await runtime.ApproveAsPerson(pending.Single().PlanId, Ct);
 
-        using (AsPerson(runtime)) { Assert.Empty(await Approvals(runtime).Pending(Ct)); }
+        using (AsKernel(runtime)) { Assert.Empty(await Approvals(runtime).Pending(Ct)); }
     }
 
     [Fact]
@@ -143,7 +148,7 @@ public sealed class ApprovalsFacts
         }
 
         // The forged neuron resolution is rejected without poisoning the human's pending plan
-        using (AsPerson(runtime))
+        using (AsKernel(runtime))
         {
             Assert.Contains(await Approvals(runtime).Pending(Ct), a => a.PlanId == planId);
         }
@@ -167,10 +172,10 @@ public sealed class ApprovalsFacts
         // A reaction runs as the scheduler of its brain (activation and deferred work, task 7); it reaches the reader neuron as that.
         using var reaction = runtime.Edge.Enter(runtime.Edge.Scheduler(runtime.Brain));
         var fromSameBrainNeuron = await runtime.Get<IPlanResolver>(new NeuronId(runtime.Brain, PlanResolver.Alias, "reader")).ReadPending();
-        Assert.Single(fromSameBrainNeuron, a => a.PlanId == "delete:2");
+        Assert.Single(fromSameBrainNeuron, a => a.PlanId == "cf-delete:2");
         var foreignNeuron = runtime.Get<IPlanResolver>(new NeuronId(new BrainId("another-brain"), PlanResolver.Alias, "reader"));
         using var foreignReaction = runtime.Edge.Enter(runtime.Edge.Scheduler(new BrainId("another-brain")));
-        await Assert.ThrowsAsync<ArgumentException>(() => foreignNeuron.ReadPendingOf(runtime.Brain.Value));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => foreignNeuron.ReadPendingOf(runtime.Brain.Value));
     }
 
     [Fact]

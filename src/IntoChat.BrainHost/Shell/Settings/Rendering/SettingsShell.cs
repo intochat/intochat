@@ -12,11 +12,11 @@ internal static class SettingsShell
         Node?[] contentChildren =
         [
             lastRejection is not null
-                ? ErrorBoundaryCard(
+                ? new ErrorBoundaryNode(
                     "Could not apply setting",
                     string.Join(" ", lastRejection.Messages),
-                    detail: $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
-                    automationName: "Settings validation error")
+                    $"Operation: {lastRejection.Operation} · Rule(s): {string.Join(", ", lastRejection.Rules)}",
+                    AutomationName: "Settings validation error")
                 : null,
             !string.IsNullOrEmpty(state.Sheet)
                 ? RenderModalSheet(state, state.Sheet!, children.Form)
@@ -24,13 +24,13 @@ internal static class SettingsShell
             activeSubScreen,
         ];
 
-        return AppShell(
-            key: "settings-shell",
-            sidebar: BuildSidebar(state, section),
-            body: VStack(Space.Md, contentChildren),
-            toolbar: null,
-            sidebarResizable: false,
-            paneToggles: false);
+        return new AppShellNode(
+            "settings-shell",
+            BuildSidebar(state, section),
+            VStack(Space.Md, contentChildren),
+            Toolbar: null,
+            SidebarResizable: false,
+            PaneToggles: false);
     }
 
     private static Node BuildSidebar(SettingsAppState state, string activeSection)
@@ -38,39 +38,42 @@ internal static class SettingsShell
         var filtered = SettingsAppState.FilterSections(state.SearchQuery);
         var nodes = new List<Node?>
         {
-            SearchField("Search settings").Key(SettingsControls.Search).NoLabel().Value(state.SearchQuery).SendsOnChange(Sends(new SettingsFilter())).ToNode(),
+            (Field("Search", FieldKind.Search, "Search settings", SettingsControls.Search) with { Value = state.SearchQuery }).SendsOnChange(new SettingsFilter()),
         };
 
         if (filtered.Count == 0)
         {
-            nodes.Add(Empty("No matching sections", $"Nothing matched '{state.SearchQuery}'.",
-                PrimaryButton("Show all sections").Key("settings:empty-reset").Sends(new SettingsClearSearch())));
+            nodes.Add(new EmptyStateNode("No matching sections", $"Nothing matched '{state.SearchQuery}'.",
+                [Kit.Button("Show all sections", new SettingsClearSearch(), ButtonVariant.Primary, key: "settings:empty-reset")]));
             return VStack(Space.Sm, nodes.ToArray());
         }
 
         nodes.AddRange(filtered.Where(static e => e.SectionId != "danger").Select(entry =>
-            (Node?)NavItem($"nav-{entry.SectionId}", entry.Title, entry.Icon, $"navigate:{entry.SectionId}",
-                selected: activeSection == entry.SectionId, command: Sends(new SettingsNavigate(entry.SectionId)))));
+            (Node?)new NavItemNode($"nav-{entry.SectionId}", entry.Title, entry.Icon, $"navigate:{entry.SectionId}",
+                Selected: activeSection == entry.SectionId, Command: Sends(new SettingsNavigate(entry.SectionId)))));
 
         if (filtered.FirstOrDefault(static e => e.SectionId == "danger") is { } danger)
         {
-            nodes.Add(Divider());
-            nodes.Add(NavItem("nav-danger", danger.Title, danger.Icon, "navigate:danger",
-                selected: activeSection == "danger", command: Sends(new SettingsNavigate("danger"))));
+            nodes.Add(new Divider());
+            nodes.Add(new NavItemNode("nav-danger", danger.Title, danger.Icon, "navigate:danger",
+                Selected: activeSection == "danger", Command: Sends(new SettingsNavigate("danger"))));
         }
 
         return VStack(Space.Sm, nodes.ToArray());
     }
 
-    private static Node RenderModalSheet(SettingsAppState state, string sheet, Func<string, FormProps, Node>? form)
+    private static Node RenderModalSheet(SettingsAppState state, string sheet, Func<string, FormInput[], string, string, Command?, bool, Node>? form)
     {
         var spec = ModalSheetSpec.Resolve(sheet);
         var extraActions = spec.ExtraActions?.Invoke();
-        var dismiss = GhostButton("Dismiss", "x").Key("settings:close-sheet").Small().Sends(new SettingsNavigate(state.Section, state.SubPage, "")).ToNode();
+        var dismiss = Kit.Button("Dismiss", new SettingsNavigate(state.Section, state.SubPage, ""), ButtonVariant.Ghost, "x", "settings:close-sheet", small: true);
         Node[] actions = extraActions is { Length: > 0 } ? [.. extraActions, dismiss] : [dismiss];
-        return Sheet(spec.Title, spec.Detail)[
-            VStack(Space.Sm, form?.Invoke(SettingsControls.SheetFormKey(sheet), spec.ToFormProps()),
-                OverflowSafeActionRow(actions, maxVisible: 3, automationName: $"{spec.Title} actions"))
-        ];
+        return new Card(spec.Title, spec.Detail,
+        [
+            VStack(
+                Space.Sm,
+                spec.BuildForm(SettingsControls.SheetFormKey(sheet), form),
+                new ActionRowNode(actions, MaxVisible: 3, AutomationName: $"{spec.Title} actions"))
+        ]);
     }
 }

@@ -66,16 +66,12 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     }
 
     public async Task<Account?> ReadAccount(string accountId, CancellationToken cancellationToken)
-        => _ephemeral is not null && _ephemeral.TryGet(accountId, out var rec)
-            ? rec.Account
-            : (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).AccountOf(accountId);
+        => (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).AccountOf(accountId);
 
     Task<Account?> IIdentityClient.ReadAccount(string accountId) => ReadAccount(accountId, CancellationToken.None);
 
     public async Task<Account?> OwnerOfBrain(string brainScopeId, CancellationToken cancellationToken)
-        => _ephemeral is not null && _ephemeral.TryGet(brainScopeId, out var rec)
-            ? rec.Account
-            : (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).OwnerAccountOf(brainScopeId);
+        => (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).OwnerAccountOf(brainScopeId);
 
     Task<Account?> IIdentityClient.OwnerOfBrain(string brainScopeId) => OwnerOfBrain(brainScopeId, CancellationToken.None);
 
@@ -170,9 +166,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         => (await ReadStateAsync(CancellationToken.None).ConfigureAwait(false)).CompleteRegistration(principalId);
 
     private async Task<BrainEntry[]> BrainsOfArrayAsync(string principalId, CancellationToken ct)
-        => _ephemeral is not null && _ephemeral.TryGet(principalId, out var rec)
-            ? [new BrainEntry(rec.BrainId, BrainKind.Personal)]
-            : (await ReadStateAsync(ct).ConfigureAwait(false)).BrainsOf(principalId);
+        => (await ReadStateAsync(ct).ConfigureAwait(false)).BrainsOf(principalId);
 
     public async Task<IReadOnlyList<BrainEntry>> BrainsOf(string principalId, CancellationToken cancellationToken)
         => await BrainsOfArrayAsync(principalId, cancellationToken).ConfigureAwait(false);
@@ -180,15 +174,12 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     Task<BrainEntry[]> IIdentityClient.BrainsOf(string principalId) => BrainsOfArrayAsync(principalId, CancellationToken.None);
 
     public async Task<BrainKind> KindOf(string brainScopeId, CancellationToken cancellationToken)
-        => _ephemeral is not null && _ephemeral.Contains(brainScopeId)
-            ? BrainKind.Personal
-            : (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).BrainOf(brainScopeId)?.Kind ?? BrainKind.Personal;
+        => (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).BrainOf(brainScopeId)?.Kind ?? BrainKind.Personal;
 
     Task<BrainKind> IIdentityClient.KindOf(string brainScopeId) => KindOf(brainScopeId, CancellationToken.None);
 
     public async Task<bool> BrainExists(string brainScopeId, CancellationToken cancellationToken)
     {
-        if (_ephemeral is not null && _ephemeral.Contains(brainScopeId)) { return true; }
         var state = await ReadStateAsync(cancellationToken).ConfigureAwait(false);
         return state.BrainOf(brainScopeId) is { } b && (!string.IsNullOrEmpty(b.AccountId) || state.OwnerMemberOf(brainScopeId) is not null);
     }
@@ -196,9 +187,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     Task<bool> IIdentityClient.BrainExists(string brainScopeId) => BrainExists(brainScopeId, CancellationToken.None);
 
     public async Task<Member?> Membership(string brainScopeId, string principalId, CancellationToken cancellationToken)
-        => _ephemeral is not null && _ephemeral.TryGet(brainScopeId, out var rec)
-            ? (string.Equals(rec.Owner.PrincipalId, principalId, StringComparison.Ordinal) ? rec.Owner : null)
-            : (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).MemberOf(brainScopeId, principalId);
+        => (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).MemberOf(brainScopeId, principalId);
 
     Task<Member?> IIdentityClient.Membership(string brainScopeId, string principalId) => Membership(brainScopeId, principalId, CancellationToken.None);
 }

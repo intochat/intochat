@@ -3,9 +3,9 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/src/nodes/cards/chart/chart_card.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/cards/table_card.dart';
+
 import '../core/node_parsers.dart';
 import '../core/node_common.dart';
-import '../core/node_parsers.dart';
 import '../node_context.dart';
 
 Widget renderChart(ChartNode node, NodeContext ctx) {

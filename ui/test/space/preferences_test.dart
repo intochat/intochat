@@ -20,6 +20,7 @@ void main() {
       'role',
       'theme',
       'reducedMotion',
+      'restorePreviousWindowsOnStartup',
       'compactDensity',
       'density',
     ]);

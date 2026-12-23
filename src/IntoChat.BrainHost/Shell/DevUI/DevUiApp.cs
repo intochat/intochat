@@ -41,6 +41,21 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
 
     public View Render() => PreviewView(State);
 
+    private new async Task<bool> ApplyDecisionAsync(Decision<DevUiAppState> decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.IsRefused)
+        {
+            await PublishEphemeral(decision.Rejection).ConfigureAwait(true);
+            await Show(State with { LastRejection = decision.Rejection }).ConfigureAwait(true);
+            return false;
+        }
+
+        var next = decision.Next with { LastRejection = null };
+        await (decision.Events.Count > 0 ? Save(next, decision.Events) : Show(next)).ConfigureAwait(true);
+        return true;
+    }
+
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
@@ -79,14 +94,14 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
     public Task ClearFilter(DevUiClearFilter request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Store(State.ClearGrainFilter());
+        return Show(State.ClearGrainFilter());
     }
 
     [On]
     public Task Reload(DevUiReload request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Store(State.Reload());
+        return Show(State.Reload());
     }
 
     protected override Node RenderNode(DevUiAppState state)
@@ -103,36 +118,38 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         return RenderEmbeddedSurface("devui-shell", "devui-browser", "IntoChat DevUI", state.CurrentUrl, toolbar, string.Empty);
     }
 
-    private Node BuildTopToolbar(DevUiAppState state, bool isRuntime, bool available) => AdaptiveToolbar(
-        "DevUI Operator Console",
-        subtitle: state.Status,
-        actions:
+    private Node BuildTopToolbar(DevUiAppState state, bool isRuntime, bool available) => HStack(
+        Space.Sm,
+        new Heading("DevUI Operator Console", 2, state.Status),
+        new Spacer(0),
+        new ActionRowNode(
         [
-            StatusPill(available ? StatusKind.Done : StatusKind.NeedsYou, !available ? (isRuntime ? "/devui/ · Disabled" : "/orleans · Disabled") : (isRuntime ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
+            State.LastRejection is { } rejection
+                ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
+                : StatusPill(available ? StatusKind.Done : StatusKind.NeedsYou, !available ? (isRuntime ? "/devui/ · Disabled" : "/orleans · Disabled") : (isRuntime ? "/devui/ · Co-Hosted" : "/orleans · Co-Hosted")),
             new Button("devui:open-creator", "Creator ↗", Intent: AppSignals.OpenApp("creator")) { Small = true, Icon = "cpu" },
             new Button("devui:open-aspire", "Aspire ↗", Intent: AppSignals.OpenApp("aspire")) { Small = true, Icon = "activity" },
-            Button("Reload", Icons.RefreshCw).Key("devui:reload").Small().Sends(new DevUiReload()).ToNode(),
-        ],
-        maxVisibleActions: 4,
-        automationName: "DevUI actions");
+            Kit.Button("Reload", new DevUiReload(), icon: Icons.RefreshCw, key: "devui:reload", small: true),
+        ], MaxVisible: 4, AutomationName: "DevUI actions"));
 
     private static Node BuildNavRow(DevUiAppState state) => HStack(
         Space.Xs,
-        Breadcrumb(
-            GhostButton("DevUI", "terminal").Key("devui:crumb-root").Small().Sends(new DevUiSelectSection("runtime")).ToNode(),
-            GhostButton(DevUiAppState.FormatSectionLabel(state.Section)).Key("devui:crumb-section").Small().Sends(new DevUiSelectSection(state.Section)).ToNode(),
+        HStack(
+            Space.Xs,
+            Kit.Button("DevUI", new DevUiSelectSection("runtime"), ButtonVariant.Ghost, "terminal", "devui:crumb-root", small: true),
+            Kit.Button(DevUiAppState.FormatSectionLabel(state.Section), new DevUiSelectSection(state.Section), ButtonVariant.Ghost, key: "devui:crumb-section", small: true),
             state.GrainFilter is { Length: > 0 } gf ? new TagPill($"Grain: {gf}", "accent", "cpu") : null),
         state.GrainFilter is { Length: > 0 } filter ? StatusPill(StatusKind.Working, $"Grain: {filter}") : null,
-        state.GrainFilter is { Length: > 0 } ? GhostButton("Clear").Key("devui:clear-filter").Small().Sends(new DevUiClearFilter()).ToNode() : null,
-        FlexSpacer(),
-        OverflowSafeActionRow(
+        state.GrainFilter is { Length: > 0 } ? Kit.Button("Clear", new DevUiClearFilter(), ButtonVariant.Ghost, key: "devui:clear-filter", small: true) : null,
+        new Spacer(0),
+        new ActionRowNode(
         [
             BuildSectionPill("runtime", "Runtime", state.Section),
             BuildSectionPill("overview", "Orleans", state.Section),
             BuildSectionPill("grains", "Grains", state.Section),
             BuildSectionPill("silos", "Silos", state.Section),
             BuildSectionPill("reminders", "Reminders", state.Section),
-        ], maxVisible: 5, automationName: "DevUI sections"));
+        ], MaxVisible: 5, AutomationName: "DevUI sections"));
 
     private bool IsSurfaceAvailable(DevUiAppState state, bool isRuntime)
     {
@@ -157,25 +174,28 @@ public sealed class DevUiApp : EmbeddedWebConsoleBase<DevUiAppState>
         var altSection = isRuntime ? "overview" : "runtime";
         var altLabel = isRuntime ? "Switch to Orleans Overview" : "Switch to DevUI Runtime";
         var route = isRuntime ? DevUiAppState.DefaultRuntimeBase : DevUiAppState.DefaultOrleansBase;
-        return Card($"{name} is disabled", $"This host disabled {name} via configuration or topology policy.")[
+        return new Card($"{name} is disabled", $"This host disabled {name} via configuration or topology policy.",
+        [
             VStack(
                 Space.Md,
-                ErrorBoundaryCard($"{name} unavailable", "The embedded dashboard route is disabled by host configuration or topology policy.", $"Route: {route}\nEnable setting: {flag}", altLabel, Sends(new DevUiSelectSection(altSection))),
-                Grid(2, Space.Sm)[
-                    MetricTile("devui-route", "devui", "Target Route", route, statusLabel: "Disabled", statusTone: "working"),
-                    MetricTile("devui-policy", "devui", "Config Flag", flag, statusLabel: "Policy", statusTone: "neutral")
-                ],
-                RecordCard("Operator Surface Status", name, [new("Route", route), new("Enable Setting", flag)]),
-                OverflowSafeActionRow(
+                new ErrorBoundaryNode($"{name} unavailable", "The embedded dashboard route is disabled by host configuration or topology policy.", $"Route: {route}\nEnable setting: {flag}", Kit.Button(altLabel, new DevUiSelectSection(altSection))),
+                Grid(2, Space.Sm,
+                    new MetricTileNode("devui-route", "devui", "Target Route", route, StatusLabel: "Disabled", StatusTone: "working"),
+                    new MetricTileNode("devui-policy", "devui", "Config Flag", flag, StatusLabel: "Policy", StatusTone: "neutral")),
+                new DataTable("Operator Surface Status", ["Property", "Value"], [["Route", route], ["Enable Setting", flag]]),
+                new ActionRowNode(
                 [
-                    PrimaryButton(altLabel, "arrow-right").Key("devui:switch-enabled-section").Small().Sends(new DevUiSelectSection(altSection)).ToNode(),
-                    GhostButton("Open Aspire Observatory", "activity").Key("devui:disabled-open-aspire").Small().WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("aspire").Arg!).ToNode(),
-                ], maxVisible: 2, automationName: "DevUI recovery actions"))];
+                    Kit.Button(altLabel, new DevUiSelectSection(altSection), ButtonVariant.Primary, "arrow-right", "devui:switch-enabled-section", small: true),
+                    Kit.Button("Open Aspire Observatory", new Intent(IntentKind.OpenWindow, AppSignals.OpenApp("aspire").Arg), ButtonVariant.Ghost, "activity", "devui:disabled-open-aspire", small: true),
+                ], MaxVisible: 2, AutomationName: "DevUI recovery actions"))
+        ]);
     }
 
     private static Node BuildSectionPill(string sectionId, string label, string activeSection)
-        => (string.Equals(sectionId, activeSection, StringComparison.Ordinal) ? PrimaryButton(label) : GhostButton(label))
-            .Key($"devui:section:{sectionId}")
-            .Small()
-            .Sends(new DevUiSelectSection(sectionId));
+        => Kit.Button(
+            label,
+            new DevUiSelectSection(sectionId),
+            string.Equals(sectionId, activeSection, StringComparison.Ordinal) ? ButtonVariant.Primary : ButtonVariant.Ghost,
+            key: $"devui:section:{sectionId}",
+            small: true);
 }

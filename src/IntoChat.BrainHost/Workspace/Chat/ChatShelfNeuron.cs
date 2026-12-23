@@ -59,18 +59,51 @@ internal sealed partial class ChatShelfNeuron(
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await Context.Wires.EnsureBrainWide(
+        if (services?.GetService(typeof(DigitalBrain.Runtime.Orleans.Hosting.OrleansBrainFactory)) is not null)
+        {
+            ScheduleDeferredBrainWideWires(
+                Context,
+                Context.Caller,
+                services?.GetService(typeof(IntoChat.Access.CallerAuthority)) as IntoChat.Access.CallerAuthority,
+                Id.Brain,
+                logger);
+            return;
+        }
+
+        await EnsureBrainWideWiresAsync(Context);
+    }
+
+    private static void ScheduleDeferredBrainWideWires(
+        IntoChat.Neurons.INeuronContext context,
+        IntoChat.Access.Caller? caller,
+        IntoChat.Access.CallerAuthority? edge,
+        BrainId targetBrain,
+        ILogger logger)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var _ = caller is not null ? edge?.Enter(caller) : edge?.Enter(edge.Kernel(targetBrain));
+                await EnsureBrainWideWiresAsync(context);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Deferred brain-wide wire setup skipped for {Brain}.", targetBrain);
+            }
+        }, CancellationToken.None);
+    }
+
+    private static Task EnsureBrainWideWiresAsync(IntoChat.Neurons.INeuronContext context)
+        => context.Wires.EnsureBrainWide(
             typeof(ConversationChanged),
             typeof(FriendAdded),
             typeof(FriendRemoved),
-            typeof(FriendRequestReceived),
             typeof(FriendsChanged),
             typeof(CallRoomStateChanged));
-    }
 
     [On] public Task On(FriendAdded a) => Publish(new ChatShelfChanged("friend-added", (a ?? throw new ArgumentNullException(nameof(a))).Account.Value));
     [On] public Task On(FriendRemoved r) => Publish(new ChatShelfChanged("friend-removed", (r ?? throw new ArgumentNullException(nameof(r))).Account.Value));
-    [On] public Task On(FriendRequestReceived r) => Publish(new ChatShelfChanged("friend-request-received", (r ?? throw new ArgumentNullException(nameof(r))).RequestId));
     [On] public Task On(FriendsChanged c) => Publish(new ChatShelfChanged($"friends-{(c ?? throw new ArgumentNullException(nameof(c))).Action}", c.SubjectId));
     [On] public Task On(CallRoomStateChanged c) => Publish(new ChatShelfChanged(c?.Active == true ? "call-started" : "call-ended", c?.ConversationId));
 

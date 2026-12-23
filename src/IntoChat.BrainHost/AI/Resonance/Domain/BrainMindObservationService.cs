@@ -42,7 +42,7 @@ internal static class BrainMindObservationService
         var zettel = new ZettelKnotRecord(primaryId, summaryBody, observation.Modality, observation.ContentCasSha256, observation.EnvironmentAnchor, tiedKnots, observation.OutcomeScore);
         mind.ZettelsById[primaryId] = zettel;
 
-        var vec = ResolveObservationVector(mind, observation, summaryBody);
+        var vec = ResolveObservationVector(observation, summaryBody);
         await mind.Repository.PersistZettelObservationAsync(mind.Brain, mind.Arena, zettel, summaryBody, vec, nowMs, ct);
         return primaryId;
     }
@@ -173,7 +173,7 @@ internal static class BrainMindObservationService
         return targets;
     }
 
-    private static float[] ResolveObservationVector(BrainMindAggregate mind, KnotObservation observation, string summaryBody)
+    private static float[] ResolveObservationVector(KnotObservation observation, string summaryBody)
     {
         if (observation.Embedding is not { Length: > 0 })
         {

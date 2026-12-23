@@ -13,7 +13,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Cycle OS Bar Layout'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Join a call'), findsOneWidget);
       expect(find.textContaining('Appearance'), findsNothing);
       expect(find.textContaining('UI Identity'), findsNothing);

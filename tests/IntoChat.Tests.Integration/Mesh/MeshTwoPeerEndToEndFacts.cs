@@ -106,7 +106,7 @@ public sealed class MeshTwoPeerEndToEndFacts
 
             // --- Gate 4: Zero-knowledge backup + delta deduplication + byte-exact restore ---
             var alicePeerClient = new MeshPeerClient(aliceEgress, MeshPeerClient.DefaultEgressName);
-            var replicator = new MeshBrainReplicator(alicePeerClient, TimeProvider.System, chunkSizeBytes: 512);
+            var replicator = new MeshBrainReplicator(alicePeerClient, TimeProvider.System, chunkSizeBytes: 512, useFastCdc: false);
             var aliceMasterKey = RandomNumberGenerator.GetBytes(32);
             var aliceBrain = new BrainId("brain-alice");
 

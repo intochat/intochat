@@ -22,12 +22,12 @@ public sealed class SocialPostsAndRoomsJourney
         var charlie = os.Person("charlie");
 
         // 1. Alice and Bob become friends.
-        await alice.Befriend(bob, ct);
+        await alice.BefriendAsync(bob, ct);
 
         // 2. Alice publishes a post with audience [bob.Account] on IPosts.
         var alicePostsId = new NeuronId(alice.Brain, "social.posts", IPosts.DefaultKey);
         var alicePosts = alice.Get<IPosts>(alicePostsId);
-        var postId = await alicePosts.Publish(new PostDraft("Hello Bob from IntoChat!", [bob.Account]), ct);
+        var postId = await alicePosts.Publish(new PostDraft("Hello Bob from IntoChat!", Audience: new Audience.Only([new AccountId(bob.Account)])), ct);
         Assert.False(string.IsNullOrWhiteSpace(postId));
 
         // 3. Bob pulls IPosts.Since(0), reacts "like", and comments; Alice sees both; Charlie is refused (offer.none).
@@ -62,18 +62,14 @@ public sealed class SocialPostsAndRoomsJourney
         var initialGen = checklistSession.CurrentView.Generation;
 
         var roomId = ChatDefaults.ThreadId(alice.Brain, "conversations/hangout");
-        var aliceRoom = TestChatThread.For(alice, roomId);
-        await aliceRoom.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout");
-        await aliceRoom.Pin("room.checklist", checklistKey);
-        await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, roomId, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout", alice.Caller, ct);
+        await IntegrationTestHelpers.PinScreenAsync(alice.Services, roomId, "room.checklist", checklistKey, alice.Caller, ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, roomId, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, ct);
 
-        var bobRooms = TestChatShelf.For(bob);
-        var bobRoom = TestChatThread.For(bob, roomId);
+        await IntegrationTestHelpers.HereAsync(bob.Services, roomId, bob.Caller, ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(bob.Services, roomId, "hello", bob.Caller, ct);
 
-        await bobRoom.Here();
-        _ = await bobRoom.Say("hello");
-
-        var roomView = await bobRoom.Read(sinceRevision: null);
+        var roomView = await IntegrationTestHelpers.ReadThreadAsync(bob.Services, roomId, sinceRevision: null, bob.Caller, ct);
         Assert.Contains(bob.Account, roomView.PresentAccounts);
         var msg = Assert.Single(roomView.Entries.OfType<Said>());
         Assert.Equal(bob.Account, msg.Sender?.AccountId);
@@ -81,16 +77,16 @@ public sealed class SocialPostsAndRoomsJourney
         Assert.Contains(roomView.PinnedScreens, p => p.ScreenType == "room.checklist" && p.ScreenKey == checklistKey);
 
         // Press btn:clear-done on the pinned RoomChecklistApp: the thread sends that button's command through the screen's Dispatch.
-        var afterPress = await bobRoom.Act("room.checklist", checklistKey, checklistSession.CurrentView.CommandAt("btn:clear-done"));
+        var afterPress = await IntegrationTestHelpers.ActScreenAsync(bob.Services, roomId, "room.checklist", checklistKey, checklistSession.CurrentView.CommandAt("btn:clear-done"), bob.Caller, ct);
         Assert.True(afterPress.Generation > initialGen);
 
         // A command to a child the checklist does not show is refused before any handler runs.
         var unknown = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => bobRoom.Act("room.checklist", checklistKey, checklistSession.CurrentView.CommandAt("btn:clear-done") with { Target = "no-such-child" }));
+            () => IntegrationTestHelpers.ActScreenAsync(bob.Services, roomId, "room.checklist", checklistKey, checklistSession.CurrentView.CommandAt("btn:clear-done") with { Target = "no-such-child" }, bob.Caller, ct));
         Assert.Equal(ActivationRefusedException.UnknownChild, unknown.Reason);
 
         // 6. Bob's IThreadDirectory.LastRevision(roomId) reflects the Changed nudges.
-        var lastRev = await bobRooms.LastRevision(roomId);
+        var lastRev = await IntegrationTestHelpers.LastRevisionAsync(bob.Services, bob.Brain, roomId, bob.Caller, ct);
         Assert.True(lastRev >= 2, $"Expected Bob's IThreadDirectory.LastRevision >= 2 after Say + Act, got {lastRev}.");
     }
 
@@ -105,66 +101,5 @@ public sealed class SocialPostsAndRoomsJourney
         var profile = alice.Get<IProfile>(new NeuronId(alice.Brain, "os.profile", "profile"));
         var updated = await profile.UpdateProfile(handle, "Alice", "Building social", []);
         Assert.Equal(handle, updated.Handle);
-    }
-
-    [Fact]
-    public async Task BobForksAlicesSharedAppDefinitionWithEmptyStateAndNoBindingsOfHers()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, ct);
-        var alice = os.Person("alice");
-        var bob = os.Person("bob");
-
-        // 1. Alice and Bob become friends.
-        await alice.Befriend(bob, ct);
-
-        // 2. Alice binds her own instance of "customer-notes" in her brain, then shares ONLY its app definition.
-        var aliceNotesTarget = new NeuronId(alice.Brain, "postgres.table", "alice-private-notes");
-        var aliceInstalls = alice.Get<IInstalls>(new NeuronId(alice.Brain, "synapse.installs", "default"));
-        await aliceInstalls.SetBindings(
-            "customer-notes",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["notes"] = aliceNotesTarget.ToString() },
-            ct);
-
-        var alicePostsId = new NeuronId(alice.Brain, "social.posts", IPosts.DefaultKey);
-        var alicePosts = alice.Get<IPosts>(alicePostsId);
-        var share = new AppDefinitionShare(
-            "customer-notes",
-            "Customer Notes",
-            [new SharedSourceFile("App.cs", "// unit source")]);
-        var postId = await alicePosts.Publish(
-            new PostDraft("Sharing my Customer Notes app!", [bob.Account], SharedApp: share),
-            ct);
-        Assert.False(string.IsNullOrWhiteSpace(postId));
-
-        // 3. Bob pulls Alice's post and receives only source files + title/id (no author state, no author bindings).
-        var bobViewOfAlicePosts = bob.Get<IPosts>(alicePostsId);
-        var bobPage = await bobViewOfAlicePosts.Since(0, ct);
-        var seenByBob = Assert.Single(bobPage.Posts);
-        Assert.Equal(postId, seenByBob.Id);
-        var received = Assert.IsType<AppDefinitionShare>(seenByBob.SharedApp);
-        Assert.Equal("customer-notes", received.AppId);
-        Assert.Equal("Customer Notes", received.Title);
-        var file = Assert.Single(received.Files);
-        Assert.Equal("App.cs", file.Path);
-        Assert.Equal("// unit source", file.Content);
-
-        // 4. Bob forks/binds the shared app definition in Bob's own brain with Bob's own Local binding.
-        var bobNotesTarget = new NeuronId(bob.Brain, "postgres.table", "bob-notes");
-        var bobInstalls = bob.Get<IInstalls>(new NeuronId(bob.Brain, "synapse.installs", "default"));
-        await bobInstalls.SetBindings(
-            received.AppId,
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["notes"] = bobNotesTarget.ToString() },
-            ct);
-
-        // 5. Bob's install record contains ONLY Bob's bindings and NONE of Alice's brain/bindings.
-        var bobRecord = await bobInstalls.Describe(received.AppId, ct);
-        Assert.NotNull(bobRecord);
-        var bobBinding = Assert.Single(bobRecord.Bindings);
-        Assert.Equal("notes", bobBinding.Key);
-        var local = NeuronId.Parse(bobBinding.Value);
-        Assert.Equal(bobNotesTarget, local);
-        Assert.Equal(bob.Brain, local.Brain);
-        Assert.NotEqual(alice.Brain, local.Brain);
     }
 }

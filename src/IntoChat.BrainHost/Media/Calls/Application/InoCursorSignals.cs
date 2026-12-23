@@ -54,8 +54,7 @@ public static class InoCursorProtocol
         InoCursorPacket proposal,
         Caller? caller,
         WritePlan? pendingWritePlan,
-        bool userApproved,
-        CancellationToken ct = default)
+        bool userApproved)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         var actionId = proposal.ActionId ?? string.Empty;
@@ -102,7 +101,7 @@ public sealed class CloudSkyDiveClientSession : IAsyncDisposable
         CancellationToken ct)
     {
         var decision = await InoCursorProtocol.EvaluateProposalPolicyAsync(
-            proposal, caller, pendingWritePlan, userApproved, ct).ConfigureAwait(false);
+            proposal, caller, pendingWritePlan, userApproved).ConfigureAwait(false);
         await SendDecisionAsync(decision, ct).ConfigureAwait(false);
         return decision;
     }

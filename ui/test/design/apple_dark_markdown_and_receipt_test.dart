@@ -25,7 +25,7 @@ void main() {
           ),
         );
         final decoration = container.decoration! as BoxDecoration;
-        expect(decoration.color, const Color(0xFF2A2A2C));
+        expect(decoration.color, UiColors.intochatDark.userBubble);
         expect(decoration.color, isNot(const Color(0xFFFFFFFF)));
         expect(decoration.border, isNotNull);
 
@@ -37,7 +37,7 @@ void main() {
               )
               .first,
         );
-        expect(defaultText.style.color, const Color(0xFFFFFFFF));
+        expect(defaultText.style.color, UiColors.intochatDark.userText);
       },
     );
   });
@@ -82,7 +82,7 @@ void main() {
             .firstWhere((w) {
               final d = w.decoration;
               return d is BoxDecoration &&
-                  d.color == const Color(0xFF1C1C1E) &&
+                  d.color == UiColors.intochatDark.surfaceSunk &&
                   d.borderRadius == BorderRadius.circular(11);
             });
         expect(codeContainer, isNotNull);

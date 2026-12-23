@@ -72,15 +72,15 @@ public sealed class MarketplaceViewRendererFacts
             []);
 
         var collapsedRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, ShowVerificationDrawer = false });
-        Assert.DoesNotContain(AllNodes(collapsedRender).OfType<Surface>(), static s => s.Kind.StartsWith("code:", StringComparison.Ordinal));
+        Assert.DoesNotContain(AllNodes(collapsedRender).OfType<CodeBlockNode>(), static _ => true);
 
         var defaultRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, ShowVerificationDrawer = true });
-        var singleDefault = Assert.Single(AllNodes(defaultRender).OfType<Surface>(), static s => s.Kind.StartsWith("code:", StringComparison.Ordinal));
-        Assert.Equal("intake.cs", singleDefault.Title);
+        var singleDefault = Assert.Single(AllNodes(defaultRender).OfType<CodeBlockNode>());
+        Assert.Equal("intake.cs", singleDefault.AutomationName);
 
         var featureRender = MarketplaceViewRenderer.Render(SampleState(tab: "skills") with { SelectedKind = "experience", SelectedId = bundle.Manifest.ExperienceId, SelectedExperience = bundle, SelectedFile = "feature:swe-delivery.feature", ShowVerificationDrawer = true });
-        var singleFeature = Assert.Single(AllNodes(featureRender).OfType<Surface>(), static s => s.Kind.StartsWith("code:", StringComparison.Ordinal));
-        Assert.Equal("swe-delivery.feature", singleFeature.Title);
+        var singleFeature = Assert.Single(AllNodes(featureRender).OfType<CodeBlockNode>());
+        Assert.Equal("swe-delivery.feature", singleFeature.AutomationName);
     }
 
     [Fact]
@@ -92,20 +92,17 @@ public sealed class MarketplaceViewRendererFacts
         Assert.Equal(rows.Length, rows.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(7, rows.Count(static k => k.StartsWith("marketplace:skill:", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal(2, rows.Count(static k => k.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal("Apps (2)", AllNodes(rendered).OfType<Button>().Single(static b => b.Key == "marketplace:tab:apps").Label);
+        Assert.Equal("Knowledge Packs (1)", AllNodes(rendered).OfType<Button>().Single(static b => b.Key == "marketplace:tab:knowledge packs").Label);
         Assert.Equal("Skills (9)", AllNodes(rendered).OfType<Button>().Single(static b => b.Key == "marketplace:tab:skills").Label);
-
-        var capturedTabs = CaptureRenderedTabs(state);
-        Assert.NotNull(capturedTabs);
-        Assert.Equal(["apps", "knowledge packs", "skills"], capturedTabs!.Items.Select(static t => t.Id).ToArray());
-        Assert.Equal("9", capturedTabs.Items.Single(static t => t.Id == "skills").Badge);
     }
 
     private static MarketplaceAppState CreateDuplicateCatalogState()
     {
         var guardian = CodebaseGuardianSkill.Bundle.Manifest;
         var removeBg = ShippedSkillCatalog.FindById("intochat/remove-background")!.Manifest;
-        var creativeStudio = IntoChat.CreativeStudio.CreativeStudioSkill.Bundle.Manifest;
-        var swePack = IntoChat.SoftwareEngineering.SoftwareEngineeringSkill.Bundle.Manifest;
+        var creativeStudio = LottieCreatorSkill.Bundle.Manifest;
+        var swePack = CodebaseGuardianSkill.Bundle.Manifest with { SkillId = "intochat/software-engineering", Title = "Software Engineering" };
         var baseSample = SampleState(tab: "skills");
         return baseSample with
         {
@@ -114,7 +111,7 @@ public sealed class MarketplaceViewRendererFacts
                 guardian, guardian with { SkillId = "IntoChat/Codebase-Guardian" }, SeniorCSharpDddArchitectSkill.Bundle.Manifest,
                 removeBg, removeBg with { SkillId = "intochat/smart-remove-background" },
                 MeetingZettelkastenSkill.Bundle.Manifest, SalesIcpQualifierSkill.Bundle.Manifest,
-                creativeStudio, creativeStudio with { SkillId = "into-chat/creative-studio" },
+                creativeStudio, creativeStudio with { SkillId = "IntoChat/Lottie-Creator" },
                 swePack, swePack with { SkillId = "SoftwareEngineering" },
             ],
             Experiences = [baseSample.Experiences![0], baseSample.Experiences[0] with { ExperienceId = "Alice/Standup-Digest" }, baseSample.Experiences[1]],
@@ -122,36 +119,22 @@ public sealed class MarketplaceViewRendererFacts
         };
     }
 
-    private static TabStripProps? CaptureRenderedTabs(MarketplaceAppState state)
-    {
-        TabStripProps? capturedTabs = null;
-        var kit = new ScreenControlKit((_, key, props) =>
-        {
-            if (key == "marketplace:tabs" && props is TabStripProps ts) { capturedTabs = ts; }
-            return new NeuronRef("control.mock", key);
-        });
-        _ = MarketplaceViewRenderer.Render(state, kit);
-        return capturedTabs;
-    }
-
     [Fact]
     public void Render_SkillDetail_RendersUnifiedCapabilityPackWithEvalCertificateScriptsFeaturesAndOwnerRules()
     {
         var detailBase = CreateSkillDetailBaseState();
         var collapsedText = string.Join('\n', AllNodes(MarketplaceViewRenderer.Render(detailBase)).Select(static n => n.ToString() ?? string.Empty));
-        Assert.Contains("Creative Studio", collapsedText, StringComparison.Ordinal);
+        Assert.Contains("Lottie Creator", collapsedText, StringComparison.Ordinal);
         Assert.Contains("Developer Details & Source", collapsedText, StringComparison.Ordinal);
         Assert.DoesNotContain("EvalCertificate", collapsedText, StringComparison.Ordinal);
 
         var allText = string.Join('\n', AllNodes(MarketplaceViewRenderer.Render(detailBase with { ShowVerificationDrawer = true })).Select(static n => n.ToString() ?? string.Empty));
         Assert.Contains("EvalCertificate", allText, StringComparison.Ordinal);
-        Assert.Contains("Standing Rules", allText, StringComparison.Ordinal);
-        Assert.Contains("director.cs", allText, StringComparison.Ordinal);
     }
 
     private static MarketplaceAppState CreateSkillDetailBaseState()
     {
-        var bundle = IntoChat.CreativeStudio.CreativeStudioSkill.Bundle;
+        var bundle = LottieCreatorSkill.Bundle;
         return SampleState(tab: "skills") with
         {
             SelectedKind = "skill",

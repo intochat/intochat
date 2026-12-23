@@ -44,15 +44,19 @@ internal sealed class AiSection : ISettingsSection
     private static string SelectedTab(string? subPage)
         => !string.IsNullOrWhiteSpace(subPage) && Tabs.Contains(subPage.Trim().ToLowerInvariant(), StringComparer.Ordinal) ? subPage.Trim().ToLowerInvariant() : "models";
 
-    private static Node TabStrip(string selectedTab) => HStack(Space.Sm)[
+    private static Node TabStrip(string selectedTab) => HStack(
+        Space.Sm,
         AiTab("models", "Model roles", selectedTab),
         AiTab("providers", "Compute & providers", selectedTab),
         AiTab("voice", "Voice & calls", selectedTab),
-        AiTab("web-tools", "Web & tools", selectedTab)
-    ];
+        AiTab("web-tools", "Web & tools", selectedTab));
 
-    private static Node AiTab(string id, string label, string selectedTab) => (selectedTab == id ? PrimaryButton(label) : Button(label))
-        .Key($"models:tab:{id}").Small().Sends(new SettingsNavigate("models", id)).ToNode();
+    private static Node AiTab(string id, string label, string selectedTab) => Kit.Button(
+        label,
+        new SettingsNavigate("models", id),
+        selectedTab == id ? ButtonVariant.Primary : ButtonVariant.Secondary,
+        key: $"models:tab:{id}",
+        small: true);
 
     private static SettingsGroupModel PresetGroup(SettingsContext context) => SettingsFields.Group("preset", "Preset", context, [
         new ChoiceField("models:preset", "Start from a preset", "Applies one coordinated set of models.", SettingsControls.AiStackPreset,
@@ -116,32 +120,33 @@ internal sealed class AiSection : ISettingsSection
 
         return new SettingsPageModel("billing", "Billing", "Credits, cloud entitlement, and the monthly spend limit.", [
             new SettingsGroupModel("cloud-entitlement", "IntoChat Cloud Entitlement", [
-                new("bill-cloud-tier", "Subscription tier", cloud.TierLabel, Control: _ => Text(cloud.StatusLabel).Tabular()),
-                new("bill-cloud-quota", "Cloud usage ledger", cloud.QuotaSummary, Control: _ => HStack(Space.Sm)[
-                    Text(cloud.UsagePercentLabel).Tabular(),
-                    SoftButton("Sync ledger", "refresh-cw").Key("billing-cloud-sync").Small().Sends(new SettingsOpen("billing")).ToNode()
-                ]),
+                new("bill-cloud-tier", "Subscription tier", cloud.TierLabel, Control: _ => new Text(cloud.StatusLabel) { Tabular = true }),
+                new("bill-cloud-quota", "Cloud usage ledger", cloud.QuotaSummary, Control: _ => HStack(
+                    Space.Sm,
+                    new Text(cloud.UsagePercentLabel) { Tabular = true },
+                    Kit.Button("Sync ledger", new SettingsOpen("billing"), ButtonVariant.Soft, "refresh-cw", "billing-cloud-sync", small: true))),
             ]),
             new SettingsGroupModel("spending", "Spending", [
-                new("bill-credits", "Spent this month", state.ComputeRowsSummary, Control: _ => Text(state.ComputeSpendUsd).Tabular()),
-                new("bill-limit", "Monthly spend limit", state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap", Control: _ => Text(state.ComputeBudgetUsd).Tabular()),
-                new("billing:caps", "Change the cap", "Cloud model requests stop at this amount each month.", Below: _ => OverflowSafeActionRow([
+                new("bill-credits", "Spent this month", state.ComputeRowsSummary, Control: _ => new Text(state.ComputeSpendUsd) { Tabular = true }),
+                new("bill-limit", "Monthly spend limit", state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap", Control: _ => new Text(state.ComputeBudgetUsd) { Tabular = true }),
+                new("billing:caps", "Change the cap", "Cloud model requests stop at this amount each month.", Below: _ => new ActionRowNode([
                     CapButton(state, 10_000_000L, "$10"), CapButton(state, 50_000_000L, "$50"), CapButton(state, 200_000_000L, "$200"),
-                    Button("Inherit deployment cap", "gauge").Key("billing-cap-inherit").Small().Guard(SettingsRules.ValidateBudget(0)).Sends(new SettingsSetBudget(0)).ToNode(),
-                    SoftButton("Usage details", "wallet").Key("billing-open-usage").Small().WithIntent(IntentKind.OpenWindow, UsageDetailsUri).ToNode(),
-                ], maxVisible: 4, automationName: "Monthly budget cap presets")),
+                    Kit.Button("Inherit deployment cap", new SettingsSetBudget(0), icon: "gauge", key: "billing-cap-inherit", small: true).Guard(SettingsRules.ValidateBudget(0)),
+                    Kit.Button("Usage details", new Intent(IntentKind.OpenWindow, UsageDetailsUri), ButtonVariant.Soft, "wallet", "billing-open-usage", small: true),
+                ], MaxVisible: 4, AutomationName: "Monthly budget cap presets")),
             ]),
         ], Leading: [summary]);
     }
 
-    private static SettingsCustomField BillingSummaryField(ModelsBillingSettingsState state, bool capped, double ratio) => new(_ => VStack(Space.Sm)[
-        Grid(3, Space.Sm)[
-            MetricTile("billing-spend", "settings", "Spent This Month", state.ComputeSpendUsd, delta: state.ComputeRowsSummary, deltaTone: "neutral", statusLabel: state.ComputeBudgetExceeded ? "Cap reached" : "Active", statusTone: state.ComputeBudgetExceeded ? "error" : "done"),
-            MetricTile("billing-cap", "settings", "Monthly Limit", state.ComputeBudgetUsd, delta: capped ? "Hard stop enabled" : "Deployment cap", deltaTone: capped ? "accent" : "neutral", statusLabel: capped ? "Capped" : "Uncapped", statusTone: capped ? "accent" : "neutral"),
-            MetricTile("billing-status", "settings", "Headroom", capped ? $"{1d - ratio:P0} left" : "Unlimited", delta: state.ComputeBudgetExceeded ? "Requests paused" : "Normal routing", deltaTone: state.ComputeBudgetExceeded ? "error" : "done", statusLabel: state.ComputeBudgetExceeded ? "Exceeded" : "Healthy", statusTone: state.ComputeBudgetExceeded ? "error" : "done")
-        ],
-        capped ? new Progress("Monthly spend utilization", ratio, $"{state.ComputeSpendUsd} / {state.ComputeBudgetUsd}", ShowError: state.ComputeBudgetExceeded) : null
-    ]);
+    private static SettingsCustomField BillingSummaryField(ModelsBillingSettingsState state, bool capped, double ratio) => new(_ => VStack(
+        Space.Sm,
+        Grid(
+            3,
+            Space.Sm,
+            new MetricTileNode("billing-spend", "settings", "Spent This Month", state.ComputeSpendUsd, Delta: state.ComputeRowsSummary, DeltaTone: "neutral", StatusLabel: state.ComputeBudgetExceeded ? "Cap reached" : "Active", StatusTone: state.ComputeBudgetExceeded ? "error" : "done"),
+            new MetricTileNode("billing-cap", "settings", "Monthly Limit", state.ComputeBudgetUsd, Delta: capped ? "Hard stop enabled" : "Deployment cap", DeltaTone: "accent", StatusLabel: capped ? "Capped" : "Uncapped", StatusTone: capped ? "accent" : "neutral"),
+            new MetricTileNode("billing-status", "settings", "Headroom", capped ? $"{1d - ratio:P0} left" : "Unlimited", Delta: state.ComputeBudgetExceeded ? "Requests paused" : "Normal routing", DeltaTone: state.ComputeBudgetExceeded ? "error" : "done", StatusLabel: state.ComputeBudgetExceeded ? "Exceeded" : "Healthy", StatusTone: state.ComputeBudgetExceeded ? "error" : "done")),
+        capped ? new Progress("Monthly spend utilization", ratio, $"{state.ComputeSpendUsd} / {state.ComputeBudgetUsd}", ShowError: state.ComputeBudgetExceeded) : null));
 
     private static double ParseUsd(string? formatted)
         => !string.IsNullOrWhiteSpace(formatted) && double.TryParse(formatted.Trim().TrimStart('$'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
@@ -150,8 +155,13 @@ internal sealed class AiSection : ISettingsSection
     private static Node CapButton(ModelsBillingSettingsState state, long micros, string label)
     {
         var selected = state.MonthlyBudgetMicros == micros;
-        return (selected ? PrimaryButton($"Set {label} cap", "gauge") : Button($"Set {label} cap", "gauge"))
-            .Key($"billing-cap-{label.TrimStart('$')}").Small().Guard(SettingsRules.ValidateBudget(micros)).Sends(new SettingsSetBudget(micros));
+        return Kit.Button(
+            $"Set {label} cap",
+            new SettingsSetBudget(micros),
+            selected ? ButtonVariant.Primary : ButtonVariant.Secondary,
+            "gauge",
+            $"billing-cap-{label.TrimStart('$')}",
+            small: true).Guard(SettingsRules.ValidateBudget(micros));
     }
 
     internal sealed record CloudSubscriptionSyncView(string TierLabel, string StatusLabel, string QuotaSummary, string UsagePercentLabel)

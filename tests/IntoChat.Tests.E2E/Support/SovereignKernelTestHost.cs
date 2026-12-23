@@ -141,7 +141,7 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
 
         try
         {
-    
+
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
                 EnvironmentName = "Development",
@@ -290,6 +290,8 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
     {
         var candidates = new[]
         {
+            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Runtime", "release_win-x64", "IntoChat.Runtime.exe"),
+            Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Runtime", "release_linux-x64", "IntoChat.Runtime"),
             Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Kernel", "release_win-x64", "IntoChat.Kernel.exe"),
             Path.Combine(repoRoot, "artifacts", "publish", "IntoChat.Kernel", "release_linux-x64", "IntoChat.Kernel"),
         };
@@ -469,196 +471,6 @@ internal sealed class SovereignKernelTestHost : IAsyncDisposable
         app.MapBrainMesh(maxShardBytes: SkillBundle.MaxBundleBytes);
         MeshSkillEndpoints.Map(app, TimeProvider.System, SkillBundle.MaxBundleBytes);
         return app;
-    }
-
-    public static async Task<string> RenderObservatoryWithPinVaultAsync(
-        PinVaultStatusReader pinReader,
-        CancellationToken ct)
-    {
-        var resonance = new BrainResonanceCoordinator();
-        var brainId = new BrainId("m10-obs-owner");
-        await resonance.ObserveKnotAsync(
-            brainId,
-            new KnotObservation(
-                PrimaryKnotId: "m10:sovereign-ready",
-                Modality: KnotModality.Text,
-                ContentCasSha256: null,
-                EnvironmentAnchor: "m10",
-                TiedKnotIds: ["topic:sovereign"],
-                OutcomeScore: 1.0f,
-                Summary: "M10 sovereign daily-driver readiness"),
-            ct).ConfigureAwait(false);
-
-        var cfg = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [AspireAppState.ConfiguredUrlKey] = "http://localhost:18888",
-                ["IntoChatOS:Kernel:ReplicaId"] = "os-a",
-                ["IntoChatOS:Kernel:ReplicaStatus"] = "os-a:Healthy,os-b:Standby",
-            })
-            .Build();
-
-        var services = new ServiceCollection()
-            .AddSingleton<IConfiguration>(cfg)
-            .AddSingleton(pinReader)
-            .AddSingleton(resonance)
-            .AddSingleton(TimeProvider.System)
-            .BuildServiceProvider();
-
-        await using var os = TestHost.Local(o =>
-        {
-            o.DefaultBrain = brainId;
-            o.Services = services;
-        });
-        os.Register<ObservatoryTestAspireNeuron>();
-        os.Register<AspireApp>();
-
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", brainId));
-        await using var session = await AppSession.OpenAsync<AspireApp>(os, brain: brainId, ct: ct).ConfigureAwait(false);
-        await session.Send(new AspireRefreshObservatory(), ct).ConfigureAwait(false);
-        await os.Idle().ConfigureAwait(false);
-        return (await session.Refresh(ct).ConfigureAwait(false)).View.GetRawText();
-    }
-
-    [Neuron("aspire")]
-    private sealed class ObservatoryTestAspireNeuron : Neuron, IAspire
-    {
-        public Task<AspireResources> Resources() => Task.FromResult(new AspireResources(
-            Connected: true,
-            Items:
-            [
-                new AspireResource("os-a", "Container", null, [new AspireInstanceView("os-a-0", "Running", "Healthy", [], DateTimeOffset.UtcNow, null, [])]),
-                new AspireResource("os-b", "Container", null, [new AspireInstanceView("os-b-0", "Running", "Standby", [], DateTimeOffset.UtcNow, null, [])]),
-            ]));
-
-        public Task<string[]> ConsoleLog(string resource, int tail = 50) => Task.FromResult<string[]>([]);
-        public Task<AspireCommandResult> Execute(string resource, string command) => Task.FromResult(new AspireCommandResult(resource, command, true, "ok"));
-        public Task RecordLogAsync(AspireLogEntry entry) => Task.CompletedTask;
-        public Task RecordTraceAsync(AspireTraceSpan span) => Task.CompletedTask;
-    }
-
-    public static async Task<(IDisposable Scope, PinnedSecretReceiverVault Vault, PinVaultStatusReader Reader)> UnlockAndVerifyPinVaultStageAsync(
-        string repoRoot,
-        string testForgeSecret,
-        CancellationToken ct)
-    {
-        var vaultScope = PinVaultZeroizationRegistry.EnterIsolatedTestScope();
-        var pinVault = new PinnedSecretReceiverVault();
-        try
-        {
-            using var ramCustody = new EphemeralRamMasterKeyCustody();
-            var custodyWrapper = new CustodyEnvelopeWrapper(ramCustody);
-            var secretBytes = Encoding.UTF8.GetBytes(testForgeSecret);
-            var wrappedEnvelope = custodyWrapper.Wrap(secretBytes);
-            var tamperedEnvelope = (byte[])wrappedEnvelope.Clone();
-            tamperedEnvelope[^1] ^= 0xFF;
-            Assert.ThrowsAny<CryptographicException>(() => custodyWrapper.Unwrap(tamperedEnvelope));
-            Assert.Equal(secretBytes, custodyWrapper.Unwrap(wrappedEnvelope));
-
-            var aotKernelExe = FindBuiltAotKernelExecutable(repoRoot);
-            if (aotKernelExe is not null)
-            {
-                var keyA = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-                var keyB = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-                var wrapCli = await RunCustodyCliAsync(aotKernelExe, ["--custody-wrap", "wrap"], secretBytes, keyA, ct).ConfigureAwait(false);
-                Assert.True(wrapCli.ExitCode == 0, $"AOT --custody-wrap wrap failed (exit={wrapCli.ExitCode}): {wrapCli.Stderr}");
-                var wrongKeyCli = await RunCustodyCliAsync(aotKernelExe, ["--custody-wrap", "unwrap"], wrapCli.StdoutBytes, keyB, ct).ConfigureAwait(false);
-                Assert.True(wrongKeyCli.ExitCode != 0 && wrongKeyCli.StdoutBytes.Length == 0);
-                var validUnwrapCli = await RunCustodyCliAsync(aotKernelExe, ["--custody-wrap", "unwrap"], wrapCli.StdoutBytes, keyA, ct).ConfigureAwait(false);
-                Assert.Equal(0, validUnwrapCli.ExitCode);
-                Assert.Equal(secretBytes, validUnwrapCli.StdoutBytes);
-            }
-
-            pinVault.StoreSecret("github-pat", secretBytes);
-            var pinReader = new PinVaultStatusReader(pinVault, statusJsonReader: _ => Task.FromResult<string?>("""{"version":1,"entries":[{"name":"github-pat","receiver_present":true}]}"""));
-            var pinSnapshot = await pinReader.ReadAsync(ct, forceRefresh: true).ConfigureAwait(false);
-            var pinEntry = Assert.Single(pinSnapshot.Entries);
-            Assert.True(pinEntry.Name == "github-pat" && pinEntry.UnlockedInRam);
-            Assert.DoesNotContain(testForgeSecret, JsonSerializer.Serialize(pinSnapshot, JsonSerializerOptions.Web), StringComparison.Ordinal);
-            WriteMetric($"[Stage 2 PinVault] Unlocked=github-pat AotCliChecked={aotKernelExe is not null} ZeroSecretInStatusJson=true");
-            return (vaultScope, pinVault, pinReader);
-        }
-        catch
-        {
-            pinVault.Dispose();
-            vaultScope.Dispose();
-            throw;
-        }
-    }
-
-    public static async Task VerifyMcpSurfaceHasZeroSecretLeaksAsync(McpClient mcp, string forbiddenSecret, CancellationToken ct)
-    {
-        var tools = await mcp.ListToolsAsync(cancellationToken: ct).ConfigureAwait(false);
-        Assert.Contains(tools, static t => t.Name == "neurons_list");
-
-        var transcripts = new List<string>();
-        foreach (var tool in tools)
-        {
-            transcripts.Add($"{tool.Name}\n{tool.Description}");
-            Assert.DoesNotContain("pin-vault", tool.Name, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("unwrap", tool.Name, StringComparison.OrdinalIgnoreCase);
-        }
-
-        foreach (var (toolName, args) in new (string, Dictionary<string, object?>)[]
-        {
-            ("neurons_list", []),
-            ("codebase_search", new() { ["query"] = "PIN_VAULT_WRAP" }),
-            ("codebase_search", new() { ["query"] = "--unwrap" }),
-        })
-        {
-            var callRes = await mcp.CallToolAsync(toolName, args, cancellationToken: ct).ConfigureAwait(false);
-            transcripts.Add(string.Join('\n', callRes.Content.OfType<TextContentBlock>().Select(static b => b.Text)));
-        }
-
-        Assert.DoesNotContain(forbiddenSecret, string.Join('\n', transcripts), StringComparison.Ordinal);
-        Assert.All(Environment.GetEnvironmentVariables().Values.Cast<object?>(), v => Assert.DoesNotContain(forbiddenSecret, v?.ToString() ?? string.Empty, StringComparison.Ordinal));
-    }
-
-    public static async Task<SkillBundle> ExportVerifyAndExchangeGuardianSkillAsync(
-        SovereignKernelTestHost hostA,
-        string exportDir,
-        CancellationToken ct)
-    {
-        Directory.CreateDirectory(exportDir);
-        var guardianBundlePath = Path.Combine(exportDir, "codebase-guardian.intochatskill");
-        SkillPackResult packResult;
-        using (hostA.EnterOwner())
-        {
-            var seedBundle = CodebaseGuardianSkill.Bundle;
-            var masteryA = hostA.GetOwnerNeuron<ISkillMastery>(hostA.OwnerBrain, ISkillMastery.DefaultKey);
-            var masterA = await masteryA.MasterAsync(seedBundle, seedBundle.Sha256, ct);
-            Assert.True(masterA.Succeeded, masterA.Error);
-
-            var skillA = hostA.GetOwnerNeuron<ISkill>(hostA.OwnerBrain, IScriptCursor.Name(CapabilityRef.Parse(seedBundle.Manifest.SkillId).Slug));
-            var primaryScript = seedBundle.Scripts.FirstOrDefault();
-            var primaryFeature = seedBundle.FeatureFiles.FirstOrDefault();
-            _ = await skillA.SyncInstalled(
-                new SkillInstalledSeed(
-                    Title: seedBundle.Manifest.Title,
-                    Summary: seedBundle.Manifest.Summary,
-                    CSharpSource: primaryScript?.Source ?? string.Empty,
-                    FeatureText: primaryFeature?.Content ?? string.Empty,
-                    Sha256: primaryScript?.Sha256 ?? string.Empty,
-                    ConsentedContracts: seedBundle.Manifest.RequiredEntityContracts ?? []),
-                ct);
-
-            var packagerA = hostA.GetOwnerNeuron<ISkillPackager>(hostA.OwnerBrain, ISkillPackager.DefaultKey);
-            packResult = await packagerA.PackAsync(seedBundle.Manifest.SkillId, "1.0.0", guardianBundlePath, ct);
-        }
-
-        Assert.True(packResult.Succeeded && packResult.Bundle is not null && packResult.SafetyScan is { Passed: true }, packResult.Error);
-        Assert.True(SkillBundleSigning.VerifyBundleSignature(packResult.Bundle!, out var sigErr), sigErr);
-        var bundleBytes = await File.ReadAllBytesAsync(guardianBundlePath, ct).ConfigureAwait(false);
-        Assert.InRange(bundleBytes.LongLength, 1, SkillBundle.MaxBundleBytes);
-
-        var cliOut = new StringWriter();
-        var cliErr = new StringWriter();
-        var cliExit = await SkillCliBootstrap.RunAsync(["verify", guardianBundlePath], cliOut, cliErr, ct: ct).ConfigureAwait(false);
-        Assert.True(cliExit == 0, $"intochat skill verify failed: {cliErr}");
-
-        var transferredBundle = await ExchangeBundleOverMesh7443Async(packResult.Bundle!, bundleBytes, ct).ConfigureAwait(false);
-        Assert.Equal(packResult.Bundle!.Sha256, transferredBundle.Sha256);
-        return transferredBundle;
     }
 
     public async ValueTask DisposeAsync()

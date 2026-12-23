@@ -270,14 +270,14 @@ public sealed class SkillImportFacts
             "Second Bot",
             "Duplicate handle",
             new AppAgent("Be second.", Handle: "@unique-bot"));
-        await Assert.ThrowsAsync<InvalidDataException>(() => secondApp.Import(new AppBundle("second-bot", "0.1.0", duplicateManifest, "", new Dictionary<string, string>(StringComparer.Ordinal))));
+        var dupEx = await Assert.ThrowsAsync<InvalidOperationException>(() => secondApp.Import(new AppBundle("second-bot", "0.1.0", duplicateManifest, "", new Dictionary<string, string>(StringComparer.Ordinal))));
+        Assert.Contains("@unique-bot", dupEx.Message, StringComparison.Ordinal);
+        Assert.Contains("first-bot", dupEx.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ImportedSkillRunsEndToEndThroughAppNeuron()
     {
-        RecordingConversation.Reset();
-
         var services = new ServiceCollection();
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);

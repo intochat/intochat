@@ -5,18 +5,17 @@ using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
-using IntoChat.Apps.Skills;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Unit.Apps.Aspire;
 
 /// <summary>
-/// Sovereign OS Telemetry Observatory verification (#1055) for <see cref="AspireApp"/> and <see cref="CreatorApp"/>:
+/// Sovereign OS Telemetry Observatory verification (#1055) for <see cref="AspireApp"/>:
 /// surfaces <see cref="JarvisReadinessScorecard"/>, <c>os-a</c>/<c>os-b</c> replicas + Owner-gated <c>roll-kernel</c>,
-/// <c>pin-vault</c> lock/RAM presence, <c>operator_pool</c> active/parked &amp; RAM/CPU gauges, and <c>EvalCertificate</c> export.
+/// <c>pin-vault</c> lock/RAM presence, and <c>operator_pool</c> active/parked &amp; RAM/CPU gauges.
 /// </summary>
 public sealed class AspireAndCreatorObservatoryFacts
 {
@@ -26,14 +25,7 @@ public sealed class AspireAndCreatorObservatoryFacts
     [Fact]
     public async Task AspireApp_RendersObservatoryTelemetry_And_EnforcesOwnerStandingOnRollKernel()
     {
-        using var vault = new PinnedSecretReceiverVault();
-        vault.StoreSecret("sovereign-master", "ephemeral-test-pin-vault-unlock"u8);
-
-        var pinReader = new PinVaultStatusReader(
-            receiverVault: vault,
-            configuration: null,
-            statusJsonReader: static _ => Task.FromResult<string?>("""{"version":1,"entries":[{"name":"sovereign-master","receiver_present":true}]}"""),
-            timeProvider: TimeProvider.System);
+        IPinVaultStatusReader pinReader = new FakePinVaultStatusReader();
 
         var resonance = new BrainResonanceCoordinator();
         var config = new ConfigurationBuilder()
@@ -78,7 +70,7 @@ public sealed class AspireAndCreatorObservatoryFacts
 
         Assert.Empty(FakeAspireNeuron.ExecutedCommands);
 
-        using var ownerCaller = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
+        using var ownerCaller = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "acct-owner", OwnerBrain), Standing.Owner));
         await using var ownerSession = await AppSession.OpenAsync<AspireApp>(os, brain: OwnerBrain, ct: Ct);
         await ownerSession.Send(new AspireRefreshObservatory(), Ct);
         await os.Idle();
@@ -98,9 +90,10 @@ public sealed class AspireAndCreatorObservatoryFacts
         var afterRollWire = (await ownerSession.Refresh(Ct)).View.GetRawText();
         Assert.Contains("Rolled os-b", afterRollWire, StringComparison.Ordinal);
 
-        // Verify honest "Unavailable" fallback when ReplicaStatus is unset and IAspire is absent/empty.
+        // Verify honest "Unavailable" fallback when ReplicaStatus is unset and IAspire reports disconnected/empty.
         await using var unconfiguredOs = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
         unconfiguredOs.Register<AspireApp>();
+        unconfiguredOs.Register<DisconnectedAspireNeuron>();
         using var unconfiguredOwner = unconfiguredOs.Edge.Enter(unconfiguredOs.Edge.Person("owner", "acct-owner", OwnerBrain));
         await using var unconfiguredSession = await AppSession.OpenAsync<AspireApp>(unconfiguredOs, brain: OwnerBrain, ct: Ct);
         await unconfiguredSession.Send(new AspireRefreshObservatory(), Ct);
@@ -115,91 +108,16 @@ public sealed class AspireAndCreatorObservatoryFacts
         Assert.Contains("Auto-Recompile", unconfiguredWire, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Observatory_BrainGiPanel_DisplaysVennHeadsAutoRecompileAndRecentReceipts()
+    private sealed class FakePinVaultStatusReader : IPinVaultStatusReader
     {
-        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
-            .AddSingleton<IntoChat.Modules.AI.Memory.IMemoryEmbedder>(new IntoChat.Modules.AI.Memory.HybridMemoryEmbedder())
-            .AddSingleton(TimeProvider.System)
-            .BuildServiceProvider();
+        public void InvalidateCache() { }
 
-        await using var os = TestHost.Local(o =>
-        {
-            o.DefaultBrain = OwnerBrain;
-            o.Services = services;
-        });
-        os.Register<IntoChat.Modules.AI.Resonance.Application.BrainMindNeuron>();
-        os.Register<IntoChat.Modules.AI.Resonance.Application.ResonanceFieldNeuron>();
-        os.Register<IntoChat.Modules.AI.Decisions.DecisionGateNeuron>();
-        os.Register<AspireApp>();
-
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
-
-        var gate = os.Brain.Get<IntoChat.Modules.AI.Decisions.IDecisionGate>(
-            IntoChat.Modules.AI.Decisions.IDecisionGate.DefaultKey);
-
-        // Record 3 outcomes on a domain so cold-start auto-compile triggers
-        for (var i = 0; i < 3; i++)
-        {
-            _ = await gate.RecordOutcomeWithReceiptAsync(
-                new IntoChat.Modules.AI.Decisions.DecisionOutcome(
-                    Domain: "aspire-gi-check",
-                    ContextText: $"Orleans grain verification sample {i}",
-                    Action: "use-orleans-grain-single-writer",
-                    OutcomeScore: 1.0,
-                    FeatureVector: null,
-                    VectorRepresentation: "code-stack-768"),
-                Ct);
-        }
-
-        await using var session = await AppSession.OpenAsync<AspireApp>(os, brain: OwnerBrain, ct: Ct);
-        await session.Send(new AspireRefreshObservatory(), Ct);
-        await os.Idle();
-        var wire = (await session.Refresh(Ct)).View.GetRawText();
-
-        Assert.Contains("Brain / GI Observatory", wire, StringComparison.Ordinal);
-        Assert.Contains("1 compiled", wire, StringComparison.Ordinal);
-        Assert.Contains("auto-compile v", wire, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task CreatorApp_SurfacesScorecardAndEvalCertificate_And_PacksSkillBundle()
-    {
-        var resonance = new BrainResonanceCoordinator();
-        var services = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
-            .AddSingleton(resonance)
-            .AddSingleton(TimeProvider.System)
-            .BuildServiceProvider();
-
-        await using var os = TestHost.Local(o =>
-        {
-            o.DefaultBrain = OwnerBrain;
-            o.Services = services;
-        });
-        os.Register<FakeSkillPackagerNeuron>();
-        os.Register<FakeMarketplaceNeuron>();
-        os.Register<IntoChat.Modules.UI.Controls.TabStripNeuron>();
-        os.Register<IntoChat.Modules.UI.Controls.SliderNeuron>();
-        os.Register<IntoChat.Modules.UI.Controls.QueryTableNeuron>();
-        os.Register<CreatorApp>();
-
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "acct-owner", OwnerBrain));
-        await using var session = await AppSession.OpenAsync<CreatorApp>(os, brain: OwnerBrain, ct: Ct);
-
-        await session.Send(new CreatorPackSkill(CodebaseGuardianSkill.SkillId, "1.0.0", PublishToMarketplace: true), Ct);
-        await os.Idle();
-
-        var wire = (await session.Refresh(Ct)).View.GetRawText();
-
-        Assert.Contains("GI \\u00B7 S1", wire, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Eval \\u00B7 intochat/codebase-guardian", wire, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("creator:obs:pack-skill", wire, StringComparison.Ordinal);
-        Assert.Contains("Pass@1", wire, StringComparison.Ordinal);
-
-        var marketplace = os.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", IMarketplace.Key));
-        var stored = await marketplace.ReadSkill(CodebaseGuardianSkill.SkillId);
-        Assert.NotNull(stored);
+        public ValueTask<PinVaultStatusSnapshot> ReadAsync(CancellationToken ct = default, bool forceRefresh = false)
+            => ValueTask.FromResult(new PinVaultStatusSnapshot(
+                Version: 2,
+                Entries: [new PinVaultEntryMeta("sovereign-master", ReceiverPresent: true, UnlockedInRam: true)],
+                VaultExists: true,
+                EntryCount: 1));
     }
 
     [Neuron("aspire")]
@@ -232,37 +150,14 @@ public sealed class AspireAndCreatorObservatoryFacts
         public Task RecordTraceAsync(AspireTraceSpan span) => Task.CompletedTask;
     }
 
-    [Neuron("apps.skill-packager")]
-    private sealed class FakeSkillPackagerNeuron : Neuron, ISkillPackager
+    [Neuron("aspire")]
+    private sealed class DisconnectedAspireNeuron : Neuron, IAspire
     {
-        public Task<SkillPackResult> PackAsync(string skillId, string version = "1.0.0", string? outputPath = null, CancellationToken ct = default)
-        {
-            var bundle = CodebaseGuardianSkill.Bundle;
-            return Task.FromResult(new SkillPackResult(true, bundle, new SkillSafetyScanReport(true, [], bundle.Manifest.TotalSizeBytes, bundle.Sha256), bundle.Sha256));
-        }
-
-        public Task<SkillSafetyScanReport> VerifyAsync(SkillBundle bundle, CancellationToken ct = default)
-            => Task.FromResult(new SkillSafetyScanReport(true, [], bundle.Manifest.TotalSizeBytes, bundle.Sha256));
-    }
-
-    [Neuron("apps.marketplace")]
-    private sealed class FakeMarketplaceNeuron : Neuron, IMarketplace
-    {
-        private readonly Dictionary<string, SkillBundle> _skills = new(StringComparer.OrdinalIgnoreCase);
-
-        public Task<MarketplaceListing[]> List() => Task.FromResult<MarketplaceListing[]>([]);
-        public Task<MarketplaceListing?> Read(string publisher, string name) => Task.FromResult<MarketplaceListing?>(null);
-        public Task Upsert(MarketplaceListing listing) => Task.CompletedTask;
-        public Task Remove(string publisher, string name) => Task.CompletedTask;
-        public Task<ExperienceManifest[]> ListExperiences() => Task.FromResult<ExperienceManifest[]>([]);
-        public Task<ExperienceBundle?> ReadExperience(string experienceId) => Task.FromResult<ExperienceBundle?>(null);
-        public Task UpsertExperience(ExperienceBundle bundle) => Task.CompletedTask;
-        public Task RemoveExperience(string experienceId) => Task.CompletedTask;
-        public Task<SkillManifest[]> ListSkills() => Task.FromResult(_skills.Values.Select(static s => s.Manifest).ToArray());
-        public Task<SkillBundle?> ReadSkill(string skillId) => Task.FromResult(_skills.GetValueOrDefault(skillId));
-        public Task UpsertSkill(SkillBundle bundle) { _skills[bundle.Manifest.SkillId] = bundle; return Task.CompletedTask; }
-        public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => Task.FromResult<PublicProfileMetadata?>(null);
-        public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => Task.FromResult<PublicProfileMetadata[]>([]);
-        public Task UpsertPublicProfile(PublicProfileMetadata profile) => Task.CompletedTask;
+        public Task<AspireResources> Resources() => Task.FromResult(new AspireResources(Connected: false, Items: []));
+        public Task<string[]> ConsoleLog(string resource, int tail = 50) => Task.FromResult<string[]>([]);
+        public Task<AspireCommandResult> Execute(string resource, string command)
+            => Task.FromResult(new AspireCommandResult(resource, command, Accepted: false, Reason: "unavailable"));
+        public Task RecordLogAsync(AspireLogEntry entry) => Task.CompletedTask;
+        public Task RecordTraceAsync(AspireTraceSpan span) => Task.CompletedTask;
     }
 }

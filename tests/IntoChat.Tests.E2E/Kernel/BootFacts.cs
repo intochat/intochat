@@ -87,7 +87,8 @@ public sealed class BootFacts
             await WaitForChatThreadTextAsync(chat1, kernel1.Scope, "First kernel turn survived.", ct);
         }
 
-        Assert.NotEmpty(Directory.EnumerateFiles(home.StateDirectory, "brain.key", SearchOption.AllDirectories));
+        Assert.True(File.Exists(home.MasterKeyPath), $"Expected sealed master key at '{home.MasterKeyPath}'.");
+        Assert.True(Directory.Exists(Path.Combine(home.Path, "postgres", "data")), $"Expected Postgres data directory under '{home.Path}'.");
         await kernel1.KillAsync(ct);
         Assert.True(kernel1.HasExited);
         Assert.True(IsProcessExited(firstPid), $"Killed kernel process {firstPid} is still alive.");

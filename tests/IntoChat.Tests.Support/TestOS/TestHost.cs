@@ -18,6 +18,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
 {
     private readonly ServiceCollection _serviceCollection = new();
     private readonly ConcurrentDictionary<BrainId, TestHostBrain> _brains = new();
+    private readonly ConcurrentDictionary<NeuronId, byte> _trackedNeurons = new();
     private readonly List<Assembly> _pendingAssemblies = [];
     private readonly List<(string NeuronType, Type ClrType)> _pendingNeurons = [];
     private readonly ConcurrentQueue<Exception> _failures = new();
@@ -30,7 +31,7 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     private TestHost(TestHostOptions options)
     {
         Options = options;
-        Clock = new FakeTimeProvider(options.Start);
+        Clock = options.Start is { } start ? new FakeTimeProvider(start) : new FakeTimeProvider();
         Signals = new InMemorySignalStream();
         _journaledSignals = new JournalingSignalStream(Signals, RecordJournalImpulse);
         Edge = new CallerAuthority(TestCallerAmbient.Instance);
@@ -38,17 +39,30 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton(Clock)
             .AddSingleton<ICallerAmbient>(TestCallerAmbient.Instance)
+            .AddSingleton<ICallerCarrier>(TestCallerAmbient.Instance)
             .AddSingleton(Edge)
             .AddSingleton<ISignalStream>(_journaledSignals)
             .AddSingleton(Signals)
             .AddSingleton<Func<BrainId, IBrain>>(ForBrain)
-            .AddNeuronProxies()
-            .Replace(ServiceDescriptor.Singleton<IOrleansNeuronInvoker>(sp =>
-                new LocalDigitalBrainNeuronInvoker(
-                    Services,
-                    sp.GetRequiredService<OsNeuronTypeCatalog>(),
-                    sp.GetRequiredService<InMemoryNeuronRuntime>(),
-                    _journaledSignals)));
+            .AddNeuronProxies();
+        _serviceCollection.Replace(ServiceDescriptor.Singleton(_ =>
+        {
+            var assemblies = _pendingAssemblies
+                .Concat(_pendingNeurons.Select(static n => n.ClrType.Assembly))
+                .Append(typeof(TestHost).Assembly)
+                .Distinct()
+                .ToArray();
+            return new IntoChat.Units.SynapseCatalogSource(IntoChat.Units.SynapseCatalog.Scan(assemblies));
+        }));
+        _serviceCollection.Replace(ServiceDescriptor.Singleton<IntoChat.Units.ISynapseCatalogSource>(static sp => sp.GetRequiredService<IntoChat.Units.SynapseCatalogSource>()));
+        _serviceCollection.Replace(ServiceDescriptor.Singleton<IOrleansNeuronInvoker>(sp =>
+                new TrackingOrleansNeuronInvoker(
+                    new LocalDigitalBrainNeuronInvoker(
+                        Services,
+                        sp.GetRequiredService<OsNeuronTypeCatalog>(),
+                        sp.GetRequiredService<InMemoryNeuronRuntime>(),
+                        _journaledSignals),
+                    _trackedNeurons)));
     }
 
     public TestHostOptions Options { get; }
@@ -64,7 +78,17 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     public OsNeuronTypeCatalog Catalog => OwnedServices.GetRequiredService<OsNeuronTypeCatalog>();
     public TestBrainHost BrainHost => _brainHost ??= TestBrainHost.Create(Options.DefaultBrain.Value, neuronRuntime: Runtime, signalStream: _journaledSignals);
     public Brain EngineBrain => BrainHost.Brain;
-    public TestHostBrain Brain => _defaultBrain ??= ForBrain(Options.DefaultBrain);
+    public TestHostBrain Brain
+    {
+        get
+        {
+            if (_defaultBrain is not null) { return _defaultBrain; }
+            var brain = ForBrain(Options.DefaultBrain);
+            brain.EnsureWired();
+            _defaultBrain = brain;
+            return brain;
+        }
+    }
     public IReadOnlyCollection<Exception> Failures => _failures;
 
     public static TestHost Local(Action<TestHostOptions>? configure = null)
@@ -155,14 +179,19 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
         return this;
     }
 
-    public TestHostBrain ForBrain(BrainId brain) => _brains.GetOrAdd(brain, id =>
+    public TestHostBrain ForBrain(BrainId brain)
     {
-        var engine = id == Options.DefaultBrain
+        if (_brains.TryGetValue(brain, out var existing))
+        {
+            return existing;
+        }
+
+        var engine = brain == Options.DefaultBrain
             ? BrainHost.Brain
-            : new DigitalBrain.Engine.Brain(id, neuronRuntime: Runtime, signalStream: _journaledSignals);
-        Services.GetService<DefaultBrainTopologyInitializer>()?.EnsureInMemoryWired(engine, Runtime);
-        return new TestHostBrain(this, id, engine);
-    });
+            : new DigitalBrain.Engine.Brain(brain, neuronRuntime: Runtime, signalStream: _journaledSignals);
+        var created = new TestHostBrain(this, brain, engine);
+        return _brains.GetOrAdd(brain, created);
+    }
 
     public TestHostBrain ForBrain(string brainId) => ForBrain(new BrainId(brainId));
 
@@ -192,10 +221,15 @@ public sealed partial class TestHost : IAsyncDisposable, IBrainObserver
     public ValueTask<IReadOnlyList<ISynapse>> GetSynapsesAsync(CancellationToken ct = default)
         => EngineBrain.GetSynapsesAsync(ct);
 
-    public ValueTask WaitUntilQuietAsync(CancellationToken ct = default)
+    internal bool HasServices => _ownedProvider is not null;
+
+    internal IReadOnlyList<BrainId> KnownBrains()
+        => [.. _brains.Keys.Append(Options.DefaultBrain).Distinct()];
+
+    public async ValueTask WaitUntilQuietAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return ValueTask.CompletedTask;
+        await Confirmations.DrainAutoDecisionsAsync(ct).ConfigureAwait(false);
     }
 
     public Task<System.Text.Json.JsonElement?> InvokeLocalAsync(NeuronId target, RuntimeInvocation call, CancellationToken ct = default)

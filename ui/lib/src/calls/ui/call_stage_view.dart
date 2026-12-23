@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:livekit_client/livekit_client.dart' show VideoTrack, VideoTrackRenderer;
+import 'package:livekit_client/livekit_client.dart'
+    show VideoTrack, VideoTrackRenderer;
 
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
@@ -37,7 +38,10 @@ class CallStageView extends StatelessWidget {
               children: [
                 _Header(title: title, state: state),
                 if (state.error != null)
-                  _ErrorStrip(error: state.error!, onDismiss: session.clearError),
+                  _ErrorStrip(
+                    error: state.error!,
+                    onDismiss: session.clearError,
+                  ),
                 Expanded(
                   child: state.hasAnyVideo
                       ? _VideoGrid(participants: state.participants)
@@ -75,7 +79,8 @@ class _Header extends StatelessWidget {
     final status = switch (state.phase) {
       CallPhase.connecting => 'Connecting...',
       CallPhase.reconnecting => 'Reconnecting...',
-      CallPhase.connected => state.includeIno ? 'Ino · ${state.agentPhase.name}' : 'Connected',
+      CallPhase.connected =>
+        state.includeIno ? 'Ino · ${state.agentPhase.name}' : 'Connected',
       CallPhase.ended => 'Ended',
       CallPhase.failed => 'Failed',
     };
@@ -89,7 +94,11 @@ class _Header extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: UiType.textStyle(16, weight: FontWeight.w600, color: c.strong),
+                  style: UiType.textStyle(
+                    16,
+                    weight: FontWeight.w600,
+                    color: c.strong,
+                  ),
                 ),
                 Text(status, style: UiType.textStyle(12, color: c.muted)),
               ],
@@ -167,19 +176,29 @@ class _VideoGrid extends StatelessWidget {
                   Center(
                     child: Text(
                       p.name,
-                      style: UiType.textStyle(18, weight: FontWeight.w600, color: c.strong),
+                      style: UiType.textStyle(
+                        17,
+                        weight: FontWeight.w600,
+                        color: c.strong,
+                      ),
                     ),
                   ),
                 Positioned(
                   left: 10,
                   bottom: 10,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black54,
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Text(p.name, style: UiType.textStyle(11.5, color: Colors.white)),
+                    child: Text(
+                      p.name,
+                      style: UiType.textStyle(11.5, color: Colors.white),
+                    ),
                   ),
                 ),
               ],
@@ -213,8 +232,14 @@ class _AudioStage extends StatelessWidget {
             ),
             child: Center(
               child: Text(
-                state.includeIno ? 'Ino' : state.callTitle.characters.first.toUpperCase(),
-                style: UiType.textStyle(22, weight: FontWeight.w700, color: c.strong),
+                state.includeIno
+                    ? 'Ino'
+                    : state.callTitle.characters.first.toUpperCase(),
+                style: UiType.textStyle(
+                  20,
+                  weight: FontWeight.w700,
+                  color: c.strong,
+                ),
               ),
             ),
           ),

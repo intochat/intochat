@@ -9,7 +9,7 @@ public sealed class GrantFlowFacts
     [Fact]
     public async Task GrantThenRevokeIsVisibleThroughDirectoryList()
     {
-        var edge = new CallerAuthority();
+        var edge = IntoChat.Tests.TestEdge.Authority;
         IIdentityClient directory = new OsIdentityDirectory(new InMemoryIdentityDirectoryStore(), TimeProvider.System, edge: edge);
         const string brainId = "facts-grant-flow";
 

@@ -106,7 +106,7 @@ internal static class AgentTurnToolInvoker
         var hasEngIntent = Resonance.Domain.GiPreflightService.HasEngineeringIntent(inputText);
         var maxCap = isLocal ? AgentToolSet.LocalModelMaxActiveTools : (hasEngIntent ? ToolBelt.CloudEngineeringMaxActiveTools : ToolBelt.DefaultMaxActiveTools);
         var engSeed = hasEngIntent ? (isLocal ? LocalEngineeringBaselineTools : ToolBelt.EngineeringBaselineTools) : [];
-        var mergedSeed = (plan.PreferredToolNames ?? []).Concat(engSeed).Concat(ToolBelt.ReadSticky(plan.Conversation)).Distinct(StringComparer.Ordinal).ToArray();
+        var mergedSeed = (plan.PreferredToolNames ?? []).Concat(engSeed).Concat(ToolBelt.ReadSticky()).Distinct(StringComparer.Ordinal).ToArray();
         return (inputText, mergedSeed.Length > 0 ? mergedSeed : null, maxCap);
     }
 
@@ -196,7 +196,8 @@ internal static class AgentTurnToolInvoker
         List<AIFunction> routable, List<AIFunction> all, List<AIFunction> deferredOps, ILogger logger, CancellationToken ct)
     {
         if (!plan.IncludeComponentOperations || services.GetService<INeuronProxies>() is not { } proxies) { return (null, []); }
-        var openApps = await readOpenApps(BrainExtensions.BrainOf(plan.Conversation), ct).ConfigureAwait(false);
+        var ownerBrain = !string.IsNullOrWhiteSpace(plan.ScopeId) ? plan.ScopeId : ToolSourceDiscovery.ResolveOwnerBrain(edge, plan.Conversation);
+        var openApps = await readOpenApps(ownerBrain, ct).ConfigureAwait(false);
         var allowedApps = ToolPolicy.AppsForAssistant(plan.AlwaysOnOperationApps, openApps, plan.OpenedOperationApps);
         var opTools = AgentTools.Operations(edge, proxies, plan.Conversation, allowedApps, logger);
         routable.AddRange(opTools);

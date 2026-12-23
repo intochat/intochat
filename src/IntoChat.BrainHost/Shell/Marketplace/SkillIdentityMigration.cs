@@ -19,9 +19,23 @@ internal static class SkillIdentityMigration
             _ => null,
         };
         if (mapped is not null) { canonicalSkillId = mapped; return !string.Equals(rawId.Trim(), mapped, StringComparison.Ordinal); }
-        if (hadExpPrefix && !string.IsNullOrWhiteSpace(trimmed)) { canonicalSkillId = CapabilityRef.Parse(trimmed).Key; return true; }
+        if (hadExpPrefix && !string.IsNullOrWhiteSpace(trimmed))
+        {
+            var (pub, slug) = ParseCapabilityKey(trimmed);
+            canonicalSkillId = $"{pub}/{slug}";
+            return true;
+        }
         canonicalSkillId = rawId.Trim();
         return false;
+    }
+
+    public static (string Publisher, string Slug) ParseCapabilityKey(string? rawId)
+    {
+        var trimmed = (rawId ?? string.Empty).Trim().TrimStart('@');
+        var slash = trimmed.IndexOf('/', StringComparison.Ordinal);
+        return slash > 0 && slash < trimmed.Length - 1
+            ? (trimmed[..slash].Trim().ToLowerInvariant(), trimmed[(slash + 1)..].Trim().ToLowerInvariant())
+            : ("intochat", trimmed.ToLowerInvariant());
     }
 
     public static string NormalizeId(string? rawId) { _ = TryMigrateLegacyId(rawId, out var canonical); return canonical; }

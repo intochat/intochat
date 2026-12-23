@@ -28,12 +28,12 @@ public sealed class LlmScriptFacts
             ct);
 
         var ada = os.Person("ada");
-        var conversation = TestChatThread.For(ada, ChatDefaults.ThreadId(ada.Brain, ConversationId.Parse("main")));
-        await conversation.Seat("assistant", new AgentDefinition());
+        var conversation = ChatDefaults.ThreadId(ada.Brain, ConversationId.Parse("main"));
+        await IntegrationTestHelpers.SeatAgentAsync(ada.Services, conversation, "assistant", new AgentDefinition(), ada.Caller, ct);
 
-        await conversation.Say("What does Acme do?");
+        _ = await IntegrationTestHelpers.SayThreadAsync(ada.Services, conversation, "What does Acme do?", ada.Caller, ct);
 
-        var view = await WaitForRunAsync(os, conversation, expectedRuns: 1, ct);
+        var view = await WaitForRunAsync(os, ada, conversation, expectedRuns: 1, ct);
         var run = Assert.Single(view.Runs);
         Assert.Equal(AgentRunStatus.Completed, run.Status);
         Assert.Equal("Acme moves freight.", run.Reply);
@@ -62,11 +62,11 @@ public sealed class LlmScriptFacts
             ct);
 
         var ada = os.Person("ada");
-        var conversation = TestChatThread.For(ada, ChatDefaults.ThreadId(ada.Brain, ConversationId.Parse("extra")));
-        await conversation.Seat("assistant", new AgentDefinition());
+        var conversation = ChatDefaults.ThreadId(ada.Brain, ConversationId.Parse("extra"));
+        await IntegrationTestHelpers.SeatAgentAsync(ada.Services, conversation, "assistant", new AgentDefinition(), ada.Caller, ct);
 
-        await conversation.Say("First question.");
-        var firstView = await WaitForRunAsync(os, conversation, expectedRuns: 1, ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(ada.Services, conversation, "First question.", ada.Caller, ct);
+        var firstView = await WaitForRunAsync(os, ada, conversation, expectedRuns: 1, ct);
         Assert.Equal(AgentRunStatus.Completed, Assert.Single(firstView.Runs).Status);
         script.ShouldBeFinished();
 
@@ -77,8 +77,8 @@ public sealed class LlmScriptFacts
         Assert.Contains("the script has no turn left; the model was asked: Direct follow-up?", directError.Message, StringComparison.Ordinal);
 
         // Conversation turn after script is exhausted records the failure message.
-        await conversation.Say("Tell me more about Acme.");
-        var view = await WaitForRunAsync(os, conversation, expectedRuns: 2, ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(ada.Services, conversation, "Tell me more about Acme.", ada.Caller, ct);
+        var view = await WaitForRunAsync(os, ada, conversation, expectedRuns: 2, ct);
         var failedRun = view.Runs.Last();
         Assert.Equal(AgentRunStatus.Failed, failedRun.Status);
         Assert.NotNull(failedRun.Error);
@@ -95,9 +95,9 @@ public sealed class LlmScriptFacts
         Assert.Contains("turn", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static Task<ConversationView> WaitForRunAsync(JourneyOS os, TestChatThread conversation, int expectedRuns, CancellationToken ct)
+    private static Task<ConversationView> WaitForRunAsync(JourneyOS os, Person person, NeuronId conversation, int expectedRuns, CancellationToken ct)
         => AsyncWait.ForValueAsync(
-            () => conversation.Read(),
+            () => IntegrationTestHelpers.ReadThreadAsync(person.Services, conversation, caller: person.Caller, ct: ct),
             view => view.Active is null && view.Runs.Length >= expectedRuns,
             timeout: TimeSpan.FromSeconds(15),
             beforeCheck: () => os.Elapse(TimeSpan.FromMilliseconds(250), ct),

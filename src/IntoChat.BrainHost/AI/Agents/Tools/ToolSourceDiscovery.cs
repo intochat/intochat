@@ -77,7 +77,13 @@ internal static partial class ToolSourceDiscovery
             if (!string.IsNullOrWhiteSpace(fromConversation)) { return fromConversation; }
         }
 
-        return edge?.Current?.Brain.Value is { Length: > 0 } callerBrain ? callerBrain : string.Empty;
+        if (edge?.Current?.Brain.Value is { Length: > 0 } callerBrain) { return callerBrain; }
+        if (!string.IsNullOrWhiteSpace(conversation) && conversation.IndexOf(':', StringComparison.Ordinal) is > 0 and var sep && BrainId.TryParse(conversation[..sep], out var parsedBrain))
+        {
+            return parsedBrain.Value;
+        }
+
+        return string.Empty;
     }
 
     private static async Task<Dictionary<string, string>> IndexToolSourceKeysAsync(NeuronSurface surface, List<Type> toolSourceTypes, CancellationToken ct, ILogger log)

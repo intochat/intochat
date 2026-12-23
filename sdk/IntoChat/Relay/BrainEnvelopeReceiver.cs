@@ -6,6 +6,12 @@ namespace IntoChat.Invocation;
 
 public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
 {
+    private static readonly BrainRelayJsonContext RequestJsonContext = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        MaxDepth = 128,
+        Converters = { BrainIdJsonConverter.Instance, NeuronIdJsonConverter.Instance },
+    });
+
     private readonly Func<BrainId, bool> _isLocalBrain;
     private readonly IBrainKeySigner _signer;
     private readonly Func<BrainId, BrainId, CancellationToken, ValueTask<BrainPublicKeys?>> _keyLookup;
@@ -91,7 +97,7 @@ public sealed class BrainEnvelopeReceiver : IBrainEnvelopeReceiver
         SealedRelayBrainTransport.ValidateFreshnessAndReplayPrecheck(envelope, now, _maxClockSkew, _replayCache);
         var (senderKeys, isUnpinnedHandshake) = await ResolveSenderKeysAsync(envelope, cancellationToken).ConfigureAwait(false);
         var plaintext = await BrainEnvelopeSealer.OpenAsync(envelope, _signer, senderKeys, cancellationToken).ConfigureAwait(false);
-        var request = JsonSerializer.Deserialize(plaintext, BrainRelayJsonContext.Default.RemoteInvocationRequest)
+        var request = JsonSerializer.Deserialize(plaintext, RequestJsonContext.RemoteInvocationRequest)
             ?? throw new InvalidDataException("Remote invocation payload was null.");
         if (isUnpinnedHandshake && !_allowUnpinnedHandshake!(envelope, request, senderKeys))
         {

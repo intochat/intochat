@@ -1,4 +1,6 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 
@@ -8,11 +10,19 @@ internal static partial class McpToolResults
 {
     private const int MaxMappedErrorLength = 500;
 
+    private static readonly KernelMcpJsonContext RelaxedContext = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    });
+
     internal static CallToolResult Text(string text)
         => new() { Content = [new TextContentBlock { Text = text }] };
 
-    internal static CallToolResult Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo)
-        => Text(JsonSerializer.Serialize(value, typeInfo));
+    internal static CallToolResult Json<T>(T value, JsonTypeInfo<T> typeInfo)
+    {
+        var resolved = (JsonTypeInfo<T>?)RelaxedContext.GetTypeInfo(typeof(T)) ?? typeInfo;
+        return Text(JsonSerializer.Serialize(value, resolved));
+    }
 
     internal static async Task<CallToolResult> ExecuteAsync<TTool>(Func<Task<CallToolResult>> action, ILogger? logger = null)
     {

@@ -2,6 +2,7 @@ using IntoChat.Access;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Custody;
 using IntoChat.Host.Vault;
+using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -46,7 +47,7 @@ public sealed class LocalVaultPortExternalSchemeFacts
             custody,
             edge: os.Edge,
             callers: os.Callers,
-            externalResolvers: [ResolveExternal]);
+            credentialVaults: [new StubCredentialVault(ResolveExternal)]);
 
         var brain = new BrainId("brain-ext");
         var alice = new Actor.Person("alice", "acc-1");
@@ -91,5 +92,16 @@ public sealed class LocalVaultPortExternalSchemeFacts
             var denied = await port.Resolve(new SecretRef { Reference = "pinvault://github-pat" }, Ct);
             Assert.Equal(SecretVaultStatus.Denied, denied.Status);
         }
+    }
+
+    private sealed class StubCredentialVault(Func<string, CancellationToken, ValueTask<string?>> resolve) : ICredentialVault
+    {
+        public CredentialVaultProvider Provider => CredentialVaultProvider.PinVault;
+
+        public ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default)
+            => resolve(reference.Uri, cancellationToken);
+
+        public ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IReadOnlyList<VaultItemSummary>>([]);
     }
 }

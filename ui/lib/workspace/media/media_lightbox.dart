@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/design/app_icon/ic_app_icon.dart';
+import '../../src/primitives/app_icon/ic_app_icon.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';

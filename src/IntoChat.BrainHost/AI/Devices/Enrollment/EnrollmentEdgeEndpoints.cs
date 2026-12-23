@@ -118,6 +118,7 @@ internal static class EnrollmentEdgeEndpoints
         if (http.RequestServices.GetService<IServiceAssertions>() is not { } assertions) { return null; }
 
         var issuer = await assertions.Verify(http.Request.Headers.Authorization.ToString(), operation, http.Request.Method, target, buffer.ToArray(), http.RequestAborted);
-        return issuer is null ? null : new ReadOnlyMemory<byte>(buffer.ToArray());
+        if (issuer is null) { return null; }
+        return new ReadOnlyMemory<byte>(buffer.ToArray());
     }
 }

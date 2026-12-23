@@ -86,10 +86,7 @@ extension BrainSessionRpcExtension on BrainSessionController {
     return client.channel.call(targetBrain, contract, scopedKey, method, args);
   }
 
-  Future<String> sendSignal(
-    String signalName,
-    Map<String, Object?> payload,
-  ) {
+  Future<String> sendSignal(String signalName, Map<String, Object?> payload) {
     if (_sendSignalOverride != null) {
       return _sendSignalOverride(signalName, payload);
     }

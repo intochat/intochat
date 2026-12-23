@@ -1,3 +1,4 @@
+using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.State;
 using IntoChat.Sdk;
@@ -15,7 +16,8 @@ public static class NotificationsHosting
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         IntoChat.Invocation.RuntimeProtocol.Register(InfrastructureJsonContext.Default);
-        services.AddOptions<NotificationsOptions>()
+        _ = services.AddOptions<NotificationsOptions>()
+            .BindConfiguration(ModuleConfiguration.ModuleOptionsSection(ManifestName))
             .Validate(static options => options.MaxItems > 0, "Notifications MaxItems must be positive.")
             .ValidateOnStart();
     }
@@ -23,7 +25,6 @@ public static class NotificationsHosting
 
 public sealed class NotificationsOptions : IModuleOptions
 {
-    [Setting]
     public int MaxItems { get; set; } = 200;
 
     public void Validate()

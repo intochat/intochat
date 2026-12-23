@@ -64,7 +64,11 @@ final class TalkWsCallSession implements CallSession {
       }
       _socket = socket;
       await out.start(_replySampleRate);
-      _eventsSub = socket.events.listen(_onEvent, onError: _onError, onDone: _onDone);
+      _eventsSub = socket.events.listen(
+        _onEvent,
+        onError: _onError,
+        onDone: _onDone,
+      );
       _audioSub = socket.audio.listen((Uint8List pcm) {
         if (!_state.value.speakerMuted && !_disposed) {
           out.push(pcm);
@@ -125,7 +129,12 @@ final class TalkWsCallSession implements CallSession {
             isFinal: false,
           ),
         );
-      case TalkToolEvent(:final callId, :final name, :final status, :final displayLabel):
+      case TalkToolEvent(
+        :final callId,
+        :final name,
+        :final status,
+        :final displayLabel,
+      ):
         final tool = CallToolActivity(
           callId: callId,
           name: name,
@@ -179,7 +188,10 @@ final class TalkWsCallSession implements CallSession {
   Future<void> toggleCamera() async {}
 
   @override
-  Future<void> toggleScreenShare({String? sourceId, bool captureAudio = true}) async {}
+  Future<void> toggleScreenShare({
+    String? sourceId,
+    bool captureAudio = true,
+  }) async {}
 
   @override
   Future<void> interruptAssistant() async {

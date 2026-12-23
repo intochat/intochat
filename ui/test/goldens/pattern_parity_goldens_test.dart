@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tones.dart'
+    show UiNodeTone;
 
 void _expectGoldenSize(String path, int width, int height) {
   final file = File(path);
@@ -145,29 +147,34 @@ final _patterns = <String, Widget Function()>{
       UiTag('Changes', tone: UiNodeTone.accent),
     ],
   ),
-  'composer': () => UiComposerFrame(
-    focused: false,
-    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-    child: Builder(
-      builder: (context) => Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Message Ino…',
-              style: UiType.textStyle(
-                14,
-                color: UiColors.of(context).textSubtle,
+  'composer': () => Builder(
+    builder: (context) {
+      final c = UiColors.of(context);
+      return Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: c.surfaceCard,
+          borderRadius: BorderRadius.circular(UiRadius.panel),
+          border: Border.all(color: c.borderInput, width: 1),
+          boxShadow: UiShadows.lg(c),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Message Ino…',
+                style: UiType.textStyle(14, color: c.textSubtle),
               ),
             ),
-          ),
-          UiIconBtn(
-            icon: LucideIcons.mic,
-            hint: 'Hold to record',
-            onTap: () {},
-          ),
-        ],
-      ),
-    ),
+            UiIconBtn(
+              icon: LucideIcons.mic,
+              hint: 'Hold to record',
+              onTap: () {},
+            ),
+          ],
+        ),
+      );
+    },
   ),
 };
 

@@ -1,3 +1,5 @@
+using IntoChat.Apps.Marketplace;
+
 namespace IntoChat.Modules.Apps;
 
 internal static class MarketplaceProjectionHelpers
@@ -31,8 +33,8 @@ internal static class MarketplaceProjectionHelpers
     public static SkillIndexEntry ProjectExperienceEntryToSkill(ExperienceIndexEntry exp, string canonicalId)
     {
         var m = exp.Manifest;
-        var r = CapabilityRef.Parse(canonicalId);
-        return new(new SkillManifest(canonicalId, r.Publisher, m.Version, m.Title, m.Summary, m.Icon,
+        var (publisher, _) = SkillIdentityMigration.ParseCapabilityKey(canonicalId);
+        return new(new SkillManifest(canonicalId, publisher, m.Version, m.Title, m.Summary, m.Icon,
             string.IsNullOrWhiteSpace(m.Category) ? "Skill" : m.Category, m.RequiredContracts ?? [],
             0, 0, 0, m.ScriptCount, m.FeatureCount, 0L, exp.Digest, m.PublishedAt ?? DateTimeOffset.UnixEpoch,
             m.ScreenAppKeys is { Length: > 0 } ? m.ScreenAppKeys : null, m.OwnerRuleCount), exp.CasHash, exp.Digest);
@@ -41,9 +43,9 @@ internal static class MarketplaceProjectionHelpers
     public static SkillBundle ProjectExperienceBundleToSkill(ExperienceBundle exp, string canonicalId)
     {
         var m = exp.Manifest;
-        var r = CapabilityRef.Parse(canonicalId);
+        var (publisher, _) = SkillIdentityMigration.ParseCapabilityKey(canonicalId);
         var originalDigest = !string.IsNullOrWhiteSpace(m.Sha256) ? m.Sha256 : exp.ComputeSha256();
-        var manifest = new SkillManifest(canonicalId, r.Publisher, m.Version, m.Title, m.Summary, m.Icon,
+        var manifest = new SkillManifest(canonicalId, publisher, m.Version, m.Title, m.Summary, m.Icon,
             string.IsNullOrWhiteSpace(m.Category) ? "Skill" : m.Category, m.RequiredContracts ?? [], 0,
             exp.Expertise?.Zettels?.Length ?? 0, exp.Expertise?.Rules?.Length ?? 0, exp.Scripts?.Length ?? 0, exp.FeatureFiles?.Length ?? 0,
             0L, originalDigest, m.PublishedAt ?? DateTimeOffset.UnixEpoch,

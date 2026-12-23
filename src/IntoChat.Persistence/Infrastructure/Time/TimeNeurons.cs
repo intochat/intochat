@@ -41,13 +41,14 @@ namespace IntoChat.Modules.Time.Timers
         private bool _once;
         private int _failures;
 
-        public async Task Start(TimeSpan dueTime, TimeSpan? period = null)
+        public Task Start(TimeSpan dueTime, TimeSpan? period = null)
         {
             ValidateDelay(dueTime, period);
             Context.Timers.Start(Schedule, dueTime, period);
             _running = true;
             _once = period is null;
             _failures = 0;
+            return Task.CompletedTask;
         }
 
         private void ValidateDelay(TimeSpan dueTime, TimeSpan? period)

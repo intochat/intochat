@@ -50,10 +50,10 @@ internal sealed class FreeWebSearch(HttpClient client, Uri? searxngUrl = null) :
         try
         {
             var endpoint = new Uri($"https://html.duckduckgo.com/html/?q={Uri.EscapeDataString(query)}");
-            using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint, accept: "text/html");
-            using var response = await ConnectorHttp.SendAsync(client, request, ct).ConfigureAwait(false);
+            using var request = WebSearchHttp.Request(HttpMethod.Get, endpoint, accept: "text/html");
+            using var response = await WebSearchHttp.SendAsync(client, request, ct).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK) { return []; }
-            var html = await ConnectorHttp.ReadBodyAsync(response, MaxHtmlBytes, ct).ConfigureAwait(false);
+            var html = await WebSearchHttp.ReadBodyAsync(response, MaxHtmlBytes, ct).ConfigureAwait(false);
             return SearchResults.Normalize(DuckDuckGoHtmlParser.Parse(html), count);
         }
         catch (Exception ex) when (IsTransientSearchError(ex, ct))
@@ -67,8 +67,8 @@ internal sealed class FreeWebSearch(HttpClient client, Uri? searxngUrl = null) :
         try
         {
             var endpoint = new Uri($"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={Uri.EscapeDataString(query)}&srlimit={count}&utf8=1&format=json");
-            using var request = ConnectorHttp.Request(HttpMethod.Get, endpoint);
-            var payload = await ConnectorHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.WikipediaSearchResponse, ct).ConfigureAwait(false);
+            using var request = WebSearchHttp.Request(HttpMethod.Get, endpoint);
+            var payload = await WebSearchHttp.SendJsonAsync(client, request, WebAotJsonContext.Default.WikipediaSearchResponse, ct).ConfigureAwait(false);
             if (payload?.Query?.Search is not { Length: > 0 } items) { return []; }
             var mapped = items
                 .Where(static item => !string.IsNullOrWhiteSpace(item.Title))

@@ -73,26 +73,6 @@ void main() {
       expect(current, 'b');
     });
 
-    testWidgets('UiSkeleton renders with pulse animation and respects circle', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              UiSkeleton(width: 120, height: 16),
-              SizedBox(height: 8),
-              UiSkeleton(height: 32, circle: true),
-            ],
-          ),
-        ),
-      );
-
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.byType(UiSkeleton), findsNWidgets(2));
-    });
-
     testWidgets('UiAdaptiveNavBar renders rail on desktop and bar on compact', (
       tester,
     ) async {

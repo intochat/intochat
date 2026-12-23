@@ -1,6 +1,5 @@
 using IntoChat.Access;
 using IntoChat.Capabilities.Storage.Confinement;
-using IntoChat.Contracts;
 using IntoChat.Host.Machine;
 using IntoChat.Host.Orleans;
 using IntoChat.Host.Strategies;
@@ -10,6 +9,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Host.Execution;
+
+[Signal("host.access-changed")]
+internal sealed record HostAccessChanged(string[] Roots) : Signal;
 
 [GenerateSerializer, Alias("host.access-state")]
 internal sealed record HostAccessState
@@ -42,7 +44,8 @@ internal sealed class HostAccessNeuron(CallerAuthority? edge = null, IConfigurat
             return;
         }
 
-        await Save(State with { Roots = [.. State.Roots, full] }, []).ConfigureAwait(true);
+        var nextRoots = (string[])[.. State.Roots, full];
+        await Save(State with { Roots = nextRoots }, [new HostAccessChanged(nextRoots)]).ConfigureAwait(true);
     }
 
     public async Task RevokeRoot(string path)
@@ -55,7 +58,7 @@ internal sealed class HostAccessNeuron(CallerAuthority? edge = null, IConfigurat
             return;
         }
 
-        await Save(State with { Roots = remaining }, []).ConfigureAwait(true);
+        await Save(State with { Roots = remaining }, [new HostAccessChanged(remaining)]).ConfigureAwait(true);
     }
 
     public Task GrantSessionLease(string conversationId, string path, bool singleUseReadOnly)
@@ -190,9 +193,10 @@ internal sealed class HostAccessRootProvider(IServiceProvider services, MachineI
         }
 
         var edge = services.GetService<CallerAuthority>();
-        using var scope = edge?.Enter(edge.Module("provisioning", new BrainId(brainId)));
+        var brain = new BrainId(brainId);
+        using var scope = edge?.Enter(edge.Module("provisioning", brain));
         var key = $"{brainId}:{thisMachine.Value}";
-        var access = SiloNeurons.Get<IHostAccess>(services, PlainNeuronContracts.IdOf(typeof(IHostAccess), key));
+        var access = SiloNeurons.Get<IHostAccess>(services, new NeuronId(brain, "host.access", key));
         return await access.Roots().ConfigureAwait(false);
     }
 }

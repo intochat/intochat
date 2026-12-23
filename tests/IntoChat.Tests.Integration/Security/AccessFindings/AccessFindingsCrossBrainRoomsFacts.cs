@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.Tests.Integration.Security.AccessFindings;
 
 [Trait("Category", "AccessFindings")]
-public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFacts.EdgeKernelFixture fixture)
-    : IClassFixture<Gate20EdgeApprovalWallFacts.EdgeKernelFixture>
+public sealed class AccessFindingsCrossBrainRoomsFacts(EdgeKernelFixture fixture)
+    : IClassFixture<EdgeKernelFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -24,12 +24,11 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
         var victim = new BrainId(host.Scope);
         var attacker = new BrainId("mallory" + Guid.NewGuid().ToString("N")[..8]);
 
-        var victimRooms = new TestChatShelf(host.Services, victim);
         var attackerRoom = ChatDefaults.ThreadId(attacker, "conversations/r1");
 
         using (edge.Enter(edge.Person(attacker.Value, attacker.Value, attacker)))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => victimRooms.Invited(attackerRoom));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.InvitedShelfAsync(host.Services, victim, attackerRoom, ct: Ct));
         }
     }
 
@@ -47,21 +46,19 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
         var strangerBrain = new BrainId(member.GetProperty("brainId").GetString()!);
         var stranger = edge.Person(member.GetProperty("principalId").GetString()!, member.GetProperty("accountId").GetString()!, strangerBrain);
         var trap = ChatDefaults.ThreadId(strangerBrain, "conversations/trap");
-        var theirs = new TestChatShelf(host.Services, victim);
 
         using (edge.Enter(stranger))
         {
-            var trapConv = new TestChatThread(host.Services, trap);
-            await trapConv.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Trap");
-            _ = await trapConv.Say("mine");
+            await IntegrationTestHelpers.ConfigureThreadAsync(host.Services, trap, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Trap", ct: Ct);
+            _ = await IntegrationTestHelpers.SayThreadAsync(host.Services, trap, "mine", ct: Ct);
 
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => theirs.Invited(trap));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => theirs.Changed(trap, 7));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.InvitedShelfAsync(host.Services, victim, trap, ct: Ct));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.ChangedShelfAsync(host.Services, victim, trap, 7, ct: Ct));
         }
 
         using (edge.Enter(edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, victim)))
         {
-            Assert.Equal(0, await theirs.LastRevision(trap));
+            Assert.Equal(0, await IntegrationTestHelpers.LastRevisionAsync(host.Services, victim, trap, ct: Ct));
         }
     }
 
@@ -70,29 +67,25 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
     {
         await using var os = await Journey.Start(kind, _ => { }, Ct);
         var (alice, bob, mallory) = (os.Person("alice"), os.Person("bob"), os.Person("mallory"));
-        await alice.Befriend(bob, Ct);
+        await alice.BefriendAsync(bob, Ct);
         var room = ChatDefaults.ThreadId(alice.Brain, "conversations/hangout");
-        var aliceRoom = TestChatThread.For(alice, room);
-        await aliceRoom.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout");
-        await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-        _ = await aliceRoom.Say("one");
-        _ = await TestChatThread.For(bob, room).Say("two");
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, room, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout", alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, room, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, Ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(alice.Services, room, "one", alice.Caller, Ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(bob.Services, room, "two", bob.Caller, Ct);
 
-        var expectedRev = (await aliceRoom.Read()).Revision;
-        var bobsShelf = TestChatShelf.For(bob);
-        Assert.Equal(expectedRev, await bobsShelf.LastRevision(room));
+        var expectedRev = (await IntegrationTestHelpers.ReadThreadAsync(alice.Services, room, caller: alice.Caller, ct: Ct)).Revision;
+        Assert.Equal(expectedRev, await IntegrationTestHelpers.LastRevisionAsync(bob.Services, bob.Brain, room, bob.Caller, Ct));
 
         var trap = ChatDefaults.ThreadId(mallory.Brain, "conversations/trap");
-        var strangers = new TestChatShelf(mallory.Services, bob.Brain, mallory.Caller);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => strangers.Invited(trap));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => strangers.Changed(trap, 7));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => strangers.Changed(room, 99));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.InvitedShelfAsync(mallory.Services, bob.Brain, trap, caller: mallory.Caller, ct: Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.ChangedShelfAsync(mallory.Services, bob.Brain, trap, 7, caller: mallory.Caller, ct: Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.ChangedShelfAsync(mallory.Services, bob.Brain, room, 99, caller: mallory.Caller, ct: Ct));
 
-        var friends = new TestChatShelf(alice.Services, bob.Brain, alice.Caller);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => friends.Changed(room, 99));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.ChangedShelfAsync(alice.Services, bob.Brain, room, 99, caller: alice.Caller, ct: Ct));
 
-        Assert.Equal(0, await bobsShelf.LastRevision(trap));
-        Assert.Equal(expectedRev, await bobsShelf.LastRevision(room));
+        Assert.Equal(0, await IntegrationTestHelpers.LastRevisionAsync(bob.Services, bob.Brain, trap, bob.Caller, Ct));
+        Assert.Equal(expectedRev, await IntegrationTestHelpers.LastRevisionAsync(bob.Services, bob.Brain, room, bob.Caller, Ct));
     }
 
     [Fact]
@@ -104,12 +97,11 @@ public sealed class AccessFindingsCrossBrainRoomsFacts(Gate20EdgeApprovalWallFac
         var victim = new BrainId(host.Scope);
         var attacker = new BrainId("mallory" + Guid.NewGuid().ToString("N")[..8]);
 
-        var victimRooms = new TestChatShelf(host.Services, victim);
         var attackerRoom = ChatDefaults.ThreadId(attacker, "conversations/r1");
 
         using (edge.Enter(edge.Person(attacker.Value, attacker.Value, attacker)))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => victimRooms.Changed(attackerRoom, 7));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.ChangedShelfAsync(host.Services, victim, attackerRoom, 7, ct: Ct));
         }
     }
 }

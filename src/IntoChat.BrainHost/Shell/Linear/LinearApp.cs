@@ -10,6 +10,9 @@ namespace IntoChat.Modules.Linear.Screens;
 [Signal("linear.select-issue")]
 public sealed record LinearSelectIssue(string? IssueId = null) : Signal;
 
+[Signal("linear.submit-api-key")]
+public sealed record LinearSubmitApiKey(string? Value = null) : Signal;
+
 public sealed record LinearAppState(
     string? ConnectionId = null,
     ConnectionStatus Status = ConnectionStatus.Disconnected,
@@ -68,7 +71,6 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowChild<IFormControl, Submitted>(ApiKeyFormKey);
         await Show(await HydrateAsync(State, cancellationToken));
     }
 
@@ -117,11 +119,10 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
     }
 
     [On]
-    public async Task OnSubmitted(Submitted submitted)
+    public async Task SubmitApiKey(LinearSubmitApiKey submitted)
     {
         ArgumentNullException.ThrowIfNull(submitted);
-        if (!string.Equals(SignalChild, ApiKeyFormKey, StringComparison.Ordinal)) { return; }
-        if (submitted.SecretRefs?.GetValueOrDefault("apiKey") is not { Length: > 0 } keyRef || Binder is null)
+        if (submitted.Value?.Trim() is not { Length: > 0 } keyRef || Binder is null)
         {
             await Show(State with { Notice = "Paste a Linear personal API key (it starts with lin_api_)." });
             return;
@@ -148,7 +149,7 @@ public sealed class LinearApp : MasterDetailScreen<LinearAppState>
         ArgumentNullException.ThrowIfNull(state);
         if (!state.Connected)
         {
-            return LinearAppView.RenderDisconnected(state, Child<IFormControl, FormProps>);
+            return LinearAppView.RenderDisconnected(state);
         }
 
         var (toolbar, master, detail, banner, subtitle) = LinearAppView.BuildConnectedParts(state);

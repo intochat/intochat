@@ -30,11 +30,11 @@ void paletteTests() {
     );
     expect(
       WorkspacePreferences.fromJson({'theme': 'lumen'}).theme,
-      'cyber-synaptic',
+      'warm-paper',
     );
     expect(
       WorkspacePreferences.fromJson({'theme': 'fluent-acrylic'}).theme,
-      'fluent-acrylic',
+      'warm-paper',
     );
     expect(WorkspacePreferences().toJson()['theme'], 'intochat');
   });

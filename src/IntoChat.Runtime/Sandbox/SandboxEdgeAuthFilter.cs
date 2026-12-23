@@ -83,8 +83,9 @@ internal static partial class SandboxEdgeEndpoints
             return null;
         }
 
+        var brainId = new BrainId(identity.BrainId);
         var identityClient = services.GetService<IIdentityClient>();
-        var stamp = await BrainOwners.ResolveOrFallbackStampAsync(identityClient, new BrainId(identity.BrainId)).ConfigureAwait(false);
+        var stamp = await BrainOwners.ResolveOrFallbackStampAsync(identityClient, brainId).ConfigureAwait(false);
         return stamp.ToAppCaller(edge, identity.AppKey);
     }
 }

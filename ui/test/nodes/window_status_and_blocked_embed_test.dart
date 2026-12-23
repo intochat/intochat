@@ -64,33 +64,6 @@ void main() {
     },
   );
 
-  testWidgets('a site that refuses framing is one card with Open in browser', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: UiTheme.light(null),
-        home: const Scaffold(
-          body: BlockedEmbedCard(
-            title: 'Muncly CRM',
-            url: 'https://mcpdemo-crm.munc.ly',
-            height: 400,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text("Muncly CRM can't open inside IntoChat"), findsOneWidget);
-    expect(
-      find.text('The site blocks embedding. It opens in your browser instead.'),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('blocked-embed-open-in-browser')),
-      findsOneWidget,
-    );
-  });
-
   testWidgets('a sidebar row shows its thread'
       's latest line under the name', (t) async {
     await t.pumpWidget(

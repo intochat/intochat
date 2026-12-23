@@ -135,7 +135,7 @@ internal static class ProviderMediaClientBuilder
         if (openAiEndpoint is { Length: > 0 } && Uri.TryCreate(openAiEndpoint, UriKind.Absolute, out var customUri)
             && !string.Equals(customUri.Host, "api.openai.com", StringComparison.OrdinalIgnoreCase))
         {
-            try { await ProviderEndpointHttp.RequireRealtime(customUri, builder.CurrentOptions(), builder.RealtimeResolve, ct).ConfigureAwait(false); }
+            try { await ProviderEndpointHttp.RequireRealtime(customUri, builder.CurrentEgressHost(), builder.RealtimeResolve, ct).ConfigureAwait(false); }
             catch (ArgumentException error) { return (null, $"{card.Name} cannot use the OpenAI endpoint for the {ModelRole.Talk} role: {error.Message}"); }
             realtimeUri = AzureFoundryProviderFactory.RealtimeEndpointOf(customUri);
         }
@@ -150,7 +150,7 @@ internal static class ProviderMediaClientBuilder
         {
             var (endpoint, apiKey, _) = await builder.FoundryFactory.ResolveAuthAsync(
                 builder.Credentials, null, BrainId.IsValid(brain) ? new BrainId(brain) : null, ct).ConfigureAwait(false);
-            var vetted = await ProviderEndpointHttp.RequireRealtime(endpoint, builder.CurrentOptions(), builder.RealtimeResolve, ct).ConfigureAwait(false);
+            var vetted = await ProviderEndpointHttp.RequireRealtime(endpoint, builder.CurrentEgressHost(), builder.RealtimeResolve, ct).ConfigureAwait(false);
             var bearerOrKey = apiKey ?? await builder.FoundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
             return (new RealtimeEndpointSpec(AiProvider.AzureFoundry, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value),
                 bearerOrKey, AzureFoundryProviderFactory.RealtimeEndpointOf(vetted), DefaultRealtimeSampleRate), null);
@@ -171,7 +171,7 @@ internal static class ProviderMediaClientBuilder
                 var (endpoint, apiKey, policy) = await builder.FoundryFactory.ResolveAuthAsync(
                     builder.Credentials, null, BrainId.IsValid(brain) ? new BrainId(brain) : null, ct).ConfigureAwait(false);
                 var deploymentName = AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value);
-                var clientOptions = ProviderEndpointHttp.OpenAI(builder.CurrentOptions(), endpoint, AudioTimeout);
+                var clientOptions = ProviderEndpointHttp.OpenAI(builder.CurrentEgressHost(), endpoint, AudioTimeout);
                 clientOptions.AddPolicy(new AzureFoundryAudioRoutePolicy(endpoint, deploymentName, apiKey is not null), PipelinePosition.BeforeTransport);
                 var client = apiKey is not null ? new OpenAIClient(new ApiKeyCredential(apiKey), clientOptions) : new OpenAIClient(policy!, clientOptions);
                 return (client, deploymentName, null);
@@ -187,7 +187,7 @@ internal static class ProviderMediaClientBuilder
 
         try
         {
-            var options = ProviderEndpointHttp.OpenAI(builder.CurrentOptions(), openAiEndpoint is { Length: > 0 } ? new Uri(openAiEndpoint) : null, AudioTimeout);
+            var options = ProviderEndpointHttp.OpenAI(builder.CurrentEgressHost(), openAiEndpoint is { Length: > 0 } ? new Uri(openAiEndpoint) : null, AudioTimeout);
             return (new OpenAIClient(new ApiKeyCredential(openAiKey), options), card.Id.Value, null);
         }
         catch (Exception error) when (error is ArgumentException or UriFormatException)

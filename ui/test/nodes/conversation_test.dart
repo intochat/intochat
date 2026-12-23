@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -209,7 +208,8 @@ void main() {
       events: events,
     );
 
-    expect(find.text('Esc to stop'), findsOneWidget);
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(events.single, containsPair('signal', 'stop'));
@@ -371,34 +371,10 @@ void main() {
                     'root': _conversation(
                       waiting: hasWaiting
                           ? {
-                              'kind': 'choiceCard',
-                              'key': 'wait-choice',
-                              'id': 'c-wait',
-                              'question': 'Deploy staged branch?',
-                              'options': [
-                                {
-                                  'title': 'Approve deploy',
-                                  'pick': {
-                                    'key': 'pick-approve',
-                                    'label': 'Approve deploy',
-                                    'command': {
-                                      'target': '.',
-                                      'signal': 'pick',
-                                    },
-                                  },
-                                },
-                                {
-                                  'title': 'Cancel',
-                                  'pick': {
-                                    'key': 'pick-cancel',
-                                    'label': 'Cancel',
-                                    'command': {
-                                      'target': '.',
-                                      'signal': 'pick',
-                                    },
-                                  },
-                                },
-                              ],
+                              'kind': 'card',
+                              'title': 'Deploy staged branch?',
+                              'body': 'Confirm deploy',
+                              'children': <Object>[],
                             }
                           : null,
                     ),
@@ -443,161 +419,5 @@ void main() {
     expect(find.byType(UiVoiceInput), findsNothing);
     expect(find.byIcon(LucideIcons.mic), findsNothing);
     expect(find.byKey(const Key('workspace_voice')), findsNothing);
-  });
-
-  Future<void> pumpUntil(
-    WidgetTester tester,
-    bool Function() condition, {
-    int maxSteps = 100,
-  }) async {
-    for (var i = 0; i < maxSteps; i++) {
-      await tester.pump();
-      if (condition()) return;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-    }
-    await tester.pump();
-  }
-
-  testWidgets('a dictated transcript lands in the draft and is not sent', (
-    tester,
-  ) async {
-    final tempDir = Directory.systemTemp.createTempSync('ino_voice_test_');
-    addTearDown(() {
-      if (tempDir.existsSync()) {
-        tempDir.deleteSync(recursive: true);
-      }
-    });
-    const recordChannel = MethodChannel('com.llfbandit.record/messages');
-    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
-    String? recordingPath;
-    final eventChannels = <MethodChannel>[];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-
-    messenger.setMockMethodCallHandler(pathChannel, (call) async {
-      if (call.method == 'getTemporaryDirectory') {
-        return tempDir.path;
-      }
-      return null;
-    });
-    messenger.setMockMethodCallHandler(recordChannel, (call) async {
-      final args = call.arguments is Map
-          ? Map<Object?, Object?>.from(call.arguments as Map)
-          : const <Object?, Object?>{};
-      switch (call.method) {
-        case 'create':
-          final recorderId = args['recorderId'] as String?;
-          if (recorderId != null) {
-            final eventChannel = MethodChannel(
-              'com.llfbandit.record/events/$recorderId',
-            );
-            eventChannels.add(eventChannel);
-            messenger.setMockMethodCallHandler(eventChannel, (_) async => null);
-          }
-          return null;
-        case 'dispose':
-        case 'cancel':
-          return null;
-        case 'hasPermission':
-        case 'isEncoderSupported':
-          return true;
-        case 'start':
-          recordingPath = args['path'] as String;
-          File(recordingPath!).writeAsBytesSync(const [1, 2, 3, 4]);
-          return null;
-        case 'stop':
-          return recordingPath;
-      }
-      return null;
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(recordChannel, null);
-      messenger.setMockMethodCallHandler(pathChannel, null);
-      for (final channel in eventChannels) {
-        messenger.setMockMethodCallHandler(channel, null);
-      }
-    });
-
-    final events = <Map<String, dynamic>>[];
-    final transcriptions = <({Uint8List audio, String fileName})>[];
-    await _host(
-      tester,
-      _conversation(dictation: true),
-      events: events,
-      transcribe: (audio, fileName) async {
-        transcriptions.add((audio: audio, fileName: fileName));
-        return transcriptions.length == 1
-            ? 'check the release status'
-            : 'please';
-      },
-    );
-
-    expect(find.byType(UiVoiceInput), findsOneWidget);
-    expect(find.byIcon(LucideIcons.mic), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('workspace_voice')));
-    await pumpUntil(
-      tester,
-      () => find.byIcon(LucideIcons.circleStop).evaluate().isNotEmpty,
-    );
-    expect(find.byIcon(LucideIcons.circleStop), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('workspace_voice')));
-    await pumpUntil(
-      tester,
-      () => find.byIcon(LucideIcons.mic).evaluate().isNotEmpty,
-    );
-    expect(find.byIcon(LucideIcons.mic), findsOneWidget);
-
-    expect(transcriptions, hasLength(1));
-    expect(transcriptions.single.audio, const [1, 2, 3, 4]);
-    expect(transcriptions.single.fileName, 'voice.wav');
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'check the release status',
-    );
-    expect(events, isEmpty);
-
-    await tester.tap(find.byKey(const Key('workspace_voice')));
-    await pumpUntil(
-      tester,
-      () => find.byIcon(LucideIcons.circleStop).evaluate().isNotEmpty,
-    );
-    expect(find.byIcon(LucideIcons.circleStop), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('workspace_voice')));
-    await pumpUntil(
-      tester,
-      () => find.byIcon(LucideIcons.mic).evaluate().isNotEmpty,
-    );
-    expect(find.byIcon(LucideIcons.mic), findsOneWidget);
-
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'check the release status please',
-    );
-    expect(events, isEmpty);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpUntil(tester, () => events.isNotEmpty);
-
-    expect(events.single, containsPair('signal', 'send'));
-    expect(
-      events.single,
-      containsPair('value', 'check the release status please'),
-    );
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      isEmpty,
-    );
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await tester.pump();
   });
 }

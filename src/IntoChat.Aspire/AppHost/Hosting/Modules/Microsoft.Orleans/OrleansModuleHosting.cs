@@ -5,6 +5,7 @@ using IntoChat.Modules.Options;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Cluster;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.Microsoft.Orleans;
 
@@ -19,7 +20,8 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
     {
         ArgumentNullException.ThrowIfNull(brain);
         var configuration = brain.GetModuleConfiguration("orleans");
-        var options = configuration.GetModuleOptions<OrleansOptions>("orleans");
+        var options = new OrleansOptions();
+        configuration.GetSection(ModuleConfiguration.ModuleOptionsSection("orleans")).Bind(options);
         if (!HostConfiguration.IsModuleOptionSet(configuration, "orleans", nameof(OrleansOptions.GrainStateContainer)))
         { brain.AddProjection(new GrainStateContainer(brain.GrainStateContainer)); }
         if (!options.Azurite.Enabled) { return; }

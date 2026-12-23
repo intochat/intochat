@@ -138,6 +138,7 @@ public sealed class ActReachesEveryHostFacts
     {
         using var owner = AsOwner();
         await using var os = await UnitOnTestOS();
+        await os.Activate(NeuronId.Parse("owner/ctr/default"));
         var before = os.Journal(new BrainId(Scope)).Signals(NeuronId.Parse("owner/ctr/default")).Count;
 
         IResult result;
@@ -245,10 +246,13 @@ public sealed class ActReachesEveryHostFacts
     public void AFieldValueOverADeclaredValueIsRefused()
         => Assert.Throws<ArgumentException>(() => ViewArgs.WithValue(JsonSerializer.SerializeToElement(new { Value = "x" }), "y"));
 
+    [Signal("test.stub-value")]
+    private sealed record StubValueSignal(string? Message = null, string? Value = null) : DigitalBrain.Signal;
+
     [Fact]
     public void AFieldValueOverANullOptionalValueSucceeds()
     {
-        var command = IntoChat.UI.Kit.Sends(new IntoChat.Apps.Data.DataStudioEditQuery());
+        var command = IntoChat.UI.Kit.Sends(new StubValueSignal());
         Assert.False(command.Args!.Value.TryGetProperty("value", out _));
         Assert.False(command.Args!.Value.TryGetProperty("Value", out _));
 

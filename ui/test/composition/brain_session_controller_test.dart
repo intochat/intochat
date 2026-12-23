@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -78,12 +77,11 @@ void main() {
         readContract: (contract, key, method) async {
           if (method == 'Read' && key == 'settings') {
             return {
-              'themeMode': 'dark',
-              'stylePreset': 'cyber-synaptic',
-              'barLayout': 'split-top',
               'variables': [
                 {'key': 'ino.smart', 'value': 'on'},
-                {'key': 'ui.style_preset', 'value': 'warm-paper'},
+                {'key': 'ui.accent', 'value': 'cobalt'},
+                {'key': 'ui.radius', 'value': 'pill'},
+                {'key': 'ui.motion', 'value': 'reduced'},
               ],
             };
           }
@@ -104,12 +102,9 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      expect(
-        controller.preferences.value.stylePreset,
-        IcStylePreset.cyberSynaptic,
-      );
-      expect(controller.preferences.value.themeMode, ThemeMode.dark);
-      expect(controller.preferences.value.barLayout, BarLayout.splitTop);
+      expect(controller.preferences.value.accent, 'cobalt');
+      expect(controller.preferences.value.radius, 'pill');
+      expect(controller.preferences.value.motion, 'reduced');
 
       final brain1Subs = List<String>.from(openedKeys);
       expect(brain1Subs, hasLength(5));
@@ -136,7 +131,7 @@ void main() {
       expect(
         brain1Subs.any(
           (k) => k.endsWith(
-            ':IntoChat.OS.Modules.Notifications.INotificationsInbox:inbox:NotificationSent',
+            ':IntoChat.Modules.Notifications.INotificationsInbox:inbox:NotificationSent',
           ),
         ),
         isTrue,
@@ -178,7 +173,7 @@ void main() {
       expect(
         brain2Subs.any(
           (k) => k.endsWith(
-            ':IntoChat.OS.Modules.Notifications.INotificationsInbox:inbox:NotificationSent',
+            ':IntoChat.Modules.Notifications.INotificationsInbox:inbox:NotificationSent',
           ),
         ),
         isTrue,

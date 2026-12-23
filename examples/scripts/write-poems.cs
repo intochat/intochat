@@ -1,4 +1,4 @@
-#:project ../../src/IntoChat.Client/IntoChat.Client.csproj
+#:project ../../sdk/IntoChat.Client/IntoChat.Client.csproj
 #:property PublishAot=false
 using IntoChat.Client;
 using IntoChat.Modules.AI.Agents;

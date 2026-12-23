@@ -18,8 +18,6 @@ public sealed class MediaModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modul
 
 public sealed class MeshModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Mesh.MeshModule>;
 
-public sealed class PluginsModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Plugins.PluginsModule>;
-
 public sealed class ShellModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Apps.ShellModule>;
 
 public sealed class WorkspaceModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Apps.WorkspaceModule>;

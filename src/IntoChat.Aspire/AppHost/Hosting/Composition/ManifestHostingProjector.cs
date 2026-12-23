@@ -54,7 +54,8 @@ public static class ManifestHostingProjector
 
     private static void ProjectPostgres(IntoChatOSBuilder brain, IConfiguration config)
     {
-        var options = config.GetModuleOptions<PostgresModuleOptions>("postgres");
+        var options = new PostgresModuleOptions();
+        config.GetSection(ModuleConfiguration.ModuleOptionsSection("postgres")).Bind(options);
         var moduleNode = brain.GetOrAddModuleNode("postgres");
         if (options.Hosting.Enabled && !string.IsNullOrWhiteSpace(options.Hosting.DatabaseName) && !brain.ApplicationBuilder.ExecutionContext.IsPublishMode)
         {

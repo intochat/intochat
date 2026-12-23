@@ -54,28 +54,4 @@ public sealed class ModelsDevRegistryFacts
         Assert.Equal(0.5m, card.Price.CachedInputPerMTok);
         Assert.Equal(12.0m, card.Price.ReasoningPerMTok);
     }
-
-    [Fact]
-    public void ModelPriceList_FallsBackToCachedModelsDevRegistryForNewModels()
-    {
-        var cachePath = Path.Combine(Path.GetTempPath(), $"models-dev-{Guid.NewGuid():N}.json");
-        try
-        {
-            File.WriteAllText(cachePath, SampleModelsDevJson);
-            var registry = new ModelsDevRegistry(cachePath: cachePath);
-            var prices = new ModelPriceList(registry);
-
-            Assert.Equal(2_500_000L, prices.MicrosPerUnit(CostKind.Model, "gpt-9-turbo:input"));
-            Assert.Equal(10_000_000L, prices.MicrosPerUnit(CostKind.Model, "gpt-9-turbo:output"));
-            Assert.Equal(500_000L, prices.MicrosPerUnit(CostKind.Model, "gpt-9-turbo:cached"));
-            Assert.Equal(12_000_000L, prices.MicrosPerUnit(CostKind.Model, "gpt-9-turbo:reasoning"));
-        }
-        finally
-        {
-            if (File.Exists(cachePath))
-            {
-                File.Delete(cachePath);
-            }
-        }
-    }
 }

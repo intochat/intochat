@@ -4,6 +4,7 @@ using System.Text.Json;
 using IntoChat.Access;
 using IntoChat.Capabilities.Connections.Sealing;
 using IntoChat.Contracts;
+using IntoChat.Host.Custody.Ephemeral;
 using IntoChat.Invocation;
 using IntoChat.Neurons;
 using IntoChat.Testing;
@@ -16,7 +17,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.Tests.Unit.Kernel;
 
-[Shareable, Offered]
+[Shareable]
 [NeuronAlias("facts.kernel.relay.note"), DefaultNeuronType("facts.kernel.relay.note")]
 public interface IKernelRelayEcho
 {
@@ -49,7 +50,7 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton<ICallerAmbient>(os.Callers);
         services.AddSingleton(os.Edge);
         services.AddSingleton<IntoChat.State.IBrainStateStore, FakeBrainStateStore>();
-        services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
+        services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, EphemeralRamMasterKeyCustody>();
         services.AddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddKernelBrainRelayTransport();
 
@@ -87,7 +88,7 @@ public sealed class BrainRelayTransportKernelFacts
         services.AddSingleton(_ => osRef!.Proxies);
         services.AddSingleton<ISecretSealer, InMemoryBrainSecretSealer>();
         services.AddSingleton<IntoChat.State.IBrainStateStore, FakeBrainStateStore>();
-        services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.EphemeralRamMasterKeyCustody>();
+        services.AddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, EphemeralRamMasterKeyCustody>();
         services.AddSingleton<IBrainKeySigner, BrainKeySigner>();
         services.AddKernelBrainRelayTransport();
         services.Configure<BrainRelayOptions>(options =>
@@ -126,13 +127,8 @@ public sealed class BrainRelayTransportKernelFacts
         await Assert.ThrowsAsync<CryptographicException>(() =>
             directory.PinAsync(bobBrain, rogueKeys.ExportPublicKeys(), ct).AsTask());
 
-        // 3. Alice offers her echo neuron to Bob.
+        // 3. Alice's echo neuron exposes [Shared] Echo for Bob.
         var echoId = new NeuronId(aliceBrain, "facts.kernel.relay.note", "echo-1");
-        using (os.Edge.Enter(os.Edge.Person("alice", "alice", aliceBrain)))
-        {
-            var offers = os.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey));
-            await offers.Offer(echoId, "bob", Role.Viewer, ct);
-        }
 
         // 4. Wire BrainEnvelopeReceiver with non-null fail-closed scoped verifyCallerAccount and SealedRelayBrainTransport.
         var receiver = new BrainEnvelopeReceiver(

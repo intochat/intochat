@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'package:intochat_os_flutter_shell/src/theme/icons/scene_palette.dart';
+
 import 'ic_app_icon.dart' show IcBrandGlyph;
 
 class IcBrandGlyphPainter extends CustomPainter {

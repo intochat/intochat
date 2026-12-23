@@ -2,7 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../src/design/patterns/ui_markdown.dart';
+import '../../src/components/code/code_feature_block.dart';
+import '../../src/primitives/text/ui_markdown.dart';
 
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';

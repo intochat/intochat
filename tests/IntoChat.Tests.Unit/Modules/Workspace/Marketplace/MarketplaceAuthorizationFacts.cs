@@ -1,5 +1,6 @@
 using System.Reflection;
 using IntoChat.Access;
+using IntoChat.Apps.Skills;
 using IntoChat.Invocation;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,7 +41,7 @@ public sealed class MarketplaceAuthorizationFacts
     {
         var services = new ServiceCollection()
             .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly]))
-            .AddSingleton(new ShippedSkillRegistration(CreativeStudioSkill.Bundle))
+            .AddSingleton(new ShippedSkillRegistration(LottieCreatorSkill.Bundle))
             .BuildServiceProvider();
 
         var os = TestHost.Local(o => o.Services = services).RegisterCatalog();
@@ -141,7 +142,7 @@ public sealed class MarketplaceAuthorizationFacts
         // Reserved shipped Experiences/Skills cannot be removed by a person caller.
         using (os.Edge.Enter(os.Edge.Person("alice", "acct-alice", new BrainId("alice"))))
         {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience(CreativeStudioSkill.Id));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => marketplace.RemoveExperience(LottieCreatorSkill.SkillId));
 
             // Owner removes their own Experience cleanly.
             await marketplace.RemoveExperience("acct-alice/removable");

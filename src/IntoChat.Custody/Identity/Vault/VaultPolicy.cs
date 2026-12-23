@@ -33,8 +33,7 @@ public static class VaultPolicy
         return caller.Actor switch
         {
             Actor.Kernel => true,
-            Actor.Person person => caller.IsPersonInPerson(caller.Brain) && OwnsScope(caller, person, owner),
-            Actor.Agent agent => string.Equals(agent.For.Principal, owner, StringComparison.Ordinal),
+            Actor.Person person => CanPersonMutate(caller, person, owner),
             Actor.Module module => string.Equals(module.Id, owner, StringComparison.Ordinal),
             _ => false,
         };
@@ -46,7 +45,7 @@ public static class VaultPolicy
         return caller.Actor switch
         {
             Actor.Kernel => true,
-            Actor.Person person => caller.IsPersonInPerson(caller.Brain) && OwnsScope(caller, person, owner),
+            Actor.Person person => CanPersonMutate(caller, person, owner),
             Actor.Module module => string.Equals(module.Id, owner, StringComparison.Ordinal),
             _ => false,
         };
@@ -66,6 +65,9 @@ public static class VaultPolicy
 
     public static bool CanResolve(Caller? caller, string owner) => caller is not null && !string.IsNullOrWhiteSpace(owner) && caller.Actor is Actor.Kernel;
     public static bool CanReadValues(Caller? caller) => caller?.Actor is Actor.Kernel;
+
+    private static bool CanPersonMutate(Caller caller, Actor.Person person, string owner)
+        => caller.CanInvokePersonOnly(caller.Brain) && OwnsScope(caller, person, owner);
 
     private static bool OwnsScope(Caller caller, Actor.Person person, string owner) =>
         string.Equals(person.Principal, owner, StringComparison.Ordinal)

@@ -100,7 +100,9 @@ class _SliderViewState extends State<_SliderView> {
       _dragging = false;
       _dragged = value;
     });
-    final outcome = await widget.ctx.act('.', 'control.setValue', {'value': value});
+    final outcome = await widget.ctx.act('.', 'control.setValue', {
+      'value': value,
+    });
     if (outcome != ActivationOutcome.accepted && mounted) {
       setState(() => _dragged = null);
     }

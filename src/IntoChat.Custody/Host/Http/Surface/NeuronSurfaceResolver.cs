@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Brains;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Kernel;

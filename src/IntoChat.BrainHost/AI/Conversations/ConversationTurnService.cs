@@ -65,9 +65,17 @@ internal sealed class ConversationTurnService(ConversationNeuron grain, ChatThre
 
         var author = isShared ? await Sup.Room.RequireSeat(State, requireEditor: true) : grain.RequireSameBrainOwner();
         var callerBrain = grain.IsSameBrain() ? grain.NeuronIdValue.Brain : grain.RequireCallerIdentity().Brain;
-        var prep = await Sup.PrepareUserMessageAsync(State, grain.ConvId, author, grain.IsSameBrain(), callerBrain, text, attachments, clientMessageId, replyTo, MaxSayCharacters, model);
+        var dedupLog = State.Log;
+        if (dedupLog.Length == 0
+            && !string.IsNullOrWhiteSpace(clientMessageId)
+            && grain.Services?.GetService(typeof(IConversationStore)) is IConversationStore convStore)
+        {
+            dedupLog = await convStore.ReadAsync(grain.NeuronIdValue.Brain, grain.ConvId, ct: ct);
+        }
+
+        var prep = await Sup.PrepareUserMessageAsync(State, grain.ConvId, author, grain.IsSameBrain(), callerBrain, text, attachments, clientMessageId, replyTo, MaxSayCharacters, model, dedupLog);
         if (prep.NextState is null) { return (prep.Entry, isShared ? null : EntryIds.RunOf(prep.Entry.Id)); }
-        if (prep.Entry is Said { MessageId: { } mid } said && ConversationLog.SaidWithMessageId(State.Log, mid, said.By) is not null)
+        if (prep.Entry is Said { MessageId: { } mid } said && ConversationLog.SaidWithMessageId(dedupLog, mid, said.By) is not null)
         {
             return (prep.Entry, isShared ? null : EntryIds.RunOf(prep.Entry.Id));
         }

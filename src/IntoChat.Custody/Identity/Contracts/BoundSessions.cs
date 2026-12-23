@@ -1,7 +1,6 @@
-namespace IntoChat.Capabilities.Identity;
-
 using IntoChat.Access;
-using IntoChat.Capabilities;
+
+namespace IntoChat.Capabilities.Identity;
 
 public sealed class BoundSessions : ISessions, IIdentityProvider
 {

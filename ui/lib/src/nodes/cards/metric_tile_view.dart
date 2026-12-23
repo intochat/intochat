@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
+
 import '../core/node_parsers.dart';
 import '../actions/button_nodes.dart';
 import '../core/node_common.dart';
 import '../node_context.dart';
 
-export 'package:intochat_os_flutter_shell/src/primitives/surfaces/metric_tile.dart' show SparklinePainter;
+export 'package:intochat_os_flutter_shell/src/primitives/surfaces/metric_tile.dart'
+    show SparklinePainter;
 
 Widget renderMetricTile(MetricTileNode node, NodeContext ctx) =>
     MetricTileView(node: node, ctx: ctx);

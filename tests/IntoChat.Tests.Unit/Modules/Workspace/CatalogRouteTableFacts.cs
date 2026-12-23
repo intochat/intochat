@@ -26,7 +26,6 @@ public sealed class CatalogRouteTableFacts
         "GET /brains/{brain}/studios/{studioId}/events anonymous order=-100",
         "GET /brains/{brain}/studios/{studioId}/recents anonymous order=-100",
         "GET /brains/{brain}/studios/{studioId}/rpc order=-100",
-        "POST /artcraft/{appId}/install anonymous order=-100",
         "POST /brains/{brainId}/apps/import",
         "POST /brains/{brainId}/apps/install",
         "POST /brains/{brainId}/apps/packages/compile",

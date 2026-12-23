@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
+
 import '../theme/colors/ui_colors.dart';
 import '../theme/tokens/ui_tokens.dart';
 import 'chat_helpers.dart';

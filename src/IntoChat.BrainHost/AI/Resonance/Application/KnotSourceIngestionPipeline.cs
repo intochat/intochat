@@ -60,7 +60,7 @@ internal static partial class KnotSourceIngestionPipeline
             if (BinaryExtensions.Contains(Path.GetExtension(file))) { continue; }
             var relPath = Path.GetRelativePath(resolvedRoot, file).Replace('\\', '/');
             if (!string.IsNullOrWhiteSpace(focusTopic) && !relPath.Contains(focusTopic, StringComparison.OrdinalIgnoreCase) && indexed >= 64) { continue; }
-            if (!await TryIndexSingleFileAsync(brain, arena, file, relPath, focusTopic, watermarks, vectorBatch, graphNodes, graphEdges, samples, nowMs, ct).ConfigureAwait(false)) { continue; }
+            if (!await TryIndexSingleFileAsync(arena, file, relPath, focusTopic, watermarks, vectorBatch, graphNodes, graphEdges, samples, nowMs, ct).ConfigureAwait(false)) { continue; }
 
             indexed++;
             if (vectorBatch.Count >= 64)
@@ -75,7 +75,7 @@ internal static partial class KnotSourceIngestionPipeline
     }
 
     private static async Task<bool> TryIndexSingleFileAsync(
-        BrainId brain, ResonanceArena arena, string file, string relPath, string? focusTopic, Dictionary<string, string> watermarks,
+        ResonanceArena arena, string file, string relPath, string? focusTopic, Dictionary<string, string> watermarks,
         List<VectorCompassEntry> vectorBatch, List<GraphNodeRecord> graphNodes, List<GraphEdgeRecord> graphEdges,
         List<(string RelPath, string Preview, int Score)> samples, long nowMs, CancellationToken ct)
     {
@@ -86,7 +86,9 @@ internal static partial class KnotSourceIngestionPipeline
 
         var text = Encoding.UTF8.GetString(raw);
         var preview = text.Length <= 600 ? text : text[..600];
-        if (new OsKnowledgeIngestor().IsBlockedByVaultOrPiiGate(new KnowledgeEnvelope(brain.Value, $"ref:{relPath}", "knot_source", "gi_source_code", relPath, preview, DateTimeOffset.FromUnixTimeMilliseconds(nowMs), sha), out _)) { return false; }
+        var safetyFindings = new List<string>();
+        BundleSafetyRules.ScanText(relPath, preview, safetyFindings);
+        if (safetyFindings.Count > 0) { return false; }
 
         WireFileKnots(arena, relPath, preview, sha, nowMs, vectorBatch, graphNodes, graphEdges);
         var score = KnotSourceTeacherDistiller.ScoreSampleForTeacherDistillation(relPath, focusTopic);

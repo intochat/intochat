@@ -76,15 +76,13 @@ public sealed partial class SettingsApp
     [On] public async Task OnSetAppearance(SettingsSetAppearance r) { ArgumentNullException.ThrowIfNull(r); if (await Router.Appearance.ApplyAppearanceAsync(Turn, r)) { await UpdateAsync((await SyncAsync(State)) with { Status = "Appearance updated." }); } }
     [On] public Task OnSetToggle(SettingsSetToggle r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
     [On] public Task OnInlineSave(SettingsInlineSave r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
-    [On] public Task OnSubmitForm(SettingsSubmitForm r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
     [On] public Task OnSubmitSheet(SettingsSubmitSheet r) { ArgumentNullException.ThrowIfNull(r); return DispatchCommandAsync(r); }
-    [On] public async Task OnToggled(Toggled t) { ArgumentNullException.ThrowIfNull(t); if (await Router.HandleToggledAsync(Turn, State, SignalChild ?? "", t.IsOn) is { } n) { await Show(n); } }
 
     [On]
-    public async Task OnSelectionChanged(SelectionChanged c)
+    public async Task OnSelect(SettingsSelect c)
     {
         ArgumentNullException.ThrowIfNull(c);
-        var k = SignalChild;
+        var k = c.Key;
         if (k is SettingsControls.ThemeMode or SettingsControls.Language or SettingsControls.TimeZoneChoice or SettingsControls.DateFormatChoice or SettingsControls.StylePreset or SettingsControls.BarLayout)
         {
             if (AppearanceDomain.BuildSelectionSave(State.General, k, c.Id) is { } s) { await SavePreferences(s); }
@@ -96,21 +94,25 @@ public sealed partial class SettingsApp
     }
 
     [On]
-    public async Task OnSubmitted(Submitted s)
+    public async Task OnSubmitForm(SettingsSubmitForm s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        var f = SignalChild;
+        var f = s.Form;
         if (f is SettingsControls.GitHubPat or SettingsControls.MunclyConnect or SettingsControls.McpAddForm)
         {
-            await RunAsync(ConnectionsConnectHelper.HandleSubmittedAsync(Router.Connections, Turn, State, f, s, Router.Connections.Commands, Router.Connections.SecretBinder));
+            await RunAsync(ConnectionsConnectHelper.HandleSubmittedAsync(Router.Connections, Turn, State, f, s.Values, s.SecretRefs, Router.Connections.Commands, Router.Connections.SecretBinder));
         }
         else if (f == SettingsControls.InferenceNodeAddForm)
         {
-            await RunAsync(Router.Models.ConnectInferenceNodeAsync(Turn, State, s));
+            await RunAsync(Router.Models.ConnectInferenceNodeAsync(Turn, State, s.Values, s.SecretRefs));
         }
         else if (f == SettingsControls.ApiKeys || SettingsControls.IsProviderKeyFormKey(f))
         {
             await Show(await Router.Models.SealApiKeysAsync(Turn, State, s.SecretRefs));
+        }
+        else
+        {
+            await DispatchCommandAsync(s);
         }
     }
 }

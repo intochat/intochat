@@ -118,7 +118,7 @@ public sealed class ConnectionStorageCallerFacts
         public async Task<IntoChat.Operations.OperationId> Write(IntoChat.Capabilities.Storage.WritePlan plan, CancellationToken ct = default)
         {
             await IntoChat.Capabilities.Storage.Gating.StorageWriteGate.AuthorizeAsync(
-                neuronId, inner, plan, caller(), authorizer: null, confirmations, IntoChat.Capabilities.Storage.Gating.StorageWritePolicy.WorkspaceDirect, ct);
+                neuronId, inner, plan, caller(), authorizer: null, brain: null, confirmations, IntoChat.Capabilities.Storage.Gating.StorageWritePolicy.WorkspaceDirect, ct);
             return await inner.Write(plan, ct);
         }
         public Task<IntoChat.Capabilities.Storage.Page<IntoChat.Capabilities.Storage.Item>> Search(IntoChat.Capabilities.Storage.SearchQuery query, CancellationToken ct = default) => inner.Search(query, ct);

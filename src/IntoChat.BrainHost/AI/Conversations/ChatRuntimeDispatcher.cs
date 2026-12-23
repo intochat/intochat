@@ -55,6 +55,47 @@ internal static class ChatRuntimeDispatcher
         throw new InvalidOperationException($"Neuron '{target}' did not emit '{typeof(TReply).Name}' for '{request.GetType().Name}'.");
     }
 
+    public static async Task DispatchAsThreadHostAsync(
+        IServiceProvider? services,
+        NeuronId threadNeuronId,
+        Signal signal,
+        CancellationToken ct = default)
+    {
+        using var scope = EnterThreadHost(services, threadNeuronId);
+        _ = await DispatchAsync(services, threadNeuronId, signal, ct).ConfigureAwait(false);
+    }
+
+    public static async Task<TReply> AskAsThreadHostAsync<TReply>(
+        IServiceProvider? services,
+        NeuronId threadNeuronId,
+        Signal request,
+        CancellationToken ct = default)
+        where TReply : Signal
+    {
+        using var scope = EnterThreadHost(services, threadNeuronId);
+        return await AskNeuronAsync<TReply>(services, threadNeuronId, request, ct).ConfigureAwait(false);
+    }
+
+    public static void DispatchDetached(IServiceProvider? services, NeuronId from, Type? fromClass, NeuronId target, Signal signal)
+    {
+        if (services is null) { return; }
+        var ambient = services.GetService<ICallerAmbient>() ?? OrleansCallerAmbient.Instance;
+        var carrier = ambient as ICallerCarrier ?? OrleansCallerAmbient.Instance;
+        var caller = ambient.Current ?? OrleansCallerAmbient.Instance.Current;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var restoreCaller = caller is not null ? carrier.Enter(caller) : null;
+                using var hop = EnterHop(services, from, fromClass);
+                _ = await DispatchAsync(services, target, signal).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        });
+    }
+
     public static IDisposable? EnterHop(IServiceProvider? services, NeuronId from, Type? fromClass)
     {
         var ambient = services?.GetService<ICallerAmbient>() ?? OrleansCallerAmbient.Instance;
@@ -71,6 +112,22 @@ internal static class ChatRuntimeDispatcher
                 fromClass: fromClass)
             : Caller.OfKernel(from.Brain, via: from);
         return carrier.Enter(next);
+    }
+
+    public static Caller? CurrentCaller(IServiceProvider? services)
+        => (services?.GetService<ICallerAmbient>() ?? OrleansCallerAmbient.Instance).Current;
+
+    private static IDisposable? EnterThreadHost(IServiceProvider? services, NeuronId threadNeuronId)
+    {
+        var edge = services?.GetService<CallerAuthority>();
+        if (edge is not null)
+        {
+            return edge.Enter(edge.Kernel(threadNeuronId.Brain));
+        }
+
+        var ambient = services?.GetService<ICallerAmbient>() ?? OrleansCallerAmbient.Instance;
+        var carrier = ambient as ICallerCarrier ?? OrleansCallerAmbient.Instance;
+        return carrier.Enter(Caller.OfKernel(threadNeuronId.Brain, via: threadNeuronId));
     }
 
     private static INeuronRuntime ResolveRuntime(IServiceProvider services)
@@ -101,7 +158,11 @@ internal static class ChatRuntimeDispatcher
             var clrType = catalog.ResolveClass(target.Type)
                 ?? throw new InvalidOperationException($"Neuron type '{target.Type}' is not registered.");
             var hosted = catalog.CreateHostedNeuron(services, target, clrType);
-            await local.MountAsync(hosted, ct);
+            if (!local.TryGetMountedNeuron(target, out _))
+            {
+                try { await local.MountAsync(hosted, ct); }
+                catch (InvalidOperationException) when (local.TryGetMountedNeuron(target, out _)) { }
+            }
         }
         finally
         {

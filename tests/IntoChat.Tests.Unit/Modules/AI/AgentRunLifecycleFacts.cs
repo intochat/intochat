@@ -32,41 +32,41 @@ public sealed class AgentRunLifecycleFacts
             .Register<ConversationNeuron>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
-        var conv = TestChatThread.For(os, new NeuronId(OwnerBrain, ChatDefaults.ThreadNeuronType, "conversations/race-guard"));
-        await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, "Ino", "ino");
+        var convId = new NeuronId(OwnerBrain, ChatDefaults.ThreadNeuronType, "conversations/race-guard");
+        await UnitChatTestHelpers.ConfigureThreadAsync(os, convId, ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, "Ino", "ino", Ct);
 
         // 1. Start Run 1 and stream a partial chunk.
-        var run1 = await conv.BeginReply("ino", EntryIds.Said("run-1").Value, Ct);
-        await conv.StreamDelta(run1.ReplyId, "Partial answer", Ct);
+        var run1 = await UnitChatTestHelpers.BeginReplyAsync(os, convId, "ino", EntryIds.Said("run-1").Value, Ct);
+        await UnitChatTestHelpers.StreamDeltaAsync(os, convId, run1.ReplyId, "Partial answer", Ct);
 
         // 2. User stops Run 1 -> status becomes Cancelled.
-        await conv.Stop();
-        var afterStop = await conv.Read();
+        await UnitChatTestHelpers.StopThreadAsync(os, convId, Ct);
+        var afterStop = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.Null(afterStop.Active);
         var closedRun1 = Assert.Single(afterStop.Runs);
         Assert.Equal(run1.ReplyId, closedRun1.RunId);
         Assert.Equal(AgentRunStatus.Cancelled, closedRun1.Status);
 
         // 3. Start Run 2 immediately after cancelling Run 1.
-        var run2 = await conv.BeginReply("ino", EntryIds.Said("run-2").Value, Ct);
-        Assert.Equal(run2.ReplyId, (await conv.Read()).Active?.RunId);
+        var run2 = await UnitChatTestHelpers.BeginReplyAsync(os, convId, "ino", EntryIds.Said("run-2").Value, Ct);
+        Assert.Equal(run2.ReplyId, (await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct)).Active?.RunId);
 
         // 4. Race #1 + #2 + #3: Late FailReply and late CompleteReply arrive for cancelled Run 1!
         //    - Run 1 MUST remain Cancelled (never Failed or Completed).
         //    - Run 2 MUST remain Running (never killed by Run 1's late FailReply).
-        await conv.FailReply(run1.ReplyId, "The run was interrupted.", Ct);
-        await conv.CompleteReply(run1.ReplyId, ct: Ct);
+        await UnitChatTestHelpers.FailReplyAsync(os, convId, run1.ReplyId, "The run was interrupted.", Ct);
+        await UnitChatTestHelpers.CompleteReplyAsync(os, convId, run1.ReplyId, Ct);
 
-        var afterLateCallbacks = await conv.Read();
+        var afterLateCallbacks = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.NotNull(afterLateCallbacks.Active);
         Assert.Equal(run2.ReplyId, afterLateCallbacks.Active!.RunId);
         Assert.Equal(AgentRunStatus.Cancelled, Assert.Single(afterLateCallbacks.Runs, r => r.RunId == run1.ReplyId).Status);
         Assert.Empty(afterLateCallbacks.Entries.OfType<Said>());
 
         // 5. Run 2 completes cleanly.
-        await conv.StreamDelta(run2.ReplyId, "Fresh reply", Ct);
-        await conv.CompleteReply(run2.ReplyId, ct: Ct);
-        var finalView = await conv.Read();
+        await UnitChatTestHelpers.StreamDeltaAsync(os, convId, run2.ReplyId, "Fresh reply", Ct);
+        await UnitChatTestHelpers.CompleteReplyAsync(os, convId, run2.ReplyId, Ct);
+        var finalView = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.Null(finalView.Active);
         Assert.Equal(AgentRunStatus.Cancelled, Assert.Single(finalView.Runs, r => r.RunId == run1.ReplyId).Status);
         Assert.Equal(AgentRunStatus.Completed, Assert.Single(finalView.Runs, r => r.RunId == run2.ReplyId).Status);
@@ -89,19 +89,20 @@ public sealed class AgentRunLifecycleFacts
             o.Services = services;
         })
         .Register<ConversationNeuron>()
-        .Register<MemoryNeuron>();
+        .Register<BrainMemoryNeuron>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
         var convId = ChatDefaults.ThreadId(OwnerBrain, "conversations/pre-stop");
-        var conv = TestChatThread.For(os, convId);
-        var runId = await conv.Say("Cancel me before router arrives", startTurn: false, ct: Ct);
+        var runId = await UnitChatTestHelpers.SayThreadAsync(os, convId, "Cancel me before router arrives", startTurn: false, ct: Ct);
         Assert.NotNull(runId);
-
-        await conv.Stop(Ct);
 
         await os.Activate(convId);
         _ = os.Runtime.TryGetMountedNeuron(convId, out var mounted);
-        var neuron = Assert.IsType<ConversationNeuron>(mounted);
+        var neuron = UnwrapNeuron<ConversationNeuron>(mounted);
+        SetPendingRun(neuron, runId!);
+
+        await UnitChatTestHelpers.StopThreadAsync(os, convId, Ct);
+
         var outcome = await neuron.ExecuteTurnDeduplicatedAsync(
             new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/pre-stop", "Cancel me before router arrives", EntryIds.Said(runId!).Value),
             Ct);
@@ -109,7 +110,7 @@ public sealed class AgentRunLifecycleFacts
         Assert.False(outcome.Succeeded);
         Assert.Null(outcome.Error);
 
-        var view = await conv.Read();
+        var view = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.Null(view.Active);
         var recorded = Assert.Single(view.Runs);
         Assert.Equal(runId, recorded.RunId);
@@ -137,29 +138,45 @@ public sealed class AgentRunLifecycleFacts
             o.Services = services;
         })
         .Register<ConversationNeuron>()
-        .Register<MemoryNeuron>()
+        .Register<BrainMemoryNeuron>()
         .Register<GatedStreamingLlmNeuron>();
 
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
         var convId = ChatDefaults.ThreadId(OwnerBrain, "conversations/stream-cancel");
-        var conv = TestChatThread.For(os, convId);
-        var runId = await conv.Say("Stream and stop", startTurn: false, ct: Ct);
+        var runId = await UnitChatTestHelpers.SayThreadAsync(os, convId, "Stream and stop", startTurn: false, ct: Ct);
 
         await os.Activate(convId);
         _ = os.Runtime.TryGetMountedNeuron(convId, out var mounted);
-        var neuron = Assert.IsType<ConversationNeuron>(mounted);
-        var turnTask = neuron.ExecuteTurnDeduplicatedAsync(
-            new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/stream-cancel", "Stream and stop", EntryIds.Said(runId!).Value),
-            Ct);
+        var neuron = UnwrapNeuron<ConversationNeuron>(mounted);
+        Task<AgentTurnOutcome> turnTask;
+        try
+        {
+            turnTask = neuron.ExecuteTurnDeduplicatedAsync(
+                new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/stream-cancel", "Stream and stop", EntryIds.Said(runId!).Value),
+                Ct);
 
-        await chunkStreamed.Task.WaitAsync(Ct);
-        await conv.Stop();
+            _ = await Task.WhenAny(chunkStreamed.Task, turnTask, Task.Delay(TimeSpan.FromSeconds(5), Ct));
+            if (!chunkStreamed.Task.IsCompleted)
+            {
+                if (turnTask.IsCompleted)
+                {
+                    var early = await turnTask;
+                    throw new InvalidOperationException($"Turn ended early: Succeeded={early.Succeeded}, Error={early.Error}");
+                }
+                throw new InvalidOperationException("Turn did not stream within 5s");
+            }
+            await UnitChatTestHelpers.StopThreadAsync(os, convId, Ct);
 
-        var outcome = await turnTask.WaitAsync(Ct);
-        Assert.False(outcome.Succeeded);
-        Assert.Null(outcome.Error);
+            var outcome = await turnTask.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            Assert.False(outcome.Succeeded);
+            Assert.Null(outcome.Error);
+        }
+        finally
+        {
+            holdAfterChunk.TrySetResult();
+        }
 
-        var view = await conv.Read();
+        var view = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: Ct);
         Assert.Null(view.Active);
         var closed = Assert.Single(view.Runs);
         Assert.Equal(AgentRunStatus.Cancelled, closed.Status);
@@ -233,6 +250,29 @@ public sealed class AgentRunLifecycleFacts
 
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
             => Task.FromResult("{}");
+    }
+
+    private static void SetPendingRun(ConversationNeuron neuron, string runId)
+    {
+        var turnCoordProp = typeof(ConversationNeuron).GetProperty("Coordinator",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var coordinator = turnCoordProp?.GetValue(neuron);
+        Assert.NotNull(coordinator);
+        var setPending = coordinator!.GetType().GetMethod("SetPendingRun",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(setPending);
+        _ = setPending!.Invoke(coordinator, [runId]);
+    }
+
+    private static TNeuron UnwrapNeuron<TNeuron>(DigitalBrain.INeuron? mounted) where TNeuron : IntoChat.Neurons.Neuron
+    {
+        if (mounted is TNeuron direct) { return direct; }
+        Assert.NotNull(mounted);
+        var field = mounted!.GetType()
+            .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .FirstOrDefault(f => typeof(IntoChat.Neurons.Neuron).IsAssignableFrom(f.FieldType));
+        Assert.NotNull(field);
+        return Assert.IsType<TNeuron>(field!.GetValue(mounted));
     }
 
     private sealed class NoSecretsRedactor : ISecretRedactor

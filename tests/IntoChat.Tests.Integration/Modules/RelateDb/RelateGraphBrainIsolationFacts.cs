@@ -1,7 +1,6 @@
 using IntoChat.Access;
-using IntoChat.Modules.Apps.Debugger;
 using IntoChat.Modules.RelateDb;
-using IntoChat.Neurons;
+using IntoChat.Tests.Integration.Security;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Tests.Integration.Modules.RelateDb;
@@ -13,7 +12,7 @@ public sealed class RelateGraphBrainIsolationFacts
     [Fact]
     public async Task A_write_by_brain_A_never_reaches_brain_B()
     {
-        await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct, dashboard: false);
+        await using var host = await EdgeKernelHarness.StartAsync(Ct, dashboard: false);
         var edge = host.Services.GetRequiredService<CallerAuthority>();
         var graphs = host.Services.GetRequiredService<IRelateGraphs>();
         var alice = new BrainId("alice-relate");
@@ -35,13 +34,6 @@ public sealed class RelateGraphBrainIsolationFacts
             var leaks = await bobGraph.QueryAsync("MATCH (n:Leak) RETURN count(n) AS leaks", ct: Ct);
             Assert.True(leaks.Succeeded, leaks.Error);
             Assert.Equal(0L, Convert.ToInt64(leaks.Rows[0]["leaks"]));
-
-            var reads = host.Services.GetRequiredService<INeuronProxies>()
-                .Get<IDebuggerReads>(new NeuronId(bob, "creator.reads", IDebuggerReads.DefaultKey));
-            var topology = await reads.Topology();
-            Assert.Equal(0, topology.RelateGraph?.NodeCount ?? 0);
-            Assert.False(topology.RelateGraph?.LabelCounts.ContainsKey("Leak") ?? false);
-            Assert.DoesNotContain(topology.Nodes, n => n.Id == "relate.db" && n.Subtitle is { } s && !s.StartsWith("0 nodes", StringComparison.Ordinal));
         }
     }
 }

@@ -4,9 +4,6 @@ using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Apps.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using CardMoved = IntoChat.UI.Commands.CardMoved;
-using RowSelected = IntoChat.UI.Commands.RowSelected;
-using SelectionChanged = IntoChat.UI.Commands.SelectionChanged;
 
 namespace IntoChat.Apps.Tasks;
 
@@ -76,11 +73,6 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
     public View RenderSide() => TasksScreenView.RenderSideCore(State, State.ProjectedApprovals, State.Source, State.ProjectedBoard);
 
     protected override Node RenderNode(TasksWorkspaceState state) => TasksScreenView.RenderRootCore(
-        new TasksScreenView.TasksChildren(
-            Child<ITabStripControl, TabStripProps>,
-            Child<IKanbanControl, KanbanProps>,
-            Child<IStepperControl, StepperProps>,
-            Child<IQueryTableControl, QueryTableProps>),
         state,
         state.ProjectedBoard,
         null,
@@ -91,11 +83,6 @@ public sealed partial class TasksApp : WorkbenchScreenBase<TasksWorkspaceState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowChildrenAsync<IKanbanControl, CardMoved>(KanbanKey);
-        await FollowChildrenAsync<IKanbanControl, SelectionChanged>(KanbanKey);
-        await FollowChildrenAsync<IStepperControl, SelectionChanged>(StepperKey);
-        await FollowChildrenAsync<ITabStripControl, SelectionChanged>(TabsKey);
-        await FollowChildrenAsync<IQueryTableControl, RowSelected>(TableKey);
         await FollowOptionalAsync<ITasks, TasksChanged>(ITasks.DefaultKey, _logger);
         await FollowOptionalAsync<ITasks, TaskAsked>(ITasks.DefaultKey, _logger);
         await RefreshTasksAndSyncAsync();

@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Brains;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Errors;
 using IntoChat.Modules.Postgres.Tables.Signals;
@@ -115,8 +116,7 @@ internal sealed partial class TableNeuron(
         {
             throw new PostgresQueryException("Incompatible table redefinition; migrations are not supported.");
         }
-        var guest = guests?.IsEphemeral(Id.Brain.Value) == true;
-        var placement = State.Placement ?? (guest ? null : await placements.Resolve(TableOwner.Current(Context.Caller), CancellationToken.None).ConfigureAwait(true));
+        var placement = State.Placement ?? await placements.Resolve(TableOwner.Current(Context.Caller), CancellationToken.None).ConfigureAwait(true);
         await TablesForOwner(scope).Register(FullKey).ConfigureAwait(true);
         await Save(State with { Owner = scope, Placement = placement, Pending = normalized }, new TablePending(table)).ConfigureAwait(true);
         await Tables(placement ?? TablePlacement.Shared).DefineAsync(placement ?? TablePlacement.Shared, table, normalized, CancellationToken.None).ConfigureAwait(true);

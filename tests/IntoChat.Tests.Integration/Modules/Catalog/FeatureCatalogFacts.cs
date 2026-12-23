@@ -8,8 +8,8 @@ public sealed class FeatureCatalogFacts
     {
         var catalog = new FeatureCatalog([typeof(WorkspaceModule).Assembly]);
 
-        Assert.Same(typeof(WorkspaceModule).Assembly, catalog.Origin("os", "files"));
-        Assert.Contains(await catalog.Listings(), listing => listing.Publisher == "os" && listing.Name == "files");
+        Assert.Same(typeof(WorkspaceModule).Assembly, catalog.Origin("os", "devui"));
+        Assert.Contains(await catalog.Listings(), listing => listing.Publisher == "os" && listing.Name == "devui");
     }
 
     [Fact]
@@ -17,7 +17,7 @@ public sealed class FeatureCatalogFacts
     {
         var catalog = new FeatureCatalog([typeof(WorkspaceModule).Assembly, typeof(WorkspaceModule).Assembly]);
 
-        Assert.Single(await catalog.Listings(), listing => listing.Name == "files");
+        Assert.Single(await catalog.Listings(), listing => listing.Name == "devui");
     }
 
     [Fact]
@@ -26,7 +26,7 @@ public sealed class FeatureCatalogFacts
         var catalog = new FeatureCatalog([]);
 
         Assert.Empty(await catalog.Listings());
-        Assert.Null(await catalog.Find("os", "files"));
+        Assert.Null(await catalog.Find("os", "devui"));
     }
 
     [Fact]
@@ -41,12 +41,12 @@ public sealed class FeatureCatalogFacts
 
         var restrictedCatalog = new FeatureCatalog(
             [typeof(IntoChat.Apps.ShellModule).Assembly],
-            isNeuronTypeHosted: neuronType => !string.Equals(neuronType, "app.installer", StringComparison.Ordinal));
+            isNeuronTypeHosted: neuronType => !string.Equals(neuronType, "app.devui", StringComparison.Ordinal));
 
-        var installerAvailability = await restrictedCatalog.Availability("os", "installer");
-        var missing = Assert.IsType<AppAvailability.NeedsProvisioning>(installerAvailability);
-        Assert.Contains("app.installer", missing.MissingNeuronTypes);
-        Assert.DoesNotContain(await restrictedCatalog.BootSet(), item => item.Name == "installer");
+        var devuiAvailability = await restrictedCatalog.Availability("os", "devui");
+        var missing = Assert.IsType<AppAvailability.NeedsProvisioning>(devuiAvailability);
+        Assert.Contains("app.devui", missing.MissingNeuronTypes);
+        Assert.DoesNotContain(await restrictedCatalog.BootSet(), item => item.Name == "devui");
         Assert.Contains(await restrictedCatalog.BootSet(), item => item.Name == "settings");
     }
 }

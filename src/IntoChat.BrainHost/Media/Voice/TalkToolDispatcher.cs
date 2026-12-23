@@ -40,8 +40,8 @@ internal sealed partial class TalkToolDispatcher(
                 .Where(static f => !string.Equals(f.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
             authorizeLocalTool: caller is not null
-                ? new Func<string, bool, CancellationToken, Task<(bool Allowed, string? DenialReason)>>((toolName, requiresPersonWrite, callCt) => TalkSessionBridge.EnforceLocalToolPolicyAsync(
-                    caller.Brain, caller, toolName, requiresPersonWrite, callCt))
+                ? new Func<string, bool, CancellationToken, Task<(bool Allowed, string? DenialReason)>>((_, requiresPersonWrite, _) => TalkSessionBridge.EnforceLocalToolPolicyAsync(
+                    caller.Brain, caller, requiresPersonWrite))
                 : null);
 
     internal static AITool CreateBrainTurnTool()

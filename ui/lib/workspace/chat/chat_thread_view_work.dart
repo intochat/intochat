@@ -19,7 +19,15 @@ extension _ChatThreadViewWork on _ChatThreadViewState {
   String _normalizePhase(dynamic raw) {
     if (raw is String) return raw.toLowerCase();
     if (raw is int) {
-      const names = ['queued', 'running', 'blocked', 'paused', 'completed', 'failed', 'cancelled'];
+      const names = [
+        'queued',
+        'running',
+        'blocked',
+        'paused',
+        'completed',
+        'failed',
+        'cancelled',
+      ];
       if (raw >= 0 && raw < names.length) return names[raw];
     }
     return '';

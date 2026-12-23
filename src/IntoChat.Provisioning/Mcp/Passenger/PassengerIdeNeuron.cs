@@ -36,9 +36,9 @@ internal sealed class PassengerIdeNeuron : Neuron<PassengerIdeState>, IPassenger
     {
         var resolvedWorkspace = ResolveWorkspacePath(workspacePath);
         var exePath = await _binary.EnsureExecutableAsync(ct);
-        var localKey = IMcpToolConnection.KeyOf(IPassengerIde.McpConnectionName);
-        var fullKey = IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName).FullKey();
-        var connection = Brain.Get<IMcpToolConnection>(localKey);
+        var connectionId = IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName);
+        var fullKey = connectionId.FullKey();
+        var connection = Brain.Get<IMcpToolConnection>(connectionId);
         var desiredUrl = BuildWorkspaceStdioUrl(resolvedWorkspace);
         var current = await connection.ReadState(ct);
         if (!current.Connected || !string.Equals(current.Url, desiredUrl, StringComparison.OrdinalIgnoreCase))
@@ -61,7 +61,7 @@ internal sealed class PassengerIdeNeuron : Neuron<PassengerIdeState>, IPassenger
     public async Task<IReadOnlyList<ToolDescriptor>> ListTools(string? filter = null, CancellationToken ct = default)
     {
         _ = await EnsureConnectedAsync(ct);
-        var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(IPassengerIde.McpConnectionName));
+        var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
         var set = await connection.Tools(ct);
         return FilterTools(set.Tools, filter);
     }
@@ -71,7 +71,7 @@ internal sealed class PassengerIdeNeuron : Neuron<PassengerIdeState>, IPassenger
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         var normalized = NormalizeJsonObject(argsJson);
         _ = await EnsureConnectedAsync(ct);
-        var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(IPassengerIde.McpConnectionName));
+        var connection = Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(Id.Brain, IPassengerIde.McpConnectionName));
         return await connection.Run(toolName.Trim(), normalized, ct);
     }
 

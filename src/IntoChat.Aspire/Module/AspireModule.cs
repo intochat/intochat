@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using IntoChat.Capabilities.Connections.Connectors;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Mcp;
@@ -53,4 +54,10 @@ public sealed class AspireModule : IntoChat.Modules.IModule
         services.TryAddSingleton(sp => new Domain.CandidateReportSelfUpgradeLeaseVerifier(configuration, sp.GetService<TimeProvider>()));
         _ = services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
     }
+}
+
+internal static class AspireCompiledAppsRegistration
+{
+    [ModuleInitializer]
+    internal static void Register() => IntoChat.Modules.Apps.CompiledApps.RegisterModule(AspireModule.Descriptor);
 }

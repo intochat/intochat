@@ -25,8 +25,8 @@ public sealed class PackageReleaseInputFacts
 
         if (parsed.IsDesktop())
         {
-            Assert.Contains(verified, static path => path.EndsWith("IntoChat.Kernel.csproj", StringComparison.Ordinal));
-            Assert.Contains(verified, static path => path.EndsWith("IntoChat.Sandbox.csproj", StringComparison.Ordinal));
+            Assert.Contains(verified, static path => path.EndsWith("IntoChat.Runtime.csproj", StringComparison.Ordinal));
+            Assert.Contains(verified, static path => path.EndsWith("IntoChat.Worker.csproj", StringComparison.Ordinal));
         }
     }
 
@@ -39,7 +39,7 @@ public sealed class PackageReleaseInputFacts
             var ex = Assert.Throws<InvalidOperationException>(
                 () => OsBundleStage.AssertInputs(temp.FullName, ClientPlatform.WinX64, skipFlutter: false));
 
-            Assert.Contains("IntoChat.Kernel.csproj", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("IntoChat.Runtime.csproj", ex.Message, StringComparison.Ordinal);
         }
         finally
         {

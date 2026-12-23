@@ -2,11 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'package:intochat_os_flutter_shell/src/core/ui_text_helpers.dart';
 import 'package:intochat_os_flutter_shell/src/primitives/primitives.dart';
 import 'package:intochat_os_flutter_shell/src/chat/widgets/prompt_keys.dart';
 import 'package:intochat_os_flutter_shell/src/theme/colors/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/mix/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/theme/tokens/ui_tokens.dart';
+
 import 'card_shell.dart';
 
 part 'approval_card_rows.dart';
@@ -255,7 +257,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
               ],
               note: d.editedCount > 0
                   ? 'You changed ${d.editedCount} ${d.editedCount == 1 ? 'value' : 'values'}.'
-                  : 'To change a ${d.valueLabel.toLowerCase()}, select it and press ↵, or click it.',
+                  : 'To change a ${lowercaseText(d.valueLabel)}, select it and press ↵, or click it.',
             ),
           ],
         ],

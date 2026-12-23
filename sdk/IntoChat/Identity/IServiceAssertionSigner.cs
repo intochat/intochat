@@ -1,5 +1,8 @@
+using IntoChat.Access;
+
 namespace IntoChat.Capabilities.Identity;
 
+[Internal]
 public interface IServiceAssertionSigner
 {
     bool IsConfigured { get; }

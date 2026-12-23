@@ -91,8 +91,8 @@ public sealed class MarketplaceAndSharePackageFacts
         Assert.Single(restored.Needs.Slots);
     }
 
-    // An App-Post carries its package's unit files in the post store (the profile kept them before), and a remix
-    // published from the stored post still has them.
+    // An App-Post carries its package's content-addressed attachment CID in the post store, and a remix
+    // published from the stored post still preserves the attachment and package unit files.
     [Fact]
     public async Task PostStoreShareAndRemixPreserveAppPackageUnitFiles()
     {
@@ -102,28 +102,36 @@ public sealed class MarketplaceAndSharePackageFacts
 
         var package = SampleEmailNotifierPackage();
         var bundle = package.ToAppBundle();
-        var files = bundle.Files.OrderBy(static file => file.Key, StringComparer.Ordinal).Select(static file => new IntoChat.Modules.Apps.Social.SharedSourceFile(file.Key, file.Value)).ToArray();
+        var bundleCid = $"cid:{package.Digest}";
         await posts.Publish(new IntoChat.Modules.Apps.Social.PostDraft(
             "Shareable email notifier automation",
-            [],
-            new IntoChat.Modules.Apps.Social.AppDefinitionShare(package.Key, "Email Notifier", files),
             Id: "shared-email-notifier",
             Title: "Email Notifier",
-            EmbeddedApps: [new("main", package.Key, package.Title, "alice/email-notifier")]), TestContext.Current.CancellationToken);
+            AttachmentCid: bundleCid), Ct);
 
-        var shared = Assert.Single((await posts.Since(0, TestContext.Current.CancellationToken)).Posts);
+        var shared = Assert.Single((await posts.Since(0, Ct)).Posts);
+        Assert.Equal(bundleCid, shared.AttachmentCid);
+
         await posts.Publish(new IntoChat.Modules.Apps.Social.PostDraft(
             "My Email Notifier",
-            [],
-            shared.SharedApp,
             Id: "remixed-email-notifier",
             Title: "My Email Notifier",
-            ForkedFrom: "@alice/shared-email-notifier"), TestContext.Current.CancellationToken);
+            AttachmentCid: shared.AttachmentCid), Ct);
 
-        var remixed = Assert.Single((await posts.Since(0, TestContext.Current.CancellationToken)).Posts, p => p.Id == "remixed-email-notifier");
-        var paths = remixed.SharedApp!.Files.Select(static file => file.Path).ToArray();
-        Assert.Contains(AppPackageExtensions.PackageManifestFile, paths);
-        Assert.Contains("EmailNotifierApp.cs", paths);
-        Assert.Equal(bundle.Files["EmailNotifierApp.cs"], remixed.SharedApp.Files.Single(static file => file.Path == "EmailNotifierApp.cs").Content);
+        var remixed = Assert.Single((await posts.Since(0, Ct)).Posts, p => p.Id == "remixed-email-notifier");
+        Assert.Equal(bundleCid, remixed.AttachmentCid);
+
+        var restored = AppPackageExtensions.TryFromFiles(
+            bundle.Name,
+            bundle.Version,
+            bundle.Files,
+            bundle.Manifest.Title,
+            bundle.Manifest.Description,
+            package.Author);
+        Assert.NotNull(restored);
+        Assert.True(bundle.Files.ContainsKey(AppPackageExtensions.PackageManifestFile));
+        Assert.True(bundle.Files.ContainsKey("EmailNotifierApp.cs"));
+        Assert.Equal("// Email notifier", bundle.Files["EmailNotifierApp.cs"]);
+        Assert.Equal(package.Key, restored!.Key);
     }
 }

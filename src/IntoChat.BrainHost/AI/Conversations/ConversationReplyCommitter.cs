@@ -1,6 +1,7 @@
 using IntoChat.Access;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.Modules.AI.Conversations;
 
@@ -117,13 +118,22 @@ internal sealed class ConversationReplyCommitter(ConversationNeuron grain, ChatT
     {
         var account = await Sup.Room.RequireSeat(State, requireEditor: true);
         var nextRev = State.Revision + 1;
+        var updatedInStore = false;
+        var log = State.Log;
         if (grain.Services?.GetService<IConversationStore>() is { } convStore)
         {
-            _ = await convStore.UpdateSaidAsync(grain.NeuronIdValue.Brain, grain.ConvId, target, nextRev, said => transform(said, account));
+            updatedInStore = await convStore.UpdateSaidAsync(grain.NeuronIdValue.Brain, grain.ConvId, target, nextRev, said => transform(said, account)) is not null;
+            if (log.Length == 0 || !log.Any(l => l.Entry.Id == target))
+            {
+                log = await convStore.ReadAsync(grain.NeuronIdValue.Brain, grain.ConvId) is { Length: > 0 } stored ? stored : log;
+            }
         }
 
-        var mutated = State with { Log = ConversationLog.Replace(State.Log, target, nextRev, said => transform(said, account)) };
-        await grain.CommitStateAsync(mutated, announce: true);
+        var replaced = log.Any(l => l.Entry.Id == target)
+            ? ConversationLog.Replace(log, target, nextRev, said => transform(said, account))
+            : updatedInStore ? log : throw new KeyNotFoundException($"Conversation entry '{target.Value}' was not found.");
+        var mutated = State with { Log = replaced };
+        await grain.CommitStateAsync(mutated, announce: true, appendNewToStore: false);
     }
 
     public async Task<ConversationEntry> CommitAssistantReplyAsync(

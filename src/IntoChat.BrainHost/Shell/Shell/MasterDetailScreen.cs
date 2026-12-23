@@ -17,23 +17,19 @@ public abstract class MasterDetailScreen<TState> : WorkbenchScreenBase<TState>
         string windowStatus = "",
         string windowStatusLabel = "")
     {
-        var body = MasterDetail(
-            key: masterDetailKey,
-            title: title,
-            subtitle: subtitle,
-            master: master,
-            detail: detail,
-            banner: banner,
-            masterWidth: masterWidth,
-            automationName: title);
-        return AppShell(
+        var header = new Heading(title, 2, subtitle);
+        var split = new SplitPane(master, detail, masterWidth) { ExtentStorageKey = masterDetailKey };
+        var body = banner is not null
+            ? new Column([header, banner, split]) { Gap = Space.Sm }
+            : new Column([header, split]) { Gap = Space.Sm };
+        return new AppShellNode(
             shellKey,
-            sidebar: null,
-            body: body,
-            toolbar: toolbar,
-            automationName: title,
-            transition: transition,
-            windowStatus: windowStatus,
-            windowStatusLabel: windowStatusLabel);
+            Sidebar: null,
+            Body: body,
+            Toolbar: toolbar,
+            AutomationName: title,
+            Transition: transition,
+            WindowStatus: windowStatus,
+            WindowStatusLabel: windowStatusLabel);
     }
 }

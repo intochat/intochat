@@ -11,13 +11,10 @@ namespace IntoChat.CiRunners;
 
 public sealed class CiRunnerOptions : IModuleOptions
 {
-    [Setting("Unix Domain Socket path exposed by the self-hosted-ci-runners control daemon.")]
     public string SocketPath { get; set; } = CiRunnerControlClient.DefaultSocketPath;
 
-    [Setting("Loopback HTTP fallback endpoint of the self-hosted-ci-runners Control API v2.")]
     public string HttpEndpoint { get; set; } = CiRunnerControlClient.DefaultHttpBaseUrl;
 
-    [Setting("Minimum free system memory (MiB) below which CI runner pickup auto-pauses.")]
     public long MemoryFloorMiB { get; set; } = CiRunnerSchedulePolicy.DefaultMemoryFloorMiB;
 
     public void Validate()

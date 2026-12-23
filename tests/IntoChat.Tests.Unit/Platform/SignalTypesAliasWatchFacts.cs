@@ -40,12 +40,12 @@ public sealed class SignalTypesAliasWatchFacts
             .Register<ConversationNeuron>();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
 
-        var conv = TestChatThread.For(os, new NeuronId(brain, "conversation", "conversations/main"));
-        await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, "Ino", "ino");
-        var before = await conv.Read();
+        var convId = new NeuronId(brain, "conversation", "conversations/main");
+        await UnitChatTestHelpers.ConfigureThreadAsync(os, convId, ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant, "Ino", "ino", TestContext.Current.CancellationToken);
+        var before = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: TestContext.Current.CancellationToken);
 
-        var handle = await conv.BeginReply("ino", inReplyToId: null, TestContext.Current.CancellationToken);
-        var during = await conv.Read();
+        var handle = await UnitChatTestHelpers.BeginReplyAsync(os, convId, "ino", inReplyToId: null, TestContext.Current.CancellationToken);
+        var during = await UnitChatTestHelpers.ReadThreadAsync(os, convId, ct: TestContext.Current.CancellationToken);
 
         Assert.True(during.Revision > before.Revision);
         Assert.NotNull(during.Active);

@@ -32,7 +32,7 @@ internal static partial class IdentityEndpoints
         var caller = AccountSession.ResolveCaller(http, auth.Value);
         if (caller?.For is not { } person) { return Results.NoContent(); }
 
-        var snapshot = SnapshotFor(http, caller.Brain.Value, person.Principal);
+        var snapshot = SnapshotFor(person.Principal);
         var isGuest = GuestSurface.Is(caller) || snapshot.IsEphemeral;
         var member = isGuest ? null : await TryLookupMemberAsync(http, caller.Brain.Value, person.Principal, loggerFactory, ct).ConfigureAwait(false);
         return Results.Json(BuildSessionResponse(http, caller, person, member, isGuest, snapshot), IdentityJsonContext.Default.IdentitySessionResponse);
@@ -78,7 +78,7 @@ internal static partial class IdentityEndpoints
     {
         var caller = AccountSession.ResolveCaller(http, auth.Value);
         if (caller?.For is not { } person) { return Results.NoContent(); }
-        var snapshot = SnapshotFor(http, caller.Brain.Value, person.Principal);
+        var snapshot = SnapshotFor(person.Principal);
         return Results.Json(
             new IdentityBrainResidencyResponse(
                 caller.Brain.Value, snapshot.IsEphemeral, snapshot.TtlSeconds, snapshot.RemainingTurns,
@@ -86,7 +86,7 @@ internal static partial class IdentityEndpoints
             IdentityJsonContext.Default.IdentityBrainResidencyResponse);
     }
 
-    private static IdentityResidencyPayload SnapshotFor(HttpContext http, string brainId, string principalId)
+    private static IdentityResidencyPayload SnapshotFor(string principalId)
         => new(false, null, null, 0, null, GuestSurface.IsGuestPrincipal(principalId) ? null : principalId);
 
     private static IResult ExchangeLocalPresence(LocalPresenceRequest input, HttpContext http, IOptions<AuthOptions> auth)

@@ -3,6 +3,7 @@ using IntoChat.Testing;
 using IntoChat.UI;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Chat;
+using IntoChat.Tests.Integration;
 using IntoChat.Tests.Integration.Journeys;
 using IntoChat.Tests.Integration.Social;
 using IntoChat.Tests.Support.Fakes;
@@ -21,27 +22,25 @@ public sealed class MultiRoomAndRoomInoFacts
     {
         await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, carol) = (os.Person("alice"), os.Person("bob"), os.Person("carol"));
-        await alice.Befriend(bob, Ct);
-        await alice.Befriend(carol, Ct);
+        await alice.BefriendAsync(bob, Ct);
+        await alice.BefriendAsync(carol, Ct);
 
-        var aliceIndex = TestChatShelf.For(alice);
-        var dmId = await aliceIndex.CreateShared("Bob", ThreadKind.DirectPerson, "dm-bob");
-        var groupId = await aliceIndex.CreateShared("Weekend Trip", ThreadKind.SharedRoom, "trip-group");
-        await TestChatThread.For(alice, dmId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, "Bob");
-        await TestChatThread.For(alice, dmId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-        await TestChatThread.For(alice, groupId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Weekend Trip");
-        await TestChatThread.For(alice, groupId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-        await TestChatThread.For(alice, groupId).Invite(new AccountId(carol.Account), carol.Brain, Role.Viewer);
+        var dmId = await IntegrationTestHelpers.CreateSharedRoomAsync(alice.Services, alice.Brain, "Bob", ThreadKind.DirectPerson, "dm-bob", caller: alice.Caller, ct: Ct);
+        var groupId = await IntegrationTestHelpers.CreateSharedRoomAsync(alice.Services, alice.Brain, "Weekend Trip", ThreadKind.SharedRoom, "trip-group", caller: alice.Caller, ct: Ct);
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, dmId, ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, "Bob", alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, dmId, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, Ct);
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, groupId, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Weekend Trip", alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, groupId, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, groupId, new AccountId(carol.Account), carol.Brain, Role.Viewer, alice.Caller, Ct);
 
-        var aliceRooms = (await aliceIndex.List(archived: false)).Entries
+        var aliceRooms = (await IntegrationTestHelpers.ListShelfAsync(alice.Services, alice.Brain, archived: false, alice.Caller, Ct)).Entries
             .Where(static e => e.TrustPosture == ThreadTrustPosture.CrossBrainShared)
             .ToArray();
         Assert.Equal(2, aliceRooms.Length);
         Assert.Contains(aliceRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.IsHost);
         Assert.Contains(aliceRooms, r => r.Thread == groupId && r.Kind == ThreadKind.SharedRoom && r.IsHost);
 
-        var bobIndex = TestChatShelf.For(bob);
-        var bobRooms = (await bobIndex.List(archived: false)).Entries
+        var bobRooms = (await IntegrationTestHelpers.ListShelfAsync(bob.Services, bob.Brain, archived: false, bob.Caller, Ct)).Entries
             .Where(static e => e.TrustPosture == ThreadTrustPosture.CrossBrainShared)
             .ToArray();
         Assert.Equal(2, bobRooms.Length);
@@ -49,14 +48,14 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Contains(bobRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.Title == "alice");
         Assert.Contains(bobRooms, r => r.Thread == groupId && r.Kind == ThreadKind.SharedRoom && r.Title == "Weekend Trip");
 
-        await TestChatThread.For(bob, groupId).Leave();
-        await bobIndex.Leave(groupId);
-        var bobRoomsAfterLeave = (await bobIndex.List(archived: false)).Entries
+        await IntegrationTestHelpers.LeaveThreadAsync(bob.Services, groupId, bob.Caller, Ct);
+        await IntegrationTestHelpers.LeaveShelfThreadAsync(bob.Services, bob.Brain, groupId, bob.Caller, Ct);
+        var bobRoomsAfterLeave = (await IntegrationTestHelpers.ListShelfAsync(bob.Services, bob.Brain, archived: false, bob.Caller, Ct)).Entries
             .Where(static e => e.TrustPosture == ThreadTrustPosture.CrossBrainShared)
             .ToArray();
         Assert.Single(bobRoomsAfterLeave);
         Assert.DoesNotContain(bobRoomsAfterLeave, r => r.Thread == groupId);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TestChatThread.For(bob, groupId).Say("after leaving"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.SayThreadAsync(bob.Services, groupId, "after leaving", bob.Caller, Ct));
 
         await using var checklist = await alice.Open<RoomChecklistApp>("collision-check", Ct);
         await checklist.Send(new AddChecklistItem("First"), Ct);
@@ -81,33 +80,32 @@ public sealed class MultiRoomAndRoomInoFacts
             fakes => fakes.Llm(LlmScript.New()).Configure(services => services.AddSingleton<IChatClient>(recording)),
             Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
-        await alice.Befriend(bob, Ct);
+        await alice.BefriendAsync(bob, Ct);
 
-        var aliceIndex = TestChatShelf.For(alice);
-        var roomId = await aliceIndex.CreateShared("Design Sync", ThreadKind.SharedRoom, "design-sync");
-        await TestChatThread.For(alice, roomId).Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Design Sync");
-        await TestChatThread.For(alice, roomId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
+        var roomId = await IntegrationTestHelpers.CreateSharedRoomAsync(alice.Services, alice.Brain, "Design Sync", ThreadKind.SharedRoom, "design-sync", caller: alice.Caller, ct: Ct);
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, roomId, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Design Sync", alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, roomId, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, Ct);
 
-        _ = await TestChatThread.For(alice, roomId).Say("Hey Bob, ready to review?");
-        _ = await TestChatThread.For(bob, roomId).Say("Yep, let's go!");
+        _ = await IntegrationTestHelpers.SayThreadAsync(alice.Services, roomId, "Hey Bob, ready to review?", alice.Caller, Ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(bob.Services, roomId, "Yep, let's go!", bob.Caller, Ct);
         await os.Idle();
         Assert.Equal(0, recording.CallCount);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => TestChatThread.For(alice, roomId).Say(new string('a', 32_001)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => IntegrationTestHelpers.SayThreadAsync(alice.Services, roomId, new string('a', 32_001), alice.Caller, Ct));
 
-        _ = await TestChatThread.For(bob, roomId).Say("@Ino summarize our plan");
+        _ = await IntegrationTestHelpers.SayThreadAsync(bob.Services, roomId, "@Ino summarize our plan", bob.Caller, Ct);
         await AsyncWait.EventuallyAsync(
-            async () => recording.CallCount == 1 && (await TestChatThread.For(alice, roomId).Read()).Entries.OfType<Said>().Count() == 4,
+            async () => recording.CallCount == 1 && (await IntegrationTestHelpers.ReadThreadAsync(alice.Services, roomId, caller: alice.Caller, ct: Ct)).Entries.OfType<Said>().Count() == 4,
             timeout: TimeSpan.FromSeconds(10),
             beforeCheck: () => os.Elapse(TimeSpan.FromMilliseconds(250), Ct),
             ct: Ct);
         Assert.Equal(1, recording.CallCount);
         var lastRequest = Assert.Single(recording.Calls);
-        Assert.Contains("@Ino Â· Room only", lastRequest.Instructions, StringComparison.Ordinal);
+        Assert.Contains("@Ino · Room only", lastRequest.Instructions, StringComparison.Ordinal);
         Assert.Contains(lastRequest.Messages, m => m.AuthorName == alice.Account);
         Assert.Contains(lastRequest.Messages, m => m.AuthorName == bob.Account);
 
-        var aliceView = await TestChatThread.For(alice, roomId).Read();
+        var aliceView = await IntegrationTestHelpers.ReadThreadAsync(alice.Services, roomId, caller: alice.Caller, ct: Ct);
         var aliceMessages = aliceView.Entries.OfType<Said>().ToArray();
         Assert.Equal(4, aliceMessages.Length);
         Assert.Equal(SenderKind.Self, aliceMessages[0].Sender?.Kind);
@@ -117,7 +115,7 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Equal(SenderKind.Agent, aliceMessages[3].Sender?.Kind);
         Assert.Equal(SharedRoomAgentPolicy.DefaultRoomDisplayName, aliceMessages[3].Sender?.DisplayName);
 
-        var bobView = await TestChatThread.For(bob, roomId).Read();
+        var bobView = await IntegrationTestHelpers.ReadThreadAsync(bob.Services, roomId, caller: bob.Caller, ct: Ct);
         var bobMessages = bobView.Entries.OfType<Said>().ToArray();
         Assert.Equal(SenderKind.Human, bobMessages[0].Sender?.Kind);
         Assert.Equal(SenderKind.Self, bobMessages[1].Sender?.Kind);
@@ -129,35 +127,34 @@ public sealed class MultiRoomAndRoomInoFacts
     {
         await using var os = await Journey.Start(kind, _ => { }, Ct);
         var (alice, bob, carol) = (os.Person("alice"), os.Person("bob"), os.Person("carol"));
-        await alice.Befriend(bob, Ct);
-        await alice.Befriend(carol, Ct);
+        await alice.BefriendAsync(bob, Ct);
+        await alice.BefriendAsync(carol, Ct);
 
         var roomId = ChatDefaults.ThreadId(alice.Brain, "conversations/checklist-room");
-        var aliceRoom = TestChatThread.For(alice, roomId);
-        await aliceRoom.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Checklist Room");
-        await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
-        await aliceRoom.Invite(new AccountId(carol.Account), carol.Brain, Role.Viewer);
+        await IntegrationTestHelpers.ConfigureThreadAsync(alice.Services, roomId, ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Checklist Room", alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, roomId, new AccountId(bob.Account), bob.Brain, Role.Editor, alice.Caller, Ct);
+        await IntegrationTestHelpers.InviteMembersAsync(alice.Services, roomId, new AccountId(carol.Account), carol.Brain, Role.Viewer, alice.Caller, Ct);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => aliceRoom.Pin("app.friends", "default"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.PinScreenAsync(alice.Services, roomId, "app.friends", "default", alice.Caller, Ct));
 
         const string checklistKey = "trip-checklist";
         await using var checklistSession = await alice.Open<RoomChecklistApp>(checklistKey, Ct);
-        await aliceRoom.Pin("room.checklist", checklistKey);
+        await IntegrationTestHelpers.PinScreenAsync(alice.Services, roomId, "room.checklist", checklistKey, alice.Caller, Ct);
 
         var hostAddCmd = new Command(".", "room-checklist.add", System.Text.Json.JsonSerializer.SerializeToElement(new { label = "Book flights" }));
-        await aliceRoom.Act("room.checklist", checklistKey, hostAddCmd);
+        await IntegrationTestHelpers.ActScreenAsync(alice.Services, roomId, "room.checklist", checklistKey, hostAddCmd, alice.Caller, Ct);
 
         var addCmd = new Command(".", "room-checklist.add", System.Text.Json.JsonSerializer.SerializeToElement(new { label = "Reserve hotel" }));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => TestChatThread.For(carol, roomId).Act("room.checklist", checklistKey, addCmd));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => IntegrationTestHelpers.ActScreenAsync(carol.Services, roomId, "room.checklist", checklistKey, addCmd, carol.Caller, Ct));
 
-        var afterAdd = await TestChatThread.For(bob, roomId).Act("room.checklist", checklistKey, addCmd);
+        var afterAdd = await IntegrationTestHelpers.ActScreenAsync(bob.Services, roomId, "room.checklist", checklistKey, addCmd, bob.Caller, Ct);
         Assert.Contains($"last updated by {bob.Account}", afterAdd.View.GetRawText(), StringComparison.Ordinal);
 
         var toggleHostCheckBox = new Command(
-            RoomChecklistApp.CheckKey("i1"),
-            "control.setChecked",
-            System.Text.Json.JsonSerializer.SerializeToElement(new { isOn = true }));
-        var afterCheck = await aliceRoom.Act("room.checklist", checklistKey, toggleHostCheckBox);
+            ".",
+            "room-checklist.toggle",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { itemId = "i1", @checked = true }));
+        var afterCheck = await IntegrationTestHelpers.ActScreenAsync(alice.Services, roomId, "room.checklist", checklistKey, toggleHostCheckBox, alice.Caller, Ct);
         Assert.NotNull(afterCheck);
         await os.Idle();
         var latestView = await alice.Get<IScreen>(new NeuronId(alice.Brain, "room.checklist", checklistKey)).Read();
@@ -165,17 +162,17 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.Contains("1/2 done", latestView!.View.GetRawText(), StringComparison.Ordinal);
 
         var toggleGuestCheckBox = new Command(
-            RoomChecklistApp.CheckKey("i2"),
-            "control.setChecked",
-            System.Text.Json.JsonSerializer.SerializeToElement(new { isOn = true }));
-        await aliceRoom.Act("room.checklist", checklistKey, toggleGuestCheckBox);
+            ".",
+            "room-checklist.toggle",
+            System.Text.Json.JsonSerializer.SerializeToElement(new { itemId = "i2", @checked = true }));
+        await IntegrationTestHelpers.ActScreenAsync(alice.Services, roomId, "room.checklist", checklistKey, toggleGuestCheckBox, alice.Caller, Ct);
         await os.Idle();
         var afterGuestToggle = await alice.Get<IScreen>(new NeuronId(alice.Brain, "room.checklist", checklistKey)).Read();
         Assert.NotNull(afterGuestToggle);
         Assert.Contains("2/2 done", afterGuestToggle!.View.GetRawText(), StringComparison.Ordinal);
 
         var clearCmd = new Command(".", "room-checklist.clear-completed");
-        await TestChatThread.For(bob, roomId).Act("room.checklist", checklistKey, clearCmd);
+        await IntegrationTestHelpers.ActScreenAsync(bob.Services, roomId, "room.checklist", checklistKey, clearCmd, bob.Caller, Ct);
         await os.Idle();
         var afterClear = await alice.Get<IScreen>(new NeuronId(alice.Brain, "room.checklist", checklistKey)).Read();
         Assert.NotNull(afterClear);

@@ -25,7 +25,7 @@ internal readonly record struct TableOwner(string BrainId, string AppId)
 
     public static TableOwner Parse(string key)
     {
-        if (key.Split('/') is not [var brain, Segment, var app] || !BrainId.IsValid(brain))
+        if (key.Split('/') is not [var brain, Segment, var app] || !DigitalBrain.BrainId.IsValid(brain))
         {
             throw new UnauthorizedAccessException("This storage key does not name a brain and an app.");
         }

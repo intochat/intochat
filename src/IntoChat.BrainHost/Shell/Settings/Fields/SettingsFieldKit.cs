@@ -37,9 +37,13 @@ namespace IntoChat.Apps.Settings.Model
 
         private static Node? Control(SettingsField field, SettingsContext context) => field switch
         {
-            ChoiceField choice => context.Children.ComboBox(choice.Key, new ComboBoxProps(
-                string.Empty, choice.Options, IsEnabled: !choice.Managed,
-                AutomationName: choice.Managed ? $"{choice.Label} (managed)" : choice.Label, SelectedId: choice.SelectedId)),
+            ChoiceField choice => context.Children.ComboBox(
+                choice.Key,
+                choice.Managed ? $"{choice.Label} (managed)" : choice.Label,
+                choice.SelectedId,
+                choice.Options,
+                IntoChat.UI.Kit.Sends(new SettingsSelect(choice.Key)),
+                !choice.Managed),
             ActionField action => action.Control(context),
             _ => null,
         };

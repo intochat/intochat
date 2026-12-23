@@ -16,30 +16,36 @@ public sealed class FlutterHostOptions
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(configuration);
-        var moduleOptions = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection("flutter")).Get<FlutterModuleOptions>() ?? new FlutterModuleOptions();
-        moduleOptions.Validate();
-        var hosting = moduleOptions.Hosting;
-        options.ResourceName = hosting.ResourceName;
-        options.ShellName = hosting.ShellName;
-        options.ChatName = hosting.ChatName;
-        options.FlutterCommand = hosting.FlutterCommand ?? options.FlutterCommand;
-        options.WorkingDirectory = hosting.WorkingDirectory ?? options.WorkingDirectory;
-        options.ReleaseBuild = hosting.ReleaseBuild;
-        options.WebContainer = hosting.WebContainer;
-        options.AndroidTransport = hosting.AndroidTransport;
-        options.AndroidDevice = hosting.AndroidDevice ?? options.AndroidDevice;
-        options.IosTransport = hosting.IosTransport;
-        options.IosDevice = hosting.IosDevice ?? options.IosDevice;
-        options.IosUiBase = hosting.IosUiBase ?? options.IosUiBase;
-        if (hosting.DeviceTarget != ShellNames.DefaultDeviceTarget)
+        var hosting = configuration.GetSection(SectionName);
+        if (!hosting.Exists()) { return options; }
+
+        if (hosting[nameof(ResourceName)] is { } resourceName) { options.ResourceName = resourceName; }
+        if (hosting[nameof(ShellName)] is { Length: > 0 } shellName) { options.ShellName = shellName; }
+        if (hosting[nameof(ChatName)] is { Length: > 0 } chatName) { options.ChatName = chatName; }
+        options.FlutterCommand = hosting[nameof(FlutterCommand)] ?? options.FlutterCommand;
+        options.WorkingDirectory = hosting[nameof(WorkingDirectory)] ?? options.WorkingDirectory;
+        if (bool.TryParse(hosting[nameof(ReleaseBuild)], out var releaseBuild)) { options.ReleaseBuild = releaseBuild; }
+        if (bool.TryParse(hosting[nameof(WebContainer)], out var webContainer)) { options.WebContainer = webContainer; }
+        if (Enum.TryParse<AndroidDebugTransport>(hosting[nameof(AndroidTransport)], ignoreCase: true, out var androidTransport)) { options.AndroidTransport = androidTransport; }
+        options.AndroidDevice = hosting[nameof(AndroidDevice)] ?? options.AndroidDevice;
+        if (Enum.TryParse<IosDebugTransport>(hosting[nameof(IosTransport)], ignoreCase: true, out var iosTransport)) { options.IosTransport = iosTransport; }
+        options.IosDevice = hosting[nameof(IosDevice)] ?? options.IosDevice;
+        options.IosUiBase = hosting[nameof(IosUiBase)] ?? options.IosUiBase;
+        if (hosting[nameof(DeviceTarget)] is { Length: > 0 } deviceTarget && deviceTarget != ShellNames.DefaultDeviceTarget)
         {
-            options.DeviceTarget = hosting.DeviceTarget;
+            options.DeviceTarget = deviceTarget;
+        }
+        if (hosting["Kind"] is { Length: > 0 } kind)
+        {
+            options.Disabled = string.Equals(kind, "none", StringComparison.OrdinalIgnoreCase);
+            options.Web = string.Equals(kind, "web", StringComparison.OrdinalIgnoreCase);
         }
 
         return options;
     }
 
-    public FlutterHostKind Kind { get; set; } = FlutterHostKind.Window;
+    public bool Disabled { get; set; }
+    public bool Web { get; set; }
     public string? ResourceName { get; set; }
     public string DeviceTarget { get; set; } = ShellNames.DefaultDeviceTarget;
     public string ShellName { get; set; } = ShellNames.DefaultShellName;
@@ -91,24 +97,22 @@ public sealed class FlutterModuleHosting : ModuleHosting<IntoChat.BrainHost.Brai
     public override ModuleId Module { get; } = new(ShellNames.ModuleId);
     public override void Configure(IntoChatOSBuilder brain)
     {
-        var options = brain.GetModuleConfiguration("flutter").GetModuleOptions<FlutterModuleOptions>("flutter").Hosting;
+        ArgumentNullException.ThrowIfNull(brain);
+        var options = FlutterHostOptions.Overlay(new FlutterHostOptions(), brain.GetModuleConfiguration(ShellNames.ModuleId));
+        if (options.Disabled) { return; }
+
         var module = new IntoChatOSModuleBuilder<FlutterModuleHosting>(brain);
-        switch (options.Kind)
+        if (options.Web)
         {
-            case FlutterHostKind.None:
-                break;
-            case FlutterHostKind.Web:
-                module.RunWebApp(target => ApplyOptions(options, target));
-                break;
-            case FlutterHostKind.Window:
-                module.RunDesktopApp(target => ApplyOptions(options, target));
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(options));
+            module.RunWebApp(target => CopyOptions(options, target));
+        }
+        else
+        {
+            module.RunDesktopApp(target => CopyOptions(options, target));
         }
     }
 
-    private static void ApplyOptions(FlutterHostingOptions options, FlutterHostOptions target)
+    private static void CopyOptions(FlutterHostOptions options, FlutterHostOptions target)
     {
         target.ResourceName = options.ResourceName;
         target.DeviceTarget = options.DeviceTarget;

@@ -69,7 +69,10 @@ abstract final class FriendlyErrorFormatter {
         "You don't have permission to $action.",
         false,
       ),
-      StatusCode.notFound => ("Couldn't $action. That item wasn't found.", false),
+      StatusCode.notFound => (
+        "Couldn't $action. That item wasn't found.",
+        false,
+      ),
       StatusCode.deadlineExceeded => (
         "Couldn't $action. The request timed out. Try again.",
         true,
@@ -98,15 +101,10 @@ abstract final class FriendlyErrorFormatter {
       401 => ("Couldn't $action. Sign in again and retry.", false),
       403 => ("You don't have permission to $action.", false),
       404 => ("Couldn't $action. That item wasn't found.", false),
-      408 || 504 => (
-        "Couldn't $action. The request timed out. Try again.",
-        true,
-      ),
+      408 ||
+      504 => ("Couldn't $action. The request timed out. Try again.", true),
       429 => ("Too many requests. Wait a moment and try again.", true),
-      >= 500 => (
-        "Couldn't $action. The server hit an error. Try again.",
-        true,
-      ),
+      >= 500 => ("Couldn't $action. The server hit an error. Try again.", true),
       _ => (fallback ?? "Couldn't $action. Try again.", true),
     };
     return FriendlyError(

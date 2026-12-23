@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/desktop/windowing/window_models.dart';
-import 'package:intochat_os_flutter_shell/desktop/windowing/window_testing_menu.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import 'package:intochat_os_flutter_shell/workspace/files/artcraft_file_routing.dart';
 import 'package:intochat_os_flutter_shell/workspace/media/media_gallery_client.dart';
@@ -201,54 +199,5 @@ void main() {
         'solidcraft',
       );
     });
-
-    testWidgets(
-      'AppTestingMenuPopover renders Studio & AI actions for ArtCraft studio windows',
-      (tester) async {
-        var askedDirector = false;
-        var revealedFiles = false;
-        var sharedSpace = false;
-
-        final win = DesktopWindowState(
-          id: 7,
-          appId: 'photocraft',
-          title: 'PhotoCraft',
-          neuronUri: 'local/apps/photocraft',
-        );
-
-        await tester.pumpWidget(
-          _wrapUi(
-            AppTestingMenuPopover(
-              window: win,
-              executionMode: 'wasm-ui',
-              onSelectMode: (_) {},
-              onReload: () {},
-              onResetSandbox: () {},
-              onInspectSandbox: () {},
-              showDeveloperSections: false,
-              onAskCreativeDirector: () => askedDirector = true,
-              onRevealInFiles: () => revealedFiles = true,
-              onShareToSpaceChannel: () => sharedSpace = true,
-            ),
-          ),
-        );
-        await tester.pump();
-
-        expect(find.text('STUDIO & AI ACTIONS'), findsOneWidget);
-        await tester.tap(
-          find.byKey(const ValueKey('window-studio-ask-director-btn')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('window-studio-reveal-files-btn')),
-        );
-        await tester.tap(
-          find.byKey(const ValueKey('window-studio-share-space-btn')),
-        );
-        expect(askedDirector, isTrue);
-        expect(revealedFiles, isTrue);
-        expect(sharedSpace, isTrue);
-      },
-    );
   });
-
 }

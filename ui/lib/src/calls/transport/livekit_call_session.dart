@@ -9,6 +9,8 @@ import '../domain/call_state.dart';
 import '../domain/call_turn_policy.dart';
 import 'call_gateway.dart';
 
+part 'livekit_call_session_events.dart';
+
 const String _kInoEventsTopic = 'ino.call.events';
 const String _kInoControlTopic = 'ino.call.control';
 
@@ -61,10 +63,19 @@ final class LiveKitCallSession implements CallSession {
     bool includeIno = true,
   }) async {
     if (_disposed) return;
-    _emit(_state.value.copyWith(phase: CallPhase.connecting, includeIno: includeIno, clearError: true));
+    _emit(
+      _state.value.copyWith(
+        phase: CallPhase.connecting,
+        includeIno: includeIno,
+        clearError: true,
+      ),
+    );
     try {
       final ticket = inviteCode != null && inviteCode.isNotEmpty
-          ? await gateway.joinByInvite(inviteCode: inviteCode, displayName: displayName)
+          ? await gateway.joinByInvite(
+              inviteCode: inviteCode,
+              displayName: displayName,
+            )
           : await gateway.joinCall(
               roomId: roomId ?? conversationId,
               conversationId: conversationId,
@@ -83,7 +94,9 @@ final class LiveKitCallSession implements CallSession {
       _room = room;
       _listener = room.createListener()
         ..on<RoomConnectedEvent>((_) => _sync(connectedNow: true))
-        ..on<RoomReconnectingEvent>((_) => _emit(_state.value.copyWith(phase: CallPhase.reconnecting)))
+        ..on<RoomReconnectingEvent>(
+          (_) => _emit(_state.value.copyWith(phase: CallPhase.reconnecting)),
+        )
         ..on<RoomReconnectedEvent>((_) => _sync())
         ..on<RoomDisconnectedEvent>((_) => _sync(ended: true))
         ..on<ParticipantConnectedEvent>((_) => _sync())
@@ -120,62 +133,6 @@ final class LiveKitCallSession implements CallSession {
     }
   }
 
-  void _onData(DataReceivedEvent event) {
-    if (event.topic != _kInoEventsTopic) return;
-    try {
-      final map = jsonDecode(utf8.decode(event.data)) as Map<String, dynamic>;
-      final type = map['type'] as String?;
-      if (type == 'state') {
-        _inoState = map['state'] as String?;
-      } else if (type == 'tool') {
-        final id = '${map['callId'] ?? ''}';
-        final tool = CallToolActivity(
-          callId: id,
-          name: '${map['name'] ?? ''}',
-          status: '${map['status'] ?? 'running'}',
-          label: '${map['label'] ?? map['name'] ?? ''}',
-        );
-        final idx = _tools.indexWhere((t) => t.callId == id);
-        if (idx >= 0) {
-          _tools[idx] = tool;
-        } else {
-          _tools.add(tool);
-        }
-      } else if (type == 'error') {
-        final msg = '${map['message'] ?? ''}';
-        if (!isBenignInoError(msg)) {
-          _emit(_state.value.copyWith(error: msg));
-          return;
-        }
-      }
-      _sync();
-    } catch (_) {}
-  }
-
-  void _onTranscription(TranscriptionEvent event) {
-    final speaker = event.participant.name.isNotEmpty
-        ? event.participant.name
-        : event.participant.identity;
-    for (final seg in event.segments) {
-      final text = seg.text.trim();
-      if (text.isEmpty) continue;
-      final idx = _captions.indexWhere((c) => c.turnId == seg.id);
-      final entry = CallCaption(
-        turnId: seg.id,
-        speaker: speaker,
-        text: text,
-        isFinal: seg.isFinal,
-      );
-      if (idx >= 0) {
-        _captions[idx] = entry;
-      } else {
-        _captions.add(entry);
-        if (_captions.length > 50) _captions.removeAt(0);
-      }
-    }
-    _sync();
-  }
-
   void _sync({bool connectedNow = false, bool ended = false}) {
     if (_disposed) return;
     final room = _room;
@@ -210,44 +167,6 @@ final class LiveKitCallSession implements CallSession {
     );
   }
 
-  CallParticipant _mapParticipant(Participant p, {required bool isLocal}) {
-    VideoTrack? cam;
-    VideoTrack? screen;
-    for (final pub in p.videoTrackPublications) {
-      final track = pub.track;
-      if (pub.muted || track is! VideoTrack) continue;
-      if (pub.source == TrackSource.screenShareVideo) {
-        screen = track;
-      } else {
-        cam = track;
-      }
-    }
-    return CallParticipant(
-      id: p.identity,
-      name: p.name.isNotEmpty ? p.name : p.identity,
-      role: resolveParticipantRole(
-        identity: p.identity,
-        roleAttribute: p.attributes['intoChat.role'],
-        isAgentKind: p.kind == ParticipantKind.AGENT,
-      ),
-      isLocal: isLocal,
-      isMuted: !p.isMicrophoneEnabled(),
-      isSpeaking: p.isSpeaking,
-      videoTrack: cam,
-      screenTrack: screen,
-    );
-  }
-
-  CallAgentPhase _resolveAgentPhase(CallPhase phase) {
-    if (phase == CallPhase.connecting) return CallAgentPhase.connecting;
-    return switch (_inoState) {
-      'speaking' => CallAgentPhase.speaking,
-      'thinking' => CallAgentPhase.thinking,
-      'listening' => CallAgentPhase.listening,
-      _ => CallAgentPhase.waiting,
-    };
-  }
-
   @override
   Future<void> toggleMic() async {
     final lp = _room?.localParticipant;
@@ -272,7 +191,10 @@ final class LiveKitCallSession implements CallSession {
   }
 
   @override
-  Future<void> toggleScreenShare({String? sourceId, bool captureAudio = true}) async {
+  Future<void> toggleScreenShare({
+    String? sourceId,
+    bool captureAudio = true,
+  }) async {
     final lp = _room?.localParticipant;
     if (lp == null) return;
     final enable = !lp.isScreenShareEnabled();

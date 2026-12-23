@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/ui_text_helpers.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
@@ -119,7 +120,7 @@ class _JsonTreeNodeViewState extends State<JsonTreeNodeView> {
       _visible = const [];
       return;
     }
-    final query = _filter.text.trim().toLowerCase();
+    final query = normalizeSearchQuery(_filter.text);
     bool isOpen(_JsonRowData row) {
       for (var p = row.parent; p != null; p = _byPath[p]?.parent) {
         if (!_expanded.contains(p)) return false;
@@ -127,10 +128,11 @@ class _JsonTreeNodeViewState extends State<JsonTreeNodeView> {
       return true;
     }
 
-    bool matches(_JsonRowData row) =>
-        row.name.toLowerCase().contains(query) ||
-        row.path.toLowerCase().contains(query) ||
-        (!row.isContainer && row.display.toLowerCase().contains(query));
+    bool matches(_JsonRowData row) => matchesSearchQuery([
+      row.name,
+      row.path,
+      if (!row.isContainer) row.display,
+    ], query);
 
     _visible = [
       for (final row in rows)

@@ -157,5 +157,5 @@ internal static class GalleryDocCatalog
     };
 
     public static Node RenderCodeCard(string snippet)
-        => CodeFeatureBlock("C# IntoChat.UI.Kit Usage", snippet, "csharp", showLineNumbers: true, allowCopy: true, maxHeight: 220);
+        => new CodeBlockNode(snippet, "csharp", "C# IntoChat.UI.Kit Usage", ShowLineNumbers: true, AllowCopy: true, MaxHeight: 220);
 }

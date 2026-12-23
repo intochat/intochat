@@ -1,6 +1,6 @@
-namespace IntoChat.Capabilities.Identity;
-
 using IntoChat.Access;
+
+namespace IntoChat.Capabilities.Identity;
 
 public sealed class BoundIdentity : IIdentity, IGrants
 {

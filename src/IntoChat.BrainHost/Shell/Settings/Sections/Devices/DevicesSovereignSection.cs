@@ -19,16 +19,16 @@ internal static class DevicesSovereignSection
             state.SiliconSelfTest is { } st
                 ? $"Silicon self-test: {st.PanelRefreshRateHz}Hz · D3cold {(st.D3ColdIdleEntryVerified ? "verified" : "off")} · Open WAN TCP ports: {st.OpenWanTcpPortsCount}"
                 : "Ed25519 + dm-verity inactive-slot updates and read-only RTX/PipeWire/TPM2 self-test.",
-            Below: _ => OverflowSafeActionRow([
-                SoftButton("Check for Updates", "refresh-cw").Key("settings:system-update:check").Small().Sends(new SettingsCheckSystemUpdate()).ToNode(),
+            Below: _ => new ActionRowNode([
+                Kit.Button("Check for Updates", new SettingsCheckSystemUpdate(), ButtonVariant.Soft, "refresh-cw", "settings:system-update:check", small: true),
                 .. snap?.AvailableRelease is not null && snap.Phase != HostSystemUpdatePhase.ReadyToReboot
-                    ? [PrimaryButton($"Stage Update v{snap.AvailableRelease.Version}", "download").Key("settings:system-update:stage").Small().Sends(new SettingsStageSystemUpdate()).ToNode()]
+                    ? [Kit.Button($"Stage Update v{snap.AvailableRelease.Version}", new SettingsStageSystemUpdate(), ButtonVariant.Primary, "download", "settings:system-update:stage", small: true)]
                     : Array.Empty<Node>(),
                 .. snap?.Phase == HostSystemUpdatePhase.ReadyToReboot
-                    ? [PrimaryButton("Reboot to Apply Update (3s)", "power").Key("settings:system-update:reboot").Small().Sends(new SettingsRebootIntoUpdate()).ToNode()]
+                    ? [Kit.Button("Reboot to Apply Update (3s)", new SettingsRebootIntoUpdate(), ButtonVariant.Primary, "power", "settings:system-update:reboot", small: true)]
                     : Array.Empty<Node>(),
-                SoftButton("Run Hardware & Security Self-Test", "shield-check").Key("settings:system-update:selftest").Small().Sends(new SettingsRunSiliconSelfTest()).ToNode(),
-            ], maxVisible: 3, automationName: "System update actions")));
+                Kit.Button("Run Hardware & Security Self-Test", new SettingsRunSiliconSelfTest(), ButtonVariant.Soft, "shield-check", "settings:system-update:selftest", small: true),
+            ], MaxVisible: 3, AutomationName: "System update actions")));
 
         return new SettingsGroupModel("sovereign-system-update", "Sovereign OS System Update", rows);
     }
@@ -52,16 +52,17 @@ internal static class DevicesSovereignSection
         {
             new("devices:sovereign-mesh-status", "Tailscale-Free Sovereign Mesh Edge", summary,
                 Control: _ => StatusPill(peers.Length > 0 ? StatusKind.Done : StatusKind.Idle, peers.Length > 0 ? $"{peers.Length} paired" : "0 WAN ports"),
-                Below: _ => OverflowSafeActionRow([
-                    PrimaryButton("Generate Peer Invite / QR", Icons.KeyRound).Key("settings:mesh:generate-invite").Small().Sends(new SettingsGenerateSovereignMeshInvite(Environment.MachineName)).ToNode(),
+                Below: _ => new ActionRowNode([
+                    Kit.Button("Generate Peer Invite / QR", new SettingsGenerateSovereignMeshInvite(Environment.MachineName), ButtonVariant.Primary, Icons.KeyRound, "settings:mesh:generate-invite", small: true),
                     .. !string.IsNullOrWhiteSpace(state.SovereignPeerInviteUri)
-                        ? [SoftButton("Copy intochat://peer/v1 link", "copy").Key("settings:mesh:copy-invite").Small().WithIntent(IntentKind.Copy, state.SovereignPeerInviteUri!).ToNode()]
+                        ? [Kit.Button("Copy intochat://peer/v1 link", new Intent(IntentKind.Copy, state.SovereignPeerInviteUri!), ButtonVariant.Soft, "copy", "settings:mesh:copy-invite", small: true)]
                         : Array.Empty<Node>(),
-                ], maxVisible: 3, automationName: "Sovereign Mesh pairing actions")),
+                ], MaxVisible: 3, AutomationName: "Sovereign Mesh pairing actions")),
             new("devices:sovereign-mesh-accept", "Pair via intochat://peer/v1 URI",
                 "Paste a Sovereign Mesh invite link from your MacBook, Windows PC, or Phone (zero Tailscale / zero coordinator).",
-                Below: _ => InlineSaveField("Sovereign Peer URI", "intochat://peer/v1?…", state: "idle", saveLabel: "Pair peer")
-                    .Key("inline:sovereign-mesh-invite").NoLabel().AutomationName("Accept Sovereign Mesh invite URI").Sends(new SettingsInlineSave("sovereign-mesh-invite")).ToNode()),
+                Below: _ => Field("Sovereign Peer URI", FieldKind.Text, "intochat://peer/v1?…", "inline:sovereign-mesh-invite")
+                    .InlineSave("idle", "Pair peer")
+                    .Sends(new SettingsInlineSave("sovereign-mesh-invite")) with { AutomationName = "Accept Sovereign Mesh invite URI" }),
             BuildCloudVfsModeRow(cloud, activeMode, activePolicy),
         };
         if (!string.IsNullOrWhiteSpace(state.SovereignPeerInviteUri))
@@ -75,18 +76,18 @@ internal static class DevicesSovereignSection
     private static SettingsRowModel BuildCloudVfsModeRow(IntoChatCloudSnapshot? cloud, IntoChatCloudMode activeMode, DeviceReplicaPolicy activePolicy) => new(
         "devices:intochat-cloud-mode", "IntoChat Cloud VFS Mode",
         $"Mode: {activeMode} · Replica policy: {activePolicy}" + (cloud?.ProjectedLocalFolder is { Length: > 0 } folder ? $" · Folder: {folder}" : string.Empty),
-        Below: _ => VStack(Space.Xs)[
-            OverflowSafeActionRow([
-                (activeMode == IntoChatCloudMode.PrivateMeshOnly ? PrimaryButton("Private Mesh Only", "shield-check") : SoftButton("Private Mesh Only", "shield-check")).Key("settings:cloud-vfs:mode:private-mesh").Small().Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.PrivateMeshOnly, activePolicy)).ToNode(),
-                (activeMode == IntoChatCloudMode.ProvisionedCloud ? PrimaryButton("Provisioned Cloud", "cloud") : SoftButton("Provisioned Cloud", "cloud")).Key("settings:cloud-vfs:mode:provisioned-cloud").Small().Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.ProvisionedCloud, activePolicy)).ToNode(),
-                (activeMode == IntoChatCloudMode.HybridMeshAndCloud ? PrimaryButton("Hybrid Mesh + Cloud", "layers") : SoftButton("Hybrid Mesh + Cloud", "layers")).Key("settings:cloud-vfs:mode:hybrid").Small().Sends(new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.HybridMeshAndCloud, activePolicy)).ToNode(),
-            ], maxVisible: 3, automationName: "IntoChat Cloud VFS mode"),
-            OverflowSafeActionRow([
-                (activePolicy == DeviceReplicaPolicy.FullReplica ? PrimaryButton("Full Replica", "hard-drive") : SoftButton("Full Replica", "hard-drive")).Key("settings:cloud-vfs:policy:full").Small().Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.FullReplica)).ToNode(),
-                (activePolicy == DeviceReplicaPolicy.SmartLruCache ? PrimaryButton("Smart LRU Cache", "zap") : SoftButton("Smart LRU Cache", "zap")).Key("settings:cloud-vfs:policy:lru").Small().Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.SmartLruCache)).ToNode(),
-                (activePolicy == DeviceReplicaPolicy.OnDemandStream ? PrimaryButton("On-Demand Stream", "radio") : SoftButton("On-Demand Stream", "radio")).Key("settings:cloud-vfs:policy:stream").Small().Sends(new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.OnDemandStream)).ToNode(),
-            ], maxVisible: 3, automationName: "Device replica policy")
-        ]);
+        Below: _ => VStack(
+            Space.Xs,
+            new ActionRowNode([
+                Kit.Button("Private Mesh Only", new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.PrivateMeshOnly, activePolicy), activeMode == IntoChatCloudMode.PrivateMeshOnly ? ButtonVariant.Primary : ButtonVariant.Soft, "shield-check", "settings:cloud-vfs:mode:private-mesh", small: true),
+                Kit.Button("Provisioned Cloud", new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.ProvisionedCloud, activePolicy), activeMode == IntoChatCloudMode.ProvisionedCloud ? ButtonVariant.Primary : ButtonVariant.Soft, "cloud", "settings:cloud-vfs:mode:provisioned-cloud", small: true),
+                Kit.Button("Hybrid Mesh + Cloud", new SettingsConfigureIntoChatCloudMode(IntoChatCloudMode.HybridMeshAndCloud, activePolicy), activeMode == IntoChatCloudMode.HybridMeshAndCloud ? ButtonVariant.Primary : ButtonVariant.Soft, "layers", "settings:cloud-vfs:mode:hybrid", small: true),
+            ], MaxVisible: 3, AutomationName: "IntoChat Cloud VFS mode"),
+            new ActionRowNode([
+                Kit.Button("Full Replica", new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.FullReplica), activePolicy == DeviceReplicaPolicy.FullReplica ? ButtonVariant.Primary : ButtonVariant.Soft, "hard-drive", "settings:cloud-vfs:policy:full", small: true),
+                Kit.Button("Smart LRU Cache", new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.SmartLruCache), activePolicy == DeviceReplicaPolicy.SmartLruCache ? ButtonVariant.Primary : ButtonVariant.Soft, "zap", "settings:cloud-vfs:policy:lru", small: true),
+                Kit.Button("On-Demand Stream", new SettingsConfigureIntoChatCloudMode(activeMode, DeviceReplicaPolicy.OnDemandStream), activePolicy == DeviceReplicaPolicy.OnDemandStream ? ButtonVariant.Primary : ButtonVariant.Soft, "radio", "settings:cloud-vfs:policy:stream", small: true),
+            ], MaxVisible: 3, AutomationName: "Device replica policy")));
 
     private static string FormatSlotSummary(HostSystemUpdateSnapshot snap)
     {
@@ -94,8 +95,8 @@ internal static class DevicesSovereignSection
         return $"Slot {snap.ActiveSlot} · v{snap.CurrentVersion} · Staged: {staged} · dm-verity {(snap.DmVerityVerified ? "verified" : "unverified")}";
     }
 
-    private static Node RenderAttestationPills(HostSystemUpdateSnapshot snap) => HStack(Space.Sm)[
+    private static Node RenderAttestationPills(HostSystemUpdateSnapshot snap) => HStack(
+        Space.Sm,
         StatusPill(snap.DmVerityVerified ? StatusKind.Done : StatusKind.NeedsYou, snap.DmVerityVerified ? "dm-verity Verified" : "dm-verity Pending"),
-        StatusPill(snap.Phase == HostSystemUpdatePhase.ReadyToReboot ? StatusKind.Working : StatusKind.Idle, snap.Phase.ToString())
-    ];
+        StatusPill(snap.Phase == HostSystemUpdatePhase.ReadyToReboot ? StatusKind.Working : StatusKind.Idle, snap.Phase.ToString()));
 }

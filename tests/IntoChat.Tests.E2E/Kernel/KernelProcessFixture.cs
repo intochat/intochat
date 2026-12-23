@@ -19,7 +19,15 @@ public sealed class KernelProcessFixture : IAsyncLifetime
     public string Scope => Kernel.Scope;
 
     public async ValueTask InitializeAsync()
-        => Kernel = await KernelProcessHarness.StartAsync(new KernelProcessOptions(), CancellationToken.None);
+        => Kernel = await KernelProcessHarness.StartAsync(
+            new KernelProcessOptions
+            {
+                ExtraConfiguration = new Dictionary<string, string?>
+                {
+                    ["IntoChatOS:Edge:TrustLoopbackAgents"] = "true",
+                },
+            },
+            CancellationToken.None);
 
     public async ValueTask DisposeAsync()
     {

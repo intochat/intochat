@@ -13,13 +13,10 @@ void main() {
     await watch.cancel();
     expect(link.brain, 'alice');
     expect(link.source!.key, 'alice/confirmations');
-    expect(
-      link.source!.contract,
-      'DigitalBrain.Confirmation.IConfirmationInbox',
-    );
+    expect(link.source!.contract, 'IntoChat.Confirmation.IConfirmations');
     expect(link.source!.types, [
       'ConfirmationRequested',
-      'ConfirmationResolved',
+      'ConfirmationAnswered',
     ]);
   });
 

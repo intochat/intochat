@@ -23,7 +23,11 @@ public sealed class AppSession : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(os);
         var targetBrain = brain is { } b ? os.ForBrain(b) : os.Brain;
-        var session = new AppSession(targetBrain.Get<TScreen>(key));
+        var neuronType = typeof(TScreen).GetCustomAttributes(typeof(IntoChat.Neurons.NeuronAttribute), inherit: false)
+            .OfType<IntoChat.Neurons.NeuronAttribute>()
+            .FirstOrDefault()?.Type
+            ?? throw new InvalidOperationException($"{typeof(TScreen).Name} does not declare [Neuron].");
+        var session = new AppSession(targetBrain.Get<IScreen>(new NeuronId(targetBrain.Id, neuronType, key)));
         return OpenInternalAsync(session, ct);
     }
 

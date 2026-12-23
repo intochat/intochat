@@ -143,8 +143,8 @@ internal sealed partial class ArtCraftTools
         }
 
         var key = new NeuronId(brainId, WorkspaceNeuronType, "main").ToString();
-        var connections = await broker.ResolveAll<IStorage>(brainId, ct).ConfigureAwait(false);
-        return connections.FirstOrDefault(c => string.Equals(c.ConnectionKey, key, StringComparison.Ordinal))?.Capability
+        var connections = await broker.ListAsync(brainId, ct).ConfigureAwait(false);
+        return connections.FirstOrDefault(c => string.Equals(c.ConnectionKey, key, StringComparison.Ordinal))?.Storage
             ?? throw new InvalidOperationException("This brain's workspace storage is not available.");
     }
 

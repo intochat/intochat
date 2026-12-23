@@ -7,18 +7,19 @@ using IntoChat.Confirmation;
 using IntoChat.Neurons;
 using IntoChat.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using IntoChat.Boot.Contracts;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Runtime;
-using EdgeKernelHarness = IntoChat.Tests.Integration.Security.Gate20EdgeApprovalWallFacts.EdgeKernelHarness;
 
 namespace IntoChat.Tests.Integration.Security;
 
-// T13 cutover fixes: a loopback-proved owner through /mcp and /brains/{id}/mcp is stood as the owner person (the same standing the
-// REST door proves), so confirmations_list / confirmations_decide work and a pending codebase_trash is completed by the person's
-// approval; a remote-relayed request stays refused; an unknown brain id on the brain MCP route is refused, never auto-created.
+// Zero-trust MCP invariants: every MCP caller (even loopback with TrustLoopbackAgents=true or a presence token on /mcp and
+// /brains/{id}/mcp) is always stamped as Actor.Agent — confirmations_decide is never exposed, and confirmations_list
+// refuses MCP callers. Owner confirmation answers go through the owner REST door (POST /brains/{id}/confirmations/{planId}
+// with PresenceProof). Unknown brain ids on /brains/{id}/mcp return 404 without auto-creation, and remote-relayed requests stay refused.
 public sealed class McpOwnerStandingAndBrainRouteFacts(McpOwnerStandingAndBrainRouteFacts.LoopbackMcpFixture fixture)
     : IClassFixture<McpOwnerStandingAndBrainRouteFacts.LoopbackMcpFixture>
 {
@@ -27,108 +28,39 @@ public sealed class McpOwnerStandingAndBrainRouteFacts(McpOwnerStandingAndBrainR
     private EdgeKernelHarness Host => fixture.Host;
 
     [Fact]
-    public async Task LoopbackMcpConfirmationsListAndDecide_ListPending_ApprovePlan_AndPresenceAgentCannot()
+    public async Task McpCallers_EvenLoopback_StayConfinedAsAgent_WhileOwnerRestDoorApprovesConfirmations()
     {
         var scope = Host.Scope;
-        var planId = await RaisePendingPlanAsync(scope, "Approval over MCP");
+        var planId = await RaisePendingPlanAsync(scope, "Approval via owner REST door");
         Assert.True(await IsPendingAsync(scope, planId));
 
-        // The loopback owner on the brain MCP route: the same stood person the REST door proves.
-        await using (var client = await McpClientAsync($"/brains/{scope}/mcp", presenceToken: null))
+        foreach (var (path, token) in new (string Path, string? Token)[]
         {
-            var listed = await client.CallToolAsync("confirmations_list", new Dictionary<string, object?>(), cancellationToken: Ct);
-            Assert.NotEqual(true, listed.IsError);
-            Assert.Contains(planId, ExtractText(listed), StringComparison.Ordinal);
+            ($"/brains/{scope}/mcp", null),
+            ("/mcp", null),
+            ($"/brains/{scope}/mcp", Host.PresenceToken),
+        })
+        {
+            await using var client = await McpClientAsync(path, token);
+            var tools = await client.ListToolsAsync(cancellationToken: Ct);
+            Assert.DoesNotContain(tools, t =>
+                string.Equals(t.Name, "confirmations_list", StringComparison.Ordinal) ||
+                string.Equals(t.Name, "confirmations_decide", StringComparison.Ordinal));
 
-            var decided = await client.CallToolAsync(
-                "confirmations_decide",
-                new Dictionary<string, object?> { ["planId"] = planId, ["approve"] = true },
-                cancellationToken: Ct);
-            Assert.True(decided.IsError != true, $"Expected confirmations_decide to succeed, got: {ExtractText(decided)}");
-            Assert.Contains("\"delivered\":true", ExtractText(decided), StringComparison.OrdinalIgnoreCase);
+            var ex = await Assert.ThrowsAsync<McpProtocolException>(() =>
+                client.CallToolAsync("confirmations_list", new Dictionary<string, object?>(), cancellationToken: Ct).AsTask());
+            Assert.Contains("Unknown tool", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
+
+        Assert.True(await IsPendingAsync(scope, planId));
+
+        using var ownerHttp = new HttpClient { BaseAddress = Host.BaseAddress };
+        ownerHttp.DefaultRequestHeaders.Add(PresenceProof.HeaderName, Host.PresenceToken);
+        using var approved = await ownerHttp.PostAsJsonAsync($"/brains/{scope}/confirmations/{planId}", new { approve = true }, Ct);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
 
         Assert.False(await IsPendingAsync(scope, planId));
         Assert.True(await OutcomeApprovedAsync(scope, planId));
-
-        // The root /mcp loopback owner is stood too.
-        var rootPlanId = await RaisePendingPlanAsync(scope, "Approval over root MCP");
-        await using (var rootClient = await McpClientAsync("/mcp", presenceToken: null))
-        {
-            var listed = await rootClient.CallToolAsync("confirmations_list", new Dictionary<string, object?>(), cancellationToken: Ct);
-            Assert.NotEqual(true, listed.IsError);
-            Assert.Contains(rootPlanId, ExtractText(listed), StringComparison.Ordinal);
-
-            var decided = await rootClient.CallToolAsync(
-                "confirmations_decide",
-                new Dictionary<string, object?> { ["planId"] = rootPlanId, ["approve"] = true },
-                cancellationToken: Ct);
-            Assert.True(decided.IsError != true, $"Expected root confirmations_decide to succeed, got: {ExtractText(decided)}");
-        }
-        Assert.True(await OutcomeApprovedAsync(scope, rootPlanId));
-
-        // A presence-proved caller is the assistant acting for the person (not the loopback person): no owner standing for confirmations.
-        var agentPlanId = await RaisePendingPlanAsync(scope, "Approval by a presence agent");
-        await using (var agentClient = await McpClientAsync($"/brains/{scope}/mcp", presenceToken: Host.PresenceToken))
-        {
-            var listed = await agentClient.CallToolAsync("confirmations_list", new Dictionary<string, object?>(), cancellationToken: Ct);
-            Assert.True(listed.IsError == true, $"Expected a non-loopback MCP caller to be refused confirmations_list, got: {ExtractText(listed)}");
-            Assert.Contains("requires a direct owner person caller", ExtractText(listed), StringComparison.Ordinal);
-        }
-        Assert.True(await IsPendingAsync(scope, agentPlanId));
-    }
-
-    [Fact]
-    public async Task LoopbackMcpCodebaseTrash_ReturnsPendingFast_ThenConfirmationsDecideDeletesTheFile()
-    {
-        var scope = Host.Scope;
-        var repo = Directory.CreateTempSubdirectory("intochat-t13-trash-").FullName;
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(repo, "src"));
-            var file = Path.Combine(repo, "src", "disposable.txt");
-            await File.WriteAllTextAsync(file, "remove me", Ct);
-
-            await using var client = await McpClientAsync($"/brains/{scope}/mcp", presenceToken: null);
-            var opened = await client.CallToolAsync(
-                "codebase_open",
-                new Dictionary<string, object?> { ["repository"] = repo },
-                cancellationToken: Ct);
-            Assert.True(opened.IsError != true, $"Expected codebase_open to succeed, got: {ExtractText(opened)}");
-
-            // codebase_trash must return promptly with a pending plan instead of blocking on the person's answer.
-            var trash = await client.CallToolAsync(
-                "codebase_trash",
-                new Dictionary<string, object?> { ["path"] = "src/disposable.txt" },
-                cancellationToken: Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(20), Ct);
-            Assert.True(trash.IsError != true, $"Expected codebase_trash to succeed, got: {ExtractText(trash)}");
-            using var trashJson = JsonDocument.Parse(ExtractText(trash));
-            var result = trashJson.RootElement;
-            Assert.Equal("pending", Property(result, "reason").GetString());
-            var planId = Property(result, "planId").GetString();
-            Assert.False(string.IsNullOrWhiteSpace(planId));
-            Assert.False(Property(result, "removed").GetBoolean());
-            Assert.True(File.Exists(file));
-
-            // The person lists the pending plan and approves it over MCP: the file is removed after approval only.
-            var listed = await client.CallToolAsync("confirmations_list", new Dictionary<string, object?>(), cancellationToken: Ct);
-            Assert.NotEqual(true, listed.IsError);
-            Assert.Contains(planId!, ExtractText(listed), StringComparison.Ordinal);
-
-            var decided = await client.CallToolAsync(
-                "confirmations_decide",
-                new Dictionary<string, object?> { ["planId"] = planId!, ["approve"] = true },
-                cancellationToken: Ct);
-            Assert.True(decided.IsError != true, $"Expected confirmations_decide to approve the trash, got: {ExtractText(decided)}");
-
-            await AsyncWait.EventuallyAsync(() => !File.Exists(file), timeout: TimeSpan.FromSeconds(20),
-                message: "The approved codebase trash did not remove the file.", ct: Ct);
-            Assert.False(File.Exists(file));
-        }
-        finally
-        {
-            try { Directory.Delete(repo, recursive: true); } catch (IOException) { }
-        }
     }
 
     [Fact]

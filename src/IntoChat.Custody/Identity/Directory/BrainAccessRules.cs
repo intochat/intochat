@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Capabilities;
 using IntoChat.Capabilities.Identity;
 
 namespace IntoChat.Modules.Identity.Directory;

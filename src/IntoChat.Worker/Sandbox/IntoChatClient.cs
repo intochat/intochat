@@ -55,6 +55,7 @@ public sealed partial class IntoChatClient : IBrain, IBrainContractBridge
     public string BrainId { get; }
     public BrainId Id => _neuronBrainId;
     public string AppKey { get; }
+    internal System.Reflection.Assembly? ScriptAssembly { get; set; }
 
     [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user scripts with full reflection.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]

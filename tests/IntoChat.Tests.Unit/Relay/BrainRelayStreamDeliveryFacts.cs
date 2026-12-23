@@ -20,7 +20,6 @@ public sealed class BrainRelayStreamDeliveryFacts
         await using var aliceOS = TestHost.Local();
         aliceOS.Register<RemoteSecretNoteNeuron>();
         var noteId = new NeuronId(aliceBrain, "facts.transport.note", "ws-oneway-1");
-        await OfferNoteAsync(aliceOS, aliceBrain, noteId, ct);
 
         var aliceReceiver = BrainRelayStreamTestKit.CreateReceiver(aliceBrain, aliceKeys, aliceOS, clock, b => b == bobBrain ? bobKeys.ExportPublicKeys() : null);
         var socket = new FakeWebSocket();
@@ -50,20 +49,11 @@ public sealed class BrainRelayStreamDeliveryFacts
         return (connectedUri, capturedHeaders, ackJson);
     }
 
-    private static async Task OfferNoteAsync(TestHost aliceOS, BrainId aliceBrain, NeuronId noteId, CancellationToken ct)
-    {
-        using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
-        {
-            var offers = aliceOS.Get<IOffers>(new NeuronId(aliceBrain, "component.offers", IOffers.DefaultKey));
-            await offers.Offer(noteId, "bob", Role.Editor, ct);
-        }
-    }
-
     private static string BuildDeliverFrame(NeuronId noteId, BrainId bobBrain, BrainId aliceBrain, BrainKeyPair bobKeys, BrainKeyPair aliceKeys, TestClock clock)
     {
         var request = new RemoteInvocationRequest(
             noteId,
-            new RuntimeInvocation(string.Empty, "facts.transport.note", noteId.ToString(), nameof(IRemoteSecretNote.Write), [JsonSerializer.SerializeToElement("from-ws-stream", RuntimeProtocol.Json)]),
+            new RuntimeInvocation(string.Empty, "facts.transport.note", noteId.ToString(), nameof(IRemoteSecretNote.WriteShared), [JsonSerializer.SerializeToElement("from-ws-stream", RuntimeProtocol.Json)]),
             "bob",
             "bob",
             bobBrain,

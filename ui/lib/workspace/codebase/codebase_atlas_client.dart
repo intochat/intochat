@@ -18,8 +18,10 @@ class CodebaseAtlasClient {
   final BrainSessionController session;
   final BrainChatWorkspaceClient _chatClient;
 
-  Future<Map<String, dynamic>?> _call(String method, [List<Object?> args = const []]) =>
-      session.callNeuron(_contract, _key, method, args);
+  Future<Map<String, dynamic>?> _call(
+    String method, [
+    List<Object?> args = const [],
+  ]) => session.callNeuron(_contract, _key, method, args);
 
   Future<CodebaseAtlasSnapshotDto> loadAtlas({String? focusPath}) async {
     final json = await _call('BuildAtlas', [focusPath]);

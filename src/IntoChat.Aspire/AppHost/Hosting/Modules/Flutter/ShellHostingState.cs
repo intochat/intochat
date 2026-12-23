@@ -15,7 +15,7 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
     private IResourceBuilder<ContainerResource>? _shellContainer;
     private string? _servedConfigPath;
     private string? _flutterWebDirectory;
-    private FlutterHostKind _flutterKind;
+    private bool _flutterWeb;
     private IResourceBuilder<IResourceWithEndpoints>? _front;
     private EndpointReference? _firstKernel;
     private string _pendingShell = ShellNames.DefaultShellName;
@@ -24,7 +24,7 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
     internal string PresenceToken => _presenceToken;
     internal bool HasShellHost => _flutterHost is not null || _shellContainer is not null;
     private string PresenceTokenHash => _presenceTokenHash ??= PresenceProof.ComputeTokenHash(_presenceToken);
-    private EndpointReference Kernel => _front?.GetEndpoint(_flutterKind == FlutterHostKind.Window ? "https" : ShellNames.HttpEndpointName) ?? _firstKernel!;
+    private EndpointReference Kernel => _front?.GetEndpoint(_flutterWeb ? ShellNames.HttpEndpointName : "https") ?? _firstKernel!;
 
     internal void BindFront(IResourceBuilder<IResourceWithEndpoints> front)
     {
@@ -34,7 +34,7 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
         _shellContainer?.WithAnnotation(wait);
     }
 
-    internal void EnsureFlutterHost(FlutterHostKind kind, FlutterHostOptions options)
+    internal void EnsureFlutterHost(bool isWeb, FlutterHostOptions options)
     {
         if (_flutterHost is not null || _shellContainer is not null)
         {
@@ -44,17 +44,17 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
 
         var appHost = brain.ApplicationBuilder;
         var packageRoot = ResolveValidatedPackageRoot(appHost.AppHostDirectory, options.WorkingDirectory);
-        var resourceName = ResolveResourceName(appHost, kind, options);
-        _flutterKind = kind;
+        var resourceName = ResolveResourceName(appHost, isWeb, options);
+        _flutterWeb = isWeb;
         _pendingShell = string.IsNullOrWhiteSpace(options.ShellName) ? ShellNames.DefaultShellName : options.ShellName;
         _pendingChat = string.IsNullOrWhiteSpace(options.ChatName) ? ShellNames.DefaultChatName : options.ChatName;
-        if (kind == FlutterHostKind.Web && options.WebContainer)
+        if (isWeb && options.WebContainer)
         {
             (_shellContainer, _servedConfigPath) = WebShellEndpointBinding.CreateShellContainer(appHost, brain, packageRoot, resourceName, _presenceToken);
             return;
         }
 
-        CreateLocalFlutterHost(appHost, kind, options, packageRoot, resourceName);
+        CreateLocalFlutterHost(appHost, isWeb, options, packageRoot, resourceName);
     }
 
     public override void Apply<TResource>(IResourceBuilder<TResource> builder)
@@ -99,9 +99,9 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
         throw new DirectoryNotFoundException($"No Flutter package above '{appHostDirectory}'. Expected ui/pubspec.yaml under the repository root, or pass FlutterHostOptions.WorkingDirectory.");
     }
 
-    private void CreateLocalFlutterHost(IDistributedApplicationBuilder appHost, FlutterHostKind kind, FlutterHostOptions options, string packageRoot, string resourceName)
+    private void CreateLocalFlutterHost(IDistributedApplicationBuilder appHost, bool isWeb, FlutterHostOptions options, string packageRoot, string resourceName)
     {
-        var launch = FlutterHostLaunch.Resolve(kind, packageRoot, options, appHost.Configuration);
+        var launch = FlutterHostLaunch.Resolve(isWeb, packageRoot, options, appHost.Configuration);
         var flutterNode = brain.GetOrAddModuleNode(ShellNames.ModuleId);
         var host = appHost.AddExecutable(resourceName, launch.Command, launch.WorkingDirectory, launch.Args)
             .WithEnvironment(static context => ChildEnvironmentPolicy.ScrubObjects(context.EnvironmentVariables))
@@ -109,25 +109,25 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
             .WithEnvironment(ShellNames.ChatEnvironmentVariable, _pendingChat)
             .WithParentRelationship(flutterNode);
 
-        if (kind == FlutterHostKind.Window && PresenceDefinesArg(appHost) is { } presenceDefines)
+        if (!isWeb && PresenceDefinesArg(appHost) is { } presenceDefines)
         {
             host.WithArgs(presenceDefines);
         }
 
-        if (kind == FlutterHostKind.Web)
+        if (isWeb)
         {
             WebShellEndpointBinding.ConfigureDevWebHost(appHost, host, resourceName, launch.DeviceTarget, _presenceToken);
             _flutterWebDirectory = launch.WorkingDirectory;
         }
 
-        ArmRunModeFeatures(appHost, host, kind, options, launch, packageRoot, resourceName, flutterNode);
+        ArmRunModeFeatures(appHost, host, isWeb, options, launch, packageRoot, resourceName, flutterNode);
         _flutterHost = host;
     }
 
     private void ArmRunModeFeatures(
         IDistributedApplicationBuilder appHost,
         IResourceBuilder<ExecutableResource> host,
-        FlutterHostKind kind,
+        bool isWeb,
         FlutterHostOptions options,
         FlutterHostLaunch.Result launch,
         string packageRoot,
@@ -140,7 +140,7 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
         }
 
         var hasVmService = !options.ReleaseBuild
-            && (kind == FlutterHostKind.Window || (kind == FlutterHostKind.Web && !string.Equals(launch.DeviceTarget, ShellNames.DefaultWebDeviceTarget, StringComparison.OrdinalIgnoreCase)));
+            && (!isWeb || (isWeb && !string.Equals(launch.DeviceTarget, ShellNames.DefaultWebDeviceTarget, StringComparison.OrdinalIgnoreCase)));
         if (hasVmService)
         {
             FlutterHotReloadWatch.Arm(appHost, host, resourceName, launch.WorkingDirectory);
@@ -161,9 +161,9 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
             : throw new InvalidOperationException($"Flutter host package was not found at '{packageRoot}'. Pass FlutterHostOptions.WorkingDirectory or place ui in the repo.");
     }
 
-    private static string ResolveResourceName(IDistributedApplicationBuilder appHost, FlutterHostKind kind, FlutterHostOptions options)
+    private static string ResolveResourceName(IDistributedApplicationBuilder appHost, bool isWeb, FlutterHostOptions options)
         => string.IsNullOrWhiteSpace(options.ResourceName)
-            ? ResourceNames.Pick(appHost, kind == FlutterHostKind.Web ? ShellNames.WebResourceName : ShellNames.DesktopResourceName, ShellNames.LegacyResourceName)
+            ? ResourceNames.Pick(appHost, isWeb ? ShellNames.WebResourceName : ShellNames.DesktopResourceName, ShellNames.LegacyResourceName)
             : options.ResourceName;
 
     private void ApplyShellContainer<TResource>(IResourceBuilder<TResource> builder, string corsOrigin) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
@@ -185,7 +185,7 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
     private void ApplyFlutterHost<TResource>(IResourceBuilder<TResource> builder, string corsOrigin) where TResource : IResourceWithEnvironment, IResourceWithEndpoints
     {
         var host = _flutterHost!;
-        if (_flutterKind == FlutterHostKind.Web)
+        if (_flutterWeb)
         {
             builder.WithEnvironment(corsOrigin, host.GetEndpoint(ShellNames.HttpEndpointName));
         }
@@ -203,7 +203,7 @@ internal sealed class ShellHostingState(IntoChatOSBuilder brain) : IntoChatOSMod
         host
             .WithEnvironment(context => context.EnvironmentVariables[ShellNames.UIBaseEnvironmentVariable] = Kernel)
             .WithAnnotation(new WaitAnnotation(builder.Resource, WaitType.WaitUntilHealthy, exitCode: 0));
-        if (_flutterKind == FlutterHostKind.Web)
+        if (_flutterWeb)
         {
             var (configPath, shellName, chatName) = (Path.Combine(_flutterWebDirectory!, "web", "config.json"), _pendingShell, _pendingChat);
             host.OnBeforeResourceStarted((_, _, ct) => File.WriteAllTextAsync(configPath, ShellServedConfig.Payload(Kernel.Url, shellName, chatName), ct));

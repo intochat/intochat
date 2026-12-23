@@ -2,6 +2,7 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.Aspire.Hosting;
 using IntoChat.Software.SearXng.SearXng;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.Web.Aspire.Hosting;
 
@@ -23,7 +24,8 @@ public sealed class WebModuleHosting : ModuleHosting<IntoChat.Provisioning.Provi
         ArgumentNullException.ThrowIfNull(brain);
         ProjectSecrets(brain);
 
-        var options = brain.GetModuleConfiguration("webtools").GetModuleOptions<WebModuleOptions>("webtools");
+        var options = new WebModuleOptions();
+        brain.GetModuleConfiguration("webtools").GetSection(ModuleConfiguration.ModuleOptionsSection("webtools")).Bind(options);
         var module = new IntoChatOSModuleBuilder<WebModuleHosting>(brain);
         var state = module.GetOrAddProjection(b => new WebHostingState(b, module.Resource));
         state.Configure(options);
@@ -39,7 +41,7 @@ public sealed class WebModuleHosting : ModuleHosting<IntoChat.Provisioning.Provi
 
         for (var current = new DirectoryInfo(AppContext.BaseDirectory); current is not null; current = current.Parent)
         {
-            var candidate = Path.Combine(current.FullName, "src", "IntoChat.AppHost", "Hosting", "Modules", "Web", "searxng");
+            var candidate = Path.Combine(current.FullName, "src", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "Web", "searxng");
             if (File.Exists(Path.Combine(candidate, "settings.yml")))
             {
                 return candidate;

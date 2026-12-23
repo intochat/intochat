@@ -20,7 +20,6 @@ using IntoChat.Modules.Web;
 using IntoChat.Modules.Web.Search;
 using IntoChat.Tests.Support.Fakes.AI;
 using IntoChat.Tests.Support.Fakes.Devices;
-using IntoChat.Tests.Support.Fakes.GitHub;
 using IntoChat.Tests.Support.Fakes.Postgres;
 using IntoChat.Tests.Support.Fakes.Web;
 using Microsoft.Extensions.AI;
@@ -57,6 +56,9 @@ public static class OsFakes
             .Add<ICodeBook, InMemoryCodeBook>(new())
             .Configure(services =>
             {
+                services.TryAddSingleton<IntoChat.State.IBrainStateStore, FakeBrainStateStore>();
+                services.TryAddSingleton<IntoChat.Host.Custody.IMasterKeyCustody, IntoChat.Host.Custody.Ephemeral.EphemeralRamMasterKeyCustody>();
+                services.TryAddSingleton<IntoChat.Invocation.IBrainKeySigner, IntoChat.Modules.Identity.Keys.BrainKeySigner>();
                 services.TryAddSingleton<IFriendCheck>(sp => new FriendsFriendCheck(sp.GetRequiredService<INeuronProxies>()));
                 services.TryAddSingleton<IntoChat.Capabilities.Connections.Sealing.ISecretSealer, InMemoryBrainSecretSealer>();
             });
@@ -77,24 +79,6 @@ public static class OsFakes
                 services.AddAppGrantStore();
                 services.TryAddSingleton<IntoChat.Capabilities.Identity.IIdentityClient>(_ =>
                     new InMemoryGrantDirectory(store));
-            });
-    }
-
-    /// <summary>Registers <see cref="FakeGitHub"/> and GitHub webhook ingress services for both TestOS and Silo.</summary>
-    public static FakeSet GitHub(this FakeSet fakes, Action<FakeGitHub>? seed = null)
-    {
-        ArgumentNullException.ThrowIfNull(fakes);
-        var github = new FakeGitHub();
-        seed?.Invoke(github);
-        return fakes
-            .Add<IGitHubRepositorySource, FakeGitHub>(github)
-            .Add<IGitHubUserAccess, FakeGitHub>(github)
-            .Add<IGitHubInstallationVerifier, FakeGitHub>(github)
-            .Add<IGitHubHookApi, FakeGitHub>(github)
-            .Configure(services =>
-            {
-                services.TryAddSingleton<GitHubAppRegistration>();
-                services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.Host.Webhooks.IWebhookReceiver, GitHubHookReceiver>());
             });
     }
 

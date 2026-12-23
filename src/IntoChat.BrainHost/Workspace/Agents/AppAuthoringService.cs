@@ -99,4 +99,96 @@ public static class AppAuthoringService
         var bundle = new AppBundle(id, skill.Manifest.Version, manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal));
         return new(AuthoredCapabilityKind.Skill, id, null, skill.Manifest.Title, manifest, bundle, skill);
     }
+
+    public static AuthoredCapability AuthorApp(
+        string appId,
+        string? title = null,
+        string? csharpSource = null,
+        string? description = null,
+        string[]? operations = null)
+    {
+        var slug = NormalizeAppSlug(appId);
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? slug : title.Trim();
+        var cleanDescription = string.IsNullOrWhiteSpace(description) ? $"Interactive IntoChat app '{cleanTitle}'." : description.Trim();
+        var ops = (operations ?? ["open", "act"])
+            .Where(static o => !string.IsNullOrWhiteSpace(o))
+            .Select(static o => o.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .Select(static o => new AppOperation(o, $"Execute '{o}' on app."))
+            .ToArray();
+        if (ops.Length == 0)
+        {
+            ops = [new AppOperation("open", "Open the app screen."), new AppOperation("act", "Handle an interactive UI signal.")];
+        }
+
+        var manifest = new AppManifest(cleanTitle, cleanDescription, ops, [], [], Icon: "sparkles", Category: "Apps");
+        var scriptCode = string.IsNullOrWhiteSpace(csharpSource) ? BuildReactiveAppScript(slug, cleanTitle, cleanDescription) : csharpSource;
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [$"scripts/{slug}.cs"] = scriptCode,
+        };
+        var bundle = new AppBundle(slug, "1.0.0", manifest, cleanDescription, files);
+        return new(AuthoredCapabilityKind.App, slug, null, cleanTitle, manifest, bundle);
+    }
+
+    public static string NormalizeAppSlug(string? rawAppId)
+    {
+        var candidate = (rawAppId ?? string.Empty).Trim().ToLowerInvariant();
+        if (candidate.StartsWith("app.", StringComparison.Ordinal)) { candidate = candidate[4..]; }
+        if (candidate.StartsWith("screen.", StringComparison.Ordinal)) { candidate = candidate[7..]; }
+        Span<char> chars = stackalloc char[Math.Min(64, candidate.Length)];
+        var len = 0;
+        var prevDash = false;
+        for (var i = 0; i < candidate.Length && len < chars.Length; i++)
+        {
+            var ch = candidate[i];
+            if (char.IsAsciiLetterOrDigit(ch)) { chars[len++] = ch; prevDash = false; }
+            else if (!prevDash && len > 0) { chars[len++] = '-'; prevDash = true; }
+        }
+
+        while (len > 0 && chars[len - 1] == '-') { len--; }
+        return len == 0 ? "custom-app" : new string(chars[..len]);
+    }
+
+    internal static string BuildReactiveAppScript(string slug, string title, string description)
+    {
+        var escapedTitle = title.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        var escapedDesc = description.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        var escapedSlug = slug.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $$"""
+            using IntoChat.Modules.Apps.Signals;
+            using IntoChat.Modules.Flutter;
+            using IntoChat.Modules.Flutter.Views;
+
+            var viewId = new NeuronId(brain.Id, UIVocabulary.ViewType, $"apps/{{escapedSlug}}/view");
+            var view = brain.Get<IView>(viewId);
+            var generation = 1L;
+            var clicks = 0;
+
+            async Task RenderAsync()
+            {
+                var tree = VStack(
+                    new Heading("{{escapedTitle}}", Level: 1, Subtitle: "{{escapedDesc}}"),
+                    new Card(
+                        "Status",
+                        $"Interactive activations: {clicks}",
+                        [Button("Trigger Action", new AppActionSignal("act"), ButtonVariant.Primary, key: "act")]));
+                await view.Publish(generation++, new View("{{escapedTitle}}", tree));
+            }
+
+            await RenderAsync();
+            await foreach (var ev in brain.On<AppRequested>(ct: ct))
+            {
+                if (!string.Equals(ev.Signal.Operation, "open", StringComparison.OrdinalIgnoreCase))
+                {
+                    clicks++;
+                }
+
+                await RenderAsync();
+            }
+
+            [Signal("act")]
+            public sealed record AppActionSignal(string Action = "act") : Signal;
+            """;
+    }
 }

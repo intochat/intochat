@@ -29,10 +29,11 @@ internal static class NotificationsKeyboardPages
                 [.. pending.Select(static a => new SettingsRowModel($"settings-approval-{a.PlanId}", a.Title, Custom: new(_ => ApprovalCard(a))))]));
         }
 
-        var summary = new SettingsCustomField(_ => Grid(2, Space.Sm)[
-            MetricTile("notify-pending-kpi", "settings", "Pending Approvals", $"{pending.Count}", delta: "Person-only gates", deltaTone: pending.Count > 0 ? "accent" : "done", statusLabel: pending.Count > 0 ? "Needs you" : "Clear", statusTone: pending.Count > 0 ? "accent" : "done"),
-            MetricTile("notify-quiet-kpi", "settings", "Quiet Hours", state.QuietHoursEnabled ? "22:00 – 07:00" : "Off", delta: "Approvals still wait under bell", deltaTone: "neutral", statusLabel: state.QuietHoursEnabled ? "Active" : "Standard", statusTone: state.QuietHoursEnabled ? "done" : "neutral")
-        ]);
+        var summary = new SettingsCustomField(_ => Grid(
+            2,
+            Space.Sm,
+            new MetricTileNode("notify-pending-kpi", "settings", "Pending Approvals", $"{pending.Count}", Delta: "Person-only gates", DeltaTone: pending.Count > 0 ? "accent" : "done", StatusLabel: pending.Count > 0 ? "Needs you" : "Clear", StatusTone: pending.Count > 0 ? "accent" : "done"),
+            new MetricTileNode("notify-quiet-kpi", "settings", "Quiet Hours", state.QuietHoursEnabled ? "22:00 – 07:00" : "Off", Delta: "Approvals still wait under bell", DeltaTone: "neutral", StatusLabel: state.QuietHoursEnabled ? "Active" : "Standard", StatusTone: state.QuietHoursEnabled ? "done" : "neutral")));
         return new SettingsPageModel("notifications", "Notifications", "What IntoChat tells you about, and when.", groups, Leading: [summary]);
     }
 
@@ -47,13 +48,13 @@ internal static class NotificationsKeyboardPages
         "keyboard", "Keyboard", "Global Console, Companion Mascot, and in-app shortcuts.",
         [
             new SettingsGroupModel("shortcuts", "Keyboard shortcuts", [
-                new("keyboard:global-console", "Global IntoChat Console", "Anywhere on screen · Summon the floating console and Companion Mascot.", Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+/"), KeyCap("⌘/")]),
-                new("keyboard:in-app-console", "In-App Console", "IntoChat · Open the command bar inside the active window.", Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+K"), KeyCap("⌘K")]),
-                new("keyboard:new-chat", "New Chat Session", "IntoChat · Start a fresh conversation.", Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+N"), KeyCap("⌘N")]),
-                new("keyboard:new-window", "New Window", "IntoChat · Open a new desktop window.", Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+Shift+N"), KeyCap("⌘⇧N")]),
-                new("keyboard:settings", "Settings", "IntoChat · Open preferences.", Control: _ => HStack(Space.Xs)[KeyCap("Ctrl+,"), KeyCap("⌘,")]),
-                new("keyboard:dismiss", "Dismiss overlay or clear search", "IntoChat · Close open popovers, sheets, or active search.", Control: _ => KeyCap("Esc")),
-                new("keyboard:table", "Shortcut reference", Custom: new(_ => Table("Shortcut reference", ["Scope", "Action", "Shortcut"], [
+                new("keyboard:global-console", "Global IntoChat Console", "Anywhere on screen · Summon the floating console and Companion Mascot.", Control: _ => HStack(Space.Xs, new KeyCap("Ctrl+/"), new KeyCap("⌘/"))),
+                new("keyboard:in-app-console", "In-App Console", "IntoChat · Open the command bar inside the active window.", Control: _ => HStack(Space.Xs, new KeyCap("Ctrl+K"), new KeyCap("⌘K"))),
+                new("keyboard:new-chat", "New Chat Session", "IntoChat · Start a fresh conversation.", Control: _ => HStack(Space.Xs, new KeyCap("Ctrl+N"), new KeyCap("⌘N"))),
+                new("keyboard:new-window", "New Window", "IntoChat · Open a new desktop window.", Control: _ => HStack(Space.Xs, new KeyCap("Ctrl+Shift+N"), new KeyCap("⌘⇧N"))),
+                new("keyboard:settings", "Settings", "IntoChat · Open preferences.", Control: _ => HStack(Space.Xs, new KeyCap("Ctrl+,"), new KeyCap("⌘,"))),
+                new("keyboard:dismiss", "Dismiss overlay or clear search", "IntoChat · Close open popovers, sheets, or active search.", Control: _ => new KeyCap("Esc")),
+                new("keyboard:table", "Shortcut reference", Custom: new(_ => new DataTable("Shortcut reference", ["Scope", "Action", "Shortcut"], [
                     ["Anywhere", "Global IntoChat Console", "Ctrl+/ · ⌘/"],
                     ["IntoChat", "In-App Console", "Ctrl+K / ⌘K"],
                     ["IntoChat", "New Chat Session", "Ctrl+N / ⌘N"],

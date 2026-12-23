@@ -3,6 +3,7 @@ using IntoChat.Chat;
 using IntoChat.Modules.AI.Prompts;
 using IntoChat.Modules.Apps;
 using IntoChat.Testing;
+using IntoChat.Tests.Integration;
 using IntoChat.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,27 +28,26 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         using var owner = edge.Enter(edge.Person("owner", "owner", brain));
 
         var id = ConversationId.New();
-        var thread = new TestChatThread(host.Services, ChatDefaults.ThreadId(brain, id));
-        var directory = new TestChatShelf(host.Services, brain);
-        await directory.Open(id.Value);
-        await thread.Seat("ino", InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
+        var thread = ChatDefaults.ThreadId(brain, id);
+        await IntegrationTestHelpers.OpenShelfThreadAsync(host.Services, brain, id.Value, ct: Ct);
+        await IntegrationTestHelpers.SeatAgentAsync(host.Services, thread, "ino", InoAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }), ct: Ct);
 
         // Person -> Ino, and Ino -> person.
-        await thread.Say("Which leads are still open in Muncly?");
-        var view = await WaitAsync(thread, v => v.Entries.OfType<Said>().Any(static s => s.By is Participant.Assistant));
+        _ = await IntegrationTestHelpers.SayThreadAsync(host.Services, thread, "Which leads are still open in Muncly?", ct: Ct);
+        var view = await WaitAsync(host.Services, thread, v => v.Entries.OfType<Said>().Any(static s => s.By is Participant.Assistant));
         var said = view.Entries.OfType<Said>().ToArray();
         Assert.IsType<Participant.Human>(said[0].By);
         Assert.Equal("Which leads are still open in Muncly?", said[0].Text);
         Assert.Equal("Here are your 4 open leads.", Assert.Single(said, static s => s.By is Participant.Assistant).Text);
 
         // Ino -> person on its own (a call summary, a reminder): it lands in the same thread.
-        await thread.Post("Voice call · 12 s", "ino-journey-post");
-        view = await WaitAsync(thread, v => v.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("Voice call", StringComparison.Ordinal)));
+        await IntegrationTestHelpers.PostNoteAsync(host.Services, thread, "Voice call · 12 s", "ino-journey-post", ct: Ct);
+        view = await WaitAsync(host.Services, thread, v => v.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("Voice call", StringComparison.Ordinal)));
         Assert.IsType<Participant.Assistant>(view.Entries.OfType<Said>().Last().By);
 
         // The sidebar row for the thread reads its latest line.
         var entry = await AsyncWait.ForValueAsync(
-            () => directory.Get(id.Value),
+            () => IntegrationTestHelpers.GetShelfEntryAsync(host.Services, brain, id.Value, ct: Ct),
             e => e?.Preview is "Voice call · 12 s",
             timeout: TimeSpan.FromSeconds(5),
             ct: Ct);
@@ -55,9 +55,9 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         Assert.Equal("Voice call · 12 s", entry?.Preview);
 
         // A deleted line never outlives itself in the sidebar: the preview falls back to the line before it.
-        await thread.Delete(EntryIds.Post("ino-journey-post"));
+        await IntegrationTestHelpers.DeleteMessageAsync(host.Services, thread, EntryIds.Post("ino-journey-post"), ct: Ct);
         entry = await AsyncWait.ForValueAsync(
-            () => directory.Get(id.Value),
+            () => IntegrationTestHelpers.GetShelfEntryAsync(host.Services, brain, id.Value, ct: Ct),
             e => e?.Preview is "Here are your 4 open leads.",
             timeout: TimeSpan.FromSeconds(5),
             ct: Ct);
@@ -66,6 +66,6 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         script.ShouldBeFinished();
     }
 
-    private static Task<ConversationView> WaitAsync(TestChatThread thread, Func<ConversationView, bool> done)
-        => AsyncWait.ForValueAsync(() => thread.Read(), done, timeout: TimeSpan.FromSeconds(10), ct: Ct);
+    private static Task<ConversationView> WaitAsync(IServiceProvider services, NeuronId thread, Func<ConversationView, bool> done)
+        => AsyncWait.ForValueAsync(() => IntegrationTestHelpers.ReadThreadAsync(services, thread, ct: Ct), done, timeout: TimeSpan.FromSeconds(10), ct: Ct);
 }

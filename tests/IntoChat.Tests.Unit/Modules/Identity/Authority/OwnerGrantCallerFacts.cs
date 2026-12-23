@@ -3,6 +3,7 @@ using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Modules.Identity.Directory;
+using IntoChat.Testing;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Authority.Identity;
@@ -11,6 +12,7 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
 {
     private static readonly BrainId OwnerBrain = new("owner");
     private static readonly Grant Demo = Grant.Tuple("brain:owner", "app:owner/apps/demo", "owner/apps/demo", "os.notes");
+    private TestHost _os = null!;
     private CallerAuthority _edge = null!;
     private OsIdentityDirectory _directory = null!;
 
@@ -18,7 +20,8 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _edge = new CallerAuthority();
+        _os = TestHost.Local();
+        _edge = _os.Edge;
         var mirror = new AuthorityMirror();
         _directory = new OsIdentityDirectory(
             new InMemoryIdentityDirectoryStore(),
@@ -30,7 +33,7 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
             .Execute(TestContext.Current.CancellationToken);
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync() => _os.DisposeAsync();
 
     [Fact]
     public async Task GrantAsOwnerAllowsTheDirectOwner()

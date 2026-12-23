@@ -97,7 +97,7 @@ internal sealed partial class TalkSessionBridge : RealtimeWebSocketSessionBase
     }
 
     internal static Task<(bool Allowed, string? DenialReason)> EnforceLocalToolPolicyAsync(
-        BrainId brainId, Caller? caller, string toolName, bool requiresPersonWrite, CancellationToken ct)
+        BrainId brainId, Caller? caller, bool requiresPersonWrite)
     {
         if (requiresPersonWrite && (caller is null || !caller.IsPersonInPerson(brainId)))
         {

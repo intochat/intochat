@@ -56,7 +56,7 @@ internal sealed class AspireRollingReplicaOperator(
     {
         ct.ThrowIfCancellationRequested();
         var buildDir = StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot)
-            ?? throw new DirectoryNotFoundException("Could not find Release build output directory for IntoChat.Kernel.");
+            ?? throw new DirectoryNotFoundException("Could not find Release build output directory for IntoChat.Runtime.");
         IReadOnlyDictionary<string, string> staged = StagedKernelStore.StageRevision(repoRoot, revision, buildDir, instances);
         return Task.FromResult(staged);
     }

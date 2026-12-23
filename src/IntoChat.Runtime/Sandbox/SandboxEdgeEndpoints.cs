@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using IntoChat.Modules.Apps;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Mvc;
@@ -6,7 +7,7 @@ namespace IntoChat.Kernel.Sandbox;
 
 internal static partial class SandboxEdgeEndpoints
 {
-    internal sealed partial record EdgeSignalAck(bool Forwarded, string Signal, string? CauseId = null);
+    internal sealed partial record EdgeSignalAck(bool Forwarded, string Signal, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CauseId = null);
     internal sealed partial record EdgeLogAck(bool Logged);
     internal sealed partial record EdgeStreamError(string Error);
     internal sealed partial record EdgeInvokeOutcome(int StatusCode, SandboxInvokeResponse Response);

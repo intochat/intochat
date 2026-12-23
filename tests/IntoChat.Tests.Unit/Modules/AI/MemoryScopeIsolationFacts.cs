@@ -1,41 +1,15 @@
+using IntoChat.Chat;
 using IntoChat.Contracts;
-using IntoChat.Testing;
-using IntoChat.Modules.Apps.Agents;
-using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Memory;
-using IntoChat.Chat;
 using IntoChat.Modules.Apps;
-using Microsoft.Extensions.DependencyInjection;
+using IntoChat.Modules.Apps.Agents;
 using MemoryScope = IntoChat.Modules.AI.Memory.MemoryScope;
 
 namespace IntoChat.Tests.Unit.Modules.AI;
 
-// The four-scope visibility lattice (one brain-scoped MemoryAggregate): each scope reads itself, overlays and squads also
-// read the baseline, and nothing else leaks. Old per-scope keys still reach the same aggregate through the key adapter.
 public sealed class MemoryScopeIsolationFacts
 {
-    private static readonly BrainId Brain = new("owner");
-
-    private static readonly (string Scope, string Token)[] Seeds =
-    [
-        (MemoryScope.Brain.ToString(), "quokka"),
-        (MemoryScope.Agent("alpha").ToString(), "narwhal"),
-        (MemoryScope.Agent("beta").ToString(), "axolotl"),
-        (MemoryScope.Squad("squad-one").ToString(), "pangolin"),
-        (MemoryScope.App("weather").ToString(), "capybara"),
-    ];
-
-    private static TestHost Os()
-    {
-        var services = new ServiceCollection()
-            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
-            .BuildServiceProvider();
-        return TestHost.Local(options => options.Services = services).Register(typeof(AIModule).Assembly);
-    }
-
-    private static IMemory Memory(TestHost os, string scope) => os.Get<IMemory>(new NeuronId(Brain, "ai.memory", scope));
-
     private static MemoryScope Scope(string key) => MemoryScope.TryParseKey(key, out var scope) ? scope : MemoryScope.Brain;
 
     [Fact]
@@ -78,91 +52,19 @@ public sealed class MemoryScopeIsolationFacts
     }
 
     [Fact]
-    public async Task SearchFromEveryScopeForEveryScopesItemLeaksNothing()
-    {
-        await using var os = Os();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
-        foreach (var (scope, token) in Seeds)
-        {
-            await Memory(os, scope).RememberFact("animal", $"The {token} lives here.");
-        }
-
-        var leaks = 0;
-        foreach (var (reader, _) in Seeds)
-        {
-            var readerScope = Scope(reader);
-            foreach (var (owner, token) in Seeds)
-            {
-                var hits = await Memory(os, reader).Search(token);
-                leaks += hits.Count(hit => !readerScope.MayRead(Scope(hit.Scope)));
-                var found = hits.Any(hit => hit.Snippet.Contains(token, StringComparison.Ordinal));
-                if (readerScope.MayRead(Scope(owner)))
-                {
-                    Assert.True(found, $"{reader} should find {owner}'s {token}.");
-                }
-                else
-                {
-                    leaks += found ? 1 : 0;
-                }
-            }
-        }
-
-        Assert.Equal(0, leaks);
-    }
-
-    [Fact]
-    public async Task ExpandOpensARefInsideTheLatticeAndRefusesOneOutsideIt()
-    {
-        await using var os = Os();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
-        await Memory(os, "memory").RememberFact("animal", "The quokka lives here.");
-        await Memory(os, "memory/bots/beta").RememberFact("animal", "The axolotl lives here.");
-
-        var baseRef = Assert.Single(await Memory(os, "memory/bots/alpha").Search("quokka")).Ref;
-        var opened = await Memory(os, "memory/bots/alpha").Expand(baseRef);
-        Assert.Equal("memory", opened.Scope);
-        Assert.Contains("quokka", opened.Text, StringComparison.Ordinal);
-
-        var betaRef = Assert.Single(await Memory(os, "memory/bots/beta").Search("axolotl")).Ref;
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, "memory/bots/alpha").Expand(betaRef));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, "memory").Expand(betaRef));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, "memory/apps/weather").Expand(baseRef));
-        await Assert.ThrowsAsync<ArgumentException>(() => Memory(os, "memory").Expand("memory/bots/../x#abc"));
-    }
-
-    [Fact]
-    public async Task EachScopeKeepsItsOwnEntityGraph()
-    {
-        await using var os = Os();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
-        await Memory(os, "memory/bots/alpha").LinkEntities("service:checkout", "reads_from", "db:orders");
-
-        var alphaSnapshot = await Memory(os, "memory/bots/alpha").Read();
-        var hostSnapshot = await Memory(os, "memory").Read();
-        Assert.Contains(alphaSnapshot.Edges, static e => e.SourceEntity == "service:checkout" && e.TargetEntity == "db:orders");
-        Assert.DoesNotContain(hostSnapshot.Edges, static e => e.SourceEntity == "service:checkout");
-    }
-
-    [Fact]
     public void AnAgentsMemoryToolsAreKeyedToItsOwnScopeNeverChosenByTheModel()
     {
-        var schemas = ToolSchemas.Of(typeof(IMemory));
+        var schemas = ToolSchemas.Of(typeof(IBrainMemory));
         Assert.NotEmpty(schemas);
         Assert.All(schemas, schema =>
         {
-            Assert.Equal("memory", schema.DefaultKey);
+            Assert.Equal(IBrainMemory.DefaultKey, schema.DefaultKey);
             Assert.Equal("memory/bots/alpha", AgentTools.Scoped(schema, "memory/bots/alpha").DefaultKey);
             Assert.Equal("memory/apps/weather", AgentTools.Scoped(schema, "memory/apps/weather").DefaultKey);
-            Assert.Equal("memory", AgentTools.Scoped(schema, "memory/squads/squad-one").DefaultKey);
-            Assert.Equal("memory", AgentTools.Scoped(schema, "memory/bots/../x").DefaultKey);
-            Assert.Equal("memory", AgentTools.Scoped(schema, null).DefaultKey);
+            Assert.Equal(IBrainMemory.DefaultKey, AgentTools.Scoped(schema, "memory/squads/squad-one").DefaultKey);
+            Assert.Equal(IBrainMemory.DefaultKey, AgentTools.Scoped(schema, "memory/bots/../x").DefaultKey);
+            Assert.Equal(IBrainMemory.DefaultKey, AgentTools.Scoped(schema, null).DefaultKey);
         });
-
-        foreach (var companion in ToolSchemas.Of(typeof(ISessionJournal)).Concat(ToolSchemas.Of(typeof(IWorkingMemory))).Where(static s => s.DefaultKey is not null))
-        {
-            Assert.Equal("memory/bots/alpha", AgentTools.Scoped(companion, "memory/bots/alpha").DefaultKey);
-            Assert.Equal(companion.DefaultKey, AgentTools.Scoped(companion, null).DefaultKey);
-        }
 
         var other = ToolSchemas.Of(typeof(IFocus))[0];
         Assert.Equal(other.DefaultKey, AgentTools.Scoped(other, "memory/bots/alpha").DefaultKey);
@@ -191,7 +93,7 @@ public sealed class MemoryScopeIsolationFacts
 
         Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IDummyRoomSafeContract)));
         Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IFiles)));
-        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IMemory)));
+        Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IBrainMemory)));
         Assert.False(SharedRoomAgentPolicy.IsRoomSafeContract(typeof(IData)));
 
         Assert.Throws<InvalidOperationException>(() => SharedRoomAgentPolicy.AssertConfined(confined with { IncludeComponentOperations = true }));

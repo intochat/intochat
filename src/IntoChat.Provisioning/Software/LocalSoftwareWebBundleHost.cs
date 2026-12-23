@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.Capabilities.Http;
+using IntoChat.Capabilities.Storage.Confinement;
 using IntoChat.Software;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -137,25 +138,37 @@ public sealed partial class LocalSoftwareWebBundleHost(
 
     private static string? ResolveSafePath(string rootDir, string assetPath)
     {
-        var relative = assetPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-        var fullRoot = Path.GetFullPath(rootDir);
-        var candidate = Path.GetFullPath(Path.Combine(fullRoot, relative));
-        return candidate.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate) ? candidate : null;
+        var relative = assetPath.Replace('\\', '/').TrimStart('/');
+        if (relative.Length == 0) { return null; }
+        try
+        {
+            var candidate = PathConfinement.ResolveUnder(rootDir, relative, refuseLinks: true);
+            return File.Exists(candidate) ? candidate : null;
+        }
+        catch (ConfinementDenied)
+        {
+            return null;
+        }
     }
 
     private static SoftwareWebAsset? TryOpenSidecar(string file, string? acceptEncoding)
     {
         if (string.IsNullOrWhiteSpace(acceptEncoding)) { return null; }
-        if (acceptEncoding.Contains("br", StringComparison.OrdinalIgnoreCase) && File.Exists(file + ".br"))
+        if (AcceptsEncoding(acceptEncoding, "br") && File.Exists(file + ".br"))
         {
             return new SoftwareWebAsset(File.OpenRead(file + ".br"), "br");
         }
-        if (acceptEncoding.Contains("gzip", StringComparison.OrdinalIgnoreCase) && File.Exists(file + ".gz"))
+        if (AcceptsEncoding(acceptEncoding, "gzip") && File.Exists(file + ".gz"))
         {
             return new SoftwareWebAsset(File.OpenRead(file + ".gz"), "gzip");
         }
         return null;
     }
+
+    private static bool AcceptsEncoding(string header, string encoding)
+        => header.Split(',').Select(static part => part.Split(';')).Any(part =>
+            string.Equals(part[0].Trim(), encoding, StringComparison.OrdinalIgnoreCase)
+            && !part.Skip(1).Any(static q => q.Trim().Replace(" ", "", StringComparison.Ordinal) is "q=0" or "q=0.0" or "q=0.00" or "q=0.000"));
 
     private static void TryDelete(string path, bool isDirectory)
     {

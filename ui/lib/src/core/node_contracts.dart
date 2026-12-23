@@ -8,34 +8,34 @@ final class NodeContract {
 abstract final class NodeContracts {
   static const _byKind = <String, NodeContract>{
     'confirmation': NodeContract(
-      'DigitalBrain.Confirmation.IConfirmationInbox',
+      'IntoChat.Confirmation.IConfirmations',
       'ConfirmationRequested',
     ),
     'view': NodeContract(
-      'IntoChat.OS.Modules.Flutter.Views.IView',
+      'IntoChat.Modules.Flutter.Views.IView',
       'FlutterViewChanged',
     ),
     'webbrowser': NodeContract(
-      'IntoChat.OS.Modules.Flutter.WebBrowser.IWebBrowser',
+      'IntoChat.Modules.Flutter.WebBrowser.IWebBrowser',
       'BrowserObservationChanged',
     ),
     'viewport': NodeContract(
-      'IntoChat.OS.Modules.Flutter.Viewport.IViewport',
+      'IntoChat.Modules.Flutter.Viewport.IViewport',
       'ViewportChanged',
     ),
   };
 
   static const _shellSources = <String, NodeContract>{
     'ino.presence': NodeContract.source(
-      'IntoChat.OS.Modules.Apps.IPresence',
+      'IntoChat.Modules.Apps.IPresence',
       'PresenceChanged',
     ),
     'os.settings': NodeContract.source(
-      'IntoChat.OS.Modules.Apps.IUserSettings',
+      'IntoChat.Modules.Apps.IUserSettings',
       'UserSettingsChanged',
     ),
     'os.workspace': NodeContract.source(
-      'IntoChat.OS.Modules.Flutter.Workspace.IWorkspace',
+      'IntoChat.Modules.Flutter.Workspace.IWorkspace',
       'WorkspaceChanged',
     ),
   };

@@ -28,6 +28,9 @@ public sealed record AspireAppState(
     [JsonIgnore]
     public string? LastRollKernelStatus { get; init; }
 
+    [JsonIgnore]
+    public Rejected? LastRejection { get; init; }
+
     public AspireAppState WithObservatory(AspireObservatorySnapshot snapshot, string? rollStatus = null)
         => this with { Observatory = snapshot ?? AspireObservatorySnapshot.Empty, LastRollKernelStatus = rollStatus ?? LastRollKernelStatus };
 

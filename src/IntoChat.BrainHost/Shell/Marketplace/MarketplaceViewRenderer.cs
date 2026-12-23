@@ -21,15 +21,18 @@ internal static class MarketplaceViewRenderer
         }
         masterNodes.Add(BuildCatalogListNode(state, catalogItems, SelectedCompositeId(state)));
 
-        return MasterDetail(
-            key: "marketplace-shell",
-            title: "Marketplace",
-            subtitle: "Install apps, knowledge packs, and skills.",
-            master: VStack(Space.Md, [.. masterNodes]),
-            detail: MarketplaceCatalogItemBuilders.RenderDetailPane(state, installedMap, installedSkillSet, inhibitedSkillSet),
-            headerActions: GhostButton("Refresh", "refresh-cw").Small().Key("marketplace:refresh").Sends(new MarketplaceRefresh()).ToNode(),
-            banner: BuildBannerStack(state),
-            masterWidth: 348);
+        var master = VStack(Space.Md, [.. masterNodes]);
+        var detail = MarketplaceCatalogItemBuilders.RenderDetailPane(state, installedMap, installedSkillSet, inhibitedSkillSet);
+        var header = HStack(
+            Space.Sm,
+            new Heading("Marketplace", 2, "Install apps, knowledge packs, and skills."),
+            new Spacer(0),
+            Kit.Button("Refresh", new MarketplaceRefresh(), ButtonVariant.Ghost, "refresh-cw", "marketplace:refresh", small: true));
+        return VStack(
+            Space.Sm,
+            header,
+            BuildBannerStack(state),
+            new SplitPane(master, detail, 348) { ExtentStorageKey = "marketplace-shell" });
     }
 
     internal static string NormalizeActiveTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
@@ -48,53 +51,61 @@ internal static class MarketplaceViewRenderer
     };
 
     private static Node BuildSearchNode(MarketplaceAppState state)
-        => SearchField("Search apps, knowledge packs, and skills…").Key("marketplace:search").NoLabel().Value(state.SearchQuery).SendsOnChange(Sends(new MarketplaceSearch()));
+        => (Field("Search", FieldKind.Search, "Search apps, knowledge packs, and skills…", "marketplace:search") with { Value = state.SearchQuery }).SendsOnChange(new MarketplaceSearch());
 
     private static Node BuildTabsNode(MarketplaceAppState state, int appsCount, int packsCount, int skillsCount)
     {
         var active = NormalizeActiveTab(state.Tab);
-        return HStack(Space.Xs)[
+        return HStack(
+            Space.Xs,
             TabPill("apps", $"Apps ({appsCount})", active),
             TabPill("knowledge packs", $"Knowledge Packs ({packsCount})", active),
-            TabPill("skills", $"Skills ({skillsCount})", active)
-        ];
+            TabPill("skills", $"Skills ({skillsCount})", active));
     }
 
     private static Node BuildSkillFilterRow(string? currentFilter)
     {
         var active = NormalizeSkillFilter(currentFilter);
-        return HStack(Space.Xs)[
+        return HStack(
+            Space.Xs,
             FilterPill("all", "All", active),
             FilterPill("reactive", "Reactive", active),
             FilterPill("micro-model", "Micro-Model", active),
-            FilterPill("playbook", "Playbook", active)
-        ];
+            FilterPill("playbook", "Playbook", active));
     }
 
     private static Node TabPill(string id, string label, string active)
-        => (string.Equals(id, active, StringComparison.OrdinalIgnoreCase) ? PrimaryButton(label) : GhostButton(label))
-            .Small().Key($"marketplace:tab:{id}").Sends(new MarketplaceSetTab(id)).ToNode();
+        => Kit.Button(
+            label,
+            new MarketplaceSetTab(id),
+            string.Equals(id, active, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost,
+            key: $"marketplace:tab:{id}",
+            small: true);
 
     private static Node FilterPill(string id, string label, string active)
-        => (string.Equals(id, active, StringComparison.OrdinalIgnoreCase) ? PrimaryButton(label) : GhostButton(label))
-            .Small().Key($"marketplace:skill-filter:{id}").Sends(new MarketplaceSetSkillFilter(id)).ToNode();
+        => Kit.Button(
+            label,
+            new MarketplaceSetSkillFilter(id),
+            string.Equals(id, active, StringComparison.OrdinalIgnoreCase) ? ButtonVariant.Primary : ButtonVariant.Ghost,
+            key: $"marketplace:skill-filter:{id}",
+            small: true);
 
     private static Node BuildCatalogListNode(MarketplaceAppState state, List<ListBoxItem> items, string? selectedId)
     {
         if (items.Count == 0)
         {
-            return VStack(Space.Md)[
-                Lottie(MotionAssets.EmptyBrain, width: 52, height: 52, fallbackIcon: "sparkles", automationName: "Empty catalog"),
-                Empty("No Matching Items", string.IsNullOrWhiteSpace(state.SearchQuery)
+            return VStack(
+                Space.Md,
+                new LottieNode(MotionAssets.EmptyBrain, Width: 52, Height: 52, FallbackIcon: "sparkles", AutomationName: "Empty catalog"),
+                new EmptyStateNode("No Matching Items", string.IsNullOrWhiteSpace(state.SearchQuery)
                     ? "Refresh the catalog to browse apps, knowledge packs, and skills."
-                    : $"Nothing matched '{state.SearchQuery}'.")
-            ];
+                    : $"Nothing matched '{state.SearchQuery}'."));
         }
 
-        return VStack(Space.Xs, [.. items.Select(item => NavItem(
-            key: item.Id, label: item.Title, icon: item.Icon ?? "layout-grid", action: item.Id,
-            selected: string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase),
-            badge: item.Badge, command: Sends(new MarketplaceSelectCatalogItem(item.Id)), subtitle: item.Subtitle))]);
+        return VStack(Space.Xs, [.. items.Select(item => (Node)new NavItemNode(
+            item.Id, item.Title, item.Icon ?? "layout-grid", item.Id,
+            Selected: string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase),
+            Badge: item.Badge, Command: Sends(new MarketplaceSelectCatalogItem(item.Id)), Subtitle: item.Subtitle))]);
     }
 
     private static string? SelectedCompositeId(MarketplaceAppState state)
@@ -110,8 +121,8 @@ internal static class MarketplaceViewRenderer
     private static Node? BuildBannerStack(MarketplaceAppState state)
     {
         var banners = new List<Node>();
-        if (!string.IsNullOrWhiteSpace(state.Error)) { banners.Add(Banner("Marketplace notice", state.Error!, tone: "error", key: "marketplace:error")); }
-        else if (!string.IsNullOrWhiteSpace(state.Status)) { banners.Add(Banner("Marketplace", state.Status!, tone: "done", key: "marketplace:status")); }
+        if (!string.IsNullOrWhiteSpace(state.Error)) { banners.Add(new InfoBar("Marketplace notice", state.Error!, "error", Key: "marketplace:error")); }
+        else if (!string.IsNullOrWhiteSpace(state.Status)) { banners.Add(new InfoBar("Marketplace", state.Status!, "done", Key: "marketplace:status")); }
         if (state.ConsentSheet is { } sheet) { banners.Add(MarketplaceConsentRenderer.RenderConsentSheet(sheet)); }
         return banners.Count switch { 0 => null, 1 => banners[0], _ => VStack(Space.Sm, [.. banners]) };
     }

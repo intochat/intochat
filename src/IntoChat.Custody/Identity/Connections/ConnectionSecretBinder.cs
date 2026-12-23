@@ -40,7 +40,7 @@ internal sealed class ConnectionSecretBinder(
         ArgumentException.ThrowIfNullOrWhiteSpace(authMethodId);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretRef);
 
-        var formatted = await ResolveAndFormatSecretAsync(brain, connectorId, secretRef, formatValue, ct).ConfigureAwait(false);
+        var formatted = await ResolveAndFormatSecretAsync(connectorId, secretRef, formatValue, ct).ConfigureAwait(false);
         var fullKey = ResolveConnectionKey(brain.Value, connectorId, connectionKey);
         var view = useGrant
             ? await neurons.ConnectionInbound(fullKey).AcceptGrant(new OAuthGrant(authMethodId, formatted, null, null, scopes ?? string.Empty, target, responseJson)).ConfigureAwait(false)
@@ -49,7 +49,7 @@ internal sealed class ConnectionSecretBinder(
     }
 
     private async Task<string> ResolveAndFormatSecretAsync(
-        BrainId brain, string connectorId, string secretRef, Func<string, string>? formatValue, CancellationToken ct)
+        string connectorId, string secretRef, Func<string, string>? formatValue, CancellationToken ct)
     {
         if (vault is null) { throw new InvalidOperationException("Secret vault is unavailable."); }
 

@@ -1,3 +1,4 @@
+using IntoChat.Apps.Settings;
 using IntoChat.Invocation;
 using IntoChat.UI;
 
@@ -84,17 +85,12 @@ public sealed class AppManifestDigestFacts
     public void CompiledAppsUsesScreenComponentManifestAsBase()
     {
         System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(
-            typeof(FigCraftStudioScreen).Assembly.ManifestModule.ModuleHandle);
+            typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
 
-        var compiled = CompiledApps.Of(typeof(FigCraftStudioScreen).Assembly);
-        var studio = compiled.Single(static c => c.Bundle.Name == "figcraft");
+        var compiled = CompiledApps.Of(typeof(SettingsApp).Assembly);
+        var settings = compiled.Single(static c => c.Bundle.Name == "settings");
 
-        Assert.Equal("FigCraft", studio.Bundle.Manifest.Title);
-        Assert.Equal("artcraft:figcraft", studio.Bundle.Manifest.Icon);
-        Assert.Equal("Studio", studio.Bundle.Manifest.Category);
-        Assert.Null(studio.Bundle.Manifest.Dock);
-        Assert.Equal(AppLaunch.Maximized, studio.Bundle.Manifest.Launch);
-        Assert.True(studio.Bundle.Manifest.Studio);
-        Assert.NotEmpty(studio.Bundle.Manifest.Operations);
+        Assert.Equal("Settings", settings.Bundle.Manifest.Title);
+        Assert.NotEmpty(settings.Bundle.Manifest.Operations);
     }
 }

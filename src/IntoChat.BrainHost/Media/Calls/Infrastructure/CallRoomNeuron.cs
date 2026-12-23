@@ -199,7 +199,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
     private Task RequireAsync(CallRoomSnapshot? snapshot, CallAct act, string? inviteCode, CancellationToken ct)
         => Authority.RequireAsync(snapshot, Id.Brain, Context.Caller, act, inviteCode, ct);
 
-    private bool IsHostBrainCaller() => Context.Caller is null || Context.Caller.Brain == Id.Brain;
+    private bool IsHostBrainCaller() => Context.Caller is { } caller && caller.Brain == Id.Brain;
 
     private IDisposable? OwnModule()
         => _services?.GetService<CallerAuthority>() is { } edge ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain)) : null;

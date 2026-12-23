@@ -22,7 +22,7 @@ internal sealed partial class OperationTool
 
     private async Task<string?> TryPrepareStudioWindowAsync(BrainId brain, Dictionary<string, object?> payload, CancellationToken ct)
     {
-        var shortApp = _componentId.Value.StartsWith("app.", StringComparison.OrdinalIgnoreCase) ? _componentId.Value[4..] : _componentId.Value;
+        var shortApp = _appId.StartsWith("app.", StringComparison.OrdinalIgnoreCase) ? _appId[4..] : _appId;
         if (!ArtCraftCatalog.IsArtCraftApp(shortApp)) { return null; }
         var doc = payload.TryGetValue("doc", out var d) ? d?.ToString()
             : payload.TryGetValue("document", out d) ? d?.ToString()

@@ -232,7 +232,13 @@ public sealed class PresenceProofAndEdgeAuthFacts
 
         var untrustedAppCaller = edge.App("untrusted-app", new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin), owner);
         var gate = new AccessGate(new Ambient(untrustedAppCaller), store);
-        var descriptor = new IntoChat.Invocation.CallDescriptor(typeof(IVaultProbe), typeof(IVaultProbe).GetMethod(nameof(IVaultProbe.Resolve))!, OperationAccess.Owner, ReadOnly: false, PersonOnly: false);
+        var method = typeof(IVaultProbe).GetMethod(nameof(IVaultProbe.Resolve))!;
+        var descriptor = new IntoChat.Kernel.CallDescriptor(method.Name, method.GetParameters().Length, method.ReturnType, (_, _) => Task.FromResult<object?>(null))
+        {
+            Contract = typeof(IVaultProbe),
+            Method = method,
+            Access = OperationAccess.Owner,
+        };
 
         var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gate.Admit(
             new DigitalBrain.NeuronId(owner, "identity.vault", "main"),

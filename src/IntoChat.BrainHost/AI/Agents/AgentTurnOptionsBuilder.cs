@@ -1,4 +1,3 @@
-using IntoChat.Access;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
@@ -81,9 +80,7 @@ internal static class AgentTurnOptionsBuilder
         TurnPlan effectivePlan,
         ResolvedModel resolved,
         ChatOptions options,
-        List<AITool> additionalTools,
-        CallerAuthority? edge,
-        ILogger logger)
+        List<AITool> additionalTools)
     {
         var isLocal = IsLocalProvider(resolved.Provider);
         var inputText = string.Join(" ", effectivePlan.Input.Content.OfType<AiText>().Select(static part => part.Text));
@@ -95,7 +92,7 @@ internal static class AgentTurnOptionsBuilder
         var addedDynamic = TryMountToolsSearch(toolSurface, options, additionalTools, cap);
         if (addedDynamic && toolSurface.ActiveTools.Count > cap)
         {
-            ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.Conversation, effectivePlan.FastPath, preferred, cap);
+            ToolBelt.EnforceCap(toolSurface.ActiveTools, effectivePlan.FastPath, preferred, cap);
         }
 
         options.Tools = [.. toolSurface.ActiveTools];

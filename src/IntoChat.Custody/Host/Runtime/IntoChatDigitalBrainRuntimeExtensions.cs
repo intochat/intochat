@@ -47,6 +47,7 @@ public static class IntoChatDigitalBrainRuntimeExtensions
         services.AddHostCapabilitiesAndCallerPropagation();
         services.TryAddSingleton<InMemoryNeuronStateStore>();
         services.TryAddSingleton<InMemoryNeuronRuntime>();
+        services.TryAddSingleton<HostWireRegistry>();
         services.TryAddSingleton<IOptions<BrainOptions>>(
             Options.Create(new BrainOptions { Learning = new LearningOptions { EnableCausalShortcuts = true } }));
         services.TryAddSingleton<INeuronTurnDispatcher>(static _ =>
@@ -103,9 +104,10 @@ public static class IntoChatDigitalBrainRuntimeExtensions
             var codec = sp.GetService<OrleansJsonCodec>();
             var signalStream = sp.GetService<ISignalStream>();
             var heldSynapses = sp.GetService<IntoChat.Kernel.IHeldSynapses>();
+            var wireRegistry = sp.GetService<HostWireRegistry>();
             if (grainFactory is not null && codec is not null)
             {
-                return new OrleansDigitalBrainNeuronInvoker(grainFactory, codec, signalStream, heldSynapses);
+                return new OrleansDigitalBrainNeuronInvoker(grainFactory, codec, signalStream, heldSynapses, wireRegistry);
             }
 
             var catalog = sp.GetRequiredService<OsNeuronTypeCatalog>();

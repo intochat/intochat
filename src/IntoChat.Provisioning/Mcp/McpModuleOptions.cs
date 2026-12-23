@@ -18,7 +18,6 @@ public sealed class McpServerOptions
 
 public sealed partial class McpModuleOptions : IModuleOptions
 {
-    [Setting]
     public Dictionary<string, McpServerOptions> Servers { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
         ["microsoft-learn"] = new() { Url = "https://learn.microsoft.com/api/mcp", Title = "Microsoft Learn" },

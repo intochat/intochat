@@ -54,7 +54,9 @@ Widget renderStepperView(StepperViewNode node, NodeContext ctx) {
                         isActive: step.id == activeId,
                         colors: c,
                         onTap: enabled && step.id != activeId
-                            ? () => ctx.act('.', 'control.select', {'id': step.id})
+                            ? () => ctx.act('.', 'control.select', {
+                                'id': step.id,
+                              })
                             : null,
                       ),
                       if (index < props.steps.length - 1)

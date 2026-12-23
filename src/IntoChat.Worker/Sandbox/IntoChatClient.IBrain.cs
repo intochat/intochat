@@ -165,7 +165,7 @@ public sealed partial class IntoChatClient
     private static NeuronId? ParseOptionalNeuronId(string? value)
         => !string.IsNullOrWhiteSpace(value) && NeuronId.TryParse(value, out var parsed) ? parsed : null;
 
-    private static bool TryDecodeImpulse(SandboxImpulseWire wire, out Impulse<Signal> impulse)
+    private bool TryDecodeImpulse(SandboxImpulseWire wire, out Impulse<Signal> impulse)
     {
         impulse = default;
         var type = ResolveSignalTypeByName(wire.SignalName);
@@ -178,11 +178,11 @@ public sealed partial class IntoChatClient
         return true;
     }
 
-    private static Type? ResolveSignalTypeByName(string signalName)
+    private Type? ResolveSignalTypeByName(string signalName)
     {
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (assembly.IsDynamic || assembly.IsCollectible) { continue; }
+            if (assembly.IsDynamic || (assembly.IsCollectible && assembly != ScriptAssembly)) { continue; }
             Type[] types;
             try { types = assembly.GetTypes(); }
             catch (ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }

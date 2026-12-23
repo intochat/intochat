@@ -42,21 +42,6 @@ public partial class InMemoryStorage : IStorage
 
     public ItemId Trash => _trash.Id;
 
-    public void Seed(StorageSeed seed)
-    {
-        ArgumentNullException.ThrowIfNull(seed);
-        lock (_gate)
-        {
-            foreach (var entry in seed.Entries)
-            {
-                var parts = entry.Path.Split('/');
-                var parent = _root;
-                foreach (var part in parts[..^1]) { parent = parent.Children.Single(child => child.Name == part); }
-                _ = NewNode(parts[^1], entry.Kind, parent, entry.Kind == ItemKind.File ? entry.Bytes.ToArray() : null);
-            }
-        }
-    }
-
     public ItemId AddFolder(ItemId parent, string name)
     {
         lock (_gate) { return NewNode(name, ItemKind.Folder, Folder(parent), null).Id; }

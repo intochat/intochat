@@ -17,8 +17,6 @@ internal static class AgentTurnMemoryLoader
         ILogger logger,
         CancellationToken ct)
     {
-        using var recallSpan = MemoryTelemetry.Source.StartActivity("memory.turn.preload");
-        recallSpan?.SetTag("brain.id", brainId.Value);
         if (context.ClassOf(IBrainMemory.NeuronType) is null)
         {
             return string.Empty;
@@ -29,8 +27,6 @@ internal static class AgentTurnMemoryLoader
         {
             var unified = await brain.Get<IBrainMemory>(IBrainMemory.DefaultKey)
                 .AssembleTurnPack(userMessage, activeScope: activeScope, limit: 8, ct: ct).WaitAsync(ct).ConfigureAwait(false);
-            recallSpan?.SetTag("memory.recall_lines", unified.RecalledLines.Length);
-            recallSpan?.SetTag("memory.owner_rules", unified.StandingRules.Length);
             await TryWriteRecallContextAsync(brain, context, brainId, explicitRecallContextKey, unified.RecalledLines, logger, ct).ConfigureAwait(false);
             return unified.FormattedInstructionsBlock;
         }

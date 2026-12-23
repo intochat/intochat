@@ -30,7 +30,7 @@ public sealed class HostBrainCallRoomSiloFacts
         var owner = os.Person("owner");
         var friend = os.Person("bob");
         var stranger = os.Person("eve");
-        await owner.Befriend(friend, Ct);
+        await owner.BefriendAsync(friend, Ct);
 
         var proxies = new RuntimeNeuronProxies(os.Runtime);
         var callers = os.Runtime.Services.GetRequiredService<ICallerAmbient>();

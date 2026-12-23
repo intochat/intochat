@@ -6,16 +6,18 @@ namespace IntoChat.Modules.AI.Memory;
 
 [Neuron(IBrainMemory.NeuronType), StatelessNeuron]
 internal sealed class BrainMemoryNeuron(
-    IMemoryStore store,
+    IMemoryStore? store = null,
     IMemoryEmbedder? embedder = null) : Neuron, IBrainMemory
 {
+    private readonly IMemoryStore _store = store ?? new IntoChat.Persistence.Memory.InMemoryMemoryStore();
+
     public async Task<BrainMemoryHit[]> SearchMemory(
         string query, string? person = null, string? fromIso = null, string? toIso = null, int limit = 8, CancellationToken ct = default)
     {
         _ = RequireSameBrain();
         var bounded = Math.Clamp(limit, 1, 24);
         var embedding = await TryEmbedAsync(query, ct);
-        var results = await store.SearchAsync(new MemorySearchQuery(
+        var results = await _store.SearchAsync(new MemorySearchQuery(
             BrainId: Id.Brain.Value,
             Text: query ?? string.Empty,
             AllowedScopes: ResolveAllowedScopes(),
@@ -38,7 +40,7 @@ internal sealed class BrainMemoryNeuron(
     {
         _ = RequireSameBrain();
         if (string.IsNullOrWhiteSpace(memoryIdOrRef)) { return null; }
-        var item = await store.GetAsync(Id.Brain.Value, memoryIdOrRef.Trim(), ResolveAllowedScopes(), ct);
+        var item = await _store.GetAsync(Id.Brain.Value, memoryIdOrRef.Trim(), ResolveAllowedScopes(), ct);
         return item is null
             ? null
             : new BrainMemoryDetail(item.Id, item.Kind.ToString().ToLowerInvariant(), item.Title, item.Content, [], []);
@@ -67,7 +69,7 @@ internal sealed class BrainMemoryNeuron(
             OccurredAt: Context.Time.GetUtcNow(),
             Embedding: embedding);
 
-        return await store.UpsertAsync(item, ct);
+        return await _store.UpsertAsync(item, ct);
     }
 
     public Task<bool> ForgetMemory(string memoryIdOrItemId, CancellationToken ct = default)
@@ -75,7 +77,7 @@ internal sealed class BrainMemoryNeuron(
         _ = RequireSameBrain();
         return string.IsNullOrWhiteSpace(memoryIdOrItemId)
             ? Task.FromResult(false)
-            : store.DeleteAsync(Id.Brain.Value, memoryIdOrItemId.Trim(), ct);
+            : _store.DeleteAsync(Id.Brain.Value, memoryIdOrItemId.Trim(), ct);
     }
 
     public async Task<string> UpsertWorkingNote(string slice = "scratchpad", string? content = null, CancellationToken ct = default)
@@ -84,13 +86,13 @@ internal sealed class BrainMemoryNeuron(
         var noteId = $"note:{(string.IsNullOrWhiteSpace(slice) ? "scratchpad" : slice.Trim().ToLowerInvariant())}";
         if (content is null)
         {
-            var existing = await store.GetAsync(Id.Brain.Value, noteId, ResolveAllowedScopes(), ct);
+            var existing = await _store.GetAsync(Id.Brain.Value, noteId, ResolveAllowedScopes(), ct);
             return existing?.Content ?? string.Empty;
         }
 
         var trimmed = content.Trim();
         var embedding = await TryEmbedAsync(trimmed, ct);
-        _ = await store.UpsertAsync(new MemoryItem(
+        _ = await _store.UpsertAsync(new MemoryItem(
             Id: noteId,
             BrainId: Id.Brain.Value,
             ScopeId: ActiveScopeKey(),
@@ -112,16 +114,16 @@ internal sealed class BrainMemoryNeuron(
         var hits = await SearchMemory(needle, person: needle, limit: 8, ct: ct);
         if (hits.Length == 0) { return null; }
 
-        var mentions = hits.Select(static h => new PersonMention(h.Id, h.Title, h.OccurredAt, h.Snippet)).ToArray();
-        return new PersonBriefResult(needle, null, null, [], mentions);
+        var recent = hits.Select(static h => $"{h.Title}: {h.Snippet}").ToArray();
+        return new PersonBriefResult(needle, null, null, hits.Length, recent, []);
     }
 
     public async Task<BrainMemoryTurnPack> AssembleTurnPack(string query, string? activeScope = "owner", int limit = 8, CancellationToken ct = default)
     {
         _ = RequireSameBrain();
         var scopes = ResolveAllowedScopes(activeScope);
-        var rules = await store.ListByKindAsync(Id.Brain.Value, scopes, MemoryKind.Rule, 12, ct);
-        var prefs = await store.ListByKindAsync(Id.Brain.Value, scopes, MemoryKind.Preference, 12, ct);
+        var rules = await _store.ListByKindAsync(Id.Brain.Value, scopes, MemoryKind.Rule, 12, ct);
+        var prefs = await _store.ListByKindAsync(Id.Brain.Value, scopes, MemoryKind.Preference, 12, ct);
         var hits = string.IsNullOrWhiteSpace(query) ? [] : await SearchMemory(query, limit: Math.Clamp(limit, 1, 20), ct: ct);
 
         var standingRules = rules.Select(static r => $"{r.Title}: {r.Content}").ToArray();
@@ -142,7 +144,7 @@ internal sealed class BrainMemoryNeuron(
         var scope = NormalizeScope(memoryScopeKey ?? squadScopeKey ?? "owner");
         var embedding = await TryEmbedAsync(summary, ct);
         var id = string.IsNullOrWhiteSpace(runId) ? Guid.NewGuid().ToString("N") : $"turn:{conversationId}:{runId}";
-        _ = await store.UpsertAsync(new MemoryItem(
+        _ = await _store.UpsertAsync(new MemoryItem(
             Id: id,
             BrainId: Id.Brain.Value,
             ScopeId: scope,
@@ -167,7 +169,14 @@ internal sealed class BrainMemoryNeuron(
 
     private string[] ResolveAllowedScopes(string? requested = null)
     {
-        var primary = NormalizeScope(requested ?? ActiveScopeKey());
+        var active = ActiveScopeKey();
+        if (string.Equals(active, "owner", StringComparison.OrdinalIgnoreCase)
+            && (requested is null || string.Equals(NormalizeScope(requested), "owner", StringComparison.OrdinalIgnoreCase)))
+        {
+            return [];
+        }
+
+        var primary = NormalizeScope(requested ?? active);
         return string.Equals(primary, "owner", StringComparison.OrdinalIgnoreCase)
             ? ["owner"]
             : ["owner", primary];

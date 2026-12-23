@@ -10,7 +10,7 @@ public static class CanonicalScreenTools
     public const string ActName = "screen_act";
 
     public const string ComposeDescription =
-        "Create, fork, and immediately open a live interactive app, calculator, widget, or screen from a ComposedViewSpec JSON or compact <a2ui>...</a2ui> Express DSL (Control/*, Data/*, Display/* nodes + actions).";
+        "Create, update, and immediately open a live IntoChat app (AppNeuron + ViewNeuron + reactive DigitalBrain INeuron/Signal script compiled via IntoChat.Worker and rendered by IntoChat.UI).";
 
     public const string ListDescription =
         "List all open and available screens (built-in apps, dynamic screens, runtime units) with pending approval counts.";

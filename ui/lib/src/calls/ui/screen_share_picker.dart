@@ -82,55 +82,63 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? Center(child: Text(_error!, style: UiType.textStyle(13, color: c.error)))
-                : GridView.builder(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                      childAspectRatio: 16 / 11,
-                    ),
-                    itemCount: _sources.length,
-                    itemBuilder: (_, i) {
-                      final s = _sources[i];
-                      final picked = s.id == _selected?.id;
-                      return InkWell(
-                        onTap: () => setState(() => _selected = s),
+            ? Center(
+                child: Text(
+                  _error!,
+                  style: UiType.textStyle(13, color: c.error),
+                ),
+              )
+            : GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 16 / 11,
+                ),
+                itemCount: _sources.length,
+                itemBuilder: (_, i) {
+                  final s = _sources[i];
+                  final picked = s.id == _selected?.id;
+                  return InkWell(
+                    onTap: () => setState(() => _selected = s),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: c.surfaceCard,
                         borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: c.surfaceCard,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: picked ? c.accent : c.borderHairline,
-                              width: picked ? 2 : 1,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: s.thumbnail != null
-                                    ? ClipRRect(
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: Image.memory(s.thumbnail!, fit: BoxFit.cover),
-                                      )
-                                    : Icon(LucideIcons.monitor, color: c.textMuted),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                s.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: UiType.textStyle(12, color: c.textBody),
-                              ),
-                            ],
-                          ),
+                        border: Border.all(
+                          color: picked ? c.accent : c.borderHairline,
+                          width: picked ? 2 : 1,
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: s.thumbnail != null
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Image.memory(
+                                      s.thumbnail!,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  )
+                                : Icon(LucideIcons.monitor, color: c.textMuted),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            s.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.textStyle(12, color: c.textBody),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
       ),
       actions: [
         Row(
@@ -151,12 +159,12 @@ class _ScreenSharePickerDialogState extends State<ScreenSharePickerDialog> {
           onPressed: _selected == null
               ? null
               : () => Navigator.of(context).pop(
-                    ScreenShareSelection(
-                      sourceId: _selected!.id,
-                      sourceName: _selected!.name,
-                      captureAudio: _captureAudio,
-                    ),
+                  ScreenShareSelection(
+                    sourceId: _selected!.id,
+                    sourceName: _selected!.name,
+                    captureAudio: _captureAudio,
                   ),
+                ),
           child: const Text('Share'),
         ),
       ],

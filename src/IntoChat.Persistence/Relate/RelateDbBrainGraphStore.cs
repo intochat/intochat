@@ -4,10 +4,21 @@ using IntoChat.State;
 
 namespace IntoChat.Modules.Infrastructure.Storage;
 
-public sealed class RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphStore? fallback = null) : IBrainGraphStore
+public sealed class RelateDbBrainGraphStore : IBrainGraphStore
 {
-    private readonly IRelateGraphs _graphs = graphs ?? throw new ArgumentNullException(nameof(graphs));
-    private readonly IBrainGraphStore? _fallback = fallback;
+    private readonly IRelateGraphs _graphs;
+    private readonly IBrainGraphStore? _fallback;
+
+    public RelateDbBrainGraphStore(IRelateGraphs graphs)
+        : this(graphs, fallback: null)
+    {
+    }
+
+    internal RelateDbBrainGraphStore(IRelateGraphs graphs, IBrainGraphStore? fallback)
+    {
+        _graphs = graphs ?? throw new ArgumentNullException(nameof(graphs));
+        _fallback = fallback;
+    }
 
     public async ValueTask UpsertGraphBatchAsync(
         BrainId brain,

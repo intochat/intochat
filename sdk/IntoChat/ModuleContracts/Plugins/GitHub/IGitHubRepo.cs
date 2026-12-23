@@ -25,7 +25,7 @@ public interface IGitHubRepo
     Task PushBranch(string branch, string expectedCommitSha, CancellationToken ct = default);
 }
 
-[IntoChat.Access.Internal, DefaultNeuronType("github.repo")]
+[Internal, NeuronAlias("github.repo.sync"), DefaultNeuronType("github.repo")]
 public interface IGitHubRepoSync
 {
     [Orleans.Concurrency.OneWay]

@@ -10,12 +10,12 @@ public static class ShellHostingExtensions
     public static IntoChatOSModuleBuilder<FlutterModuleHosting> RunDesktopApp(
         this IntoChatOSModuleBuilder<FlutterModuleHosting> module,
         Action<FlutterHostOptions>? configure = null)
-        => ConfigureFlutterHost(module, FlutterHostKind.Window, configure);
+        => ConfigureFlutterHost(module, isWeb: false, configure);
 
     public static IntoChatOSModuleBuilder<FlutterModuleHosting> RunWebApp(
         this IntoChatOSModuleBuilder<FlutterModuleHosting> module,
         Action<FlutterHostOptions>? configure = null)
-        => ConfigureFlutterHost(module, FlutterHostKind.Web, configure);
+        => ConfigureFlutterHost(module, isWeb: true, configure);
 
     public static IntoChatOSBuilder WithShellFront(this IntoChatOSBuilder brain, IResourceBuilder<IResourceWithEndpoints> front)
     {
@@ -44,20 +44,20 @@ public static class ShellHostingExtensions
 
     private static IntoChatOSModuleBuilder<FlutterModuleHosting> ConfigureFlutterHost(
         IntoChatOSModuleBuilder<FlutterModuleHosting> module,
-        FlutterHostKind kind,
+        bool isWeb,
         Action<FlutterHostOptions>? configure)
     {
         ArgumentNullException.ThrowIfNull(module);
         var options = new FlutterHostOptions();
-        if (kind == FlutterHostKind.Web)
+        if (isWeb)
         {
             options.DeviceTarget = ShellNames.DefaultWebDeviceTarget;
         }
 
         FlutterHostOptions.Overlay(options, module.IntoChatOSBuilder.ApplicationBuilder.Configuration);
-        options.Kind = kind;
+        options.Web = isWeb;
         configure?.Invoke(options);
-        module.GetOrAddProjection(static brain => new ShellHostingState(brain)).EnsureFlutterHost(kind, options);
+        module.GetOrAddProjection(static brain => new ShellHostingState(brain)).EnsureFlutterHost(isWeb, options);
         return module;
     }
 }

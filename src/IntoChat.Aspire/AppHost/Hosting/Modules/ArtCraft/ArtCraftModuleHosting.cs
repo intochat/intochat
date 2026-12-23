@@ -1,8 +1,18 @@
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Options;
 using IntoChat.Aspire.Hosting;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Modules.ArtCraft.Aspire.Hosting;
+
+internal sealed class ArtCraftHostingOptions
+{
+    public bool Host { get; set; }
+    public string? BaseUrl { get; set; }
+    public string? ImageRegistry { get; set; }
+    public string? ImageTag { get; set; }
+    public bool ExplicitStartAll { get; set; }
+}
 
 public sealed class ArtCraftModuleHosting : ModuleHosting<IntoChat.Provisioning.ProvisioningModule>
 {
@@ -17,7 +27,8 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<IntoChat.Provisioning.
     {
         ArgumentNullException.ThrowIfNull(brain);
         var moduleConfig = brain.GetModuleConfiguration(ModuleName);
-        var options = moduleConfig.GetModuleOptions<ArtCraftModuleOptions>(ModuleName);
+        var options = new ArtCraftHostingOptions();
+        moduleConfig.GetSection(ModuleConfiguration.ModuleOptionsSection(ModuleName)).Bind(options);
         if (!options.Host
             || !string.IsNullOrWhiteSpace(options.BaseUrl)
             || string.Equals(moduleConfig["UseContainer"], "false", StringComparison.OrdinalIgnoreCase))
@@ -41,7 +52,7 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<IntoChat.Provisioning.
     {
         if (RepositoryRoot.Find() is { } repoRoot)
         {
-            var inRepo = Path.Combine(repoRoot, "src", "IntoChat.AppHost", "Hosting", "Modules", "ArtCraft", "docker");
+            var inRepo = Path.Combine(repoRoot, "src", "IntoChat.Aspire", "AppHost", "Hosting", "Modules", "ArtCraft", "docker");
             if (Directory.Exists(inRepo))
             {
                 return inRepo;
@@ -54,7 +65,7 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<IntoChat.Provisioning.
             : Path.GetFullPath(Path.Combine(appHostDirectory, "Hosting", "Modules", "ArtCraft", "docker"));
     }
 
-    private static void ConfigureMountAndStartup(IntoChatOSBuilder brain, ArtCraftModuleOptions options, IResourceBuilder<ContainerResource> mcp)
+    private static void ConfigureMountAndStartup(IntoChatOSBuilder brain, ArtCraftHostingOptions options, IResourceBuilder<ContainerResource> mcp)
     {
         if (brain.Profile is { } profile && !string.IsNullOrWhiteSpace(profile.Home))
         {
@@ -73,7 +84,7 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<IntoChat.Provisioning.
         }
     }
 
-    private static IResourceBuilder<ContainerResource> CreateContainer(IntoChatOSBuilder brain, ArtCraftModuleOptions options, string name)
+    private static IResourceBuilder<ContainerResource> CreateContainer(IntoChatOSBuilder brain, ArtCraftHostingOptions options, string name)
     {
         if (string.IsNullOrWhiteSpace(options.ImageRegistry))
         {
@@ -90,7 +101,7 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<IntoChat.Provisioning.
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
         {
             var optionsPrefix = ModuleConfiguration.ModuleOptionsSection(new ModuleId(ModuleName));
-            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(optionsPrefix, nameof(ArtCraftModuleOptions.BaseUrl)), mcp.GetEndpoint("mcp"));
+            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(optionsPrefix, nameof(ArtCraftHostingOptions.BaseUrl)), mcp.GetEndpoint("mcp"));
         }
     }
 }

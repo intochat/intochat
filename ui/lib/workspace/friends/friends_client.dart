@@ -29,8 +29,10 @@ final class BrainFriendsClient implements FriendsClient {
 
   final BrainSessionController session;
 
-  Future<Map<String, dynamic>?> _call(String method, [List<Object?> args = const []]) =>
-      session.callNeuron(neuronContract, neuronKey, method, args);
+  Future<Map<String, dynamic>?> _call(
+    String method, [
+    List<Object?> args = const [],
+  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
 
   Future<void> _callVoid(String method, [List<Object?> args = const []]) =>
       _call(method, args).then((_) {});
@@ -105,7 +107,9 @@ final class BrainFriendsClient implements FriendsClient {
   @override
   Future<FriendEntryDto> acceptFriendRequest(String requestId) async =>
       FriendEntryDto.fromJson(
-        unwrapJsonPayload(await _call('AcceptFriendRequest', [requestId.trim()])),
+        unwrapJsonPayload(
+          await _call('AcceptFriendRequest', [requestId.trim()]),
+        ),
       );
 
   @override

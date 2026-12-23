@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
 using IntoChat.Testing;
+using IntoChat.Apps.Gallery;
 using IntoChat.Apps.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,8 +22,8 @@ public sealed class CloudCatalogIsolationFacts
         var tiles = await List(Guest, Edge.Guest(Guest, Guest, new BrainId(Guest)), new() { ["IntoChatOS:DeveloperMode"] = "true" });
 
         Assert.DoesNotContain(tiles, tile => Hidden.Contains(tile.Id));
-        Assert.Contains(tiles, tile => tile.Id == "figcraft");
-        Assert.Contains(tiles, tile => tile.Id == "gridcraft");
+        Assert.Contains(tiles, tile => tile.Id == "media");
+        Assert.Contains(tiles, tile => tile.Id == "linear");
     }
 
     [Fact]
@@ -31,8 +32,8 @@ public sealed class CloudCatalogIsolationFacts
         var tiles = await List("alice", Edge.Person("alice", "alice", new BrainId("alice")), new() { ["IntoChatOS:Topology"] = "cloud" });
 
         Assert.DoesNotContain(tiles, tile => Hidden.Contains(tile.Id));
-        Assert.Contains(tiles, tile => tile.Id == "figcraft");
-        Assert.Contains(tiles, tile => tile.Id == "gridcraft");
+        Assert.Contains(tiles, tile => tile.Id == "media");
+        Assert.Contains(tiles, tile => tile.Id == "linear");
     }
 
     [Fact]
@@ -87,13 +88,12 @@ public sealed class CloudCatalogIsolationFacts
     {
         using var entered = Edge.Enter(caller);
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(FigCraftStudioScreen).Assembly.ManifestModule.ModuleHandle);
-        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Studios.StudiosModule).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(GalleryApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.ManifestModule.ModuleHandle);
 
         var sp = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(SettingsApp).Assembly, typeof(FigCraftStudioScreen).Assembly, typeof(IntoChat.Studios.StudiosModule).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(IntoChat.Modules.Apps.WorkspaceModule).Assembly, typeof(SettingsApp).Assembly, typeof(GalleryApp).Assembly]))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .BuildServiceProvider();
         await using var os = TestHost.Local(o => o.Services = sp);

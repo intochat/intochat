@@ -122,7 +122,9 @@ class _UiVoiceInputState extends State<UiVoiceInput>
           button: true,
           label: widget.label ?? (recording ? 'Stop recording' : 'Voice input'),
           child: NakedButton(
-            onPressed: widget.enabled && !busy ? () => unawaited(_toggle()) : null,
+            onPressed: widget.enabled && !busy
+                ? () => unawaited(_toggle())
+                : null,
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Icon(

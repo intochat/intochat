@@ -1,6 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using IntoChat.Access;
+using IntoChat.Contracts;
 using IntoChat.Host.Brains;
+using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
 using IntoChat.Operations;
@@ -14,8 +18,11 @@ public sealed class OsKernel(
     ICallerAmbient? callers = null,
     CallerAuthority? edge = null,
     IOperationsQuery? operationsQuery = null,
-    IOperations? operations = null) : IKernel
+    IOperations? operations = null,
+    IContractAssemblySource? contractAssemblies = null) : IKernel
 {
+    private readonly Lazy<HashSet<string>> _restrictedTypes = new(() => CollectRestrictedNeuronTypes(contractAssemblies));
+
     public static OsKernel For(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -25,7 +32,8 @@ public sealed class OsKernel(
             services.GetService<ICallerAmbient>(),
             services.GetService<CallerAuthority>(),
             services.GetService<IOperationsQuery>(),
-            services.GetService<IOperations>());
+            services.GetService<IOperations>(),
+            services.GetService<IContractAssemblySource>());
     }
 
     public IAsyncEnumerable<BrainInstance> Instances<T>(CancellationToken cancellationToken = default) where T : class
@@ -37,7 +45,8 @@ public sealed class OsKernel(
     public async IAsyncEnumerable<BrainInstance> InstancesIn(string brain, string? type, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
-        string[] types = type is null ? await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken) : [type];
+        RequireCallerBrainIfPresent(brain);
+        var types = type is null ? await grains.GetGrain<IInstanceTypes>(brain).List().WaitAsync(cancellationToken) : [type];
         foreach (var each in types)
         {
             foreach (var instance in await grains.GetGrain<IInstanceDirectory>($"{brain}/{each}").List().WaitAsync(cancellationToken))
@@ -88,25 +97,109 @@ public sealed class OsKernel(
 
     public async Task<System.Text.Json.JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default)
     {
+        var caller = IntoChat.Host.Runtime.OrleansCallerAmbient.Instance.Current
+            ?? callers?.Current
+            ?? throw new UnauthorizedAccessException("Reading neuron state requires an authenticated caller.");
+        if (caller.Actor is not Actor.Kernel)
+        {
+            if (caller.IsApp || caller.Actor is Actor.Agent)
+            {
+                throw new UnauthorizedAccessException($"Reading state of '{id}' requires a direct person or kernel caller.");
+            }
+
+            if (!string.Equals(caller.Brain.Value, id.Brain.Value, StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException($"'{id}' is not in the caller's brain.");
+            }
+
+            if (_restrictedTypes.Value.Contains(id.Type))
+            {
+                throw new UnauthorizedAccessException($"Reading state of internal or secret neuron '{id}' is not permitted.");
+            }
+        }
         var stateGrain = grains.GetGrain<IntoChat.Host.Persistence.INeuronPersistentStateGrain>(id.ToString());
         var envelope = await stateGrain.ReadAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
         return envelope?.JsonPayload is { Length: > 0 } json ? System.Text.Json.JsonElement.Parse(json) : null;
     }
 
     public Task<Feature[]> Features(string brain, CancellationToken cancellationToken = default)
-        => TypeTable(brain).Features().WaitAsync(cancellationToken);
+    {
+        RequireCallerBrainIfPresent(brain);
+        return TypeTable(brain).Features().WaitAsync(cancellationToken);
+    }
 
     public Task LoadFeature(string brain, Feature feature, BrainType[] types, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(feature);
         ArgumentNullException.ThrowIfNull(types);
+        RequireCallerBrainIfPresent(brain, rejectApps: true);
         return TypeTable(brain).Load(feature, types).WaitAsync(cancellationToken);
     }
 
     public Task UnloadFeature(string brain, string name, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        RequireCallerBrainIfPresent(brain, rejectApps: true);
         return TypeTable(brain).Unload(name).WaitAsync(cancellationToken);
+    }
+
+    private void RequireCallerBrainIfPresent(string brain, bool rejectApps = false)
+    {
+        var caller = IntoChat.Host.Runtime.OrleansCallerAmbient.Instance.Current ?? callers?.Current;
+        if (caller is null || caller.Actor is Actor.Kernel)
+        {
+            return;
+        }
+
+        if (rejectApps && caller.IsApp)
+        {
+            throw new UnauthorizedAccessException($"App caller cannot manage features of '{brain}'.");
+        }
+
+        if (!string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException($"'{brain}' is not the caller's brain.");
+        }
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract assemblies are preserved by AotPreservationGenerator and module registrations.")]
+    private static HashSet<string> CollectRestrictedNeuronTypes(IContractAssemblySource? source)
+    {
+        var restricted = new HashSet<string>(StringComparer.Ordinal) { "identity.vault" };
+        IEnumerable<Assembly> assemblies = source is not null
+            ? [typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly, .. source.ContractAssemblies()]
+            : [typeof(IBrainLifecycle).Assembly, typeof(OsKernel).Assembly];
+        foreach (var assembly in assemblies.Distinct())
+        {
+            Type[] types;
+            try { types = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex) { types = [.. ex.Types.OfType<Type>()]; }
+            foreach (var type in types)
+            {
+                if (!type.IsDefined(typeof(InternalAttribute), inherit: false)
+                    && !type.IsDefined(typeof(SecretAttribute), inherit: false))
+                {
+                    continue;
+                }
+
+                if (type.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type is { Length: > 0 } dnt)
+                {
+                    restricted.Add(dnt);
+                }
+
+                if (type.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias is { Length: > 0 } alias)
+                {
+                    restricted.Add(alias);
+                }
+
+                if (type.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type is { Length: > 0 } neuron)
+                {
+                    restricted.Add(neuron);
+                }
+            }
+        }
+
+        return restricted;
     }
 
     public async Task CancelFlow(BrainId brain, NeuronId flowId, string? operationId, string reason, CancellationToken cancellationToken = default)

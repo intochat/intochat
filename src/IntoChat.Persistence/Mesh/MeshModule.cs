@@ -16,6 +16,9 @@ public sealed partial class MeshModule
 {
     public const string ManifestName = IMesh.ModuleId;
 
+    public static ModuleDescriptor Descriptor { get; } = ConfigureDescriptor(
+        new(new IntoChat.Modules.Options.ModuleId(ManifestName), typeof(MeshModule), ConfigureServices));
+
     private static ModuleDescriptor ConfigureDescriptor(ModuleDescriptor descriptor)
         => descriptor with
         {
@@ -69,7 +72,7 @@ public sealed partial class MeshModule
             var opts = sp.GetRequiredService<MeshOptions>();
             var trust = sp.GetRequiredService<DynamicMeshTrustStore>();
             var validator = sp.GetRequiredService<PinnedPeerCertificateValidator>();
-            Uri? socksUri = !string.IsNullOrWhiteSpace(opts.Socks5ProxyUri) ? new Uri(opts.Socks5ProxyUri, UriKind.Absolute) : null;
+            var socksUri = !string.IsNullOrWhiteSpace(opts.Socks5ProxyUri) ? new Uri(opts.Socks5ProxyUri, UriKind.Absolute) : null;
             return new MeshPeerOptions(trust.EnsureLocalCertificate(), validator.Validate, socksUri, true, true, opts.Tls13Only);
         });
 

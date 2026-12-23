@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using IntoChat.Testing.Orleans;
 using IntoChat.Testing;
 using IntoChat.Aspire.Hosting;
+using IntoChat.Release.Hosting;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.Configuration;
 using IntoChat.Tests.Support;
@@ -58,7 +59,7 @@ internal sealed class SovereignRollingOperator(
             && staged.TryGetValue("os-b", out var osBBin))
         {
             var dir = Path.GetDirectoryName(osBBin)!;
-            var runtimeConfig = Path.Combine(dir, "IntoChat.Kernel.runtimeconfig.json");
+            var runtimeConfig = Path.Combine(dir, "IntoChat.Runtime.runtimeconfig.json");
             File.WriteAllText(runtimeConfig, "{ corrupt poisoned runtimeconfig");
         }
 
@@ -182,14 +183,14 @@ internal sealed class SovereignYarpKernelCluster : IAsyncDisposable
 
     public static string ResolveKernelBuildDirectory(string repoRoot)
     {
-        var artifactsDir = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", "release");
+        var artifactsDir = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", "release");
         if (Directory.Exists(artifactsDir) && File.Exists(Path.Combine(artifactsDir, StagedKernelStore.KernelAssemblyName)))
         {
             return artifactsDir;
         }
 
         return StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot)
-            ?? throw new DirectoryNotFoundException("Could not resolve IntoChat.Kernel build output directory.");
+            ?? throw new DirectoryNotFoundException("Could not resolve IntoChat.Runtime build output directory.");
     }
 
     public static async Task<McpLoadMetrics> RunContinuousMcpLoadAsync(HttpClient client, int workerCount, CancellationToken ct)

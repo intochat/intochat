@@ -141,7 +141,10 @@ public interface IBrainRelayClientProvider
     IBrainRelayClient? TryGetClient();
 }
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSourceGenerationOptions(
+    JsonSerializerDefaults.Web,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    Converters = [typeof(BrainIdJsonConverter), typeof(NeuronIdJsonConverter)])]
 [JsonSerializable(typeof(BrainStreamFrame))]
 [JsonSerializable(typeof(BrainBlobUploadResult))]
 internal sealed partial class BrainStreamJsonContext : JsonSerializerContext;

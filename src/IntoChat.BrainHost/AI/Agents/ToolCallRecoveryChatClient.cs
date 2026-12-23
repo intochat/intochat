@@ -25,6 +25,7 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
         if (ToolCallRecoveryParser.TryRecover(msg.Text, tools, LogMalformedPseudoToolCallJson, out var calls, out var clean))
         {
             ToolCallRecoveryParser.Apply(msg, calls, clean);
+            resp.FinishReason = ChatFinishReason.ToolCalls;
             return resp;
         }
 
@@ -32,6 +33,10 @@ internal sealed partial class ToolCallRecoveryChatClient(IChatClient inner, ILog
         LogRetryingResponseRecovery();
         var retry = await base.GetResponseAsync([.. messages, msg, ToolCallRecoveryParser.Feedback(tools)], opts, cancellationToken).ConfigureAwait(false);
         ToolCallRecoveryParser.ApplyRetryRecovery(retry, tools, LogMalformedPseudoToolCallJson);
+        if (retry.Messages.LastOrDefault(static m => m.Role == ChatRole.Assistant)?.Contents.OfType<FunctionCallContent>().Any() == true)
+        {
+            retry.FinishReason = ChatFinishReason.ToolCalls;
+        }
         return retry;
     }
 

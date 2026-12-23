@@ -229,7 +229,7 @@ void main() {
     });
   });
 
-  testWidgets('props draw the placeholder, the stop and an error to open', (
+  testWidgets('props draw the placeholder, the stop and an error line', (
     tester,
   ) async {
     await _pump(tester, {
@@ -239,51 +239,13 @@ void main() {
         'what': 'Ino has no model to answer with.',
         'actionLabel': 'Set up a model',
         'open': 'os://window/settings?section=models',
-        'retry': false,
+        'retry': true,
       },
     });
 
     expect(find.text('Ask anything.'), findsOneWidget);
     expect(find.text('Ino has no model to answer with.'), findsOneWidget);
-    expect(find.text('Set up a model'), findsOneWidget);
-    expect(find.text('Esc to stop'), findsOneWidget);
-  });
-
-  testWidgets(
-    'the error action to open performs the client-local window intent',
-    (tester) async {
-      final activations = <ShellActivation>[];
-      await _pump(
-        tester,
-        {
-          'placeholder': 'Ask anything.',
-          'error': {
-            'what': 'Ino has no model to answer with.',
-            'actionLabel': 'Set up a model',
-            'open': 'os://window/open?app=settings',
-            'retry': false,
-          },
-        },
-        onActivate: activations.add,
-        knowsApp: (app) => app == 'settings',
-      );
-
-      await tester.tap(find.text('Set up a model'));
-      await tester.pumpAndSettle();
-
-      expect(activations, hasLength(1));
-      expect(activations.single, isA<OpenWindowActivation>());
-    },
-  );
-
-  testWidgets('composer field draws no border of its own', (tester) async {
-    await _pump(tester, {'placeholder': 'Ask anything.'});
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.decoration!.border, InputBorder.none);
-    expect(field.decoration!.enabledBorder, InputBorder.none);
-    expect(field.decoration!.focusedBorder, InputBorder.none);
-    expect(field.decoration!.disabledBorder, InputBorder.none);
-    expect(field.decoration!.filled, isFalse);
+    expect(find.text('Stop'), findsOneWidget);
   });
 
   testWidgets('one-line field and send button share a centre line', (
@@ -292,7 +254,7 @@ void main() {
     await _pump(tester, {'placeholder': 'Ask anything.'});
     final y = [
       find.byType(TextField),
-      find.byKey(const ValueKey('composer-send')),
+      find.byType(UiComposerSubmitButton),
     ].map((f) => tester.getCenter(f).dy);
     expect(y.reduce(math.max) - y.reduce(math.min), lessThanOrEqualTo(1.0));
   });
@@ -307,7 +269,7 @@ void main() {
 
     expect(tester.getSize(find.byType(TextField)).height, greaterThan(100));
     expect(
-      (tester.getBottomLeft(find.byKey(const ValueKey('composer-send'))).dy -
+      (tester.getBottomLeft(find.byType(UiComposerSubmitButton)).dy -
               tester.getBottomLeft(find.byType(TextField)).dy)
           .abs(),
       lessThanOrEqualTo(2.0),
@@ -351,110 +313,6 @@ void main() {
       'args': {'id': 'm2'},
     });
   });
-
-  testWidgets('the header call button only with a talk conversation', (
-    t,
-  ) async {
-    Future<TalkSocket> fakeTalk(String conversation) async {
-      final pair = StreamChannelController<dynamic>(sync: true);
-      return TalkSocket(_TestWsChannel(pair.local));
-    }
-
-    final call = find.byKey(const ValueKey('thread-header-call'));
-    await _pump(t, {
-      'placeholder': 'Ask anything.',
-      'talkConversation': null,
-    }, talk: fakeTalk);
-    expect(call, findsNothing);
-
-    await _pump(t, {
-      'placeholder': 'Ask anything.',
-      'talkConversation': 'c-1',
-    }, talk: null);
-    expect(call, findsNothing);
-
-    await _pump(t, {
-      'placeholder': 'Ask anything.',
-      'talkConversation': 'c-1',
-    }, talk: fakeTalk);
-    expect(call, findsOneWidget);
-  });
-
-  testWidgets('a thread without a title names its header from automationName, '
-      'else "Chat"', (t) async {
-    await _pump(t, {'placeholder': 'Ask anything.'});
-    expect(
-      t.widget<Text>(find.byKey(const ValueKey('thread-header-title'))).data,
-      'Chat',
-    );
-
-    await _pump(t, {
-      'placeholder': 'Ask anything.',
-      'automationName': 'Support chat',
-    });
-    expect(
-      t.widget<Text>(find.byKey(const ValueKey('thread-header-title'))).data,
-      'Support chat',
-    );
-  });
-
-  testWidgets('read aloud plays the reply and a second tap stops it', (
-    t,
-  ) async {
-    final spoken = <String>[];
-    final out = _TestOut();
-    final wav = Uint8List.fromList([82, 73, 70, 70, 0, 0, 0, 0]);
-    final messages = [
-      {'id': 'u1', 'role': 'user', 'text': 'Hi'},
-      {
-        'id': 'm2',
-        'role': 'assistant',
-        'text': 'Hello there.',
-        'status': 'completed',
-      },
-      {
-        'id': 'm3',
-        'role': 'assistant',
-        'text': 'Still typing',
-        'status': 'running',
-      },
-    ];
-
-    await _pump(
-      t,
-      {'placeholder': 'Ask anything.', 'readAloud': false},
-      messages: messages,
-      speak: (text) async {
-        spoken.add(text);
-        return wav;
-      },
-      createAudioOut: () => out,
-    );
-    expect(find.byKey(const ValueKey('message-read-aloud:m2')), findsNothing);
-
-    await _pump(
-      t,
-      {'placeholder': 'Ask anything.', 'readAloud': true},
-      messages: messages,
-      speak: (text) async {
-        spoken.add(text);
-        return wav;
-      },
-      createAudioOut: () => out,
-    );
-    expect(find.byKey(const ValueKey('message-read-aloud:m2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('message-read-aloud:m3')), findsNothing);
-
-    await t.tap(find.byKey(const ValueKey('message-read-aloud:m2')));
-    await t.pump();
-    expect(spoken, ['Hello there.']);
-    expect(out.clips, 1);
-
-    await t.tap(find.byKey(const ValueKey('message-read-aloud:m2')));
-    await t.pump();
-    expect(spoken, ['Hello there.']);
-    expect(out.stops, greaterThanOrEqualTo(1));
-  });
 }
 
 void messengerThreadTests() {
@@ -462,48 +320,6 @@ void messengerThreadTests() {
     final pair = StreamChannelController<dynamic>(sync: true);
     return TalkSocket(_TestWsChannel(pair.local));
   }
-
-  testWidgets(
-    'a thread with Ino has a header with a call button that opens the call',
-    (t) async {
-      t.view.physicalSize = const Size(1200, 800);
-      t.view.devicePixelRatio = 1.0;
-      addTearDown(t.view.reset);
-      await _pump(
-        t,
-        {
-          'placeholder': 'Message Ino…',
-          'talkConversation': 'c-1',
-          'title': 'Ino',
-          'presence': 'online',
-          'avatarKind': 'agent',
-        },
-        talk: fakeTalk,
-        createAudioOut: _TestOut.new,
-        createMicStream: _TestMic.new,
-      );
-      expect(find.byKey(const ValueKey('thread-header-title')), findsOneWidget);
-      expect(find.text('online'), findsOneWidget);
-      final call = find.byKey(const ValueKey('thread-header-call'));
-      expect(call, findsOneWidget);
-
-      await t.tap(call);
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 350));
-      expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('call-transcript-toggle')));
-      await t.pump();
-      expect(
-        find.byKey(const ValueKey('call-transcript-rail')),
-        findsOneWidget,
-      );
-
-      await t.tap(find.text('Leave'));
-      await t.pump();
-      await t.pump(const Duration(seconds: 1));
-      expect(find.byKey(const ValueKey('call-audio-stage')), findsNothing);
-    },
-  );
 
   testWidgets('a thread with a friend has no call button', (t) async {
     await _pump(

@@ -116,9 +116,7 @@ final class AuthController extends ChangeNotifier {
       return null;
     } on UiRequestException catch (e) {
       client.close();
-      return e.body.isNotEmpty
-          ? e.body
-          : 'Sign in failed (${e.statusCode}).';
+      return e.body.isNotEmpty ? e.body : 'Sign in failed (${e.statusCode}).';
     } on Object {
       client.close();
       return register
@@ -210,7 +208,9 @@ final class AuthController extends ChangeNotifier {
         ),
       );
     }
-    final authError = isWebBrowser ? Uri.base.queryParameters['auth_error'] : null;
+    final authError = isWebBrowser
+        ? Uri.base.queryParameters['auth_error']
+        : null;
     final error = switch (authError) {
       'google' => 'Google sign-in failed. Please try again.',
       'invite_only' => 'Cloud access is currently invite-only.',

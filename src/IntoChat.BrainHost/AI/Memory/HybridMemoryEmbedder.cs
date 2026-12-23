@@ -86,7 +86,7 @@ internal sealed partial class HybridMemoryEmbedder(
     public static float[] LocalDeterministicEmbed(string text)
     {
         var vector = new float[LocalDimension];
-        foreach (var token in HybridMemoryScorer.Tokenize(text.ToLowerInvariant()))
+        foreach (var token in Tokenize(text.ToLowerInvariant()))
         {
             AccumulateFeature(vector, "w:" + token, 2.0f);
             var stem = Stem(token);
@@ -133,6 +133,10 @@ internal sealed partial class HybridMemoryEmbedder(
             ? await TryGenerateLocalBatchAsync(localGenerator, batch, ct).ConfigureAwait(false) ?? [.. batch.Select(LocalDeterministicEmbed)]
             : [.. batch.Select(LocalDeterministicEmbed)];
     }
+
+    private static IEnumerable<string> Tokenize(string text)
+        => text.Split([' ', '\t', '\r', '\n', ',', '.', ':', ';', '!', '?', '/', '\\', '-', '_', '(', ')', '[', ']', '{', '}', '"', '\''],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static string Stem(string word)
     {

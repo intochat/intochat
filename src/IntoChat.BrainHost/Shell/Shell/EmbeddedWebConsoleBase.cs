@@ -28,24 +28,24 @@ public abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
         string transition = "",
         string executionMode = "wasm-ui")
     {
-        var browser = WebBrowser(
+        var browser = new WebBrowser(
+            browserKey,
             url,
-            title,
-            key: browserKey,
-            height: 920,
-            executionMode: executionMode,
-            automationName: title,
-            chrome: "frameless");
+            Title: title,
+            Height: 920,
+            ExecutionMode: executionMode,
+            AutomationName: title,
+            Chrome: "frameless");
 
-        return AppShell(
+        return new AppShellNode(
             shellKey,
-            sidebar: null,
-            body: browser,
-            toolbar: toolbar,
-            inspector: null,
-            automationName: title,
-            transition: transition,
-            edgeToEdge: true);
+            Sidebar: null,
+            Body: browser,
+            Toolbar: toolbar,
+            Inspector: null,
+            AutomationName: title,
+            Transition: transition,
+            EdgeToEdge: true);
     }
 
     protected static Node BuildCenteredCardShell(
@@ -55,12 +55,12 @@ public abstract class EmbeddedWebConsoleBase<TState> : Screen<TState>
         Node card,
         double maxWidth = 620,
         string transition = "")
-        => AppShell(
+        => new AppShellNode(
             shellKey,
-            sidebar: null,
-            body: new Column([new Row([FlexSpacer(), card, FlexSpacer()]) { Extents = [0, maxWidth, 0] }]) { Padding = 32 },
-            toolbar: toolbar,
-            inspector: null,
-            automationName: title,
-            transition: transition);
+            Sidebar: null,
+            Body: new Column([new Row([new Spacer(0), card, new Spacer(0)]) { Extents = [0, maxWidth, 0] }]) { Padding = 32 },
+            Toolbar: toolbar,
+            Inspector: null,
+            AutomationName: title,
+            Transition: transition);
 }

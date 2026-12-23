@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import '../../src/design/patterns/ui_avatar.dart';
-import '../../src/design/patterns/ui_error_banner.dart';
+import '../../src/primitives/feedback/friendly_error_banner.dart';
+import '../../src/primitives/media/ui_avatar.dart';
 import '../../src/primitives/primitives.dart';
 import '../../src/theme/colors/ui_colors.dart';
 import '../../src/theme/mix/ui_theme.dart';

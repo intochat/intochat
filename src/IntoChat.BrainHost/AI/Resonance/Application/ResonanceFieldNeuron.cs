@@ -103,34 +103,38 @@ internal sealed partial class ResonanceFieldNeuron(
         await MindHost().RecordSystemTwoEpisodeAsync(Id.Brain, runId, utterance, replyText, traces, epVec, modality, conversationKey, ct).ConfigureAwait(true);
     }
 
+#pragma warning disable ORLEANS0001 // IResonanceField is in locked sdk/, and RuntimeStabilityV3Facts requires [AlwaysInterleave] on ResonanceFieldNeuron methods.
     [Orleans.Concurrency.AlwaysInterleave]
     public Task<GiProjectXRayOutcome> StartProjectXRay(string rootPath, string? projectGoal = null, int maxFiles = 512, bool queueTeacherDistillation = true, CancellationToken ct = default)
+#pragma warning restore ORLEANS0001
     {
         RequireTrustedBrainCaller();
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
         return ResonanceFieldUpdater.StartProjectXRayAsync(MindHost(), Brain, Context, Id.Brain, services, _clock, _logger, rootPath, projectGoal, maxFiles, queueTeacherDistillation, ct);
     }
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [Orleans.Concurrency.ReadOnly]
     public async Task<GiExportedExpertisePack> ExportExperienceExpertise(string? domainPrefix = null, float minQualityScore = 1.0f, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ProjectXRayPipeline.ExportSanitizedExpertiseAsync(MindHost(), Id.Brain, domainPrefix, minQualityScore, _clock).ConfigureAwait(true); }
 
     public Task<int> ImportExperienceExpertise(GiExportedExpertisePack pack, string? experienceAnchor = null, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); ArgumentNullException.ThrowIfNull(pack); return ResonanceQueryService.ImportExperienceExpertiseAsync(MindHost(), Id.Brain, pack, experienceAnchor, ct); }
 
-    [Orleans.Concurrency.ReadOnly, Orleans.Concurrency.AlwaysInterleave]
+    [Orleans.Concurrency.ReadOnly]
     public Task<PortableKnowledgeGraph> ExportKnowledgeGraph(string packId, string? domainPrefix = null, float minQualityScore = 0.9f, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ExportAsync(MindHost(), Brain, Context, Id.Brain, packId, domainPrefix, minQualityScore, _clock, ct); }
 
     public Task<int> ImportKnowledgeGraph(PortableKnowledgeGraph graph, bool mountScripts = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return PortableKnowledgeGraphService.ImportAsync(MindHost(), Brain, Context, Id.Brain, graph, mountScripts, edge ?? services?.GetService<CallerAuthority>(), services, ct); }
 
+#pragma warning disable ORLEANS0001 // IResonanceField is in locked sdk/, and RuntimeStabilityV3Facts requires [AlwaysInterleave] on ResonanceFieldNeuron methods.
     [Orleans.Concurrency.AlwaysInterleave]
     public Task<GiSourceIngestionOutcome> IngestSource(string rootPath, string? focusTopic = null, int maxFiles = 256, bool useTeacherModel = true, CancellationToken ct = default)
     { RequireTrustedBrainCaller(); return ResonanceFieldUpdater.IngestSourceAsync(MindHost(), Brain, Context, Id.Brain, services, _logger, rootPath, focusTopic, maxFiles, useTeacherModel, ct); }
 
     [Orleans.Concurrency.AlwaysInterleave]
     public async Task<GiReadinessSnapshot> Consolidate(int minClusterEpisodes = 2, CancellationToken ct = default)
+#pragma warning restore ORLEANS0001
     {
         RequireTrustedBrainCaller();
         await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true);
@@ -146,7 +150,6 @@ internal sealed partial class ResonanceFieldNeuron(
     public async Task<int> SyncMountedSkills(CancellationToken ct = default)
     { RequireTrustedBrainCaller(); await MindHost().EnsureHydratedAsync(Id.Brain, ct).ConfigureAwait(true); return await ResonanceQueryService.SyncMountedSkillsCoreAsync(MindHost(), Brain, Context, Id.Brain, _logger, ct).ConfigureAwait(true); }
 
-    [Orleans.Concurrency.AlwaysInterleave]
     public Task<ResonanceSkillSynthesisOutcome> SynthesizeAndMountReactiveSkill(string skillId, string goalSpecification, CancellationToken ct = default)
     { RequirePrivilegedBrainCaller(); return ResonanceQueryService.SynthesizeAndMountReactiveSkillAsync(MindHost(), Brain, Context, Id.Brain, edge, services, _logger, skillId, goalSpecification, ct); }
 

@@ -11,7 +11,7 @@ extension _TableCardBody on _TablePreviewCardState {
     String query,
   ) {
     Widget cell(String text, TableColumn col, {bool head = false}) {
-      final hasDigits = col.numeric || col.date || RegExp(r'\d').hasMatch(text);
+      final hasDigits = col.numeric || col.date || containsDigit(text);
       return Expanded(
         flex: col.flex,
         child: Padding(

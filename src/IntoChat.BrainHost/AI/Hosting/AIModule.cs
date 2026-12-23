@@ -7,6 +7,7 @@ using IntoChat.Host.Configuration;
 using IntoChat.Host.Http;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Host.Strategies;
+using IntoChat.Hosting;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Context;

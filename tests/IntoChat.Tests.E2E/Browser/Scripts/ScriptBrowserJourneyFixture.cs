@@ -153,7 +153,7 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
         try
         {
             var bundle = await WebBundle.Ensure(TestHome.RepoRoot(), "apps/gallery/view");
-    
+
             var originPort = FreePort();
             var kernelPort = FreePort();
             var siloPort = FreePort();
@@ -165,6 +165,7 @@ public sealed class ScriptBrowserJourneyFixture(WarmBrowserFixture browser) : IA
             [
                 $"--{IntoChatOSNames.HomeKey}={_home.Path}",
                 $"--{IntoChatOSNames.TopologyKey}={IntoChatOSNames.TopologyLocal}",
+                "--IntoChatOS:Auth:Posture=Open",
                 $"--{IntoChatOSNames.ShellEnabledKey}=false",
                 $"--{IntoChatOSNames.FrontEnabledKey}=false",
                 $"--{TopologyContext.SiloPortKey}={siloPort.ToString(CultureInfo.InvariantCulture)}",

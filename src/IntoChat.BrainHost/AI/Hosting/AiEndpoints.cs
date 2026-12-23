@@ -22,7 +22,7 @@ internal sealed class OwnerBrainEndpointFilter : IEndpointFilter
             return ValueTask.FromResult<object?>(Results.Unauthorized());
         }
 
-        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainId.IsValid(caller.Brain.Value))
+        if (!caller.IsPersonInPerson(caller.Brain) || caller.Standing == Standing.Guest || !BrainId.IsValid(caller.Brain.Value))
         {
             return ValueTask.FromResult<object?>(Results.StatusCode(StatusCodes.Status403Forbidden));
         }

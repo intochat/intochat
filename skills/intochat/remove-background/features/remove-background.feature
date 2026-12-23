@@ -1,6 +1,6 @@
 Feature: Remove Background Skill
-  Routes @remove-background image cutout requests through IEntityPerception,
-  image-spectral-64 Venn head, IDecisionGate, and PhotoCraft MCP.
+  Routes @remove-background image cutout requests through IDecisionGate,
+  image-spectral-64 Venn head, and PhotoCraft MCP.
 
   Scenario: Cut out subject from raster image with zero-token spectral routing
     Given a clean DigitalBrain TestOS

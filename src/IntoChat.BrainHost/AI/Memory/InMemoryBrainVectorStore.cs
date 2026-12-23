@@ -38,7 +38,7 @@ internal sealed class InMemoryBrainVectorStore : IBrainVectorStore
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var tokens = LocalVectorIndexHelpers.TokenizeBilingual(queryText);
+        var tokens = TokenizeBilingual(queryText);
         var limit = Math.Max(1, topK);
 
         if (tokens.Count == 0 && queryVector.IsEmpty)
@@ -54,14 +54,14 @@ internal sealed class InMemoryBrainVectorStore : IBrainVectorStore
         foreach (var stored in FilterMatches(brain, collection, filter))
         {
             var dense = ComputeDense(queryVector.Span, stored.Entry.Vector);
-            var lexical = LocalVectorIndexHelpers.ScoreLexical(tokens, stored.Entry.Title, stored.Entry.Text);
+            var lexical = ScoreLexical(tokens, stored.Entry.Title, stored.Entry.Text);
             if (dense > 0.0 || lexical > 0.0)
             {
                 scored.Add((stored, dense, lexical));
             }
         }
 
-        IReadOnlyList<VectorCompassHit> hits = [.. ReciprocalRankFusion.Fuse(scored)
+        IReadOnlyList<VectorCompassHit> hits = [.. FuseRrf(scored)
             .OrderByDescending(static r => r.Score)
             .Take(limit)
             .Select(static r => ToHit(r.Item, r.Score))];
@@ -102,4 +102,49 @@ internal sealed class InMemoryBrainVectorStore : IBrainVectorStore
 
     private static VectorCompassHit ToHit(StoredEntry s, double score)
         => new(s.Entry.EntryId, s.Collection, s.Entry.Kind, s.Entry.Title, s.Entry.Text, score, s.Entry.OccurredAtUnixMs, s.Entry.Metadata);
+
+    private static List<string> TokenizeBilingual(string? text)
+        => string.IsNullOrWhiteSpace(text)
+            ? []
+            : [.. text.ToLowerInvariant()
+                .Split([' ', '\t', '\r', '\n', ',', '.', ':', ';', '!', '?', '/', '\\', '-', '_', '(', ')', '[', ']', '{', '}', '"', '\''],
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.Ordinal)];
+
+    private static double ScoreLexical(IReadOnlyList<string> tokens, string title, string text)
+    {
+        if (tokens.Count == 0) { return 0.0; }
+        var hits = 0;
+        foreach (var token in tokens)
+        {
+            if (title.Contains(token, StringComparison.OrdinalIgnoreCase)
+                || text.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                hits++;
+            }
+        }
+
+        return (double)hits / tokens.Count;
+    }
+
+    private static IEnumerable<(StoredEntry Item, double Score)> FuseRrf(List<(StoredEntry Item, double Dense, double Lexical)> scored)
+    {
+        const double k = 60.0;
+        var denseRanks = scored.Where(static s => s.Dense > 0.0)
+            .OrderByDescending(static s => s.Dense)
+            .Select((s, i) => (s.Item, Rank: i + 1))
+            .ToDictionary(static x => x.Item, static x => x.Rank);
+        var lexicalRanks = scored.Where(static s => s.Lexical > 0.0)
+            .OrderByDescending(static s => s.Lexical)
+            .Select((s, i) => (s.Item, Rank: i + 1))
+            .ToDictionary(static x => x.Item, static x => x.Rank);
+
+        foreach (var (item, _, _) in scored)
+        {
+            var rrf = 0.0;
+            if (denseRanks.TryGetValue(item, out var d)) { rrf += 1.0 / (k + d); }
+            if (lexicalRanks.TryGetValue(item, out var l)) { rrf += 1.0 / (k + l); }
+            yield return (item, rrf);
+        }
+    }
 }

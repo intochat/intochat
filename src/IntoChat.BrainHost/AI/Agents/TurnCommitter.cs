@@ -24,7 +24,7 @@ internal static class TurnCommitter
         if (services is null) { return; }
         try
         {
-            await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new SetChatTyping(threadId, IsTyping: false), CancellationToken.None).ConfigureAwait(false);
+            await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new SetChatTyping(threadId, IsTyping: false), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -34,16 +34,10 @@ internal static class TurnCommitter
 
     public static async Task<AgentTurnOutcome> CommitTurnAsync(
         IServiceProvider? services,
-        IBrain brain,
-        INeuronContext context,
-        BrainId brainId,
         NeuronId threadNeuronId,
         string threadId,
         ReplyHandle replyHandle,
-        string? turnWorkId,
         TurnDispatchResult result,
-        bool isSharedRoom,
-        ILogger logger,
         CancellationToken ct)
     {
         if (result.CancelledByStop)
@@ -53,12 +47,12 @@ internal static class TurnCommitter
 
         if (result.FailureError is not null)
         {
-            await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new FailChatReply(threadId, replyHandle.ReplyId, result.FailureError), ct).ConfigureAwait(false);
+            await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new FailChatReply(threadId, replyHandle.ReplyId, result.FailureError), ct).ConfigureAwait(false);
             return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: result.FailureError);
         }
 
-        await AttachReceiptsAsync(services, brain, context, brainId, threadNeuronId, replyHandle.ReplyId, result.GiReceipt, isSharedRoom, logger, ct).ConfigureAwait(false);
-        await ChatRuntimeDispatcher.DispatchAsync(
+        await AttachReceiptsAsync(services, threadNeuronId, replyHandle.ReplyId, result.GiReceipt, ct).ConfigureAwait(false);
+        await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(
             services,
             threadNeuronId,
             new CompleteChatReply(threadId, replyHandle.ReplyId, Cards: null, SingleTool: result.SingleTool, ModelId: result.ActualModelId),
@@ -67,10 +61,10 @@ internal static class TurnCommitter
     }
 
     private static async Task AttachReceiptsAsync(
-        IServiceProvider? services, IBrain brain, INeuronContext context, BrainId brainId, NeuronId threadNeuronId,
-        string replyId, GiTurnReceipt? giReceipt, bool isSharedRoom, ILogger logger, CancellationToken ct)
+        IServiceProvider? services, NeuronId threadNeuronId,
+        string replyId, GiTurnReceipt? giReceipt, CancellationToken ct)
     {
         if (giReceipt is null) { return; }
-        await ChatRuntimeDispatcher.DispatchAsync(services, threadNeuronId, new AttachGiReceiptInternal(replyId, giReceipt), ct).ConfigureAwait(false);
+        await ChatRuntimeDispatcher.DispatchAsThreadHostAsync(services, threadNeuronId, new AttachGiReceiptInternal(replyId, giReceipt), ct).ConfigureAwait(false);
     }
 }

@@ -38,7 +38,18 @@ public static class ContractCatalog
                 AuthorityNamespaces[descriptor.Namespace] = 0;
             }
 
-            foreach (var alias in descriptor.AllAliases) { ByAlias[alias] = descriptor; }
+            foreach (var alias in descriptor.AllAliases)
+            {
+                if (descriptor.IsAuthority
+                    && string.Equals(alias, descriptor.DefaultNeuronType, StringComparison.OrdinalIgnoreCase)
+                    && ByAlias.TryGetValue(alias, out var existing)
+                    && !existing.IsAuthority)
+                {
+                    continue;
+                }
+
+                ByAlias[alias] = descriptor;
+            }
         }
     }
 
@@ -118,7 +129,11 @@ public static class ContractCatalog
         ArgumentNullException.ThrowIfNull(contractType);
         if (ByFullName.TryGetValue(contractType.FullName ?? contractType.Name, out var registered)) { return registered.Alias; }
         if (contractType.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias is { Length: > 0 } alias) { return alias.Trim().ToLowerInvariant(); }
-        if (contractType.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type is { Length: > 0 } defaultType) { return defaultType.Trim().ToLowerInvariant(); }
+        if (!IsAuthorityOrInternal(contractType)
+            && contractType.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type is { Length: > 0 } defaultType)
+        {
+            return defaultType.Trim().ToLowerInvariant();
+        }
         return DeriveAlias(contractType.Name);
     }
 
@@ -191,7 +206,11 @@ public static class ContractCatalog
             if (!string.IsNullOrWhiteSpace(aliasAttr.Alias)) { set.Add(aliasAttr.Alias.Trim()); }
             foreach (var former in aliasAttr.Formerly.Where(static f => !string.IsNullOrWhiteSpace(f))) { set.Add(former.Trim()); }
         }
-        if (contractType.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type is { Length: > 0 } dt) { set.Add(dt.Trim()); }
+        if (!IsAuthorityOrInternal(contractType)
+            && contractType.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type is { Length: > 0 } dt)
+        {
+            set.Add(dt.Trim());
+        }
         return set;
     }
 

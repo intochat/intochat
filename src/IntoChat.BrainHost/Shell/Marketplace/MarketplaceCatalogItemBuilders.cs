@@ -137,18 +137,19 @@ internal static class MarketplaceCatalogItemBuilders
     {
         var isInstalled = (state.InstalledKnowledgePackCids ?? []).Any(c => string.Equals(c, pack.PackCid.Value, StringComparison.OrdinalIgnoreCase));
         var cta = isInstalled
-            ? DangerButton("Uninstall", "trash-2").Small().Key($"marketplace:uninstall-pack:{pack.PackCid.Value}").Sends(new MarketplaceUninstallKnowledgePack(pack.PackCid.Value)).ToNode()
-            : PrimaryButton("Install", "download").Small().Key($"marketplace:install-pack:{pack.PackCid.Value}").Sends(new MarketplaceInstallKnowledgePack(pack.PackCid.Value)).ToNode();
-        return VStack(Space.Md)[
-            Card(pack.Name, $"by @{pack.PublisherBrainId.Value} · Schema v{pack.SchemaVersion}")[
-                RecordCard("Knowledge Pack", pack.Name,
+            ? Kit.Button("Uninstall", new MarketplaceUninstallKnowledgePack(pack.PackCid.Value), ButtonVariant.DangerSecondary, "trash-2", $"marketplace:uninstall-pack:{pack.PackCid.Value}", small: true)
+            : Kit.Button("Install", new MarketplaceInstallKnowledgePack(pack.PackCid.Value), ButtonVariant.Primary, "download", $"marketplace:install-pack:{pack.PackCid.Value}", small: true);
+        return VStack(
+            Space.Md,
+            new Card(pack.Name, $"by @{pack.PublisherBrainId.Value} · Schema v{pack.SchemaVersion}",
+            [
+                new DataTable($"Knowledge Pack · {pack.Name}", ["Field", "Value"],
                 [
-                    new("Pack CID", CatalogAdapters.ShortSha(pack.PackCid.Value)),
-                    new("CSR Digest", CatalogAdapters.ShortSha(pack.CsrBinaryDigest.Value)),
-                    new("Graph Size", $"{pack.NodeCount} nodes · {pack.EdgeCount} edges"),
+                    ["Pack CID", CatalogAdapters.ShortSha(pack.PackCid.Value)],
+                    ["CSR Digest", CatalogAdapters.ShortSha(pack.CsrBinaryDigest.Value)],
+                    ["Graph Size", $"{pack.NodeCount} nodes · {pack.EdgeCount} edges"],
                 ]),
                 cta
-            ]
-        ];
+            ]));
     }
 }

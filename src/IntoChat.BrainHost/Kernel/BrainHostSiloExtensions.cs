@@ -48,11 +48,31 @@ public static class BrainHostSiloExtensions
         });
 
         silo.AddIntoChatPersistence();
-        _ = silo.UseIntoChatDigitalBrainRuntime(registerJsonTypes);
+        _ = silo.UseIntoChatDigitalBrainRuntime(registry =>
+        {
+            RegisterBrainHostJsonTypes(registry);
+            registerJsonTypes?.Invoke(registry);
+        });
         registerAdditionalNeurons?.Invoke(silo.Services);
         ConfigureFiltersAndKernelObserver(silo);
         _ = silo.Services.AddIntoChatOSConnections();
         return silo;
+    }
+
+    private static void RegisterBrainHostJsonTypes(DigitalBrain.Runtime.Orleans.Serialization.OrleansJsonRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        _ = registry
+            .RegisterSignal<IntoChat.Modules.AI.Calls.CallRoomStateChanged>()
+            .RegisterSignal<IntoChat.Modules.AI.Calls.CallStarted>()
+            .RegisterSignal<IntoChat.Modules.AI.Calls.SpeechTranscribed>()
+            .RegisterSignal<IntoChat.Modules.AI.Calls.CallEnded>()
+            .RegisterSignal<IntoChat.Signals.CallStarted>()
+            .RegisterSignal<IntoChat.Signals.CallAudioSegment>()
+            .RegisterSignal<IntoChat.Signals.CallEnded>()
+            .RegisterSignal<IntoChat.Signals.SpeechTranscribed>()
+            .RegisterSignal<IntoChat.Signals.ChatMessagePosted>()
+            .RegisterSignal<IntoChat.Signals.ChatTurnCompleted>();
     }
 
     public static IServiceCollection AddIntoChatOSConnections(this IServiceCollection services)

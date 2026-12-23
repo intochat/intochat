@@ -121,7 +121,9 @@ void main() {
     test('morphing custom accent preserves Warm Paper surfaces', () {
       for (final brightness in Brightness.values) {
         final dark = brightness == Brightness.dark;
-        final canonical = dark ? UiColors.warmPaperDark : UiColors.warmPaperLight;
+        final canonical = dark
+            ? UiColors.warmPaperDark
+            : UiColors.warmPaperLight;
         final seeds = UiThemeSeeds.forPreset(
           IcStylePreset.warmPaper,
           brightness: brightness,

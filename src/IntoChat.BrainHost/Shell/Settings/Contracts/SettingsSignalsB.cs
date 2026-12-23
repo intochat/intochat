@@ -27,9 +27,10 @@ public sealed record SettingsMemorySaveFact(string Subject = "", string Text = "
 [Signal("settings.submit-sheet")] public sealed record SettingsSubmitSheet(string Sheet = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;
 [Signal("settings.set-conflict-policy")] public sealed record SettingsSetConflictPolicy(string Policy = "fail") : Signal;
 [Signal("settings.set-toggle")] public sealed record SettingsSetToggle(string Key = "", bool IsOn = false) : Signal;
+[Signal("settings.select")] public sealed record SettingsSelect(string Key = "", string Id = "") : Signal;
 [Signal("settings.set-appearance")] public sealed record SettingsSetAppearance(string Key = "", string Value = "") : Signal;
 [Signal("settings.inline-save")] public sealed record SettingsInlineSave(string Field = "", string? Value = null) : Signal;
-[Signal("settings.submit-form")] public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;
+[Signal("settings.submit-form")] public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null, IReadOnlyDictionary<string, string>? SecretRefs = null) : Signal;
 
 public sealed record SettingsActionResult(
     string Status,

@@ -1,89 +1,139 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
 import 'package:grpc/grpc.dart' as grpc;
 import 'package:intochat_os_flutter_shell/src/core/neuron_channel.dart';
+import 'package:intochat_os_flutter_shell/src/core/neuron_channel_io.dart';
 import 'package:intochat_os_flutter_shell/src/generated/neurons.pb.dart' as pb;
+import 'package:intochat_os_flutter_shell/src/generated/neurons.pbgrpc.dart'
+    as rpc;
 import 'package:test/test.dart';
 
-Uint8List _encodeFrame(int frameType, List<int> payload) {
-  final out = Uint8List(5 + payload.length);
-  out[0] = frameType;
-  ByteData.sublistView(out, 1, 5).setUint32(0, payload.length, Endian.big);
-  out.setRange(5, 5 + payload.length, payload);
-  return out;
-}
+final class _TestNeuronsService extends rpc.NeuronsServiceBase {
+  final List<Map<String, String>> capturedMetadata = [];
+  pb.CallRequest? lastCall;
+  pb.WatchRequest? lastWatch;
+  Duration callDelay = Duration.zero;
+  grpc.GrpcError? nextError;
 
-Uint8List _dataFrame(List<int> payload) => _encodeFrame(0x00, payload);
+  @override
+  Future<pb.CallReply> call(
+    grpc.ServiceCall call,
+    pb.CallRequest request,
+  ) async {
+    capturedMetadata.add(Map<String, String>.from(call.clientMetadata ?? {}));
+    lastCall = request;
+    if (nextError != null) {
+      final err = nextError!;
+      nextError = null;
+      throw err;
+    }
+    if (callDelay > Duration.zero) {
+      await Future<void>.delayed(callDelay);
+    }
+    return pb.CallReply(
+      result: utf8.encode(
+        jsonEncode({
+          'storages': ['local', 'gdrive'],
+        }),
+      ),
+    );
+  }
 
-Uint8List _trailerFrame(Map<String, String> trailers) {
-  final text = trailers.entries.map((e) => '${e.key}: ${e.value}\r\n').join();
-  return _encodeFrame(0x80, utf8.encode(text));
-}
+  @override
+  Stream<pb.SignalEnvelope> watch(
+    grpc.ServiceCall call,
+    pb.WatchRequest request,
+  ) async* {
+    capturedMetadata.add(Map<String, String>.from(call.clientMetadata ?? {}));
+    lastWatch = request;
+    yield pb.SignalEnvelope(
+      source: 'view:files',
+      type: 'changed',
+      publisher: 'files',
+      sequence: Int64(7),
+      serverTimeMs: Int64(1700000000000),
+      payload: utf8.encode(jsonEncode({'path': '/tmp'})),
+    );
+  }
 
-Uint8List _decodeSingleRequestPayload(Uint8List rawBody) {
-  expect(rawBody.length, greaterThanOrEqualTo(5));
-  expect(rawBody[0], 0x00);
-  final len = ByteData.sublistView(rawBody, 1, 5).getUint32(0, Endian.big);
-  expect(rawBody.length, 5 + len);
-  return Uint8List.sublistView(rawBody, 5, 5 + len);
+  @override
+  Future<pb.NeuronStateReply> readState(
+    grpc.ServiceCall call,
+    pb.NeuronStateRequest request,
+  ) async => pb.NeuronStateReply();
+
+  @override
+  Stream<pb.SignalEnvelope> follow(
+    grpc.ServiceCall call,
+    pb.FollowRequest request,
+  ) => const Stream.empty();
+
+  @override
+  Stream<pb.BrainActivityFrameProto> streamBrainActivity(
+    grpc.ServiceCall call,
+    pb.StreamBrainActivityRequest request,
+  ) => const Stream.empty();
+
+  @override
+  Future<pb.InspectBrainElementReply> inspectBrainElement(
+    grpc.ServiceCall call,
+    pb.InspectBrainElementRequest request,
+  ) async => pb.InspectBrainElementReply();
+
+  @override
+  Future<pb.SynapsesReply> getSynapses(
+    grpc.ServiceCall call,
+    pb.BrainScopeRequest request,
+  ) async => pb.SynapsesReply();
+
+  @override
+  Future<pb.SynapseProto> connectSynapse(
+    grpc.ServiceCall call,
+    pb.ConnectSynapseRequest request,
+  ) async => pb.SynapseProto();
+
+  @override
+  Future<pb.DisconnectSynapseReply> disconnectSynapse(
+    grpc.ServiceCall call,
+    pb.DisconnectSynapseRequest request,
+  ) async => pb.DisconnectSynapseReply();
+
+  @override
+  Future<pb.SendSignalReply> sendSignal(
+    grpc.ServiceCall call,
+    pb.SendSignalRequest request,
+  ) async => pb.SendSignalReply();
+
+  @override
+  Future<pb.BrainImpulseProto> askSignal(
+    grpc.ServiceCall call,
+    pb.AskSignalRequest request,
+  ) async => pb.BrainImpulseProto();
+
+  @override
+  Stream<pb.BrainImpulseProto> propagateSignal(
+    grpc.ServiceCall call,
+    pb.SendSignalRequest request,
+  ) => const Stream.empty();
+
+  @override
+  Future<pb.LearnOutcomeReply> learnOutcome(
+    grpc.ServiceCall call,
+    pb.LearnOutcomeRequest request,
+  ) async => pb.LearnOutcomeReply();
 }
 
 void main() {
-  setUpAll(() {
-    HttpOverrides.global = null;
-  });
-
-  group('neuron_channel_io HTTP/1.1 gRPC-Web transport', () {
+  group('neuron_channel_io HTTP/2 gRPC transport', () {
     test(
-      'unary call succeeds over plaintext HTTP/1.1 and forwards headers',
+      'unary call forwards auth/session headers and decodes reply',
       () async {
-        String? capturedPath;
-        String? capturedContentType;
-        String? capturedXGrpcWeb;
-        String? capturedAccept;
-        String? capturedAuth;
-        String? capturedCookie;
-        pb.CallRequest? capturedReq;
-
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        addTearDown(() => server.close(force: true));
-
-        server.listen((request) async {
-          capturedPath = request.uri.path;
-          capturedContentType = request.headers.value('content-type');
-          capturedXGrpcWeb = request.headers.value('x-grpc-web');
-          capturedAccept = request.headers.value('accept');
-          capturedAuth = request.headers.value('authorization');
-          capturedCookie = request.headers.value('cookie');
-
-          final raw = BytesBuilder();
-          await for (final chunk in request) {
-            raw.add(chunk);
-          }
-          capturedReq = pb.CallRequest.fromBuffer(
-            _decodeSingleRequestPayload(raw.toBytes()),
-          );
-
-          final reply = pb.CallReply(
-            result: utf8.encode(
-              jsonEncode({
-                'storages': ['local', 'gdrive'],
-              }),
-            ),
-          );
-          request.response.statusCode = HttpStatus.ok;
-          request.response.headers.set(
-            'content-type',
-            'application/grpc-web+proto',
-          );
-          request.response.add(_dataFrame(reply.writeToBuffer()));
-          request.response.add(_trailerFrame({'grpc-status': '0'}));
-          await request.response.close();
-        });
+        final service = _TestNeuronsService();
+        final server = grpc.Server.create(services: [service]);
+        await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+        addTearDown(server.shutdown);
 
         final channel = NeuronChannel(
           Uri.parse('http://127.0.0.1:${server.port}'),
@@ -100,191 +150,101 @@ void main() {
           const [],
         );
 
-        expect(capturedPath, '/intochat.os.Neurons/Call');
-        expect(capturedContentType, 'application/grpc-web+proto');
-        expect(capturedXGrpcWeb, '1');
-        expect(capturedAccept, 'application/grpc-web+proto');
-        expect(capturedAuth, 'Bearer test-token');
-        expect(capturedCookie, 'intochat_session=abc123');
-        expect(capturedReq?.brainId, 'brain-1');
-        expect(capturedReq?.contract, 'files.browser');
-        expect(capturedReq?.method, 'ListStorages');
         expect(result, {
           'storages': ['local', 'gdrive'],
         });
+        expect(
+          service.capturedMetadata.single['authorization'],
+          'Bearer test-token',
+        );
+        expect(
+          service.capturedMetadata.single['cookie'],
+          'intochat_session=abc123',
+        );
+        expect(service.lastCall?.brainId, 'brain-1');
+        expect(service.lastCall?.contract, 'files.browser');
+        expect(service.lastCall?.method, 'ListStorages');
       },
     );
 
-    test(
-      'unary call propagates non-zero grpc-status from trailer frame',
-      () async {
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        addTearDown(() => server.close(force: true));
+    test('server-streaming watch delivers NeuronSignal events', () async {
+      final service = _TestNeuronsService();
+      final server = grpc.Server.create(services: [service]);
+      await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+      addTearDown(server.shutdown);
 
-        server.listen((request) async {
-          await request.drain<void>();
-          request.response.statusCode = HttpStatus.ok;
-          request.response.headers.set(
-            'content-type',
-            'application/grpc-web+proto',
-          );
-          request.response.add(
-            _trailerFrame({
-              'grpc-status': '${grpc.StatusCode.invalidArgument}',
-              'grpc-message': 'A%20storage%20item%20id%20is%20required',
-            }),
-          );
-          await request.response.close();
-        });
+      final channel = NeuronChannel(
+        Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      addTearDown(channel.shutdown);
 
-        final channel = NeuronChannel(
-          Uri.parse('http://127.0.0.1:${server.port}'),
-        );
-        addTearDown(channel.shutdown);
+      final signals = await channel.watch('brain-1', [
+        const WatchSourceSpec('view', 'files', ['changed']),
+      ]).toList();
 
-        await expectLater(
-          channel.call('brain-1', 'files.browser', 'default', 'CreateFolder', [
-            'local',
-            '',
-            'NewFolder',
-          ]),
-          throwsA(
-            isA<grpc.GrpcError>()
-                .having((e) => e.code, 'code', grpc.StatusCode.invalidArgument)
-                .having(
-                  (e) => e.message,
-                  'message',
-                  'A storage item id is required',
-                ),
+      expect(signals, hasLength(1));
+      expect(signals.single.source, 'view:files');
+      expect(signals.single.type, 'changed');
+      expect(signals.single.sequence, 7);
+      expect(signals.single.payload, {'path': '/tmp'});
+    });
+
+    test('maps gRPC errors and respects call deadline', () async {
+      final service = _TestNeuronsService()
+        ..nextError = const grpc.GrpcError.permissionDenied('forbidden');
+      final server = grpc.Server.create(services: [service]);
+      await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+      addTearDown(server.shutdown);
+
+      final channel = NeuronChannel(
+        Uri.parse('http://127.0.0.1:${server.port}'),
+        callTimeout: const Duration(milliseconds: 120),
+      );
+      addTearDown(channel.shutdown);
+
+      await expectLater(
+        channel.call('brain-1', 'c', 'k', 'M', const []),
+        throwsA(
+          isA<grpc.GrpcError>().having(
+            (e) => e.code,
+            'code',
+            grpc.StatusCode.permissionDenied,
           ),
-        );
-      },
-    );
+        ),
+      );
 
-    test(
-      'server-streaming watch delivers chunked signals and closes cleanly',
-      () async {
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        addTearDown(() => server.close(force: true));
+      service.callDelay = const Duration(seconds: 2);
+      await expectLater(
+        channel.call('brain-1', 'c', 'k', 'M', const []),
+        throwsA(
+          isA<grpc.GrpcError>().having(
+            (e) => e.code,
+            'code',
+            grpc.StatusCode.deadlineExceeded,
+          ),
+        ),
+      );
+    });
 
-        server.listen((request) async {
-          expect(request.uri.path, '/intochat.os.Neurons/Watch');
-          final raw = BytesBuilder();
-          await for (final chunk in request) {
-            raw.add(chunk);
-          }
-          final watchReq = pb.WatchRequest.fromBuffer(
-            _decodeSingleRequestPayload(raw.toBytes()),
-          );
-          expect(watchReq.brainId, 'brain-1');
-          expect(watchReq.sources.single.contract, 'files.browser');
+    test('unix uri derives sibling .h2c socket when present', () async {
+      final dir = Directory.systemTemp.createTempSync('ino_h2c_test_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final baseSock = File('${dir.path}${Platform.pathSeparator}intochat.sock')
+        ..writeAsStringSync('');
+      final h2cSock = File(
+        '${dir.path}${Platform.pathSeparator}intochat.h2c.sock',
+      )..writeAsStringSync('');
 
-          request.response.statusCode = HttpStatus.ok;
-          request.response.bufferOutput = false;
-          request.response.headers.set(
-            'content-type',
-            'application/grpc-web+proto',
-          );
-
-          final env1 = pb.SignalEnvelope(
-            source: 'files.browser/default',
-            type: 'files.changed',
-            publisher: 'kernel',
-            sequence: Int64(1),
-            payload: utf8.encode(
-              jsonEncode({'kind': 'created', 'name': 'a.txt'}),
-            ),
-            serverTimeMs: Int64(1000),
-          );
-          final env2 = pb.SignalEnvelope(
-            source: 'files.browser/default',
-            type: 'files.changed',
-            publisher: 'kernel',
-            sequence: Int64(2),
-            payload: utf8.encode(
-              jsonEncode({'kind': 'renamed', 'name': 'b.txt'}),
-            ),
-            serverTimeMs: Int64(2000),
-          );
-
-          final frame1 = _dataFrame(env1.writeToBuffer());
-          request.response.add(frame1.sublist(0, 7));
-          await request.response.flush();
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          request.response.add(frame1.sublist(7));
-          await request.response.flush();
-
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          request.response.add(_dataFrame(env2.writeToBuffer()));
-          request.response.add(_trailerFrame({'grpc-status': '0'}));
-          await request.response.close();
-        });
-
-        final channel = NeuronChannel(
-          Uri.parse('http://127.0.0.1:${server.port}'),
-        );
-        addTearDown(channel.shutdown);
-
-        final signals = await channel.watch('brain-1', const [
-          WatchSourceSpec('files.browser', 'default', ['files.changed']),
-        ]).toList();
-
-        expect(signals, hasLength(2));
-        expect(signals[0].sequence, 1);
-        expect(signals[0].type, 'files.changed');
-        expect(signals[0].payload, {'kind': 'created', 'name': 'a.txt'});
-        expect(signals[1].sequence, 2);
-        expect(signals[1].payload, {'kind': 'renamed', 'name': 'b.txt'});
-      },
-    );
-
-    test(
-      'server-streaming watch cancels cleanly on subscription cancel',
-      () async {
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        addTearDown(() => server.close(force: true));
-
-        final firstSent = Completer<void>();
-        server.listen((request) async {
-          await request.drain<void>();
-          request.response.statusCode = HttpStatus.ok;
-          request.response.bufferOutput = false;
-          request.response.headers.set(
-            'content-type',
-            'application/grpc-web+proto',
-          );
-          final env = pb.SignalEnvelope(
-            source: 'files.browser/default',
-            type: 'files.changed',
-            publisher: 'kernel',
-            sequence: Int64(1),
-            payload: utf8.encode(jsonEncode({'ok': true})),
-            serverTimeMs: Int64(1000),
-          );
-          request.response.add(_dataFrame(env.writeToBuffer()));
-          await request.response.flush();
-          firstSent.complete();
-        });
-
-        final channel = NeuronChannel(
-          Uri.parse('http://127.0.0.1:${server.port}'),
-        );
-        addTearDown(channel.shutdown);
-
-        final received = Completer<NeuronSignal>();
-        final sub = channel
-            .watch('brain-1', const [
-              WatchSourceSpec('files.browser', 'default', ['files.changed']),
-            ])
-            .listen((signal) {
-              if (!received.isCompleted) received.complete(signal);
-            });
-
-        await firstSent.future;
-        final first = await received.future;
-        expect(first.payload, {'ok': true});
-        await sub.cancel();
-      },
-    );
+      final channelWithH2c = createNeuronChannel(
+        Uri(scheme: 'unix', path: baseSock.path),
+      );
+      expect(channelWithH2c, isA<grpc.ClientChannel>());
+      expect(
+        ((channelWithH2c as grpc.ClientChannel).host as InternetAddress)
+            .address,
+        h2cSock.path.replaceAll('\\', '/'),
+      );
+      await channelWithH2c.shutdown();
+    });
   });
 }

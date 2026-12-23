@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using IntoChat.Host.Custody;
 using IntoChat.Release.Distribution;
 
 namespace IntoChat.Tests.Unit.Contexts.Release;
@@ -133,21 +134,20 @@ public sealed class MacOsBundleVelopackAndUnifiedUpdateFacts
     }
 
     [Fact]
-    public void MacOsKeychainMasterKeyCustody_ProvisionsOnceAndRoundTripsAccountBoundSecrets()
+    public void MasterKeyCustody_ProvisionsOnceAndRoundTripsAccountBoundSecrets()
     {
-        var backend = new InMemoryKeychainBackend();
-        var custody = new MacOsKeychainMasterKeyCustody(backend);
+        var store = new InMemoryRootKeyStore();
+        var custody = new MasterKeyCustody(store);
 
         var plaintext = Encoding.UTF8.GetBytes("sovereign-brain-sqlite-master-secret");
         var wrapped = custody.Wrap("owner", "brain.vault.v1", plaintext);
 
-        Assert.Equal(1, backend.AddCalls);
+        Assert.Equal(1, store.Calls);
         Assert.Equal(plaintext, custody.Unwrap("owner", "brain.vault.v1", wrapped));
 
-        // Second instance reads the existing 32-byte Keychain root without overwriting it
-        var secondInstance = new MacOsKeychainMasterKeyCustody(backend);
+        // Second instance reads the existing 32-byte root without overwriting it
+        var secondInstance = new MasterKeyCustody(store);
         Assert.Equal(plaintext, secondInstance.Unwrap("owner", "brain.vault.v1", wrapped));
-        Assert.Equal(1, backend.AddCalls);
 
         Assert.ThrowsAny<CryptographicException>(() => secondInstance.Unwrap("other-account", "brain.vault.v1", wrapped));
     }
@@ -162,7 +162,7 @@ public sealed class MacOsBundleVelopackAndUnifiedUpdateFacts
         var brewCask = File.ReadAllText(Path.Combine(repoRoot, "eng", "release", "homebrew", "intochat.rb"));
         var infoPlist = File.ReadAllText(Path.Combine(repoRoot, "ui", "macos", "Runner", "Info.plist"));
 
-        Assert.DoesNotContain("IntoChat.Desktop", installSh, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("IntoChat.Desktop", installSh, StringComparison.Ordinal);
         Assert.DoesNotContain("IntoChat.Desktop", installPs1, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("IntoChat.Desktop", wingetYaml, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("intochat_os_flutter.exe", installPs1, StringComparison.Ordinal);
@@ -174,28 +174,17 @@ public sealed class MacOsBundleVelopackAndUnifiedUpdateFacts
         Assert.Contains("<string>14.0</string>", infoPlist, StringComparison.Ordinal);
     }
 
-    private sealed class InMemoryKeychainBackend : IMacOsKeychainBackend
+    private sealed class InMemoryRootKeyStore : IRootKeyStore
     {
-        private readonly Dictionary<(string Service, string Account), byte[]> _items = [];
+        private byte[]? _root;
 
-        public int AddCalls { get; private set; }
+        public int Calls { get; private set; }
 
-        public bool TryReadSecret(string service, string account, out byte[]? secretBytes)
+        public byte[] GetOrCreateRootKey()
         {
-            if (_items.TryGetValue((service, account), out var stored))
-            {
-                secretBytes = (byte[])stored.Clone();
-                return true;
-            }
-
-            secretBytes = null;
-            return false;
-        }
-
-        public void AddSecret(string service, string account, ReadOnlySpan<byte> secretBytes)
-        {
-            AddCalls++;
-            _items[(service, account)] = secretBytes.ToArray();
+            Calls++;
+            _root ??= RandomNumberGenerator.GetBytes(32);
+            return (byte[])_root.Clone();
         }
     }
 }

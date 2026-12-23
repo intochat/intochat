@@ -4,6 +4,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../../theme/colors/ui_colors.dart';
 
 import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
+
 import '../../nodes/core/node_renderer.dart';
 import '../../nodes/node_context.dart';
 import '../chat_helpers.dart';
@@ -118,6 +119,7 @@ class ChatOtherHumanMessageBubble extends StatelessWidget {
         ? sender.displayName.trim()
         : sender.accountId;
     final cards = message.cards ?? const <Node>[];
+    final attachments = message.attachments ?? const <AttachmentNode>[];
 
     return Align(
       key: ValueKey('msg-human:${message.id}'),
@@ -133,7 +135,13 @@ class ChatOtherHumanMessageBubble extends StatelessWidget {
                 child: bubble,
               )
             : null,
-        below: [for (final card in cards) NodeRenderer.render(card, ctx)],
+        below: [
+          for (final attachment in attachments)
+            parseAttachmentKind(attachment.kind) == WireAttachmentKind.voiceNote
+                ? VoiceClipCard(attachment: attachment, ctx: ctx)
+                : AttachmentPreviewCard(attachment: attachment, ctx: ctx),
+          for (final card in cards) NodeRenderer.render(card, ctx),
+        ],
       ),
     );
   }

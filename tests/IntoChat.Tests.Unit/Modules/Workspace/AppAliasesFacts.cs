@@ -21,6 +21,7 @@ public sealed class AppAliasesFacts
             ("swe-qa", "engineer", "app.engineer"),
             ("orleans", "devui", "app.devui"),
             ("apps", "marketplace", "app.marketplace"),
+            ("artcraft", "figcraft", "app.figcraft"),
         ];
 
         foreach (var (id, currentId, screenId) in named)
@@ -33,10 +34,11 @@ public sealed class AppAliasesFacts
         Assert.False(AppAliases.IsRetired("uikit"));
         Assert.True(AppAliases.IsRetired("calculator"));
         Assert.True(AppAliases.IsRetired("vault"));
+        Assert.True(AppAliases.IsRetired("artcraft"));
         Assert.All(["engineer-workbench", "swe-board", "swe-arch", "swe-dev", "swe-qa", "orleans"], id => Assert.True(AppAliases.IsRetired(id)));
         Assert.False(AppAliases.IsRetired("apps"));
 
-        foreach (var studio in ArtCraftCatalog.All)
+        foreach (var studio in ArtCraftCatalog.All.Where(s => s.Id != ArtCraftCatalog.HubId))
         {
             Assert.Equal(studio.Id, AppAliases.Normalize(studio.Id));
             Assert.Equal("app." + studio.Id, AppAliases.ScreenAlias(studio.Id));

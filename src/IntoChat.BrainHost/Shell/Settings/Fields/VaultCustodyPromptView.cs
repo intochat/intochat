@@ -18,9 +18,9 @@ internal static class VaultCustodyPromptView
         var status = StatusPill(isUnlocked ? StatusKind.Done : StatusKind.NeedsYou, isUnlocked ? "PIN vault unlocked" : "PIN vault sealed");
         List<Node> bodyNodes = string.IsNullOrWhiteSpace(secretName)
             ? []
-            : [HStack(Space.Sm)[new Badge(secretName, "neutral", Icons.KeyRound), MutedText("secret://••••••••")].ToNode()];
+            : [HStack(Space.Sm, new Badge(secretName, "neutral", Icons.KeyRound), new Text("secret://••••••••") { Tone = "muted" })];
         var actions = BuildActions(prefix, isUnlocked, sealCommand, sealLabel, claimPinUri);
-        var footer = actions.Count > 0 ? OverflowSafeActionRow(actions, maxVisible: 2, automationName: title ?? "Vault custody actions") : null;
+        var footer = actions.Count > 0 ? new ActionRowNode(actions, MaxVisible: 2, AutomationName: title ?? "Vault custody actions") : null;
         return new Card(title ?? "Vault custody", description ?? string.Empty, bodyNodes, Header: status, Footer: footer);
     }
 
@@ -29,13 +29,11 @@ internal static class VaultCustodyPromptView
         var actions = new List<Node>();
         if (sealCommand is not null)
         {
-            actions.Add(PrimaryButton(string.IsNullOrWhiteSpace(sealLabel) ? "Seal in vault" : sealLabel, Icons.KeyRound)
-                .Key($"{prefix}-seal").Small().Sends(sealCommand).ToNode());
+            actions.Add(Kit.Button(string.IsNullOrWhiteSpace(sealLabel) ? "Seal in vault" : sealLabel, sealCommand, ButtonVariant.Primary, Icons.KeyRound, $"{prefix}-seal", small: true));
         }
         if (!isUnlocked && !string.IsNullOrWhiteSpace(claimPinUri))
         {
-            actions.Add(SoftButton("Unlock PIN vault", Icons.KeyRound)
-                .Key($"{prefix}-unlock").Small().WithIntent(IntentKind.OpenWindow, claimPinUri).ToNode());
+            actions.Add(Kit.Button("Unlock PIN vault", new Intent(IntentKind.OpenWindow, claimPinUri), ButtonVariant.Soft, Icons.KeyRound, $"{prefix}-unlock", small: true));
         }
         return actions;
     }

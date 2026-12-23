@@ -1,10 +1,16 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 namespace IntoChat.Invocation;
 
 public sealed class HttpBrainRelayClient : IBrainRelayClient
 {
+    private static readonly BrainRelayJsonContext EnvelopeJsonContext = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        MaxDepth = 128,
+        Converters = { BrainIdJsonConverter.Instance, NeuronIdJsonConverter.Instance },
+    });
     private const string SendPath = "/circle/v1/brains/send";
     private const string NextPath = "/circle/v1/brains/next";
     private const string ReplyPath = "/circle/v1/brains/reply";
@@ -46,14 +52,14 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentException.ThrowIfNullOrEmpty(envelope.MessageId);
         if (!envelope.OneWay) { throw new ArgumentException("SendOneWayAsync requires an envelope sealed with OneWay = true.", nameof(envelope)); }
-        await PostJsonAsync(SendPath, envelope, BrainRelayJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false);
+        await PostJsonAsync(SendPath, envelope, EnvelopeJsonContext.BrainEnvelope, ct).ConfigureAwait(false);
     }
 
     public async Task<BrainEnvelope> SendAndWaitReplyAsync(BrainEnvelope envelope, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentException.ThrowIfNullOrEmpty(envelope.MessageId);
-        await PostJsonAsync(SendPath, envelope, BrainRelayJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false);
+        await PostJsonAsync(SendPath, envelope, EnvelopeJsonContext.BrainEnvelope, ct).ConfigureAwait(false);
         var replyUri = new Uri(_basePrefix + WaitReplyPrefix + Uri.EscapeDataString(envelope.MessageId));
         while (!ct.IsCancellationRequested)
         {
@@ -90,7 +96,7 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
         var incoming = await ReadEnvelopeAsync(response, ct).ConfigureAwait(false);
         var reply = await receiver.DeliverAsync(incoming, ct).ConfigureAwait(false);
         if (incoming.OneWay) { await AckAsync(incoming.MessageId, leaseId, ct).ConfigureAwait(false); }
-        else { await PostJsonAsync(ReplyPath, reply, BrainRelayJsonContext.Default.BrainEnvelope, ct, leaseId).ConfigureAwait(false); }
+        else { await PostJsonAsync(ReplyPath, reply, EnvelopeJsonContext.BrainEnvelope, ct, leaseId).ConfigureAwait(false); }
         return true;
     }
 
@@ -179,6 +185,6 @@ public sealed class HttpBrainRelayClient : IBrainRelayClient
     }
 
     private static async Task<BrainEnvelope> ReadEnvelopeAsync(HttpResponseMessage response, CancellationToken ct)
-        => await response.Content.ReadFromJsonAsync(BrainRelayJsonContext.Default.BrainEnvelope, ct).ConfigureAwait(false)
+        => await response.Content.ReadFromJsonAsync(EnvelopeJsonContext.BrainEnvelope, ct).ConfigureAwait(false)
             ?? throw new InvalidDataException("Relay response contained a null BrainEnvelope.");
 }

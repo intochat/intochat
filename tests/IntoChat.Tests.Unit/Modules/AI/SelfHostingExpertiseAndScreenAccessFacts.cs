@@ -175,7 +175,6 @@ public sealed class SelfHostingExpertiseAndScreenAccessFacts
         Assert.Contains("ui_screens_act", toolNames);
         Assert.Contains("apps_installed_list", toolNames);
         Assert.Contains("apps_app2_replace", toolNames);
-        Assert.Contains("ai_orchestrator_active", toolNames);
         Assert.Contains("ai_resonance_start_project_x_ray", toolNames);
         Assert.Contains("ai_resonance_export_experience_expertise", toolNames);
         Assert.Contains("ai_brain_memory_search_memory", toolNames);

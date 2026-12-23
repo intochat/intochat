@@ -71,7 +71,8 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
     final c = UiColors.of(context);
     final active = _findActiveChoice();
     final rawLabel = widget.activeModelLabel?.trim();
-    final label = active?.label ??
+    final label =
+        active?.label ??
         ((rawLabel != null && rawLabel.isNotEmpty) ? rawLabel : 'Select model');
     final unavailable =
         widget.hasWarning || (active != null && !active.available);
@@ -84,9 +85,7 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
           decoration: BoxDecoration(
             color: open ? c.surfaceCard : c.surfaceSunk,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: unavailable ? c.error : c.borderHairline,
-            ),
+            border: Border.all(color: unavailable ? c.error : c.borderHairline),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

@@ -4,28 +4,20 @@ namespace IntoChat.Mesh;
 
 public sealed class MeshOptions : IModuleOptions
 {
-    [Setting("Whether the Mesh mTLS listener and peer replication are enabled.")]
     public bool Enabled { get; set; }
 
-    [Setting("Dedicated TLS 1.3 Mutual TLS TCP port exposed on the Sovereign WireGuard interface.")]
     public int MeshPort { get; set; } = 7443;
 
-    [Setting("Optional IP address to bind the dedicated :7443 Mesh mTLS listener (defaults to 127.0.0.1 or the wg-mesh0 ULA address).")]
     public string? BindAddress { get; set; }
 
-    [Setting("Optional loopback SOCKS5 proxy URI exposed by a local userspace WireGuard proxy (e.g. socks5://127.0.0.1:1055).")]
     public string? Socks5ProxyUri { get; set; }
 
-    [Setting("Local directory where encrypted friend shards are stored when acting as a backup host.")]
     public string? ShardStorageDirectory { get; set; }
 
-    [Setting("Maximum ciphertext bytes hosted per trusted friend brain.")]
     public long MaxHostedBytesPerPeer { get; set; } = 10L * 1024 * 1024 * 1024;
 
-    [Setting("Maximum single encrypted shard upload size in bytes.")]
     public long MaxShardBytes { get; set; } = 64L * 1024 * 1024;
 
-    [Setting("Enforce strict TLS 1.3-only cipher suites on the :7443 Mesh mTLS endpoint.")]
     public bool Tls13Only { get; set; } = true;
 
     public static MeshOptions ResolveDesktopAware(

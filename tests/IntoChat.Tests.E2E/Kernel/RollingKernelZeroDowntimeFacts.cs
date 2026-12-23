@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using IntoChat.Aspire.Hosting;
+using IntoChat.Release.Hosting;
 using IntoChat.Tests.E2E.Support;
 using IntoChat.Tests.Support;
 
@@ -141,7 +142,7 @@ public sealed class RollingKernelZeroDowntimeFacts
     public void StagedKernelStore_FindDefaultBuildOutputDirectory_ResolvesArtifactsBuildOutput()
     {
         var repoRoot = TestHome.RepoRoot();
-        var artifactsRelease = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Kernel", "release");
+        var artifactsRelease = Path.Combine(repoRoot, "artifacts", "bin", "IntoChat.Runtime", "release");
         Assert.True(Directory.Exists(artifactsRelease), $"Expected Release artifacts directory at '{artifactsRelease}'.");
 
         var resolved = StagedKernelStore.FindDefaultBuildOutputDirectory(repoRoot, "Release");

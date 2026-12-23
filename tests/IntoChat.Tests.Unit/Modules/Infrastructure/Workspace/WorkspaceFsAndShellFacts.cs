@@ -111,12 +111,15 @@ public sealed class WorkspaceFsAndShellFacts : IDisposable
     }
 
     private static IHostAccess GetHostAccess(TestHost os)
-        => os.Get<IHostAccess>(new NeuronId(new BrainId("owner"), "host.access", "owner:local"));
+        => os.Get<IHostAccess>(new NeuronId(new BrainId("owner"), "host.access", $"owner:{os.Services.GetRequiredService<MachineId>().Value}"));
 
     private static async Task<TestHost> CreateHostAsync(params string[] roots)
     {
+        var machineRoot = roots.FirstOrDefault() ?? Path.Combine(Path.GetTempPath(), "ws-fs-machine-" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(machineRoot);
+        var machine = new MachineId(Path.Combine(machineRoot, ".machine-id"));
         var services = new ServiceCollection();
-        _ = services.AddSingleton(new MachineId("local"));
+        _ = services.AddSingleton(machine);
         var provider = services.BuildServiceProvider();
         var os = TestHost.Local(options => options.Services = provider).Register(typeof(IntoChat.Provisioning.ProvisioningModule).Assembly);
         using (os.Edge.EnterKernel(new BrainId("owner")))

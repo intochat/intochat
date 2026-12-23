@@ -7,6 +7,7 @@ using IntoChat.Modules.Flutter.Screens;
 using IntoChat.Modules.Flutter.Workspace;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Runtime;
+using IntoChat.Treg;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -19,6 +20,7 @@ internal sealed partial class ScreenTools(
     ILogger<ScreenTools> logger,
     TimeProvider? timeProvider = null) : KernelToolBase(caller, logger)
 {
+    private const string ComposeName = CanonicalScreenTools.ComposeName;
     private const string ListName = CanonicalScreenTools.ListName;
     private const string ReadName = CanonicalScreenTools.ReadName;
     private const string ActName = CanonicalScreenTools.ActName;
@@ -26,6 +28,36 @@ internal sealed partial class ScreenTools(
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     private IScreenDirectory Directory(string tool) => brain.Get<IScreenDirectory>(IScreenDirectory.Key(Stamp(tool).Brain.Value));
+
+    [McpServerTool(Name = ComposeName), Description(CanonicalScreenTools.ComposeDescription)]
+    public Task<CallToolResult> Compose(
+        [Description("Short app id slug (e.g. 'calculator', 'pomodoro', 'notes-mini').")] string appId,
+        [Description("Display title for the app window.")] string title,
+        [Description("Optional reactive C# script using DigitalBrain Signal/INeuron and IntoChat.UI View/Kit compiled via IntoChat.Worker.")] string? csharpSource = null,
+        [Description("Optional short description of what the app does.")] string? description = null,
+        [Description("Optional operation names supported by the app.")] string[]? operations = null,
+        CancellationToken cancellationToken = default)
+        => ExecuteAsync<ScreenTools>(async () =>
+        {
+            var stamp = Stamp(ComposeName);
+            var authored = AppAuthoringService.AuthorApp(appId, title, csharpSource, description, operations);
+            Admit(ComposeName, authored.AppId);
+            var appRef = IntoChat.Host.Primitives.AppRef.Of(stamp.Brain, authored.AppId);
+            var appNeuron = brain.Get<IApp>(appRef.Neuron);
+            try
+            {
+                _ = await appNeuron.Import(authored.Bundle).WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (IntoChat.Rules.RuleViolationException)
+            {
+                _ = await appNeuron.Replace(authored.Bundle).WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            _ = await brain.Get<IWorkspace>(IWorkspace.Key(stamp.Brain.Value)).OpenWindow(authored.AppId).WaitAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = await Directory(ComposeName).Read(authored.AppId).WaitAsync(cancellationToken).ConfigureAwait(false)
+                ?? new ScreenSnapshot(authored.AppId, "main", authored.Title, "app", 1L, null, [], []);
+            return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ScreenSnapshot);
+        });
 
     [McpServerTool(Name = ListName), Description(CanonicalScreenTools.ListDescription)]
     public Task<CallToolResult> List(CancellationToken cancellationToken = default)
@@ -38,7 +70,7 @@ internal sealed partial class ScreenTools(
         CancellationToken cancellationToken = default)
         => ExecuteAsync<ScreenTools>(async () =>
         {
-            await AdmitAsync(ReadName, appId, cancellationToken).ConfigureAwait(false);
+            Admit(ReadName, appId);
             var snapshot = await Directory(ReadName).Read(appId, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException($"Screen '{appId}' was not found.");
             return McpToolResults.Json(snapshot, KernelMcpJsonContext.Default.ScreenSnapshot);
@@ -54,7 +86,7 @@ internal sealed partial class ScreenTools(
         CancellationToken cancellationToken = default)
         => ExecuteAsync<ScreenTools>(async () =>
         {
-            await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
+            Admit(ActName, appId);
             var windowOpenUri = await TryPrepareStudioOpenAsync(ActName, appId, value, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
             if (windowOpenUri is not null && !result.Message.Contains("os://window/open", StringComparison.OrdinalIgnoreCase))
@@ -96,13 +128,12 @@ internal sealed partial class ScreenTools(
         return McpToolResults.Json(screens, KernelMcpJsonContext.Default.IReadOnlyListScreenSummary);
     }
 
-    private async Task AdmitAsync(string tool, string appId, CancellationToken ct)
+    private void Admit(string tool, string appId)
     {
         var stamp = Stamp(tool);
         if (GuestSurface.Is(stamp) && !GuestSurface.MayOpen(appId))
         {
             throw new UnauthorizedAccessException($"A guest session cannot open screen '{appId}'.");
         }
-
     }
 }

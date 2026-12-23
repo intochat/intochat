@@ -21,12 +21,18 @@ internal static class VaultEndpoints
 
         var brainSecrets = BrainRouteGroups.Brain(endpoints, "/secrets").WithMetadata(BrainRouteGroups.GuestClosed.Instance);
         brainSecrets.AddEndpointFilter(RequireBrainOwnerAsync);
-        brainSecrets.MapGet("", async (string brainId, AuthorityNeurons neurons) =>
-            Results.Ok(await neurons.BrainVault(Scope(brainId)).List()));
-        brainSecrets.MapPut("/{name}", PutBrainSecretAsync);
-        brainSecrets.MapDelete("/{name}", async (string brainId, string name, AuthorityNeurons neurons) =>
+        brainSecrets.MapGet("", async (string brainId, AuthorityNeurons neurons, CallerAuthority edge) =>
         {
-            await neurons.BrainVault(Scope(brainId)).Remove(name);
+            var scope = Scope(brainId);
+            using var _ = edge.EnterKernel(new BrainId(scope));
+            return Results.Ok(await neurons.BrainVault(scope).List());
+        });
+        brainSecrets.MapPut("/{name}", PutBrainSecretAsync);
+        brainSecrets.MapDelete("/{name}", async (string brainId, string name, AuthorityNeurons neurons, CallerAuthority edge) =>
+        {
+            var scope = Scope(brainId);
+            using var _ = edge.EnterKernel(new BrainId(scope));
+            await neurons.BrainVault(scope).Remove(name);
             return Results.NoContent();
         });
     }
@@ -48,10 +54,12 @@ internal static class VaultEndpoints
     }
 
     private static async Task<IResult> PutBrainSecretAsync(
-        string brainId, string name, SecretInput body, AuthorityNeurons neurons)
+        string brainId, string name, SecretInput body, AuthorityNeurons neurons, CallerAuthority edge)
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(body.Value)) { return Results.BadRequest(); }
-        await neurons.BrainVault(Scope(brainId)).Set(name, body.Label ?? name, body.Value);
+        var scope = Scope(brainId);
+        using var _ = edge.EnterKernel(new BrainId(scope));
+        await neurons.BrainVault(scope).Set(name, body.Label ?? name, body.Value);
         return Results.NoContent();
     }
 
@@ -68,6 +76,13 @@ internal static class VaultEndpoints
 
         var identity = http.RequestServices.GetRequiredService<IIdentityClient>();
         var scope = new BrainId(brainId).Value;
+        var targetBrain = new BrainId(scope);
+        if (!caller.IsPersonInPerson(targetBrain)
+            && !(caller.IsOwnerPresent && caller.Brain == targetBrain && caller.Conversation is null && !caller.RemoteVerified))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         var member = await identity.Membership(scope, person.Principal).WaitAsync(http.RequestAborted);
         if (member is null || member.Role != MemberRole.Owner || member.AccountId != person.Account || member.PrincipalId != person.Principal)
         {

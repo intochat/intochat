@@ -1,4 +1,5 @@
 using IntoChat.Tests;
+using IntoChat.Tests.Integration;
 using IntoChat.Testing;
 using IntoChat.Chat;
 using IntoChat.Modules.AI.Agents;
@@ -9,39 +10,15 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Host.Http.Surface;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.Modules.AI.Tests.Integration;
 
-// A conversation's agent writes its summary and memory recall into contexts it lists, so both reach the model as ordinary
-// entries. A turn needs the model loop, which reaches contexts through the silo's grain factory: silo runtime only.
+// A conversation's agent writes its memory recall into contexts it lists, so it reaches the model.
+// A turn needs the model loop, which reaches contexts through the silo's grain factory: silo runtime only.
 public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture<AiFixture>
 {
     private static readonly TimeSpan Within = TimeSpan.FromSeconds(20);
-
-    [Fact]
-    public async Task TheSummaryIsAContextEntry()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var client = StubChatClient.Replying("ok");
-        await using var runtime = await Start(client, ct);
-        using var person = runtime.As(Who.Person);
-        var conversation = await Conversation(runtime, new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, "conversation.summary")], MaxHistoryMessages = 2 });
-
-        // The second turn overflows the two kept messages, so the first is folded into the summary after it.
-        string[] inputs = ["first", "second", "third"];
-        for (var turn = 0; turn < inputs.Length; turn++)
-        {
-            await conversation.Say(inputs[turn]);
-            await Settled(conversation, turn + 1, ct);
-        }
-
-        var snapshot = await runtime.Get<IAgentContext>(runtime.Id("agent-context", "context/conversation.summary")).Read();
-        Assert.StartsWith("Earlier conversation summary: ", Assert.Single(snapshot.Entries, entry => entry.Name == "summary").Text);
-        var summaries = client.Requests[^1].Where(message => message.Role == ChatRole.System
-            && message.Text.StartsWith("Earlier conversation summary: ", StringComparison.Ordinal)).ToArray();
-        // Exactly one: the entry, not also a line the loop adds from the plan.
-        Assert.Contains("first", Assert.Single(summaries).Text);
-    }
 
     [Fact]
     public async Task RecallIsWrittenBeforeTheTurnReads()
@@ -50,28 +27,34 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         var client = StubChatClient.Replying("ok");
         await using var runtime = await Start(client, ct);
         using var person = runtime.As(Who.Person);
-        await runtime.Get<IMemory>(runtime.Id("ai.memory", "memory")).RememberFact("preferences", "User prefers dark mode", 9);
+        await runtime.Get<IBrainMemory>(runtime.Id(IBrainMemory.NeuronType, IBrainMemory.DefaultKey))
+            .RememberFactOrRule("preferences", "User prefers dark mode", "preference", importance: 9, ct: ct);
         var conversation = await Conversation(runtime, new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, "memory.recall")] });
 
-        await conversation.Say("dark mode");
-        await Settled(conversation, 1, ct);
+        _ = await IntegrationTestHelpers.SayThreadAsync(runtime.Services, conversation, "dark mode", ct: ct);
+        await Settled(runtime, conversation, 1, ct);
 
-        var system = Assert.Single(client.Requests).Where(message => message.Role == ChatRole.System).Select(message => message.Text).ToArray();
-        Assert.Contains(system, text => text.StartsWith("- ", StringComparison.Ordinal) && text.Contains("User prefers dark mode", StringComparison.Ordinal));
+        var reqIndex = client.Requests.Count - 1;
+        var system = client.Requests[reqIndex].Where(message => message.Role == ChatRole.System).Select(message => message.Text).ToArray();
+        var instr = client.RequestInstructions[reqIndex] ?? string.Empty;
+        Assert.True(
+            system.Any(text => text.Contains("User prefers dark mode", StringComparison.Ordinal))
+            || instr.Contains("User prefers dark mode", StringComparison.Ordinal),
+            $"Expected recalled memory in system/instructions. System=[{string.Join(" | ", system)}], Instructions={instr}");
         var snapshot = await runtime.Get<IAgentContext>(runtime.Id("agent-context", "context/memory.recall")).Read();
         Assert.Single(snapshot.Entries, entry => entry.Name == "recall");
     }
 
-    private static async Task<TestChatThread> Conversation(INeuronRuntime runtime, AgentDefinition definition)
+    private static async Task<NeuronId> Conversation(INeuronRuntime runtime, AgentDefinition definition)
     {
-        var conversation = TestChatThread.For(runtime, ChatDefaults.KeyOf(ConversationId.New()));
-        await conversation.Seat("ino", definition);
+        var conversation = ChatDefaults.ThreadId(runtime.Brain, ConversationId.New());
+        await IntegrationTestHelpers.SeatAgentAsync(runtime.Services, conversation, "ino", definition, ct: TestContext.Current.CancellationToken);
         return conversation;
     }
 
-    private static Task Settled(TestChatThread conversation, int runs, CancellationToken ct)
+    private static Task Settled(INeuronRuntime runtime, NeuronId conversation, int runs, CancellationToken ct)
         => AsyncWait.ForValueAsync(
-            () => conversation.Read(),
+            () => IntegrationTestHelpers.ReadThreadAsync(runtime.Services, conversation, ct: ct),
             view => view.Active is null && view.Runs.Length >= runs,
             timeout: Within,
             ct: ct);
@@ -79,6 +62,7 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
     private async Task<INeuronRuntime> Start(StubChatClient client, CancellationToken ct)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
+            services.RemoveAll<IntoChat.Modules.AI.Models.IModelInference>();
             services.AddSingleton<IChatClient>(client);
             services.AddSingleton(new NeuronSurface());
             services.AddSingleton<ICredentialResolver, NoProviders>();

@@ -23,16 +23,16 @@ internal sealed class AppsSection : ISettingsSection
                 app.CapabilityCount > 0 ? $"{app.CapabilityCount} permission(s)" : null, app.Description,
             }.Where(static v => !string.IsNullOrWhiteSpace(v)));
             return new SettingsRowModel($"apps:page-{app.Id}", app.Title, subtitle,
-                Control: _ => HStack(Space.Sm)[
+                Control: _ => HStack(
+                    Space.Sm,
                     app.UpdateAvailable ? StatusPill(StatusKind.NeedsYou, "Update available") : null,
-                    GhostButton("Settings", "chevron-right").Key($"apps:open-page-{app.Id}").Small().Sends(new SettingsNavigate("apps", app.Id))
-                ],
+                    Kit.Button("Settings", new SettingsNavigate("apps", app.Id), ButtonVariant.Ghost, "chevron-right", $"apps:open-page-{app.Id}", small: true)),
                 Icon: string.IsNullOrWhiteSpace(app.Icon) ? "layout-grid" : app.Icon);
         }).ToList();
 
         return new SettingsPageModel("apps", "Apps", "Every app has a page here: what it is, and what Ino may do with it.",
             [new SettingsGroupModel("installed", "Installed", rows.Count > 0 ? rows : [new SettingsRowModel("none", "No apps are installed yet.")])],
-            Trailing: _ => PrimaryButton("Install app", "plus").Key("apps:install-link").Small().Sends(new SettingsNavigate("apps", "", "install-link")));
+            Trailing: _ => Kit.Button("Install app", new SettingsNavigate("apps", "", "install-link"), ButtonVariant.Primary, "plus", "apps:install-link", small: true));
     }
 
     private static SettingsPageModel AppPage(SettingsContext context, string appId)
@@ -42,15 +42,12 @@ internal sealed class AppsSection : ISettingsSection
         var title = tile?.Title ?? appId;
         var groups = (state.Page?.Sections ?? []).Select(s => AppSectionGroup(state, appId, s)).ToList();
         var leading = new List<SettingsCustomField>();
-        if (state.Page?.Notice is { Length: > 0 } notice) { leading.Add(new(_ => Banner(title, notice))); }
-        if (state.Error is { Length: > 0 } error) { leading.Add(new(_ => Banner("Could not save", error, tone: "error"))); }
+        if (state.Page?.Notice is { Length: > 0 } notice) { leading.Add(new(_ => new InfoBar(title, notice))); }
+        if (state.Error is { Length: > 0 } error) { leading.Add(new(_ => new InfoBar("Could not save", error, "error"))); }
         return new SettingsPageModel($"apps-{appId}", title, tile?.Description, groups, BackLabel: "Apps", Back: _ => Sends(new SettingsGoBack()),
-            Trailing: _ => SoftButton("Open app", "external-link").Key($"apps:open-{appId}").Small().WithIntent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(appId)}"),
+            Trailing: _ => Kit.Button("Open app", new Intent(IntentKind.OpenWindow, $"os://window/open?app={Uri.EscapeDataString(appId)}"), ButtonVariant.Soft, "external-link", $"apps:open-{appId}", small: true),
             Leading: leading);
     }
-
-    internal static SettingsGroupModel RenderPackageSchemaGroup(AppsSettingsState state, string appId, PackageSettingSchema schema, IReadOnlyDictionary<string, string>? currentValues = null)
-        => AppSectionGroup(state, appId, AppSettingsSchemaValidator.BuildSettingsSection($"package-schema-{appId}", "Package settings", schema, currentValues, "Declarative settings defined by intochat.package.json."));
 
     private static SettingsGroupModel AppSectionGroup(AppsSettingsState state, string appId, AppSettingsSection section)
     {
@@ -59,7 +56,7 @@ internal sealed class AppsSection : ISettingsSection
         if (section.Searchable)
         {
             var count = section.Rows.Count(static r => r.Kind == AppSettingRowKind.Toggle);
-            rows.Add(new($"{section.Id}:search", "Find a tool", Below: _ => SearchField($"Search {count} tools…").Key($"apps:{appId}:search").NoLabel().Value(state.ToolQuery).SendsOnChange(Sends(new SettingsAppFilter()))));
+            rows.Add(new($"{section.Id}:search", "Find a tool", Below: _ => (Field("Search", FieldKind.Search, $"Search {count} tools…", $"apps:{appId}:search") with { Value = state.ToolQuery }).SendsOnChange(new SettingsAppFilter())));
         }
 
         var actions = new List<Node>();
@@ -76,14 +73,14 @@ internal sealed class AppsSection : ISettingsSection
         }
 
         return new SettingsGroupModel(section.Id, CleanTitle(section.Title), rows, Description: section.Description,
-            Trailing: section.Searchable ? _ => Text(CountOf(section.Title)).Muted().Tabular().ToNode() : null);
+            Trailing: section.Searchable ? _ => new Text(CountOf(section.Title)) { Tone = "muted", Tabular = true } : null);
     }
 
     private static SettingsRowModel AppRow(AppsSettingsState state, string appId, AppSettingRow row) => row.Kind switch
     {
         AppSettingRowKind.Toggle => BuildToggleRow(state, appId, row),
         AppSettingRowKind.Link => new($"apps:{appId}:{row.Id}", row.Label,
-            Control: _ => GhostButton(row.Value ?? row.Label, "chevron-right").Key($"apps:{appId}:{row.Id}").Small().WithIntent(IntentKind.OpenWindow, row.Link ?? "")),
+            Control: _ => Kit.Button(row.Value ?? row.Label, new Intent(IntentKind.OpenWindow, row.Link ?? ""), ButtonVariant.Ghost, "chevron-right", $"apps:{appId}:{row.Id}", small: true)),
         _ => new($"apps:{appId}:{row.Id}", row.Label, row.Value),
     };
 
@@ -93,18 +90,27 @@ internal sealed class AppsSection : ISettingsSection
         var open = schema is not null && string.Equals(state.OpenSchema, row.Id, StringComparison.Ordinal);
         var tag = row.Value switch { "reads" => "Reads", "changes" => "Changes", _ => null };
         return new SettingsRowModel($"apps:{appId}:{row.Id}", row.Label, summary,
-            Control: ctx => HStack(Space.Sm)[
-                schema is null ? null : GhostButton(open ? "Hide input" : "Show input", "braces").Key($"apps:{appId}:{row.Id}:schema").Small().Sends(new SettingsAppToggleSchema(row.Id)).ToNode(),
-                ctx.Children.ToggleSwitch(SettingsApp.ToggleKey(row.Id), new ToggleSwitchProps("", IsEnabled: row.Enabled, AutomationName: row.Label, IsOn: row.On,
-                    OnChange: Sends(new SettingsAppSettingApply(appId, row.Id, row.On)), Locked: !row.Enabled, LockedReason: row.Enabled ? null : "Enforced by app manifest policy."))
-            ],
-            Below: open ? _ => CodeFeatureBlock("Input schema", schema!, language: "json", maxHeight: 240) : null,
+            Control: ctx => HStack(
+                Space.Sm,
+                schema is null ? null : Kit.Button(open ? "Hide input" : "Show input", new SettingsAppToggleSchema(row.Id), ButtonVariant.Ghost, "braces", $"apps:{appId}:{row.Id}:schema", small: true),
+                ctx.Children.ToggleSwitch(
+                    SettingsApp.ToggleKey(row.Id),
+                    row.Label,
+                    row.On,
+                    Sends(new SettingsAppSettingApply(appId, row.Id, row.On)),
+                    row.Enabled)),
+            Below: open ? _ => new CodeBlockNode(schema!, "json", "Input schema", MaxHeight: 240) : null,
             Tag: tag);
     }
 
     private static Node ActionButton(string appId, AppSettingRow row)
-        => (row.Kind == AppSettingRowKind.Danger ? DangerButton(row.Label, "unplug") : Button(row.Label, row.Id == "probe" ? "refresh-cw" : null))
-            .Key($"apps:{appId}:{row.Id}").Small().Disabled(!row.Enabled).Sends(new SettingsAppSettingApply(appId, row.Id)).ToNode();
+        => Kit.Button(
+            row.Label,
+            new SettingsAppSettingApply(appId, row.Id),
+            row.Kind == AppSettingRowKind.Danger ? ButtonVariant.DangerSecondary : ButtonVariant.Secondary,
+            row.Id == "probe" ? "refresh-cw" : null,
+            $"apps:{appId}:{row.Id}",
+            small: true) with { Enabled = row.Enabled };
 
     internal static string CleanTitle(string title) => title.Split(" · ", 2)[0];
     private static string CountOf(string title) => title.Split(" · ", 2) is [_, var count] ? count : "";

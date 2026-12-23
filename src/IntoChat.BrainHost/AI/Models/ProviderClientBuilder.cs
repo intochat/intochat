@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using IntoChat.Capabilities.Http;
 using IntoChat.Host.Http;
 using IntoChat.Modules.AI.Models.AzureFoundry;
+using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -176,7 +177,9 @@ internal sealed partial class ProviderClientBuilder
     {
         if (_options is not null) { return _options.CurrentValue; }
         if (_configuration is null) { return new AiRuntimeOptions(); }
-        return _configuration.GetModuleOptions<AiRuntimeOptions>(AIModule.ModuleName);
+        return _configuration.GetSection(AiRuntimeOptions.Section).Get<AiRuntimeOptions>()
+            ?? _configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(AIModule.ModuleName)).Get<AiRuntimeOptions>()
+            ?? new AiRuntimeOptions();
     }
 
     internal EgressHost CurrentEgressHost()

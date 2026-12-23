@@ -56,8 +56,12 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
     {
         if (!ViewValidation.TryNormalizeChildPath(path, out var cleanPath))
         { throw new ActivationRefusedException(ActivationRefusedException.UnknownChild, $"Invalid child path '{path}'."); }
-        if (Snapshot.Json is not { } json
-            || !ViewValidation.TryFindChild(ViewValidation.Parse(json), cleanPath, $"{FullKey}/{cleanPath}", out var childRef))
+        if (Snapshot.Json is not { } json)
+        { throw new ActivationRefusedException(ActivationRefusedException.NoChildren, $"{FullKey} has no published view."); }
+        var root = ViewValidation.Parse(json);
+        if (!ViewValidation.HasChildren(root))
+        { throw new ActivationRefusedException(ActivationRefusedException.NoChildren, $"{FullKey} has no child screens."); }
+        if (!ViewValidation.TryFindChild(root, cleanPath, $"{FullKey}/{cleanPath}", out var childRef))
         { throw new ActivationRefusedException(ActivationRefusedException.UnknownChild, $"Child '{cleanPath}' is not in {FullKey}."); }
         if (childRef is not null && TryParseChildRef(childRef, out var explicitId)) { return explicitId; }
         var childKey = string.IsNullOrEmpty(Id.Key) ? cleanPath : $"{Id.Key}/{cleanPath}";
@@ -76,8 +80,27 @@ internal sealed class ViewNeuron : UiNeuron<ViewState>, IView, IScreen
     public Task Request(string signal, JsonElement? args = null) => Dispatch(new Command(".", signal, args));
 
     internal static bool Writes(Caller caller, string name)
-        => BrainExtensions.BelongsTo(name, caller.Brain.Value) && (!CallerRules.IsApp(caller, out var app)
-            || (!string.IsNullOrEmpty(app) && name.StartsWith(app + "/", StringComparison.Ordinal)));
+    {
+        if (!BrainExtensions.BelongsTo(name, caller.Brain.Value))
+        {
+            return false;
+        }
+
+        if (!caller.IsApp)
+        {
+            return true;
+        }
+
+        var app = caller.AppKey;
+        if (string.IsNullOrEmpty(app))
+        {
+            return false;
+        }
+
+        return name.StartsWith(app + "/", StringComparison.Ordinal)
+            || (!app.Contains('/', StringComparison.Ordinal)
+                && name.StartsWith($"{caller.Brain.Value}/apps/{app}/", StringComparison.Ordinal));
+    }
 
     private Task Emit(string signal, JsonElement? args, string? by)
     {
@@ -126,6 +149,28 @@ internal static class ViewValidation
         }
         cleanPath = trimmed;
         return true;
+    }
+
+    public static bool HasChildren(JsonElement root)
+    {
+        var pending = new Stack<JsonElement>([root]);
+        while (pending.Count > 0)
+        {
+            var element = pending.Pop();
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                if (Text(element, "screen") is not null || Text(element, "neuron") is not null || Text(element, "view") is not null)
+                {
+                    return true;
+                }
+                foreach (var property in element.EnumerateObject().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { pending.Push(property.Value); }
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray()) { pending.Push(item); }
+            }
+        }
+        return false;
     }
 
     public static bool TryFindChild(JsonElement root, string cleanPath, string fullChildKey, out string? childRef)

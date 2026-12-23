@@ -1,4 +1,8 @@
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using System.Text.Json;
 using IntoChat.Access;
+using IntoChat.Invocation;
 using IntoChat.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -70,6 +74,45 @@ public sealed class TestOSRuntimeAdapter : INeuronRuntime
     public T Get<T>(NeuronId id) where T : class => _os.Get<T>(id);
     public IDisposable As(Caller? caller) => _os.As(caller);
     public Task WaitUntilQuietAsync(CancellationToken ct = default) => _os.WaitUntilQuietAsync(ct).AsTask();
+    public Task Elapse(TimeSpan by, CancellationToken ct = default)
+    {
+        _os.Clock.Advance(by);
+        return _os.WaitUntilQuietAsync(ct).AsTask();
+    }
+    public Task Restart(CancellationToken ct = default) => _os.Restart();
+    public Task Deactivate(NeuronId id, CancellationToken ct = default) => _os.Deactivate(id);
+    public IReadOnlyList<TSignal> Signals<TSignal>(BrainId? brain = null) where TSignal : Signal
+        => _os.Journal(brain).Signals<TSignal>();
+    public Task<IReadOnlyList<TSignal>> Signals<TSignal>(NeuronId publisher, CancellationToken ct = default) where TSignal : Signal
+        => Task.FromResult(_os.Journal(publisher.Brain).Signals<TSignal>(publisher));
+    public Task<IReadOnlyList<TSignal>> WaitForSignals<TSignal>(NeuronId publisher, int minCount, TimeSpan? timeout = null, CancellationToken ct = default) where TSignal : Signal
+        => AsyncWait.ForValueAsync(() => Signals<TSignal>(publisher, ct), list => list.Count >= minCount, timeout, beforeCheck: AdvanceClockAsync, ct: ct);
+    public Task<IReadOnlyList<TSignal>> WaitForSignals<TSignal>(NeuronId publisher, Func<IReadOnlyList<TSignal>, bool> predicate, TimeSpan? timeout = null, CancellationToken ct = default) where TSignal : Signal
+        => AsyncWait.ForValueAsync(() => Signals<TSignal>(publisher, ct), predicate, timeout, beforeCheck: AdvanceClockAsync, ct: ct);
+    public Task<IReadOnlyList<TSignal>> WaitForSignals<TSignal>(Func<IReadOnlyList<TSignal>, bool> predicate, TimeSpan? timeout = null, CancellationToken ct = default) where TSignal : Signal
+        => AsyncWait.ForValueAsync(() => Task.FromResult(Signals<TSignal>()), predicate, timeout, beforeCheck: AdvanceClockAsync, ct: ct);
+
+    private Task AdvanceClockAsync()
+    {
+        _os.Clock.Advance(TimeSpan.FromMilliseconds(25));
+        return Task.CompletedTask;
+    }
+
+    public Task ApproveAsPerson(string approvalId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(approvalId);
+        ct.ThrowIfCancellationRequested();
+        using var _ = _os.AsOwner(Brain.Value);
+        return _os.ForBrain(Brain).Get<IntoChat.Confirmation.IConfirmations>(IntoChat.Confirmation.IConfirmations.Of(Brain)).Answer(approvalId, approved: true);
+    }
+    public Task SeedState<TState>(NeuronId id, TState state, CancellationToken ct = default) where TState : class
+    {
+        var json = state is string raw
+            ? raw
+            : JsonSerializer.Serialize(state, RuntimeProtocol.OptionsFor(state.GetType()));
+        _os.SeedStoredState(id, json);
+        return Task.CompletedTask;
+    }
     public ValueTask DisposeAsync() => _os.DisposeAsync();
 }
 
@@ -85,7 +128,7 @@ public sealed class Person
         Account = name.ToLowerInvariant();
         Brain = brain;
         _runtime = runtime;
-        Caller = TestCallers.Owner(brain);
+        Caller = TestCallers.Stand(Account, brain.Value);
     }
 
     public string Name { get; }
@@ -105,20 +148,72 @@ public sealed class Person
     public IDisposable ActAs() => _runtime.As(Caller);
 
     public IDisposable EnterAsApp(string appId)
-        => _runtime.Edge.Enter(_runtime.Edge.Module(appId, Brain));
+        => _runtime.Edge.Enter(_runtime.Edge.App(appId, new Actor.Person(Account, Account), Brain));
 
-    public T Get<T>() where T : class => Client.Get<T>();
+    public T Get<T>() where T : class => ScopeProxy(Client.Get<T>());
 
-    public T Get<T>(string key) where T : class => Client.Get<T>(key);
+    public T Get<T>(string key) where T : class => ScopeProxy(Client.Get<T>(key));
 
-    public T Get<T>(NeuronId id) where T : class => _runtime.Get<T>(id);
+    public T Get<T>(NeuronId id) where T : class => ScopeProxy(_runtime.Get<T>(id));
+
+    private T ScopeProxy<T>(T inner) where T : class
+        => typeof(T).IsInterface && (typeof(T).IsPublic || typeof(T).IsNestedPublic)
+            ? PersonScopedProxy<T>.Wrap(_runtime.Edge, Caller, inner)
+            : inner;
+
+    public class PersonScopedProxy<TInterface> : DispatchProxy where TInterface : class
+    {
+        private CallerAuthority _edge = null!;
+        private Caller _caller = null!;
+        private TInterface _inner = null!;
+
+        public static TInterface Wrap(CallerAuthority edge, Caller caller, TInterface inner)
+        {
+            var proxy = Create<TInterface, PersonScopedProxy<TInterface>>();
+            var self = (PersonScopedProxy<TInterface>)(object)proxy;
+            self._edge = edge;
+            self._caller = caller;
+            self._inner = inner;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            ArgumentNullException.ThrowIfNull(targetMethod);
+            try
+            {
+                if (_edge.Current is null)
+                {
+                    using (_edge.Enter(_caller))
+                    {
+                        return targetMethod.Invoke(_inner, args);
+                    }
+                }
+                return targetMethod.Invoke(_inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
+            }
+        }
+    }
 
     public Task<AppSession> Open<TScreen>(string key = "default", CancellationToken ct = default)
         where TScreen : class, IScreen
     {
-        var session = new AppSession(Get<TScreen>(key));
+        var screen = typeof(TScreen).IsInterface
+            ? Get<TScreen>(key)
+            : Get<IScreen>(new NeuronId(Brain, ResolveNeuronType(typeof(TScreen)), key));
+        var session = new AppSession(screen);
         return OpenSessionAsync(session, ct);
     }
+
+    private static string ResolveNeuronType(Type screenType)
+        => screenType.GetCustomAttributes(typeof(IntoChat.Neurons.NeuronAttribute), inherit: false)
+               .OfType<IntoChat.Neurons.NeuronAttribute>()
+               .FirstOrDefault()?.Type
+           ?? throw new InvalidOperationException($"{screenType.Name} does not declare [Neuron].");
 
     public Task WaitUntilQuietAsync(CancellationToken ct = default) => _runtime.WaitUntilQuietAsync(ct);
 

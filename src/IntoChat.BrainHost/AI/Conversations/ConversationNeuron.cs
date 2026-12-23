@@ -128,7 +128,7 @@ internal sealed partial class ConversationNeuron(
     private TurnExecutionPipeline CreatePipeline()
         => new(Brain, Context, Id.Brain, services, inference, Logger, loggerFactory, _activeTurns);
 
-    internal async Task CommitStateAsync(ConversationState next, bool announce, string? activityText = null)
+    internal async Task CommitStateAsync(ConversationState next, bool announce, string? activityText = null, bool appendNewToStore = true)
     {
         using var moduleScope = Sup.OwnModuleIfForeign();
         var committed = next with
@@ -139,7 +139,7 @@ internal sealed partial class ConversationNeuron(
         var toPersist = committed;
         if (services?.GetService<IConversationStore>() is { } convStore)
         {
-            if (committed.Log.Length > State.Log.Length)
+            if (appendNewToStore && committed.Log.Length > State.Log.Length)
             {
                 for (var i = State.Log.Length; i < committed.Log.Length; i++)
                 {
@@ -165,8 +165,48 @@ internal sealed partial class ConversationNeuron(
         await Publish(changed);
         if (committed.TrustPosture != ThreadTrustPosture.CrossBrainShared && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null && services is not null)
         {
+            ChatRuntimeDispatcher.DispatchDetached(services, Id, GetType(), ChatDefaults.ShelfId(Id.Brain), changed);
+        }
+        else if (committed.TrustPosture == ThreadTrustPosture.CrossBrainShared
+                 && committed.Members.Length > 0
+                 && Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null
+                 && services is not null)
+        {
+            var preview = latest ?? activityText;
+            var relayChanged = new RelayChatRevisionChanged(
+                Id,
+                committed.Revision,
+                preview is null ? null : ConversationSupport.ClipActivity(preview));
+            foreach (var member in committed.Members)
+            {
+                if (member.Brain == Id.Brain) { continue; }
+                await RelayToMemberShelfAsync(member.Brain, relayChanged);
+            }
+        }
+    }
+
+    internal async Task RelayToMemberShelfAsync(BrainId targetBrain, Signal signal)
+    {
+        if (targetBrain == Id.Brain || services is null || Context.ClassOf(ChatDefaults.ShelfNeuronType) is null)
+        {
+            return;
+        }
+
+        var shelfId = ChatDefaults.ShelfId(targetBrain);
+        if (ChatRuntimeDispatcher.CurrentCaller(services)?.Via == shelfId)
+        {
+            ChatRuntimeDispatcher.DispatchDetached(services, Id, GetType(), shelfId, signal);
+            return;
+        }
+
+        try
+        {
             using var hop = ChatRuntimeDispatcher.EnterHop(services, Id, GetType());
-            _ = await ChatRuntimeDispatcher.DispatchAsync(services, ChatDefaults.ShelfId(Id.Brain), changed);
+            await ChatRuntimeDispatcher.DispatchAsync(services, shelfId, signal);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "Cross-brain shelf relay '{SignalType}' from {Thread} to {TargetShelf} skipped.", signal.GetType().Name, Id, shelfId);
         }
     }
 

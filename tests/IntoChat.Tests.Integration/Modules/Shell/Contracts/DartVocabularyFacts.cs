@@ -34,7 +34,7 @@ public sealed partial class DartVocabularyFacts
         var table = NodeContracts();
         Assert.Equal(KeptKinds.Order(StringComparer.Ordinal), table.Select(entry => entry.Kind).Order(StringComparer.Ordinal));
 
-        var shellAssemblies = new[] { typeof(UIVocabulary).Assembly };
+        var shellAssemblies = new[] { typeof(UIVocabulary).Assembly, typeof(IntoChat.Modules.Flutter.Views.IView).Assembly };
         var offenders = new List<string>();
         foreach (var (kind, contract, changed) in table)
         {

@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Host.Storage;
 using IntoChat.State;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace IntoChat.Persistence.Postgres;
 
@@ -44,15 +45,15 @@ public sealed class PostgresVectorStore(NpgsqlDataSource dataSource) : IBrainVec
                     metadata_json = EXCLUDED.metadata_json,
                     inhibited_at_ms = NULL
                 """);
-            cmd.Parameters.AddWithValue(brainId);
-            cmd.Parameters.AddWithValue(collection);
-            cmd.Parameters.AddWithValue(e.EntryId);
-            cmd.Parameters.AddWithValue(e.Kind);
-            cmd.Parameters.AddWithValue(e.Title);
-            cmd.Parameters.AddWithValue(e.Text);
-            cmd.Parameters.AddWithValue(e.Vector ?? []);
-            cmd.Parameters.AddWithValue(e.OccurredAtUnixMs);
-            cmd.Parameters.AddWithValue(SerializeMetadata(e.Metadata));
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, brainId);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, collection);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, e.EntryId);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, e.Kind);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, e.Title);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, e.Text);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Array | NpgsqlDbType.Real, e.Vector ?? []);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Bigint, e.OccurredAtUnixMs);
+            cmd.Parameters.AddWithValue(NpgsqlDbType.Text, SerializeMetadata(e.Metadata));
             batch.BatchCommands.Add(cmd);
         }
 
@@ -81,20 +82,19 @@ public sealed class PostgresVectorStore(NpgsqlDataSource dataSource) : IBrainVec
             FROM brain_vectors
             WHERE brain_id = $1
               AND inhibited_at_ms IS NULL
-              AND ($2 IS NULL OR collection = $2)
-              AND ($4 IS NULL OR kind = $4)
-              AND ($5 IS NULL OR occurred_at_ms >= $5)
-              AND ($6 IS NULL OR occurred_at_ms <= $6)
+              AND ($2::text IS NULL OR collection = $2)
+              AND ($4::text IS NULL OR kind = $4)
+              AND ($5::bigint IS NULL OR occurred_at_ms >= $5)
+              AND ($6::bigint IS NULL OR occurred_at_ms <= $6)
             """;
-        cmd.Parameters.AddWithValue(brainId);
-        cmd.Parameters.AddWithValue((object?)collection ?? DBNull.Value);
-        cmd.Parameters.AddWithValue(queryText);
-        cmd.Parameters.AddWithValue((object?)filter?.Kind ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)filter?.FromUnixMs ?? DBNull.Value);
-        cmd.Parameters.AddWithValue((object?)filter?.ToUnixMs ?? DBNull.Value);
+        _ = cmd.Parameters.Add(new NpgsqlParameter { Value = brainId, NpgsqlDbType = NpgsqlDbType.Text });
+        _ = cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)collection ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        _ = cmd.Parameters.Add(new NpgsqlParameter { Value = queryText, NpgsqlDbType = NpgsqlDbType.Text });
+        _ = cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)filter?.Kind ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
+        _ = cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)filter?.FromUnixMs ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
+        _ = cmd.Parameters.Add(new NpgsqlParameter { Value = (object?)filter?.ToUnixMs ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Bigint });
 
         var candidates = new List<(VectorCompassHit Hit, double Dense, double Lexical)>();
-        var qSpan = queryVector.Span;
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -102,7 +102,7 @@ public sealed class PostgresVectorStore(NpgsqlDataSource dataSource) : IBrainVec
             if (!MatchesTagFilter(metadata, filter)) { continue; }
 
             var embedding = reader.IsDBNull(5) ? [] : reader.GetFieldValue<float[]>(5);
-            var dense = ComputePositiveCosine(qSpan, embedding);
+            var dense = ComputePositiveCosine(queryVector.Span, embedding);
             var lexical = reader.GetDouble(8);
             var hit = new VectorCompassHit(
                 reader.GetString(0),

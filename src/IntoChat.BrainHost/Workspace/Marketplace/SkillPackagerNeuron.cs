@@ -3,6 +3,7 @@ using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Behaviors;
 using IntoChat.Sandbox.Wire;
+using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +14,7 @@ namespace IntoChat.Modules.Apps;
 [OwnerSurface]
 internal sealed partial class SkillPackagerNeuron(
     IServiceProvider? services = null,
-    ICapabilityCas? cas = null,
+    IBrainCasStore? cas = null,
     IRoslynSandboxBridge? roslynBridge = null,
     TimeProvider? clock = null,
     ILogger<SkillPackagerNeuron>? logger = null) : Neuron, ISkillPackager
@@ -32,7 +33,7 @@ internal sealed partial class SkillPackagerNeuron(
         var prefixes = SkillPackagerHelpers.CollectSkillPrefixes(slug, scripts);
         var screenKeys = new SortedSet<string>(detectedScreens, StringComparer.OrdinalIgnoreCase);
         var expertise = await SliceExpertiseAsync(normId, slug, prefixes, screenKeys, ct).ConfigureAwait(true);
-        if (screenKeys.FirstOrDefault(SkillActivationPipeline.IsForbiddenScreenKey) is { } forbidden)
+        if (screenKeys.FirstOrDefault(SkillPackagerHelpers.IsForbiddenScreenKey) is { } forbidden)
         {
             return new(false, null, new(false, [$"Forbidden screen key '{forbidden}' cannot be packaged into a portable skill."], 0L, string.Empty),
                 Error: $"Forbidden screen key '{forbidden}' cannot be packaged into a portable skill.");
@@ -40,7 +41,7 @@ internal sealed partial class SkillPackagerNeuron(
         var screenArr = screenKeys.Count > 0 ? screenKeys.ToArray() : null;
         if (screenArr is { Length: > 0 }) { expertise = SkillPackagerHelpers.EnsureScreenCompoundingExpertise(expertise, normId, title, summary, screenArr, scripts, features); }
         return await FinalizePackAsync(normId, publisher, slug, string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim(),
-            title, summary, reqEntities, screenArr, prefixes, expertise, scripts, features, outputPath, ct).ConfigureAwait(true);
+            title, summary, reqEntities, screenArr, expertise, scripts, features, outputPath, ct).ConfigureAwait(true);
     }
 
     public async Task<SkillSafetyScanReport> VerifyAsync(SkillBundle bundle, CancellationToken ct = default)
@@ -54,17 +55,17 @@ internal sealed partial class SkillPackagerNeuron(
     }
 
     internal static string BuildScreenRoutingRuleExpression(string screenKey, string skillId)
-        => SkillActivationPipeline.BuildScreenRoutingRuleExpression(screenKey, skillId);
+        => SkillPackagerHelpers.BuildScreenRoutingRuleExpression(screenKey, skillId);
 
     internal static bool ValidateGherkinStructure(string? content, out string? error)
-        => SkillActivationPipeline.ValidateGherkinStructure(content, out error);
+        => SkillPackagerHelpers.ValidateGherkinStructure(content, out error);
 
     private async Task<SkillPackResult> FinalizePackAsync(
         string normId, string publisher, string slug, string cleanVersion, string title, string summary,
-        string[] reqEntities, string[]? screenKeys, HashSet<string> prefixes, GiExportedExpertisePack expertise,
+        string[] reqEntities, string[]? screenKeys, GiExportedExpertisePack expertise,
         ExperienceBehaviorScript[] scripts, ExperienceFeatureFile[] features, string? outputPath, CancellationToken ct)
     {
-        var (headRefs, weightBlobs) = await ExportMatchedHeadsAsync(normId, slug, prefixes, scripts, ct).ConfigureAwait(true);
+        var (headRefs, weightBlobs) = await ExportMatchedHeadsAsync().ConfigureAwait(true);
         var (bddPass, bddTotal, bddErrors, peBlobs) = await SkillPackagerVerification.RunAsync(scripts, features, services, roslynBridge, _logger, ct).ConfigureAwait(true);
         if (bddErrors.Count > 0) { return new(false, null, new(false, [.. bddErrors], 0L, string.Empty), Error: string.Join("; ", bddErrors)); }
         var eval = SkillPackagerVerification.ResolveEvalMetrics(headRefs);
@@ -80,7 +81,9 @@ internal sealed partial class SkillPackagerNeuron(
         var scan = BundlePrivacyAndSafetyScanner.Scan(signed, peBlobs, requireSigned: true, requireFeatureFiles: true);
         if (!scan.Passed) { return new(false, null, scan, null, string.Join("; ", scan.Findings)); }
         var bytes = JsonSerializer.SerializeToUtf8Bytes(signed, MarketplaceContractsJson.Default.SkillBundle);
-        var casHash = await ResolveCas().PutAsync(Id.Brain.Value, bytes, ct).ConfigureAwait(true);
+        var casHash = ResolveCas() is { } store
+            ? await store.PutContentAsync(Id.Brain, bytes, ct).ConfigureAwait(true)
+            : CanonicalSha256.Hex(bytes);
         if (!string.IsNullOrWhiteSpace(outputPath)) { await WriteOutputAsync(outputPath, bytes, ct).ConfigureAwait(true); }
         return new(true, signed, scan, casHash, null);
     }
@@ -96,8 +99,7 @@ internal sealed partial class SkillPackagerNeuron(
         return new(normId, full.ExportedAtUnixMs, zettels, rules);
     }
 
-    private static Task<(List<CompiledHeadBlobRef> Heads, List<SkillWeightBlob> Blobs)> ExportMatchedHeadsAsync(
-        string normId, string slug, HashSet<string> prefixes, ExperienceBehaviorScript[] scripts, CancellationToken ct)
+    private static Task<(List<CompiledHeadBlobRef> Heads, List<SkillWeightBlob> Blobs)> ExportMatchedHeadsAsync()
         => Task.FromResult((new List<CompiledHeadBlobRef>(), new List<SkillWeightBlob>()));
 
     private async Task<(ExperienceBehaviorScript[], ExperienceFeatureFile[], string, string, string[], string[])> CollectScriptsAndFeaturesAsync(
@@ -111,7 +113,6 @@ internal sealed partial class SkillPackagerNeuron(
             ? await CollectFromSkillRegistryAsync(normId, slug, scripts, features, contracts, ct).ConfigureAwait(true) : (null, null);
         foreach (var s in scripts) { SkillPackagerHelpers.DetectEntityContractsInSource(s.Source, contracts); SkillPackagerHelpers.DetectScreenAppKeysInText(s.Source, screenKeys); }
         foreach (var f in features) { SkillPackagerHelpers.DetectScreenAppKeysInText(f.Content, screenKeys); }
-        await CollectStoredScreenKeysAsync(normId, screenKeys, ct).ConfigureAwait(true);
         return ([.. scripts], [.. features], title ?? SkillPackagerHelpers.FormatTitleFromSlug(slug),
             summary ?? $"Portable GI mini-graph skill bundle for '{normId}'.", [.. contracts], [.. screenKeys]);
     }
@@ -174,18 +175,6 @@ internal sealed partial class SkillPackagerNeuron(
         foreach (var c in snap.ScopedContracts ?? []) { if (!string.IsNullOrWhiteSpace(c)) { contracts.Add(c.Trim()); } }
     }
 
-    private async Task CollectStoredScreenKeysAsync(string normId, SortedSet<string> screenKeys, CancellationToken ct)
-    {
-        var store = Context.ClassOf("apps.installations") is not null ? Brain.Get<IInstallationStore>(new NeuronId(Id.Brain, "apps.installations", "main")) : services?.GetService<IInstallationStore>();
-        if (store is null) { return; }
-        try
-        {
-            var install = await store.Read(CapabilityRef.Parse(SkillIdentityMigration.NormalizeId(normId)), ct).ConfigureAwait(true);
-            foreach (var key in install?.Requirements?.ScreenAppKeys ?? []) { if (!string.IsNullOrWhiteSpace(key)) { screenKeys.Add(key.Trim()); } }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { LogOptionalSkillReadSkipped(_logger, ex, normId); }
-    }
-
     private static async Task WriteOutputAsync(string outputPath, byte[] bytes, CancellationToken ct)
     {
         var resolved = Path.GetFullPath(outputPath.Trim());
@@ -193,7 +182,7 @@ internal sealed partial class SkillPackagerNeuron(
         await File.WriteAllBytesAsync(resolved, bytes, ct).ConfigureAwait(true);
     }
 
-    private ICapabilityCas ResolveCas() => cas ?? services?.GetService<ICapabilityCas>() ?? new BrainCasStoreAdapter(services?.GetService<IntoChat.State.IBrainCasStore>());
+    private IBrainCasStore? ResolveCas() => cas ?? services?.GetService<IBrainCasStore>();
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Optional ISkill read skipped for '{SkillId}'.")]
     private static partial void LogOptionalSkillReadSkipped(ILogger logger, Exception ex, string skillId);

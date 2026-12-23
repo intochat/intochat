@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using IntoChat.BrainHost.Kernel;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Host.Client;
 using IntoChat.Host.Configuration;
@@ -17,12 +18,12 @@ using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Scripts;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Devices.Link;
 using IntoChat.Modules.Identity;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Hosting;
 using IntoChat.OrleansHost;
 using IntoChat.Runtime.Orleans;
+using IntoChat.Runtime.Relay;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -155,7 +156,6 @@ public static class RuntimeHostExtensions
             IntoChat.Capabilities.Http.EgressPolicy.Public);
         builder.Services.TryAddSingleton<IntoChat.Provisioning.Software.ISoftwareRegistry, IntoChat.Provisioning.Software.SoftwareRegistry>();
         builder.Services.TryAddSingleton<IntoChat.Software.ISoftwareWebBundleHost, IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost>();
-        builder.Services.TryAddSingleton<IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
         _ = builder.AddKernelCapabilities();
     }
 
@@ -166,7 +166,6 @@ public static class RuntimeHostExtensions
         ModuleDescriptor[] modules)
     {
         CustodyHosting.AddIntoChatCustody(silo.Services, silo.Configuration);
-        SovereignStorageHosting.PreConfigureSiloJournaling(silo);
         _ = silo.AddIntoChatOrleansHost();
         _ = silo.Services.AddSerializer(static serializer => _ = serializer.AddAssembly(typeof(RuntimeHostExtensions).Assembly));
         _ = silo.AddStartupTask((provider, ct) =>
@@ -185,10 +184,14 @@ public static class RuntimeHostExtensions
             _ = global::Orleans.Dashboard.ServiceCollectionExtensions.AddDashboard(silo);
         }
 #endif
-        _ = silo.AddIntoChatOS(modules);
+        _ = silo.AddIntoChatBrainHost(modules);
+        if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainStateStore, InMemoryBrainStateStore>());
+            _ = silo.Services.Replace(ServiceDescriptor.Singleton<IntoChat.State.IBrainVectorStore, IntoChat.Modules.AI.Memory.InMemoryBrainVectorStore>());
+        }
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppStorageHook, IntoChat.Modules.Postgres.Tables.TableStorageHook>());
         silo.Services.TryAddSingleton<IConsentedFolderRootProvider, IntoChat.Host.Execution.HostAccessRootProvider>();
-        _ = silo.AddIntoChatOSConnections();
         foreach (var module in modules)
         {
             module.ConfigureServices(silo.Services, silo.Configuration);
@@ -199,6 +202,11 @@ public static class RuntimeHostExtensions
 
     private static void ConfigureSingleSiloTimeouts(ISiloBuilder silo, IHostApplicationBuilder builder)
     {
+        if (string.Equals(builder.Configuration["IntoChatOS:Storage:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = silo.UseLocalhostClustering();
+        }
+
         var isDevelopment = builder.Environment.IsDevelopment();
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
         var isLocalhostSingleSilo = IntoChatOSNames.IsSovereignTopology(topology)
@@ -223,11 +231,6 @@ public static class RuntimeHostExtensions
         _ = builder.Services.Replace(ServiceDescriptor.Singleton<IRoslynSandboxBridge>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>()));
         builder.Services.TryAddSingleton<ILocalSandboxExecutor>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>());
         builder.Services.TryAddSingleton<IBehaviorSandboxExecutor>(static sp => sp.GetRequiredService<HttpSandboxRuntimeBridge>());
-        _ = builder.Services.Replace(ServiceDescriptor.Singleton<IDeviceChatRoute>(static sp => new ComputeWaterfallRouter(
-            tier0LocalGpu: sp.GetService<JailedLocalGpuBackend>(),
-            tier1PersonalPair: sp.GetService<NvidiaPairClusterBackend>(),
-            tier1SovereignMesh: null,
-            tier2CloudRelayRoute: sp.GetService<RelayDeviceChatRoute>())));
     }
 
     private static void ConfigureHttpInfrastructure(IHostApplicationBuilder builder)
@@ -251,7 +254,7 @@ public static class RuntimeHostExtensions
             });
         builder.Services.TryAddSingleton<IMasterKeyCustody>(provider => new ConfiguredMasterKeyCustody(
             System.Text.Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
-        builder.Services.TryAddSingleton<IInvocationSink>(static sp => KernelInvocationSink.For(sp, string.Empty));
+        builder.Services.TryAddSingleton<IInvocationSink>(static sp => OrleansInvocationSink.For(sp, string.Empty));
         _ = builder.Services.AddGrpc(static options => options.Interceptors.Add<BrainCallInterceptor>());
         builder.Services.TryAddSingleton<IntoChat.Host.Http.Surface.NeuronSurface>();
         _ = builder.Services.AddKernelBrainRelayTransport();

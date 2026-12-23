@@ -57,7 +57,7 @@ public sealed class OrleansAppFacts
         Assert.True(badGrain.IsRefused);
         Assert.Contains("invalid_grain_filter", badGrain.Rejection.Rules, StringComparer.Ordinal);
 
-        var preview = IntoChat.Tests.Support.ScreenPreview.Render<DevUiApp, DevUiAppState>(initial);
+        var preview = new DevUiApp(Microsoft.Extensions.Logging.Abstractions.NullLogger<DevUiApp>.Instance).PreviewView(initial).Root;
         var shell = Assert.IsType<AppShellNode>(preview);
         Assert.Equal("devui-shell", shell.Key);
         Assert.Null(shell.Sidebar);
@@ -85,7 +85,7 @@ public sealed class OrleansAppFacts
         Assert.NotNull(opened);
         Assert.Contains("/devui/", opened!.View.GetRawText(), StringComparison.Ordinal);
 
-        await screen.Click("devui:section:silos");
+        await screen.Request(new DevUiSelectSection("silos"));
         await os.Idle();
         var silosView = await screen.Open();
         Assert.Contains("/orleans#/silos", silosView!.View.GetRawText(), StringComparison.Ordinal);
@@ -104,7 +104,7 @@ public sealed class OrleansAppFacts
         Assert.Contains("invalid_grain_filter", badGrainWire, StringComparison.Ordinal);
         Assert.Contains("/orleans#/grains/IntoChat.Neurons.AgentNeuron", badGrainWire, StringComparison.Ordinal);
 
-        await screen.Click("devui:clear-filter");
+        await screen.Request(new DevUiClearFilter());
         await os.Idle();
         var clearedWire = (await screen.Open())!.View.GetRawText();
         Assert.Contains("/orleans#/grains", clearedWire, StringComparison.Ordinal);

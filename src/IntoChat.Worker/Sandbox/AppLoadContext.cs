@@ -56,7 +56,9 @@ internal sealed class AppLoadContext(string name, string? contractsDirectory = n
     internal static bool IsAssemblyAllowed(string? assemblyName)
         => !string.IsNullOrWhiteSpace(assemblyName)
             && !IsForbidden(assemblyName)
-            && (IsModuleContracts(assemblyName) || PeAssemblyVerifier.IsAssemblyAllowed(assemblyName));
+            && (string.Equals(assemblyName, "IntoChat.Contracts", StringComparison.OrdinalIgnoreCase)
+                || IsModuleContracts(assemblyName)
+                || PeAssemblyVerifier.IsAssemblyAllowed(assemblyName));
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {

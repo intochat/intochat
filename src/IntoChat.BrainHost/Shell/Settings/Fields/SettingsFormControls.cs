@@ -31,39 +31,71 @@ internal static partial class SettingsControls
         return "sheet-form-" + (slug.Length > 0 ? slug : "sheet");
     }
 
+    public static Node RenderForm(string formKey, FormInput[] inputs, string submitLabel, string automationName, Command? onSubmit = null, bool isEnabled = true)
+    {
+        var fields = inputs.Select(input =>
+        {
+            var kind = input.Kind switch
+            {
+                FormFieldKind.Secret => FieldKind.Secret,
+                FormFieldKind.Number => FieldKind.Number,
+                FormFieldKind.Multiline => FieldKind.Multiline,
+                _ => FieldKind.Text,
+            };
+            var field = Field(input.Label, kind, input.Placeholder, key: $"{formKey}:{input.Key}") with
+            {
+                Label = string.IsNullOrWhiteSpace(input.Label) ? null : input.Label,
+                Value = input.Value,
+            };
+            return (Node)field;
+        });
+        var submit = Kit.Button(
+            submitLabel,
+            onSubmit ?? Sends(new SettingsSubmitForm(formKey)),
+            ButtonVariant.Primary,
+            key: $"{formKey}:submit",
+            small: true) with
+        {
+            Enabled = isEnabled,
+            AutomationName = automationName,
+        };
+        return VStack(Space.Sm, [.. fields, submit]);
+    }
+
     public static Node InlineToggle(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, Command? onChange = null)
     {
         var managed = SettingsRules.IsManaged(variables, key);
-        return children.ToggleSwitch(key, new ToggleSwitchProps(
-            string.Empty, IsEnabled: !managed, AutomationName: managed ? $"{label} (managed)" : label,
-            IsOn: isOn, OnChange: onChange, Locked: managed, LockedReason: managed ? "Managed by your brain admin." : null));
+        return children.ToggleSwitch(key, managed ? $"{label} (managed)" : label, isOn, onChange ?? Sends(new SettingsSetToggle(key, isOn)), !managed);
     }
 
     public static Node ComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string header, string? selectedId, IReadOnlyList<ComboBoxOption> options)
     {
         var managed = SettingsRules.IsManaged(variables, key);
-        return children.ComboBox(key, new ComboBoxProps(managed ? $"{header} (managed)" : header, options, IsEnabled: !managed, AutomationName: header, SelectedId: selectedId));
+        return children.ComboBox(key, managed ? $"{header} (managed)" : header, selectedId, options, Sends(new SettingsSelect(key)), !managed);
     }
 
     public static Node InlineComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, string? selectedId, IReadOnlyList<ComboBoxOption> options)
     {
         var managed = SettingsRules.IsManaged(variables, key);
-        return children.ComboBox(key, new ComboBoxProps(string.Empty, options, IsEnabled: !managed, AutomationName: managed ? $"{label} (managed)" : label, SelectedId: selectedId));
+        return children.ComboBox(key, managed ? $"{label} (managed)" : label, selectedId, options, Sends(new SettingsSelect(key)), !managed);
     }
 
-    public static Node FriendHandleForm() => InlineSaveField("Friend's @handle", "@handle", state: "idle", saveLabel: "Find friend")
-        .Key($"inline:{FriendHandle}").NoLabel().AutomationName("Find a friend by @handle").Sends(new SettingsInlineSave("friend-handle")).ToNode();
+    public static Node FriendHandleForm() => Field("Friend's @handle", FieldKind.Text, "@handle", $"inline:{FriendHandle}")
+        .InlineSave("idle", "Find friend")
+        .Sends(new SettingsInlineSave("friend-handle")) with { AutomationName = "Find a friend by @handle" };
 
-    public static Node FriendRedeemForm() => InlineSaveField("Friend code", "ABCD-1234", state: "idle", saveLabel: "Redeem")
-        .Key($"inline:{FriendRedeem}").NoLabel().AutomationName("Redeem a friend code").Sends(new SettingsInlineSave("friend-redeem")).ToNode();
+    public static Node FriendRedeemForm() => Field("Friend code", FieldKind.Text, "ABCD-1234", $"inline:{FriendRedeem}")
+        .InlineSave("idle", "Redeem")
+        .Sends(new SettingsInlineSave("friend-redeem")) with { AutomationName = "Redeem a friend code" };
 
     public const string CustomModelDrawerVariable = "ai.models.custom-drawer";
 
     public static Node InstallModelForm(ModelsBillingSettingsState state)
         => SettingsRules.IsManaged(state.Variables, InstallModel)
-            ? MutedText("Model installation is managed by your brain admin.").ToNode()
-            : InlineSaveField("Model ID", "e.g. muse-glimmer-1.5, qwen2.5-coder:14b, supertonic-3", state: "idle", saveLabel: "Install")
-                .Key($"inline:{InstallModel}").NoLabel().AutomationName("Install a model").Sends(new SettingsInlineSave("install-model")).ToNode();
+            ? new Text("Model installation is managed by your brain admin.") { Tone = "muted" }
+            : Field("Model ID", FieldKind.Text, "e.g. muse-glimmer-1.5, qwen2.5-coder:14b, supertonic-3", $"inline:{InstallModel}")
+                .InlineSave("idle", "Install")
+                .Sends(new SettingsInlineSave("install-model")) with { AutomationName = "Install a model" };
 
     public static SettingsRowModel CustomModelDrawerRow(ModelsBillingSettingsState state)
     {
@@ -73,7 +105,7 @@ internal static partial class SettingsControls
         var nextValue = isOpen ? "closed" : "open";
         return new SettingsRowModel("models:install:custom-drawer", "Custom Ollama / GGUF ID",
             "Install any arbitrary Ollama tag or GGUF model ID.",
-            Control: _ => SoftButton(toggleLabel, "chevron-down").Key("models:install:custom-toggle").Small().Sends(new SettingsSetVariable(CustomModelDrawerVariable, nextValue)).ToNode(),
+            Control: _ => Kit.Button(toggleLabel, new SettingsSetVariable(CustomModelDrawerVariable, nextValue), ButtonVariant.Soft, "chevron-down", "models:install:custom-toggle", small: true),
             Below: isOpen ? _ => InstallModelForm(state) : null,
             Tag: "Advanced");
     }
@@ -84,13 +116,13 @@ internal static partial class SettingsControls
         var actions = new List<Node>(3);
         if (installState is InstallState.Queued or InstallState.Downloading or InstallState.Verifying)
         {
-            actions.Add(Button("Pause", "pause").Key($"models:pause:{id}").Small().Sends(new SettingsInlineSave("pause-model", id)).ToNode());
-            actions.Add(DangerButton("Cancel", "x").Key($"models:cancel:{id}").Small().Sends(new SettingsInlineSave("cancel-model", id)).ToNode());
+            actions.Add(Kit.Button("Pause", new SettingsInlineSave("pause-model", id), icon: "pause", key: $"models:pause:{id}", small: true));
+            actions.Add(Kit.Button("Cancel", new SettingsInlineSave("cancel-model", id), ButtonVariant.DangerSecondary, "x", $"models:cancel:{id}", small: true));
         }
         else if (installState == InstallState.Paused)
         {
-            actions.Add(PrimaryButton("Resume", Icons.Play).Key($"models:resume:{id}").Small().Sends(new SettingsInlineSave("resume-model", id)).ToNode());
-            actions.Add(DangerButton("Cancel", "x").Key($"models:cancel:{id}").Small().Sends(new SettingsInlineSave("cancel-model", id)).ToNode());
+            actions.Add(Kit.Button("Resume", new SettingsInlineSave("resume-model", id), ButtonVariant.Primary, Icons.Play, $"models:resume:{id}", small: true));
+            actions.Add(Kit.Button("Cancel", new SettingsInlineSave("cancel-model", id), ButtonVariant.DangerSecondary, "x", $"models:cancel:{id}", small: true));
         }
         else if (installState is InstallState.Ready or InstallState.Loaded)
         {
@@ -98,15 +130,15 @@ internal static partial class SettingsControls
         }
         else if (fit == Fit.WontFit)
         {
-            actions.Add(SoftButton("Route to Cloud / Subscription", "cloud").Key($"models:cloud:{id}").Small().Sends(new SettingsNavigate("models", "providers")).ToNode());
+            actions.Add(Kit.Button("Route to Cloud / Subscription", new SettingsNavigate("models", "providers"), ButtonVariant.Soft, "cloud", $"models:cloud:{id}", small: true));
         }
         else
         {
             var label = installState == InstallState.Failed ? "Retry download" : "Download";
-            actions.Add(PrimaryButton(label, "download").Key($"models:download:{id}").Small().Sends(new SettingsInlineSave("install-model", id)).ToNode());
+            actions.Add(Kit.Button(label, new SettingsInlineSave("install-model", id), ButtonVariant.Primary, "download", $"models:download:{id}", small: true));
         }
 
-        return OverflowSafeActionRow(actions, maxVisible: 3, automationName: $"{card.Name} model actions");
+        return new ActionRowNode(actions, MaxVisible: 3, AutomationName: $"{card.Name} model actions");
     }
 
     private static void AppendBindRoleButtons(ModelCard card, List<Node> actions)
@@ -114,12 +146,12 @@ internal static partial class SettingsControls
         var id = card.Id.Value;
         if (card.Can.HasFlag(Abilities.Text))
         {
-            actions.Add(SoftButton("Bind to Chat", Icons.Sparkles).Key($"models:bind:{id}:chat").Small().Sends(new SettingsInlineSave("bind-role:chat", id)).ToNode());
-            actions.Add(SoftButton("Bind to Think", Icons.Sparkles).Key($"models:bind:{id}:think").Small().Sends(new SettingsInlineSave("bind-role:think", id)).ToNode());
+            actions.Add(Kit.Button("Bind to Chat", new SettingsInlineSave("bind-role:chat", id), ButtonVariant.Soft, Icons.Sparkles, $"models:bind:{id}:chat", small: true));
+            actions.Add(Kit.Button("Bind to Think", new SettingsInlineSave("bind-role:think", id), ButtonVariant.Soft, Icons.Sparkles, $"models:bind:{id}:think", small: true));
         }
-        if (card.Can.HasFlag(Abilities.Hear)) { actions.Add(SoftButton("Bind to Hear", "mic").Key($"models:bind:{id}:hear").Small().Sends(new SettingsInlineSave("bind-role:hear", id)).ToNode()); }
-        if (card.Can.HasFlag(Abilities.Speak)) { actions.Add(SoftButton("Bind to Speak", "volume-2").Key($"models:bind:{id}:speak").Small().Sends(new SettingsInlineSave("bind-role:speak", id)).ToNode()); }
-        if (card.Can.HasFlag(Abilities.Embed)) { actions.Add(SoftButton("Bind to Embed", "database").Key($"models:bind:{id}:embed").Small().Sends(new SettingsInlineSave("bind-role:embed", id)).ToNode()); }
+        if (card.Can.HasFlag(Abilities.Hear)) { actions.Add(Kit.Button("Bind to Hear", new SettingsInlineSave("bind-role:hear", id), ButtonVariant.Soft, "mic", $"models:bind:{id}:hear", small: true)); }
+        if (card.Can.HasFlag(Abilities.Speak)) { actions.Add(Kit.Button("Bind to Speak", new SettingsInlineSave("bind-role:speak", id), ButtonVariant.Soft, "volume-2", $"models:bind:{id}:speak", small: true)); }
+        if (card.Can.HasFlag(Abilities.Embed)) { actions.Add(Kit.Button("Bind to Embed", new SettingsInlineSave("bind-role:embed", id), ButtonVariant.Soft, "database", $"models:bind:{id}:embed", small: true)); }
     }
 
     public static Node HardwareReadinessBanner(Hardware? hardware)
@@ -129,7 +161,7 @@ internal static partial class SettingsControls
         var line = SettingsProviderProjection.FormatHardwareLine(hw);
         var message = string.IsNullOrWhiteSpace(line) ? tier.Summary : $"{line} · {tier.Summary}";
         var tone = tier.ReadinessTier switch { "Local Heavy" => "done", "Hybrid" => "accent", _ => "neutral" };
-        return Banner($"Hardware readiness · {tier.ReadinessTier}", message, tone: tone, key: "models:hardware-banner");
+        return new InfoBar($"Hardware readiness · {tier.ReadinessTier}", message, tone, Key: "models:hardware-banner");
     }
 
     public static (StatusKind Kind, string Label) FitBadge(Fit fit) => fit switch
@@ -153,66 +185,67 @@ internal static partial class SettingsControls
 
     public static Node SearxngUrlForm(ModelsBillingSettingsState state, string? status = null, Rejected? lastRejection = null)
     {
-        if (SettingsRules.IsManaged(state.Variables, SearxngUrl)) { return MutedText("SearXNG endpoint is managed by your brain admin.").ToNode(); }
+        if (SettingsRules.IsManaged(state.Variables, SearxngUrl)) { return new Text("SearXNG endpoint is managed by your brain admin.") { Tone = "muted" }; }
         var hasError = lastRejection?.Operation == "set-searxng-url";
         var saveState = hasError ? "invalid" : (status ?? string.Empty).Contains("SearXNG", StringComparison.OrdinalIgnoreCase) ? "saved" : "idle";
-        var field = InlineSaveField("SearXNG URL", "http://localhost:8080", state: saveState, saveLabel: "Save")
-            .Key(SearxngUrl).NoLabel().Value(ResolveSearxngUrl(state)).AutomationName("SearXNG URL").Sends(new SettingsInlineSave("searxng-url"));
-        if (hasError && lastRejection is { Messages.Length: > 0 }) { field = field.Error(string.Join(" ", lastRejection.Messages)); }
-        return field.ToNode();
+        var field = (Field("SearXNG URL", FieldKind.Text, "http://localhost:8080", SearxngUrl) with { Value = ResolveSearxngUrl(state), AutomationName = "SearXNG URL" })
+            .InlineSave(saveState, "Save")
+            .Sends(new SettingsInlineSave("searxng-url"));
+        if (hasError && lastRejection is { Messages.Length: > 0 }) { field = field with { Error = string.Join(" ", lastRejection.Messages) }; }
+        return field;
     }
 
     public static Node McpAddFormControl(SettingsChildren children, ConnectionsSettingsState state)
-        => children.Form(McpAddForm, new FormProps(
+        => children.Form(McpAddForm,
             [
                 new FormInput("name", "Server name", Value: "", Placeholder: "docs", MaxLength: 32),
                 new FormInput("url", "Server URL", Value: "", Placeholder: "https://example.org/mcp", MaxLength: 512),
                 new FormInput("token", "Bearer token (optional)", FormFieldKind.Secret, Placeholder: "Bearer token…"),
-            ], "Add MCP server", IsEnabled: !state.IsManaged(McpAddForm), AutomationName: "Add MCP server"));
+            ], "Add MCP server", "Add MCP server", Sends(new SettingsSubmitForm(McpAddForm)), !state.IsManaged(McpAddForm));
 
     public static Node InferenceNodeAddFormControl(SettingsChildren children, ModelsBillingSettingsState state)
-        => children.Form(InferenceNodeAddForm, new FormProps(
+        => children.Form(InferenceNodeAddForm,
             [
                 new FormInput("name", "Node slug", Value: "", Placeholder: "dgx-spark", MaxLength: 32),
                 new FormInput("title", "Display name", Value: "", Placeholder: "NVIDIA DGX Spark (LAN / WireGuard)", MaxLength: 64),
                 new FormInput("url", "OpenAI / NIM / vLLM endpoint", Value: "", Placeholder: "http://dgx-spark.mesh.local:8000/v1", MaxLength: 512),
                 new FormInput("token", "Bearer / NGC API key (optional)", FormFieldKind.Secret, Placeholder: "nvapi-… or leave blank for local LAN"),
-            ], "Connect & probe node", IsEnabled: !SettingsRules.IsManaged(state.Variables, InferenceNodeAddForm), AutomationName: "Connect DGX Spark or OpenAI-compatible server"));
+            ], "Connect & probe node", "Connect DGX Spark or OpenAI-compatible server", Sends(new SettingsSubmitForm(InferenceNodeAddForm)), !SettingsRules.IsManaged(state.Variables, InferenceNodeAddForm));
 
     public static Node ProviderKeyInlineForm(SettingsChildren children, ModelsBillingSettingsState state, ProviderCredentialDescriptor provider, bool hasVaultKey)
-        => children.Form(ProviderKeyFormKey(provider.Id), new FormProps(
+        => children.Form(ProviderKeyFormKey(provider.Id),
             [new FormInput(provider.SecretName, "", FormFieldKind.Secret, Placeholder: provider.Placeholder)],
-            hasVaultKey ? "Replace" : "Save", IsEnabled: !SettingsRules.IsManaged(state.Variables, ApiKeys),
-            AutomationName: $"{(hasVaultKey ? "Replace" : "Save")} {provider.DisplayName} API key"));
+            hasVaultKey ? "Replace" : "Save",
+            $"{(hasVaultKey ? "Replace" : "Save")} {provider.DisplayName} API key",
+            Sends(new SettingsSubmitForm(ProviderKeyFormKey(provider.Id))),
+            !SettingsRules.IsManaged(state.Variables, ApiKeys));
 
     public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)
-        => children.Form(GitHubPat, new FormProps(
+        => children.Form(GitHubPat,
             [
                 new FormInput("Repository", "Repository (owner/repo)", Placeholder: "owner/repo", MaxLength: 140),
                 new FormInput("PersonalAccessToken", "Personal access token", FormFieldKind.Secret, Placeholder: "github_pat_…"),
                 new FormInput("ConnectionSlug", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
-            ], "Seal & connect GitHub", IsEnabled: !state.IsManaged(GitHubPat), AutomationName: "Connect GitHub repository"));
+            ], "Seal & connect GitHub", "Connect GitHub repository", Sends(new SettingsSubmitForm(GitHubPat)), !state.IsManaged(GitHubPat));
 
     public static Node PairDeviceForm(SettingsChildren children, DevicesSettingsState state)
-        => children.Form(PairDevice, new FormProps(
+        => children.Form(PairDevice,
             [
                 new FormInput("server", "Cloud server URL", Value: state.CloudLinkUrl, Placeholder: "https://intochat.io", MaxLength: 256),
                 new FormInput("code", "Pairing code", Value: "", Placeholder: "ABCD-EFGH-JKMN", MaxLength: 64),
-            ], "Link this PC", IsEnabled: !SettingsRules.IsManaged(state.Variables, PairDevice), AutomationName: "Enter pairing code", OnSubmit: Sends(new SettingsSubmitPairing())));
+            ], "Link this PC", "Enter pairing code", Sends(new SettingsSubmitPairing()), !SettingsRules.IsManaged(state.Variables, PairDevice));
 
     public static Node ConsentRow(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, string? tag = null)
     {
         var managed = SettingsRules.IsManaged(variables, key);
         var name = managed ? $"{label} (managed)" : label;
-        return SettingRow($"consent:{key}", name, control: children.ToggleSwitch(key, new ToggleSwitchProps(
-            "", IsEnabled: !managed, AutomationName: label, IsOn: isOn,
-            OnChange: Sends(new SettingsSetDeviceConsent(key, isOn)), Locked: managed, LockedReason: managed ? "Managed by your brain admin." : null)), tag: tag);
+        return new SettingRowNode($"consent:{key}", name, Control: children.ToggleSwitch(key, label, isOn, Sends(new SettingsSetDeviceConsent(key, isOn)), !managed), Tag: tag);
     }
 
     public static Node MunclyConnectForm(SettingsChildren children, ConnectionsSettingsState state)
-        => children.Form(MunclyConnect, new FormProps(
+        => children.Form(MunclyConnect,
             [
                 new FormInput("Url", "CRM URL", Value: SettingsRules.DefaultMunclyCrmUrl, Placeholder: SettingsRules.DefaultMunclyCrmUrl, MaxLength: 512),
                 new FormInput("BearerToken", "MCP Bearer Token", FormFieldKind.Secret, Placeholder: "crm_…"),
-            ], "Connect Muncly CRM", IsEnabled: !state.IsManaged(MunclyConnect), AutomationName: "Connect Muncly CRM"));
+            ], "Connect Muncly CRM", "Connect Muncly CRM", Sends(new SettingsSubmitForm(MunclyConnect)), !state.IsManaged(MunclyConnect));
 }

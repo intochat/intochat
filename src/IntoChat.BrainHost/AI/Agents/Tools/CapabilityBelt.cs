@@ -24,8 +24,9 @@ internal sealed record CapabilityBelt(
         IReadOnlyList<AITool>? pinnedTools = null)
     {
         ArgumentNullException.ThrowIfNull(routableCatalog);
+        _ = conversationKey;
         var cap = Math.Max(1, maxSlots);
-        var sticky = ToolBelt.ReadSticky(conversationKey);
+        var sticky = ToolBelt.ReadSticky();
         var mergedSeed = (preferredToolNames ?? []).Concat(sticky).Distinct(StringComparer.Ordinal).ToArray();
         var effectivePreferred = mergedSeed.Length > 0 ? mergedSeed : null;
 
@@ -59,7 +60,7 @@ internal sealed record CapabilityBelt(
             }
         }
 
-        ToolBelt.EnforceCap(activeList, conversationKey, fastPath, effectivePreferred, cap);
+        ToolBelt.EnforceCap(activeList, fastPath, effectivePreferred, cap);
         var finalActiveNames = activeList.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
         var deferred = ImmutableDictionary.CreateBuilder<string, AIFunction>(StringComparer.Ordinal);
         foreach (var candidate in routableCatalog)

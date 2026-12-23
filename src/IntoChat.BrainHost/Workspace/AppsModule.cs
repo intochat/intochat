@@ -33,7 +33,6 @@ public sealed partial class WorkspaceModule
             Settings =
             [
                 Setting.Of<AppsOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("apps"))),
-                Setting.Of<FlutterModuleOptions>(ModuleConfiguration.ModuleOptionsSection(new ModuleId("flutter"))),
             ],
         };
 
@@ -74,9 +73,7 @@ public sealed partial class WorkspaceModule
     private static void RegisterProtocols()
     {
         RuntimeProtocol.Register(CatalogContractsJson.Default);
-        RuntimeProtocol.Register(FilesBrowserJsonContext.Default);
         RuntimeProtocol.Register(MarketplaceContractsJson.Default);
-        RuntimeProtocol.Register(PackageJsonContext.Default);
         RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
         RuntimeProtocol.Register(WorkspaceJsonContext.Default);
         RuntimeProtocol.Register(WorkspacePascalJsonContext.Default);

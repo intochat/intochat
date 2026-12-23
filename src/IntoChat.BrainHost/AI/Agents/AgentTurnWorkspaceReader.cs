@@ -15,7 +15,7 @@ internal static partial class AgentTurnWorkspaceReader
     public static async Task<bool> IsNativeWebSearchEnabledAsync(
         NeuronSurface restricted, CallerAuthority? edge, string conversation, ILogger logger, CancellationToken ct)
     {
-        var brain = edge?.Current?.Brain.Value ?? BrainExtensions.BrainOf(conversation);
+        var brain = ToolSourceDiscovery.ResolveOwnerBrain(edge, conversation);
         var key = string.IsNullOrWhiteSpace(brain) ? "{brain}/" + IWebSearch.DefaultKey : brain + "/" + IWebSearch.DefaultKey;
         try
         {

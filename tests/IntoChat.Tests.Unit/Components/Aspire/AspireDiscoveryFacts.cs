@@ -10,35 +10,34 @@ public sealed class AspireDiscoveryFacts
     [Fact]
     public void TheKernelDiscoversTheAspireModuleInItsComponentAssembly()
     {
-        var aspire = Assert.Single(RuntimeModules.All, module => module.Id.ToString() == "aspire");
+        var aspire = AspireModule.Descriptor;
 
+        Assert.Equal("aspire", aspire.Id.ToString());
         Assert.Equal(typeof(AspireModule), aspire.ModuleType);
-        Assert.Equal("IntoChat.Modules.Aspire", aspire.ModuleType.Assembly.GetName().Name);
+        Assert.Equal("IntoChat.Aspire", aspire.ModuleType.Assembly.GetName().Name);
         Assert.True(RuntimeModules.DeclaresModule(aspire.ModuleType.Assembly));
         Assert.Same(typeof(IAspire).Assembly, aspire.ContractsAssembly);
-        Assert.Equal("IntoChat.Modules.Aspire.Contracts", aspire.ContractsAssembly!.GetName().Name);
+        Assert.Equal("IntoChat", aspire.ContractsAssembly!.GetName().Name);
         Assert.True(aspire.SupportsTopology("local"));
         Assert.False(aspire.RequiresContainer);
-        Assert.Contains(RuntimeModules.LocalInProcess, module => module.ModuleType == typeof(AspireModule));
-        Assert.Contains(typeof(AspireModule).Assembly, RuntimeModules.ComponentAssemblies);
     }
 
     [Theory]
     [InlineData("aspire", typeof(IAspire))]
     public void TheComposedTypeLayerListsTheAspireContractsUnderTheModule(string alias, Type contract)
     {
-        var compiled = new CompiledTypes(new ModuleInventory(RuntimeModules.All), []);
+        var compiled = new CompiledTypes(new ModuleInventory([.. RuntimeModules.All, AspireModule.Descriptor]), []);
 
         var entry = Assert.Single(compiled.Entries, entry => entry.Alias == alias);
         Assert.Equal(contract.FullName, entry.Name);
-        Assert.Equal("aspire", entry.Origin);
+        Assert.Equal("infrastructure", entry.Origin);
         Assert.Same(contract, compiled.Contract(entry.Name));
     }
 
     [Fact]
     public void TheComposedTypeLayerListsTheAspireSignals()
     {
-        var compiled = new CompiledTypes(new ModuleInventory(RuntimeModules.All), []);
+        var compiled = new CompiledTypes(new ModuleInventory([.. RuntimeModules.All, AspireModule.Descriptor]), []);
 
         foreach (var signal in new[] { typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused) })
         {

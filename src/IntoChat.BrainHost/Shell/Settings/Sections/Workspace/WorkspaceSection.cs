@@ -41,14 +41,15 @@ internal sealed class WorkspaceSection : ISettingsSection
     {
         var list = new List<SettingsCustomField>
         {
-            new(_ => Grid(2, Space.Sm)[
-                MetricTile("team-members-kpi", "settings", "Workspace Members", $"{memberCount}", delta: $"{friendCount} connected friend(s)", deltaTone: "done", statusLabel: "Encrypted", statusTone: "done"),
-                MetricTile("team-grants-kpi", "settings", "Active Friend Grants", $"{(state.FriendConnectionGrants ?? []).Length}", delta: "Explicitly scoped", deltaTone: "neutral", statusLabel: "Least privilege", statusTone: "accent")
-            ].ToNode()),
+            new(_ => Grid(
+                2,
+                Space.Sm,
+                new MetricTileNode("team-members-kpi", "settings", "Workspace Members", $"{memberCount}", Delta: $"{friendCount} connected friend(s)", DeltaTone: "done", StatusLabel: "Encrypted", StatusTone: "done"),
+                new MetricTileNode("team-grants-kpi", "settings", "Active Friend Grants", $"{(state.FriendConnectionGrants ?? []).Length}", Delta: "Explicitly scoped", DeltaTone: "neutral", StatusLabel: "Least privilege", StatusTone: "accent"))),
         };
         if (!string.IsNullOrWhiteSpace(state.TeamError))
         {
-            list.Insert(0, new(ctx => ErrorBoundaryCard("People & Team error", ctx.App.Workspace.TeamError ?? "", automationName: "People & Team error")));
+            list.Insert(0, new(ctx => new ErrorBoundaryNode("People & Team error", ctx.App.Workspace.TeamError ?? "", AutomationName: "People & Team error")));
         }
 
         return list;
@@ -58,17 +59,17 @@ internal sealed class WorkspaceSection : ISettingsSection
     {
         var rows = new List<SettingsRowModel>
         {
-            new("team:actions", "Invitations & codes", Below: _ => OverflowSafeActionRow([
-                PrimaryButton("Create 24-hour invite code", "key-round").Key("team:mint-code").Small().Sends(new SettingsMintFriendCode()).ToNode(),
-                SoftButton("Invite teammate", "user-plus").Key("team:invite").Small().Sends(new SettingsNavigate("team", "", "invite")).ToNode(),
-                SoftButton("Inspect owner grants", "shield-check").Key("team:owner-grants").Small().Sends(new SettingsNavigate("team", "owner")).ToNode(),
-            ], maxVisible: 3, automationName: "Team invitation actions")),
+            new("team:actions", "Invitations & codes", Below: _ => new ActionRowNode([
+                Kit.Button("Create 24-hour invite code", new SettingsMintFriendCode(), ButtonVariant.Primary, "key-round", "team:mint-code", small: true),
+                Kit.Button("Invite teammate", new SettingsNavigate("team", "", "invite"), ButtonVariant.Soft, "user-plus", "team:invite", small: true),
+                Kit.Button("Inspect owner grants", new SettingsNavigate("team", "owner"), ButtonVariant.Soft, "shield-check", "team:owner-grants", small: true),
+            ], MaxVisible: 3, AutomationName: "Team invitation actions")),
             new("team:handle-lookup", "Look up @handle", Below: _ => SettingsControls.FriendHandleForm()),
             new("team:redeem-code", "Enter invite code", Below: _ => SettingsControls.FriendRedeemForm()),
         };
         if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
         {
-            rows.Add(new("team:friend-code", "Active 24-hour invite code", Custom: new(ctx => Banner("Active 24-hour invite code", ctx.App.Workspace.ActiveFriendCode ?? "", tone: "done"))));
+            rows.Add(new("team:friend-code", "Active 24-hour invite code", Custom: new(ctx => new InfoBar("Active 24-hour invite code", ctx.App.Workspace.ActiveFriendCode ?? "", "done"))));
         }
         if (!string.IsNullOrWhiteSpace(state.HandleLookupResult))
         {
@@ -82,13 +83,13 @@ internal sealed class WorkspaceSection : ISettingsSection
     {
         var rows = new List<SettingsRowModel>
         {
-            new("team:members", "People & Team", Custom: new(_ => Table("People & Team", ["Member", "Role", "Status"], memberRows, sourceNeuronUri: "neuron://local/identity/directory"))),
+            new("team:members", "People & Team", Custom: new(_ => new DataTable("People & Team", ["Member", "Role", "Status"], memberRows, "neuron://local/identity/directory"))),
         };
         if (roster.Length > 0)
         {
-            var actions = roster.Select(static f => SoftButton(string.IsNullOrWhiteSpace(f.Name) ? $"Manage @{f.Account.Value}" : $"Manage {f.Name}", "user")
-                .Key($"team:person:{f.Account.Value}").Small().Sends(new SettingsNavigate("team", f.Account.Value)).ToNode()).ToArray();
-            rows.Add(new("team:manage-friends", "Manage friends", Below: _ => OverflowSafeActionRow(actions, maxVisible: 3, automationName: "Manage friends")));
+            var actions = roster.Select(static f => (Node)Kit.Button(string.IsNullOrWhiteSpace(f.Name) ? $"Manage @{f.Account.Value}" : $"Manage {f.Name}",
+                new SettingsNavigate("team", f.Account.Value), ButtonVariant.Soft, "user", $"team:person:{f.Account.Value}", small: true)).ToArray();
+            rows.Add(new("team:manage-friends", "Manage friends", Below: _ => new ActionRowNode(actions, MaxVisible: 3, AutomationName: "Manage friends")));
         }
 
         return rows;
@@ -107,18 +108,18 @@ internal sealed class WorkspaceSection : ISettingsSection
         var groups = new List<SettingsGroupModel>
         {
             new("person-details", "Person", [
-                new("person:role", "Role", isOwner ? "You own this workspace." : "A friend with access to what they offer.", Control: _ => Text(isOwner ? "Owner" : "Friend").Muted()),
+                new("person:role", "Role", isOwner ? "You own this workspace." : "A friend with access to what they offer.", Control: _ => new Text(isOwner ? "Owner" : "Friend") { Tone = "muted" }),
                 new("person:write-policy", "Changes", isOwner ? "You can confirm changes in the session." : "Only the resources they offer are reachable."),
             ]),
         };
         if (!isOwner)
         {
             groups.Add(new("person-permissions", "Permissions", [
-                new($"team:perms:{subPage}", "Friend access", Below: _ => OverflowSafeActionRow([
-                    SoftButton(canReadFiles ? "Revoke Files Read" : "Allow Files Read", "folder").Key($"team:perm-files:{subPage}").Small().Sends(new SettingsSetFriendPermission(subPage, "files.read", !canReadFiles)).ToNode(),
-                    SoftButton(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", "check-square").Key($"team:perm-rooms:{subPage}").Small().Sends(new SettingsSetFriendPermission(subPage, "rooms.edit", !canUseRooms)).ToNode(),
-                    DangerButton("Unfriend", Icons.Trash2).Key($"team:unfriend:{subPage}").Small().Sends(new SettingsUnfriend(subPage)).ToNode(),
-                ], maxVisible: 3, automationName: "Friend permission actions")),
+                new($"team:perms:{subPage}", "Friend access", Below: _ => new ActionRowNode([
+                    Kit.Button(canReadFiles ? "Revoke Files Read" : "Allow Files Read", new SettingsSetFriendPermission(subPage, "files.read", !canReadFiles), ButtonVariant.Soft, "folder", $"team:perm-files:{subPage}", small: true),
+                    Kit.Button(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", new SettingsSetFriendPermission(subPage, "rooms.edit", !canUseRooms), ButtonVariant.Soft, "check-square", $"team:perm-rooms:{subPage}", small: true),
+                    Kit.Button("Unfriend", new SettingsUnfriend(subPage), ButtonVariant.DangerSecondary, Icons.Trash2, $"team:unfriend:{subPage}", small: true),
+                ], MaxVisible: 3, AutomationName: "Friend permission actions")),
             ]));
         }
 

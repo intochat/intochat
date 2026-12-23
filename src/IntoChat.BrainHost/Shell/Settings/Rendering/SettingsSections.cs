@@ -5,10 +5,10 @@ namespace IntoChat.Apps.Settings;
 internal sealed record SettingsContext(SettingsAppState App, GeneralAppearanceState General, SettingsChildren Children);
 
 internal sealed record SettingsChildren(
-    Func<string, ToggleSwitchProps, Node> ToggleSwitch,
-    Func<string, ComboBoxProps, Node> ComboBox,
-    Func<string, FormProps, Node> Form,
-    Func<string, CheckBoxProps, Node> CheckBox);
+    Func<string, string, bool, Command?, bool, Node> ToggleSwitch,
+    Func<string, string, string?, IReadOnlyList<ComboBoxOption>, Command?, bool, Node> ComboBox,
+    Func<string, FormInput[], string, string, Command?, bool, Node> Form,
+    Func<string, string, bool, Command?, bool, Node> CheckBox);
 
 internal interface ISettingsSection
 {
@@ -70,27 +70,27 @@ internal static class SettingsPageRenderer
     public static Node Render(SettingsPageModel page, SettingsContext context)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return SettingsPage(
+        return new SettingsPageNode(
             page.Id,
             page.Title,
             [
                 .. (page.Leading ?? []).Select(field => field.Render(context)),
-                .. page.Groups.Select(group => SettingsSection(
+                .. page.Groups.Select(group => new SettingsSectionNode(
                     group.Id,
                     group.Title,
                     [
                         .. group.Rows.Select(row => row.Custom is { } custom
                             ? custom.Render(context)
-                            : SettingRow(row.Id, row.Label, row.Detail, control: row.Control?.Invoke(context),
-                                below: row.Below?.Invoke(context), icon: row.Icon, tag: row.Tag))
+                            : new SettingRowNode(row.Id, row.Label, row.Detail, row.Control?.Invoke(context),
+                                row.Below?.Invoke(context), row.Icon, row.Tag))
                     ],
-                    trailing: group.Trailing?.Invoke(context),
-                    description: group.Description))
+                    group.Trailing?.Invoke(context),
+                    group.Description))
             ],
-            line: page.Subtitle,
-            backLabel: page.BackLabel,
-            back: page.Back?.Invoke(context),
-            trailing: page.Trailing?.Invoke(context),
-            danger: page.Danger);
+            page.Subtitle,
+            page.BackLabel,
+            page.Back?.Invoke(context),
+            Trailing: page.Trailing?.Invoke(context),
+            Danger: page.Danger);
     }
 }

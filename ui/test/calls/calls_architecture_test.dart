@@ -88,10 +88,7 @@ void main() {
         resolveParticipantRole(identity: 'alice', roleAttribute: 'assistant'),
         ParticipantRole.assistant,
       );
-      expect(
-        resolveParticipantRole(identity: 'alice'),
-        ParticipantRole.human,
-      );
+      expect(resolveParticipantRole(identity: 'alice'), ParticipantRole.human);
     });
 
     test('resolves Ino control action for speaking and summon states', () {

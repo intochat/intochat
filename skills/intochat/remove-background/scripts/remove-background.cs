@@ -75,7 +75,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     await Brain.SendAsync(new PostChatAssistantReply(
         ChatDefaults.KeyOf(routed.Id),
         "remove-background",
-        $"Background removed via PhotoCraft (`{result.CommandId}`, strategy `{strategy}`, perception {perception.ElapsedMs:F2}ms): `{result.InputDocument}` -> `{result.OutputDocument}`"), ct);
+        $"Background removed via PhotoCraft (`{result.CommandId}`, strategy `{strategy}`, decision gate {gateResult.ElapsedMs:F2}ms): `{result.InputDocument}` -> `{result.OutputDocument}`"), ct);
 }
 
 static string? ExtractImagePath(string text)

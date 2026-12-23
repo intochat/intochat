@@ -5,6 +5,7 @@ using IntoChat.Neurons;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Runtime;
+using IntoChat.Tests.Integration.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,11 +21,11 @@ public sealed class CloudEdgeHost : IAsyncLifetime
 
     public ECDsa CloudKey { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     public ECDsa SignInKey { get; } = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    internal Gate20EdgeApprovalWallFacts.EdgeKernelHarness Host { get; private set; } = null!;
+    internal EdgeKernelHarness Host { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
-        Host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(TestContext.Current.CancellationToken, builder =>
+        Host = await EdgeKernelHarness.StartAsync(TestContext.Current.CancellationToken, builder =>
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [AuthKeys.TrustedIssuers + ":0:Name"] = Cloud,

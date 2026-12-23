@@ -9,8 +9,6 @@ internal sealed record DeploymentSnapshot(
     string[] Resources,
     SortedDictionary<string, string?> Settings)
 {
-    static DeploymentSnapshot() => IntoChatOSHostingExtensions.InitializeConfigurationRoot();
-
     public static DeploymentSnapshot Of(IntoChatOSBuilder os)
     {
         ArgumentNullException.ThrowIfNull(os);

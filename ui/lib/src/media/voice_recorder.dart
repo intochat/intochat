@@ -91,10 +91,14 @@ final class VoiceRecorder extends ChangeNotifier {
     _path = null;
     try {
       final stoppedPath = await _recorder?.stop() ?? recordedPath;
-      if (generation != _generation || stoppedPath == null || stoppedPath.isEmpty) {
+      if (generation != _generation ||
+          stoppedPath == null ||
+          stoppedPath.isEmpty) {
         return null;
       }
-      final bytes = Uint8List.fromList(await voice_file.readVoiceBytes(stoppedPath));
+      final bytes = Uint8List.fromList(
+        await voice_file.readVoiceBytes(stoppedPath),
+      );
       await voice_file.deleteVoiceFile(stoppedPath);
       if (bytes.isEmpty) return null;
       return VoiceClip(

@@ -58,9 +58,8 @@ public sealed partial class EmittedSignalsFacts
     }
 
     private static IEnumerable<(string File, string Source)> Sources(string root)
-        => Directory.EnumerateFiles(ProjectDirectory(root, "IntoChat.Features.Shell"), "*.cs", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(ProjectDirectory(root, "IntoChat.Features.Studios"), "*.cs", SearchOption.AllDirectories))
-            .Concat(Directory.EnumerateFiles(ProjectDirectory(root, "IntoChat.Modules.Workspace"), "*.cs", SearchOption.AllDirectories))
+        => Directory.EnumerateFiles(ProjectDirectory(root, "IntoChat.Software"), "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(ProjectDirectory(root, "IntoChat.BrainHost"), "*.cs", SearchOption.AllDirectories))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             // Shipped unit sources (Units/) are synapse units: their view commands their own state alias.
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}Units{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
@@ -85,7 +84,6 @@ public sealed partial class EmittedSignalsFacts
         => [.. new[]
             {
                 typeof(IntoChat.Apps.AppSignals).Assembly,
-                typeof(IntoChat.Apps.Creator.CreatorApp).Assembly,
                 typeof(BrainGraph).Assembly,
             }
             .SelectMany(Types)
@@ -97,7 +95,6 @@ public sealed partial class EmittedSignalsFacts
         var roots = new[]
         {
             typeof(IntoChat.Apps.AppSignals).Assembly,
-            typeof(IntoChat.Apps.Creator.CreatorApp).Assembly,
             typeof(BrainGraph).Assembly,
         };
         return roots.Concat(roots.SelectMany(assembly => assembly.GetReferencedAssemblies()).Select(name =>
@@ -118,7 +115,6 @@ public sealed partial class EmittedSignalsFacts
         var bundles = new[]
             {
                 typeof(IntoChat.Apps.AppSignals).Assembly,
-                typeof(IntoChat.Apps.Creator.CreatorApp).Assembly,
             }
             .SelectMany(Types)
             .Select(type => type.GetProperty("Bundle", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null))

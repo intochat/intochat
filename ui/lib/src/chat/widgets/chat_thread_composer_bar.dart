@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naked_ui/naked_ui.dart';
 
-import 'package:intochat_os_flutter_shell/src/chat/patterns/patterns.dart';
 import '../../primitives/primitives.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
+import '../../theme/tokens/ui_shadows.dart';
+import '../../theme/tokens/ui_tokens.dart';
 import 'chat_composer_widgets.dart';
 
 class ChatThreadComposerBar extends StatelessWidget {
@@ -47,10 +48,23 @@ class ChatThreadComposerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    return UiComposerFrame(
+    final t = UiTokens.of(context);
+    return AnimatedContainer(
       key: const ValueKey('chat-composer'),
-      focused: focused,
+      duration: UiMotion.effectiveDuration(context, t.fast),
       padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(UiRadius.panel),
+        border: Border.all(
+          color: focused ? c.accent : c.borderInput,
+          width: focused ? 1.5 : 1,
+        ),
+        boxShadow: [
+          if (focused) BoxShadow(color: c.ring, spreadRadius: 3),
+          ...UiShadows.lg(c),
+        ],
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

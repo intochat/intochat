@@ -12,7 +12,8 @@ internal static class McpConfirmationGate
         Caller? caller,
         IConfirmations? confirmations,
         string tool,
-        Func<McpToolConnectionState, Task> saveState)
+        Func<McpToolConnectionState, Task> saveState,
+        CallerAuthority? edge = null)
     {
         var mode = ResolveEffectiveMode(state, tool);
         if (mode == McpConfirmationMode.None) { return null; }
@@ -23,11 +24,11 @@ internal static class McpConfirmationGate
         {
             return new ToolResult(true, $"Confirmation is required before running '{tool}' on '{state.Title}', but confirmations are unavailable.", []);
         }
-        if (await CheckExistingPendingAsync(state, confirmations, mode, sessionKey, tool, saveState).ConfigureAwait(true) is { } pendingResult)
+        if (await CheckExistingPendingAsync(state, id, caller, edge, confirmations, mode, sessionKey, tool, saveState).ConfigureAwait(true) is { } pendingResult)
         {
             return pendingResult.Allow ? null : pendingResult.Failure;
         }
-        return await RequestNewConfirmationAsync(state, id, confirmations, mode, sessionKey, tool, saveState).ConfigureAwait(true);
+        return await RequestNewConfirmationAsync(state, id, caller, edge, confirmations, mode, sessionKey, tool, saveState).ConfigureAwait(true);
     }
 
     public static McpToolConnectionState? ResolvePending(McpToolConnectionState state, ConfirmationAnswered answered)
@@ -65,7 +66,7 @@ internal static class McpConfirmationGate
     }
 
     private static async Task<(bool Allow, ToolResult? Failure)?> CheckExistingPendingAsync(
-        McpToolConnectionState state, IConfirmations confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
+        McpToolConnectionState state, NeuronId id, Caller? caller, CallerAuthority? edge, IConfirmations confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
     {
         var matching = (state.PendingConfirmations ?? [])
             .Where(p => p.Mode == mode && string.Equals(p.SessionKey, sessionKey, StringComparison.Ordinal)
@@ -73,7 +74,11 @@ internal static class McpConfirmationGate
             .ToArray();
         foreach (var pending in matching)
         {
-            var outcome = await confirmations.Get(pending.PlanId).ConfigureAwait(true);
+            ConfirmationAnswer? outcome;
+            using (EnterConfirmationScope(id.Brain, caller, edge))
+            {
+                outcome = await confirmations.Get(pending.PlanId).ConfigureAwait(true);
+            }
             if (outcome is { Approved: true })
             {
                 await SaveApprovalAsync(state, pending.PlanId, mode, sessionKey, saveState).ConfigureAwait(true);
@@ -91,12 +96,25 @@ internal static class McpConfirmationGate
     }
 
     private static async Task<ToolResult?> RequestNewConfirmationAsync(
-        McpToolConnectionState state, NeuronId id, IConfirmations confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
+        McpToolConnectionState state, NeuronId id, Caller? caller, CallerAuthority? edge, IConfirmations confirmations, McpConfirmationMode mode, string sessionKey, string tool, Func<McpToolConnectionState, Task> saveState)
     {
         var newPlanId = $"mcp:{id.Key}:{tool}:{Guid.NewGuid():N}";
-        await confirmations.Request(BuildPlan(newPlanId, id, state.Title, tool, mode)).ConfigureAwait(true);
+        using (EnterConfirmationScope(id.Brain, caller, edge))
+        {
+            await confirmations.Request(BuildPlan(newPlanId, id, state.Title, tool, mode)).ConfigureAwait(true);
+        }
         await saveState(state with { PendingConfirmations = [.. state.PendingConfirmations ?? [], new McpPendingConfirmationEntry(newPlanId, sessionKey, tool, mode)] }).ConfigureAwait(true);
         return PendingResult(newPlanId, tool, state.Title);
+    }
+
+    private static IDisposable? EnterConfirmationScope(BrainId brain, Caller? caller, CallerAuthority? edge)
+    {
+        if (edge is null || (caller is not { Actor: Actor.Agent } && caller?.IsApp != true))
+        {
+            return null;
+        }
+
+        return edge.EnterKernel(brain);
     }
 
     private static async Task SaveApprovalAsync(

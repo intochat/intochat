@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using IntoChat.Contracts;
 using BrainTopologyNode = IntoChat.Modules.Apps.BrainTopologyNode;
 
 namespace IntoChat.Apps.Gallery;
@@ -61,11 +60,11 @@ public static class GalleryPages
 
     public static IReadOnlyList<string> NeuronKinds { get; } =
     [
-        Control<IButtonControl>(), Control<ICheckBoxControl>(), Control<IToggleSwitchControl>(), Control<IExpanderControl>(),
-        Control<ITabStripControl>(), Control<IComboBoxControl>(), Control<IListBoxControl>(), Control<IFormControl>(),
-        Control<ILiveChartControl>(), Control<IQueryTableControl>(), Control<IKanbanControl>(), Control<IStepperControl>(),
-        Control<ITreeControl>(), Control<ISliderControl>(), Control<IChatThreadControl>(), Control<IMarkdrawCanvas>(),
-        Control<ISearchBoxControl>(),
+        "button", "checkBox", "toggleSwitch", "expander",
+        "tabStrip", "comboBox", "listBox", "form",
+        "liveChart", "queryTable", "kanban", "stepper",
+        "tree", "slider", "chatThread", "canvas",
+        "searchBox",
     ];
 
     public static IReadOnlyList<GalleryNodeKind> NodeKinds { get; } =
@@ -110,10 +109,6 @@ public static class GalleryPages
     private static string NeuronPageId(string kind)
         => NodeKinds.Any(node => node.Kind == kind) ? BrainTopologyNode.ControlTypePrefix + kind : kind;
 
-    private static string Control<TContract>() where TContract : IScreen
-        => (DefaultNeuronTypeAttribute.Of(typeof(TContract))
-            ?? throw new InvalidOperationException($"Missing DefaultNeuronTypeAttribute on {typeof(TContract).Name}."))[BrainTopologyNode.ControlTypePrefix.Length..];
-
     private static GalleryNodeKind Node<[DynamicallyAccessedMembers(GalleryShowcaseExamples.ShowcaseMembers)] TNode>(string kind)
         where TNode : Node
         => new(kind, typeof(TNode), () => GalleryShowcaseExamples.ReadExamples(kind, typeof(TNode)));
@@ -144,14 +139,14 @@ public static class GalleryPages
 
     public static IReadOnlyList<LivePoint> ChartSeed { get; } = [new("seed-1", "Mon", 40), new("seed-2", "Tue", 65), new("seed-3", "Wed", 52)];
 
-    public static IReadOnlyList<ThreadMessage> Seed(string page) => page switch
+    public static IReadOnlyList<MessageNode> Seed(string page) => page switch
     {
         Message => [new("m1", "user", "What's on my calendar today?"), new("m2", "assistant", "Two meetings: design review at 10:00 and a 1:1 at 15:30.") { Model = "Claude Sonnet" }],
-        FailedReply => [new("f1", "user", "Summarise my week"), new("f2", "assistant", "", "failed") { Failure = "The model did not answer." }],
-        CardInChat => [new("c1", "user", "How did the week go?"), new("c2", "assistant", "Here is the weekly report.") { Cards = [new Card("Weekly report", "Five tasks closed, two open.", [new Progress("Done", 0.7)])] }],
-        ActivityRow => [new("a1", "user", "Find the Q3 report"), new("a2", "assistant", "Found it in Documents.") { Activities = [new ActivityNode("s1", "Searched files", "done", "3 matches"), new ActivityNode("s2", "Read report-q3.pdf", "done")] }],
+        FailedReply => [new("f1", "user", "Summarise my week"), new("f2", "assistant", "", Status: "failed") { Error = new ErrorLineNode("The model did not answer.") }],
+        CardInChat => [new("c1", "user", "How did the week go?"), new("c2", "assistant", "Here is the weekly report.", Cards: [new Card("Weekly report", "Five tasks closed, two open.", [new Progress("Done", 0.7)])])],
+        ActivityRow => [new("a1", "user", "Find the Q3 report"), new("a2", "assistant", "Found it in Documents.", Activities: [new ActivityNode("s1", "Searched files", "done", "3 matches"), new ActivityNode("s2", "Read report-q3.pdf", "done")])],
         Composer => [new("p1", "assistant", "Pick a model, then write a message.")],
-        Waiting => [new("w1", "user", "Draft a reply to Ana"), new("w2", "assistant", "", "running")],
+        Waiting => [new("w1", "user", "Draft a reply to Ana"), new("w2", "assistant", "", Status: "running")],
         _ => [],
     };
 

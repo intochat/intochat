@@ -169,7 +169,9 @@ Widget _draw(
                                 style: UiMixButtonStyle.ghost,
                                 compact: true,
                                 onPressed: live
-                                    ? () => ctx.act('.', 'control.sort', {'column': id})
+                                    ? () => ctx.act('.', 'control.sort', {
+                                        'column': id,
+                                      })
                                     : null,
                               ),
                             ),
@@ -236,7 +238,9 @@ Widget _draw(
                   icon: LucideIcons.chevronLeft,
                   tooltip: 'Previous page',
                   onPressed: live && node.page > 1
-                      ? () => ctx.act('.', 'control.page', {'number': node.page - 1})
+                      ? () => ctx.act('.', 'control.page', {
+                          'number': node.page - 1,
+                        })
                       : null,
                 ),
                 Padding(
@@ -255,7 +259,9 @@ Widget _draw(
                   icon: LucideIcons.chevronRight,
                   tooltip: 'Next page',
                   onPressed: live && node.page < pages
-                      ? () => ctx.act('.', 'control.page', {'number': node.page + 1})
+                      ? () => ctx.act('.', 'control.page', {
+                          'number': node.page + 1,
+                        })
                       : null,
                 ),
               ],

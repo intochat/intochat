@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/ui_text_helpers.dart';
 import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
@@ -65,7 +66,7 @@ class _ImageNodeViewState extends State<ImageNodeView> {
     super.dispose();
   }
 
-  double get _scale => _transform.value.getMaxScaleOnAxis();
+  double get _scale => _transform.value.storage[0];
 
   void _reset() => setState(() {
     _transform.value = Matrix4.identity();
@@ -74,7 +75,9 @@ class _ImageNodeViewState extends State<ImageNodeView> {
 
   void _zoomBy(double delta) => setState(() {
     final next = (_scale + delta).clamp(0.25, 4.0).toDouble();
-    _transform.value = Matrix4.diagonal3Values(next, next, 1.0);
+    final t = _transform.value.getTranslation();
+    _transform.value = Matrix4.diagonal3Values(next, next, 1.0)
+      ..setTranslationRaw(t.x, t.y, t.z);
   });
 
   @override
@@ -131,13 +134,23 @@ class _ImageNodeViewState extends State<ImageNodeView> {
                 ValueListenableBuilder<Matrix4>(
                   valueListenable: _transform,
                   builder: (_, matrix, _) => Text(
-                    '${(matrix.getMaxScaleOnAxis() * 100).round()}% · ${_quarterTurns * 90}°',
+                    '${(matrix.storage[0] * 100).round()}% · ${_quarterTurns * 90}°',
                     style: UiType.tabularStyle(12, color: c.muted),
                   ),
                 ),
                 const SizedBox(width: 4),
-                tool('zoomOut', 'Zoom out', LucideIcons.zoomOut, () => _zoomBy(-0.25)),
-                tool('zoomIn', 'Zoom in', LucideIcons.zoomIn, () => _zoomBy(0.25)),
+                tool(
+                  'zoomOut',
+                  'Zoom out',
+                  LucideIcons.zoomOut,
+                  () => _zoomBy(-0.25),
+                ),
+                tool(
+                  'zoomIn',
+                  'Zoom in',
+                  LucideIcons.zoomIn,
+                  () => _zoomBy(0.25),
+                ),
                 tool(
                   'rotate',
                   'Rotate right',
@@ -209,7 +222,7 @@ class _ImageNodeViewState extends State<ImageNodeView> {
     final remote = resolveImageUri(url, baseUri: widget.baseUri);
     if (remote == null) return null;
     final address = remote.toString();
-    return remote.path.toLowerCase().endsWith('.svg')
+    return isSvgUri(remote)
         ? SvgPicture.network(address, fit: fit)
         : Image.network(
             address,

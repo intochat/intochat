@@ -15,4 +15,3 @@ typedef BrainSignalAsker = Future<Map<String, dynamic>?> Function(
   Map<String, Object?> payload,
   String expectedReplySignalName,
 );
-

@@ -151,10 +151,10 @@ public sealed class SettingsSectionsFacts
         state,
         state.General,
         new SettingsChildren(
-            (key, props) => Stub(key),
-            (key, props) => Stub(key),
-            (key, props) => Stub(key),
-            (key, props) => Stub(key)));
+            (key, _, _, _, _) => Stub(key),
+            (key, _, _, _, _, _) => Stub(key),
+            (key, _, _, _, _, _) => Stub(key),
+            (key, _, _, _, _) => Stub(key)));
 
     // The section tests assert the data a page carries, not the child controls it mounts.
     private static Node Stub(string key) => new Text(key);

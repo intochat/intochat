@@ -78,7 +78,8 @@ class _SearchBoxControlViewState extends State<_SearchBoxControlView> {
     final current = _controller.text;
     final token = ++_sent;
     unawaited(
-      widget.ctx.act('.', 'control.search', {'value': current})
+      widget.ctx
+          .act('.', 'control.search', {'value': current})
           .whenComplete(() {
             if (token == _sent) _dirty = false;
           })

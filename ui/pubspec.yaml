@@ -68,8 +68,6 @@ flutter:
     - assets/lottie/mascots/pip/
     - assets/lottie/mascots/bramble/
     - assets/lottie/mascots/kumo/
-    - assets/lottie/mascots/shared/
-    - lib/src/generated/showcase_catalog.json
   fonts:
     - family: Inter
       fonts:

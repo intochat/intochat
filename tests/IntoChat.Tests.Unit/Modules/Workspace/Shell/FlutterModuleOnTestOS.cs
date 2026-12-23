@@ -43,12 +43,12 @@ public sealed class FlutterModuleOnTestOS
     }
 
     [Fact]
-    public void FlutterModuleOptionsCarryTheComputeDeploymentOption()
+    public void ComputeOptionsValidateMonthlyBudget()
     {
-        var options = new FlutterModuleOptions();
-        Assert.Equal(ComputeLimits.DefaultMonthlyBudgetMicros, options.Compute.MonthlyBudgetMicros);
+        var options = new ComputeOptions();
+        Assert.Equal(ComputeLimits.DefaultMonthlyBudgetMicros, options.MonthlyBudgetMicros);
 
-        options.Compute = new ComputeOptions { MonthlyBudgetMicros = -1L };
+        options = new ComputeOptions { MonthlyBudgetMicros = -1L };
         Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
     }
 }

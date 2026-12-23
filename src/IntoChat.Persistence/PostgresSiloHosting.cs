@@ -90,7 +90,26 @@ public static class PostgresSiloHosting
                 ? new IntoChat.Persistence.Postgres.PostgresGraphBCsrStore(ds)
                 : sp.GetRequiredService<IntoChat.Persistence.Postgres.InMemoryGraphBCsrStore>()));
         services.TryAddSingleton<IBrainCasStore>(sp => new SealedCasBlobStore(home, sp.GetService<IntoChat.Host.Custody.IMasterKeyCustody>()));
-        services.TryAddSingleton<IBrainGraphStore, RelateDbBrainGraphStore>();
+        services.TryAddSingleton<IBrainGraphStore>(static sp =>
+        {
+            if (sp.GetService<RelateDbBrainGraphStore>() is { } existing)
+            {
+                return existing;
+            }
+
+            var dataSource = sp.GetService<NpgsqlDataSource>();
+            if (sp.GetService<IntoChat.Modules.RelateDb.IRelateGraphs>() is { } graphs)
+            {
+                return new RelateDbBrainGraphStore(
+                    graphs,
+                    dataSource is not null ? new PostgresBrainGraphStore(dataSource) : null);
+            }
+
+            return dataSource is not null
+                ? new PostgresBrainGraphStore(dataSource)
+                : throw new InvalidOperationException(
+                    $"Cannot construct {nameof(IBrainGraphStore)}: neither {nameof(IntoChat.Modules.RelateDb.IRelateGraphs)} nor {nameof(NpgsqlDataSource)} is registered.");
+        });
         services.TryAddSingleton<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>(static sp =>
             new BrainStateDataProtectionRepository(sp.GetRequiredService<IBrainStateStore>()));
     }
