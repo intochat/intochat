@@ -48,7 +48,7 @@ internal static class UserSettingsPatchApplier
     public static string NormalizeArtCraftMode(string? mode, string fallback) =>
         string.IsNullOrWhiteSpace(mode)
             ? fallback
-            : mode.Trim().ToLowerInvariant() is ArtCraftEngineRunner.WasmUiMode or ArtCraftEngineRunner.McpMode
+            : mode.Trim().ToLowerInvariant() is "wasm-ui" or "mcp"
                 ? mode.Trim().ToLowerInvariant()
                 : fallback;
 
