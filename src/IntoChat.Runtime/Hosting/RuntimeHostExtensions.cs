@@ -166,6 +166,7 @@ public static class RuntimeHostExtensions
             builder.Services,
             IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost.EgressClientName,
             IntoChat.Capabilities.Http.EgressPolicy.Public);
+        builder.Services.TryAddSingleton<IntoChat.Provisioning.Software.ISoftwareRegistry, IntoChat.Provisioning.Software.SoftwareRegistry>();
         builder.Services.TryAddSingleton<IntoChat.Software.ISoftwareWebBundleHost, IntoChat.Provisioning.Software.LocalSoftwareWebBundleHost>();
         builder.Services.TryAddSingleton<IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
         _ = builder.AddKernelCapabilities();
