@@ -6,7 +6,7 @@ using IntoChat.UI;
 using IntoChat.Units;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Flutter.Tests;
+namespace IntoChat.UI.Protocol.Tests;
 
 public sealed record ActProbeState
 {
@@ -42,7 +42,7 @@ public sealed class ActProbeChildScreen : Screen<ActProbeState>
     public Task When(ActProbeSave signal) => Show(new ActProbeState { Value = signal.Value ?? "", By = signal.By ?? "" });
 }
 
-[Module("act-probe")]
+[IntoChat.Modules.Module("act-probe")]
 public sealed class ActProbeModule : IntoChat.Modules.IModule
 {
     public static IntoChat.Modules.ModuleDescriptor Descriptor { get; } = new(new("act-probe"), typeof(ActProbeModule));

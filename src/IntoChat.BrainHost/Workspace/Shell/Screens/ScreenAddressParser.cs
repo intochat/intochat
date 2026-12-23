@@ -1,10 +1,10 @@
 using IntoChat.BrainHost.Runtime;
 using IntoChat.Contracts;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol.Views;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 internal static class ScreenAddressParser
 {

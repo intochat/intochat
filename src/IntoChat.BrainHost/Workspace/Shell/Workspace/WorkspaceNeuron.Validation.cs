@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 using IntoChat.Host.Primitives;
 using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 internal sealed partial class WorkspaceNeuron
 {

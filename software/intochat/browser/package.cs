@@ -9,6 +9,5 @@ public sealed class BrowserPackage : ISoftware
         Description = "Isolated headless Chromium automation package for web inspection, screenshots, and form workflows.",
         Isolation = SoftwareIsolation.OsNativeSandbox,
         AllowOsNativeFallback = true,
-        ProvidesNeuronAliases = ["IBrowserAutomation"],
     };
 }

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using IntoChat.Access;
-using IntoChat.Modules.Flutter.Compute;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Compute;
+using IntoChat.UI.Protocol.Workspace;
 using IntoChat.Capabilities.Identity;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.AspNetCore.Http;
@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static partial class AppUiEndpoints
 {

@@ -5,14 +5,14 @@ using IntoChat.UI;
 using IntoChat.Units;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Modules.Flutter.Screens;
-using IntoChat.Modules.Flutter.Views;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Screens;
+using IntoChat.UI.Protocol.Views;
+using IntoChat.UI.Protocol.Workspace;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TestHost = IntoChat.Testing.TestHost;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 public sealed class ScreenDirectoryNeuronFacts
 {

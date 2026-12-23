@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.Contracts;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Google.Gmail;
 using IntoChat.Sandbox;
 using IntoChat.Sandbox.Wire;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -153,6 +152,17 @@ public sealed class IntoChatClientFacts
                 var invoke = JsonSerializer.Deserialize<SandboxInvokeRequest>(request.Body, JsonSerializerOptions.Web)!;
                 if (invoke.Contract == "sample.slot" && invoke.Method == nameof(ISampleSlotContract.EchoAsync))
                 {
+                    if (denyGmail && invoke.Slot == "denied-slot")
+                    {
+                        return new HttpResponseMessage(HttpStatusCode.Forbidden)
+                        {
+                            Content = new StringContent(
+                                JsonSerializer.Serialize(new SandboxInvokeResponse(null, "Missing grant for denied-slot."), JsonSerializerOptions.Web),
+                                Encoding.UTF8,
+                                "application/json"),
+                        };
+                    }
+
                     var args = JsonSerializer.Deserialize<string[]>(invoke.ArgsJson, JsonSerializerOptions.Web)!;
                     return JsonResponse(new SandboxInvokeResponse(JsonSerializer.Serialize($"{invoke.Slot}:{args[0]}", JsonSerializerOptions.Web)));
                 }
@@ -160,23 +170,6 @@ public sealed class IntoChatClientFacts
                 if (invoke.Contract == "sample.slot" && invoke.Method == nameof(ISampleSlotContract.PingAsync))
                 {
                     return JsonResponse(new SandboxInvokeResponse(null));
-                }
-
-                if (invoke.Contract == "gmail")
-                {
-                    if (denyGmail)
-                    {
-                        return new HttpResponseMessage(HttpStatusCode.Forbidden)
-                        {
-                            Content = new StringContent(
-                                JsonSerializer.Serialize(new SandboxInvokeResponse(null, "Missing grant for gmail."), JsonSerializerOptions.Web),
-                                Encoding.UTF8,
-                                "application/json"),
-                        };
-                    }
-
-                    var result = GmailInboxResult.FromFailure(new GmailFailure("not_connected", "Connect Gmail.", []));
-                    return JsonResponse(new SandboxInvokeResponse(JsonSerializer.Serialize(result, JsonSerializerOptions.Web)));
                 }
             }
 
@@ -201,13 +194,9 @@ public sealed class IntoChatClientFacts
         var idProxy = brain.Get<ISampleSlotContract>(new NeuronId(new BrainId("brain-1"), "sample.slot", "explicit-id"));
         Assert.Equal("explicit-id:yo", await idProxy.EchoAsync("yo", ct));
 
-        var gmail = brain.Get<IGmail>("connection/gmail/inbox");
-        Assert.IsAssignableFrom<DispatchProxy>(gmail);
-        var gmailResult = await gmail.ReadInbox(new GmailInboxRequest(5), ct);
-        Assert.Equal("not_connected", gmailResult.Failure!.Code);
-
+        var deniedProxy = brain.Get<ISampleSlotContract>("denied-slot");
         denyGmail = true;
-        var unauthorized = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gmail.ReadInbox(new GmailInboxRequest(5), ct));
+        var unauthorized = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => deniedProxy.EchoAsync("nope", ct));
         Assert.Contains("Missing grant", unauthorized.Message, StringComparison.Ordinal);
 
         await brain.Publish(new SampleSandboxSignal("ok"), ct);

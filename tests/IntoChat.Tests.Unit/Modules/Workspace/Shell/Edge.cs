@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 // What the authenticated edge stamps on a person's request: TestOS calls carry no caller of their own, and a field or view refuses
 // a call with none.

@@ -2,7 +2,7 @@ using IntoChat.Access;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static partial class AppUiEndpoints
 {

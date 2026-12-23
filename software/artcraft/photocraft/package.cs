@@ -15,7 +15,6 @@ public sealed class PhotocraftPackage : ISoftware
             Endpoints: [new("http", TargetPort: 8080)],
             ExplicitStart: true),
         Mcp = SoftwareMcp.Stdio("photocraft", ["--mcp"]),
-        ProvidesNeuronAliases = ["IPhotoCraft"],
         Scripts = ["scripts/photo.cs"],
         Knowledge = ["knowledge/synapses.json"],
     };

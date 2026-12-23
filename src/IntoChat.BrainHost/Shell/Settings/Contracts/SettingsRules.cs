@@ -1,7 +1,7 @@
 using System.Globalization;
 using IntoChat.Rules;
 using IntoChat.Apps.Settings.Fields;
-using IntoChat.Modules.Flutter.Compute;
+using IntoChat.UI.Protocol.Compute;
 
 namespace IntoChat.Apps.Settings;
 

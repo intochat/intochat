@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal abstract class UiNeuron<TState> : IntoChat.Neurons.Neuron<TState> where TState : class, new()
 {

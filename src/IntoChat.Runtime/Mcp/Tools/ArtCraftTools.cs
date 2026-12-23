@@ -5,6 +5,7 @@ using IntoChat.Operations;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Configuration;
+using IntoChat.Modules.Mcp;
 using IntoChat.Capabilities.Storage;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -45,8 +46,8 @@ internal sealed partial class ArtCraftTools(
         }
     }
 
-    private IArtCraftStudio Studio(BrainId brainId)
-        => brain.Get<IArtCraftStudio>(new NeuronId(brainId, "artcraft.studio", IArtCraftStudio.StudioKey));
+    private IMcpToolConnection StudioMcp(BrainId brainId, string studioId)
+        => brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brainId, studioId));
 
     [McpServerTool(Name = StudiosListName), Description("List all ArtCraft creative studios hosted by IntoChat, their versions, supported file formats, WASM paths, and MCP readiness.")]
     public Task<CallToolResult> ListStudios(CancellationToken cancellationToken = default)
@@ -76,11 +77,15 @@ internal sealed partial class ArtCraftTools(
         => ExecuteAsync<ArtCraftTools>(async () =>
         {
             var stamped = StampNonGuest(ToolsListName);
-            var studioProxy = Studio(stamped.Brain);
-            var session = await studioProxy.Open(studio, cancellationToken).ConfigureAwait(false);
-            var tools = (await studioProxy.ListTools(session.App, filter, cancellationToken).ConfigureAwait(false)).ToArray();
+            var normalizedStudio = StudioId.Parse(studio).Value;
+            var toolSet = await StudioMcp(stamped.Brain, normalizedStudio).Tools(cancellationToken).ConfigureAwait(false);
+            var filtered = string.IsNullOrWhiteSpace(filter)
+                ? toolSet.Tools.ToArray()
+                : toolSet.Tools.Where(t =>
+                    t.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                    t.Description.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
             var payload = new ArtCraftStudioToolsResult(
-                session.App, session.Title, session.WebUrl, $"{MountRoot}/brains/{stamped.Brain.Value}/workspace", tools);
+                normalizedStudio, toolSet.Title, $"/artcraft/{normalizedStudio}", $"{MountRoot}/brains/{stamped.Brain.Value}/workspace", filtered);
             return McpToolResults.Json(payload, KernelMcpJsonContext.Default.ArtCraftStudioToolsResult);
         });
 
@@ -96,7 +101,7 @@ internal sealed partial class ArtCraftTools(
             var stamped = StampNonGuest(ToolCallName);
             var normalizedStudio = StudioId.Parse(studio).Value;
             var argsJson = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments;
-            var result = await Studio(stamped.Brain).RunTool(normalizedStudio, tool, argsJson, cancellationToken).ConfigureAwait(false);
+            var result = await StudioMcp(stamped.Brain, normalizedStudio).Run(tool, argsJson, cancellationToken).ConfigureAwait(false);
             PublishStudioNotificationIfSucceeded(stamped.Brain.Value, normalizedStudio, notifyDocumentPath, argsJson, result.IsError, result.Text);
 
             var payload = new ArtCraftToolCallResult(normalizedStudio, tool, result.IsError, result.Text, result.Blobs ?? []);

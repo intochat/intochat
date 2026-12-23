@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using IntoChat.Contracts;
 using IntoChat.State;
 
-namespace IntoChat.Modules.Flutter.WebBrowser;
+namespace IntoChat.UI.Protocol.WebBrowser;
 
 [NeuronAlias("webbrowser"), DefaultNeuronType(UIVocabulary.WebBrowserType)]
 public interface IWebBrowser

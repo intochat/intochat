@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.Modules.Flutter.Compute;
+namespace IntoChat.UI.Protocol.Compute;
 
 internal sealed record ComputeLedgerState(
     ComputeRow[] Rows,

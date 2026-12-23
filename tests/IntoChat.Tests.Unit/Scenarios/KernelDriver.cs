@@ -52,7 +52,7 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
         var view = await app.Screen.Read() ?? throw new InvalidOperationException("The Gallery has no view.");
         var children = new SortedDictionary<string, JsonElement>(StringComparer.Ordinal);
         await Children(view.View, "", children, 0);
-        return JsonSerializer.SerializeToElement(new { view = IntoChat.Modules.Flutter.ChildKeys.Screen(view.View), children });
+        return JsonSerializer.SerializeToElement(new { view = IntoChat.UI.Protocol.ChildKeys.Screen(view.View), children });
     }
 
     private async Task Children(JsonElement json, string path, SortedDictionary<string, JsonElement> children, int depth)
@@ -65,7 +65,7 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
                     var childPath = path.Length == 0 ? reference.Key : path + "/" + reference.Key;
                     if (depth < MaxChildDepth && !children.ContainsKey(childPath) && await ChildView(reference.Child) is { } child)
                     {
-                        children[childPath] = JsonSerializer.SerializeToElement(new { root = IntoChat.Modules.Flutter.ChildKeys.Hide(child), acts = IntoChat.UI.View.ActRoute });
+                        children[childPath] = JsonSerializer.SerializeToElement(new { root = IntoChat.UI.Protocol.ChildKeys.Hide(child), acts = IntoChat.UI.View.ActRoute });
                         await Children(child, childPath, children, depth + 1);
                     }
                     return;

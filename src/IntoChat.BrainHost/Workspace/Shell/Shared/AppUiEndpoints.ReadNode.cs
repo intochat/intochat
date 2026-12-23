@@ -4,15 +4,15 @@ using IntoChat.Confirmation;
 using IntoChat.Contracts;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps.Debugger;
-using IntoChat.Modules.Flutter.Screens;
-using IntoChat.Modules.Flutter.Viewport;
-using IntoChat.Modules.Flutter.Views;
-using IntoChat.Modules.Flutter.WebBrowser;
+using IntoChat.UI.Protocol.Screens;
+using IntoChat.UI.Protocol.Viewport;
+using IntoChat.UI.Protocol.Views;
+using IntoChat.UI.Protocol.WebBrowser;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static partial class AppUiEndpoints
 {

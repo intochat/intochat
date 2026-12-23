@@ -6,7 +6,7 @@ using IntoChat.Modules.AI;
 using IntoChat.Modules.AI.Connections;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Flutter.Compute;
+using IntoChat.UI.Protocol.Compute;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;

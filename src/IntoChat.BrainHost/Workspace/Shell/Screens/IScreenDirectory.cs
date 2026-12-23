@@ -1,6 +1,6 @@
 using IntoChat.Contracts;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 [NeuronAlias("ui.screens"), DefaultNeuronType("ui.screens"), DefaultNeuronKey(DefaultKey)]
 public interface IScreenDirectory

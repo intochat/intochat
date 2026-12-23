@@ -1,6 +1,6 @@
 using AppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 internal static class WorkspaceWindowOps
 {

@@ -1,4 +1,4 @@
-namespace IntoChat.Modules.Flutter.Workspace;
+namespace IntoChat.UI.Protocol.Workspace;
 
 public sealed record WorkspaceState(
     long Revision,

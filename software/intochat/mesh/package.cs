@@ -20,6 +20,5 @@ public sealed class MeshPackage : ISoftware
             },
             ExplicitStart: true,
             OptionsSection: "IntoChatOS:Modules:mesh:Options"),
-        ProvidesNeuronAliases = ["IMesh"],
     };
 }

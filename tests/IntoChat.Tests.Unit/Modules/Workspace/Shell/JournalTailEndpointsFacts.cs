@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using TestHost = IntoChat.Testing.TestHost;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 // The debugger's journal tail route is the framework's route (mapped by MapModuleHttpSurfaces, which the os host calls).
 public sealed class JournalTailEndpointsFacts

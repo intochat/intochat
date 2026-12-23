@@ -2,8 +2,8 @@ using System.ComponentModel;
 using IntoChat.Access;
 using IntoChat.Host.Http.Surface;
 using IntoChat.Invocation;
-using IntoChat.Modules.Flutter.Screens;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Screens;
+using IntoChat.UI.Protocol.Workspace;
 using IntoChat.Treg;
 using Microsoft.Extensions.AI;
 

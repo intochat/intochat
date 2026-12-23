@@ -1,5 +1,5 @@
 using IntoChat.Host.Execution;
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Release.Devices;

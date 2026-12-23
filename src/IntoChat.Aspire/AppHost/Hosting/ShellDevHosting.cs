@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using IntoChat.Boot.Contracts;
 using IntoChat.Host.Execution;
-using IntoChat.Software.IntoChat.Shell;
+using IntoChat.Software.IntoChat.Ui;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.Aspire.Hosting;
@@ -136,10 +136,10 @@ public static class ShellDevHosting
             }
 
             var appHost = brain.ApplicationBuilder;
-            var uiDir = ResolveUiDirectory(appHost.AppHostDirectory, appHost.Configuration["IntoChatOS:Modules:shell:Hosting:WorkingDirectory"]);
+            var uiDir = ResolveUiDirectory(appHost.AppHostDirectory, appHost.Configuration["IntoChatOS:Modules:ui:Hosting:WorkingDirectory"] ?? appHost.Configuration["IntoChatOS:Modules:shell:Hosting:WorkingDirectory"]);
             var target = ResolveDeviceTarget(appHost.Configuration);
-            var hosting = ShellPackage.Descriptor.Hosting;
-            var name = hosting?.ResourceName ?? ShellPackage.SoftwareId.Name;
+            var hosting = UiPackage.Descriptor.Hosting;
+            var name = hosting?.ResourceName ?? UiPackage.SoftwareId.Name;
             var command = ResolveFlutterCommand(appHost.Configuration);
 
             List<string> args = ["run", "-d", target, WritePresenceDefinesFile(_presenceToken)];

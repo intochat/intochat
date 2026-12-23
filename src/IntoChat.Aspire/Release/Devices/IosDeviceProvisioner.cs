@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Release.Devices;

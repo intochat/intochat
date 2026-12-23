@@ -4,8 +4,8 @@ using IntoChat.UI;
 using IntoChat.Units;
 using IntoChat.Modules.Apps;
 using IntoChat.Modules.Apps.Trace;
-using IntoChat.Modules.Flutter.Screens;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol.Screens;
+using IntoChat.UI.Protocol.Views;
 using IntoChat.Tests.Unit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TestHost = IntoChat.Testing.TestHost;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 // POST /act is the one route a person's action takes: a synapse unit and a sandboxed app's view neuron take commands through
 // IScreen.Dispatch as a compiled screen and an agent app do (ActEndpointFacts, AgentAppJourneyFacts). There is no event route.

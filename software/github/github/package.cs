@@ -12,7 +12,6 @@ public sealed class GitHubPackage : ISoftware
         Mcp = SoftwareMcp.Http(
             "https://api.githubcopilot.com/mcp/",
             new Dictionary<string, string> { ["GITHUB_TOKEN"] = "vault:github/token" }),
-        ProvidesNeuronAliases = ["IGitHubWorkspace"],
         Scripts = ["scripts/github-pr.cs"],
         AllowedEgressSniHosts = ["api.github.com", "api.githubcopilot.com"],
     };

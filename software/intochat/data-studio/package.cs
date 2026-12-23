@@ -9,7 +9,6 @@ public sealed class DataStudioPackage : ISoftware
         Description = "Postgres, RelateDB, CSV, and read-only user .sqlite file explorer built on IQueryTableControl.",
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
-        ProvidesNeuronAliases = ["IDataStudio"],
         Requires = [new SoftwareId("postgres", "postgres"), new SoftwareId("relatedb", "relate")],
         Scripts = ["scripts/data-studio.cs"],
     };

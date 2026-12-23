@@ -1,4 +1,4 @@
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 
 namespace IntoChat.Modules.Apps;
 

@@ -2,8 +2,8 @@
   <ItemGroup>
     <PackageReference Include="TngTech.ArchUnitNET.xUnitV3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
-    <ArchitectureProject Include="../../sdk/*/*.csproj;../../src/*/*.csproj"
-                         Exclude="../../sdk/IntoChat.Generators/*.csproj;../../src/IntoChat.Worker/*.csproj" />
+    <ArchitectureProject Include="../../os/*/*.csproj;../../sdk/*/*.csproj;../../src/*/*.csproj"
+                         Exclude="../../sdk/IntoChat.Generators/*.csproj;../../sdk/IntoChat.Sdk.Testing/*.csproj;../../src/IntoChat.Worker/*.csproj" />
     <ProjectReference Include="@(ArchitectureProject)" />
   </ItemGroup>
   <Target Name="WriteArchitectureAssemblies" AfterTargets="Build">

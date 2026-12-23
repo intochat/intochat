@@ -14,8 +14,8 @@ using IntoChat.Modules.AI.Decisions;
 using IntoChat.Jobs;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol;
+using IntoChat.UI.Protocol.Screens;
 using IntoChat.Modules.Tools;
 using IntoChat.Sdk;
 

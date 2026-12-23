@@ -1,12 +1,12 @@
 using IntoChat.Access;
 using IntoChat.Confirmation;
 using IntoChat.Units;
-using IntoChat.Modules.Flutter.Views;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Views;
+using IntoChat.UI.Protocol.Workspace;
 using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 internal sealed partial class ScreenDirectoryReadHelpers(
     Func<NeuronId, IScreen> resolveScreen,

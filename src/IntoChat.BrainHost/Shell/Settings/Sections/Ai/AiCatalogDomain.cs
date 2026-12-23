@@ -7,7 +7,7 @@ using IntoChat.Host.Orleans;
 using IntoChat.Host.Vault;
 using IntoChat.Modules.AI.Models;
 using IntoChat.Modules.Devices;
-using IntoChat.Modules.Flutter.Compute;
+using IntoChat.UI.Protocol.Compute;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Apps.Settings.Sections;

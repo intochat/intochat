@@ -9,7 +9,6 @@ public sealed class MarkdrawPackage : ISoftware
         Description = "Declarative IntoChat.UI diagramming studio built on IMarkdrawCanvas.",
         Isolation = SoftwareIsolation.SandboxScript,
         AllowOsNativeFallback = true,
-        ProvidesNeuronAliases = ["IMarkdrawApp"],
         Scripts = ["scripts/markdraw-app.cs"],
     };
 }

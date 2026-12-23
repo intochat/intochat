@@ -1,9 +1,9 @@
 using IntoChat.Confirmation;
 using IntoChat.Neurons;
-using IntoChat.Modules.Flutter.WebBrowser;
+using IntoChat.UI.Protocol.WebBrowser;
 using IntoChat.Tests.Unit;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 // A person's confirmation answer and the embedded browser's connector reports have their own routes; neither is a UI action.
 public sealed class ConfirmationAndBrowserRoutesFacts
@@ -28,7 +28,7 @@ public sealed class ConfirmationAndBrowserRoutesFacts
     [Fact]
     public void TheScreenDirectoryAnswersNoConfirmation()
         => Assert.DoesNotContain(
-            typeof(IntoChat.Modules.Flutter.Screens.IScreenDirectory).GetMethods(),
+            typeof(IntoChat.UI.Protocol.Screens.IScreenDirectory).GetMethods(),
             method => method.Name.Contains("Approv", StringComparison.Ordinal));
 
     [Fact]
@@ -139,8 +139,8 @@ public sealed class ConfirmationAndBrowserRoutesFacts
         Assert.True(ShellPresenceGate.IsOwnerInPerson(owner, ops.Value));
         Assert.False(ShellPresenceGate.IsOwnerInPerson(member, ops.Value));
         Assert.False(ShellPresenceGate.IsOwnerInPerson(owner, "ops"));
-        Assert.NotNull(IntoChat.Modules.Flutter.Views.ConfirmationView.Render([], owner, ops.Value));
-        Assert.NotNull(IntoChat.Modules.Flutter.Views.ConfirmationView.Render([], member, ops.Value));
+        Assert.NotNull(IntoChat.UI.Protocol.Views.ConfirmationView.Render([], owner, ops.Value));
+        Assert.NotNull(IntoChat.UI.Protocol.Views.ConfirmationView.Render([], member, ops.Value));
     }
 
     [Fact]

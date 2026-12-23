@@ -9,7 +9,6 @@ public sealed class RelatePackage : ISoftware
         Description = "Idempotent IRelate property graph engine tailing Postgres delta_envelopes by monotonic SequenceId.",
         Isolation = SoftwareIsolation.HostTrusted,
         AllowOsNativeFallback = false,
-        ProvidesNeuronAliases = ["IRelate"],
         Requires = [new SoftwareId("postgres", "postgres")],
     };
 }

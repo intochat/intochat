@@ -1,7 +1,7 @@
 using IntoChat.Neurons;
 using IntoChat.Testing;
-using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol;
+using IntoChat.UI.Protocol.Workspace;
 using Microsoft.AspNetCore.Http;
 
 namespace IntoChat.Tests.Unit.Workspace;

@@ -15,6 +15,5 @@ public sealed class QdrantPackage : ISoftware
             Endpoints: [new("http", TargetPort: 6333), new("grpc", TargetPort: 6334)],
             Volumes: [new("intochat-qdrant-storage", "/qdrant/storage")],
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["IVectorIndex"],
     };
 }

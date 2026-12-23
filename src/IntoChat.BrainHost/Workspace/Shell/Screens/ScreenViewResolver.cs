@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using HostAppRef = IntoChat.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.Host.Primitives.UnitAlias;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 internal enum ScreenResolutionKind
 {

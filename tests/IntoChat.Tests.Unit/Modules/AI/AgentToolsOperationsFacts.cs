@@ -6,7 +6,7 @@ using IntoChat.Modules.AI.Agents;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 

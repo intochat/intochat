@@ -1,5 +1,5 @@
 using IntoChat.Modules.ArtCraft;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Modules.AI.Agents.Tools;

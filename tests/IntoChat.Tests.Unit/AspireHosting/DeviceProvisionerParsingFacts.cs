@@ -1,4 +1,4 @@
-using IntoChat.Modules.Flutter;
+using IntoChat.UI.Protocol;
 using IntoChat.Release.Devices;
 
 namespace IntoChat.Aspire.Hosting.Tests.Unit;

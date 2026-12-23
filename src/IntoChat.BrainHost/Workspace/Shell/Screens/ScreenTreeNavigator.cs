@@ -2,10 +2,10 @@ using System.Text.Json.Nodes;
 using IntoChat.Confirmation;
 using IntoChat.Units;
 using IntoChat.Modules.Apps.Approvals;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol.Views;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 internal sealed partial class ScreenTreeNavigator(
     Func<NeuronId, IScreen> resolveScreen,

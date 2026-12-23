@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using IntoChat.Units;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 internal static class ChildKeys
 {

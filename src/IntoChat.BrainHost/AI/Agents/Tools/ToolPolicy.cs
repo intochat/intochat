@@ -1,4 +1,4 @@
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 
 namespace IntoChat.Modules.AI.Agents.Tools;
 

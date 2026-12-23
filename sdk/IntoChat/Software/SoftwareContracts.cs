@@ -133,10 +133,15 @@ public sealed record SoftwareDescriptor(
     public SoftwareMcp? Mcp { get; init; }
     public IReadOnlyList<string> ProvidesNeuronAliases { get; init; } = [];
     public IReadOnlyList<SoftwareId> Requires { get; init; } = [];
+    public IReadOnlyList<SoftwareId> BuildRequires { get; init; } = [];
     public IReadOnlyList<SoftwareId> Extends { get; init; } = [];
+    public IntoChat.Sdk.Wire.SoftwareCategory Category { get; init; } = IntoChat.Sdk.Wire.SoftwareCategory.App;
+    public IntoChat.Sdk.Wire.SoftwareDeliveryKind Delivery { get; init; } = IntoChat.Sdk.Wire.SoftwareDeliveryKind.BuiltIn;
+    public IReadOnlyList<string> RequiredCapabilities { get; init; } = [];
+    public IReadOnlyList<string> ProvidedCapabilities { get; init; } = [];
     public IReadOnlyList<string> Scripts { get; init; } = [];
     public IReadOnlyList<string> Knowledge { get; init; } = [];
-    public IReadOnlyList<string>AllowedEgressSniHosts { get; init; } = [];
+    public IReadOnlyList<string> AllowedEgressSniHosts { get; init; } = [];
     public string? MerkleRootCid { get; init; }
     public string? PublisherEd25519Signature { get; init; }
 }
@@ -183,9 +188,53 @@ public interface IBrainSoftware
 
 public sealed record SettingsNavigationRequested(string Route) : Signal;
 
+public interface ISoftwareContext
+{
+    BrainId BrainId { get; }
+
+    IBrain Brain { get; }
+
+    Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
+
+    ISoftwareContext Neuron(Func<BrainId, INeuron> factory);
+
+    ISoftwareContext Synapse(ISynapse synapse);
+
+    ISoftwareContext Behavior(Func<IBrain, CancellationToken, Task> behavior);
+
+    ISoftwareContext ProvideCapability<TCapability, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
+        where TCapability : class
+        where TImplementation : class, TCapability;
+
+    ISoftwareContext ProvideCapability<TCapability>(TCapability instance)
+        where TCapability : class;
+}
+
+public interface ISoftwareStateProvider
+{
+    string ProviderId { get; }
+
+    ValueTask<byte[]?> ReadAsync(SoftwareId owner, string key, CancellationToken ct = default);
+
+    ValueTask WriteAsync(SoftwareId owner, string key, ReadOnlyMemory<byte> payload, CancellationToken ct = default);
+
+    ValueTask<bool> DeleteAsync(SoftwareId owner, string key, CancellationToken ct = default);
+
+    ValueTask<IReadOnlyList<string>> ListKeysAsync(SoftwareId owner, string? prefix = null, CancellationToken ct = default);
+}
+
 public interface ISoftware
 {
     static abstract SoftwareDescriptor Descriptor { get; }
+
+    static virtual SoftwareDescriptor Manifest => TFallbackDescriptor();
+
+    static virtual void Mount(ISoftwareContext context)
+    {
+    }
+
+    private static SoftwareDescriptor TFallbackDescriptor()
+        => throw new NotSupportedException("Access TSoftware.Descriptor statically.");
 }
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]

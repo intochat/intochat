@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-namespace IntoChat.Modules.Flutter.Tests.Integration.Contracts;
+namespace IntoChat.UI.Protocol.Tests.Integration.Contracts;
 
 // The shell's hand-written NodeContracts table (core/lib/src/node_contracts.dart) is checked against the C# vocabulary: the
 // shell watches each kept kind by contract full name and change-signal short name. The node models themselves are generated
@@ -34,7 +34,7 @@ public sealed partial class DartVocabularyFacts
         var table = NodeContracts();
         Assert.Equal(KeptKinds.Order(StringComparer.Ordinal), table.Select(entry => entry.Kind).Order(StringComparer.Ordinal));
 
-        var shellAssemblies = new[] { typeof(UIVocabulary).Assembly, typeof(IntoChat.Modules.Flutter.Views.IView).Assembly };
+        var shellAssemblies = new[] { typeof(UIVocabulary).Assembly, typeof(IntoChat.UI.Protocol.Views.IView).Assembly };
         var offenders = new List<string>();
         foreach (var (kind, contract, changed) in table)
         {

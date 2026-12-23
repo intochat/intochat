@@ -13,8 +13,8 @@ using IntoChat.Host.Vault;
 using IntoChat.Invocation;
 using IntoChat.Kernel;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter;
-using IntoChat.Modules.Flutter.Views;
+using IntoChat.UI.Protocol;
+using IntoChat.UI.Protocol.Views;
 using IntoChat.Modules.Identity.Authority;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
@@ -127,7 +127,7 @@ public sealed class SecurityAndConcurrencyRegressionFacts
             new CallRequest
             {
                 TargetNeuron = viewTarget,
-                Operation = "IntoChat.Modules.Flutter.Views.IView.Publish",
+                Operation = "IntoChat.UI.Protocol.Views.IView.Publish",
                 TargetScope = brain.Value,
                 EnforceTarget = true,
             },

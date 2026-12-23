@@ -1,7 +1,7 @@
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 using TestHost = IntoChat.Testing.TestHost;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 public sealed class WorkspaceWindowsFacts
 {

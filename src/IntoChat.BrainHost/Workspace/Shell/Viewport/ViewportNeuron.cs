@@ -1,8 +1,8 @@
 using IntoChat.Access;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Workspace;
 using IntoChat.State;
 
-namespace IntoChat.Modules.Flutter.Viewport;
+namespace IntoChat.UI.Protocol.Viewport;
 
 [ExportableState]
 internal sealed record ViewportStorage

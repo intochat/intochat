@@ -15,6 +15,5 @@ public sealed class OnePasswordConnectPackage : ISoftware
             Endpoints: [new("http", TargetPort: 8080)],
             Volumes: [new("onepassword-connect-data", "/home/opuser/.op/data")],
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["IOnePasswordConnect"],
     };
 }

@@ -2,7 +2,7 @@ using IntoChat.Confirmation;
 using IntoChat.Modules.Apps.Approvals;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.Modules.Flutter.Screens;
+namespace IntoChat.UI.Protocol.Screens;
 
 internal static partial class ScreenApprovalExtractor
 {

@@ -4,7 +4,7 @@ using IntoChat.UI;
 using IntoChat.Units;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 public sealed class AppUiUnitOwnershipFacts
 {

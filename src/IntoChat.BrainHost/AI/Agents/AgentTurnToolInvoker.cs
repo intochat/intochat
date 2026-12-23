@@ -5,7 +5,7 @@ using IntoChat.Host.Http.Surface;
 using IntoChat.Modules.AI.Agents.Tools;
 using IntoChat.Modules.AI.Inference;
 using IntoChat.Modules.AI.Models;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol.Screens;
 using IntoChat.Modules.Web;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;

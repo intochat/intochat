@@ -2,7 +2,7 @@ using IntoChat.Contracts;
 using IntoChat.Neurons;
 using IntoChat.Host.Kernel;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Screens;
+using IntoChat.UI.Protocol.Screens;
 
 namespace IntoChat.Tests.Unit.Modules.Shell;
 

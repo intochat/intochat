@@ -1,0 +1,31 @@
+{
+  "id": {
+    "owner": "intochat",
+    "name": "ui"
+  },
+  "version": "1.0.0",
+  "title": "IntoChat UI",
+  "description": "Primary native desktop, bare-metal DRM, mobile, and WebBundle client UI for IntoChat.OS.",
+  "category": "system",
+  "delivery": "nativeBinary",
+  "isolation": "hostTrusted",
+  "allowOsNativeFallback": true,
+  "buildRequires": [
+    {
+      "owner": "flutter",
+      "name": "flutter"
+    }
+  ],
+  "hosting": {
+    "resourceName": "ui",
+    "environment": {
+      "INTOCHATOS_UI": "desk",
+      "INTOCHATOS_CHAT": "main"
+    },
+    "webBundle": {
+      "releaseZipUrl": "https://releases.intochat.io/software/intochat/ui/1.0.0/ui-web.zip",
+      "staticPathPrefix": "/"
+    },
+    "optionsSection": "IntoChatOS:Modules:ui:Options"
+  }
+}

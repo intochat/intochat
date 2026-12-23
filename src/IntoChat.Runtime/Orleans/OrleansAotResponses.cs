@@ -73,8 +73,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Accelerator>(services);
         AddEnum<IntoChat.Modules.Devices.Fit>(services);
         AddEnum<IntoChat.Chat.Visibility>(services);
-        AddEnum<IntoChat.Modules.Google.Gmail.GmailDraftOperationStatus>(services);
-        AddEnum<IntoChat.Modules.Google.Gmail.GmailAccountingStatus>(services);
         AddEnum<IntoChat.Modules.Postgres.PostgresIsolation>(services);
         AddEnum<IntoChat.Modules.Web.SearchProvider>(services);
         AddEnum<IntoChat.Host.Boot.SovereignBootMode>(services);

@@ -15,6 +15,5 @@ public sealed class OllamaPackage : ISoftware
             Endpoints: [new("http", TargetPort: 11434, HostPort: 11434)],
             Volumes: [new("intochat-ollama-models", "/root/.ollama")],
             ExplicitStart: true),
-        ProvidesNeuronAliases = ["IOllama"],
     };
 }

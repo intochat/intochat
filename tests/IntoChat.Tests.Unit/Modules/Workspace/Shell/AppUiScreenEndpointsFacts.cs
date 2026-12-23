@@ -3,11 +3,11 @@ using IntoChat.Neurons;
 using IntoChat.UI;
 using IntoChat.Units;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Flutter.Viewport;
-using IntoChat.Modules.Flutter.Workspace;
+using IntoChat.UI.Protocol.Viewport;
+using IntoChat.UI.Protocol.Workspace;
 using Microsoft.AspNetCore.Http;
 
-namespace IntoChat.Modules.Flutter;
+namespace IntoChat.UI.Protocol;
 
 public sealed class AppUiScreenEndpointsFacts
 {

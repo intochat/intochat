@@ -14,10 +14,14 @@
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Wire/IntoChat.Sdk.Wire.csproj" />
     <ProjectReference Include="../../sdk/IntoChat/IntoChat.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.UI/IntoChat.UI.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Client/IntoChat.Client.csproj" />
+    <ProjectReference Include="../../sdk/IntoChat.Sdk.Testing/IntoChat.Sdk.Testing.csproj" />
     <ProjectReference Include="../../sdk/IntoChat.Generators/IntoChat.Generators.csproj" ReferenceOutputAssembly="true" />
+    <ProjectReference Include="../../os/IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../software/IntoChat.Software.csproj" />
     <ProjectReference Include="../../src/IntoChat.Custody/IntoChat.Custody.csproj" />
     <ProjectReference Include="../../src/IntoChat.Persistence/IntoChat.Persistence.csproj" />
     <ProjectReference Include="../../src/IntoChat.Provisioning/IntoChat.Provisioning.csproj" />
