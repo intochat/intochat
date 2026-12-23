@@ -1,5 +1,4 @@
 using IntoChat.Host.Machine;
-using IntoChat.Kernel.Composition.Machine;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -6,6 +6,8 @@ using IntoChat.Capabilities.Http;
 using IntoChat.Modules;
 using IntoChat.Neurons;
 using IntoChat.Host.Orleans;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using IntoChat.Host.Connections;
 

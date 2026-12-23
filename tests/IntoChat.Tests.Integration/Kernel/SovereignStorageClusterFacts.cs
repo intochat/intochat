@@ -6,10 +6,10 @@ using IntoChat.Host.Custody;
 using IntoChat.Host.Mesh;
 using IntoChat.Host.Storage;
 using IntoChat.Host.Strategies;
-using IntoChat.Kernel.Composition.Kernel;
 using IntoChat.Mesh;
 using IntoChat.Mesh.Domain;
 using IntoChat.Modules.Infrastructure.Storage;
+using IntoChat.Persistence;
 using IntoChat.State;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,12 +59,12 @@ public sealed class SovereignStorageClusterFacts : IDisposable
     {
         var amnesicServices = new ServiceCollection();
         _ = amnesicServices.AddSingleton(CreateAmnesicHome());
-        SovereignStorageHosting.ConfigureSovereignOrleansStores(amnesicServices, new ConfigurationBuilder().Build());
+        PostgresSiloHosting.ConfigureSovereignOrleansStores(amnesicServices, new ConfigurationBuilder().Build());
         Assert.Contains(amnesicServices, static d => d.ServiceType == typeof(IReminderTable));
 
         var diskServices = new ServiceCollection();
         _ = diskServices.AddSingleton(CreateDiskHome());
-        SovereignStorageHosting.ConfigureSovereignOrleansStores(diskServices, new ConfigurationBuilder().Build());
+        PostgresSiloHosting.ConfigureSovereignOrleansStores(diskServices, new ConfigurationBuilder().Build());
         Assert.DoesNotContain(diskServices, static d => d.ServiceType == typeof(IReminderTable));
     }
 

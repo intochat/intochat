@@ -132,7 +132,7 @@ internal static partial class SandboxEdgeEndpoints
         var assemblies = services.GetService<IContractAssemblySource>();
         return LoadedContracts.TryFind(contractName, assemblies)
             ?? LoadedContracts.TryFindInterface(contractName, assemblies)
-            ?? KernelInvocationSink.ContractOf(contractName);
+            ?? IntoChat.BrainHost.Kernel.OrleansInvocationSink.ContractOf(contractName);
     }
 
     private static Type ResolveDeclaredReturnType(Type returnType, object value)

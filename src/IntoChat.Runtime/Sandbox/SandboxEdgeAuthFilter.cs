@@ -49,7 +49,7 @@ internal static partial class SandboxEdgeEndpoints
             throw new UnauthorizedAccessException("Scoped AppToken rejected empty contract invocation.");
         }
 
-        var resolvedType = KernelInvocationSink.ContractOf(requestedContract);
+        var resolvedType = IntoChat.BrainHost.Kernel.OrleansInvocationSink.ContractOf(requestedContract);
         if (ContractCatalog.IsAuthority(requestedContract)
             || (resolvedType is not null && ContractCatalog.IsAuthorityOrInternal(resolvedType)))
         {

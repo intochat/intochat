@@ -1,12 +1,11 @@
 using IntoChat.Brains;
+using IntoChat.Host.Kernel;
 using IntoChat.Kernel;
 using IntoChat.State;
-using IntoChat.Host.Kernel;
 using Microsoft.Extensions.Options;
-using CompositionKernel = IntoChat.Kernel.Composition.Kernel.OsKernel;
 using IntoChatOSNames = IntoChat.Host.Configuration.IntoChatOSNames;
 
-namespace IntoChat.Kernel.Composition;
+namespace IntoChat.BrainHost.Kernel;
 
 [Alias("kernel.instance-directory")]
 internal interface IInstanceDirectory : IGrainWithStringKey
@@ -54,7 +53,7 @@ internal sealed class InstanceDirectoryGrain(
         if (entries.Count > options.Value.Limit)
         {
             var over = entries.Count - options.Value.Limit;
-            entries = entries.OrderBy(entry => entry.Created).Skip(over).ToList();
+            entries = [.. entries.OrderBy(entry => entry.Created).Skip(over)];
         }
         store.State.Entries = [.. entries];
         await store.WriteStateAsync();
@@ -95,7 +94,7 @@ internal sealed class InstanceTypesGrain(
 [GrainType("kernel.compiledtypes")]
 internal sealed class CompiledTypeTableGrain(CompiledTypes compiled) : Grain, ICompiledTypeTable
 {
-    public Task<BrainType[]> List() => Task.FromResult(compiled.Addressed(contract => CompositionKernel.StillGrainType(GrainFactory, contract)));
+    public Task<BrainType[]> List() => Task.FromResult(compiled.Addressed(contract => OsKernel.StillGrainType(GrainFactory, contract)));
 }
 
 [Alias("kernel.type-table")]
@@ -120,7 +119,7 @@ internal sealed class TypeTableGrain(
         [Id(1)] public Feature[] Loaded { get; set; } = [];
     }
 
-    public Task<BrainType[]> List() => Task.FromResult<BrainType[]>([.. compiled.Addressed(contract => CompositionKernel.StillGrainType(GrainFactory, contract)), .. store.State.Features.DistinctBy(entry => entry.Name)]);
+    public Task<BrainType[]> List() => Task.FromResult<BrainType[]>([.. compiled.Addressed(contract => OsKernel.StillGrainType(GrainFactory, contract)), .. store.State.Features.DistinctBy(entry => entry.Name)]);
 
     public Task<Feature[]> Features() => Task.FromResult(store.State.Loaded);
 
