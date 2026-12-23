@@ -187,40 +187,35 @@ public sealed class McpOwnerStandingAndBrainRouteFacts(McpOwnerStandingAndBrainR
     private async Task<string> RaisePendingPlanAsync(string scope, string title)
     {
         var planId = $"t13-{Guid.NewGuid():N}";
-        var plan = new ConfirmationPlan(
+        var plan = new ConfirmationRequest(
             planId,
-            ConfirmationAction.Other,
-            Destructive: false,
-            Title: title,
-            Body: "T13 MCP confirmation standing fact",
+            title,
+            "T13 MCP confirmation standing fact",
+            scope,
+            Timeout: TimeSpan.FromMinutes(4),
             ApproveLabel: "Approve",
-            DenyLabel: "Deny",
-            TargetLabel: scope)
-        {
-            Expiry = TimeSpan.FromMinutes(4),
-            RequiresPerson = true,
-        };
+            DenyLabel: "Deny");
         var edge = Edge();
         using var _ = edge.EnterInProcess();
         using var __ = edge.Enter(edge.Scheduler(new BrainId(scope)));
-        var requests = Host.Services.GetRequiredService<INeuronProxies>().Get<IConfirmationRequests>(IConfirmationRequests.Of(new BrainId(scope)));
-        Assert.Null(await requests.Request(plan));
+        var requests = Host.Services.GetRequiredService<INeuronProxies>().Get<IConfirmations>(IConfirmations.Of(new BrainId(scope)));
+        await requests.Request(plan);
         return planId;
     }
 
     private async Task<bool> IsPendingAsync(string scope, string planId)
     {
         using var _ = Edge().EnterKernel(new BrainId(scope));
-        var inbox = Host.Services.GetRequiredService<INeuronProxies>().Get<IConfirmationInbox>(IConfirmationInbox.Key(scope));
-        var state = await inbox.Read();
-        return state.Pending.Any(p => string.Equals(p.PlanId, planId, StringComparison.Ordinal));
+        var inbox = Host.Services.GetRequiredService<INeuronProxies>().Get<IConfirmations>(IConfirmations.Key(scope));
+        var pending = await inbox.Pending();
+        return pending.Any(p => string.Equals(p.Request.Id, planId, StringComparison.Ordinal));
     }
 
     private async Task<bool> OutcomeApprovedAsync(string scope, string planId)
     {
         using var _ = Edge().EnterKernel(new BrainId(scope));
-        var outcome = await Host.Services.GetRequiredService<INeuronProxies>().Get<IConfirmationRequests>(IConfirmationRequests.Of(new BrainId(scope))).Outcome(planId);
-        return outcome is { Outcome: ConfirmationOutcome.Approved };
+        var outcome = await Host.Services.GetRequiredService<INeuronProxies>().Get<IConfirmations>(IConfirmations.Of(new BrainId(scope))).Get(planId);
+        return outcome is { Approved: true };
     }
 
     private CallerAuthority Edge() => Host.Services.GetRequiredService<CallerAuthority>();

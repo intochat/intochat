@@ -17,20 +17,17 @@ public sealed partial class ApprovalsFactsModule : IntoChat.Modules.IModule;
 // Raises confirmation plans as the storage gate and the installs neuron do.
 public interface IPlanRaiser
 {
-    Task Raise(string planId, ConfirmationAction action, string title, string body, string target);
+    Task Raise(string planId, string title, string body, string target);
 }
 
 [IntoChat.Neurons.Neuron(Alias), StatelessNeuron]
-public sealed class PlanRaiser(IConfirmations? confirmations = null) : IntoChat.Neurons.Neuron, IPlanRaiser
+public sealed class PlanRaiser : IntoChat.Neurons.Neuron, IPlanRaiser
 {
     public const string Alias = "test.plan-raiser";
 
-    public Task Raise(string planId, ConfirmationAction action, string title, string body, string target)
-    {
-        var plan = new ConfirmationPlan(planId, action, Destructive: action != ConfirmationAction.Other, title, body, "Allow", "Deny", target) { RequiresPerson = true };
-        _ = (confirmations ?? throw new InvalidOperationException("No confirmations")).Confirm(plan, CancellationToken.None);
-        return Task.CompletedTask;
-    }
+    public Task Raise(string planId, string title, string body, string target)
+        => Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Request(
+            new ConfirmationRequest(planId, title, body, target, ApproveLabel: "Allow", DenyLabel: "Deny"));
 }
 
 public interface IPlanResolver
@@ -47,7 +44,7 @@ public sealed class PlanResolver : IntoChat.Neurons.Neuron, IPlanResolver
     public const string Alias = "test.plan-resolver";
 
     public Task Resolve(string planId, bool approve)
-        => Context.Get<IConfirmationInbox>(new NeuronId(Id.Brain, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey)).Resolve(planId, approve);
+        => Context.Get<IConfirmations>(IConfirmations.Of(Id.Brain)).Answer(planId, approve);
 
     public Task<IReadOnlyList<Approval>> ReadPending()
         => Context.Get<IApprovals>(IApprovals.Key(Id.Brain.Value)).Pending();
@@ -105,8 +102,8 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        await Raiser(runtime).Raise("install:poller:1", ConfirmationAction.Other, "poller", Diff, "poller");
-        await Raiser(runtime).Raise("delete:1", ConfirmationAction.Delete, "Delete report.pdf?", "It cannot be undone.", "report.pdf");
+        await Raiser(runtime).Raise("install:poller:1", "poller", Diff, "poller");
+        await Raiser(runtime).Raise("cf-delete:1", "Delete report.pdf?", "It cannot be undone.", "report.pdf");
 
         var pending = await Eventually(runtime, list => list.Count == 2);
 
@@ -123,7 +120,7 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        await Raiser(runtime).Raise("delete:edge", ConfirmationAction.Delete, "Delete edge.txt?", "Permanent.", "edge.txt");
+        await Raiser(runtime).Raise("cf-delete:edge", "Delete edge.txt?", "Permanent.", "edge.txt");
         var pending = await Eventually(runtime, list => list.Count == 1);
 
         await runtime.ApproveAsPerson(pending.Single().PlanId, Ct);
@@ -137,7 +134,7 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        await Raiser(runtime).Raise("delete:forged", ConfirmationAction.Delete, "Delete forged.txt?", "Permanent.", "forged.txt");
+        await Raiser(runtime).Raise("cf-delete:forged", "Delete forged.txt?", "Permanent.", "forged.txt");
         var pending = await Eventually(runtime, list => list.Count == 1);
         var planId = pending.Single().PlanId;
         var resolver = runtime.Get<IPlanResolver>(new NeuronId(runtime.Brain, PlanResolver.Alias, "resolver"));
@@ -159,7 +156,7 @@ public sealed class ApprovalsFacts
     {
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using (AsPerson(runtime)) { await Raiser(runtime).Raise("delete:2", ConfirmationAction.Delete, "Delete a.txt?", "Gone.", "a.txt"); }
+        using (AsPerson(runtime)) { await Raiser(runtime).Raise("cf-delete:2", "Delete a.txt?", "Gone.", "a.txt"); }
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Approvals(runtime).Pending(Ct));
         using (runtime.Edge.Enter(runtime.Edge.Person("person", "person", new BrainId("another-brain"))))
@@ -184,7 +181,7 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        await Raiser(runtime).Raise("other:1", ConfirmationAction.Other, "Do a thing", "Really.", "thing");
+        await Raiser(runtime).Raise("other:1", "Do a thing", "Really.", "thing");
 
         var approval = Assert.Single(await Eventually(runtime, list => list.Count == 1));
 
@@ -198,7 +195,7 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        await Raiser(runtime).Raise("grant:1", ConfirmationAction.Other, "Allow calendar", "Read your calendar.", "grant:calendar.read");
+        await Raiser(runtime).Raise("grant:1", "Allow calendar", "Read your calendar.", "calendar.read");
 
         var approval = Assert.Single(await Eventually(runtime, list => list.Count == 1));
 
@@ -212,7 +209,7 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        await Raiser(runtime).Raise("install:poller:2", ConfirmationAction.Other, "poller", Diff, "poller");
+        await Raiser(runtime).Raise("install:poller:2", "poller", Diff, "poller");
 
         var pending = await Eventually(runtime, list => list.Count == 1);
 

@@ -156,22 +156,15 @@ public sealed class FriendsForkConsentFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 host.Mount(SharedBehaviorAlias, forked.Source, forked.Caps.Sha256, ct: Ct));
 
-            var requests = runtime.Get<IConfirmationRequests>(IConfirmationRequests.Of(runtime.Brain));
-            var plan = new ConfirmationPlan(
-                Id: planId,
-                Action: ConfirmationAction.Other,
-                Destructive: false,
-                Title: $"Mount {SharedBehaviorAlias}",
-                Body: $"Contracts: {string.Join(", ", forked.Caps.ScopedContracts)}",
+            var requests = runtime.Get<IConfirmations>(IConfirmations.Of(runtime.Brain));
+            var plan = new ConfirmationRequest(
+                planId,
+                $"Mount {SharedBehaviorAlias}",
+                $"Contracts: {string.Join(", ", forked.Caps.ScopedContracts)}",
+                SharedBehaviorAlias,
                 ApproveLabel: "Allow",
-                DenyLabel: "Deny",
-                TargetLabel: SharedBehaviorAlias)
-            {
-                RequiresPerson = true,
-                Kind = ConfirmationPlan.SynapseInstallKind,
-                Subject = SharedBehaviorAlias,
-            };
-            Assert.Null(await requests.Request(plan));
+                DenyLabel: "Deny");
+            await requests.Request(plan);
         }
 
         using (AsPerson(runtime))
