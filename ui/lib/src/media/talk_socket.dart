@@ -113,11 +113,17 @@ final class TalkSocket {
   static Future<TalkSocket> connect(
     Uri uri, {
     Map<String, String> headers = const {},
+    String? bearerToken,
     String? unixSocketPath,
   }) async {
+    final mergedHeaders = <String, String>{
+      ...headers,
+      if (bearerToken != null && bearerToken.isNotEmpty)
+        'Authorization': 'Bearer $bearerToken',
+    };
     final channel = await talk_ws.connectTalkWebSocket(
       uri,
-      headers: headers,
+      headers: mergedHeaders,
       unixSocketPath: unixSocketPath,
     );
     return TalkSocket(channel);

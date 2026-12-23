@@ -16,6 +16,7 @@ export 'feedback/toast.dart';
 export 'feedback/ui_lottie.dart';
 export 'inputs/inline_save.dart';
 export 'inputs/text_field.dart';
+export 'inputs/voice_record_button.dart';
 export 'overlays/menu.dart';
 export 'overlays/popover.dart';
 export 'selection/checkbox.dart';

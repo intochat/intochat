@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:record/record.dart';
 
-import '../../core/host_environment.dart';
+import '../core/host_environment.dart';
 
 abstract interface class MicStream {
   Future<Stream<Uint8List>> start();

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import '../../core/host_environment.dart';
+import '../core/host_environment.dart';
 
 Future<WebSocketChannel> connectTalkWebSocket(
   Uri uri, {
