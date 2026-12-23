@@ -63,111 +63,7 @@ extension BrainSessionCatalogExtension on BrainSessionController {
     markNotificationRead(id);
   }
 
-  List<SmartAppTileSpec> get launcherApps {
-    _ensureCatalog();
-    return _launcherApps;
-  }
-
-  List<SmartAppTileSpec> get dockApps {
-    _ensureCatalog();
-    return _dockApps;
-  }
-
-  Map<String, SmartAppTileSpec> get catalogById {
-    _ensureCatalog();
-    return _catalogById;
-  }
-
-  String titleForAppId(String appId) {
-    final normalized = appId.trim().toLowerCase();
-    if (catalogById[normalized] case final spec? when spec.name.isNotEmpty) {
-      return spec.name;
-    }
-    return IcAppIcon.humanizeAppTitle(appId);
-  }
-
-  void _invalidateCatalog() {
-    _catalogDirty = true;
-  }
-
-  void _ensureCatalog() {
-    if (!_catalogDirty) return;
-    _catalogDirty = false;
-    final brain = _brainId.isEmpty ? 'local' : _brainId;
-    final proj = _projection;
-    final tiles = proj?.tiles ?? const <DesktopAppTile>[];
-    final windows = proj?.windows ?? const <DesktopWindowProjection>[];
-    final pins = proj?.pins ?? const <String>[];
-
-    final launcher = <SmartAppTileSpec>[];
-    final launcherSeen = <String>{};
-    for (final tile in tiles) {
-      final norm = tile.id.toLowerCase();
-      if (norm.isNotEmpty && launcherSeen.add(norm)) {
-        launcher.add(SmartAppTileSpec.fromProjectionTile(tile, brain: brain));
-      }
-    }
-    for (final w in windows) {
-      final norm = w.appId.toLowerCase();
-      if (norm.isNotEmpty && launcherSeen.add(norm)) {
-        launcher.add(
-          SmartAppTileSpec.fromIconSpec(
-            w.appId,
-            titleOverride: w.title,
-            brain: brain,
-          ),
-        );
-      }
-    }
-    for (final id in [...pins, ..._installedApps]) {
-      final norm = id.trim().toLowerCase();
-      if (norm.isNotEmpty && launcherSeen.add(norm)) {
-        launcher.add(SmartAppTileSpec.fromIconSpec(norm, brain: brain));
-      }
-    }
-
-    final byId = <String, SmartAppTileSpec>{
-      for (final spec in launcher) spec.id.toLowerCase(): spec,
-    };
-
-    final dockSeen = <String>{};
-    final dock = <SmartAppTileSpec>[];
-    for (final spec in launcher) {
-      if (spec.dock != null && dockSeen.add(spec.id.toLowerCase())) {
-        dock.add(spec);
-      }
-    }
-    for (final pin in pins) {
-      final norm = pin.toLowerCase();
-      if (dockSeen.add(norm)) {
-        dock.add(
-          byId[norm] ?? SmartAppTileSpec.fromIconSpec(pin, brain: brain),
-        );
-      }
-    }
-    for (final spec in launcher) {
-      if (spec.appKind == 'unit' && dockSeen.add(spec.id.toLowerCase())) {
-        dock.add(spec);
-      }
-    }
-    for (final w in windows) {
-      final norm = w.appId.toLowerCase();
-      if (dockSeen.add(norm)) {
-        dock.add(
-          byId[norm] ??
-              SmartAppTileSpec.fromIconSpec(
-                w.appId,
-                titleOverride: w.title,
-                brain: brain,
-              ),
-        );
-      }
-    }
-
-    _launcherApps = List<SmartAppTileSpec>.unmodifiable(launcher);
-    _dockApps = List<SmartAppTileSpec>.unmodifiable(dock);
-    _catalogById = Map<String, SmartAppTileSpec>.unmodifiable(byId);
-  }
+  void _invalidateCatalog() {}
 
   bool knowsApp(String app) {
     final norm = app.trim().toLowerCase();
@@ -176,7 +72,7 @@ extension BrainSessionCatalogExtension on BrainSessionController {
         (_knowsAppOverride(app) || _knowsAppOverride(norm))) {
       return true;
     }
-    if (_installedApps.contains(norm) || isFoldedApp(norm)) return true;
+    if (_installedApps.contains(norm)) return true;
     final proj = _projection;
     if (proj != null) {
       for (final tile in proj.tiles) {

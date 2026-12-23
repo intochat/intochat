@@ -36,54 +36,17 @@ extension _ViewHostSurfacesExtension on _ViewHostState {
     return _ViewportUnavailableCard(detail: detail, onReload: _reload);
   }
 
-  Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) {
-    if (action == null) {
-      return Center(
+  Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) =>
+      Center(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Text(
-            payload.title,
+            payload.title.isEmpty ? payload.uri : payload.title,
             textAlign: TextAlign.center,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ),
       );
-    }
-    final isLocalWasmStudio = payload.uri.trim().startsWith('/artcraft/');
-    return UiWebBrowser(
-      part: UiWebBrowserPart(
-        name: widget.name,
-        uri: payload.uri,
-        title: payload.title,
-      ),
-      height: null,
-      connection: isLocalWasmStudio ? '' : payload.connection,
-      error: isLocalWasmStudio ? '' : payload.error,
-      actualUrl: isLocalWasmStudio ? '' : payload.actualUrl,
-      onConnect: isLocalWasmStudio
-          ? null
-          : (port, sessionId) => action(
-              WebBrowserConnectAction(
-                name: widget.name,
-                port: port,
-                sessionId: sessionId,
-              ),
-            ),
-      onDisconnect: isLocalWasmStudio
-          ? null
-          : (sessionId) => action(
-              WebBrowserDisconnectAction(
-                name: widget.name,
-                sessionId: sessionId,
-              ),
-            ),
-      onUnavailable: isLocalWasmStudio
-          ? null
-          : (reason) => action(
-              WebBrowserUnavailableAction(name: widget.name, reason: reason),
-            ),
-    );
-  }
 }
 
 class _ReadState extends StatelessWidget {
