@@ -7,8 +7,8 @@ import '../../theme/colors/ui_colors.dart';
 import '../../theme/mix/ui_theme.dart';
 import '../../theme/tokens/ui_tokens.dart';
 
-final class _Row {
-  const _Row({
+final class _JsonRowData {
+  const _JsonRowData({
     required this.path,
     required this.name,
     required this.depth,
@@ -16,8 +16,7 @@ final class _Row {
     this.parent,
   });
 
-  final String path;
-  final String name;
+  final String path, name;
   final int depth;
   final Object? value;
   final String? parent;
@@ -33,12 +32,12 @@ final class _Row {
   };
 }
 
-List<_Row> _flatten(Object? root) {
-  final rows = <_Row>[];
+List<_JsonRowData> _flattenJson(Object? root) {
+  final rows = <_JsonRowData>[];
   void visit(Object? value, String? parent, int depth) {
     void add(String name, String path, Object? child) {
       rows.add(
-        _Row(
+        _JsonRowData(
           path: path,
           name: name,
           depth: depth,
@@ -63,26 +62,39 @@ List<_Row> _flatten(Object? root) {
   if (root is Map || root is List) {
     visit(root, null, 0);
   } else {
-    rows.add(_Row(path: r'$', name: r'$', depth: 0, value: root));
+    rows.add(_JsonRowData(path: r'$', name: r'$', depth: 0, value: root));
   }
   return rows;
 }
 
-class UiJsonTree extends StatefulWidget {
-  const UiJsonTree({super.key, required this.title, required this.json});
+class JsonTreeNodeView extends StatefulWidget {
+  const JsonTreeNodeView({super.key, required this.title, required this.json});
 
   final String title;
   final String json;
 
   @override
-  State<UiJsonTree> createState() => _UiJsonTreeState();
+  State<JsonTreeNodeView> createState() => _JsonTreeNodeViewState();
 }
 
-class _UiJsonTreeState extends State<UiJsonTree> {
+class _JsonTreeNodeViewState extends State<JsonTreeNodeView> {
   final _filter = TextEditingController();
   final _expanded = <String>{};
-  String? _parsedFrom;
-  List<_Row>? _rows;
+  List<_JsonRowData>? _allRows;
+  Map<String, _JsonRowData> _byPath = const {};
+  List<_JsonRowData> _visible = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _parse(widget.json);
+  }
+
+  @override
+  void didUpdateWidget(covariant JsonTreeNodeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.json != widget.json) _parse(widget.json);
+  }
 
   @override
   void dispose() {
@@ -90,26 +102,55 @@ class _UiJsonTreeState extends State<UiJsonTree> {
     super.dispose();
   }
 
-  List<_Row>? _parse(String json) {
-    if (_parsedFrom == json) return _rows;
-    _parsedFrom = json;
+  void _parse(String json) {
     try {
-      _rows = _flatten(jsonDecode(json));
+      _allRows = _flattenJson(jsonDecode(json));
+      _byPath = {for (final r in _allRows!) r.path: r};
     } on FormatException {
-      _rows = null;
+      _allRows = null;
+      _byPath = const {};
     }
-    return _rows;
+    _recomputeVisible();
   }
+
+  void _recomputeVisible() {
+    final rows = _allRows;
+    if (rows == null) {
+      _visible = const [];
+      return;
+    }
+    final query = _filter.text.trim().toLowerCase();
+    bool isOpen(_JsonRowData row) {
+      for (var p = row.parent; p != null; p = _byPath[p]?.parent) {
+        if (!_expanded.contains(p)) return false;
+      }
+      return true;
+    }
+
+    bool matches(_JsonRowData row) =>
+        row.name.toLowerCase().contains(query) ||
+        row.path.toLowerCase().contains(query) ||
+        (!row.isContainer && row.display.toLowerCase().contains(query));
+
+    _visible = [
+      for (final row in rows)
+        if (query.isEmpty ? isOpen(row) : matches(row)) row,
+    ];
+  }
+
+  void _toggle(String path) => setState(() {
+    if (!_expanded.remove(path)) _expanded.add(path);
+    _recomputeVisible();
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
-    final rows = _parse(widget.json);
-    final query = _filter.text.trim().toLowerCase();
+    final query = _filter.text.trim();
 
     final Widget body;
-    if (rows == null) {
+    if (_allRows == null) {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -122,58 +163,34 @@ class _UiJsonTreeState extends State<UiJsonTree> {
           ),
         ],
       );
+    } else if (_visible.isEmpty) {
+      body = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Text(
+          'No matching properties.',
+          textAlign: TextAlign.center,
+          style: UiType.textStyle(12, color: c.muted),
+        ),
+      );
     } else {
-      final byPath = {for (final row in rows) row.path: row};
-      bool open(_Row row) {
-        for (var p = row.parent; p != null; p = byPath[p]?.parent) {
-          if (!_expanded.contains(p)) return false;
-        }
-        return true;
-      }
-
-      bool matches(_Row row) =>
-          row.name.toLowerCase().contains(query) ||
-          row.path.toLowerCase().contains(query) ||
-          (!row.isContainer && row.display.toLowerCase().contains(query));
-
-      final visible = [
-        for (final row in rows)
-          if (query.isEmpty ? open(row) : matches(row)) row,
-      ];
-      body = visible.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                'No matching properties.',
-                textAlign: TextAlign.center,
-                style: UiType.textStyle(12, color: c.muted),
-              ),
-            )
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 360),
-              child: SingleChildScrollView(
-                primary: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final row in visible)
-                      _JsonRow(
-                        row: row,
-                        indent: query.isEmpty ? row.depth * 14.0 : 0,
-                        expanded: _expanded.contains(row.path),
-                        onToggle: row.isContainer
-                            ? () => setState(() {
-                                if (!_expanded.remove(row.path)) {
-                                  _expanded.add(row.path);
-                                }
-                              })
-                            : null,
-                      ),
-                  ],
-                ),
-              ),
+      final listHeight = (_visible.length * 28.0).clamp(28.0, 360.0);
+      body = SizedBox(
+        height: listHeight,
+        child: ListView.builder(
+          primary: false,
+          itemCount: _visible.length,
+          itemExtent: 28.0,
+          itemBuilder: (_, index) {
+            final row = _visible[index];
+            return _JsonRow(
+              row: row,
+              indent: query.isEmpty ? row.depth * 14.0 : 0,
+              expanded: _expanded.contains(row.path),
+              onToggle: row.isContainer ? () => _toggle(row.path) : null,
             );
+          },
+        ),
+      );
     }
 
     return Container(
@@ -206,13 +223,13 @@ class _UiJsonTreeState extends State<UiJsonTree> {
               ),
             ],
           ),
-          if (rows != null)
+          if (_allRows != null)
             SizedBox(
               height: 32,
               child: TextField(
                 key: const ValueKey('json:filter'),
                 controller: _filter,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => setState(_recomputeVisible),
                 style: UiType.textStyle(12, color: c.textStrong),
                 decoration: InputDecoration(
                   isDense: true,
@@ -244,7 +261,7 @@ class _JsonRow extends StatelessWidget {
     required this.onToggle,
   });
 
-  final _Row row;
+  final _JsonRowData row;
   final double indent;
   final bool expanded;
   final VoidCallback? onToggle;
@@ -260,7 +277,7 @@ class _JsonRow extends StatelessWidget {
       _ => c.muted,
     };
     final content = Padding(
-      padding: EdgeInsets.only(left: 6 + indent, right: 6, top: 5, bottom: 5),
+      padding: EdgeInsets.only(left: 6 + indent, right: 6),
       child: Row(
         children: [
           if (row.isContainer)

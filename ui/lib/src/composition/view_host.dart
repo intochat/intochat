@@ -14,7 +14,6 @@ import '../nodes/data/brain_scene.dart';
 import '../nodes/feedback/empty_and_error_nodes.dart';
 import '../nodes/node_context.dart';
 import '../primitives/feedback/error_boundary_card.dart';
-import '../runtime/models/models.dart';
 import 'brain_session_controller.dart';
 import 'child_route.dart';
 import 'shell_activation.dart';

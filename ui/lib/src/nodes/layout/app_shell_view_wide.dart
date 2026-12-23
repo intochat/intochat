@@ -39,11 +39,20 @@ extension _AppShellViewWide on _AppShellViewState {
                 ))
         : bodyWidget;
 
-    final Widget mainArea = UiViewTransition(
-      transition: transition,
-      signature: bodySignature,
-      child: rawMain,
-    );
+    final Widget mainArea = switch (transition) {
+      WireViewTransition.none => rawMain,
+      WireViewTransition.sharedAxisX => UiSharedAxisTransition(
+        contentKey: 'view-transition:$bodySignature',
+        child: rawMain,
+      ),
+      WireViewTransition.fadeThrough ||
+      WireViewTransition.sharedAxisZ ||
+      WireViewTransition.cameraFlyTo ||
+      WireViewTransition.heroMorph => UiFadeThroughTransition(
+        contentKey: 'view-transition:$bodySignature',
+        child: rawMain,
+      ),
+    };
 
     final hasSidebar = node.sidebar != null;
     final hasInspector = node.inspector != null;
