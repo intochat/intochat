@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/bar/os_bar.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/features/browser/embedded_browser_windows.dart';
+import 'package:intochat_os_flutter_shell/src/components/browser/embedded_browser_windows.dart';
 import 'package:intochat_os_flutter_shell/src/wire/wire_control_parsers.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_call_coordinator.dart';
 import 'package:intochat_os_flutter_shell/workspace/chat/chat_thread_view.dart';
@@ -965,54 +965,58 @@ Feature: Workspace action row
         final session = BrainSessionController(
           brainId: 'owner',
           watchSignal: (_, _, _) => signalCtrl.stream,
-          callNeuron: (_, _, method, _) async {
-            switch (method) {
-              case 'GetShelf':
+          askSignal: (requestSignal, _, _) async {
+            switch (requestSignal) {
+              case 'chat.shelf.read':
                 return {
-                  'activeThreadId': 'main',
-                  'favourites': [
-                    {
+                  'shelf': {
+                    'activeThreadId': 'main',
+                    'favourites': [
+                      {
+                        'id': 'main',
+                        'title': 'Ino',
+                        'kind': 'DirectAssistant',
+                        'trustPosture': 'OwnerTrusted',
+                        'isPinned': true,
+                        'isFavourite': true,
+                        'isMain': true,
+                        'canCall': true,
+                      },
+                    ],
+                    'pinned': const <Object?>[],
+                    'today': const <Object?>[],
+                    'friendsAndRooms': const <Object?>[],
+                    'archived': const <Object?>[],
+                    'models': {
+                      'defaultModelId': 'openai/gpt-5',
+                      'options': const <Object?>[],
+                    },
+                  },
+                };
+              case 'chat.thread.read':
+                return {
+                  'page': {
+                    'thread': {
                       'id': 'main',
                       'title': 'Ino',
                       'kind': 'DirectAssistant',
                       'trustPosture': 'OwnerTrusted',
-                      'isPinned': true,
-                      'isFavourite': true,
                       'isMain': true,
                       'canCall': true,
                     },
-                  ],
-                  'pinned': const <Object?>[],
-                  'today': const <Object?>[],
-                  'friendsAndRooms': const <Object?>[],
-                  'archived': const <Object?>[],
-                  'models': {
-                    'defaultModelId': 'openai/gpt-5',
-                    'options': const <Object?>[],
-                  },
-                };
-              case 'GetThread':
-                return {
-                  'thread': {
-                    'id': 'main',
-                    'title': 'Ino',
-                    'kind': 'DirectAssistant',
-                    'trustPosture': 'OwnerTrusted',
-                    'isMain': true,
+                    'entries': [
+                      {
+                        'id': 'e1',
+                        'author': 'assistant',
+                        'authorDisplayName': 'Ino',
+                        'text': 'Confirm deployment target?',
+                        'timestamp': '2026-12-17T07:00:00Z',
+                      },
+                    ],
+                    'revision': 1,
+                    'blocked': true,
                     'canCall': true,
                   },
-                  'entries': [
-                    {
-                      'id': 'e1',
-                      'author': 'assistant',
-                      'authorDisplayName': 'Ino',
-                      'text': 'Confirm deployment target?',
-                      'timestamp': '2026-12-17T07:00:00Z',
-                    },
-                  ],
-                  'revision': 1,
-                  'blocked': true,
-                  'canCall': true,
                 };
               default:
                 return const {};

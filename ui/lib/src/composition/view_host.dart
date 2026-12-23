@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../features/browser/ui_web_browser.dart';
+import '../components/browser/ui_web_browser.dart';
 import '../components/workspace/ui_workspace_components.dart';
 import '../core/friendly_error_formatter.dart';
 import '../core/neuron_method_caller.dart';
@@ -17,7 +17,6 @@ import '../primitives/feedback/error_boundary_card.dart';
 import '../runtime/models/models.dart';
 import 'brain_session_controller.dart';
 import 'child_route.dart';
-import 'live_child_neurons.dart';
 import 'shell_activation.dart';
 
 part 'view_host_lifecycle.dart';
@@ -34,6 +33,8 @@ final class ViewHostOverrides {
     this.watch,
     this.watchSignal,
     this.callNeuron,
+    this.sendSignal,
+    this.askSignal,
     this.transcribe,
     this.talk,
     this.speak,
@@ -47,6 +48,8 @@ final class ViewHostOverrides {
   final Stream<void> Function(String kind, String name)? watch;
   final NeuronSignalWatcher? watchSignal;
   final NeuronMethodCaller? callNeuron;
+  final BrainSignalSender? sendSignal;
+  final BrainSignalAsker? askSignal;
   final VoiceTranscriber? transcribe;
   final VoiceTalker? talk;
   final VoiceSpeaker? speak;
@@ -61,6 +64,8 @@ final class ViewHostOverrides {
           knowsApp: knowsApp,
           watchSignal: watchSignal,
           callNeuron: callNeuron,
+          sendSignal: sendSignal,
+          askSignal: askSignal,
           transcribe: transcribe,
           talk: talk,
           speak: speak,
@@ -150,6 +155,10 @@ class _ViewHostState extends State<ViewHost> {
       _overrides?.watchSignal ?? _session?.watchSignal;
   NeuronMethodCaller? get _effectiveCallNeuron =>
       _overrides?.callNeuron ?? _session?.callNeuron;
+  BrainSignalSender? get _effectiveSendSignal =>
+      _overrides?.sendSignal ?? _session?.sendSignal;
+  BrainSignalAsker? get _effectiveAskSignal =>
+      _overrides?.askSignal ?? _session?.askSignal;
   NeuronAction? get _effectiveOnAction =>
       _overrides?.onAction ?? _session?.sendAction;
   ValueChanged<ShellActivation>? get _effectiveOnActivate =>
@@ -175,25 +184,10 @@ class _ViewHostState extends State<ViewHost> {
     if (mounted) setState(fn);
   }
 
-  static void _mountChild(ViewHost host) {
-    final root = host.actNeuron;
-    if (root != null && host.childPath.isNotEmpty) {
-      LiveChildNeurons.instance.mount(root, host.childPath);
-    }
-  }
-
-  static void _unmountChild(ViewHost host) {
-    final root = host.actNeuron;
-    if (root != null && host.childPath.isNotEmpty) {
-      LiveChildNeurons.instance.unmount(root, host.childPath);
-    }
-  }
-
   @override
   void initState() {
     super.initState();
     FocusRegistry.instance.register(_focusTarget, _focusKey);
-    _mountChild(widget);
     _events.addListener(_reload);
     _reload();
     final watch = _effectiveWatch;
@@ -209,11 +203,6 @@ class _ViewHostState extends State<ViewHost> {
   void didUpdateWidget(ViewHost old) {
     super.didUpdateWidget(old);
     final moved = old.name != widget.name || old.kind != widget.kind;
-    if (old.actNeuron != widget.actNeuron ||
-        old.childPath != widget.childPath) {
-      _unmountChild(old);
-      _mountChild(widget);
-    }
     if (moved) {
       _generation++;
       _payload = null;
