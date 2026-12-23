@@ -1,7 +1,6 @@
 using System.Reflection;
 using IntoChat.Capabilities;
 using IntoChat.Capabilities.Connections.Connectors;
-using IntoChat.Limits;
 using IntoChat.Modules.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +35,6 @@ public sealed record ModuleDescriptor(
     public IReadOnlyList<Secret> Secrets { get; init; } = [];
     public IReadOnlyList<PrivilegedGrant> Privileged { get; init; } = [];
     public ModuleAuth? Auth { get; init; }
-    public IReadOnlyList<ActionDescriptor> Actions { get; init; } = [];
     public IReadOnlyList<IntegrationSchema> Integrations { get; init; } = [];
     public IReadOnlyList<ConnectorDefinition> Connectors { get; init; } = [];
     public IReadOnlyList<string> SubModuleIds { get; init; } = [];

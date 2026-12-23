@@ -46,7 +46,6 @@ public sealed class ProvisioningModule : IModule
             Setting.Of<CiRunnerOptions>(ModuleConfiguration.ModuleOptionsSection(CiRunnersModule.ManifestName)),
             Setting.Of<McpModuleOptions>(ModuleConfiguration.ModuleOptionsSection(McpHosting.ManifestName)),
         ],
-        Actions = McpHosting.Actions,
         Connectors = [McpHosting.Connector],
     };
 

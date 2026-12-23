@@ -3,7 +3,6 @@ using System.Text.Json;
 using IntoChat.Capabilities.Connections;
 using IntoChat.Capabilities.Http;
 using IntoChat.Confirmation;
-using IntoChat.Limits;
 using IntoChat.Modules.Tools;
 using IntoChat.Neurons;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,11 +18,9 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
     private readonly ILogger _log;
     private readonly McpClientSession _session;
 
-    private IPolicies? Policies => Context.ClassOf("policies") is not null ? Brain.Get<IPolicies>("default") : null;
-
-    private IConfirmationRequests? Confirmations
-        => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null
-            ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey)
+    private IConfirmations? Confirmations
+        => Context.ClassOf(IConfirmations.NeuronType) is not null
+            ? Brain.Get<IConfirmations>(IConfirmations.NeuronKey)
             : null;
 
     [ActivatorUtilitiesConstructor]
@@ -109,16 +106,16 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         if (gate is not null) { return gate; }
         var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url, Snapshot.Command);
         var clock = Stopwatch.StartNew();
-        var result = await ExecuteGuardedCallAsync(endpoint, tool, arguments, ct).ConfigureAwait(true);
+        var result = await _session.CallToolAsync(endpoint, CreateClientAsync, tool, arguments, ct).ConfigureAwait(true);
         await PublishAsync(new McpToolRan(tool, result.IsError, (int)clock.ElapsedMilliseconds)).ConfigureAwait(true);
         return result;
     }
 
     [On]
-    public async Task OnConfirmationResolved(ConfirmationResolved resolved)
+    public async Task OnConfirmationAnswered(ConfirmationAnswered answered)
     {
-        ArgumentNullException.ThrowIfNull(resolved);
-        if (McpConfirmationGate.ResolvePending(Snapshot, resolved) is { } next) { await McpToolLifecycle.SaveServerStateAsync(this, next, publishConnectionEvent: false).ConfigureAwait(true); }
+        ArgumentNullException.ThrowIfNull(answered);
+        if (McpConfirmationGate.ResolvePending(Snapshot, answered) is { } next) { await McpToolLifecycle.SaveServerStateAsync(this, next, publishConnectionEvent: false).ConfigureAwait(true); }
     }
 
     protected override async Task OnConnectedAsync()
@@ -207,12 +204,6 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
             throw new ToolExecutionException(tool, "Tool arguments must be a JSON object.", isValidationError: true);
         }
     }
-
-    private Task<ToolResult> ExecuteGuardedCallAsync(Uri endpoint, string tool, string arguments, CancellationToken ct)
-        => Policies is { } policies
-            ? policies.Guard("mcp.tool.run", 1m, new Dictionary<string, string> { ["Tool"] = tool, ["Server"] = Snapshot.Title, ["Connection"] = Id.Key },
-                cancellation => _session.CallToolAsync(endpoint, CreateClientAsync, tool, arguments, cancellation), ct)
-            : _session.CallToolAsync(endpoint, CreateClientAsync, tool, arguments, ct);
 
     internal McpToolConnectionState CurrentSnapshot => Snapshot;
     internal NeuronId NeuronId => Id;

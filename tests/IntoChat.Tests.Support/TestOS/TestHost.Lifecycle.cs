@@ -66,14 +66,6 @@ public sealed partial class TestHost
         }
     }
 
-    public Task AdoptPolicy(object? a, object? b = null, object? c = null, CancellationToken ct = default)
-    {
-        _ = a;
-        _ = b;
-        _ = c;
-        return WaitUntilQuietAsync(ct).AsTask();
-    }
-
     public TestJournal Journal(BrainId? brain = null)
         => _journals.GetOrAdd(brain ?? Options.DefaultBrain, static id => new TestJournal(id));
 

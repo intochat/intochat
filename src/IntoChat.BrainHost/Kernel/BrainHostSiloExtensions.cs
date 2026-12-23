@@ -37,8 +37,6 @@ public static class BrainHostSiloExtensions
         silo.Services.TryAddSingleton(provider => new CompiledTypes(
             provider.GetRequiredService<ModuleInventory>(),
             provider.GetServices<IModuleTypeSource>()));
-        silo.Services.TryAddSingleton<IReadOnlyList<IntoChat.Limits.ActionDescriptor>>(_ =>
-            [.. selected.SelectMany(static m => m.Actions)]);
         silo.Services.TryAddSingleton(TimeProvider.System);
         silo.Services.TryAddSingleton<IOperationDriverLifetime, HostInstanceLifetime>();
         silo.Services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
