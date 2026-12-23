@@ -69,40 +69,6 @@ extension IntoChatOSUiClientWorkspaceActions on IntoChatOSUiClient {
     return _bodyMap(response.body);
   }
 
-  Future<Object?> connectorRequest(
-    String workspaceId,
-    String path, {
-    Map<String, Object?>? body,
-  }) {
-    if (path.isNotEmpty) {
-      throw ArgumentError.value(
-        path,
-        'path',
-        'The connector route is the catalog only.',
-      );
-    }
-    return jsonRequest('GET', '/connectors');
-  }
-
-  Future<Object?> workspaceConnectionsRequest(
-    String workspaceId,
-    String path, {
-    Map<String, Object?>? body,
-  }) => jsonRequest(
-    body == null ? 'GET' : 'POST',
-    '/brains/${Uri.encodeComponent(workspaceId)}/connections${path.isEmpty ? '' : '/$path'}',
-    body,
-  );
-
-  Future<Object?> workspaceWindowsRequest(
-    String workspaceId,
-    String path, {
-    Map<String, Object?>? body,
-  }) => jsonRequest(
-    body == null ? 'GET' : 'POST',
-    '/brains/${Uri.encodeComponent(workspaceId)}/windows/$path',
-    body,
-  );
 }
 
 bool _isExplicitScreenAddress(String name) {

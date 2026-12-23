@@ -75,30 +75,6 @@ final class AppLifecycleActivation extends ShellActivation {
 }
 
 @immutable
-final class ConnectionsActivation extends ShellActivation {
-  const ConnectionsActivation({
-    this.brainId,
-    this.connectorId,
-    this.connectionId,
-    this.extra = const {},
-  });
-
-  final String? brainId;
-  final String? connectorId;
-  final String? connectionId;
-  final Map<String, dynamic> extra;
-
-  @override
-  Map<String, dynamic> toWireMap({String? brainId}) => {
-    ...extra,
-    'kind': 'connections',
-    if ((brainId ?? this.brainId) case final String b) 'brainId': b,
-    if (connectorId != null) 'connector': connectorId,
-    if (connectionId != null) 'connection': connectionId,
-  };
-}
-
-@immutable
 final class SaveBrainActivation extends ShellActivation {
   const SaveBrainActivation();
 

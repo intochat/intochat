@@ -34,7 +34,6 @@ class ShellActivationRouter {
     this.onSwitchAccount,
     this.onReconnect,
     this.onAppLifecycle,
-    this.onOpenConnections,
     this.onOpenSecretVault,
     this.onSaveBrain,
     this.onShowNeuron,
@@ -62,8 +61,6 @@ class ShellActivationRouter {
   final Future<void> Function(ReconnectActivation activation)? onReconnect;
   final Future<void> Function(String brain, AppLifecycleActivation activation)?
   onAppLifecycle;
-  final void Function(String brain, ConnectionsActivation activation)?
-  onOpenConnections;
   final void Function(String brain, SecretVaultActivation activation)?
   onOpenSecretVault;
   final VoidCallback? onSaveBrain;

@@ -80,31 +80,6 @@ extension _WorkspaceAppRouter on WorkspaceAppState {
         );
       }
     },
-    onOpenConnections: (brain, activation) {
-      final client = widget.programmingClient;
-      if (client == null || !mounted) return;
-      final wireAction = activation.toWireMap(brainId: brain);
-      showDialog<void>(
-        context: _navigator.currentContext!,
-        builder: (_) => Dialog(
-          child: SizedBox(
-            width: 560,
-            height: 520,
-            child: ConnectWindow(
-              initialConnectorId: activation.connectorId,
-              initialConnectionId: connectWindowConnectionId(wireAction),
-              request: (path, {body}) =>
-                  client.workspaceConnectionsRequest(brain, path, body: body),
-              connectorRequest: (path, {body}) =>
-                  client.connectorRequest(brain, path, body: body),
-              windowsRequest: (path, {body}) =>
-                  client.workspaceWindowsRequest(brain, path, body: body),
-              onOpen: widget.onOpenUrl,
-            ),
-          ),
-        ),
-      );
-    },
     onSaveBrain: _triggerSaveGuestBrain,
     onOpenSecretVault: (brain, activation) {
       final store = _session?.storeSecret;

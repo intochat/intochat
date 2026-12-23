@@ -44,21 +44,6 @@ extension ShellActivationRouterDispatch on ShellActivationRouter {
           await onAppLifecycle?.call(brain, activation);
           return const ShellActivationResult(handled: true);
 
-        case ConnectionsActivation():
-          final brain = activation.brainId ?? state.currentBrain;
-          if (brain == null || brain.isEmpty) {
-            return const ShellActivationResult();
-          }
-          final changingBrain = brain != state.currentBrain;
-          if (changingBrain) {
-            await _switchBrainIfAllowed(brain, show: null);
-            if (!_mounted) return const ShellActivationResult();
-          }
-          if (_mounted) {
-            onOpenConnections?.call(brain, activation);
-          }
-          return const ShellActivationResult(handled: true);
-
         case SaveBrainActivation():
           if (onSaveBrain == null) return const ShellActivationResult();
           if (_mounted) onSaveBrain!();

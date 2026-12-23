@@ -84,9 +84,10 @@ void main() {
         'connector': 'gmail',
         'connection': 'work',
       });
-      expect(connections, isA<ConnectionsActivation>());
-      expect((connections as ConnectionsActivation).connectorId, 'gmail');
-      expect(connections.connectionId, 'work');
+      expect(connections, isA<WorkspaceAppActivation>());
+      final settings = connections as WorkspaceAppActivation;
+      expect(settings.application, 'settings');
+      expect(settings.input, 'connections');
 
       final openWindow = ShellActivation.fromWireMap({
         'kind': 'os_uri',
