@@ -1,7 +1,5 @@
-using System.Collections.Immutable;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Capabilities.Identity.Model;
 using IntoChat.Host.Directory;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Authority;
@@ -18,11 +16,11 @@ public sealed partial class OsIdentityDirectory
         if (_grains is not null) { return _grains.GetGrain<IBrainAccessGrain>(member.BrainId).EnsureMemberAsync(caller, member).WaitAsync(cancellationToken); }
         return MutateAsync<Member?>(state =>
         {
-            var brain = state.Brain(member.BrainId);
-            _ = Owns(brain, caller);
-            var outcome = brain.AddMember(caller, member, _time.GetUtcNow());
-            var nextBrain = outcome.OrThrow(caller, member.BrainId);
-            return (outcome.Changed ? state.With(nextBrain) : state, outcome.Changed, member.BrainId, nextBrain.MemberOf(member.PrincipalId));
+            BrainAccessRules.RequireOwner(member.BrainId, state.OwnerMemberOf(member.BrainId), caller);
+            if (state.MemberOf(member.BrainId, member.PrincipalId) is { } existing) { return (state, false, member.BrainId, existing); }
+            if (member.Role == MemberRole.Owner) { throw new InvalidOperationException($"Brain {member.BrainId} already has an owner."); }
+            var added = member with { JoinedAt = member.JoinedAt == default ? _time.GetUtcNow() : member.JoinedAt };
+            return (state with { Members = [.. state.Members, added] }, true, member.BrainId, added);
         }, cancellationToken);
     }
 
@@ -30,15 +28,19 @@ public sealed partial class OsIdentityDirectory
 
     public async Task RemoveMember(string brainScopeId, string accountId, CancellationToken cancellationToken)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         if (_ephemeral is not null && _ephemeral.Contains(brainScopeId)) { return; }
         var caller = Stamped();
         await MutateAsync(state =>
         {
-            var brain = state.Brain(brainScopeId);
-            _ = Owns(brain, caller);
-            var outcome = brain.RemoveMember(caller, accountId);
-            var nextBrain = outcome.OrThrow(caller, brainScopeId);
-            return (outcome.Changed ? state.With(nextBrain) : state, outcome.Changed, brainScopeId, true);
+            BrainAccessRules.RequireOwner(brainScopeId, state.OwnerMemberOf(brainScopeId), caller);
+            if (state.Members.Any(m => m.BrainId == brainScopeId && m.AccountId == accountId && m.Role == MemberRole.Owner))
+            {
+                throw new InvalidOperationException($"Owner of {brainScopeId} cannot be removed.");
+            }
+            var remaining = state.Members.Where(m => !(m.BrainId == brainScopeId && m.AccountId == accountId)).ToArray();
+            var changed = remaining.Length != state.Members.Length;
+            return (changed ? state with { Members = remaining } : state, changed, brainScopeId, true);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -46,15 +48,17 @@ public sealed partial class OsIdentityDirectory
 
     public async Task RemovePrincipalMember(string brainScopeId, string principalId, CancellationToken cancellationToken)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(principalId);
         if (_ephemeral is not null && _ephemeral.Contains(brainScopeId)) { return; }
         var caller = Stamped();
         await MutateAsync(state =>
         {
-            var brain = state.Brain(brainScopeId);
-            _ = Owns(brain, caller);
-            var outcome = brain.RemovePrincipal(caller, principalId);
-            var nextBrain = outcome.OrThrow(caller, brainScopeId);
-            return (outcome.Changed ? state.With(nextBrain) : state, outcome.Changed, brainScopeId, true);
+            BrainAccessRules.RequireOwner(brainScopeId, state.OwnerMemberOf(brainScopeId), caller);
+            var target = state.MemberOf(brainScopeId, principalId);
+            if (target is null) { return (state, false, brainScopeId, true); }
+            if (target.Role == MemberRole.Owner) { throw new InvalidOperationException($"Owner of {brainScopeId} cannot be removed."); }
+            var remaining = state.Members.Where(m => !(m.BrainId == brainScopeId && m.PrincipalId == principalId)).ToArray();
+            return (state with { Members = remaining }, true, brainScopeId, true);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -71,8 +75,10 @@ public sealed partial class OsIdentityDirectory
 
         return MutateAsync<CallDecision?>(state =>
         {
-            var (outcome, decision) = state.Brain(caller.Brain.Value).Authorize(caller, request);
-            return (outcome.Changed ? state.With(outcome.Next) : state, outcome.Changed, caller.Brain.Value, decision);
+            var brainId = caller.Brain.Value;
+            var brainGrants = state.Grants.Where(g => g.WorkspaceId == brainId).ToArray();
+            var (decision, updated) = BrainAccessRules.Authorize(brainGrants, caller, request);
+            return (updated is not null ? state.WithBrainGrants(brainId, updated) : state, updated is not null, brainId, decision);
         }, cancellationToken);
     }
 
@@ -136,20 +142,17 @@ public sealed partial class OsIdentityDirectory
         var now = _time.GetUtcNow();
         return MutateAsync<Grant?>(state =>
         {
-            var brain = state.Brain(brainId);
+            if (!BrainAccessRules.IsOwnedBy(brainId, state.OwnerMemberOf(brainId), caller)) { return (state, false, null, null); }
+            var brainGrants = state.Grants.Where(g => g.WorkspaceId == brainId).ToArray();
             if (grant.IsCanonical)
             {
-                if (!Owns(brain, caller)) { return (state, false, null, null); }
                 var stored = Grant.Normalize(grant) with { Owner = string.IsNullOrEmpty(grant.Owner) ? $"brain:{brainId}" : grant.Owner, WorkspaceId = brainId, GrantedAt = now, Revoked = false };
-                var remaining = brain.Grants.Where(existing => !DirectoryClaimHelper.SameCanonicalGrant(Grant.Normalize(existing), stored)).ToImmutableArray();
-                return (state.With(brain with { Grants = remaining.Add(stored) }), true, brainId, stored);
+                var updated = brainGrants.Where(e => !DirectoryClaimHelper.SameCanonicalGrant(Grant.Normalize(e), stored)).Append(stored).ToArray();
+                return (state.WithBrainGrants(brainId, updated), true, brainId, stored);
             }
-            _ = Owns(brain, caller);
-            var outcome = brain.RecordGrant(caller, grant, now);
-            if (outcome.Refused == IntoChat.Capabilities.Identity.Model.Refusal.NotOwner) { return (state, false, null, null); }
-            var nextBrain = outcome.OrThrow(caller, brainId);
-            var saved = nextBrain.Grants.FirstOrDefault(g => g.AppId == grant.AppId && g.SemanticTypeId == grant.SemanticTypeId && g.Mode == grant.Mode && g.WorkspaceId == brainId && !g.Revoked);
-            return (outcome.Changed ? state.With(nextBrain) : state, outcome.Changed, brainId, saved);
+            var recorded = BrainAccessRules.RecordGrant(brainGrants, brainId, grant, now);
+            var saved = recorded.FirstOrDefault(g => g.AppId == grant.AppId && g.SemanticTypeId == grant.SemanticTypeId && g.Mode == grant.Mode && g.WorkspaceId == brainId && !g.Revoked);
+            return (state.WithBrainGrants(brainId, recorded), true, brainId, saved);
         }, ct);
     }
 
@@ -165,16 +168,16 @@ public sealed partial class OsIdentityDirectory
 
     public Task<bool> RevokeAsOwner(string appId, string semanticTypeId, GrantMode mode, CancellationToken cancellationToken)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(semanticTypeId);
         var caller = Stamped();
         var brainId = caller.Brain.Value;
         return MutateAsync<bool>(state =>
         {
-            var brain = state.Brain(brainId);
-            _ = Owns(brain, caller);
-            var outcome = brain.RevokeGrant(caller, appId, semanticTypeId, mode);
-            if (outcome.Refused == IntoChat.Capabilities.Identity.Model.Refusal.NotOwner) { return (state, false, null, false); }
-            var nextBrain = outcome.OrThrow(caller, brainId);
-            return (outcome.Changed ? state.With(nextBrain) : state, outcome.Changed, brainId, true);
+            if (!BrainAccessRules.IsOwnedBy(brainId, state.OwnerMemberOf(brainId), caller)) { return (state, false, null, false); }
+            var brainGrants = state.Grants.Where(g => g.WorkspaceId == brainId).ToArray();
+            var (updated, changed) = BrainAccessRules.RevokeGrant(brainGrants, brainId, appId, semanticTypeId, mode);
+            return (changed ? state.WithBrainGrants(brainId, updated) : state, changed, brainId, true);
         }, cancellationToken);
     }
 
@@ -184,10 +187,11 @@ public sealed partial class OsIdentityDirectory
         var caller = Stamped();
         var revoked = await MutateAsync(state =>
         {
-            var brain = state.Brain(brainScopeId);
-            if (!Owns(brain, caller)) { return (state, false, null, false); }
-            var remaining = brain.Grants.Where(g => !string.Equals(g.Id, grantId, StringComparison.Ordinal)).ToImmutableArray();
-            return (remaining.Length != brain.Grants.Length ? state.With(brain with { Grants = remaining }) : state, remaining.Length != brain.Grants.Length, brainScopeId, true);
+            if (!BrainAccessRules.IsOwnedBy(brainScopeId, state.OwnerMemberOf(brainScopeId), caller)) { return (state, false, null, false); }
+            var brainGrants = state.Grants.Where(g => g.WorkspaceId == brainScopeId).ToArray();
+            var remaining = brainGrants.Where(g => !string.Equals(g.Id, grantId, StringComparison.Ordinal)).ToArray();
+            var changed = remaining.Length != brainGrants.Length;
+            return (changed ? state.WithBrainGrants(brainScopeId, remaining) : state, changed, brainScopeId, true);
         }, CancellationToken.None).ConfigureAwait(false);
 
         if (!revoked) { throw new UnauthorizedAccessException("Only the current brain owner can manage grants."); }
@@ -213,13 +217,10 @@ public sealed partial class OsIdentityDirectory
             var now = _time.GetUtcNow();
             var effectiveName = string.IsNullOrWhiteSpace(displayName) ? principalId : displayName.Trim();
             var existingPrincipal = state.PrincipalOf(principalId);
-            var (book, accountId, _) = DirectoryClaimHelper.EnsureClaimAccount(state, existingPrincipal, principalId, effectiveName, now);
+            var (withAccount, accountId) = DirectoryClaimHelper.EnsureClaimAccount(state, existingPrincipal, principalId, effectiveName, now);
             var member = new Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainScopeId, DisplayName = effectiveName, Role = MemberRole.Owner, JoinedAt = now };
-            var next = DirectoryClaimHelper.ApplyClaimState(state.With(book), brainScopeId, accountId, member, existingPrincipal, filtered, now);
+            var next = DirectoryClaimHelper.ApplyClaimState(withAccount, brainScopeId, accountId, member, existingPrincipal, filtered, now);
             return (next, true, brainScopeId, new BrainProvision(member, true));
         }, CancellationToken.None);
     }
-
-    private static bool Owns(BrainDirectory brain, Caller caller)
-        => brain.OwnedBy(caller);
 }

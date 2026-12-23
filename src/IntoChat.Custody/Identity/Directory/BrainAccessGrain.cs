@@ -1,10 +1,7 @@
-using System.Collections.Immutable;
 using IntoChat.Access;
 using IntoChat.Capabilities.Identity;
-using IntoChat.Capabilities.Identity.Model;
 using IntoChat.Host.Configuration;
 using IntoChat.Host.Directory;
-using IntoChat.Modules.Identity.Authority;
 
 namespace IntoChat.Modules.Identity.Directory;
 
@@ -40,20 +37,12 @@ internal sealed class BrainAccessGrain(
     IDirectoryChangeObserver? observer = null) : Grain, IBrainAccessGrain
 {
     private string BrainId => this.GetPrimaryKeyString();
-
-    private BrainDirectory AsDirectory() => new()
-    {
-        BrainId = BrainId,
-        AccountId = store.State.AccountId,
-        Kind = store.State.Kind,
-        Members = [.. store.State.Members],
-        Grants = [.. store.State.Grants],
-    };
+    private Member? Owner => store.State.Members.FirstOrDefault(m => m.Role == MemberRole.Owner);
 
     private DirectoryBrainSnapshot BuildSnapshot()
     {
         var now = clock.GetUtcNow();
-        var owner = store.State.Members.FirstOrDefault(m => m.Role == MemberRole.Owner);
+        var owner = Owner;
         return new DirectoryBrainSnapshot
         {
             BrainId = BrainId,
@@ -65,12 +54,8 @@ internal sealed class BrainAccessGrain(
         };
     }
 
-    private async Task PersistAsync(BrainDirectory next)
+    private async Task PersistAsync()
     {
-        store.State.AccountId = next.AccountId;
-        store.State.Kind = next.Kind;
-        store.State.Members = [.. next.Members];
-        store.State.Grants = [.. next.Grants];
         await store.WriteStateAsync();
         observer?.OnBrainChanged(BrainId, BuildSnapshot());
     }
@@ -80,18 +65,13 @@ internal sealed class BrainAccessGrain(
 
     public async Task<BrainProvision> ProvisionOwnerAsync(Member owner, BrainKind kind)
     {
-        if (store.State.Members.FirstOrDefault(m => m.Role == MemberRole.Owner) is { } existing)
-        {
-            return new BrainProvision(existing, false);
-        }
-
+        if (Owner is { } existing) { return new BrainProvision(existing, false); }
         var now = clock.GetUtcNow();
         var stamped = owner with { BrainId = BrainId, Role = MemberRole.Owner, JoinedAt = owner.JoinedAt == default ? now : owner.JoinedAt };
         store.State.AccountId = stamped.AccountId;
         store.State.Kind = kind;
         store.State.Members = [.. store.State.Members, stamped];
-        await store.WriteStateAsync();
-        observer?.OnBrainChanged(BrainId, BuildSnapshot());
+        await PersistAsync();
         return new BrainProvision(stamped, true);
     }
 
@@ -100,31 +80,51 @@ internal sealed class BrainAccessGrain(
 
     public async Task<Member?> EnsureMemberAsync(Caller caller, Member member)
     {
-        var brain = AsDirectory();
-        var outcome = brain.AddMember(caller, member, clock.GetUtcNow());
-        var next = outcome.OrThrow(caller, BrainId);
-        if (outcome.Changed) { await PersistAsync(next); }
-        return next.MemberOf(member.PrincipalId);
+        ArgumentNullException.ThrowIfNull(member);
+        BrainAccessRules.RequireOwner(BrainId, Owner, caller);
+        if (store.State.Members.FirstOrDefault(m => m.PrincipalId == member.PrincipalId) is { } existing) { return existing; }
+        if (member.Role == MemberRole.Owner) { throw new InvalidOperationException($"Brain {BrainId} already has an owner."); }
+        var added = member with { JoinedAt = member.JoinedAt == default ? clock.GetUtcNow() : member.JoinedAt };
+        store.State.Members = [.. store.State.Members, added];
+        await PersistAsync();
+        return added;
     }
 
     public async Task RemoveMemberAsync(Caller caller, string accountId)
     {
-        var outcome = AsDirectory().RemoveMember(caller, accountId);
-        var next = outcome.OrThrow(caller, BrainId);
-        if (outcome.Changed) { await PersistAsync(next); }
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
+        BrainAccessRules.RequireOwner(BrainId, Owner, caller);
+        if (store.State.Members.Any(m => m.AccountId == accountId && m.Role == MemberRole.Owner))
+        {
+            throw new InvalidOperationException($"Owner of {BrainId} cannot be removed.");
+        }
+        var remaining = store.State.Members.Where(m => m.AccountId != accountId).ToArray();
+        if (remaining.Length != store.State.Members.Length)
+        {
+            store.State.Members = remaining;
+            await PersistAsync();
+        }
     }
 
     public async Task RemovePrincipalAsync(Caller caller, string principalId)
     {
-        var outcome = AsDirectory().RemovePrincipal(caller, principalId);
-        var next = outcome.OrThrow(caller, BrainId);
-        if (outcome.Changed) { await PersistAsync(next); }
+        ArgumentException.ThrowIfNullOrWhiteSpace(principalId);
+        BrainAccessRules.RequireOwner(BrainId, Owner, caller);
+        var target = store.State.Members.FirstOrDefault(m => m.PrincipalId == principalId);
+        if (target is null) { return; }
+        if (target.Role == MemberRole.Owner) { throw new InvalidOperationException($"Owner of {BrainId} cannot be removed."); }
+        store.State.Members = [.. store.State.Members.Where(m => m.PrincipalId != principalId)];
+        await PersistAsync();
     }
 
     public async Task<CallDecision?> AuthorizeAsync(Caller caller, CallRequest request)
     {
-        var (outcome, decision) = AsDirectory().Authorize(caller, request);
-        if (outcome.Changed) { await PersistAsync(outcome.Next); }
+        var (decision, updatedGrants) = BrainAccessRules.Authorize(store.State.Grants, caller, request);
+        if (updatedGrants is not null)
+        {
+            store.State.Grants = updatedGrants;
+            await PersistAsync();
+        }
         return decision;
     }
 
@@ -136,39 +136,44 @@ internal sealed class BrainAccessGrain(
 
     public async Task<Grant?> GrantAsOwnerAsync(Caller caller, Grant grant)
     {
-        var brain = AsDirectory();
+        ArgumentNullException.ThrowIfNull(grant);
+        if (!BrainAccessRules.IsOwnedBy(BrainId, Owner, caller)) { return null; }
         var now = clock.GetUtcNow();
         if (grant.IsCanonical)
         {
-            if (!brain.OwnedBy(caller)) { return null; }
             var stored = Grant.Normalize(grant) with { Owner = string.IsNullOrEmpty(grant.Owner) ? $"brain:{BrainId}" : grant.Owner, WorkspaceId = BrainId, GrantedAt = now, Revoked = false };
-            var remaining = brain.Grants.Where(existing => !DirectoryClaimHelper.SameCanonicalGrant(Grant.Normalize(existing), stored)).ToImmutableArray();
-            await PersistAsync(brain with { Grants = remaining.Add(stored) });
+            store.State.Grants = [.. store.State.Grants.Where(e => !DirectoryClaimHelper.SameCanonicalGrant(Grant.Normalize(e), stored)), stored];
+            await PersistAsync();
             return stored;
         }
-
-        var outcome = brain.RecordGrant(caller, grant, now);
-        if (outcome.Refused == Refusal.NotOwner) { return null; }
-        var next = outcome.OrThrow(caller, BrainId);
-        if (outcome.Changed) { await PersistAsync(next); }
-        return next.Grants.FirstOrDefault(g => g.AppId == grant.AppId && g.SemanticTypeId == grant.SemanticTypeId && g.Mode == grant.Mode && g.WorkspaceId == BrainId && !g.Revoked);
+        store.State.Grants = BrainAccessRules.RecordGrant(store.State.Grants, BrainId, grant, now);
+        await PersistAsync();
+        return store.State.Grants.FirstOrDefault(g => g.AppId == grant.AppId && g.SemanticTypeId == grant.SemanticTypeId && g.Mode == grant.Mode && g.WorkspaceId == BrainId && !g.Revoked);
     }
 
     public async Task<bool> RevokeAsOwnerAsync(Caller caller, string appId, string semanticTypeId, GrantMode mode)
     {
-        var outcome = AsDirectory().RevokeGrant(caller, appId, semanticTypeId, mode);
-        if (outcome.Refused == Refusal.NotOwner) { return false; }
-        var next = outcome.OrThrow(caller, BrainId);
-        if (outcome.Changed) { await PersistAsync(next); }
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(semanticTypeId);
+        if (!BrainAccessRules.IsOwnedBy(BrainId, Owner, caller)) { return false; }
+        var (grants, changed) = BrainAccessRules.RevokeGrant(store.State.Grants, BrainId, appId, semanticTypeId, mode);
+        if (changed)
+        {
+            store.State.Grants = grants;
+            await PersistAsync();
+        }
         return true;
     }
 
     public async Task<bool> RevokeByIdAsOwnerAsync(Caller caller, string grantId)
     {
-        var brain = AsDirectory();
-        if (!brain.OwnedBy(caller)) { return false; }
-        var remaining = brain.Grants.Where(g => !string.Equals(g.Id, grantId, StringComparison.Ordinal)).ToImmutableArray();
-        if (remaining.Length != brain.Grants.Length) { await PersistAsync(brain with { Grants = remaining }); }
+        if (!BrainAccessRules.IsOwnedBy(BrainId, Owner, caller)) { return false; }
+        var remaining = store.State.Grants.Where(g => !string.Equals(g.Id, grantId, StringComparison.Ordinal)).ToArray();
+        if (remaining.Length != store.State.Grants.Length)
+        {
+            store.State.Grants = remaining;
+            await PersistAsync();
+        }
         return true;
     }
 }

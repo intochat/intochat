@@ -98,8 +98,8 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
                 { throw new InvalidOperationException("Account ownership conflict."); }
                 return (state, false, null, true);
             }
-            var (nextBook, _, facts) = state.ToAccountBook().EnsureAccount(stamped.AccountId, stamped.Name, stamped.OwnerPrincipalId, stamped.CreatedAt, _time.GetUtcNow());
-            return facts.Length > 0 ? (state.With(nextBook), true, null, true) : (state, false, null, true);
+            var (next, added) = state.EnsureAccount(stamped.AccountId, stamped.Name, stamped.OwnerPrincipalId, stamped.CreatedAt, _time.GetUtcNow());
+            return (next, added, null, true);
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -115,11 +115,8 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
             if (state.AccountOf(accountId) is { } existing && !string.IsNullOrEmpty(existing.OwnerPrincipalId)
                 && !string.Equals(existing.OwnerPrincipalId, principalId, StringComparison.Ordinal))
             { throw new UnauthorizedAccessException("Only the account owner can create a brain."); }
-            var (nextBook, provision, _) = state.ToAccountBook().CreateBrain(accountId, principalId, operationId, displayName, kind, _time.GetUtcNow());
-            if (!provision.NewBrain) { return (state, false, null, provision); }
-            var next = state.With(nextBook);
-            next = next with { Brains = [.. next.Brains, new BrainRow { BrainId = provision.Member.BrainId, AccountId = accountId, Kind = kind }], Members = [.. next.Members, provision.Member] };
-            return (next, true, provision.Member.BrainId, provision);
+            var (next, provision) = state.CreateBrain(accountId, principalId, operationId, displayName, kind, _time.GetUtcNow());
+            return provision.NewBrain ? (next, true, provision.Member.BrainId, provision) : (state, false, null, provision);
         }, cancellationToken);
     }
 
@@ -133,9 +130,8 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
         {
             if (state.OwnerMemberOf(owner.BrainId) is { } existing) { return (state, false, null, new BrainProvision(existing, false)); }
             var now = _time.GetUtcNow();
-            var (nextBook, _, _) = state.ToAccountBook().EnsureAccount(owner.AccountId, owner.DisplayName, owner.PrincipalId, owner.JoinedAt, now);
+            var (next, _) = state.EnsureAccount(owner.AccountId, owner.DisplayName, owner.PrincipalId, owner.JoinedAt, now);
             var stamped = owner with { Role = MemberRole.Owner, JoinedAt = owner.JoinedAt == default ? now : owner.JoinedAt };
-            var next = state.With(nextBook);
             var brains = state.BrainOf(owner.BrainId) is null ? [.. next.Brains, new BrainRow { BrainId = owner.BrainId, AccountId = owner.AccountId, Kind = BrainKind.Personal }] : next.Brains;
             return (next with { Brains = brains, Members = [.. next.Members, stamped] }, true, owner.BrainId, new BrainProvision(stamped, true));
         }, cancellationToken);
@@ -147,7 +143,7 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     Task<BrainProvision> IIdentityClient.ProvisionOwner(Member owner) => EnsureBrain(owner, CancellationToken.None);
 
     public async Task<bool> IsRegistered(string principalId, CancellationToken cancellationToken)
-        => (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).ToAccountBook().IsRegistered(principalId);
+        => (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).IsRegistered(principalId);
 
     Task<bool> IIdentityClient.IsRegistered(string principalId) => IsRegistered(principalId, CancellationToken.None);
 
@@ -165,22 +161,19 @@ public sealed partial class OsIdentityDirectory : IIdentityDirectoryPort, IIdent
     private Task<BrainProvision> RegisterPrincipalCoreAsync(string principalId, string displayName, CancellationToken ct)
         => MutateAsync(state =>
         {
-            var (nextBook, provision, _) = state.ToAccountBook().RegisterPrincipal(principalId, displayName, _time.GetUtcNow());
-            if (!provision.NewBrain) { return (state, false, null, provision); }
-            var next = state.With(nextBook);
-            next = next with { Brains = [.. next.Brains, new BrainRow { BrainId = provision.Member.BrainId, AccountId = provision.Member.AccountId, Kind = BrainKind.Personal }], Members = [.. next.Members, provision.Member] };
-            return (next, true, provision.Member.BrainId, provision);
+            var (next, provision) = state.RegisterPrincipal(principalId, displayName, _time.GetUtcNow());
+            return provision.NewBrain ? (next, true, provision.Member.BrainId, provision) : (state, false, null, provision);
         }, ct);
 
     public async Task<BrainProvision?> CompleteRegistration(string principalId, CancellationToken cancellationToken)
     {
-        var provision = (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).ToAccountBook().CompleteRegistration(principalId);
+        var provision = (await ReadStateAsync(cancellationToken).ConfigureAwait(false)).CompleteRegistration(principalId);
         if (provision is not null && _births is not null) { await _births.Born(provision).WaitAsync(cancellationToken).ConfigureAwait(false); }
         return provision;
     }
 
     async Task<BrainProvision?> IIdentityClient.CompleteRegistration(string principalId)
-        => (await ReadStateAsync(CancellationToken.None).ConfigureAwait(false)).ToAccountBook().CompleteRegistration(principalId);
+        => (await ReadStateAsync(CancellationToken.None).ConfigureAwait(false)).CompleteRegistration(principalId);
 
     private async Task<BrainEntry[]> BrainsOfArrayAsync(string principalId, CancellationToken ct)
         => _ephemeral is not null && _ephemeral.TryGet(principalId, out var rec)
