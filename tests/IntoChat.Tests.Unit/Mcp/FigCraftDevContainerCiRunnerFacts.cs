@@ -15,7 +15,6 @@ using IntoChat.Kernel.Mcp.Tools;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Identity.Accounts;
 using IntoChat.Modules.Identity.Edge;
-using IntoChat.Modules.Workspace.DevBox;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -142,59 +141,6 @@ public sealed class FigCraftDevContainerCiRunnerFacts
     }
 
     [Fact]
-    public async Task DevContainerTools_EnforcesLeaseTokenCustody_And_AuthGate()
-    {
-        await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
-        const string secretLeaseToken = "lease-secret-do-not-leak-999";
-        var transport = new FakeOrchestratorTransport(secretLeaseToken);
-        using var client = new DevContainerSlotPoolClient(transport: transport);
-
-        var (ownerCaller, ownerHttp) = CreateMcpCaller(os, isGuest: false);
-        var tools = new DevContainerTools(ownerCaller, NullLogger<DevContainerTools>.Instance, client, client, ownerHttp);
-
-        // Status
-        var statusRes = await tools.Status(cancellationToken: Ct);
-        Assert.False(statusRes.IsError ?? false, GetText(statusRes));
-        Assert.DoesNotContain(secretLeaseToken, GetText(statusRes), StringComparison.Ordinal);
-
-        // Acquire (never leaks lease_token)
-        var acquireRes = await tools.Acquire("intochat", allowHosts: ["api.github.com"], cancellationToken: Ct);
-        Assert.False(acquireRes.IsError ?? false, GetText(acquireRes));
-        var acquireText = GetText(acquireRes);
-        Assert.Contains("slot-42", acquireText, StringComparison.Ordinal);
-        Assert.DoesNotContain(secretLeaseToken, acquireText, StringComparison.Ordinal);
-        Assert.DoesNotContain("lease_token", acquireText, StringComparison.OrdinalIgnoreCase);
-
-        // Exec (uses server-side lease token and redacts any echo)
-        var execRes = await tools.Exec("slot-42", ["dotnet", "build"], cancellationToken: Ct);
-        Assert.False(execRes.IsError ?? false, GetText(execRes));
-        var execText = GetText(execRes);
-        Assert.DoesNotContain(secretLeaseToken, execText, StringComparison.Ordinal);
-        Assert.Contains("REDACTED", execText, StringComparison.OrdinalIgnoreCase);
-
-        // Fs
-        var fsRes = await tools.Fs("read", "slot-42", path: "README.md", cancellationToken: Ct);
-        Assert.False(fsRes.IsError ?? false, GetText(fsRes));
-        Assert.Contains("hello from slot", GetText(fsRes), StringComparison.Ordinal);
-
-        // Park & Resume & Release
-        var parkRes = await tools.Park("slot-42", cancellationToken: Ct);
-        Assert.False(parkRes.IsError ?? false, GetText(parkRes));
-        var resumeRes = await tools.Resume("slot-42", cancellationToken: Ct);
-        Assert.False(resumeRes.IsError ?? false, GetText(resumeRes));
-        Assert.DoesNotContain(secretLeaseToken, GetText(resumeRes), StringComparison.Ordinal);
-        var releaseRes = await tools.Release("slot-42", cancellationToken: Ct);
-        Assert.False(releaseRes.IsError ?? false, GetText(releaseRes));
-
-        // Guest rejection
-        var (guestCaller, guestHttp) = CreateMcpCaller(os, isGuest: true);
-        var guestTools = new DevContainerTools(guestCaller, NullLogger<DevContainerTools>.Instance, client, client, guestHttp);
-        var denied = await guestTools.Status(cancellationToken: Ct);
-        Assert.True(denied.IsError ?? false);
-        Assert.Contains("UnauthorizedAccessException", GetText(denied), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task CiRunnerTools_Supports_Status_Logs_Dispatch_And_AuthGate()
     {
         await using var os = TestHost.Local(o => o.DefaultBrain = OwnerBrain);
@@ -313,60 +259,6 @@ public sealed class FigCraftDevContainerCiRunnerFacts
         var entry = zip.CreateEntry("document.json");
         using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
         writer.Write(doc.ToJsonString());
-    }
-
-    private sealed class FakeOrchestratorTransport(string leaseToken) : IDevContainerOrchestratorTransport
-    {
-        public Task<OrchestratorIpcEnvelopeResponse> CallAsync(string method, JsonElement? payload, CancellationToken ct)
-        {
-            object? responsePayload = method switch
-            {
-                "operator_pool" => new OrchestratorPoolStatus(
-                    Version: "v1",
-                    Paused: false,
-                    PoolCpuLimit: 8,
-                    Ram: new OrchestratorRamTelemetry(16_000_000_000, 2_000_000_000, 14_000_000_000, 3_000_000_000),
-                    ExecQueueDepth: 0,
-                    Slots: []),
-                "acquire" => new OrchestratorAcquireResponse(
-                    SlotId: "slot-42",
-                    LeaseToken: leaseToken,
-                    ProjectKey: "intochat",
-                    ProjectLabel: "intochat",
-                    Holder: "owner:mcp",
-                    State: "active",
-                    Ephemeral: false,
-                    Reused: false,
-                    AllowedHosts: ["api.github.com"],
-                    WorkspacePaths: new Dictionary<string, string> { ["default"] = "/workspaces/intochat" }),
-                "exec" => new OrchestratorExecResponse(
-                    SlotId: "slot-42",
-                    ExitCode: 0,
-                    Stdout: $"Build succeeded (token={leaseToken})",
-                    Stderr: string.Empty,
-                    DurationMs: 120),
-                "fs" => new OrchestratorSlotFsResponse(
-                    Target: "slot-42",
-                    Path: "README.md",
-                    Content: "hello from slot",
-                    SizeBytes: 15),
-                "park" => new OrchestratorParkResponse("slot-42", "parked"),
-                "resume" => new OrchestratorResumeResponse(
-                    SlotId: "slot-42",
-                    LeaseToken: leaseToken,
-                    ProjectKey: "intochat",
-                    ProjectLabel: "intochat",
-                    Holder: "owner:mcp",
-                    State: "active",
-                    Ephemeral: false,
-                    Reused: true),
-                "release" => new OrchestratorReleaseResponse("slot-42", "released", true),
-                _ => throw new InvalidOperationException($"Unexpected method {method}"),
-            };
-
-            var elem = JsonSerializer.SerializeToElement(responsePayload, responsePayload.GetType());
-            return Task.FromResult(new OrchestratorIpcEnvelopeResponse(true, "req-1", null, elem));
-        }
     }
 
     [Neuron(ICiRunnerPool.ModuleId)]

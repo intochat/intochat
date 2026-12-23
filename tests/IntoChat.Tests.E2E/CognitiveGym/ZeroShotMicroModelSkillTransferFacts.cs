@@ -78,21 +78,10 @@ public sealed class ZeroShotMicroModelSkillTransferFacts
 
         // 2. Phase B: Boot completely fresh Cold :amnesic: Brain B with live Local Qwen 14B + Ollama embeddinggemma.
         using var amnesicPresenceDir = new TestHome("ic-m9-amnesic-pres-");
-        var vcsSlot = new CompartmentSlotLease("brain-b-vcs-slot", "brain-b-repo", $"brain/{AccountSession.DefaultLogin}/vcs", CompartmentSlotState.Active, "/workspaces/brain-b");
         await using var hostB = await SovereignKernelTestHost.StartAsync(
             homePath: SovereignHome.AmnesicToken,
             presenceFileOverride: Path.Combine(amnesicPresenceDir.Path, "presence"),
             useInProcessRoslyn: true,
-            configureServices: services =>
-            {
-                services.RemoveAll<ICompartmentSlotPool>();
-                services.AddSingleton<ICompartmentSlotPool>(new DeterministicSlotPool(
-                    slotCount: 1,
-                    workspacePath: "/workspaces/brain-b",
-                    defaultProjectKey: "brain-b-repo",
-                    fixedExecStdout: "src/Orders/OrderAggregate.cs\nsrc/Orders/OrderEvents.cs",
-                    initialSlots: [vcsSlot]));
-            },
             ct: Ct);
 
         var sovereignHomeB = hostB.Services.GetRequiredService<SovereignHome>();

@@ -3,7 +3,6 @@ using System.Text.Json.Serialization;
 using IntoChat.Capabilities.Secrets;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
-using IntoChat.Modules.Workspace.DevBox;
 
 namespace IntoChat.Modules.Apps;
 

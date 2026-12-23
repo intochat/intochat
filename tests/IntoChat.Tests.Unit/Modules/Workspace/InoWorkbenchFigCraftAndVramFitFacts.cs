@@ -7,7 +7,6 @@ using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.ArtCraft;
 using IntoChat.Modules.Devices.Runtimes.LlamaCpp;
-using IntoChat.Modules.Workspace.DevBox;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 

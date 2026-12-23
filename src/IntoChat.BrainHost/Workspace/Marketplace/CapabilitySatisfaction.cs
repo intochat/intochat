@@ -90,9 +90,7 @@ internal sealed class ConnectedModuleSatisfaction(INeuronProxies brains, IServic
     private static void AddBuiltinAdapters(IServiceProvider? services, string normalized, List<EntityAdapterMatch> matches)
     {
         if (services is null) { return; }
-        if (string.Equals(normalized, "entity.vcs", StringComparison.Ordinal) && services.GetService(typeof(ICompartmentSlotPool)) is not null)
-        { matches.Add(new(normalized, EntityAdapterBindingKind.Cli, "gh-cli-slot", null)); }
-        else if (string.Equals(normalized, "entity.docs.official", StringComparison.Ordinal))
+        if (string.Equals(normalized, "entity.docs.official", StringComparison.Ordinal))
         { matches.Add(new(normalized, EntityAdapterBindingKind.Builtin, "offline-docs-cache", null)); }
         else if (string.Equals(normalized, "entity.canvas.raster", StringComparison.Ordinal))
         { matches.Add(new(normalized, EntityAdapterBindingKind.Builtin, "photocraft-studio", null)); }

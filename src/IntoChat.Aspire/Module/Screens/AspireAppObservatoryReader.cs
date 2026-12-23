@@ -4,7 +4,6 @@ using IntoChat.Chat;
 using IntoChat.CiRunners;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +18,6 @@ internal static class AspireAppObservatoryReader
         AspireObservatorySnapshot baseline,
         IConfiguration? configuration,
         IPinVaultStatusReader? pinVaultReader,
-        ICompartmentSlotPool? compartmentPool,
         BrainResonanceCoordinator? resonance,
         TimeProvider clock,
         ILogger logger,
@@ -27,13 +25,12 @@ internal static class AspireAppObservatoryReader
     {
         var gi = await ReadScorecardAsync(app, baseline, resonance, logger);
         var pin = await ReadPinVaultAsync(pinVaultReader, logger, ct);
-        var pool = await ReadCompartmentPoolAsync(compartmentPool, logger, ct);
         var (activeReplica, replicaStatus) = await ResolveReplicaTelemetryAsync(app, configuration, logger);
         var (heads, recompiles, latestVer, receipts) = await ResolveBrainGiAsync(app, logger, ct);
         var (ciReachable, ciPaused, ciUnlocked, ciPods, ciTiers) = await ResolveCiRunnersAsync(app, logger, ct);
         return new AspireObservatorySnapshot(
             gi.S1, gi.FractalDim, gi.Rules, gi.Knots, gi.GateMs, pin.Status, pin.Unlocked, pin.Total,
-            pool.Active, pool.Parked, pool.RamUsedMb, pool.RamLimitMb, pool.CpuLimit, pool.Connected,
+            0, 0, 0.0, 0.0, 0.0, false,
             activeReplica, replicaStatus, clock.GetUtcNow(), heads, recompiles, latestVer, receipts,
             ciReachable, ciPaused, ciUnlocked, ciPods, ciTiers);
     }
@@ -70,23 +67,6 @@ internal static class AspireAppObservatoryReader
         {
             logger.LogDebug(ex, "Optional Sovereign Observatory source 'pin-vault' unavailable.");
             return ("Unavailable", 0, 0);
-        }
-    }
-
-    private static async Task<(int Active, int Parked, double RamUsedMb, double RamLimitMb, double CpuLimit, bool Connected)> ReadCompartmentPoolAsync(
-        ICompartmentSlotPool? slotPool, ILogger logger, CancellationToken ct)
-    {
-        if (slotPool is null) { return (0, 0, 0.0, 0.0, 0.0, false); }
-        try
-        {
-            var pool = await slotPool.GetPoolSnapshotAsync(ct: ct);
-            return !pool.Connected ? (0, 0, 0.0, 0.0, 0.0, false)
-                : (pool.ActiveSlots, pool.ParkedSlots, pool.LiveRamUsedBytes / 1048576.0, pool.PoolRamLimitBytes / 1048576.0, pool.PoolCpuLimitCores ?? 0.0, true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Optional Sovereign Observatory source 'operator_pool' unavailable.");
-            return (0, 0, 0.0, 0.0, 0.0, false);
         }
     }
 

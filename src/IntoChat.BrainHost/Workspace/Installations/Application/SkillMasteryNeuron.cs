@@ -210,7 +210,7 @@ internal sealed class SkillMasteryNeuron(
 
     private bool IsLocallyBoundEntityOrNeuron(string contract) => contract switch
     {
-        "entity.vcs" => Context.ClassOf("workspace.entity.vcs") is not null || services?.GetService<ICompartmentSlotPool>() is not null,
+        "entity.vcs" => Context.ClassOf("workspace.entity.vcs") is not null,
         "entity.canvas.raster" => Context.ClassOf("workspace.entity.canvas") is not null || Context.ClassOf("artcraft.studio") is not null,
         _ => Context.ClassOf(contract) is not null,
     };

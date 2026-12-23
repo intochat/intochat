@@ -6,7 +6,6 @@ using IntoChat.CiRunners;
 using IntoChat.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.Modules.AI.Resonance;
 using IntoChat.Modules.Apps;
-using IntoChat.Modules.Apps.DevBox;
 using IntoChat.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,21 +23,19 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     private ILogger Log { get; }
     private IConfiguration? Configuration { get; }
     private IPinVaultStatusReader? PinVaultReader { get; }
-    private ICompartmentSlotPool? CompartmentPool { get; }
     private BrainResonanceCoordinator? Resonance { get; }
     private TimeProvider Clock { get; }
 
-    public AspireApp() : this(null, null, null, null, null, null) { }
+    public AspireApp() : this(null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public AspireApp(
         IConfiguration? configuration = null, ILogger<AspireApp>? logger = null, IPinVaultStatusReader? pinVaultReader = null,
-        ICompartmentSlotPool? compartmentPool = null, BrainResonanceCoordinator? resonance = null, TimeProvider? time = null)
+        BrainResonanceCoordinator? resonance = null, TimeProvider? time = null)
     {
         Configuration = configuration;
         Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
         PinVaultReader = pinVaultReader;
-        CompartmentPool = compartmentPool;
         Resonance = resonance;
         Clock = time ?? TimeProvider.System;
     }
@@ -202,7 +199,7 @@ public sealed partial class AspireApp : Screen<AspireAppState>
     }
 
     private async Task<AspireAppState> RefreshObservatoryStateAsync(AspireAppState current, CancellationToken ct)
-        => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, PinVaultReader, CompartmentPool, Resonance, Clock, Log, ct));
+        => current.WithObservatory(await AspireAppObservatoryReader.ReadAsync(this, current.Observatory, Configuration, PinVaultReader, Resonance, Clock, Log, ct));
 
     internal object? TryGetContextClass(string id) => Context.ClassOf(id);
     internal T GetBrainGrain<T>(NeuronId id) where T : class => Brain.Get<T>(id);

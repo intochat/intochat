@@ -3,8 +3,6 @@ using System.Text.Json;
 using IntoChat.Modules.AI.Decisions;
 using IntoChat.Modules.AI.Perception;
 using IntoChat.Modules.AI.Resonance;
-using IntoChat.Modules.Apps.DevBox;
-using IntoChat.Modules.Workspace.DevBox;
 using IntoChat.Tests.E2E.Support;
 using IntoChat.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,11 +24,9 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
     public async Task RealMcpTrainingGym_LocalQwen14BAndEmbeddingGemma_CompoundsPassAt1OffloadEceFoilZeroAndOneTurnInhibition()
     {
         using var home = new TestHome("ic-m8-gym-");
-        var slotPool = new DeterministicSlotPool(slotCount: 4, workspacePath: "/workspaces/gym", defaultProjectKey: "gym", execDelay: TimeSpan.FromMilliseconds(5));
 
         await using var host = await SovereignKernelTestHost.StartAsync(
             home.Path,
-            configureServices: services => { services.RemoveAll<ICompartmentSlotPool>(); services.AddSingleton<ICompartmentSlotPool>(slotPool); },
             ct: Ct);
 
         var (chatClient, _, _) = await host.VerifyLiveQwen14BAndEmbeddingGemmaAsync(host.OwnerBrain, Ct, verifyHybridCompasses: true);
@@ -128,61 +124,5 @@ public sealed class LocalQwenCompoundingIntelligenceFacts
         Assert.True(tokenDropRatio >= 0.50, $"Mean tokens per solved task must drop >= 50%. Drop={tokenDropRatio:P1}");
         Assert.True(epoch5.ExpectedCalibrationError <= 0.08, $"Venn head ECE must be <= 0.08. Observed={epoch5.ExpectedCalibrationError:F4}");
         Assert.Equal(0, epoch5.CounterfactualFoilFalsePositives);
-    }
-
-    [Fact]
-    [Trait("needs", "container")]
-    public async Task LiveOrchestratorContainer_McpTrainingGym_RunsFourRealParallelCompartmentSlotsWithLocalQwen14B()
-    {
-        if (!await OrchestratorContainerLease.IsDockerWithOrchestratorImageAvailableAsync(Ct))
-        {
-            return;
-        }
-
-        var devJsonB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"name":"gym-live","image":"ghcr.io/hanzhad/agent-devcontainers-orchestrator:latest","workspaceFolder":"/workspaces/gym-live","hostRequirements":{"memory":"128mb"}}"""));
-        var agentEnvB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("GIT_USER_NAME=Agent\nGIT_USER_EMAIL=agent@local\nFORGE_AUTH=token\nFORGE_SECRET_SOURCE=ram\n"));
-        var seedCmd =
-            $"echo {devJsonB64} | base64 -d > /projects/gym-live/.devcontainer/agent-devcontainer/devcontainer.json && " +
-            $"echo {agentEnvB64} | base64 -d > /projects/gym-live/.devcontainer/agent-devcontainer/agent.env && " +
-            "chmod 0600 /projects/gym-live/.devcontainer/agent-devcontainer/agent.env && " +
-            "echo 'm8-gym-live' > /projects/gym-live/README.md && " +
-            "cd /projects/gym-live && git config user.email t@t && git config user.name t && git add . && git commit -m init";
-
-        await using var lease = await OrchestratorContainerLease.StartAndSeedAsync("ic-m8", "gym-live", seedCmd, Ct);
-        using var home = new TestHome("ic-m8-live-orch-");
-        await using var host = await SovereignKernelTestHost.StartAsync(
-            home.Path,
-            extraConfig: new Dictionary<string, string?>
-            {
-                ["IntoChatOS:DevContainers:OrchestratorContainer"] = lease.ContainerName,
-                ["IntoChatOS:DevContainers:SocketPath"] = "/run/devcontainer-orchestrator/orchestrator.sock",
-            },
-            ct: Ct);
-
-        var (chatClient, _, _) = await host.VerifyLiveQwen14BAndEmbeddingGemmaAsync(host.OwnerBrain, Ct, verifyHybridCompasses: true);
-        using var _chatDispose = chatClient;
-        var ownerBrainId = host.OwnerBrain.Value;
-        var poolClient = host.Services.GetRequiredService<DevContainerSlotPoolClient>();
-        Assert.True((await poolClient.GetPoolSnapshotAsync(ct: Ct)).Connected, "Real DevContainerSlotPoolClient must connect to live orchestrator container.");
-
-        var workspaceDir = Path.Combine(home.Path, "gym-workspace");
-        var pngDir = Path.Combine(home.Path, "gym-pngs");
-        Directory.CreateDirectory(workspaceDir);
-        Directory.CreateDirectory(pngDir);
-        var episodes = CognitiveGymCurricula.BuildM8Curricula(workspaceDir, pngDir, projectSlug: "gym-live").Take(12).ToArray();
-
-        await using var mcp = await host.CreateLoopbackMcpClientAsync(Ct);
-        var card = await SovereignKernelTestHost.CallMcpJsonAsync<BrainIntelligenceScorecard>(
-            mcp, "gym_run_epoch", new Dictionary<string, object?> { ["epoch"] = 1, ["episodes"] = episodes, ["slotCount"] = 4 }, Ct);
-        Assert.True(card.HeldOutPassAt1 >= 0.0);
-
-        var postSnap = await poolClient.GetPoolSnapshotAsync(ct: Ct);
-        Assert.True(postSnap.Connected);
-        Assert.Equal(0, postSnap.ActiveSlots);
-        Assert.All(postSnap.Slots, s =>
-        {
-            Assert.StartsWith($"brain/{ownerBrainId}", s.Holder, StringComparison.Ordinal);
-            Assert.False(poolClient.HasStoredLeaseToken(s.Holder, s.SlotId));
-        });
     }
 }

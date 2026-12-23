@@ -15,7 +15,6 @@ using IntoChat.Modules.Apps.Session;
 using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Options;
-using IntoChat.Modules.Workspace.DevBox;
 using IntoChat.Sandbox.Wire;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
