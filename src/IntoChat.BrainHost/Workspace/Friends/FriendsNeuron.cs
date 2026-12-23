@@ -7,7 +7,6 @@ using IntoChat.Components;
 using IntoChat.Contracts;
 using IntoChat.Invocation;
 using IntoChat.Modules.AI.Conversations;
-using IntoChat.Modules.Crypto.Contracts;
 using IntoChat.Modules.Invites.Contracts;
 using IntoChat.State;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,8 +22,6 @@ internal sealed class FriendsRecord
     public Friend[]? Friends { get; set; }
     public int Misses { get; set; }
     public DateTimeOffset MissesSince { get; set; }
-    public byte[]? SigningKeyPkcs8 { get; set; }
-    public byte[]? ExchangeKeyPkcs8 { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FriendRequest[]? IncomingRequests { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -49,7 +46,6 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
     private IBrainOwners Owners => services.GetRequiredService<IBrainOwners>();
     private ICodeBook Book => services.GetRequiredService<ICodeBook>();
     private IProfile Profile => Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile"));
-    private IBrainKeys Keys => Context.Get<IBrainKeys>(IBrainKeys.Id(Id.Brain));
     private bool ProfileHosted => Context.ClassOf("os.profile") is not null;
     private bool RoomsHosted => Context.ClassOf(ChatDefaults.ShelfNeuronType) is not null;
 
@@ -156,11 +152,8 @@ internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNe
         return await grains.GetGrain<IMarketplace>(IMarketplace.Key).SearchPublicProfiles(prefix, take).ConfigureAwait(true);
     }
 
-    private async Task<BrainPublicKeys> EnsurePublicKeysAsync()
-    {
-        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
-        return await Keys.Ensure();
-    }
+    private Task<BrainPublicKeys> EnsurePublicKeysAsync()
+        => services.GetRequiredService<IBrainKeySigner>().GetPublicKeysAsync(Id.Brain).AsTask();
 
     private async Task<ProfileState> ReadProfileOrDefaultAsync() => await ReadOptionalProfileAsync() ?? new ProfileState();
 
