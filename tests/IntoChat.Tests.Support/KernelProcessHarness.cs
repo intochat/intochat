@@ -124,8 +124,11 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
             WriteRestrictedFile(home.PresenceFilePath, Encoding.UTF8.GetBytes(presenceToken));
             WriteKernelConfigurationFile(home, options, masterKey, presenceHash);
 
-            var (fileName, extraArgs, workingDirectory) = !string.IsNullOrWhiteSpace(options.ExecutablePathOverride)
-                ? (options.ExecutablePathOverride!, Array.Empty<string>(), Path.GetDirectoryName(options.ExecutablePathOverride!) ?? AppContext.BaseDirectory)
+            var executableOverride = !string.IsNullOrWhiteSpace(options.ExecutablePathOverride)
+                ? options.ExecutablePathOverride
+                : Environment.GetEnvironmentVariable("INTOCHATOS__AOT_KERNEL_BINARY");
+            var (fileName, extraArgs, workingDirectory) = !string.IsNullOrWhiteSpace(executableOverride)
+                ? (executableOverride, Array.Empty<string>(), Path.GetDirectoryName(executableOverride) ?? AppContext.BaseDirectory)
                 : ResolveKernelExecutable();
             var startInfo = BuildStartInfo(
                 fileName,
