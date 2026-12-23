@@ -16,12 +16,9 @@ public static class VaultServiceCollectionExtensions
     public static IServiceCollection AddSecretVault(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton(static sp => new LocalSecretSealer(
-            sp.GetRequiredService<IMasterKeyCustody>(),
-            sp.GetRequiredService<MasterKeyWrapper>(),
-            sp.GetService<ILegacyBrainKeyReader>()));
-        services.TryAddSingleton<ISecretSealer>(static sp => sp.GetRequiredService<LocalSecretSealer>());
-        services.TryAddSingleton<IBrainSecretSealer>(static sp => sp.GetRequiredService<LocalSecretSealer>());
+        services.TryAddSingleton(static sp => new SecretEnvelope(sp.GetRequiredService<IMasterKeyCustody>()));
+        services.TryAddSingleton<ISecretSealer>(static sp => sp.GetRequiredService<SecretEnvelope>());
+        services.TryAddSingleton<IBrainSecretSealer>(static sp => sp.GetRequiredService<SecretEnvelope>());
 
         services.TryAddSingleton(static sp => new LocalVaultPort(
             (contract, key) => SiloNeurons.Get(sp, contract, PlainNeuronContracts.IdOf(contract, key)),
@@ -37,9 +34,7 @@ public static class VaultServiceCollectionExtensions
         services.TryAddSingleton(static sp => new CachingSecretValueSource(
             (owner, ct) => sp.GetRequiredService<LocalVaultPort>().LoadValuesForRedactionAsync(owner, ct),
             sp.GetRequiredService<ICallerAmbient>(),
-            sp.GetService<TimeProvider>(),
-            extraAppCheck: static caller => caller.Actor is Actor.App
-                || (caller.Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal))));
+            sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ISecretValueSource>(static sp => sp.GetRequiredService<CachingSecretValueSource>());
 
         return services;

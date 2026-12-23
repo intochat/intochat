@@ -12,15 +12,13 @@ public sealed class CachingSecretValueSource : ISecretValueSource
     private readonly ICallerAmbient _callers;
     private readonly TimeProvider _clock;
     private readonly TimeSpan _ttl;
-    private readonly Func<Caller, bool>? _extraAppCheck;
     private readonly ConcurrentDictionary<string, CachedValues> _cache = new(StringComparer.Ordinal);
 
     public CachingSecretValueSource(
         Func<string, CancellationToken, ValueTask<IReadOnlyList<string>>> loader,
         ICallerAmbient callers,
         TimeProvider? clock = null,
-        TimeSpan? ttl = null,
-        Func<Caller, bool>? extraAppCheck = null)
+        TimeSpan? ttl = null)
     {
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(callers);
@@ -30,13 +28,12 @@ public sealed class CachingSecretValueSource : ISecretValueSource
         _callers = callers;
         _clock = clock ?? TimeProvider.System;
         _ttl = resolvedTtl;
-        _extraAppCheck = extraAppCheck;
     }
 
     public async ValueTask<IReadOnlyList<string>> CurrentValues(CancellationToken cancellationToken)
     {
         if (_callers.Current is not { } caller) { return []; }
-        if (VaultPolicy.IsAppCaller(caller) || (_extraAppCheck is not null && _extraAppCheck(caller)))
+        if (VaultPolicy.IsAppCaller(caller))
         {
             throw new UnauthorizedAccessException("Zero-token auth enforcement: sandbox and app principals cannot read raw vault secret values directly.");
         }
@@ -48,31 +45,8 @@ public sealed class CachingSecretValueSource : ISecretValueSource
         return normalized;
     }
 
-    public void NotifySet(string owner, string value)
-    {
-        if (string.IsNullOrWhiteSpace(owner)) { return; }
-        if (value is not { Length: >= SecretRedactor.MinimumLength }) { _cache.TryRemove(owner, out _); return; }
-        var now = _clock.GetUtcNow();
-        _cache.AddOrUpdate(
-            owner,
-            _ => new CachedValues([], DateTimeOffset.MinValue),
-            (_, existing) => MergeWarmEntry(existing, value, now, _ttl));
-    }
-
-    public void NotifyRemove(string owner) { if (!string.IsNullOrWhiteSpace(owner)) { _cache.TryRemove(owner, out _); } }
-    public void Invalidate(string owner) => NotifyRemove(owner);
+    public void Invalidate(string owner) { if (!string.IsNullOrWhiteSpace(owner)) { _cache.TryRemove(owner, out _); } }
     public void Clear() => _cache.Clear();
-
-    private static CachedValues MergeWarmEntry(CachedValues existing, string value, DateTimeOffset now, TimeSpan ttl)
-    {
-        if (now >= existing.ExpiresAt) { return new CachedValues([], DateTimeOffset.MinValue); }
-        if (existing.Values.Contains(value, StringComparer.Ordinal)) { return new CachedValues(existing.Values, now + ttl); }
-        var updated = new List<string>(existing.Values.Count + 1);
-        updated.AddRange(existing.Values);
-        updated.Add(value);
-        updated.Sort((left, right) => right.Length.CompareTo(left.Length));
-        return new CachedValues(updated, now + ttl);
-    }
 
     private static List<string> Normalize(IReadOnlyList<string> raw)
     {

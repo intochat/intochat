@@ -54,8 +54,8 @@ public sealed class PersistedCustodyAndBrainStateGoldenFacts
             var unwrappedLogKey = custody.Unwrap(AccountId, "brain-log-key", Convert.FromHexString(FrozenWrappedFrameHex));
             Assert.Equal(Enumerable.Repeat((byte)0xA5, 32).ToArray(), unwrappedLogKey);
 
-            // 2. LocalSecretSealer brain2: + SecretCipher v2 AEAD frame
-            var sealer = new LocalSecretSealer(custody);
+            // 2. SecretEnvelope brain2: + v2 AEAD frame
+            var sealer = new SecretEnvelope(custody);
             var openedSecret = await sealer.Open(
                 AccountId,
                 new SealedSecret

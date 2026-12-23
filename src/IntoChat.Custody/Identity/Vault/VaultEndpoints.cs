@@ -21,12 +21,12 @@ internal static class VaultEndpoints
 
         var brainSecrets = BrainRouteGroups.Brain(endpoints, "/secrets").WithMetadata(BrainRouteGroups.GuestClosed.Instance);
         brainSecrets.AddEndpointFilter(RequireBrainOwnerAsync);
-        brainSecrets.MapGet("", async (string brainId, HttpContext http, AuthorityNeurons neurons) =>
-            Results.Ok(await neurons.BrainVault(Scope(http, brainId)).List()));
+        brainSecrets.MapGet("", async (string brainId, AuthorityNeurons neurons) =>
+            Results.Ok(await neurons.BrainVault(Scope(brainId)).List()));
         brainSecrets.MapPut("/{name}", PutBrainSecretAsync);
-        brainSecrets.MapDelete("/{name}", async (string brainId, string name, HttpContext http, AuthorityNeurons neurons) =>
+        brainSecrets.MapDelete("/{name}", async (string brainId, string name, AuthorityNeurons neurons) =>
         {
-            await neurons.BrainVault(Scope(http, brainId)).Remove(name);
+            await neurons.BrainVault(Scope(brainId)).Remove(name);
             return Results.NoContent();
         });
     }
@@ -48,14 +48,14 @@ internal static class VaultEndpoints
     }
 
     private static async Task<IResult> PutBrainSecretAsync(
-        string brainId, string name, SecretInput body, HttpContext http, AuthorityNeurons neurons)
+        string brainId, string name, SecretInput body, AuthorityNeurons neurons)
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(body.Value)) { return Results.BadRequest(); }
-        await neurons.BrainVault(Scope(http, brainId)).Set(name, body.Label ?? name, body.Value);
+        await neurons.BrainVault(Scope(brainId)).Set(name, body.Label ?? name, body.Value);
         return Results.NoContent();
     }
 
-    private static string Scope(HttpContext http, string brainId) => new BrainId(brainId).Value;
+    private static string Scope(string brainId) => new BrainId(brainId).Value;
 
     private static async ValueTask<object?> RequireBrainOwnerAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {

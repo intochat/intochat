@@ -1,4 +1,5 @@
 using IntoChat.Access;
+using IntoChat.Capabilities;
 
 namespace IntoChat.Host.Vault;
 
@@ -22,7 +23,8 @@ public static class VaultPolicy
         _ => null,
     };
 
-    public static bool IsAppCaller(Caller? caller) => caller?.Actor is Actor.App;
+    public static bool IsAppCaller(Caller? caller) => caller?.Actor is Actor.App
+        || (caller?.Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal));
     public static bool IsKernel(Caller? caller) => caller?.Actor is Actor.Kernel;
 
     public static bool CanStore(Caller? caller, string owner)
