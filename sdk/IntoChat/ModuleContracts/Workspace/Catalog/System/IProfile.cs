@@ -52,10 +52,4 @@ public interface IProfile
     Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps);
 
     Task<ProfileState> UpdateProfile(string handle, string displayName, string bio, string[] pinnedApps, string avatarUrl = "");
-
-    Task<ProfileState> PublishPost(string id, string content, Audience? audience = null);
-
-    Task<ProfileState> PublishAppPost(ProfilePostItem post);
-
-    Task<ProfileState> ForkPost(string postId, string newPostId, string? remixTitle = null);
 }

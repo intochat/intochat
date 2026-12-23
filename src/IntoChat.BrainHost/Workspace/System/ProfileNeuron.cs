@@ -29,11 +29,4 @@ public sealed class ProfileNeuron : IntoChat.Neurons.Neuron<ProfileState>, IProf
         await Save(next, new ProfileChanged(next.Handle, next.Posts.Length));
         return next;
     }
-
-    public Task<ProfileState> PublishPost(string id, string content, Audience? audience = null) => throw PostsMoved();
-    public Task<ProfileState> PublishAppPost(ProfilePostItem post) => throw PostsMoved();
-    public Task<ProfileState> ForkPost(string postId, string newPostId, string? remixTitle = null) => throw PostsMoved();
-
-    private static InvalidOperationException PostsMoved()
-        => new("The profile no longer keeps posts and stored nothing: publish through the post store (IPosts.Publish on 'social.posts').");
 }
