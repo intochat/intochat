@@ -18,19 +18,12 @@
   <ItemGroup>
     <Compile Remove="Shell/Experiences/**/*.cs" />
     <Compile Remove="Shell/Skills/Scripts/lottie-creator.cs" />
-    <Compile Remove="Studios/CreativeStudio/Scripts/**/*.cs" />
-    <Compile Remove="Studios/SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="AI/Prompts/ConstitutionZettels.json" LogicalName="IntoChat.Modules.AI.Prompts.ConstitutionZettels.json" />
     <EmbeddedResource Include="AI/Decisions/BuiltInDocsIndex.json" LogicalName="IntoChat.Modules.AI.Decisions.BuiltInDocsIndex.json" />
     <EmbeddedResource Include="AI/Models/models.json" Condition="Exists('AI/Models/models.json')" />
     <EmbeddedResource Include="Shell/Experiences/**/*.cs" />
     <EmbeddedResource Include="Shell/Skills/Scripts/lottie-creator.cs" />
     <EmbeddedResource Include="Shell/Skills/lottie-creator.feature" />
-    <EmbeddedResource Include="Studios/CreativeStudio/Scripts/**/*.cs" />
-    <EmbeddedResource Include="Studios/CreativeStudio/creative-studio.feature" />
-    <EmbeddedResource Include="Studios/SoftwareEngineering/Scripts/**/*.cs" />
-    <EmbeddedResource Include="Studios/SoftwareEngineering/*.feature" />
-    <EmbeddedResource Include="Studios/Markdraw/Assets/*.markdraw" />
     <EmbeddedResource Include="Workspace/Endpoints/Assets/**" Condition="Exists('Workspace/Endpoints/Assets')" />
     <EmbeddedResource Include="Workspace/UI/Controls/CanvasSchema.json" Condition="Exists('Workspace/UI/Controls/CanvasSchema.json')" />
     <AdditionalFiles Include="**/*.spec.md" />

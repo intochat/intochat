@@ -24,6 +24,4 @@ public sealed class PluginsModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Mod
 
 public sealed class ShellModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Apps.ShellModule>;
 
-public sealed class StudiosModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Studios.StudiosModule>;
-
 public sealed class WorkspaceModuleOnTestHost : ModuleOnTestHostFacts<IntoChat.Modules.Apps.WorkspaceModule>;

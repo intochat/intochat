@@ -30,7 +30,6 @@ internal static partial class OrleansAotResponses
         AddEnum<EntryKind>(services);
         AddEnum<IntoChat.Modules.Invites.Contracts.CodePurpose>(services);
         AddEnum<IntoChat.Host.Modules.ModuleState>(services);
-        AddEnum<IntoChat.Host.ServiceDefaults.BindKind>(services);
         AddEnum<IntoChat.UI.StatusKind>(services);
         AddEnum<IntoChat.Modules.AI.Agents.AgentFailure>(services);
         AddEnum<IntoChat.Modules.AI.Agents.AgentRunStatus>(services);
@@ -112,7 +111,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Mcp.McpConfirmationMode>(services);
         AddEnum<IntoChat.Modules.Microsoft.GitHub.GitHubMergeMethod>(services);
         AddEnum<IntoChat.Modules.Microsoft.GitHub.GitHubReviewVerdict>(services);
-        AddEnum<IntoChat.SoftwareEngineering.EngineerMode>(services);
         RegisterRemainingModuleEnums(services);
     }
 
@@ -127,7 +125,6 @@ internal static partial class OrleansAotResponses
         AddEnum<IntoChat.Modules.Infrastructure.Cloud.DeviceReplicaPolicy>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerSlotTier>(services);
         AddEnum<IntoChat.CiRunners.CiRunnerPodState>(services);
-        AddEnum<IntoChat.Host.OciEngine.OciEnginePosture>(services);
         AddEnum<IntoChat.Modules.AI.Memory.KnowledgeIngestStatus>(services);
         AddEnum<IntoChat.Modules.Apps.Packages.PackageKind>(services);
         AddEnum<IntoChat.Modules.Apps.Packages.PackageSettingScope>(services);

@@ -9,7 +9,6 @@ using IntoChat.Modules.Configuration;
 using IntoChat.Modules.Devices;
 using IntoChat.Modules.Flutter;
 using IntoChat.Modules.Options;
-using IntoChat.Studios;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,8 +33,7 @@ public sealed partial class BrainHostModule : IModule
                 MediaModule.ManifestName,
                 WorkspaceModule.ManifestName,
                 ShellModule.ManifestName,
-                StudiosModule.ManifestName,
-                "apps", "flutter", "ui", "os-apps", "creative-studio", "markdraw", "software-engineering",
+                "apps", "flutter", "ui", "os-apps",
             ],
             Settings =
             [
@@ -63,6 +61,5 @@ public sealed partial class BrainHostModule : IModule
         MediaModule.ConfigureServices(services, configuration);
         WorkspaceModule.ConfigureServices(services, configuration);
         ShellModule.ConfigureServices(services, configuration);
-        StudiosModule.ConfigureServices(services, configuration);
     }
 }
