@@ -40,8 +40,6 @@ namespace IntoChat.Modules.Apps;
 [JsonSerializable(typeof(StudioRecordRecentRequest))]
 [JsonSerializable(typeof(StudioRecentsResponse))]
 [JsonSerializable(typeof(StudioRecordRecentResponse))]
-[JsonSerializable(typeof(WorkspaceLocateResponse))]
-[JsonSerializable(typeof(OverwriteDecisionResponse))]
 [JsonSerializable(typeof(PortableBrainSnapshot))]
 [JsonSerializable(typeof(BehaviorScriptManifest))]
 [JsonSerializable(typeof(CreateSpaceRequest))]

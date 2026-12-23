@@ -100,7 +100,7 @@ internal static partial class ArtCraftStudioAssets
 
     private static async Task<IReadOnlyList<StudioRecentEntry>> WalkStudioFilesAsync(IStorageMounts broker, BrainId brainId, ArtCraftAppDescriptor descriptor, DateTimeOffset now, CancellationToken ct)
     {
-        var storage = await new BrainWorkspaceFiles(broker, brainId).Storage(ct).ConfigureAwait(false);
+        if (await broker.TryGetWorkspaceAsync(brainId, ct).ConfigureAwait(false) is not { } storage) { return []; }
         var roots = await storage.Roots(ct).ConfigureAwait(false);
         if (roots.Count == 0) { return []; }
         var allowed = new HashSet<string>(descriptor.SupportedExtensions, StringComparer.OrdinalIgnoreCase);
